@@ -4,7 +4,7 @@ The docs site in `website/`, the machine readable outputs for agents, and the la
 
 ## M0 (Phase 1: Foundation)
 
-### 6. Docs site skeleton · in-progress
+### 6. Docs site skeleton · done
 A thin docs site that builds in CI, so every later feature has a place to put its page.
 **Done when:** `website/` builds a static docs site in CI, themed with the design tokens, with a home page and one sample page whose code sample is compiled by CI.
 Spec [0004](../specs/0004-docs-site-skeleton/index.md) · code in `website/`, `.github/workflows/ci.yml`
