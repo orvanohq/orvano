@@ -15,7 +15,7 @@ Spec [0005](../specs/0005-platform-data-model-tenancy/index.md) · code in `serv
   - [x] Events, audit and the second wall: tenant context, the outbox and audit writers, the project wall policy, the EF Core interceptor and the catalog convention test (AC-10, AC-13, AC-14)
   - [x] Hardening: grants, startup repair and restore, the ready signal, retry and the fatal path, a plain owner login in the test fixture, the `OwnerDataSource` allow list (AC-6, AC-7, AC-8, AC-9, AC-15, AC-16)
   - [x] Docs: the IDs and project isolation pages, the `parse-id.ts` sample, the deploy README note (AC-17)
-- [ ] Verify it: `/check verify platform data model & tenancy`
+- [x] Verify it: `/check verify platform data model & tenancy`
 - [ ] Test it: `/test platform data model & tenancy`
 
 ### 8. API conventions · needs a decision
