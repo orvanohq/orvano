@@ -1,7 +1,7 @@
 # 0004. Docs site skeleton: tokens theme, compiled samples and the /docs URL layout
 
 **Date**: 2026-11-27
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
