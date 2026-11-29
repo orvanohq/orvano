@@ -113,8 +113,23 @@ public sealed partial class DatabaseLogins
             return false;
         }
 
+        // Applied here, where both logins' connection strings are born, so every connection Orvano opens gets it.
+        DisableGssUnlessSet(builder, connectionString);
         logins = new DatabaseLogins(builder.ConnectionString, builder.Username, builder.Password, builder.Database, appUser);
         return true;
+    }
+
+    /// <summary>
+    /// Npgsql tries GSS encryption by default, which loads the Kerberos library. The chiseled image has none, and the
+    /// failed load prints a plain text line to stdout, breaking the all JSON logs rule. Off unless the string asks for it.
+    /// </summary>
+    internal static void DisableGssUnlessSet(NpgsqlConnectionStringBuilder builder, string? connectionString)
+    {
+        var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
+        if (!written.ContainsKey("GSS Encryption Mode") && !written.ContainsKey("GssEncryptionMode"))
+        {
+            builder.GssEncryptionMode = GssEncryptionMode.Disable;
+        }
     }
 
     // The plain builder holds only the keys written in the string.

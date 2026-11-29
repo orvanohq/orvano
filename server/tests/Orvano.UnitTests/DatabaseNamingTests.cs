@@ -1,3 +1,4 @@
+using Npgsql;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Projects.Domain;
 using Orvano.Wire.Ids;
@@ -71,6 +72,18 @@ public sealed class DatabaseNamingTests
         Assert.NotEqual(AppLoginCredentials.DerivePassword("secret2", "orvano_app"), logins.AppPassword);
         Assert.NotEqual(AppLoginCredentials.DerivePassword("secret", "other_app"), logins.AppPassword);
         Assert.Contains("Username=orvano_app", logins.AppConnectionString(), StringComparison.Ordinal);
+    }
+
+    // The chiseled image has no Kerberos library; trying GSS prints a plain text line and breaks the all JSON logs rule.
+    [Theory]
+    [InlineData("Host=db;Database=orvano;Username=orvano;Password=secret", GssEncryptionMode.Disable)]
+    [InlineData("Host=db;Database=orvano;Username=orvano;Password=secret;GSS Encryption Mode=Prefer", GssEncryptionMode.Prefer)]
+    public void Both_logins_turn_gss_encryption_off_unless_the_connection_string_sets_it(string connectionString, GssEncryptionMode expected)
+    {
+        Assert.True(DatabaseLogins.TryCreate(connectionString, new DatabaseOptions(), out var logins, out _));
+
+        Assert.Equal(expected, new NpgsqlConnectionStringBuilder(logins!.OwnerConnectionString).GssEncryptionMode);
+        Assert.Equal(expected, new NpgsqlConnectionStringBuilder(logins.AppConnectionString()).GssEncryptionMode);
     }
 
     [Theory]

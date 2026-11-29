@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -121,22 +120,8 @@ public static class DatabaseServiceCollectionExtensions
         return services;
     }
 
-    private static void ApplyDefaults(NpgsqlConnectionStringBuilder builder, string? connectionString)
-    {
-        // Npgsql tries GSS encryption by default, which loads the Kerberos library. The chiseled image has none,
-        // and the failed load prints a plain text line to stdout. Off unless the connection string asks for it.
-        if (!SetsGssEncryptionMode(connectionString))
-        {
-            builder.GssEncryptionMode = GssEncryptionMode.Disable;
-        }
-    }
-
-    // The plain builder holds only the keys written in the string (Npgsql's own builder knows every keyword).
-    private static bool SetsGssEncryptionMode(string? connectionString)
-    {
-        var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
-        return written.ContainsKey("GSS Encryption Mode") || written.ContainsKey("GssEncryptionMode");
-    }
+    private static void ApplyDefaults(NpgsqlConnectionStringBuilder builder, string? connectionString) =>
+        DatabaseLogins.DisableGssUnlessSet(builder, connectionString);
 
     private static bool IsWellFormed(string connectionString)
     {
