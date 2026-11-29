@@ -35,6 +35,13 @@ export default defineConfig({
           label: "Start here",
           items: [{ slug: "docs" }, { slug: "docs/start/check-your-server" }],
         },
+        {
+          label: "Concepts",
+          items: [
+            { slug: "docs/concepts/ids" },
+            { slug: "docs/concepts/project-isolation" },
+          ],
+        },
       ],
     }),
   ],

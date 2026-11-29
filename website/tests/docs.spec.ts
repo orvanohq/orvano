@@ -60,7 +60,7 @@ test.describe("AC-1: addresses", () => {
     await expect(page).toHaveURL(/\/docs\/$/);
   });
 
-  test("the sitemap lists both pages under https://orvano.dev/docs/", () => {
+  test("the sitemap lists every page under https://orvano.dev/docs/", () => {
     const sitemap = readFileSync(
       path.join(websiteRoot, "dist", "sitemap-0.xml"),
       "utf8",
@@ -68,6 +68,12 @@ test.describe("AC-1: addresses", () => {
     expect(sitemap).toContain("<loc>https://orvano.dev/docs/</loc>");
     expect(sitemap).toContain(
       "<loc>https://orvano.dev/docs/start/check-your-server/</loc>",
+    );
+    expect(sitemap).toContain(
+      "<loc>https://orvano.dev/docs/concepts/ids/</loc>",
+    );
+    expect(sitemap).toContain(
+      "<loc>https://orvano.dev/docs/concepts/project-isolation/</loc>",
     );
   });
 });
@@ -271,15 +277,21 @@ test.describe("AC-6: the docs home", () => {
     ).toHaveAttribute("href", "https://github.com/orvanohq/orvano");
   });
 
-  test("the sidebar has one group, Start here, with Overview and Check your server", async ({
+  // Spec 0004 shipped one group; spec 0005 adds Concepts after it.
+  test("the sidebar starts with Start here, holding Overview and Check your server, then Concepts", async ({
     page,
   }) => {
     await page.goto("/docs/");
     const sidebar = page.locator(".sidebar-content");
-    await expect(sidebar.locator(".group-label")).toHaveText(["Start here"]);
+    await expect(sidebar.locator(".group-label")).toHaveText([
+      "Start here",
+      "Concepts",
+    ]);
     await expect(sidebar.getByRole("link")).toHaveText([
       "Overview",
       "Check your server",
+      "IDs",
+      "Project isolation",
     ]);
   });
 });
