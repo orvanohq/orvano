@@ -45,6 +45,14 @@
       "computedHash": "39b84480d3a62355fd1199173dc70b97efe1daf6dbfae560cc7b85e127934a98",
       "installMode": "copy"
     },
+    "optimizing-ef-core-queries": {
+      "source": "dotnet/skills",
+      "commit": "a273ceb823340c260b796ef49113b399430472a9",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-data/skills/optimizing-ef-core-queries/SKILL.md",
+      "computedHash": "14bd45305955f1592917ad2ef1e3791c65bf50dd5c654b03cb6342cd6ddfbaba",
+      "installMode": "copy"
+    },
     "playwright-best-practices": {
       "source": "currents-dev/playwright-best-practices-skill",
       "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
