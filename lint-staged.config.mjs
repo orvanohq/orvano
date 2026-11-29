@@ -7,8 +7,9 @@ const quote = (files) => files.map((f) => JSON.stringify(f)).join(" ");
 // dotnet format silently skips absolute paths in --include, so pass repo relative ones.
 const relative = (files) => files.map((f) => path.relative(process.cwd(), f));
 
+// --no-warn-ignored: a staged file the package's ESLint config ignores (test fixtures) is skipped, not a warning.
 const eslintIn = (pkg) => (files) =>
-  `pnpm --filter ${pkg} exec eslint --fix --max-warnings 0 ${quote(files)}`;
+  `pnpm --filter ${pkg} exec eslint --fix --max-warnings 0 --no-warn-ignored ${quote(files)}`;
 
 export default {
   "{console,website}/**/*.{js,mjs,cjs,ts,tsx,jsx,astro,json,css,md,mdx,yml,yaml}":

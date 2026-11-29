@@ -1,0 +1,89 @@
+/*
+ * Maps Starlight's variables onto the design tokens (spec 0004, "Theme mapping").
+ * Written outside any cascade layer, so it wins over Starlight's layered defaults.
+ * One block serves both themes, because the tokens themselves change with data-theme.
+ * ::backdrop is here because Starlight defines its variables there too (the search overlay).
+ * Never add a raw value: if a pair fails contrast, move the variable to a stronger token.
+ */
+:root,
+::backdrop {
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink);
+  --sl-color-text: var(--ink);
+  --sl-color-gray-3: var(--ink-muted);
+  --sl-color-gray-4: var(--ink-muted);
+  --sl-color-gray-5: var(--border-strong);
+  --sl-color-gray-6: var(--surface-subtle);
+  --sl-color-gray-7: var(--surface-subtle);
+  --sl-color-bg-inline-code: var(--surface-subtle);
+  --sl-color-black: var(--bg);
+  --sl-color-bg: var(--bg);
+  --sl-color-bg-nav: var(--surface);
+  --sl-color-bg-sidebar: var(--surface);
+  --sl-color-hairline: var(--border);
+  --sl-color-hairline-light: var(--border);
+  --sl-color-hairline-shade: var(--border);
+
+  --sl-color-accent: var(--brand);
+  --sl-color-text-accent: var(--brand);
+  --sl-color-bg-accent: var(--brand);
+  --sl-color-accent-low: var(--brand-subtle);
+  --sl-color-accent-high: var(--brand-ink);
+  --sl-color-text-invert: var(--on-brand);
+  --sl-color-backdrop-overlay: var(--overlay);
+
+  /* Asides: note and tip, success, caution, danger. */
+  --sl-color-blue: var(--brand);
+  --sl-color-blue-low: var(--brand-subtle);
+  --sl-color-blue-high: var(--brand-ink);
+  --sl-color-purple: var(--brand);
+  --sl-color-purple-low: var(--brand-subtle);
+  --sl-color-purple-high: var(--brand-ink);
+  --sl-color-green: var(--success);
+  --sl-color-green-low: var(--success-subtle);
+  --sl-color-green-high: var(--ink);
+  --sl-color-orange: var(--warning);
+  --sl-color-orange-low: var(--warning-subtle);
+  --sl-color-orange-high: var(--ink);
+  --sl-color-red: var(--danger);
+  --sl-color-red-low: var(--danger-subtle);
+  --sl-color-red-high: var(--ink);
+
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+  --sl-text-code: var(--text-mono);
+  --sl-text-code-sm: var(--text-mono-small);
+
+  /* Cards use borders, not shadows. Only the search dialog floats. */
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: var(--shadow-popover);
+}
+
+/* The current sidebar link is tinted, not a solid accent fill. Text on -subtle is brand-ink. */
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  background-color: var(--brand-subtle);
+  color: var(--brand-ink);
+  font-weight: 500;
+}
+
+/* A 2px brand focus ring on everything. Inside the scrolling sidebar pane it sits inside the
+   element, so the pane cannot clip it. */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.sidebar-pane :focus-visible {
+  outline-offset: var(--sl-outline-offset-inside);
+}
+
+/* WCAG 2.5.3 (label in name): the search button's accessible name is "Search", so its visible text
+   must not add the Ctrl K hint. The shortcut still works and is announced through aria-keyshortcuts.
+   Starlight's script shows the hint with an inline style, hence !important. */
+button[data-open-modal] > kbd {
+  display: none !important;
+}

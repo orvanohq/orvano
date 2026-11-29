@@ -1,0 +1,53 @@
+---
+title: Check your server
+description: Use the health and readiness endpoints to confirm your Orvano server is up and can reach Postgres.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Your Orvano server answers two plain endpoints, with no key needed:
+
+- `/healthz` answers `200` while the process is up.
+- `/readyz` answers `200` once the server can reach its Postgres database.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## With curl
+
+```bash
+curl https://orvano.example.com/healthz
+```
+
+When the server is up, it answers:
+
+```json
+{ "status": "ok" }
+```
+
+## With TypeScript
+
+This script calls `/healthz` and prints what the server says. It needs only Node 26, no packages.
+
+<Sample file="typescript/check-health.ts" />
+
+Run it with your server's address:
+
+```bash
+ORVANO_URL=https://orvano.example.com node check-health.ts
+```
+
+It prints:
+
+```text
+Orvano is up: ok
+```
+
+## If it fails
+
+While the server cannot reach Postgres, `/readyz` answers `503` with this body:
+
+```json
+{ "status": "unavailable" }
+```
+
+When the server answers with an error, the script prints the status code it got and exits with code 1. When nothing answers at all, Node prints a `fetch failed` error. Either way, check the server logs next.

@@ -1,0 +1,33 @@
+---
+/**
+ * The top bar title (spec 0004, "Site title"): the placeholder mark and "Orvano", linking to /docs/.
+ * Replaces Starlight's title, which links to / (only the redirect page) in the accent colour.
+ */
+---
+
+<a href="/docs/" class="site-title">
+  <span class="mark" aria-hidden="true"></span>
+  <span translate="no">Orvano</span>
+</a>
+
+<style>
+  .site-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--ink);
+    font-size: var(--sl-text-h4);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .mark {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    background: var(--brand);
+    border-radius: var(--radius-sm);
+  }
+</style>
