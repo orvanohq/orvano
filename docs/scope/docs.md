@@ -4,10 +4,17 @@ The docs site in `website/`, the machine readable outputs for agents, and the la
 
 ## M0 (Phase 1: Foundation)
 
-### 6. Docs site skeleton
+### 6. Docs site skeleton · in-progress
 A thin docs site that builds in CI, so every later feature has a place to put its page.
 **Done when:** `website/` builds a static docs site in CI, themed with the design tokens, with a home page and one sample page whose code sample is compiled by CI.
+Spec [0004](../specs/0004-docs-site-skeleton/index.md) · code in `website/`, `.github/workflows/ci.yml`
+- [x] Design it (spec): `/architect docs site skeleton`
 - [ ] Build it: `/develop docs site skeleton`
+  - [ ] The thread: `/docs/` layout and root redirect, the TypeScript sample compiled in `typecheck`, `<Sample>` and the sample page (AC-1, AC-7, AC-8, AC-9)
+  - [ ] Guards: the sample rules, generated tokens and the colour check in `lint`, with `node:test` suites (AC-2, AC-10, AC-14)
+  - [ ] Theme: fonts, the token mapping, site title, favicon, code blocks in `ec.config.mjs`, and the home page (AC-3, AC-4, AC-5, AC-6, AC-11)
+  - [ ] Playwright and axe tests, the `docs-e2e` job and the `web` job's test step, the README (AC-12, AC-13)
+- [ ] Verify it: `/check verify docs site skeleton`
 
 ## M9 (Phase 3: Launch)
 
