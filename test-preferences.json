@@ -1,0 +1,10 @@
+{
+  "tool": "xunit.v3",
+  "gate": null,
+  "additionalTools": ["Testcontainers.PostgreSql", "Microsoft.AspNetCore.Mvc.Testing"],
+  "e2eTool": "playwright",
+  "testDir": "server/tests",
+  "filePattern": "*Tests.cs",
+  "packageManager": "nuget+pnpm",
+  "runCommand": "dotnet test --solution Orvano.slnx"
+}
