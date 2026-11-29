@@ -21,6 +21,7 @@ dotnet run --project server/src/Orvano.AppHost   # run Postgres, orvano and the 
 dotnet build Orvano.slnx && pnpm -r build        # build everything
 dotnet test --solution Orvano.slnx               # test (Microsoft.Testing.Platform; plain `dotnet test` also works)
 pnpm --filter @orvano/console test:e2e           # console Playwright and axe tests (build the console first)
+pnpm --filter @orvano/website test:e2e           # docs Playwright and axe tests (build the docs site first)
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
 ```
 
