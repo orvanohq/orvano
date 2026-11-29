@@ -55,6 +55,12 @@ All of them live in `deploy/.env`, which git ignores.
 
 If a required setting is missing, Compose refuses to start and names it.
 
+### The second database login
+
+On its first start, Orvano creates a second Postgres login named `orvano_app` (the user in your connection string plus `_app`) and serves every request through it. You set nothing for it: its password is derived from `POSTGRES_PASSWORD`, and it follows that password at the next start if you change it. The login you configure is used only while Orvano starts and when it creates a project. See [Project isolation](https://orvano.dev/docs/concepts/project-isolation/) for why.
+
+If you restore a backup, restore it as the `orvano` login with `--no-owner`. Orvano then creates its roles again on the next start, by itself.
+
 With a real domain in `ORVANO_DOMAIN`, point its DNS at your server and open ports 80 and 443. Caddy gets a Let's Encrypt certificate on its own.
 
 ## Trust the local certificate

@@ -27,6 +27,8 @@ export const themes: readonly Theme[] = ["light", "dark"];
 export const pages = [
   ["the docs home", "/docs/"],
   ["Check your server", "/docs/start/check-your-server/"],
+  ["IDs", "/docs/concepts/ids/"],
+  ["Project isolation", "/docs/concepts/project-isolation/"],
 ] as const;
 
 /** A colour token as the browser reports it, `rgb(r, g, b)`. Reads tokens.json, never a typed value. */

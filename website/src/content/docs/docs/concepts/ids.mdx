@@ -1,0 +1,95 @@
+---
+title: IDs
+description: Every Orvano ID says what kind of record it names, sorts by creation time, and fails with a clear error when you send the wrong kind.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every record in Orvano has an ID like `prj_01jf3m9x8y7w6v5t4s3r2q1p0n`. The three letters before the underscore say what kind of record it is. The 26 characters after it are a UUIDv7, a UUID that starts with the time it was made, written in lowercase Crockford base32. This format is called TypeID.
+
+That gives you three things:
+
+- **You can tell IDs apart by eye.** A project ID starts with `prj_`, an API key ID with `key_`.
+- **IDs sort by creation time.** Two IDs made at least a millisecond apart sort in the order they were made, both as text and in the database.
+- **A mixed up ID fails clearly.** Send an API key ID where a project ID belongs and the error names both kinds.
+
+## The prefixes
+
+| Prefix | Kind                                                     |
+| ------ | -------------------------------------------------------- |
+| `org`  | organization                                             |
+| `acc`  | account (a person who signs in to the console)           |
+| `mem`  | member (one account's role in one organization)          |
+| `prj`  | project                                                  |
+| `plt`  | platform (a web origin or app allowed to call a project) |
+| `key`  | API key                                                  |
+| `agt`  | agent token                                              |
+| `usr`  | user (an end user of one project)                        |
+| `aud`  | audit event                                              |
+| `evt`  | event                                                    |
+| `req`  | request                                                  |
+
+An API key and an agent token each have two values. The ID (`key_...`, `agt_...`) names the row: you can show it, log it and revoke by it. The secret (`ork_...`, `ora_...`) is shown once when you create it. No ID ever starts with `ork` or `ora`.
+
+## The rules for reading one
+
+- Exactly three lowercase letters, an underscore, then exactly 26 characters.
+- The 26 characters come from `0123456789abcdefghjkmnpqrstvwxyz` (no `i`, `l`, `o` or `u`), all lowercase, and the first one is `0` to `7`.
+- No spaces are trimmed, and uppercase is never accepted.
+
+This script applies those rules and prints the kind. It needs only Node 26, no packages:
+
+<Sample file="typescript/parse-id.ts" />
+
+```bash
+node parse-id.ts prj_01jf3m9x8y7w6v5t4s3r2q1p0n
+```
+
+It prints:
+
+```text
+prj_01jf3m9x8y7w6v5t4s3r2q1p0n is a project ID.
+```
+
+## The two errors
+
+When a route or query parameter expects an ID, Orvano answers `400` with a problem+json body. The body never repeats more of what you sent than its prefix, and never repeats a secret at all.
+
+`id.wrong_type` means you sent a valid ID of another kind:
+
+```json
+{
+  "type": "https://orvano.dev/errors/id.wrong_type",
+  "title": "Wrong kind of ID",
+  "status": 400,
+  "code": "id.wrong_type",
+  "detail": "Expected a project ID (prj_...) in 'project_id', got an API key ID (key_...).",
+  "hint": "Send the ID that starts with prj_."
+}
+```
+
+`id.invalid` means the value is not an ID at all, for example it is too short or uppercase:
+
+```json
+{
+  "type": "https://orvano.dev/errors/id.invalid",
+  "title": "Invalid ID",
+  "status": 400,
+  "code": "id.invalid",
+  "detail": "The value in 'project_id' is not a valid project ID.",
+  "hint": "A project ID is prj_ followed by 26 lowercase letters and digits."
+}
+```
+
+If the value starts with `ork_` or `ora_`, the hint says it looks like a secret instead.
+
+## In the database
+
+Orvano stores every ID as a plain Postgres `uuid`, so it is compact and fast to index. To see the prefixed form while you debug in `psql`, use the helper `core.typeid`:
+
+```text
+orvano=> SELECT core.typeid('prj', id), name FROM projects.projects;
+            typeid              | name
+--------------------------------+------
+ prj_01jf3m9x8y7w6v5t4s3r2q1p0n | Shop
+```
