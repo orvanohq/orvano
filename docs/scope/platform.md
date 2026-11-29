@@ -4,7 +4,7 @@ The shared model and plumbing every service module leans on: tenancy, API rules,
 
 ## M1 (Phase 1: Foundation)
 
-### 7. Platform data model & tenancy · in-progress · Beta
+### 7. Platform data model & tenancy · done · Beta
 The core entities (organization, member, project, platform, API key, agent token, audit event, outbox event), the prefixed sortable IDs, and the isolation shape: one schema per module, one tenant schema and one database role per project. The most expensive thing to redo, so it is decided first.
 **Done when:** the entities and ID scheme carry every v1 service without a breaking migration; each project gets its own schema and role; platform tables carry `project_id` with RLS as a second wall; an ID of the wrong type is rejected with a clear error.
 Spec [0005](../specs/0005-platform-data-model-tenancy/index.md) · code in `server/src/Orvano.Wire/Ids/`, `server/src/Orvano.Infrastructure/`, `server/src/Modules/Orvano.Modules.Projects/`, `server/tests/`, `website/src/content/docs/docs/concepts/`

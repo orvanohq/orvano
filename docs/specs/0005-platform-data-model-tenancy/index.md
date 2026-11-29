@@ -1,7 +1,7 @@
 # 0005. Platform data model and tenancy: typed IDs, two logins and two roles per project
 
 **Date**: 2026-11-29
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
