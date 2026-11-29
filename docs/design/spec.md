@@ -330,7 +330,7 @@ Status: **locked** for v1. Every SDK covers only v1 features: auth (five methods
 ### Shape of the API
 
 ```dart
-final orvano = Orvano(project: 'prj_123', env: 'production');
+final orvano = Orvano(project: 'prj_123');
 await orvano.auth.signInWithPassword(email: e, password: p);
 final posts = await orvano.db.from('posts')
     .select('*, author(name)')
@@ -430,7 +430,7 @@ Status: **locked** — Slate + Cobalt. Cool slate neutrals, one cobalt accent (`
 
 ### Multi-tenancy and limits
 
-- Every request resolves `org → project → env` in middleware and carries it in a scoped `TenantContext`; every platform table has `project_id` with RLS as a second wall.
+- Every request resolves `org → project` in middleware and carries it in a scoped `TenantContext`; every platform table has `project_id` with RLS as a second wall.
 - Quotas per plan (requests/min, storage GB, function GB-seconds, bandwidth, realtime connections, MAU) are enforced in the gateway (rate limits) and the worker (usage roll-ups every minute).
 - Noisy neighbour controls: per-tenant connection limits, statement timeouts, function concurrency caps.
 
