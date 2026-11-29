@@ -14,3 +14,6 @@ CLAUDE.md
 
 # Generated from docs/design/design-system/tokens.json by console/scripts/tokens.mjs.
 console/src/styles/tokens.css
+
+# Generated from docs/design/design-system/tokens.json by website/scripts/tokens.mjs.
+website/src/styles/tokens.css

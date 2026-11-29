@@ -8,17 +8,27 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "lint": "eslint --max-warnings 0 .",
-    "typecheck": "astro check"
+    "tokens": "node scripts/tokens.mjs",
+    "tokens:check": "node scripts/tokens.mjs --check",
+    "samples:check": "tsc --noEmit -p samples/typescript",
+    "lint": "node scripts/tokens.mjs --check && node scripts/check-colours.mjs && node scripts/check-samples.mjs && eslint --max-warnings 0 .",
+    "typecheck": "astro check && pnpm run samples:check",
+    "test": "node --test scripts/",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.2",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@fontsource/ibm-plex-sans": "5.3.0",
     "astro": "^7.3.6",
     "sharp": "^0.35.3"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "^26",
     "eslint": "^10.15.0",
     "eslint-plugin-astro": "^3.2.2",
     "globals": "^17.14.0",

@@ -1,0 +1,148 @@
+// The sample rules (spec 0004, "check-samples.mjs rules"). Program code on a docs page always comes
+// from a file under samples/ that CI compiles, shown through <Sample>.
+//   node scripts/check-samples.mjs [root]   root defaults to website/; the tests point it at fixtures
+// Prints every finding as `file:line message`, then exits 1 if there is any.
+import { readdir, readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(process.argv[2] ?? path.join(here, ".."));
+const pagesRoot = path.join(root, "src", "content", "docs");
+const samplesRoot = path.join(root, "samples");
+
+/** Languages a page may show inline. Program code goes to samples/ instead. */
+const inlineLanguages = [
+  "bash",
+  "sh",
+  "json",
+  "jsonc",
+  "yaml",
+  "toml",
+  "dotenv",
+  "http",
+  "text",
+  "diff",
+];
+const inline = new Set(inlineLanguages);
+const moveHint =
+  "Move program code to website/samples/<language>/ and show it with <Sample>.";
+
+async function* walk(dir) {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      yield* walk(full);
+    } else {
+      yield full;
+    }
+  }
+}
+
+const exists = (file) =>
+  stat(file).then(
+    (s) => s.isFile(),
+    () => false,
+  );
+
+const problems = [];
+const report = (file, line, message) =>
+  problems.push(`${path.relative(process.cwd(), file)}:${line} ${message}`);
+
+const fenceOpen = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const shown = new Set();
+
+for await (const page of walk(pagesRoot)) {
+  if (![".md", ".mdx"].includes(path.extname(page))) continue;
+  const lines = (await readFile(page, "utf8")).split("\n");
+
+  // Pass 1: fences. Lines inside a fence are blanked so the tag checks below never see them.
+  const outside = [...lines];
+  let fence = null;
+  lines.forEach((line, index) => {
+    if (fence) {
+      outside[index] = "";
+      const close = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/);
+      if (
+        close &&
+        close[1][0] === fence[0] &&
+        close[1].length >= fence.length
+      ) {
+        fence = null;
+      }
+      return;
+    }
+    const open = line.match(fenceOpen);
+    if (!open) return;
+    fence = open[1];
+    outside[index] = "";
+    const lang = open[2].trim().split(/\s+/)[0] ?? "";
+    if (lang === "") {
+      report(
+        page,
+        index + 1,
+        `code block has no language. Name one of ${inlineLanguages.join(", ")}. ${moveHint}`,
+      );
+    } else if (!inline.has(lang)) {
+      report(
+        page,
+        index + 1,
+        `code block language "${lang}" is not on the inline list (${inlineLanguages.join(", ")}). ${moveHint}`,
+      );
+    }
+  });
+
+  // Pass 2: tags, outside fences only.
+  const text = outside.join("\n");
+  const lineAt = (offset) => text.slice(0, offset).split("\n").length;
+
+  for (const match of text.matchAll(/<Code\b/g)) {
+    report(
+      page,
+      lineAt(match.index),
+      "uses <Code> directly. Show a file from website/samples/ with <Sample> instead.",
+    );
+  }
+
+  for (const match of text.matchAll(/<Sample\b([^>]*)>/g)) {
+    const line = lineAt(match.index);
+    const file = match[1].match(/\bfile\s*=\s*(?:"([^"]*)"|'([^']*)'|(\{))/);
+    if (!file || file[3]) {
+      report(
+        page,
+        line,
+        '<Sample> needs file="..." as a plain string, so this check can read it.',
+      );
+      continue;
+    }
+    const name = file[1] ?? file[2] ?? "";
+    shown.add(name);
+    if (!(await exists(path.join(samplesRoot, name)))) {
+      report(
+        page,
+        line,
+        `<Sample file="${name}"> points at a file that is not in website/samples/.`,
+      );
+    }
+  }
+}
+
+for await (const sample of walk(samplesRoot)) {
+  if (path.basename(sample) === "tsconfig.json") continue;
+  const name = path.relative(samplesRoot, sample).split(path.sep).join("/");
+  if (!shown.has(name)) {
+    report(
+      sample,
+      1,
+      `sample "${name}" is shown by no page. Show it with <Sample file="${name}" /> or delete it.`,
+    );
+  }
+}
+
+if (problems.length > 0) {
+  console.error("Sample rules failed (see website/README.md):");
+  for (const problem of problems) console.error(`  ${problem}`);
+  process.exit(1);
+}
+console.log("Docs code blocks and samples follow the sample rules.");

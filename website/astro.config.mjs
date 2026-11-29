@@ -2,16 +2,38 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 
-// The Orvano docs site. Theming arrives with feature 6, llms.txt output with the docs features.
+// The Orvano docs site (spec 0004). Every docs page lives under /docs/, and / redirects there
+// until the landing page (feature 92) takes it. Expressive Code options live in ec.config.mjs,
+// never here: <Code> refuses a config that holds function options, which would break <Sample>.
 export default defineConfig({
+  site: "https://orvano.dev",
+  redirects: { "/": "/docs/" },
   integrations: [
     starlight({
       title: "Orvano",
+      favicon: "/favicon.svg",
       social: [
         {
           icon: "github",
           label: "GitHub",
           href: "https://github.com/orvanohq/orvano",
+        },
+      ],
+      components: { SiteTitle: "./src/components/SiteTitle.astro" },
+      customCss: [
+        "@fontsource/ibm-plex-sans/latin-400.css",
+        "@fontsource/ibm-plex-sans/latin-500.css",
+        "@fontsource/ibm-plex-sans/latin-600.css",
+        "@fontsource/ibm-plex-mono/latin-400.css",
+        "@fontsource/ibm-plex-mono/latin-500.css",
+        "@fontsource/ibm-plex-mono/latin-600.css",
+        "./src/styles/tokens.css",
+        "./src/styles/theme.css",
+      ],
+      sidebar: [
+        {
+          label: "Start here",
+          items: [{ slug: "docs" }, { slug: "docs/start/check-your-server" }],
         },
       ],
     }),

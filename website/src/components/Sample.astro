@@ -1,0 +1,48 @@
+---
+/**
+ * Shows a sample file from website/samples/ as a titled, highlighted code block (spec 0004).
+ * The code a reader copies is the file CI compiled: never type program code into a page.
+ *
+ *   <Sample file="typescript/check-health.ts" />
+ *
+ * `file` must be a plain string so scripts/check-samples.mjs can read it.
+ */
+import { Code } from "@astrojs/starlight/components";
+
+interface Props {
+  /** Path under website/samples/, for example `typescript/check-health.ts`. */
+  file: string;
+  /** Block title. Defaults to the file's base name. */
+  title?: string;
+}
+
+// One line per language. A new language adds its extension here and its folder under samples/.
+const languages: Record<string, string> = {
+  ".ts": "ts",
+};
+
+const samples = import.meta.glob<string>("/samples/**/*", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+const { file, title } = Astro.props;
+const text = samples[`/samples/${file}`];
+if (text === undefined) {
+  throw new Error(`Sample "${file}" not found in website/samples/`);
+}
+
+const baseName = file.split("/").at(-1) ?? file;
+const dot = baseName.lastIndexOf(".");
+const lang = dot > 0 ? languages[baseName.slice(dot)] : undefined;
+if (lang === undefined) {
+  throw new Error(
+    `Sample "${file}" has no known language. Add its extension to Sample.astro.`,
+  );
+}
+
+const code = text.endsWith("\n") ? text.slice(0, -1) : text;
+---
+
+<Code code={code} lang={lang} title={title ?? baseName} />
