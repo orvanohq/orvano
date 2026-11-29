@@ -371,6 +371,118 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         await tx.RollbackAsync(Cancel);
     }
 
+    // ---- Value sourcing: where each setting and recorded value comes from (verify.md) ---------------------
+
+    [Fact]
+    public async Task Rules_access_runs_as_the_api_role_and_bypass_access_as_the_owner_role()
+    {
+        var project = await CreatedProjectAsync(Services, _organization, "Roles", Cancel);
+
+        await using (var rules = await BeginAsync(project, TenantAccess.Rules))
+        {
+            Assert.Equal(ProjectSchema.ApiRole(project), await TxScalarAsync<string>(rules, "SELECT current_user"));
+        }
+
+        await using var bypass = await BeginAsync(project, TenantAccess.Bypass);
+        Assert.Equal(ProjectSchema.OwnerRole(project), await TxScalarAsync<string>(bypass, "SELECT current_user"));
+    }
+
+    [Theory]
+    [InlineData(TenantAccess.Rules, "2s")]
+    [InlineData(TenantAccess.Bypass, "7s")]
+    public async Task The_timeouts_follow_the_configured_settings_for_each_access_mode(TenantAccess access, string statementTimeout)
+    {
+        await using var tuned = await new OrvanoAppFactory(Owner, settings: new Dictionary<string, string>
+        {
+            ["Database:Tenant:RulesStatementTimeout"] = "00:00:02",
+            ["Database:Tenant:BypassStatementTimeout"] = "00:00:07",
+            ["Database:Tenant:LockTimeout"] = "00:00:03",
+        }).StartAsync(Cancel);
+        var project = await CreatedProjectAsync(tuned.Services, _organization, "Tuned", Cancel);
+
+        await using var tx = await tuned.Services.GetRequiredService<ITenantDatabase>().BeginAsync(project, access, null, Cancel);
+
+        Assert.Equal(statementTimeout, await TxScalarAsync<string>(tx, "SELECT current_setting('statement_timeout')"));
+        Assert.Equal("3s", await TxScalarAsync<string>(tx, "SELECT current_setting('lock_timeout')"));
+    }
+
+    [Fact]
+    public async Task The_claims_setting_holds_the_given_json_or_an_empty_object_when_none_is_given()
+    {
+        var project = await CreatedProjectAsync(Services, _organization, "Claims", Cancel);
+        var tenantDatabase = Services.GetRequiredService<ITenantDatabase>();
+        const string Claims = """{"sub":"usr_1","role":"editor"}""";
+
+        await using (var withClaims = await tenantDatabase.BeginAsync(project, TenantAccess.Rules, Claims, Cancel))
+        {
+            Assert.Equal(Claims, await TxScalarAsync<string>(withClaims, "SELECT current_setting('orvano.claims')"));
+        }
+
+        await using var withoutClaims = await tenantDatabase.BeginAsync(project, TenantAccess.Rules, null, Cancel);
+        Assert.Equal("{}", await TxScalarAsync<string>(withoutClaims, "SELECT current_setting('orvano.claims')"));
+    }
+
+    [Theory]
+    [InlineData(ActorType.System)]
+    [InlineData(ActorType.Account)]
+    public async Task The_outbox_and_audit_rows_record_the_actor_from_the_tenant_context(ActorType type)
+    {
+        var actor = type == ActorType.System ? Actor.System : new Actor(ActorType.Account, Guid.CreateVersion7(), "ada@orvano.example.com");
+        var marker = OrganizationId.New();
+        await using var scope = Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(actor);
+
+        await using (var connection = await Services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(Cancel))
+        await using (var transaction = await connection.BeginTransactionAsync(Cancel))
+        {
+            await WriteEventAsync(scope.ServiceProvider.GetRequiredService<IOutboxWriter>(), connection, transaction, marker);
+            await scope.ServiceProvider.GetRequiredService<IAuditWriter>().WriteAsync(connection, transaction, Entry(marker), Cancel);
+            await transaction.CommitAsync(Cancel);
+        }
+
+        Assert.Equal([$"{type.ToName()}|{actor.Id}"], await ColumnAsync(Owner,
+            "SELECT actor_type || '|' || coalesce(actor_id::text, '') FROM core.outbox_events WHERE organization_id = $1", Cancel, marker.Value));
+        Assert.Equal([$"{type.ToName()}|{actor.Id}|{actor.Name}"], await ColumnAsync(Owner,
+            "SELECT actor_type || '|' || coalesce(actor_id::text, '') || '|' || coalesce(actor_name, '') FROM core.audit_events WHERE organization_id = $1", Cancel, marker.Value));
+    }
+
+    [Fact]
+    public async Task The_writers_refuse_to_write_when_the_scope_has_no_actor()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await using var connection = await Services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(Cancel);
+        await using var transaction = await connection.BeginTransactionAsync(Cancel);
+
+        var outboxError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            WriteEventAsync(scope.ServiceProvider.GetRequiredService<IOutboxWriter>(), connection, transaction));
+        var auditError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            scope.ServiceProvider.GetRequiredService<IAuditWriter>().WriteAsync(connection, transaction, Entry(), Cancel));
+
+        Assert.Contains("no actor", outboxError.Message, StringComparison.Ordinal);
+        Assert.Contains("no actor", auditError.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Creating_a_project_stamps_every_time_from_one_clock_read()
+    {
+        var clock = new SteppingTimeProvider(new DateTimeOffset(2026, 11, 29, 12, 0, 0, TimeSpan.Zero), TimeSpan.FromSeconds(1));
+        await using var stepped = await new OrvanoAppFactory(Owner, configureServices: services =>
+            services.AddSingleton<TimeProvider>(clock)).StartAsync(Cancel);
+
+        var project = await CreatedProjectAsync(stepped.Services, _organization, "Clocked", Cancel);
+
+        var times = await ColumnAsync(Owner, """
+            SELECT DISTINCT to_char(t AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') FROM (
+              SELECT created_at AS t FROM projects.projects WHERE id = $1
+              UNION ALL SELECT updated_at FROM projects.projects WHERE id = $1
+              UNION ALL SELECT occurred_at FROM core.outbox_events WHERE project_id = $1
+              UNION ALL SELECT occurred_at FROM core.audit_events WHERE project_id = $1) stamps
+            """, Cancel, project.Value);
+
+        var only = Assert.Single(times);
+        Assert.StartsWith("2026-11-29T12:", only, StringComparison.Ordinal);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------
 
     private Task<TenantTransaction> BeginAsync(ProjectId project, TenantAccess access) =>
@@ -396,14 +508,14 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
          await ScalarAsync<long>(Owner, "SELECT count(*) FROM core.audit_events", Cancel));
 
     private static Task WriteEventAsync(IOutboxWriter outbox, NpgsqlConnection connection, NpgsqlTransaction transaction, OrganizationId? organization = null, ProjectId? project = null) =>
-        outbox.WriteAsync(connection, transaction, "note.added", organization, project, new Actor(ActorType.System, null, null), OrvanoJsonContext.Default.Actor, Cancel);
+        outbox.WriteAsync(connection, transaction, "note.added", organization, project, new Actor(ActorType.System, null, null), OrvanoJsonContext.Default.Actor, TimeProvider.System.GetUtcNow(), Cancel);
 
     private static AuditEntry Entry(OrganizationId? organization = null, ProjectId? project = null) =>
-        new("note.added", "note", "note-1", JsonDocument.Parse("""{"before":null,"after":{"body":"hi"}}""").RootElement, organization, project);
+        new("note.added", "note", "note-1", JsonDocument.Parse("""{"before":null,"after":{"body":"hi"}}""").RootElement, organization, project, TimeProvider.System.GetUtcNow());
 
     private sealed class FailingOutboxWriter : IOutboxWriter
     {
-        public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken) =>
+        public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, DateTimeOffset occurredAt, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The outbox is broken on purpose.");
     }
 }
