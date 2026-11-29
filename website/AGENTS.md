@@ -2,34 +2,61 @@
 
 ## Overview
 
-The Orvano documentation, npm package `@orvano/website` (private), built with Astro 7 and Starlight. Static output with machine readable `llms.txt` (later docs features). Theming to match the design system is feature 6.
+The Orvano documentation, npm package `@orvano/website` (private), built with Astro 7 and Starlight. Static output with machine readable `llms.txt` (later docs features). Every page lives under `/docs/` (`/` redirects there), themed from the design tokens, with code samples compiled in CI (feature 6, spec 0004). IBM Plex Sans and Mono come from Fontsource; Playwright and axe test the built site.
 
 ## Key files
 
 | File | Owns |
 |---|---|
-| `astro.config.mjs` | Starlight setup: title, social links, sidebar |
-| `src/content/docs/` | The pages, in Markdown or MDX |
+| `astro.config.mjs` | Starlight setup: `site`, the root redirect, title, social links, site title component, fonts and CSS, sidebar |
+| `ec.config.mjs` | Expressive Code options: code block themes, borders and backgrounds from the tokens |
+| `src/content/docs/docs/` | The pages, in Markdown or MDX, served under `/docs/` |
 | `src/content.config.ts` | The docs content collection |
+| `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
+| `src/styles/theme.css` | Maps Starlight's variables onto the tokens; focus rings, current sidebar item |
+| `src/components/Sample.astro` | `<Sample file="...">`: shows a file from `samples/` as a code block |
+| `src/components/SiteTitle.astro` | The header mark and "Orvano" title |
+| `samples/` | Code samples pages show; `samples/typescript/` compiles under its own strict `tsconfig.json` |
+| `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
+| `scripts/check-samples.mjs` | Fails `lint` on code fences outside the inline allow list, direct `<Code>`, and samples no page shows |
+| `tests/` | Playwright and axe tests against the built site |
 
 ## Commands
 
 ```bash
 pnpm --filter @orvano/website dev
 pnpm --filter @orvano/website build   # writes the static site to website/dist
+pnpm --filter @orvano/website tokens  # regenerate src/styles/tokens.css after tokens.json changes
+pnpm --filter @orvano/website lint    # token check, colour check, sample rules, then ESLint
+pnpm --filter @orvano/website typecheck  # astro check, then compiles every sample
+pnpm --filter @orvano/website test    # node:test suites for the check scripts
+pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dist on port 3200 (build first)
 ```
 
 ## Conventions
 
 - Every service feature ships a docs page with a code sample that CI compiles.
 - Voice follows the design system: plain, second person, sentence case, no exclamation marks.
+- Code a reader might copy goes in a file under `samples/` and onto the page with `<Sample file="typescript/name.ts">`, never a `ts` fence or a direct `<Code>`. Only bash, sh, json, jsonc, yaml, toml, dotenv, http, text and diff may be written inline; a new language goes into `check-samples.mjs` on purpose.
+- Every page sits under `src/content/docs/docs/` and gets a sidebar entry in `astro.config.mjs`. Example addresses use `https://orvano.example.com`.
+- Colours only through the token names (`var(--brand)`, `var(--surface-subtle)`); `lint` rejects hex values and colour functions with literals.
 
 ## Gotchas
 
-- The build warns that the sitemap needs `site` in `astro.config.mjs`; set it once the docs domain is decided.
+- Expressive Code options go in `ec.config.mjs`, never in `astro.config.mjs`: `<Code>` refuses a config that holds function options, which would break `<Sample>`.
+- Starlight writes `data-theme="dark"` into the built HTML, so with JavaScript off the site is always dark; `tokens.css` has no `prefers-color-scheme` block on purpose (spec 0004, AC-4).
+- The theme leans on Starlight's variable names and one sidebar selector; after a Starlight upgrade, check both themes by eye, since axe only catches contrast breaks.
+- Expressive Code adds `tabindex` to scrollable code blocks after a short delay; an axe scan that runs too early reports `scrollable-region-focusable`.
+- Locally, Playwright reuses whatever already answers on port 3200; stop a stray `astro preview` first, or the tests run against an old build.
+
+## Agent skills
+
+- [playwright-best-practices](../.claude/skills/playwright-best-practices/): `currents-dev/playwright-best-practices-skill`, Playwright tests and axe scans
+- [playwright-cli](../.claude/skills/playwright-cli/): `microsoft/playwright-cli`, driving the docs site in a browser
 
 ## Related specs
 
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
+- [0004 Docs site skeleton](../docs/specs/0004-docs-site-skeleton/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
