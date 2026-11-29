@@ -51,11 +51,16 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check formatting
         run: pnpm exec prettier --check console website
-      # The console lint also checks tokens.css against tokens.json and fails on raw colours (spec 0003, AC-5).
+      # The console and website lints also check tokens.css against tokens.json and fail on raw colours
+      # (spec 0003, AC-5; spec 0004, AC-2). The website lint also enforces the sample rules (AC-10).
       - name: Lint
         run: pnpm lint
+      # The website typecheck also compiles every sample under website/samples/ (spec 0004, AC-8).
       - name: Typecheck
         run: pnpm typecheck
+      # The website's node:test suites for its check scripts (spec 0004, AC-14).
+      - name: Test
+        run: pnpm -r test
       - name: Build
         run: pnpm build
 
@@ -85,6 +90,34 @@ jobs:
         with:
           name: playwright-report
           path: console/playwright-report/
+          retention-days: 7
+
+  docs-e2e:
+    name: Docs Playwright and axe tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the docs site
+        run: pnpm --filter @orvano/website build
+      - name: Install Chromium
+        run: pnpm --filter @orvano/website exec playwright install --with-deps chromium
+      # Serves website/dist with astro preview on port 3200 (spec 0004, AC-12, AC-13).
+      - name: Run Playwright and axe
+        run: pnpm --filter @orvano/website test:e2e
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-playwright-report
+          path: website/playwright-report/
           retention-days: 7
 
   images:
