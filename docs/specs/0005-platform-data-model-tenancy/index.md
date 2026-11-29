@@ -298,8 +298,9 @@ CREATE POLICY project_wall ON <schema>.<table>
 
 Both live in `Orvano.Infrastructure`, insert with plain Npgsql on the caller's connection, and throw `InvalidOperationException` when the transaction is missing or belongs to another connection. Each sends one schema qualified, parameterized plain `INSERT` with no `RETURNING` and no `ON CONFLICT`, because the app login cannot read these tables and both need `SELECT`.
 
-- `IOutboxWriter.WriteAsync<T>(connection, transaction, type, organizationId?, projectId?, payload, JsonTypeInfo<T>, ct)`
-- `IAuditWriter.WriteAsync(connection, transaction, AuditEntry, ct)`, where `AuditEntry` holds `Action`, `TargetType`, `TargetId?`, `Diff?` (a `JsonElement?` already in the before and after shape), `OrganizationId?`, `ProjectId?`
+- `IOutboxWriter.WriteAsync<T>(connection, transaction, type, organizationId?, projectId?, payload, JsonTypeInfo<T>, occurredAt, ct)`
+- `IAuditWriter.WriteAsync(connection, transaction, AuditEntry, ct)`, where `AuditEntry` holds `Action`, `TargetType`, `TargetId?`, `Diff?` (a `JsonElement?` already in the before and after shape), `OrganizationId?`, `ProjectId?`, `OccurredAt`
+- Neither writer reads the clock. The caller reads `TimeProvider` once per change and passes that time to both, so the changed rows, the event and the audit row carry the same `occurred_at`.
 
 Event payload types live in `Orvano.Wire/Events/`. `ProjectCreated` carries `project_id`, `organization_id` and `name`.
 
@@ -322,7 +323,7 @@ Feature 7 adds no HTTP endpoint. Its surface is internal:
 | `ProjectProvisioner.CreateAsync` | Projects (internal) | organization ID, name | `ProjectId` | `ProjectNameTaken`, `OrganizationNotFound`, invalid name, `DatabaseNotReady` |
 | `ProjectProvisioner.EnsureAsync` | Projects (internal) | project ID | nothing | a role with a forbidden attribute; other Postgres errors pass through |
 | `ITenantDatabase.BeginAsync` | Infrastructure | project ID, access, claims | `TenantTransaction` | `ProjectNotProvisioned`, `DatabaseNotReady` |
-| `IOutboxWriter`, `IAuditWriter` | Infrastructure | connection, transaction, message | nothing | no open transaction |
+| `IOutboxWriter`, `IAuditWriter` | Infrastructure | connection, transaction, message, occurred time | nothing | no open transaction, no actor |
 | `ITenantContext` | Contracts | set once per scope | organization, project, actor, IP, request ID | read before set |
 
 **Value sourcing**:
