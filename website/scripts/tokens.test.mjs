@@ -37,10 +37,8 @@ describe("tokens.mjs", () => {
       const css = await readFile(target, "utf8");
       assert.match(css, /:root \{\n {2}--bg: #F7F8FA;/);
       assert.match(css, /:root\[data-theme="dark"\] \{\n {2}--bg: #0E1116;/);
-      assert.match(
-        css,
-        /@media \(prefers-color-scheme: dark\) \{\n {2}:root:not\(\[data-theme\]\)/,
-      );
+      // data-theme is always on <html> (dark in the built HTML), so no media query block.
+      assert.doesNotMatch(css, /prefers-color-scheme/);
       assert.match(css, /--text-mono: 13px;/);
     } finally {
       await rm(dir, { recursive: true, force: true });

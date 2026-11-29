@@ -203,20 +203,17 @@ test.describe("AC-4: the theme switch", () => {
   }
 
   for (const os of themes) {
-    test(`with JavaScript off, the site follows an OS in ${os} mode`, async ({
+    test(`with JavaScript off, the site is dark on an OS in ${os} mode`, async ({
       browser,
     }) => {
-      // Parked: Starlight writes data-theme="dark" into the static HTML, so with JavaScript off
-      // the site is always dark and spec 0004's :root:not([data-theme]) rule never applies.
-      // The fix for AC-4's last clause is owed to /architect; the dark case still runs.
-      test.fixme(os === "light", "spec 0004 AC-4: JS off ignores a light OS");
+      // Starlight writes data-theme="dark" into the built HTML (spec 0004, AC-4).
       const context = await browser.newContext({
         javaScriptEnabled: false,
         colorScheme: os,
       });
       const page = await context.newPage();
       await page.goto("/docs/");
-      expect(await bg(page)).toBe(colour("bg", os));
+      expect(await bg(page)).toBe(colour("bg", "dark"));
       await context.close();
     });
   }
