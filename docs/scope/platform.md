@@ -4,10 +4,19 @@ The shared model and plumbing every service module leans on: tenancy, API rules,
 
 ## M1 (Phase 1: Foundation)
 
-### 7. Platform data model & tenancy · needs a decision · Beta
+### 7. Platform data model & tenancy · in-progress · Beta
 The core entities (organization, member, project, platform, API key, agent token, audit event, outbox event), the prefixed sortable IDs, and the isolation shape: one schema per module, one tenant schema and one database role per project. The most expensive thing to redo, so it is decided first.
 **Done when:** the entities and ID scheme carry every v1 service without a breaking migration; each project gets its own schema and role; platform tables carry `project_id` with RLS as a second wall; an ID of the wrong type is rejected with a clear error.
-- [ ] Design it (spec): `/architect platform data model & tenancy`
+Spec [0005](../specs/0005-platform-data-model-tenancy/index.md)
+- [x] Design it (spec): `/architect platform data model & tenancy`
+- [ ] Build it: `/develop platform data model & tenancy`
+  - [ ] The thread: `ProjectId` and `OrganizationId`, the app login and the startup migrator, the Projects module and its provisioner, the tenant transaction, and a test that two projects cannot reach each other (AC-1, AC-5, AC-6, AC-8, AC-10, AC-11, AC-12, AC-16)
+  - [ ] The ID types: all eleven, JSON and EF Core converters, `core.typeid`, the AOT check, and the `id.invalid` and `id.wrong_type` errors (AC-2, AC-3, AC-4)
+  - [ ] Events, audit and the second wall: tenant context, the outbox and audit writers, the project wall policy, the EF Core interceptor and the catalog convention test (AC-10, AC-13, AC-14)
+  - [ ] Hardening: grants, startup repair and restore, the ready signal, retry and the fatal path, a plain owner login in the test fixture, the `OwnerDataSource` allow list (AC-6, AC-7, AC-8, AC-9, AC-15, AC-16)
+  - [ ] Docs: the IDs and project isolation pages, the `parse-id.ts` sample, the deploy README note (AC-17)
+- [ ] Verify it: `/check verify platform data model & tenancy`
+- [ ] Test it: `/test platform data model & tenancy`
 
 ### 8. API conventions · needs a decision
 The rules every endpoint follows, built once so agents and people get the same behavior everywhere.
