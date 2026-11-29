@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Shared server building blocks (outbox writer, jobs, Data Protection keys). Never references a module or Orvano.Host. -->
+  <!-- Shared server building blocks: the database logins and startup, the tenant transaction, the outbox and audit
+       writers, the error handler. Never references a module or Orvano.Host. -->
 
   <ItemGroup>
     <ProjectReference Include="..\Orvano.Wire\Orvano.Wire.csproj" />
@@ -8,11 +9,20 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- For IExceptionHandler and health checks (spec 0001 allows it here, spec 0005 adds it). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Npgsql.DependencyInjection" />
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" />
-    <!-- AddOrvanoDatabase takes IConfiguration and validates its options at startup. -->
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.UnitTests" />
+    <InternalsVisibleTo Include="Orvano.IntegrationTests" />
   </ItemGroup>
 
 </Project>

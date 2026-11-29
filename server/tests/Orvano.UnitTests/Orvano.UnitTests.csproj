@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Fast tests with no database: the ID codec and registry, name rules, the app login derivation. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Orvano.Wire\Orvano.Wire.csproj" />
+    <ProjectReference Include="..\..\src\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Projects\Orvano.Modules.Projects.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

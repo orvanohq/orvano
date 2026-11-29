@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Orvano.Infrastructure.Database;
 
 namespace Orvano.IntegrationTests;
 
@@ -11,13 +14,46 @@ namespace Orvano.IntegrationTests;
 public sealed class OrvanoAppFactory(
     string? connectionString,
     string? executorBaseUrl = OrvanoAppFactory.ExecutorBaseUrl,
-    string? consoleRootPath = null)
+    string? consoleRootPath = null,
+    IReadOnlyDictionary<string, string>? settings = null,
+    Action<IServiceCollection>? configureServices = null)
     : WebApplicationFactory<Program>
 {
     public const string ExecutorBaseUrl = "http://orvano-executor:8080";
 
+    private static readonly TimeSpan ReadyWithin = TimeSpan.FromSeconds(60);
+
     /// <summary>Every log entry the host wrote, for tests that check startup messages.</summary>
     public RecordingLoggerProvider Logs { get; } = new();
+
+    /// <summary>Starts the host and waits until the database startup steps have finished.</summary>
+    public async Task<OrvanoAppFactory> StartAsync(CancellationToken cancellationToken)
+    {
+        var readiness = Services.GetRequiredService<DatabaseReadiness>();
+        var stopping = Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopping);
+        timeout.CancelAfter(ReadyWithin);
+        try
+        {
+            await readiness.WaitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            var errors = string.Join(Environment.NewLine, Logs.Entries.Where(e => e.Level >= LogLevel.Warning).Select(e => $"{e.Level}: {e.Message} {e.Exception}"));
+            Assert.Fail($"The database did not become ready.{Environment.NewLine}{errors}");
+        }
+
+        return this;
+    }
+
+    /// <summary>Waits until the host stops on its own, as it does after a fatal startup failure.</summary>
+    public async Task WaitForStopAsync(CancellationToken cancellationToken)
+    {
+        var stopping = Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        await Task.Delay(ReadyWithin, stopping).ContinueWith(_ => { }, cancellationToken, TaskContinuationOptions.None, TaskScheduler.Default);
+        Assert.True(stopping.IsCancellationRequested, "The host did not stop.");
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -28,6 +64,15 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Console:RootPath", consoleRootPath);
         }
 
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
+        if (configureServices is not null)
+        {
+            builder.ConfigureServices(configureServices);
+        }
     }
 }

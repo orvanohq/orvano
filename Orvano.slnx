@@ -12,8 +12,12 @@
     <Project Path="server/src/Orvano.ServiceDefaults/Orvano.ServiceDefaults.csproj" />
     <Project Path="server/src/Orvano.Wire/Orvano.Wire.csproj" />
   </Folder>
+  <Folder Name="/server/src/Modules/">
+    <Project Path="server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj" />
+  </Folder>
   <Folder Name="/server/tests/">
     <Project Path="server/tests/Orvano.ArchitectureTests/Orvano.ArchitectureTests.csproj" />
     <Project Path="server/tests/Orvano.IntegrationTests/Orvano.IntegrationTests.csproj" />
+    <Project Path="server/tests/Orvano.UnitTests/Orvano.UnitTests.csproj" />
   </Folder>
 </Solution>

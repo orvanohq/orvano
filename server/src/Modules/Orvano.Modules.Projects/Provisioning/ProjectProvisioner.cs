@@ -1,0 +1,275 @@
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using NpgsqlTypes;
+using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
+using Orvano.Modules.Projects.Domain;
+using Orvano.Modules.Projects.Persistence;
+using Orvano.Wire;
+using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Modules.Projects.Provisioning;
+
+/// <summary>What <see cref="ProjectProvisioner.CreateAsync"/> returns.</summary>
+internal abstract record CreateProjectResult
+{
+    private CreateProjectResult()
+    {
+    }
+
+    /// <summary>The project, its row, roles, schema, event and audit row were committed together.</summary>
+    public sealed record Created(ProjectId ProjectId) : CreateProjectResult;
+
+    /// <summary>The organization already has a project with this name, ignoring case. Nothing was created.</summary>
+    public sealed record NameTaken : CreateProjectResult;
+
+    /// <summary>The organization does not exist. Nothing was created.</summary>
+    public sealed record OrganizationNotFound : CreateProjectResult;
+
+    /// <summary>The name breaks the naming rules. Nothing was created.</summary>
+    public sealed record InvalidName(string Reason) : CreateProjectResult;
+}
+
+/// <summary>
+/// Makes and repairs a project's schema and roles (spec 0005, "The provisioner"). Raw Npgsql on an owner connection,
+/// all SQL schema qualified, every identifier built only from the project ID's text.
+/// </summary>
+internal sealed partial class ProjectProvisioner(
+    OwnerDataSource owner,
+    DatabaseReadiness readiness,
+    IOutboxWriter outbox,
+    IAuditWriter audit,
+    TimeProvider time,
+    ILogger<ProjectProvisioner> logger)
+{
+    private const string Insert = """
+        INSERT INTO projects.projects (id, organization_id, name, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $4)
+        """;
+
+    private const string ReadRole = """
+        SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls, rolcanlogin, rolinherit
+        FROM pg_catalog.pg_roles WHERE rolname = $1
+        """;
+
+    private const string RoleAttributes = "NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS";
+
+    /// <summary>
+    /// Creates a project in one owner transaction: the row, both roles, the schema, the <c>project.created</c> event
+    /// and its audit row. Any failure leaves none of them behind.
+    /// </summary>
+    public async Task<CreateProjectResult> CreateAsync(OrganizationId organizationId, string name, CancellationToken cancellationToken)
+    {
+        readiness.ThrowIfNotReady();
+
+        if (!ProjectName.TryCreate(name, out var projectName, out var reason))
+        {
+            return new CreateProjectResult.InvalidName(reason);
+        }
+
+        var project = Project.Create(organizationId, projectName, time.GetUtcNow());
+
+        await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using (var insert = new NpgsqlCommand(Insert, connection, transaction))
+            {
+                insert.Parameters.Add(new NpgsqlParameter { Value = project.Id.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+                insert.Parameters.Add(new NpgsqlParameter { Value = organizationId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+                insert.Parameters.Add(new NpgsqlParameter { Value = project.Name.Value, NpgsqlDbType = NpgsqlDbType.Text });
+                insert.Parameters.Add(new NpgsqlParameter { Value = project.CreatedAt, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var ownerRole = ProjectSchema.Quote(ProjectSchema.OwnerRole(project.Id));
+            var api = ProjectSchema.Quote(ProjectSchema.ApiRole(project.Id));
+            await ExecuteAsync(connection, transaction, cancellationToken,
+                $"CREATE ROLE {ownerRole} {RoleAttributes}",
+                $"CREATE ROLE {api} {RoleAttributes}");
+            await GrantAndCreateSchemaAsync(connection, transaction, project.Id, ifNotExists: false, cancellationToken).ConfigureAwait(false);
+
+            await outbox.WriteAsync(connection, transaction, ProjectCreated.Type, organizationId, project.Id,
+                new ProjectCreated(project.Id, organizationId, project.Name.Value), OrvanoJsonContext.Default.ProjectCreated, cancellationToken).ConfigureAwait(false);
+            await audit.WriteAsync(connection, transaction,
+                new AuditEntry(ProjectCreated.Type, "project", project.Id.ToString(), CreatedDiff(project.Name.Value), organizationId, project.Id), cancellationToken).ConfigureAwait(false);
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException exception) when (exception is { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ProjectsDbContext.NameIndex })
+        {
+            return new CreateProjectResult.NameTaken();
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return new CreateProjectResult.OrganizationNotFound();
+        }
+
+        LogCreated(logger, project.Id);
+        return new CreateProjectResult.Created(project.Id);
+    }
+
+    /// <summary>
+    /// Makes the project's roles, grants and schema right again, each step safe to repeat, and gives every table and
+    /// sequence in its schema back to the project's <c>owner</c> role. Writes no event.
+    /// </summary>
+    public async Task EnsureAsync(NpgsqlConnection connection, ProjectId project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        await EnsureRoleAsync(connection, transaction, ProjectSchema.OwnerRole(project), cancellationToken).ConfigureAwait(false);
+        await EnsureRoleAsync(connection, transaction, ProjectSchema.ApiRole(project), cancellationToken).ConfigureAwait(false);
+        await GrantAndCreateSchemaAsync(connection, transaction, project, ifNotExists: true, cancellationToken).ConfigureAwait(false);
+        await RepairOwnershipAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The module's startup task: runs <see cref="EnsureAsync"/> for every project, on its own owner connection.</summary>
+    public async Task RepairAllAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        var projects = new List<ProjectId>();
+        await using (var command = new NpgsqlCommand("SELECT id FROM projects.projects ORDER BY id", connection))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                projects.Add(ProjectId.From(reader.GetGuid(0)));
+            }
+        }
+
+        foreach (var project in projects)
+        {
+            await EnsureAsync(connection, project, cancellationToken).ConfigureAwait(false);
+        }
+
+        LogRepaired(logger, projects.Count);
+    }
+
+    private async Task GrantAndCreateSchemaAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, bool ifNotExists, CancellationToken cancellationToken)
+    {
+        var ownerRole = ProjectSchema.Quote(ProjectSchema.OwnerRole(project));
+        var apiRole = ProjectSchema.Quote(ProjectSchema.ApiRole(project));
+        var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(project));
+        var app = "\"" + owner.Logins.AppUser + "\"";
+
+        await ExecuteAsync(connection, transaction, cancellationToken,
+            $"GRANT {ownerRole}, {apiRole} TO {app} WITH INHERIT FALSE, SET TRUE",
+            $"GRANT {ownerRole} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE",
+            ifNotExists ? $"CREATE SCHEMA IF NOT EXISTS {schema}" : $"CREATE SCHEMA {schema}",
+            $"GRANT USAGE, CREATE ON SCHEMA {schema} TO {ownerRole}",
+            $"GRANT USAGE ON SCHEMA {schema} TO {apiRole}");
+    }
+
+    // A missing role gets the full attribute list. A present one only ever gets NOLOGIN and NOINHERIT: Postgres 16
+    // and later refuse a non superuser that changes the other attributes, so those are checked and reported instead.
+    private static async Task EnsureRoleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, CancellationToken cancellationToken)
+    {
+        bool[]? state = null;
+        await using (var read = new NpgsqlCommand(ReadRole, connection, transaction))
+        {
+            read.Parameters.Add(new NpgsqlParameter { Value = role, NpgsqlDbType = NpgsqlDbType.Text });
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                state = [.. Enumerable.Range(0, 7).Select(reader.GetBoolean)];
+            }
+        }
+
+        var quoted = ProjectSchema.Quote(role);
+        if (state is null)
+        {
+            await ExecuteAsync(connection, transaction, cancellationToken, $"CREATE ROLE {quoted} {RoleAttributes}").ConfigureAwait(false);
+            return;
+        }
+
+        string[] names = ["SUPERUSER", "CREATEROLE", "CREATEDB", "REPLICATION", "BYPASSRLS"];
+        for (var i = 0; i < names.Length; i++)
+        {
+            if (state[i])
+            {
+                throw new DatabaseStartupException($"The project role '{role}' has {names[i]}. Remove it by hand (ALTER ROLE as a superuser); project roles must be plain.");
+            }
+        }
+
+        if (state[5] || state[6])
+        {
+            await ExecuteAsync(connection, transaction, cancellationToken, $"ALTER ROLE {quoted} NOLOGIN NOINHERIT").ConfigureAwait(false);
+        }
+    }
+
+    private static async Task RepairOwnershipAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
+    {
+        // Tables first (their owned sequences follow them), then sequences that belong to no table.
+        const string Find = """
+            SELECT c.relname, c.relkind
+            FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = $1
+              AND c.relowner <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = $2)
+              AND (c.relkind IN ('r', 'p')
+                   OR (c.relkind = 'S' AND NOT EXISTS (
+                         SELECT 1 FROM pg_catalog.pg_depend d
+                         WHERE d.objid = c.oid AND d.classid = 'pg_catalog.pg_class'::regclass AND d.deptype IN ('a', 'i'))))
+            ORDER BY c.relkind DESC, c.relname
+            """;
+
+        var schema = ProjectSchema.SchemaName(project);
+        var ownerRole = ProjectSchema.OwnerRole(project);
+        var targets = new List<(string Name, char Kind)>();
+        await using (var find = new NpgsqlCommand(Find, connection, transaction))
+        {
+            find.Parameters.Add(new NpgsqlParameter { Value = schema, NpgsqlDbType = NpgsqlDbType.Text });
+            find.Parameters.Add(new NpgsqlParameter { Value = ownerRole, NpgsqlDbType = NpgsqlDbType.Text });
+            await using var reader = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                targets.Add((reader.GetString(0), reader.GetChar(1)));
+            }
+        }
+
+        foreach (var (name, kind) in targets)
+        {
+            var target = $"{ProjectSchema.Quote(schema)}.\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+            var statement = kind == 'S' ? "ALTER SEQUENCE" : "ALTER TABLE";
+            await ExecuteAsync(connection, transaction, cancellationToken, $"{statement} {target} OWNER TO {ProjectSchema.Quote(ownerRole)}").ConfigureAwait(false);
+        }
+    }
+
+    private static JsonElement CreatedDiff(string name)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteNull("before");
+            writer.WriteStartObject("after");
+            writer.WriteString("name", name);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        using var document = JsonDocument.Parse(buffer.ToArray());
+        return document.RootElement.Clone();
+    }
+
+    private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken, params string[] statements)
+    {
+        foreach (var statement in statements)
+        {
+            await using var command = new NpgsqlCommand(statement, connection, transaction);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Created the project {ProjectId} with its schema and roles")]
+    private static partial void LogCreated(ILogger logger, ProjectId projectId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Checked the schema and roles of {Count} projects")]
+    private static partial void LogRepaired(ILogger logger, int count);
+}
