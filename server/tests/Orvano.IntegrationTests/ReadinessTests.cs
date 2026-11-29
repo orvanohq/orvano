@@ -24,6 +24,7 @@ public sealed class ReadinessTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task Readyz_turns_unavailable_while_postgres_is_unreachable_and_recovers_without_a_restart()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        await _factory.StartAsync(cancellationToken);
         using var client = _factory.CreateClient();
         Assert.Equal((HttpStatusCode.OK, "ok"), await GetStatusAsync(client, "/readyz", cancellationToken));
 

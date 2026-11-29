@@ -13,6 +13,7 @@ public sealed class HealthEndpointTests(PostgresFixture postgres) : IClassFixtur
     [InlineData("/readyz")]
     public async Task Endpoint_returns_ok_with_the_status_field_only(string path)
     {
+        await _factory.StartAsync(TestContext.Current.CancellationToken);
         using var client = _factory.CreateClient();
 
         using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);

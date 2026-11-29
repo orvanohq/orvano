@@ -8,6 +8,7 @@
     <ProjectReference Include="..\Orvano.Wire\Orvano.Wire.csproj" />
     <ProjectReference Include="..\Orvano.Contracts\Orvano.Contracts.csproj" />
     <ProjectReference Include="..\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Orvano.Modules.Projects\Orvano.Modules.Projects.csproj" />
   </ItemGroup>
 
 </Project>
