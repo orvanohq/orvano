@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Infrastructure.Database;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -63,9 +62,9 @@ public sealed class StartupFailureTests(PostgresFixture postgres) : IClassFixtur
         var owner = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Password = null }.ConnectionString;
         await using var factory = new OrvanoAppFactory(owner);
 
-        var exception = Record.Exception(() => factory.CreateClient());
+        var validation = factory.StartupValidationFailure();
 
-        var validation = Assert.IsType<OptionsValidationException>(Unwrap(exception));
+        Assert.NotNull(validation);
         Assert.Contains("ConnectionStrings:orvano", validation.Message, StringComparison.Ordinal);
         Assert.Contains("Password", validation.Message, StringComparison.Ordinal);
     }
@@ -85,23 +84,5 @@ public sealed class StartupFailureTests(PostgresFixture postgres) : IClassFixtur
         Assert.Contains(expectedInMessage, critical.Exception?.ToString(), StringComparison.Ordinal);
         Assert.False(readiness.IsReady);
         Environment.ExitCode = 0;
-    }
-
-    private static Exception? Unwrap(Exception? exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is OptionsValidationException)
-            {
-                return current;
-            }
-
-            if (current is AggregateException aggregate && aggregate.InnerExceptions.OfType<OptionsValidationException>().FirstOrDefault() is { } inner)
-            {
-                return inner;
-            }
-        }
-
-        return exception;
     }
 }

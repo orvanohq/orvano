@@ -47,24 +47,7 @@ public sealed class StartupValidationTests
         Assert.Contains("Executor:BaseUrl", failure.Message, StringComparison.Ordinal);
     }
 
-    private static OptionsValidationException AssertStartupFails(OrvanoAppFactory factory)
-    {
-        var exception = Record.Exception(() => factory.CreateClient());
-
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is OptionsValidationException validation)
-            {
-                return validation;
-            }
-
-            if (current is AggregateException aggregate && aggregate.InnerExceptions.OfType<OptionsValidationException>().FirstOrDefault() is { } inner)
-            {
-                return inner;
-            }
-        }
-
-        Assert.Fail($"Expected startup to fail with an options validation error, got: {exception?.ToString() ?? "no error"}");
-        throw new InvalidOperationException("unreachable");
-    }
+    private static OptionsValidationException AssertStartupFails(OrvanoAppFactory factory) =>
+        factory.StartupValidationFailure()
+        ?? throw new Xunit.Sdk.XunitException($"Expected startup to fail with an options validation error. Logged:{Environment.NewLine}{factory.Logs.AllText}");
 }

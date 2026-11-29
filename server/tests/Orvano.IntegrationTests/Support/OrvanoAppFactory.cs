@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Database;
 
 namespace Orvano.IntegrationTests;
@@ -47,12 +48,42 @@ public sealed class OrvanoAppFactory(
         return this;
     }
 
+    /// <summary>
+    /// Starts the host expecting a setting to fail validation, and returns that error, or null when there was none.
+    /// A host that fails this fast can be disposed before <see cref="WebApplicationFactory{TEntryPoint}"/> reads its
+    /// services, which surfaces as <see cref="ObjectDisposedException"/> instead. The host has logged the real error by
+    /// then ("Hosting failed to start"), so the recorded logs are searched too.
+    /// </summary>
+    public OptionsValidationException? StartupValidationFailure()
+    {
+        var exception = Record.Exception(() => CreateClient());
+        return FindValidation(exception) ?? Logs.Entries.Select(entry => FindValidation(entry.Exception)).FirstOrDefault(found => found is not null);
+    }
+
     /// <summary>Waits until the host stops on its own, as it does after a fatal startup failure.</summary>
     public async Task WaitForStopAsync(CancellationToken cancellationToken)
     {
         var stopping = Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
         await Task.Delay(ReadyWithin, stopping).ContinueWith(_ => { }, cancellationToken, TaskContinuationOptions.None, TaskScheduler.Default);
         Assert.True(stopping.IsCancellationRequested, "The host did not stop.");
+    }
+
+    private static OptionsValidationException? FindValidation(Exception? exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is OptionsValidationException validation)
+            {
+                return validation;
+            }
+
+            if (current is AggregateException aggregate && aggregate.InnerExceptions.Select(FindValidation).FirstOrDefault(found => found is not null) is { } inner)
+            {
+                return inner;
+            }
+        }
+
+        return null;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
