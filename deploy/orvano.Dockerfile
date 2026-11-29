@@ -30,6 +30,8 @@ COPY server/src/Orvano.Wire/Orvano.Wire.csproj server/src/Orvano.Wire/
 COPY server/src/Orvano.Contracts/Orvano.Contracts.csproj server/src/Orvano.Contracts/
 COPY server/src/Orvano.Infrastructure/Orvano.Infrastructure.csproj server/src/Orvano.Infrastructure/
 COPY server/src/Orvano.ServiceDefaults/Orvano.ServiceDefaults.csproj server/src/Orvano.ServiceDefaults/
+# Every module the Host references needs its project file here too, or publish finds no restore output for it.
+COPY server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj server/src/Modules/Orvano.Modules.Projects/
 COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
 RUN dotnet restore server/src/Orvano.Host/Orvano.Host.csproj -a $TARGETARCH
 
