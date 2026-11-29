@@ -1,4 +1,4 @@
-# Verify: Docs site skeleton · spec 0004 · updated 2026-11-28
+# Verify: Docs site skeleton · spec 0004 · updated 2026-11-28 (AC-4 revised)
 _Steps derived from spec 0004 acceptance criteria and its Value sourcing table. `/check verify` runs these; `/test` locks the durable ones._
 
 ## UI / manual
@@ -12,8 +12,7 @@ Build the site (`pnpm --filter @orvano/website build`), then serve it with `pnpm
 - [ ] Open `/docs/start/check-your-server/` → it explains `/healthz` and `/readyz`, shows the `curl` line and `{ "status": "ok" }` inline, and a block titled `check-health.ts` whose text equals `website/samples/typescript/check-health.ts` → AC-7
 - [ ] Code blocks, the title tab and the terminal frame → `surface-subtle` background, a `border` hairline (including the line under the tab and the terminal bar), rounded corners, no shadow, readable syntax colours in both themes → AC-11
 - [ ] Theme switch → offers Dark, Light and Auto. Auto follows the OS; Light overrides an OS in dark mode and Dark overrides an OS in light mode; a reload keeps the choice → AC-4
-- [ ] Turn JavaScript off with the OS in dark mode → the site is dark → AC-4
-- [ ] Turn JavaScript off with the OS in light mode → the site should be light. **Known gap:** it stays dark, because Starlight writes `data-theme="dark"` into the HTML. Owed to `/architect`; the e2e case is parked with `test.fixme` → AC-4
+- [ ] Turn JavaScript off, with the OS in dark mode and then in light mode → the site is dark both times (Starlight writes `data-theme="dark"` into the HTML) → AC-4
 - [ ] DevTools Network on both pages → no request leaves `localhost:3200`; IBM Plex Sans and Mono load from `/_astro/` → AC-5
 - [ ] Tab through `/docs/start/check-your-server/` → the site title, the theme select and the first sidebar link each show a 2px `brand` ring, not clipped by the sidebar pane → AC-12
 - [ ] The search button shows "Search" with no "Ctrl K" hint, and Ctrl K (or ⌘K) still opens search → AC-12
@@ -30,7 +29,7 @@ Build the site (`pnpm --filter @orvano/website build`), then serve it with `pnpm
 - [ ] Add a `ts` fence, a fence with no language, and a direct `<Code>` to a page, run `lint` → each fails with `file:line` → AC-10
 - [ ] Add an unshown file under `website/samples/typescript/`, run `lint` → fails naming it → AC-10
 - [ ] `pnpm --filter @orvano/website test` → 17 pass, 0 fail → AC-14
-- [ ] `pnpm --filter @orvano/website test:e2e` (after a build) → 24 pass, 1 skipped (the parked JS off light case) → AC-3, AC-4, AC-5, AC-6, AC-7, AC-11, AC-12
+- [ ] `pnpm --filter @orvano/website test:e2e` (after a build) → 25 pass → AC-3, AC-4, AC-5, AC-6, AC-7, AC-11, AC-12
 - [ ] On a pushed branch, CI → the `web` job runs lint, typecheck, Test and build; the `docs-e2e` job runs the Playwright and axe tests → AC-8, AC-13
 
 ## Value sourcing
@@ -56,4 +55,4 @@ Build the site (`pnpm --filter @orvano/website build`), then serve it with `pnpm
 
 ## Acceptance-criteria coverage
 
-- AC-1: build, sitemap and redirect steps · AC-2: tokens and raw colour steps · AC-3: sidebar, top bar and e2e · AC-4: theme switch and JS off steps (light OS with JS off is a known gap) · AC-5: network step · AC-6: home and sidebar steps · AC-7: sample page step · AC-8: type error and CI steps · AC-9: missing file and unknown extension builds · AC-10: fence, `<Code>` and unshown sample lint steps · AC-11: code block step · AC-12: focus ring and search button steps, e2e axe scan · AC-13: CI step · AC-14: `test` step
+- AC-1: build, sitemap and redirect steps · AC-2: tokens and raw colour steps · AC-3: sidebar, top bar and e2e · AC-4: theme switch and JS off steps · AC-5: network step · AC-6: home and sidebar steps · AC-7: sample page step · AC-8: type error and CI steps · AC-9: missing file and unknown extension builds · AC-10: fence, `<Code>` and unshown sample lint steps · AC-11: code block step · AC-12: focus ring and search button steps, e2e axe scan · AC-13: CI step · AC-14: `test` step

@@ -19,7 +19,7 @@ This spec designs the thin docs site that every later feature adds its page to. 
 - **AC-1**: `pnpm --filter @orvano/website build` writes a static site to `website/dist` and prints no warning about a missing `site`. `dist/docs/index.html` and `dist/docs/start/check-your-server/index.html` exist. `dist/index.html` sends the browser to `/docs/`. The sitemap lists both pages under `https://orvano.dev/docs/`.
 - **AC-2**: `website/src/styles/tokens.css` is generated from `docs/design/design-system/tokens.json` by a script. The website `lint` fails when the committed file differs from what the script would write. `lint` also fails on any hex colour or colour function with literal values in `website/src` outside that generated file.
 - **AC-3**: In both themes the page background is `bg`, body text is `ink`, links are `brand`, the top bar and sidebar are `surface` with a `border` hairline, and the current sidebar item is `brand-subtle` with `brand-ink` text. The top bar shows the placeholder mark (a 10px `brand` square with `radius-sm` corners) and "Orvano" in `ink`, weight 600, linking to `/docs/`. Body text is 16px IBM Plex Sans (Starlight's reading sizes), and code is 13px IBM Plex Mono.
-- **AC-4**: The theme switch offers Auto, Dark and Light. Auto follows the OS. Light and Dark override the OS in both directions, and the choice survives a reload. With JavaScript off, the site follows the OS.
+- **AC-4**: The theme switch offers Auto, Dark and Light. Auto follows the OS. Light and Dark override the OS in both directions, and the choice survives a reload. With JavaScript off, the site shows the dark theme on any OS, because Starlight writes `data-theme="dark"` into every built page.
 - **AC-5**: IBM Plex Sans and IBM Plex Mono load in weights 400, 500 and 600 from files in the site itself. Loading either page makes no request to another origin.
 - **AC-6**: `/docs/` is a plain docs page (no hero) with one paragraph on what Orvano is, a note saying Orvano is pre alpha, and a "Start here" list that links to "Check your server" and to the GitHub repo. The sidebar has one group, "Start here", holding "Overview" and "Check your server".
 - **AC-7**: `/docs/start/check-your-server/` explains `/healthz` and `/readyz`, shows a `curl` line and its JSON answer inline, and shows `website/samples/typescript/check-health.ts` through `<Sample>`. The code on the page equals the file's text exactly (apart from the last line break). The block's title is `check-health.ts` and its language is TypeScript.
@@ -45,6 +45,7 @@ Calls made in this spec (pick, why, runner up):
 - **Example address**: pages use `https://orvano.example.com` (a reserved example domain). Runner up: `https://localhost`, which fails in Node until Caddy's local certificate is trusted.
 - **Script tests**: `node:test` with fixture folders, no new dependency. Runner up: leave the failure paths to `/check verify` by hand, which a later edit can break silently.
 - **Preview server for tests**: `astro preview` on port 3200. Runner up: a custom static server like the console's, which the docs site does not need because it has no host rules to copy.
+- **JavaScript off**: the site shows the dark theme, as Starlight does by default. Runner up: a build hook that removes `data-theme` from every built page plus Expressive Code's dark mode media query, which keeps "follow the OS" but rewrites Starlight's output and changes how code block themes are picked.
 
 **Implementation skills**: `playwright-best-practices` (`currents-dev/playwright-best-practices-skill`, `.claude/skills/playwright-best-practices/`)
 
@@ -101,7 +102,7 @@ Replaces Starlight's title, which links to `/` (only the redirect page) and is c
 `scripts/tokens.mjs` reads `tokens.json` and writes `src/styles/tokens.css`:
 - Light colour values, spacing, radius, shadow and the two font families on `:root`.
 - Dark colour values under `:root[data-theme="dark"]`. Starlight always writes `data-theme` as `light` or `dark` on `<html>` (Auto is resolved by its script), so this one rule makes the switch work in both directions.
-- The same dark values under `@media (prefers-color-scheme: dark) { :root:not([data-theme]) { ... } }`, for readers with JavaScript off.
+- No `prefers-color-scheme` block. Starlight writes `data-theme="dark"` into the built HTML and its script swaps it, so `data-theme` is always present; with JavaScript off the dark rule above applies.
 - The type scale as `--text-<name>`, `--text-<name>--line-height` and `--text-<name>--font-weight` on `:root` (the same names the console uses).
 - `--check` exits 1 when the committed file differs. Scripts: `tokens` writes, `tokens:check` compares.
 
@@ -232,7 +233,7 @@ Playwright config mirrors the console's: Chromium only, `baseURL` `http://localh
 - **AC-12**: the axe scan on each page, theme and width listed in the AC. Tab to the first sidebar link, the theme select and the site title, and check that each has a 2px outline in `brand` and that the ring is not clipped (its box sits inside the visible viewport and the sidebar pane).
 - **AC-1**: `/` lands on `/docs/`. A file check reads `dist/sitemap-0.xml` and finds both page addresses under `https://orvano.dev/docs/`.
 - **AC-3**: computed styles: `body` background `bg` and colour `ink`, a content link `brand`, the top bar and sidebar `surface`, the current sidebar link `brand-subtle` background with `brand-ink` text, the title text `ink` at weight 600, the mark 10 by 10 in `brand`, body font size 16px with IBM Plex Sans first in the family, and code 13px with IBM Plex Mono first. Checked in both themes.
-- **AC-4**: with the OS emulated dark and Light chosen, `body` background is the light `bg`, and the reverse. After a reload the choice holds. A second context with JavaScript off and the OS dark shows the dark `bg`.
+- **AC-4**: with the OS emulated dark and Light chosen, `body` background is the light `bg`, and the reverse. After a reload the choice holds. A second context with JavaScript off shows the dark `bg` with the OS emulated light, and again with it dark.
 - **AC-5**: no request leaves the page's origin on either page.
 - **AC-6**: the home page has no hero, holds the pre alpha note, and its "Start here" list links to `/docs/start/check-your-server/` and the GitHub repo. The sidebar shows "Start here" with "Overview" and "Check your server".
 - **AC-7**: the sample block's `.ec-line` elements, their text joined with `\n`, equal the text of `samples/typescript/check-health.ts` without its last line break. The block title is `check-health.ts`.
@@ -262,7 +263,7 @@ A `docs-e2e` job that mirrors `console-e2e`: install, `pnpm --filter @orvano/web
 | Build | Root redirect target | This spec, "URL layout" |
 | Token generation | Colours, spacing, radius, shadow, fonts, type scale | `docs/design/design-system/tokens.json` |
 | Theme | Which token each Starlight variable gets | This spec, "Theme mapping" |
-| Theme | Light or dark | Starlight's `data-theme` on `<html>`, or the OS when JavaScript is off |
+| Theme | Light or dark | Starlight's `data-theme` on `<html>`: its script sets it from the switch or the OS, and the built HTML carries `dark` when JavaScript is off |
 | Fonts | Font files and family names | The Fontsource packages. The names match `tokens.json` |
 | Code blocks | Syntax colours | The bundled `github-light` and `github-dark` themes |
 | Code blocks | Block background | `surface-subtle` from `tokens.json` |
@@ -306,7 +307,7 @@ None for the site. The sample reads `ORVANO_URL` (the address of the reader's Or
 - Failure: a `ts` fence, an unshown sample, a direct `<Code>`, a missing `<Sample>` file, each fails `check-samples` with the file and line (`node:test`), verifies **AC-10**, **AC-14**
 - Failure: point `<Sample>` at a missing file, the build fails naming it (`/check verify`), verifies **AC-9**
 - Failure: a stale `tokens.css`, and a hex colour in a `.css` file, each fails its check (`node:test`), verifies **AC-2**, **AC-14**
-- Theme: OS dark with Light chosen shows light tokens, the reverse, a reload, and JavaScript off (Playwright), verifies **AC-4**
+- Theme: OS dark with Light chosen shows light tokens, the reverse, a reload, and JavaScript off showing dark on a light OS (Playwright), verifies **AC-4**
 - Look: computed colours, sizes, the title and the mark match the tokens (Playwright), verifies **AC-3**, **AC-6**
 - Code frame: editor, tab and terminal frame on `surface-subtle`, `border`, `radius-md`, no shadow (Playwright), verifies **AC-11**
 - Accessibility: axe finds nothing on both pages in both themes, and the focus ring is 2px `brand` and unclipped (Playwright), verifies **AC-12**
@@ -341,6 +342,7 @@ Tracer Bullet: step 1 runs the whole pipe (sample file, compile, page, build) wi
 - Compile only proves the types, not that the sample works against a live server.
 - The inline list is strict. The first page that needs SQL or another language must add it on purpose.
 - Until the landing page exists, `/` is a redirect page.
+- With JavaScript off, a reader on a light OS gets the dark theme. Dark meets AA, so the page stays readable, just not in the reader's preferred scheme.
 
 **Neutral**:
 - The docs body is 16px while the console's is 14px, by choice.
