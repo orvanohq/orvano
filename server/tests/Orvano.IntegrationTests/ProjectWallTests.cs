@@ -163,6 +163,20 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
             ORDER BY 1 DESC
             """, Cancel, AppUser);
 
+    [Fact]
+    public async Task The_rows_an_ef_core_context_sees_follow_the_project_in_its_tenant_context()
+    {
+        Assert.Equal(["a1", "a2"], await LabelsSeenAsync(_a));
+        Assert.Equal(["b1"], await LabelsSeenAsync(_b));
+    }
+
+    private async Task<List<string>> LabelsSeenAsync(ProjectId project)
+    {
+        await using var context = CreateContext(project);
+        await using var transaction = await context.Database.BeginTransactionAsync(Cancel);
+        return await context.Items.Select(i => i.Label).OrderBy(l => l).ToListAsync(Cancel);
+    }
+
     private ProbeDbContext CreateContext(ProjectId? project)
     {
         var tenant = new TenantContextHolder();

@@ -16,7 +16,7 @@ Spec [0005](../specs/0005-platform-data-model-tenancy/index.md) · code in `serv
   - [x] Hardening: grants, startup repair and restore, the ready signal, retry and the fatal path, a plain owner login in the test fixture, the `OwnerDataSource` allow list (AC-6, AC-7, AC-8, AC-9, AC-15, AC-16)
   - [x] Docs: the IDs and project isolation pages, the `parse-id.ts` sample, the deploy README note (AC-17)
 - [x] Verify it: `/check verify platform data model & tenancy`
-- [ ] Test it: `/test platform data model & tenancy`
+- [x] Test it: `/test platform data model & tenancy`
 
 ### 8. API conventions · needs a decision
 The rules every endpoint follows, built once so agents and people get the same behavior everywhere.

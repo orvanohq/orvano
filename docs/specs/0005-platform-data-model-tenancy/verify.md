@@ -27,13 +27,13 @@ _Steps derived from spec 0005 acceptance criteria. `/check verify` runs these; `
 ## Value sourcing
 - [x] Change the owner password and restart → the app login's password follows it (set again with a verifier), and no request login breaks → Ensure app login: Password
 - [x] Set `Database:RuntimeRole` → that name is used as the app login and in every project grant → Create project: app login named in the grants
-- [ ] Vary `Database:Tenant:RulesStatementTimeout`, `BypassStatementTimeout`, `LockTimeout` → `current_setting` in a tenant transaction follows each, per access mode → Begin tenant transaction: timeouts
-- [ ] Begin with `TenantAccess.Rules` then `TenantAccess.Bypass` → role is `prj_<id>_api` then `prj_<id>_owner` → Begin tenant transaction: role
-- [ ] Pass `claimsJson` and then `null` → `orvano.claims` is the JSON, then `{}` → Begin tenant transaction: claims
-- [ ] Set a different actor (`system`, `account`) in `ITenantContext` → `actor_type`, `actor_id`, `actor_name` on the outbox and audit rows follow; reading the actor before it is set throws → Any write: actor
-- [ ] Set `ProjectId` on the EF Core scope's `ITenantContext` to A, then B → the walled rows seen follow → EF Core transaction: `orvano.project_id`
+- [x] Vary `Database:Tenant:RulesStatementTimeout`, `BypassStatementTimeout`, `LockTimeout` → `current_setting` in a tenant transaction follows each, per access mode → Begin tenant transaction: timeouts
+- [x] Begin with `TenantAccess.Rules` then `TenantAccess.Bypass` → role is `prj_<id>_api` then `prj_<id>_owner` → Begin tenant transaction: role
+- [x] Pass `claimsJson` and then `null` → `orvano.claims` is the JSON, then `{}` → Begin tenant transaction: claims
+- [x] Set a different actor (`system`, `account`) in `ITenantContext` → `actor_type`, `actor_id`, `actor_name` on the outbox and audit rows follow; reading the actor before it is set throws → Any write: actor
+- [x] Set `ProjectId` on the EF Core scope's `ITenantContext` to A, then B → the walled rows seen follow → EF Core transaction: `orvano.project_id`
 - [x] Create with name `  Shop  ` → stored, event payload and audit `diff` hold `Shop`, audit `target_id` is the prefixed project ID → Create project: name, payload, diff, target_id
-- [ ] Compare `created_at`, `updated_at` and both `occurred_at` values for one create → all from one `TimeProvider` read, in UTC → Create project: times
+- [x] Compare `created_at`, `updated_at` and both `occurred_at` values for one create → all from one `TimeProvider` read, in UTC → Create project: times
 
 ## Acceptance-criteria coverage
 - AC-1 … unit tests step · AC-2 … unit tests step · AC-3 … test endpoint step · AC-4 … CLI publish step · AC-5 … empty database step · AC-6 … app login step · AC-7 … plain owner suite step · AC-8 … twice and two hosts step · AC-9 … paused Postgres and fatal steps · AC-10 … create project step · AC-11 … isolation step · AC-12 … tenant settings step · AC-13 … probe wall step · AC-14 … writers step · AC-15 … restore step · AC-16 … Debug logs step · AC-17 … the three docs steps
