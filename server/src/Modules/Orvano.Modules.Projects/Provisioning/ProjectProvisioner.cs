@@ -92,9 +92,9 @@ internal sealed partial class ProjectProvisioner(
             await GrantAndCreateSchemaAsync(connection, transaction, project.Id, ifNotExists: false, cancellationToken).ConfigureAwait(false);
 
             await outbox.WriteAsync(connection, transaction, ProjectCreated.Type, organizationId, project.Id,
-                new ProjectCreated(project.Id, organizationId, project.Name.Value), OrvanoJsonContext.Default.ProjectCreated, cancellationToken).ConfigureAwait(false);
+                new ProjectCreated(project.Id, organizationId, project.Name.Value), OrvanoJsonContext.Default.ProjectCreated, project.CreatedAt, cancellationToken).ConfigureAwait(false);
             await audit.WriteAsync(connection, transaction,
-                new AuditEntry(ProjectCreated.Type, "project", project.Id.ToString(), CreatedDiff(project.Name.Value), organizationId, project.Id), cancellationToken).ConfigureAwait(false);
+                new AuditEntry(ProjectCreated.Type, "project", project.Id.ToString(), CreatedDiff(project.Name.Value), organizationId, project.Id, project.CreatedAt), cancellationToken).ConfigureAwait(false);
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }

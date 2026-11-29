@@ -23,8 +23,9 @@ public interface IOutboxWriter
     /// <param name="projectId">The project the event belongs to, when any.</param>
     /// <param name="payload">The payload, a type from <c>Orvano.Wire/Events</c>. Never a secret.</param>
     /// <param name="typeInfo">The payload's source generated JSON metadata.</param>
+    /// <param name="occurredAt">When the change happened: the caller's one <see cref="TimeProvider"/> read for this change, so the event, the audit row and the changed rows carry the same time.</param>
     /// <param name="cancellationToken">Cancels the insert.</param>
-    Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken);
+    Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, DateTimeOffset occurredAt, CancellationToken cancellationToken);
 }
 
 /// <summary>One audit row. The actor, IP and request ID come from <see cref="ITenantContext"/>.</summary>
@@ -34,7 +35,8 @@ public interface IOutboxWriter
 /// <param name="Diff"><c>{"before": ..., "after": ...}</c> with changed fields only. Never a secret.</param>
 /// <param name="OrganizationId">The organization, when any.</param>
 /// <param name="ProjectId">The project, when any.</param>
-public sealed record AuditEntry(string Action, string TargetType, string? TargetId, JsonElement? Diff, OrganizationId? OrganizationId, ProjectId? ProjectId);
+/// <param name="OccurredAt">When the change happened: the caller's one <see cref="TimeProvider"/> read for this change.</param>
+public sealed record AuditEntry(string Action, string TargetType, string? TargetId, JsonElement? Diff, OrganizationId? OrganizationId, ProjectId? ProjectId, DateTimeOffset OccurredAt);
 
 /// <summary>Writes an audit row into <c>core.audit_events</c> inside the caller's open transaction.</summary>
 public interface IAuditWriter
@@ -68,20 +70,20 @@ internal static partial class WriterGuard
 
     public static NpgsqlParameter Jsonb(string? value) => new() { Value = (object?)value ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Jsonb };
 
-    public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
+    public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value.ToUniversalTime(), NpgsqlDbType = NpgsqlDbType.TimestampTz };
 
     [GeneratedRegex("^[a-z][a-z_]*\\.[a-z][a-z_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex EventName();
 }
 
-internal sealed class OutboxWriter(ITenantContext tenant, TimeProvider time) : IOutboxWriter
+internal sealed class OutboxWriter(ITenantContext tenant) : IOutboxWriter
 {
     private const string Sql = """
         INSERT INTO core.outbox_events (id, type, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         """;
 
-    public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
+    public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, DateTimeOffset occurredAt, CancellationToken cancellationToken)
     {
         WriterGuard.RequireOpenTransaction(connection, transaction);
         WriterGuard.RequireName(type, nameof(type));
@@ -96,12 +98,12 @@ internal sealed class OutboxWriter(ITenantContext tenant, TimeProvider time) : I
         command.Parameters.Add(WriterGuard.Text(actor.Type.ToName()));
         command.Parameters.Add(WriterGuard.Uuid(actor.Id));
         command.Parameters.Add(WriterGuard.Jsonb(JsonSerializer.Serialize(payload, typeInfo)));
-        command.Parameters.Add(WriterGuard.Time(time.GetUtcNow()));
+        command.Parameters.Add(WriterGuard.Time(occurredAt));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }
 
-internal sealed class AuditWriter(ITenantContext tenant, TimeProvider time) : IAuditWriter
+internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
 {
     private const string Sql = """
         INSERT INTO core.audit_events (id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, ip, request_id, occurred_at)
@@ -128,7 +130,7 @@ internal sealed class AuditWriter(ITenantContext tenant, TimeProvider time) : IA
         command.Parameters.Add(WriterGuard.Jsonb(entry.Diff?.GetRawText()));
         command.Parameters.Add(new NpgsqlParameter { Value = (object?)tenant.ClientIp ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Inet });
         command.Parameters.Add(WriterGuard.Uuid(tenant.RequestId?.Value));
-        command.Parameters.Add(WriterGuard.Time(time.GetUtcNow()));
+        command.Parameters.Add(WriterGuard.Time(entry.OccurredAt));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }
