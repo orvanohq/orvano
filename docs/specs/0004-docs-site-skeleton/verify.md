@@ -30,7 +30,7 @@ Build the site (`pnpm --filter @orvano/website build`), then serve it with `pnpm
 - [x] Add an unshown file under `website/samples/typescript/`, run `lint` → fails naming it → AC-10
 - [x] `pnpm --filter @orvano/website test` → 17 pass, 0 fail → AC-14
 - [x] `pnpm --filter @orvano/website test:e2e` (after a build) → 25 pass → AC-3, AC-4, AC-5, AC-6, AC-7, AC-11, AC-12
-- [ ] On a pushed branch, CI → the `web` job runs lint, typecheck, Test and build; the `docs-e2e` job runs the Playwright and axe tests → AC-8, AC-13
+- [x] On a pushed branch, CI → the `web` job runs lint, typecheck, Test and build; the `docs-e2e` job runs the Playwright and axe tests → AC-8, AC-13
 
 ## Value sourcing
 
