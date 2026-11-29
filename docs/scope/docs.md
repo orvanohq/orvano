@@ -14,7 +14,7 @@ Spec [0004](../specs/0004-docs-site-skeleton/index.md) · code in `website/`, `.
   - [x] Guards: the sample rules, generated tokens and the colour check in `lint`, with `node:test` suites (AC-2, AC-10, AC-14)
   - [x] Theme: fonts, the token mapping, site title, favicon, code blocks in `ec.config.mjs`, and the home page (AC-3, AC-4, AC-5, AC-6, AC-11)
   - [x] Playwright and axe tests, the `docs-e2e` job and the `web` job's test step, the README (AC-12, AC-13)
-- [ ] Verify it: `/check verify docs site skeleton`
+- [x] Verify it: `/check verify docs site skeleton`
 
 ## M9 (Phase 3: Launch)
 
