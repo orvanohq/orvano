@@ -12,7 +12,7 @@ Spec [0004](../specs/0004-docs-site-skeleton/index.md) · code in `website/`, `.
 - [ ] Build it: `/develop docs site skeleton`
   - [x] The thread: `/docs/` layout and root redirect, the TypeScript sample compiled in `typecheck`, `<Sample>` and the sample page (AC-1, AC-7, AC-8, AC-9)
   - [x] Guards: the sample rules, generated tokens and the colour check in `lint`, with `node:test` suites (AC-2, AC-10, AC-14)
-  - [ ] Theme: fonts, the token mapping, site title, favicon, code blocks in `ec.config.mjs`, and the home page (AC-3, AC-4, AC-5, AC-6, AC-11). Built; open: AC-4 with JavaScript off and a light OS (Starlight writes `data-theme="dark"` into the HTML), owed to `/architect`
+  - [ ] Theme: fonts, the token mapping, site title, favicon, code blocks in `ec.config.mjs`, and the home page (AC-3, AC-4, AC-5, AC-6, AC-11). Built; open: AC-4 was revised (JavaScript off shows dark on any OS, spec 0004), so the token file and the parked test need a small `/develop` pass
   - [x] Playwright and axe tests, the `docs-e2e` job and the `web` job's test step, the README (AC-12, AC-13)
 - [ ] Verify it: `/check verify docs site skeleton`
 
