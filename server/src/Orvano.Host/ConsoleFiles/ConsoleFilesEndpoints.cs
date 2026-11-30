@@ -18,6 +18,7 @@ internal static partial class ConsoleFilesEndpoints
         "console.not_built",
         StatusCodes.Status503ServiceUnavailable,
         "Console not built",
+        "The server has no built console files. Build the console, or use an image that includes it.",
         "Build it with `pnpm --filter @orvano/console build` and point `Console:RootPath` at `console/out`, or open the console dev server from the AppHost.");
 
     private const string IndexFile = "index.html";

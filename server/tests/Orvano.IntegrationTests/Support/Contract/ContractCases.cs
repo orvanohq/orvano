@@ -12,6 +12,8 @@ public static class ContractCases
     public static IReadOnlyDictionary<string, Func<HttpClient, CancellationToken, Task<HttpResponseMessage>>> All { get; } =
         new Dictionary<string, Func<HttpClient, CancellationToken, Task<HttpResponseMessage>>>(StringComparer.Ordinal)
         {
+            ["contract.get_errors"] = (client, ct) => client.GetAsync("/v1/contract/errors", ct),
+            ["contract.get_events"] = (client, ct) => client.GetAsync("/v1/contract/events", ct),
             ["contract.get_openapi"] = (client, ct) => client.GetAsync("/v1/contract/openapi", ct),
         };
 

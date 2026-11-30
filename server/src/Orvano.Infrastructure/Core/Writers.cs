@@ -1,12 +1,11 @@
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
-using System.Text.RegularExpressions;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Wire;
+using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Infrastructure.Core;
@@ -17,21 +16,23 @@ namespace Orvano.Infrastructure.Core;
 /// </summary>
 public interface IOutboxWriter
 {
-    /// <summary>Inserts one event. Throws <see cref="InvalidOperationException"/> without the caller's open transaction.</summary>
+    /// <summary>
+    /// Inserts one event. Throws <see cref="InvalidOperationException"/> without the caller's open transaction, or for a
+    /// definition that was not registered with <c>AddEvents</c>.
+    /// </summary>
     /// <param name="connection">The caller's connection.</param>
     /// <param name="transaction">The caller's open transaction on that connection.</param>
-    /// <param name="type">Lowercase <c>&lt;noun&gt;.&lt;past tense verb&gt;</c>, such as <c>project.created</c>.</param>
+    /// <param name="definition">The event's registered definition, such as <c>ProjectCreated.Definition</c>.</param>
     /// <param name="organizationId">The organization the event belongs to, when any.</param>
     /// <param name="projectId">The project the event belongs to, when any.</param>
     /// <param name="payload">The payload, a type from <c>Orvano.Wire/Events</c>. Never a secret.</param>
-    /// <param name="typeInfo">The payload's source generated JSON metadata.</param>
     /// <param name="occurredAt">When the change happened: the caller's one <see cref="TimeProvider"/> read for this change, so the event, the audit row and the changed rows carry the same time.</param>
     /// <param name="cancellationToken">Cancels the insert.</param>
-    Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, DateTimeOffset occurredAt, CancellationToken cancellationToken);
+    Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken);
 }
 
 /// <summary>One audit row. The actor, IP and request ID come from <see cref="ITenantContext"/>.</summary>
-/// <param name="Action">Lowercase <c>&lt;noun&gt;.&lt;past tense verb&gt;</c>, the same string as the event type.</param>
+/// <param name="Action">The same string as the event type: 2 or 3 lowercase snake_case parts joined by dots.</param>
 /// <param name="TargetType">What was changed, such as <c>project</c>.</param>
 /// <param name="TargetId">The target's prefixed ID or name, when any.</param>
 /// <param name="Diff"><c>{"before": ..., "after": ...}</c> with changed fields only. Never a secret.</param>
@@ -47,7 +48,7 @@ public interface IAuditWriter
     Task WriteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, AuditEntry entry, CancellationToken cancellationToken);
 }
 
-internal static partial class WriterGuard
+internal static class WriterGuard
 {
     public static void RequireOpenTransaction(NpgsqlConnection connection, NpgsqlTransaction? transaction)
     {
@@ -60,9 +61,9 @@ internal static partial class WriterGuard
 
     public static void RequireName(string value, string parameter)
     {
-        if (!EventName().IsMatch(value))
+        if (!EventDefinition.IsValidType(value))
         {
-            throw new ArgumentException("Use a lowercase <noun>.<past tense verb>, such as project.created.", parameter);
+            throw new ArgumentException("Use 2 or 3 lowercase snake_case parts joined by dots, such as project.created.", parameter);
         }
     }
 
@@ -73,14 +74,11 @@ internal static partial class WriterGuard
     public static NpgsqlParameter Jsonb(string? value) => new() { Value = (object?)value ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Jsonb };
 
     public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value.ToUniversalTime(), NpgsqlDbType = NpgsqlDbType.TimestampTz };
-
-    [GeneratedRegex("^[a-z][a-z_]*\\.[a-z][a-z_]*$", RegexOptions.CultureInvariant)]
-    private static partial Regex EventName();
 }
 
 // In a dry run it marks the transaction (so the Postgres backstop refuses its commit) and records the event; with an
 // idempotency claim it marks the key committed in the same transaction (spec 0006).
-internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, IdempotencyClaim claim) : IOutboxWriter
+internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, IdempotencyClaim claim, EventCatalog events) : IOutboxWriter
 {
     private const string Sql = """
         INSERT INTO core.outbox_events (id, type, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
@@ -89,13 +87,18 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
 
     private const string MarkDryRun = "SELECT set_config('orvano.dry_run', 'on', true)";
 
-    public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, DateTimeOffset occurredAt, CancellationToken cancellationToken)
+    public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken)
     {
         WriterGuard.RequireOpenTransaction(connection, transaction);
-        WriterGuard.RequireName(type, nameof(type));
-        ArgumentNullException.ThrowIfNull(typeInfo);
+        ArgumentNullException.ThrowIfNull(definition);
+        if (!events.IsRegistered(definition))
+        {
+            throw new InvalidOperationException($"The event '{definition.Type}' is not registered. Add it with AddEvents.");
+        }
+
+        var type = definition.Type;
         var actor = tenant.Actor;
-        var json = JsonSerializer.Serialize(payload, typeInfo);
+        var json = JsonSerializer.Serialize(payload, definition.TypeInfo);
 
         if (dryRun.Active)
         {

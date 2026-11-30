@@ -9,7 +9,7 @@ public sealed class ContractEndpointTests : IAsyncLifetime
 {
     private readonly OrvanoAppFactory _host = new(UnreachableDatabase);
 
-    public static TheoryData<string> Paths => ["/v1/contract/openapi"];
+    public static TheoryData<string> Paths => ["/v1/contract/openapi", "/v1/contract/events", "/v1/contract/errors"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

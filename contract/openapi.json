@@ -17,6 +17,134 @@
     }
   ],
   "paths": {
+    "/v1/contract/errors": {
+      "get": {
+        "tags": [
+          "contract"
+        ],
+        "summary": "Get the catalog of error codes this instance can answer with.",
+        "operationId": "contract.get_errors",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorCatalogDocument"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-sdk": {
+          "group": "contract",
+          "method": "get_errors",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        }
+      }
+    },
+    "/v1/contract/events": {
+      "get": {
+        "tags": [
+          "contract"
+        ],
+        "summary": "Get the catalog of events this instance can send.",
+        "operationId": "contract.get_events",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventCatalogDocument"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-sdk": {
+          "group": "contract",
+          "method": "get_events",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        }
+      }
+    },
     "/v1/contract/openapi": {
       "get": {
         "tags": [
@@ -275,6 +403,113 @@
           "effects": {
             "$ref": "#/components/schemas/DryRunEffects"
           }
+        },
+        "additionalProperties": false
+      },
+      "ErrorCatalogDocument": {
+        "required": [
+          "version",
+          "type_base",
+          "problem",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type_base": {
+            "type": "string"
+          },
+          "problem": {},
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErrorCatalogEntry"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ErrorCatalogEntry": {
+        "required": [
+          "code",
+          "status",
+          "title",
+          "description",
+          "default_hint",
+          "docs_path",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "default_hint": {
+            "type": "string"
+          },
+          "docs_path": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EventCatalogDocument": {
+        "required": [
+          "version",
+          "envelope",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "envelope": {},
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventCatalogEntry"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "EventCatalogEntry": {
+        "required": [
+          "type",
+          "summary",
+          "description",
+          "payload"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "payload": {}
         },
         "additionalProperties": false
       },

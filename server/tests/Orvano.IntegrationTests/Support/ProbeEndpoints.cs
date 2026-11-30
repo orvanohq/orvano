@@ -24,6 +24,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Wire;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Paging;
 
@@ -38,10 +39,14 @@ public static partial class ProbeEndpoints
 {
     public const string Event = "probe.created";
 
-    public static readonly ErrorDefinition NameTaken = new("probe.name_taken", 409, "Name taken", "Pick another name.");
+    /// <summary>The probes' event, registered with <c>AddEvents</c> like a module's.</summary>
+    public static readonly EventDefinition<ProbePayload> ProbeCreated = new(Event, "A probe was created",
+        "Sent by the test probes that change the database.", ProbeJson.Default.ProbePayload);
+
+    public static readonly ErrorDefinition NameTaken = new("probe.name_taken", 409, "Name taken", "A probe with this name exists.", "Pick another name.");
 
     /// <summary>A registered code no probe declares, for the liar that answers with it.</summary>
-    public static readonly ErrorDefinition LiarCode = new("probe.liar_code", 400, "Liar code", "None.");
+    public static readonly ErrorDefinition LiarCode = new("probe.liar_code", 400, "Liar code", "Sent by the liar probe, which never declares it.", "None.");
 
     public static void Register(IServiceCollection services)
     {
@@ -49,6 +54,7 @@ public static partial class ProbeEndpoints
         services.AddSingleton<ProbeCounters>();
         services.AddSingleton<WidgetStore>();
         services.AddErrors(NameTaken, LiarCode);
+        services.AddEvents(ProbeCreated);
         services.AddDbContext<ApiProbeDbContext>((provider, options) => options.UseOrvano(
             provider.GetRequiredService<NpgsqlDataSource>(), ProbeDatabase.Schema,
             provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<IDryRunContext>()));
@@ -65,7 +71,7 @@ public static partial class ProbeEndpoints
         // Errors and the request context.
         hidden.MapGet("/throw", ThrowSecret);
         hidden.MapPost("/throw", ThrowSecret);
-        hidden.MapGet("/unregistered", () => new ErrorDefinition("test.unregistered", 400, "Not registered", "None.").Problem("This code was never registered."));
+        hidden.MapGet("/unregistered", () => new ErrorDefinition("test.unregistered", 400, "Not registered", "Never registered.", "None.").Problem("This code was never registered."));
         hidden.MapGet("/ip", (ITenantContext tenant) => new { ip = tenant.ClientIp?.ToString() });
         hidden.MapGet("/log", (ILogger<ProbeCounters> logger) =>
         {
@@ -179,7 +185,7 @@ public static partial class ProbeEndpoints
         await gate.PassAsync();
         await tx.RunAsPlatformAsync(async (connection, transaction) =>
         {
-            await outbox.WriteAsync(connection, transaction, Event, null, project, new ProbePayload(id, create.Name), ProbeJson.Default.ProbePayload, now, cancellationToken);
+            await outbox.WriteAsync(connection, transaction, ProbeCreated, null, project, new ProbePayload(id, create.Name), now, cancellationToken);
             await audit.WriteAsync(connection, transaction, new AuditEntry(Event, "probe", id.ToString(), null, null, project, now), cancellationToken);
         }, cancellationToken);
 
@@ -207,7 +213,7 @@ public static partial class ProbeEndpoints
         var id = Guid.CreateVersion7();
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         await outbox.WriteAsync((NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction)tx.GetDbTransaction(),
-            Event, null, null, new ProbePayload(id, create.Name), ProbeJson.Default.ProbePayload, time.GetUtcNow(), cancellationToken);
+            ProbeCreated, null, null, new ProbePayload(id, create.Name), time.GetUtcNow(), cancellationToken);
         db.Probes.Add(new ProbeRow { Id = id, Name = create.Name });
         try
         {
@@ -250,7 +256,7 @@ public static partial class ProbeEndpoints
         var id = Guid.CreateVersion7();
         await using var connection = await appLogin.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await outbox.WriteAsync(connection, transaction, Event, null, null, new ProbePayload(id, create.Name), ProbeJson.Default.ProbePayload, time.GetUtcNow(), cancellationToken);
+        await outbox.WriteAsync(connection, transaction, ProbeCreated, null, null, new ProbePayload(id, create.Name), time.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ApiResults.Created($"/v1/test/probes/{id}", new ProbeResponse(id, create.Name));
     }

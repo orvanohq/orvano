@@ -8,6 +8,8 @@ namespace Orvano.Infrastructure.Api.Contract;
 internal enum ContractPart
 {
     OpenApi,
+    Events,
+    Errors,
 }
 
 /// <summary>One served document: its JSON bytes and their strong <c>ETag</c>.</summary>
@@ -15,7 +17,8 @@ internal sealed record ContractAnswer(byte[] Body, string ETag);
 
 /// <summary>
 /// Builds the contract once, on first use, and keeps the JSON of each document with its <c>ETag</c> (spec 0007).
-/// The OpenAPI answer is the same bytes as the file the export command writes.
+/// The OpenAPI answer is the same bytes as the file the export command writes; each catalog answer is the catalog
+/// written through <c>OrvanoJsonContext</c> with the same JSON writer settings.
 /// </summary>
 internal sealed class ContractCache(ContractBuilder builder)
 {
@@ -84,9 +87,13 @@ internal sealed class ContractCache(ContractBuilder builder)
     {
         var documents = await builder.BuildAsync(CancellationToken.None).ConfigureAwait(false);
         var openApi = ContractFiles.Json(documents.OpenApi);
+        var events = ContractFiles.Json(ContractFiles.EventsTree(documents.Events));
+        var errors = ContractFiles.Json(ContractFiles.ErrorsTree(documents.Errors));
         return new Dictionary<ContractPart, ContractAnswer>
         {
             [ContractPart.OpenApi] = new(openApi, ETagOf(openApi)),
+            [ContractPart.Events] = new(events, ETagOf(events)),
+            [ContractPart.Errors] = new(errors, ETagOf(errors)),
         };
     }
 }
