@@ -75,6 +75,18 @@ test.describe("AC-1: addresses", () => {
     expect(sitemap).toContain(
       "<loc>https://orvano.dev/docs/concepts/project-isolation/</loc>",
     );
+    for (const slug of [
+      "overview",
+      "errors",
+      "pagination",
+      "idempotency",
+      "dry-runs",
+      "rate-limits",
+    ]) {
+      expect(sitemap).toContain(
+        `<loc>https://orvano.dev/docs/api/${slug}/</loc>`,
+      );
+    }
   });
 });
 
@@ -277,8 +289,8 @@ test.describe("AC-6: the docs home", () => {
     ).toHaveAttribute("href", "https://github.com/orvanohq/orvano");
   });
 
-  // Spec 0004 shipped one group; spec 0005 adds Concepts after it.
-  test("the sidebar starts with Start here, holding Overview and Check your server, then Concepts", async ({
+  // Spec 0004 shipped one group; spec 0005 adds Concepts after it; spec 0006 adds API last.
+  test("the sidebar starts with Start here, holding Overview and Check your server, then Concepts, then API", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -286,12 +298,19 @@ test.describe("AC-6: the docs home", () => {
     await expect(sidebar.locator(".group-label")).toHaveText([
       "Start here",
       "Concepts",
+      "API",
     ]);
     await expect(sidebar.getByRole("link")).toHaveText([
       "Overview",
       "Check your server",
       "IDs",
       "Project isolation",
+      "API overview",
+      "Errors",
+      "Pagination",
+      "Safe retries",
+      "Dry runs",
+      "Rate limits",
     ]);
   });
 });

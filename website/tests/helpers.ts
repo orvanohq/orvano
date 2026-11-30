@@ -29,6 +29,12 @@ export const pages = [
   ["Check your server", "/docs/start/check-your-server/"],
   ["IDs", "/docs/concepts/ids/"],
   ["Project isolation", "/docs/concepts/project-isolation/"],
+  ["API overview", "/docs/api/overview/"],
+  ["Errors", "/docs/api/errors/"],
+  ["Pagination", "/docs/api/pagination/"],
+  ["Safe retries", "/docs/api/idempotency/"],
+  ["Dry runs", "/docs/api/dry-runs/"],
+  ["Rate limits", "/docs/api/rate-limits/"],
 ] as const;
 
 /** A colour token as the browser reports it, `rgb(r, g, b)`. Reads tokens.json, never a typed value. */

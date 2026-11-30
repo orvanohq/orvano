@@ -1,0 +1,41 @@
+---
+/**
+ * One error code on the errors page, as a heading whose id is the code itself (spec 0006), so every problem's
+ * docs_url (https://orvano.dev/docs/api/errors/#<code>) lands on it. A unit test checks every platform code has one.
+ *
+ *   <ErrorCode code="route.not_found" status={404} title="Route not found" />
+ */
+interface Props {
+  /** The stable code, such as `route.not_found`. */
+  code: string;
+  /** The HTTP status this code always answers with. */
+  status: number;
+  /** The problem's fixed title. */
+  title: string;
+}
+
+const { code, status, title } = Astro.props;
+---
+
+<h3 id={code} class="error-code">
+  <code>{code}</code>
+  <span class="error-code__meta">
+    {status} · {title}
+  </span>
+</h3>
+
+<style>
+  .error-code {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    scroll-margin-top: 5rem;
+  }
+
+  .error-code__meta {
+    font-size: var(--sl-text-sm);
+    font-weight: 400;
+    color: var(--sl-color-gray-2);
+  }
+</style>

@@ -1,0 +1,43 @@
+---
+title: Safe retries
+description: Send an Idempotency-Key with a changing request and you can retry it as often as you need without making the change twice.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A network can fail after your request arrived and before its answer came back. You cannot tell whether the change happened, so a plain retry might make it twice. An `Idempotency-Key` fixes that: send the same key with every attempt, and Orvano makes the change once.
+
+```http
+POST /v1/projects HTTP/1.1
+Host: orvano.example.com
+Content-Type: application/json
+Idempotency-Key: 6f1c2a1e-7d4b-4c8a-9f3e-2b5d8c7a1e90
+
+{"name":"Shop"}
+```
+
+## How it works
+
+- The header works on `POST`, `PATCH` and `DELETE` under `/v1`. It is optional, and ignored on `GET` and in a dry run.
+- A key is 1 to 255 visible ASCII characters. A UUID made once per change is a good choice.
+- The first request with a key runs. When it succeeds, Orvano saves its status and body.
+- Send the same request with the same key again within 24 hours and you get the saved answer, with `Idempotency-Replayed: true`. The endpoint does not run again.
+- When the first request fails, the key is free again, so you can fix the request and send it with the same key.
+- Keys belong to the caller: two callers can use the same key text without affecting each other.
+- After 24 hours a key is forgotten and counts as new.
+
+## The answers that are not a replay
+
+| Code                                     | When                                                   | What to do                                                     |
+| ---------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------- |
+| `idempotency.key_reused` (422)           | Same key, different method, path, query or body        | Use a new key for a new request                                |
+| `idempotency.in_progress` (409)          | The first request with the key is still running        | Wait `Retry-After` seconds, retry with the same key            |
+| `idempotency.response_unavailable` (409) | The change was made, but its answer cannot be replayed | Read the resource; do not send the change again with a new key |
+
+An answer cannot be replayed in four cases: it held a secret that is shown only once (such as a new API key), you called without signing in, the answer was larger than the server saves (256 KiB by default), or the server stopped right after making the change. In every case the change happened exactly once.
+
+## A retry loop
+
+This sends a change with one key for every attempt, and retries only what is safe to retry:
+
+<Sample file="typescript/safe-retry.ts" />

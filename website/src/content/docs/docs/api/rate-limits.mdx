@@ -1,0 +1,47 @@
+---
+title: Rate limits
+description: How many requests each kind of caller may send per minute, the headers that tell you where you stand, and how to change the limits.
+---
+
+Every response under `/v1` tells you where you stand:
+
+```http
+HTTP/1.1 200 OK
+RateLimit-Limit: 600
+RateLimit-Remaining: 597
+RateLimit-Reset: 41
+```
+
+`RateLimit-Reset` is the whole seconds until your window ends. A window starts with your first request and lasts a minute.
+
+When you are over your limit, Orvano answers `429` `rate_limit.exceeded` with `Retry-After` and `RateLimit-Remaining: 0`. The request does not run. Wait the `Retry-After` seconds and send it again.
+
+## The limits
+
+Each caller is counted on its own.
+
+| Caller                       | Counted by                                | Default per minute |
+| ---------------------------- | ----------------------------------------- | ------------------ |
+| No sign in                   | IP address (an IPv6 address by its `/64`) | 120                |
+| A user or a console account  | The user or account                       | 600                |
+| An API key or an agent token | The key or token                          | 3000               |
+
+`/healthz`, `/readyz` and `/console` are never limited. Retries and dry runs count like any request.
+
+## For whoever runs the server
+
+The limits are a guard against abuse, not a quota. They live in memory and start again when the server restarts. Change them on the `orvano` service, for example in a `compose.override.yaml` next to `compose.yaml`:
+
+```yaml
+services:
+  orvano:
+    environment:
+      Api__RateLimits__Anonymous: "120"
+      Api__RateLimits__User: "600"
+      Api__RateLimits__Server: "3000"
+      Api__RateLimits__Window: "00:01:00"
+      # Turn limits and their headers off:
+      # Api__RateLimits__Enabled: "false"
+```
+
+Orvano counts anonymous callers by the address Caddy passes on in `X-Forwarded-For`, and trusts that header only from private addresses. If another proxy sits in front of Caddy, raise `Api__ForwardLimit`; if you publish Orvano's own port, narrow `Api__TrustedProxies`. The deploy README explains both.

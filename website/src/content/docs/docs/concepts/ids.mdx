@@ -64,7 +64,9 @@ When a route or query parameter expects an ID, Orvano answers `400` with a probl
   "status": 400,
   "code": "id.wrong_type",
   "detail": "Expected a project ID (prj_...) in 'project_id', got an API key ID (key_...).",
-  "hint": "Send the ID that starts with prj_."
+  "hint": "Send the ID that starts with prj_.",
+  "docs_url": "https://orvano.dev/docs/api/errors/#id.wrong_type",
+  "request_id": "req_01jf3m9x8y7w6v5t4s3r2q1p0n"
 }
 ```
 
@@ -77,11 +79,13 @@ When a route or query parameter expects an ID, Orvano answers `400` with a probl
   "status": 400,
   "code": "id.invalid",
   "detail": "The value in 'project_id' is not a valid project ID.",
-  "hint": "A project ID is prj_ followed by 26 lowercase letters and digits."
+  "hint": "A project ID is prj_ followed by 26 lowercase letters and digits.",
+  "docs_url": "https://orvano.dev/docs/api/errors/#id.invalid",
+  "request_id": "req_01jf3m9x8y7w6v5t4s3r2q1p0n"
 }
 ```
 
-If the value starts with `ork_` or `ora_`, the hint says it looks like a secret instead.
+If the value starts with `ork_` or `ora_`, the hint says it looks like a secret instead. Every error has this shape; see [errors](/docs/api/errors/).
 
 ## In the database
 
