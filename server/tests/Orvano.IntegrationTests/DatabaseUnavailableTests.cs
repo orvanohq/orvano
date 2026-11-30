@@ -50,7 +50,17 @@ public sealed class DatabaseUnavailableTests(PostgresFixture postgres) : IClassF
 
         await factory.StartAsync(Cancel);
         using var after = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, (await after.GetAsync("/readyz", Cancel)).StatusCode);
+
+        // The readiness check reuses a failed probe for a second and shows a change within 3 seconds at worst, so poll.
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        var status = (await after.GetAsync("/readyz", Cancel)).StatusCode;
+        while (status != HttpStatusCode.OK && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Cancel);
+            status = (await after.GetAsync("/readyz", Cancel)).StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, status);
         await factory.DisposeAsync();
     }
 }
