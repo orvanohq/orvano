@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Wire.Errors;
 
 namespace Orvano.Host.ConsoleFiles;
 
@@ -11,10 +13,12 @@ internal static partial class ConsoleFilesEndpoints
 {
     public const string PathPrefix = "/console";
 
-    internal const string NotBuiltCode = "console_not_built";
-    internal const string NotBuiltTitle = "Console not built";
-    internal const string NotBuiltHint =
-        "Build it with `pnpm --filter @orvano/console build` and point `Console:RootPath` at `console/out`, or open the console dev server from the AppHost.";
+    /// <summary>The console files are missing (spec 0003, renamed by spec 0006).</summary>
+    internal static readonly ErrorDefinition NotBuilt = new(
+        "console.not_built",
+        StatusCodes.Status503ServiceUnavailable,
+        "Console not built",
+        "Build it with `pnpm --filter @orvano/console build` and point `Console:RootPath` at `console/out`, or open the console dev server from the AppHost.");
 
     private const string IndexFile = "index.html";
     private const string NotFoundFile = "404.html";
@@ -88,16 +92,7 @@ internal static partial class ConsoleFilesEndpoints
         if (!files.GetFileInfo(IndexFile).Exists)
         {
             response.Headers.CacheControl = "no-store";
-            var problem = Results.Problem(
-                type: "about:blank",
-                title: NotBuiltTitle,
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                extensions: new Dictionary<string, object?>
-                {
-                    ["code"] = NotBuiltCode,
-                    ["hint"] = NotBuiltHint,
-                });
-            return problem.ExecuteAsync(context);
+            return ProblemWriter.For(context).WriteAsync(context, NotBuilt, "The console files are missing on this server.");
         }
 
         if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method))
@@ -148,6 +143,6 @@ internal static partial class ConsoleFilesEndpoints
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "The console files are missing: no index.html in {ConsoleRoot}. Requests under /console answer 503 console_not_built until the folder holds a console build.")]
+        Message = "The console files are missing: no index.html in {ConsoleRoot}. Requests under /console answer 503 console.not_built until the folder holds a console build.")]
     private static partial void LogConsoleNotBuilt(ILogger logger, string consoleRoot);
 }

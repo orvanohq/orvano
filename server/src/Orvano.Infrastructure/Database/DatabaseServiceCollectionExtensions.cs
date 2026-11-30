@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Tenancy;
 
@@ -78,7 +79,8 @@ public static class DatabaseServiceCollectionExtensions
 
         services.AddScoped<TenantContextHolder>();
         services.AddScoped<ITenantContext>(provider => provider.GetRequiredService<TenantContextHolder>());
-        services.AddSingleton<ITenantDatabase, TenantDatabase>();
+        services.AddScoped<ITenantDatabase, TenantDatabase>();
+        services.AddDryRunContext();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<IAuditWriter, AuditWriter>();
 
@@ -115,7 +117,7 @@ public static class DatabaseServiceCollectionExtensions
             startupTask));
 
         services.AddDbContext<TContext>((provider, options) =>
-            options.UseOrvano(provider.GetRequiredService<NpgsqlDataSource>(), schema, provider.GetRequiredService<ITenantContext>()));
+            options.UseOrvano(provider.GetRequiredService<NpgsqlDataSource>(), schema, provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<IDryRunContext>()));
 
         return services;
     }

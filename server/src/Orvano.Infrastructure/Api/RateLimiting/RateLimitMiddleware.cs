@@ -1,0 +1,107 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Tenancy;
+using Orvano.Wire;
+using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
+
+namespace Orvano.Infrastructure.Api.RateLimiting;
+
+/// <summary>The one partitioned limiter for the process. Counters live in memory, per process.</summary>
+internal sealed class ApiRateLimiter : IDisposable
+{
+    public ApiRateLimiter(IOptions<ApiOptions> options, TimeProvider time)
+    {
+        var settings = options.Value.RateLimits;
+        Limiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        {
+            var (key, tier) = Partition(context);
+            var limit = LimitFor(settings, tier);
+            return RateLimitPartition.Get(key, _ => new WindowLimiter(limit, settings.Window, time));
+        });
+    }
+
+    public PartitionedRateLimiter<HttpContext> Limiter { get; }
+
+    public static (string Key, string Tier) Partition(HttpContext context)
+    {
+        var tenant = context.RequestServices.GetRequiredService<TenantContextHolder>();
+        if (!tenant.IsSet)
+        {
+            return (CallerKeys.ForAddress(tenant.ClientIp), Tiers.Anonymous);
+        }
+
+        var actor = tenant.Actor;
+        return actor.Type switch
+        {
+            ActorType.User or ActorType.Account => ($"{actor.Type.ToName()}:{actor.Id}", Tiers.User),
+            ActorType.ApiKey or ActorType.Agent => ($"{actor.Type.ToName()}:{actor.Id}", Tiers.Server),
+            _ => ("system:-", Tiers.Server),
+        };
+    }
+
+    public static int LimitFor(RateLimitOptions settings, string tier) => tier switch
+    {
+        Tiers.Anonymous => settings.Anonymous,
+        Tiers.User => settings.User,
+        _ => settings.Server,
+    };
+
+    public void Dispose() => Limiter.Dispose();
+
+    internal static class Tiers
+    {
+        public const string Anonymous = "anonymous";
+        public const string User = "user";
+        public const string Server = "server";
+    }
+}
+
+/// <summary>
+/// Stage 7: under <c>/v1</c>, counts the caller and sets the three <c>RateLimit-*</c> headers in
+/// <c>Response.OnStarting</c>; a caller over its limit gets <c>429</c> and the endpoint does not run.
+/// </summary>
+internal sealed class RateLimitMiddleware(RequestDelegate next, ApiRateLimiter limiter, IOptions<ApiOptions> options, ApiMetrics metrics)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var settings = options.Value.RateLimits;
+        if (!settings.Enabled || !ApiPaths.IsV1(context.Request.Path))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        using var lease = limiter.Limiter.AttemptAcquire(context);
+        var (_, tier) = ApiRateLimiter.Partition(context);
+        var limit = ApiRateLimiter.LimitFor(settings, tier);
+        var window = lease as WindowLease;
+        var remaining = window?.Remaining ?? 0;
+        var reset = window?.ResetSeconds ?? (int)Math.Ceiling(settings.Window.TotalSeconds);
+
+        var response = context.Response;
+        response.OnStarting(() =>
+        {
+            response.Headers[ApiHeaders.RateLimitLimit] = limit.ToString(CultureInfo.InvariantCulture);
+            response.Headers[ApiHeaders.RateLimitRemaining] = remaining.ToString(CultureInfo.InvariantCulture);
+            response.Headers[ApiHeaders.RateLimitReset] = reset.ToString(CultureInfo.InvariantCulture);
+            return Task.CompletedTask;
+        });
+
+        if (!lease.IsAcquired)
+        {
+            metrics.RateLimitRejected(tier);
+            var seconds = (int)Math.Ceiling(settings.Window.TotalSeconds);
+            await ProblemWriter.For(context).WriteAsync(context, PlatformErrors.RateLimitExceeded,
+                $"This caller may send {limit} requests per {seconds} seconds.",
+                headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = reset.ToString(CultureInfo.InvariantCulture) }).ConfigureAwait(false);
+            return;
+        }
+
+        await next(context).ConfigureAwait(false);
+    }
+}

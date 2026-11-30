@@ -2,8 +2,8 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Orvano.Host.ConsoleFiles;
 using Orvano.Host.Executor;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Database;
-using Orvano.Infrastructure.Errors;
 using Orvano.Modules.Projects;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
@@ -24,17 +24,17 @@ builder.Services.AddHealthChecks()
     .AddCheck<DatabaseBootstrapCheck>(DatabaseBootstrapCheck.Name, tags: [ReadinessTag.Ready])
     .AddCheck<PostgresReadinessCheck>(PostgresReadinessCheck.Name, tags: [ReadinessTag.Ready]);
 
-// Binding failures throw in every environment, so OrvanoExceptionHandler can answer them as problem+json (spec 0005).
-builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<OrvanoExceptionHandler>();
-builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+// The rules every /v1 endpoint follows: errors, JSON, validation, rate limits, safe retries and dry runs (spec 0006).
+builder.Services.AddOrvanoApi(builder.Configuration);
+builder.Services.AddErrors(ConsoleFilesEndpoints.NotBuilt);
 
 builder.Services.AddExecutorOptions();
 builder.Services.AddConsoleFilesOptions();
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+// First, so every response (health and console included) carries Orvano-Request-Id. Nothing may sit between its stages.
+app.UseOrvanoApi();
 
 app.MapLiveness();
 app.MapHealthChecks("/readyz", new HealthCheckOptions
@@ -43,7 +43,8 @@ app.MapHealthChecks("/readyz", new HealthCheckOptions
     ResponseWriter = HealthEndpoints.WriteResponseAsync,
 });
 app.MapConsoleFiles();
-app.MapProjectsEndpoints();
+var v1 = app.MapV1();
+v1.MapProjectsEndpoints();
 
 await app.RunAsync();
 

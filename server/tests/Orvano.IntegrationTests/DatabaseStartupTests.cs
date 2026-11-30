@@ -48,7 +48,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
         var appUser = factory.Services.GetRequiredService<DatabaseLogins>().AppUser;
         var database = new NpgsqlConnectionStringBuilder(owner).Database!;
 
-        Assert.Equal(["core.audit_events:INSERT", "core.outbox_events:INSERT", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.projects:DELETE,INSERT,SELECT,UPDATE"],
+        Assert.Equal(["core.audit_events:INSERT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.projects:DELETE,INSERT,SELECT,UPDATE"],
             await ColumnAsync(owner, """
                 SELECT table_schema || '.' || table_name || ':' || string_agg(privilege_type, ',' ORDER BY privilege_type)
                 FROM information_schema.role_table_grants WHERE grantee = $1 GROUP BY table_schema, table_name ORDER BY 1
@@ -88,7 +88,8 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         var appUser = one.Services.GetRequiredService<DatabaseLogins>().AppUser;
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname = $1", Cancel, appUser));
-        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
+        // One row per core migration (spec 0005's initial one, spec 0006's two), each applied once.
+        Assert.Equal(3L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
     }
 
     [Fact]
@@ -138,7 +139,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
             appUser = first.Services.GetRequiredService<DatabaseLogins>().AppUser;
             var organization = await SeedOrganizationAsync(owner, Cancel);
             project = await CreatedProjectAsync(first.Services, organization, "Restored", Cancel);
-            await using var tx = await first.Services.GetRequiredService<ITenantDatabase>().BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+            await using var tx = await TenantDatabaseOf(first.Services).BeginAsync(project, TenantAccess.Bypass, null, Cancel);
             await using (var create = new NpgsqlCommand("CREATE TABLE notes (body text); INSERT INTO notes VALUES ('kept')", tx.Connection, tx.Transaction))
             {
                 await create.ExecuteNonQueryAsync(Cancel);
@@ -165,7 +166,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal(ProjectSchema.OwnerRole(project), await ScalarAsync<string>(owner,
             "SELECT tableowner FROM pg_tables WHERE schemaname = $1 AND tablename = 'notes'", Cancel, ProjectSchema.SchemaName(project)));
 
-        await using var check = await second.Services.GetRequiredService<ITenantDatabase>().BeginAsync(project, TenantAccess.Bypass, null, Cancel);
+        await using var check = await TenantDatabaseOf(second.Services).BeginAsync(project, TenantAccess.Bypass, null, Cancel);
         await using var read = new NpgsqlCommand("SELECT body FROM notes", check.Connection, check.Transaction);
         Assert.Equal("kept", await read.ExecuteScalarAsync(Cancel));
     }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Projects.Provisioning;
 using Orvano.Wire;
@@ -12,6 +13,13 @@ public static class TenancyTestHelpers
 {
     /// <summary>The account every test change is made by.</summary>
     public static readonly Actor TestActor = new(ActorType.Account, Guid.CreateVersion7(), "test@orvano.example.com");
+
+    /// <summary>
+    /// The scoped tenant database (spec 0006 made it scoped, so its transactions know about dry runs), from a scope of
+    /// its own. Nothing in that scope needs disposing.
+    /// </summary>
+    internal static ITenantDatabase TenantDatabaseOf(IServiceProvider services) =>
+        services.CreateAsyncScope().ServiceProvider.GetRequiredService<ITenantDatabase>();
 
     /// <summary>Inserts an organization with a raw statement. In the product, feature 12 creates it.</summary>
     public static async Task<OrganizationId> SeedOrganizationAsync(string ownerConnectionString, CancellationToken cancellationToken)

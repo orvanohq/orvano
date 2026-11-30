@@ -17,9 +17,6 @@ public sealed class ConsoleFilesTests : IDisposable
     private const string MembersHtml = "<!doctype html><title>Members · Orvano</title>";
     private const string NotFoundHtml = "<!doctype html><title>Page not found · Orvano</title>";
 
-    private static readonly string[] SecurityHeaders =
-        ["X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options", "Content-Security-Policy"];
-
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("orvano-console-");
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -31,7 +28,7 @@ public sealed class ConsoleFilesTests : IDisposable
     [InlineData("GET", "/console/")]
     [InlineData("GET", "/console/members/")]
     [InlineData("POST", "/console/")]
-    public async Task Missing_files_answer_503_console_not_built(string method, string path)
+    public async Task Missing_files_answer_503_console_not_built_through_the_problem_writer(string method, string path)
     {
         await using var factory = CreateFactory();
         using var client = CreateClient(factory);
@@ -45,10 +42,12 @@ public sealed class ConsoleFilesTests : IDisposable
 
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancel));
         var body = json.RootElement;
-        Assert.Equal("about:blank", body.GetProperty("type").GetString());
+        Assert.Equal("https://orvano.dev/errors/console.not_built", body.GetProperty("type").GetString());
         Assert.Equal("Console not built", body.GetProperty("title").GetString());
         Assert.Equal(503, body.GetProperty("status").GetInt32());
-        Assert.Equal("console_not_built", body.GetProperty("code").GetString());
+        Assert.Equal("console.not_built", body.GetProperty("code").GetString());
+        Assert.Equal("https://orvano.dev/docs/api/errors/#console.not_built", body.GetProperty("docs_url").GetString());
+        Assert.Equal(response.Headers.GetValues("Orvano-Request-Id").Single(), body.GetProperty("request_id").GetString());
         Assert.Contains("pnpm --filter @orvano/console build", body.GetProperty("hint").GetString(), StringComparison.Ordinal);
     }
 
@@ -241,12 +240,11 @@ public sealed class ConsoleFilesTests : IDisposable
         Assert.Equal("frame-ancestors 'none'", Header(response, "Content-Security-Policy"));
     }
 
+    // Outside /console the API's own security headers apply (spec 0006, AC-19), not the console's.
     private static void AssertNoConsoleHeaders(HttpResponseMessage response)
     {
-        foreach (var name in SecurityHeaders)
-        {
-            Assert.Null(Header(response, name));
-        }
+        Assert.Equal("no-referrer", Header(response, "Referrer-Policy"));
+        Assert.Equal("default-src 'none'; frame-ancestors 'none'", Header(response, "Content-Security-Policy"));
     }
 
     private static string? Header(HttpResponseMessage response, string name) =>

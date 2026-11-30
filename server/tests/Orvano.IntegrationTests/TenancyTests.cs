@@ -47,7 +47,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         var tables = await ColumnAsync(Owner,
             "SELECT schemaname || '.' || tablename FROM pg_tables WHERE schemaname IN ('core', 'projects') ORDER BY 1", Cancel);
         Assert.Equal(
-            ["core.__ef_migrations_history", "core.audit_events", "core.outbox_events",
+            ["core.__ef_migrations_history", "core.audit_events", "core.idempotency_keys", "core.outbox_events",
              "projects.__ef_migrations_history", "projects.organizations", "projects.projects"],
             tables);
 
@@ -219,7 +219,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         await using var single = await new OrvanoAppFactory(new NpgsqlConnectionStringBuilder(Owner) { MaxPoolSize = 1 }.ConnectionString).StartAsync(Cancel);
         var project = await CreatedProjectAsync(single.Services, _organization, "Leakproof", Cancel);
-        var tenantDatabase = single.Services.GetRequiredService<ITenantDatabase>();
+        var tenantDatabase = TenantDatabaseOf(single.Services);
         var appLogin = single.Services.GetRequiredService<NpgsqlDataSource>();
 
         foreach (var commit in new[] { true, false })
@@ -270,7 +270,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         }).StartAsync(Cancel);
         var project = await CreatedProjectAsync(quick.Services, _organization, "Sleepy", Cancel);
 
-        await using var tx = await quick.Services.GetRequiredService<ITenantDatabase>().BeginAsync(project, TenantAccess.Rules, null, Cancel);
+        await using var tx = await TenantDatabaseOf(quick.Services).BeginAsync(project, TenantAccess.Rules, null, Cancel);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
 
         await AssertPostgresErrorAsync(PostgresErrorCodes.QueryCanceled, () => TxExecuteAsync(tx, "SELECT pg_sleep(20)"));
@@ -400,7 +400,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         }).StartAsync(Cancel);
         var project = await CreatedProjectAsync(tuned.Services, _organization, "Tuned", Cancel);
 
-        await using var tx = await tuned.Services.GetRequiredService<ITenantDatabase>().BeginAsync(project, access, null, Cancel);
+        await using var tx = await TenantDatabaseOf(tuned.Services).BeginAsync(project, access, null, Cancel);
 
         Assert.Equal(statementTimeout, await TxScalarAsync<string>(tx, "SELECT current_setting('statement_timeout')"));
         Assert.Equal("3s", await TxScalarAsync<string>(tx, "SELECT current_setting('lock_timeout')"));
@@ -410,7 +410,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     public async Task The_claims_setting_holds_the_given_json_or_an_empty_object_when_none_is_given()
     {
         var project = await CreatedProjectAsync(Services, _organization, "Claims", Cancel);
-        var tenantDatabase = Services.GetRequiredService<ITenantDatabase>();
+        var tenantDatabase = TenantDatabaseOf(Services);
         const string Claims = """{"sub":"usr_1","role":"editor"}""";
 
         await using (var withClaims = await tenantDatabase.BeginAsync(project, TenantAccess.Rules, Claims, Cancel))
@@ -486,7 +486,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     // ---- helpers ------------------------------------------------------------------------------------------
 
     private Task<TenantTransaction> BeginAsync(ProjectId project, TenantAccess access) =>
-        Services.GetRequiredService<ITenantDatabase>().BeginAsync(project, access, null, Cancel);
+        TenantDatabaseOf(Services).BeginAsync(project, access, null, Cancel);
 
     private static async Task TxExecuteAsync(TenantTransaction tx, string sql)
     {
