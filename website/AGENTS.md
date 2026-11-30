@@ -16,6 +16,7 @@ The Orvano documentation, npm package `@orvano/website` (private), built with As
 | `src/styles/theme.css` | Maps Starlight's variables onto the tokens; focus rings, current sidebar item |
 | `src/components/Sample.astro` | `<Sample file="...">`: shows a file from `samples/` as a code block |
 | `src/components/SiteTitle.astro` | The header mark and "Orvano" title |
+| `src/components/ErrorCode.astro` | One error code on `docs/api/errors.mdx`, a heading whose `id` is the code, so every problem's `docs_url` lands on it |
 | `samples/` | Code samples pages show; `samples/typescript/` compiles under its own strict `tsconfig.json` |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/check-samples.mjs` | Fails `lint` on code fences outside the inline allow list, direct `<Code>`, and samples no page shows |
@@ -38,6 +39,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - Every service feature ships a docs page with a code sample that CI compiles.
 - Voice follows the design system: plain, second person, sentence case, no exclamation marks.
 - Code a reader might copy goes in a file under `samples/` and onto the page with `<Sample file="typescript/name.ts">`, never a `ts` fence or a direct `<Code>`. Only bash, sh, json, jsonc, yaml, toml, dotenv, http, text and diff may be written inline; a new language goes into `check-samples.mjs` on purpose.
+- Every platform error code needs an `<ErrorCode code="...">` entry on `docs/api/errors.mdx`; a unit test in `Orvano.UnitTests` fails when one is missing (spec 0006). Feature 9 may generate the page from `errors.yaml`.
 - Every page sits under `src/content/docs/docs/` and gets a sidebar entry in `astro.config.mjs`. Example addresses use `https://orvano.example.com`.
 - Colours only through the token names (`var(--brand)`, `var(--surface-subtle)`); `lint` rejects hex values and colour functions with literals.
 
@@ -58,5 +60,6 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
 - [0004 Docs site skeleton](../docs/specs/0004-docs-site-skeleton/index.md)
+- [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

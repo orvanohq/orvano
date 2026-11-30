@@ -18,13 +18,16 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | `src/Orvano.Infrastructure/Database/` | `AddOrvanoDatabase` (the owner and app logins from `ConnectionStrings:orvano`), `AddOrvanoDbContext`, the readiness check behind `/readyz`, project schema and role names, the project wall |
 | `src/Orvano.Infrastructure/Database/DatabaseBootstrapService.cs` | Startup under an advisory lock: ensure the app login, harden, migrate `core` then each module, grants, then each module's repair task (spec 0005) |
 | `src/Orvano.Infrastructure/Database/TenantDatabase.cs` | `ITenantDatabase.BeginAsync`: a transaction under one project's role, with its project, claims, `search_path` and timeouts |
-| `src/Orvano.Infrastructure/Core/` | The `core` schema: its DbContext and migrations, and the insert only outbox and audit writers |
+| `src/Orvano.Infrastructure/Core/` | The `core` schema: its DbContext and migrations, the insert only outbox and audit writers, and `idempotency_keys` (spec 0006) |
+| `src/Orvano.Infrastructure/Api/` | The shared `/v1` pipeline (spec 0006): `AddOrvanoApi`, `UseOrvanoApi` (stages 1 to 11 in a fixed order), `MapV1`, `AddApiStage`, `AddErrors`, `AddV1Endpoints`; problems, JSON rules, validation, paging, rate limits, idempotency and dry runs |
+| `src/Orvano.Wire/Errors/PlatformErrors.cs` | The platform error codes; a module declares its own `ErrorDefinition`s and registers them with `AddErrors` |
 | `src/Modules/Orvano.Modules.Projects/` | The `projects` schema and `ProjectProvisioner` (each project's schema, roles, outbox event and audit row in one transaction) |
 | `tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs` | The short list of files allowed to use the owner login |
 | `src/Orvano.AppHost/AppHost.cs` | Contributor orchestration: Postgres 17, `orvano`, `orvano-executor`, and the console dev server as the `console` resource |
-| `src/Orvano.Host/ConsoleFiles/` | Serves the console export at `/console` (redirects, 404 page, 503 `console_not_built`, headers, caching); folder from `Console:RootPath` |
+| `src/Orvano.Host/ConsoleFiles/` | Serves the console export at `/console` (redirects, 404 page, 503 `console.not_built`, headers, caching); folder from `Console:RootPath` |
 | `tests/Orvano.ArchitectureTests/ReferenceRules.cs` | The project reference rules from spec 0001, as code |
 | `tests/Orvano.IntegrationTests/` | Starts `Orvano.Host` in memory (`WebApplicationFactory`) against Testcontainers Postgres |
+| `tests/Orvano.IntegrationTests/Support/ApiTestHost.cs`, `ProbeEndpoints.cs` | The host with test only endpoints under `/v1/test/`, a caller set from `X-Test-Actor`, a peer address from `X-Test-Peer`, and high rate limits by default |
 
 ## Commands
 
@@ -33,6 +36,7 @@ dotnet run --project server/src/Orvano.AppHost   # or: aspire start --apphost se
 dotnet test --solution Orvano.slnx               # run from the repo root
 dotnet tool restore                              # dotnet-ef, pinned in .config/dotnet-tools.json
 dotnet ef migrations add <Name> --project server/src/Modules/Orvano.Modules.<Module> --output-dir Persistence/Migrations
+dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --context CoreDbContext --output-dir Core/Migrations --namespace Orvano.Infrastructure.Core.Migrations   # core; then make the class internal like the others
 ```
 
 ## Conventions
@@ -46,6 +50,12 @@ dotnet ef migrations add <Name> --project server/src/Modules/Orvano.Modules.<Mod
 - Tenant SQL goes through `ITenantDatabase.BeginAsync(project, access, claims)`: the project's `_api` role for rules access, its `_owner` role for bypass access, with timeouts from `Database:Tenant`. Never set the role or `orvano.project_id` by hand.
 - A platform table with a `project_id` gets `migrationBuilder.EnableProjectWall(schema, table)` and an index on `project_id`; a catalog test in `ProjectWallTests` fails otherwise.
 - The outbox and audit writers insert only, inside the caller's transaction, take the actor from `ITenantContext`, and take `occurredAt` from the caller: read the clock once per change and pass that time to every row.
+- In a request the outbox writer also marks the request's `Idempotency-Key` committed in the same transaction, and in a dry run sets `orvano.dry_run` and records the event (spec 0006). A change with no outbox event calls `IdempotencyClaim.MarkCommittedAsync` itself.
+- Endpoints map into the group from `app.MapV1()` with paths relative to `/v1`, `snake_case` names (`[FromRoute(Name = "project_id")]`), `GET`, `POST`, `PATCH` or `DELETE`, and exactly one `.WithSurface(ApiSurface.Client | Server | Management)`; `EndpointConventionChecker` fails anything else. Creates return `ApiResults.Created`, deletes `ApiResults.NoContent`, updates are `PATCH` with `Optional<T>` init properties (in `PATCH` request types only).
+- Errors: return `definition.Problem(detail, hint)`, or throw `ApiException` where you cannot return; never `TypedResults.Problem` or `ValidationProblem`. Every code is an `ErrorDefinition` registered with `services.AddErrors(...)`; an unregistered one answers `internal.error`. Rules on request types are data annotation attributes, checked by the group's validation filter.
+- Dry runs: build the response from what the handler already holds, before the commit point. Commit a raw Npgsql transaction that wrote an outbox event through `ChangeCommitter`, never `CommitAsync` directly. Before an effect Postgres cannot roll back (a file, an outside call, a container), check `IDryRunContext.Active`, skip it, and record it with `RecordFile` or `RecordSql`.
+- Mark every endpoint whose response holds a secret shown once with `.WithSecretResponse()`, or the secret is stored for 24 hours with its idempotency key.
+- Lists take a `PageRequest` parameter, fetch `Limit + 1` rows with a keyset condition on `After` ordered by a total order ending in `id`, and return `pageRequest.ToPage(rows, keys)`.
 - Background work (worker, scheduler, realtime) runs as `BackgroundService` classes in the Host.
 - Package versions live only in the root `Directory.Packages.props`; a `.csproj` lists `PackageReference` without a version. Add every new project to `Orvano.slnx`.
 - Tests use xUnit v3 and real Postgres through Testcontainers, never a fake database. Test projects reference library projects only, never an executable (one exception: `Orvano.IntegrationTests` may reference `Orvano.Host`, spec 0002).
@@ -64,6 +74,9 @@ dotnet ef migrations add <Name> --project server/src/Modules/Orvano.Modules.<Mod
 - A host that fails options validation can be disposed before `WebApplicationFactory` reads it (an `ObjectDisposedException`). In tests, use `OrvanoAppFactory.StartupValidationFailure()`, which also searches the recorded logs.
 - `dotnet run --project server/src/Orvano.Host` applies `Properties/launchSettings.json` (Development, its own port), which overrides `ASPNETCORE_URLS`; add `--no-launch-profile` when you set the address or environment yourself.
 - To see a console build through the host, set `Console__RootPath` to `console/out` (an absolute path, or relative to `server/src/Orvano.Host`). The folder is the namespace `ConsoleFiles`, not `Console`, which would shadow `System.Console`.
+- `ITenantDatabase` is scoped (spec 0006), so resolving it from the root provider fails in tests; use `TenancyTestHelpers.TenantDatabaseOf(services)`.
+- Stage 4 turns an error status with no body into a problem; any status it does not map (401, 403, 404, 405, 415) is logged and answered as `internal.error`, loud on purpose. Return a `ProblemResult` instead of a bare status.
+- `/healthz` and `/readyz` accept every method, so the host has no route that answers `405` until a product `/v1` endpoint exists; the integration tests cover it through test endpoints.
 - The integration tests need Docker running. The test platform has no TRX reporter here; use `dotnet test --solution Orvano.slnx --output Detailed` for per test results.
 
 ## Agent skills
@@ -85,5 +98,6 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0002 Compose stack skeleton](../docs/specs/0002-compose-stack-skeleton/index.md)
 - [0003 Console shell and design foundation](../docs/specs/0003-console-shell-design-foundation/index.md)
 - [0005 Platform data model and tenancy](../docs/specs/0005-platform-data-model-tenancy/index.md)
+- [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
