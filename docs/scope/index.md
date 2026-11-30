@@ -29,7 +29,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 6 | Docs site skeleton | M0 | done |
 | 7 | Platform data model & tenancy | M1 | done |
 | 8 | API conventions | M1 | done |
-| 9 | Contract pipeline | M1 | planned |
+| 9 | Contract pipeline | M1 | in-progress |
 | 10 | Event pipeline | M1 | planned |
 | 11 | Secrets encryption | M1 | planned |
 | 12 | Instance admin & console sign in | M1 | planned |
