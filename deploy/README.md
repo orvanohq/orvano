@@ -61,6 +61,15 @@ On its first start, Orvano creates a second Postgres login named `orvano_app` (t
 
 If you restore a backup, restore it as the `orvano` login with `--no-owner`. Orvano then creates its roles again on the next start, by itself.
 
+### Client addresses behind a proxy
+
+Orvano records each caller's IP address (in the audit log, and to count anonymous callers against the rate limit). It reads it from the `X-Forwarded-For` header Caddy adds, and trusts that header only from loopback and private addresses (`Api__TrustedProxies`), going back one hop (`Api__ForwardLimit`). The bundled stack needs neither setting. Set them on the `orvano` service, for example in a `compose.override.yaml`:
+
+- If another proxy or load balancer sits in front of Caddy, raise `Api__ForwardLimit` to the number of proxies, such as `2`.
+- If you ever publish Orvano's own port 8080, narrow `Api__TrustedProxies` to Caddy's address (`Api__TrustedProxies__0: 172.20.0.10/32`), or a caller could fake its address with the header.
+
+See [Rate limits](https://orvano.dev/docs/api/rate-limits/) for the other `Api` settings.
+
 With a real domain in `ORVANO_DOMAIN`, point its DNS at your server and open ports 80 and 443. Caddy gets a Let's Encrypt certificate on its own.
 
 ## Trust the local certificate
