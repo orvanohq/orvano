@@ -18,7 +18,7 @@ Spec [0005](../specs/0005-platform-data-model-tenancy/index.md) · code in `serv
 - [x] Verify it: `/check verify platform data model & tenancy`
 - [x] Test it: `/test platform data model & tenancy`
 
-### 8. API conventions · in-progress
+### 8. API conventions · done
 The rules every endpoint follows, built once so agents and people get the same behavior everywhere.
 **Done when:** every `/v1` endpoint returns `problem+json` errors with a stable `code`, a `hint`, `docs_url` and `request_id`; cursor pagination, `Idempotency-Key` (24 hours), `Orvano-Dry-Run`, rate limit headers, `snake_case` fields and security headers behave the same on all of them; each endpoint is tagged `client` or `server`.
 Spec [0006](../specs/0006-api-conventions/index.md) · code in `server/src/Orvano.Wire/`, `server/src/Orvano.Infrastructure/Api/`, `server/src/Orvano.Infrastructure/Core/`, `server/tests/`, `deploy/`, `website/src/content/docs/docs/api/`
