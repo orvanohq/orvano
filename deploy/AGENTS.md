@@ -19,6 +19,8 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 ## Gotchas
 
 - Dockerfiles build with the repo root as context (or `pnpm deploy`), because the server shares one .NET solution and one pnpm workspace.
+- `deploy/.env` only fills Compose's own `${...}` variables; it never reaches a container. An `orvano` setting such as `Api__RateLimits__User` or `Api__TrustedProxies__0` goes under the service's `environment:`, for a self hoster in a `compose.override.yaml`.
+- Orvano trusts `X-Forwarded-For` only from loopback and private ranges, one hop back (`Api:TrustedProxies`, `Api:ForwardLimit`, spec 0006). That is safe only while Caddy alone can reach port 8080; publishing that port needs a narrower list.
 - The `orvano` image restores from project files alone, so every new module the Host references needs its `.csproj` copied into the restore layer of `orvano.Dockerfile`; otherwise publish fails with NETSDK1004.
 
 ## Agent skills
@@ -33,5 +35,6 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
 - [0002 Compose stack skeleton](../docs/specs/0002-compose-stack-skeleton/index.md)
 - [0003 Console shell and design foundation](../docs/specs/0003-console-shell-design-foundation/index.md)
+- [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
