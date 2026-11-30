@@ -1,7 +1,7 @@
 # 0006. API conventions: one pipeline for errors, pages, safe retries, dry runs and rate limits
 
 **Date**: 2026-11-29
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
