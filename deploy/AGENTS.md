@@ -19,6 +19,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 ## Gotchas
 
 - Dockerfiles build with the repo root as context (or `pnpm deploy`), because the server shares one .NET solution and one pnpm workspace.
+- The `orvano` image restores from project files alone, so every new module the Host references needs its `.csproj` copied into the restore layer of `orvano.Dockerfile`; otherwise publish fails with NETSDK1004.
 
 ## Agent skills
 
