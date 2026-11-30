@@ -41,7 +41,7 @@ Spec [0007](../specs/0007-contract-pipeline/index.md) · code in `server/src/Orv
   - [x] Operations and schemas: operation IDs, `x-orvano-sdk`, the endpoint rules and lint, typed `ApiResults` and contract grade probes, the schema rules, declared errors and shared headers, the full response check (AC-4, AC-5, AC-6, AC-7, AC-8, AC-13)
   - [x] The catalogs: error descriptions and `errors.yaml`, the event registry and `events.yaml`, their two endpoints and cases (AC-9, AC-10, AC-11, AC-12, AC-14)
   - [x] Docs and close: the generated errors list, the contract page and sample, `contract/README.md`, the AOT publish and every suite (AC-17, AC-18)
-- [ ] Verify it: `/check verify contract pipeline`
+- [x] Verify it: `/check verify contract pipeline`
 
 ### 10. Event pipeline · needs a decision
 The outbox, the worker that fans events out, the durable job queue and the scheduler. One pipeline that realtime, webhooks, function triggers and email all plug into later.
