@@ -1,0 +1,34 @@
+---
+title: Pagination
+description: Every Orvano list pages the same way, by an opaque cursor, so you get every item once even while items are added.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every list answers with a page:
+
+```json
+{
+  "data": [{ "id": "prj_01jf3m9x8y7w6v5t4s3r2q1p0n", "name": "Shop" }],
+  "next_cursor": "eyJ2IjoxLCJmIjoiYTFiMmMzZDRlNWY2YTdiOCIsImsiOlsicHJqXzAxamYzbTl4OHk3dzZ2NXQ0czNyMnExcDBuIl19"
+}
+```
+
+To get the next page, send the same request again with `cursor` set to `next_cursor`. On the last page `next_cursor` is `null`.
+
+```http
+GET /v1/projects?limit=50&cursor=eyJ2IjoxLCJmIjoi... HTTP/1.1
+Host: orvano.example.com
+```
+
+## The rules
+
+- `limit` is how many items a page holds: a whole number from 1 to 200, 50 when you leave it out. Any other value answers `pagination.limit_invalid`; it is never quietly changed.
+- Treat the cursor as opaque. Do not build or edit one.
+- A cursor only works with the query that made it. Change the path, a filter or the sort and it answers `pagination.cursor_invalid`. Start again without `cursor`.
+- Every list has a fixed order that ends with the item's ID, newest first unless the endpoint says otherwise. Walking a list returns every item once, also while items are added: new items appear on pages you already passed, never twice.
+- A list never tells you the total count.
+
+This helper walks a whole list:
+
+<Sample file="typescript/page-through.ts" />

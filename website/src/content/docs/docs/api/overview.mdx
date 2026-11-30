@@ -1,0 +1,58 @@
+---
+title: API overview
+description: The rules every Orvano endpoint follows, so a call that works on one endpoint works the same way on every other.
+---
+
+Every Orvano endpoint lives under `/v1` and follows the same rules. Learn them once and they hold everywhere: for you, for your SDK and for a coding agent calling the API on your behalf.
+
+## Addresses and methods
+
+- Paths use lowercase `snake_case`, such as `/v1/api_keys`.
+- `GET` reads, `POST` creates, `PATCH` updates and `DELETE` removes. There is no `PUT`.
+- `GET` and `DELETE` never take a body.
+
+## Bodies
+
+Request and response bodies are JSON with `snake_case` field names.
+
+- Every field is sent, also when it is `null`.
+- Enum values are lowercase `snake_case` strings, such as `"api_key"`.
+- IDs are prefixed strings, such as `"prj_01jf3m9x8y7w6v5t4s3r2q1p0n"`. See [IDs](/docs/concepts/ids/).
+- Timestamps are UTC with six fraction digits and a `Z`, such as `"2026-11-29T15:04:05.123456Z"`. A timestamp you send must carry `Z` or an offset.
+- A field the endpoint does not know is refused, so a typo never goes unnoticed. The error names the field you probably meant.
+- A JSON body is at most 1 MiB unless the server sets `Api:MaxJsonBodyBytes`.
+
+## Create, update, delete
+
+- A create answers `201` with the new resource as the body and its address in `Location`.
+- An update is a `PATCH` with merge semantics: a field you leave out stays as it is, a field you send as `null` is cleared, and the answer is the full resource. Send it as `application/json` or `application/merge-patch+json`.
+- A delete answers `204` with no body.
+- When two updates to one resource arrive together, the last one wins.
+
+## Headers on every answer
+
+| Header                                                      | What it holds                                                                                                                                               |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Orvano-Request-Id`                                         | The request's ID, such as `req_01jf...`. Give it to whoever runs the server when you report a problem. The server always makes it; one you send is ignored. |
+| `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` | Your limit, what is left, and the seconds until the window ends. See [rate limits](/docs/api/rate-limits/).                                                 |
+
+## Headers you can send
+
+| Header                 | What it does                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key`      | Makes a changing request safe to retry. See [safe retries](/docs/api/idempotency/).                        |
+| `Orvano-Dry-Run: true` | Runs a changing request and shows what it would do, without doing it. See [dry runs](/docs/api/dry-runs/). |
+
+## Who may call what
+
+Each endpoint is tagged with the callers it serves:
+
+| Tag          | Callable with                               | In which SDK                       |
+| ------------ | ------------------------------------------- | ---------------------------------- |
+| `client`     | A user token, an API key or an agent token  | Client and server SDKs             |
+| `server`     | An API key or an agent token                | Server SDKs only                   |
+| `management` | A console or CLI sign in, or an agent token | None: the console, the CLI and MCP |
+
+## When something goes wrong
+
+Every error has the same shape, with a stable `code` and a `hint` that says what to do. See [errors](/docs/api/errors/). Lists page the same way everywhere. See [pagination](/docs/api/pagination/).

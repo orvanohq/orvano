@@ -1,0 +1,56 @@
+---
+title: Dry runs
+description: Send Orvano-Dry-Run true with a changing request to see what it would do, its result and its events, without changing anything.
+---
+
+Add `Orvano-Dry-Run: true` to a `POST`, `PATCH` or `DELETE` under `/v1` and Orvano runs the real request, then undoes it. You see what would happen; nothing changes.
+
+```http
+POST /v1/projects HTTP/1.1
+Host: orvano.example.com
+Content-Type: application/json
+Orvano-Dry-Run: true
+
+{"name":"Shop"}
+```
+
+A dry run that would succeed answers `200` with `Orvano-Dry-Run: true` and this body:
+
+```json
+{
+  "dry_run": true,
+  "status": 201,
+  "result": { "id": "prj_01jf3m9x8y7w6v5t4s3r2q1p0n", "name": "Shop" },
+  "effects": {
+    "events": [
+      {
+        "type": "project.created",
+        "payload": {
+          "project_id": "prj_01jf3m9x8y7w6v5t4s3r2q1p0n",
+          "name": "Shop"
+        }
+      }
+    ],
+    "sql": [],
+    "files": []
+  }
+}
+```
+
+| Field                          | What it holds                                                              |
+| ------------------------------ | -------------------------------------------------------------------------- |
+| `status`                       | The status the real call would answer with                                 |
+| `result`                       | The body the real call would answer with, or `null`                        |
+| `effects.events`               | Every event the real call would publish                                    |
+| `effects.sql`, `effects.files` | Statements and files the real call would touch outside its own transaction |
+
+## What to expect
+
+- The answer is always `200`, even when the real call would answer `201`. No `Location` is sent, because nothing was created.
+- A dry run that would fail answers with the same error as the real call, so you can check a call before you make it.
+- IDs in a dry run's result are not kept. The real call makes new ones.
+- A dry run takes the same locks and needs the same rights as the real call.
+- `Orvano-Dry-Run: false`, or no header, is a normal call. Any other value answers `dry_run.invalid`. On `GET` the header is ignored.
+- A dry run never saves an `Idempotency-Key`.
+
+Orvano checks this in the database itself: a transaction that recorded an event during a dry run cannot commit, so a dry run cannot change your data by mistake.

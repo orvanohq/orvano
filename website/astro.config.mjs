@@ -42,6 +42,17 @@ export default defineConfig({
             { slug: "docs/concepts/project-isolation" },
           ],
         },
+        {
+          label: "API",
+          items: [
+            { slug: "docs/api/overview" },
+            { slug: "docs/api/errors" },
+            { slug: "docs/api/pagination" },
+            { slug: "docs/api/idempotency" },
+            { slug: "docs/api/dry-runs" },
+            { slug: "docs/api/rate-limits" },
+          ],
+        },
       ],
     }),
   ],
