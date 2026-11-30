@@ -29,7 +29,7 @@ Spec [0006](../specs/0006-api-conventions/index.md) · code in `server/src/Orvan
   - [x] Rate limits and safe retries: the test harness, the limiter, the idempotency table and stage, the mark in the change's transaction, the sweep (AC-11 to AC-15, AC-18)
   - [x] Dry runs: the context and envelope, the three commit points, the Postgres backstop (AC-16, AC-17)
   - [x] Docs and metrics: the six API pages, three samples, the errors anchor test, the `Orvano.Api` meter (AC-22)
-- [ ] Verify it: `/check verify api conventions`
+- [x] Verify it: `/check verify api conventions`
 
 ### 9. Contract pipeline · needs a decision
 One machine readable contract as the source of truth, generated from the code and checked into Git.
