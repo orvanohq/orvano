@@ -647,8 +647,8 @@ Ordered as a tracer bullet: tasks 1 to 4 run one thin thread from a request thro
 
 ## Follow-up
 
-- [ ] Update `docs/design/spec.md`: the `management` tag, idempotency on `POST`, `PATCH` and `DELETE`, the list shape, `PATCH` with merge semantics, and unknown fields being refused.
-- [ ] For `/sync`: add to `server/AGENTS.md` the handler rules (return `ProblemResult`, build the response before the commit point, check `IDryRunContext.Active` before an outside effect, mark secret responses, commit raw transactions through `ChangeCommitter`, `Optional<T>` only in `PATCH` types) and note in spec 0003 that the console code is now `console.not_built`.
+- [x] Update `docs/design/spec.md`: the `management` tag, idempotency on `POST`, `PATCH` and `DELETE`, the list shape, `PATCH` with merge semantics, and unknown fields being refused.
+- [x] For `/sync`: add to `server/AGENTS.md` the handler rules (return `ProblemResult`, build the response before the commit point, check `IDryRunContext.Active` before an outside effect, mark secret responses, commit raw transactions through `ChangeCommitter`, `Optional<T>` only in `PATCH` types) and note in spec 0003 that the console code is now `console.not_built`. (Done: `/sync` recorded the rules, and spec 0003 is amended in place.)
 - [ ] Feature 9 should replace the hand written errors page and its anchor test with a page generated from `errors.yaml`.
 - [ ] Features 15 and 18: do not accept either spec without a test that no key or token value is ever present in `core.idempotency_keys`.
 - [ ] Add to the threat model when the security review runs: "a forgotten secret marker stores a secret for 24 hours", "a spoofed `X-Forwarded-For` when port 8080 is published", and "an effect outside Postgres that ignores a dry run".

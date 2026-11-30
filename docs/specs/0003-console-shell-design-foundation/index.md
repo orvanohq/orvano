@@ -3,6 +3,8 @@
 **Date**: 2026-11-27
 **Status**: Accepted
 
+> Amended 2026-11-30 by [spec 0006](../0006-api-conventions/index.md): the missing console error is now `console.not_built` (it was `console_not_built`) and uses the shared problem shape, with `detail`, `docs_url` and `request_id`. Nothing else about `/console` changed.
+
 ## Summary
 
 This spec designs the empty dashboard that every later console page plugs into. The `orvano` host serves the console's static files at `/console`. The design tokens (the named colours, sizes and fonts in `docs/design/design-system/`) are generated into the console's CSS and mapped onto shadcn/ui. The app shell (left rail, top bar, theme menu) works in light and dark, and six base components are built and checked for keyboard use and contrast. Nothing here calls the API yet. Each service page is a stub that a later feature replaces.
@@ -18,7 +20,7 @@ This spec designs the empty dashboard that every later console page plugs into. 
 **Acceptance criteria** (the contract, each one checkable on its own):
 - **AC-1**: Through Caddy, `GET https://<ORVANO_DOMAIN>/console/` returns `200` with the console's HTML, served by `orvano` from files inside its image. `GET /console` redirects to `/console/`. A page address without its trailing slash (`/console/members`) redirects to the slash form. Reloading any console page, including `/console/project/database/?project=prj_x`, renders that page.
 - **AC-2**: A path under `/console/` that matches no exported file returns `404` with the console's not found page, which links back to Projects.
-- **AC-3**: When the console files are missing, `orvano` still starts, `/healthz`, `/readyz` and every other path behave as before, and any path under `/console` returns `503` as `application/problem+json` with `code` `console_not_built` and a `hint` saying how to build the console or use the dev server. The host logs one warning at startup naming the folder it looked in.
+- **AC-3**: When the console files are missing, `orvano` still starts, `/healthz`, `/readyz` and every other path behave as before, and any path under `/console` returns `503` as `application/problem+json` with `code` `console.not_built` and a `hint` saying how to build the console or use the dev server. The host logs one warning at startup naming the folder it looked in.
 - **AC-4**: Every response under `/console` carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`. Files under `/console/_next/static/` carry `Cache-Control: public, max-age=31536000, immutable`. Every other console file carries `Cache-Control: no-cache`. Responses outside `/console` get none of these headers from this feature.
 - **AC-5**: The console's token CSS is generated from `docs/design/design-system/tokens.json` by a script. A check fails the console lint step when the committed file differs from what the script would write. The shadcn/ui variables are mapped onto the tokens as the design system README lists. No hex colour or raw Tailwind palette class (`bg-blue-500`) appears in `console/src` outside the generated file, and a check in the lint step enforces this.
 - **AC-6**: A theme menu offers System, Light and Dark. System is the default and follows the OS, including a change made while the page is open. Light and Dark override the OS in both directions. The choice survives a reload, and the first paint already uses the chosen theme (no flash of the other one).
@@ -93,7 +95,7 @@ The orvano image already has a read only root filesystem and no shell, which sui
   5. Default files, then static files, over one `PhysicalFileProvider` for the folder. The framework's own redirect for a folder path without its slash is a 301. Keep it, and set `no-cache` on it through the redirect's response so browsers don't cache it forever. Static files set `Cache-Control` per AC-4 in `OnPrepareResponse`.
   6. Anything left over gets `404.html` with status `404` and `no-cache`.
 - **Missing files.** Checked per request with one file existence lookup on `index.html`, so building the console while the host runs starts working without a restart. The startup warning is logged once.
-- **Shared cases.** The table in *HTTP surface* below is the contract for both the host integration tests and the test server `serve-export.mjs`, so the two can't drift apart. Each test suite lists its cases in the same order as that table. The problem body is `type` `about:blank`, `title` "Console not built", `status` 503, `code` `console_not_built`, and `hint` "Build it with `pnpm --filter @orvano/console build` and point `Console:RootPath` at `console/out`, or open the console dev server from the AppHost." The full error catalogue arrives with feature 8; this is its first entry.
+- **Shared cases.** The table in *HTTP surface* below is the contract for both the host integration tests and the test server `serve-export.mjs`, so the two can't drift apart. Each test suite lists its cases in the same order as that table. The problem body is the shared shape of spec 0006, written by its `ProblemWriter`: `type` `https://orvano.dev/errors/console.not_built`, `title` "Console not built", `status` 503, `code` `console.not_built`, `detail` "The console files are missing on this server.", `hint` "Build it with `pnpm --filter @orvano/console build` and point `Console:RootPath` at `console/out`, or open the console dev server from the AppHost.", `docs_url` and `request_id`. The code is registered in the spec 0006 error catalog; `serve-export.mjs` mirrors every field except `request_id`.
 - **Content types.** The default ASP.NET mappings cover `.html`, `.js`, `.css`, `.txt` (Next's route data files), `.woff2`, `.svg` and `.ico`. Unknown extensions are not served.
 - **Compression.** Caddy already compresses responses (`encode zstd gzip`), so the host adds none.
 
@@ -214,7 +216,7 @@ This feature adds no API endpoint. Its HTTP surface is the static branch. Every 
 
 | Case | Method | Response | `Cache-Control` |
 |---|---|---|---|
-| Any path, `index.html` missing | any | 503 problem+json, `code` `console_not_built` | `no-store` |
+| Any path, `index.html` missing | any | 503 problem+json, `code` `console.not_built` | `no-store` |
 | Any path | not GET or HEAD | 405, `Allow: GET, HEAD` | `no-cache` |
 | `/console` | GET, HEAD | 308 to `/console/` | `no-cache` |
 | `/console/{path}` without a trailing slash, where `{path}/index.html` exists | GET, HEAD | 301 to `/console/{path}/` | `no-cache` |
@@ -260,7 +262,7 @@ There is no sign in yet (feature 12), so every console page is public. That's sa
 ### Critical test scenarios
 
 - Happy path: the Compose stack serves `/console/` through Caddy, a reload on a project stub renders it, and both rails show the right items, verifies **AC-1**, **AC-8**, **AC-10**, **AC-15**
-- Failure case: the host runs with an empty console folder and answers `503 console_not_built` under `/console` while `/readyz` stays `200`, verifies **AC-3**
+- Failure case: the host runs with an empty console folder and answers `503 console.not_built` under `/console` while `/readyz` stays `200`, verifies **AC-3**
 - Failure case: a project page with `?project=bad id` lands on `/console/` with no extra history entry, verifies **AC-9**
 - Theme: emulated OS dark with the Light choice renders light at first paint after a reload, verifies **AC-6**
 - Accessibility: axe reports zero violations on the three pages in both themes, and every kit component works by keyboard, verifies **AC-12**, **AC-13**
