@@ -28,7 +28,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 5 | Console shell & design foundation | M0 | done |
 | 6 | Docs site skeleton | M0 | done |
 | 7 | Platform data model & tenancy | M1 | done |
-| 8 | API conventions | M1 | planned |
+| 8 | API conventions | M1 | in-progress |
 | 9 | Contract pipeline | M1 | planned |
 | 10 | Event pipeline | M1 | planned |
 | 11 | Secrets encryption | M1 | planned |
