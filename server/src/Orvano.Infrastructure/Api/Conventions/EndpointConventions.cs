@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 
@@ -18,7 +19,7 @@ public sealed class SecretResponseMetadata
     }
 }
 
-/// <summary>The error codes an endpoint can answer, besides the platform codes (for the contract, feature 9).</summary>
+/// <summary>The error codes an endpoint can answer, besides the platform codes. The contract lists them (spec 0007).</summary>
 public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Errors);
 
 /// <summary>The endpoint conventions of spec 0006 ("Endpoint conventions").</summary>
@@ -49,11 +50,14 @@ public static class EndpointConventions
     }
 }
 
-/// <summary>The success results of spec 0006: <c>201</c> with <c>Location</c>, and <c>204</c>.</summary>
+/// <summary>
+/// The success results of spec 0006: <c>201</c> with <c>Location</c>, and <c>204</c>. They return typed results, so the
+/// status and body type reach the contract (spec 0007).
+/// </summary>
 public static class ApiResults
 {
     /// <summary><c>201</c> with the new resource as the body and its address in <c>Location</c>, a path under <c>/v1/</c>.</summary>
-    public static IResult Created<T>(string location, T resource)
+    public static Created<T> Created<T>(string location, T resource)
     {
         ArgumentException.ThrowIfNullOrEmpty(location);
         if (!location.StartsWith("/v1/", StringComparison.Ordinal))
@@ -65,5 +69,5 @@ public static class ApiResults
     }
 
     /// <summary><c>204</c> with no body.</summary>
-    public static IResult NoContent() => TypedResults.NoContent();
+    public static NoContent NoContent() => TypedResults.NoContent();
 }

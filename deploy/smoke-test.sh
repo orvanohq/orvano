@@ -4,7 +4,8 @@
 #
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
-# Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, and AC-21 of spec 0006. Waits are poll loops with a deadline, never fixed sleeps.
+# Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
+# and AC-16 of spec 0007. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -202,6 +203,28 @@ pass "rate limit headers, counted by the real caller's address (limit 120)"
 [[ "$(header_value Content-Security-Policy)" == "default-src 'none'; frame-ancestors 'none'" ]] || fail "Content-Security-Policy is '$(header_value Content-Security-Policy)'"
 [[ "$(header_value Cache-Control)" == no-store ]] || fail "Cache-Control is '$(header_value Cache-Control)'"
 pass "the five security headers (Caddy adds its own Server header, so that one is not checked)"
+
+# ---------------------------------------------------------------------------------------------------------
+step "Spec 0007, AC-16: the instance serves the committed contract through Caddy, with an ETag"
+contract_get() { # extra curl arguments...
+  curl -sS --max-time 10 --cacert "$ROOT_CERT" --resolve localhost:443:127.0.0.1 \
+    -D "$WORK/contract.headers" -o "$WORK/contract.body" -w '%{http_code}' "$@" https://localhost/v1/contract/openapi || true
+}
+contract_etag() { grep -i '^etag:' "$WORK/contract.headers" | head -n1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//'; }
+
+[[ "$(contract_get)" == 200 ]] || fail "GET /v1/contract/openapi did not return 200"
+cmp -s "$WORK/contract.body" ../contract/openapi.json || fail "the served contract differs from contract/openapi.json"
+etag="$(contract_etag)"
+[[ -n "$etag" ]] || fail "the contract has no ETag"
+pass "GET /v1/contract/openapi -> 200, byte for byte contract/openapi.json, ETag $etag"
+[[ "$(contract_get -H "If-None-Match: $etag")" == 304 ]] || fail "sending the ETag back did not return 304"
+pass "If-None-Match with that ETag -> 304"
+
+[[ "$(contract_get -H 'Accept-Encoding: gzip')" == 200 ]] || fail "the compressed GET did not return 200"
+grep -qi '^content-encoding: gzip' "$WORK/contract.headers" || fail "Caddy did not compress the contract"
+etag="$(contract_etag)"
+[[ "$(contract_get -H 'Accept-Encoding: gzip' -H "If-None-Match: $etag")" == 304 ]] || fail "sending the compressed answer's ETag ($etag) back did not return 304"
+pass "the compressed answer's ETag ($etag) back -> 304"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-4 and AC-7: the executor answers privately, only Caddy publishes ports, the networks are split"

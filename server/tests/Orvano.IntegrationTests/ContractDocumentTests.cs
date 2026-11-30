@@ -1,0 +1,287 @@
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Contract;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Api.Paging;
+using Orvano.Wire.Api;
+using Orvano.Wire.Paging;
+using static Orvano.IntegrationTests.ApiTestHost;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>The OpenAPI document: its shape, operations, schemas and lint (spec 0007, AC-3 to AC-8).</summary>
+public sealed class ContractDocumentTests
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    // ---- AC-3: the document --------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task The_real_host_holds_only_its_v1_endpoints_and_the_shared_parts()
+    {
+        await using var host = new OrvanoAppFactory(UnreachableDatabase);
+        var document = await BuildAsync(host);
+
+        Assert.Equal("Orvano API", document["info"]!["title"]!.GetValue<string>());
+        Assert.Equal("v1", document["info"]!["version"]!.GetValue<string>());
+        Assert.StartsWith("3.1", document["openapi"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("https://{instance}", document["servers"]![0]!["url"]!.GetValue<string>());
+        Assert.Single(document["servers"]!.AsArray());
+        var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
+        Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
+        Assert.Contains("/v1/contract/openapi", paths);
+        Assert.DoesNotContain(paths, p => p.Contains("healthz", StringComparison.Ordinal) || p.Contains("readyz", StringComparison.Ordinal) || p.Contains("console", StringComparison.Ordinal));
+        foreach (var shared in ContractDocument.SharedSchemas)
+        {
+            Assert.NotNull(document["components"]!["schemas"]![shared]);
+        }
+    }
+
+    [Fact]
+    public async Task Mapping_the_same_endpoints_in_another_order_gives_the_same_bytes()
+    {
+        static void First(RouteGroupBuilder v1) => v1.MapGet("/order_a", () => TypedResults.Ok(new OrderA("a"))).WithName("order.a").WithSummary("A.").WithSurface(ApiSurface.Client);
+        static void Second(RouteGroupBuilder v1) => v1.MapPost("/order_b", (OrderB body) => TypedResults.Ok(body)).WithName("order.b").WithSummary("B.").WithSurface(ApiSurface.Server);
+
+        await using var one = Create(UnreachableDatabase, withProbes: false, configureServices: s => s.AddV1Endpoints(First).AddV1Endpoints(Second));
+        await using var two = Create(UnreachableDatabase, withProbes: false, configureServices: s => s.AddV1Endpoints(Second).AddV1Endpoints(First));
+
+        Assert.Equal(ContractFiles.Json(await BuildAsync(one)), ContractFiles.Json(await BuildAsync(two)));
+    }
+
+    // ---- AC-4, AC-5, AC-6: operations ---------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_create_has_its_tag_hints_headers_parameters_and_responses()
+    {
+        await using var host = Create(UnreachableDatabase);
+        var document = await BuildAsync(host);
+        var create = document["paths"]!["/v1/test/widgets"]!["post"]!;
+
+        Assert.Equal("test_widgets.create", create["operationId"]!.GetValue<string>());
+        Assert.Equal("Create a widget.", create["summary"]!.GetValue<string>());
+        Assert.Equal(["test_widgets"], create["tags"]!.AsArray().Select(t => t!.GetValue<string>()));
+        var sdk = create["x-orvano-sdk"]!;
+        Assert.Equal("test_widgets", sdk["group"]!.GetValue<string>());
+        Assert.Equal("create", sdk["method"]!.GetValue<string>());
+        Assert.Equal("management", sdk["surface"]!.GetValue<string>());
+        Assert.Equal("none", sdk["pagination"]!.GetValue<string>());
+        Assert.True(sdk["idempotency_key"]!.GetValue<bool>());
+        Assert.True(sdk["dry_run"]!.GetValue<bool>());
+        Assert.False(sdk["secret_response"]!.GetValue<bool>());
+
+        var parameters = create["parameters"]!.AsArray().Select(p => p!["$ref"]!.GetValue<string>()).ToList();
+        Assert.Contains("#/components/parameters/IdempotencyKey", parameters);
+        Assert.Contains("#/components/parameters/DryRun", parameters);
+
+        var created = create["responses"]!["201"]!;
+        Assert.Equal("#/components/schemas/Widget", created["content"]!["application/json"]!["schema"]!["$ref"]!.GetValue<string>());
+        foreach (var header in (string[])["Orvano-Request-Id", "RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "Location", "Idempotency-Replayed"])
+        {
+            Assert.NotNull(created["headers"]![header]);
+        }
+
+        Assert.Equal("#/components/responses/Problem", create["responses"]!["default"]!["$ref"]!.GetValue<string>());
+        Assert.Equal(["probe.name_taken"], create["x-orvano-errors"]!.AsArray().Select(c => c!.GetValue<string>()));
+        var conflict = create["responses"]!["409"]!;
+        Assert.Equal("probe.name_taken", conflict["description"]!.GetValue<string>());
+        Assert.Equal("#/components/schemas/Problem", conflict["content"]!["application/problem+json"]!["schema"]!["$ref"]!.GetValue<string>());
+        Assert.Equal(["201", "409", "default"], create["responses"]!.AsObject().Select(r => r.Key));
+
+        var headers = document["components"]!["headers"]!;
+        Assert.True(headers["Orvano-Request-Id"]!["required"]!.GetValue<bool>());
+        Assert.True(headers["Location"]!["required"]!.GetValue<bool>());
+        Assert.Null(headers["RateLimit-Limit"]!["required"]);
+    }
+
+    [Fact]
+    public async Task A_list_is_paged_and_a_secret_is_marked()
+    {
+        await using var host = Create(UnreachableDatabase);
+        var document = await BuildAsync(host);
+        var list = document["paths"]!["/v1/test/rows"]!["get"]!;
+
+        Assert.Equal("cursor", list["x-orvano-sdk"]!["pagination"]!.GetValue<string>());
+        var parameters = list["parameters"]!.AsArray().Select(p => p!["$ref"]?.GetValue<string>() ?? p!["name"]!.GetValue<string>()).ToList();
+        Assert.Contains("#/components/parameters/Limit", parameters);
+        Assert.Contains("#/components/parameters/Cursor", parameters);
+        Assert.DoesNotContain(parameters, p => p.Contains("page", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("#/components/schemas/RowItemPage", list["responses"]!["200"]!["content"]!["application/json"]!["schema"]!["$ref"]!.GetValue<string>());
+        var limit = document["components"]!["parameters"]!["Limit"]!["schema"]!;
+        Assert.Equal(1, limit["minimum"]!.GetValue<int>());
+        Assert.Equal(200, limit["maximum"]!.GetValue<int>());
+        Assert.Equal(50, limit["default"]!.GetValue<int>());
+
+        Assert.True(document["paths"]!["/v1/test/secret"]!["post"]!["x-orvano-sdk"]!["secret_response"]!.GetValue<bool>());
+        Assert.False(document["paths"]!["/v1/test/json"]!["get"]!["x-orvano-sdk"]!["idempotency_key"]!.GetValue<bool>());
+        Assert.Null(document["paths"]!["/v1/test/json"]!["get"]!["parameters"]);
+    }
+
+    // ---- AC-7: schemas --------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Schemas_follow_the_wire_rules()
+    {
+        await using var host = Create(UnreachableDatabase);
+        var schemas = (await BuildAsync(host))["components"]!["schemas"]!;
+
+        Assert.Equal("^prj_[0-9a-hjkmnp-tv-z]{26}$", schemas["ProjectId"]!["pattern"]!.GetValue<string>());
+        Assert.Equal("string", schemas["ProjectId"]!["type"]!.GetValue<string>());
+        Assert.Equal("#/components/schemas/ProjectId", schemas["JsonSample"]!["properties"]!["project"]!["$ref"]!.GetValue<string>());
+        Assert.Equal("date-time", schemas["JsonSample"]!["properties"]!["at"]!["format"]!.GetValue<string>());
+        Assert.Equal("string", schemas["JsonSample"]!["properties"]!["at"]!["type"]!.GetValue<string>());
+        Assert.Equal(["dark_blue"], schemas["SampleColor"]!["enum"]!.AsArray().Select(e => e!.GetValue<string>()));
+        Assert.Contains("null", schemas["JsonSample"]!["properties"]!["note"]!["type"]!.AsArray().Select(t => t!.GetValue<string>()));
+
+        var patch = schemas["WidgetPatch"]!;
+        Assert.Null(patch["required"]);
+        Assert.Equal("string", patch["properties"]!["name"]!["type"]!.GetValue<string>());
+        Assert.Contains("null", patch["properties"]!["color"]!["type"]!.AsArray().Select(t => t!.GetValue<string>()));
+        Assert.False(patch["additionalProperties"]!.GetValue<bool>());
+        Assert.False(schemas["WidgetCreate"]!["additionalProperties"]!.GetValue<bool>());
+        Assert.False(schemas["OrderAddress"]!["additionalProperties"]!.GetValue<bool>());
+
+        Assert.Equal(["id", "name", "color", "size"], schemas["Widget"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()));
+        Assert.Equal(["data", "next_cursor"], schemas["RowItemPage"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()));
+        Assert.DoesNotContain("errors", schemas["Problem"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()));
+        Assert.Equal("#/components/schemas/FieldError", schemas["Problem"]!["properties"]!["errors"]!["items"]!["$ref"]!.GetValue<string>());
+        Assert.Equal("#/components/schemas/RequestId", schemas["Problem"]!["properties"]!["request_id"]!["$ref"]!.GetValue<string>());
+        Assert.DoesNotContain("x-orvano", (await BuildAsync(host)).ToJsonString().Replace("x-orvano-sdk", "", StringComparison.Ordinal).Replace("x-orvano-errors", "", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_xml_comment_never_becomes_a_description()
+    {
+        await using var host = Create(UnreachableDatabase);
+        var schemas = (await BuildAsync(host))["components"]!["schemas"]!;
+
+        // WidgetCreate carries an XML <summary> in ProbeEndpoints.cs.
+        Assert.Null(schemas["WidgetCreate"]!["description"]);
+    }
+
+    // ---- AC-8: the endpoint rules and the lint ----------------------------------------------------------------
+
+    public static TheoryData<string, string> BadEndpoints => new()
+    {
+        { "no_name", "needs an operation ID (WithName)." },
+        { "bad_name", "the operation ID 'BadName' is not <group>.<method> in snake_case." },
+        { "twice", "the operation ID 'bad.twice' is used twice." },
+        { "no_summary", "needs a summary (WithSummary)." },
+        { "page_without_answer", "takes PageRequest but does not answer Page<T>." },
+        { "answer_without_page", "answers Page<T> but does not take PageRequest." },
+        { "hidden", "is hidden from the contract (ExcludeFromDescription)." },
+        { "no_success", "describes no success response." },
+        { "unnamed_body", "has a body that is not a named type." },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadEndpoints))]
+    public async Task Each_bad_endpoint_gives_exactly_its_violation(string kind, string expected)
+    {
+        await using var host = Create(UnreachableDatabase, withProbes: false, configureServices: s => s.AddV1Endpoints(v1 => MapBad(v1, kind)));
+
+        var violations = await ViolationsAsync(host);
+
+        var single = Assert.Single(violations);
+        Assert.EndsWith(expected, single, StringComparison.Ordinal);
+        Assert.Contains("/v1/bad", single, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_real_host_gives_no_violation()
+    {
+        await using var host = new OrvanoAppFactory(UnreachableDatabase);
+
+        Assert.Empty(await ViolationsAsync(host));
+    }
+
+    [Fact]
+    public void A_reference_to_nothing_is_reported()
+    {
+        var document = JsonNode.Parse("""
+            {"paths":{"/v1/x":{"get":{"responses":{"200":{"description":"OK","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Gone"}}}}}}}},"components":{"schemas":{}}}
+            """)!.AsObject();
+
+        Assert.Equal(["GET /v1/x: refers to '#/components/schemas/Gone', which does not exist."], ContractLint.Check(document));
+    }
+
+    [Fact]
+    public async Task Two_types_with_one_name_fail_naming_both()
+    {
+        await using var host = Create(UnreachableDatabase, withProbes: false, configureServices: s => s.AddV1Endpoints(v1 =>
+        {
+            v1.MapGet("/clash_a", () => TypedResults.Ok(new ClashA.Thing("a"))).WithName("clash.a").WithSummary("A.").WithSurface(ApiSurface.Client);
+            v1.MapGet("/clash_b", () => TypedResults.Ok(new ClashB.Thing(1))).WithName("clash.b").WithSummary("B.").WithSurface(ApiSurface.Client);
+        }));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(host));
+
+        Assert.Contains("Two types are both named 'Thing'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(ClashA.Thing).FullName!, exception.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(ClashB.Thing).FullName!, exception.Message, StringComparison.Ordinal);
+    }
+
+    private static void MapBad(RouteGroupBuilder v1, string kind)
+    {
+        var ok = () => TypedResults.Ok(new OrderA("x"));
+        switch (kind)
+        {
+            case "no_name":
+                v1.MapGet("/bad", ok).WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+            case "bad_name":
+                v1.MapGet("/bad", ok).WithName("BadName").WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+            case "twice":
+                v1.MapGet("/bad", ok).WithName("bad.twice").WithSummary("S.").WithSurface(ApiSurface.Client);
+                v1.MapGet("/bad_too", ok).WithName("bad.twice").WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+            case "no_summary":
+                v1.MapGet("/bad", ok).WithName("bad.get").WithSurface(ApiSurface.Client);
+                break;
+            case "page_without_answer":
+                v1.MapGet("/bad", (PageRequest page) => TypedResults.Ok(new OrderA("x"))).WithName("bad.list").WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+            case "answer_without_page":
+                v1.MapGet("/bad", () => TypedResults.Ok(new Page<OrderA>([], null))).WithName("bad.list").WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+            case "hidden":
+                v1.MapGet("/bad", ok).WithSurface(ApiSurface.Client).ExcludeFromDescription();
+                break;
+            case "no_success":
+                v1.MapGet("/bad", () => TypedResults.NotFound()).WithName("bad.get").WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+            case "unnamed_body":
+                v1.MapGet("/bad", () => TypedResults.Ok("text")).WithName("bad.get").WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+        }
+    }
+
+    private static async Task<List<string>> ViolationsAsync(OrvanoAppFactory host)
+    {
+        var violations = new List<string>(EndpointConventionChecker.Check([host.Services.GetRequiredService<EndpointDataSource>()], allowHidden: false));
+        violations.AddRange(ContractLint.Check(await BuildAsync(host)));
+        return violations;
+    }
+
+    private static async Task<JsonObject> BuildAsync(OrvanoAppFactory host) =>
+        (await host.Services.GetRequiredService<ContractBuilder>().BuildAsync(Cancel)).OpenApi;
+
+    public sealed record OrderA(string Name);
+
+    public sealed record OrderB(int Count);
+}
+
+public static class ClashA
+{
+    public sealed record Thing(string Name);
+}
+
+public static class ClashB
+{
+    public sealed record Thing(int Count);
+}

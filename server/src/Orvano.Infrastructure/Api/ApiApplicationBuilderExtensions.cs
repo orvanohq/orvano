@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Api.Contract;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
@@ -47,14 +48,15 @@ public static class ApiApplicationBuilderExtensions
     }
 
     /// <summary>
-    /// The <c>/v1</c> route group, with the validation filter, holding every endpoint registered with
-    /// <c>AddV1Endpoints</c>. A module maps its paths relative to the group.
+    /// The <c>/v1</c> route group, with the validation filter, holding the three contract endpoints (spec 0007) and
+    /// every endpoint registered with <c>AddV1Endpoints</c>. A module maps its paths relative to the group.
     /// </summary>
     public static RouteGroupBuilder MapV1(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var group = endpoints.MapGroup(ApiPaths.V1);
         group.AddEndpointFilterFactory(ValidationFilter.Create);
+        ContractEndpoints.Map(group);
         foreach (var registration in endpoints.ServiceProvider.GetServices<V1EndpointRegistration>())
         {
             registration.Map(group);

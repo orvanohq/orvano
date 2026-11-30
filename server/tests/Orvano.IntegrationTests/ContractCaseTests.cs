@@ -1,0 +1,38 @@
+using static Orvano.IntegrationTests.ApiTestHost;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>Every operation of the committed contract has a contract case that passes (spec 0007, AC-14).</summary>
+public sealed class ContractCaseTests
+{
+    public static TheoryData<string> Operations => [.. ContractCases.CommittedOperationIds()];
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [MemberData(nameof(Operations))]
+    public async Task Each_operation_has_a_case_that_answers_2xx_and_passes_the_check(string operationId)
+    {
+        Assert.True(ContractCases.All.TryGetValue(operationId, out var call), $"No contract case for '{operationId}'. Add one to ContractCases.");
+        await using var host = new OrvanoAppFactory(UnreachableDatabase);
+        using var client = host.CreateClient();
+
+        using var response = await call(client, Cancel);
+
+        Assert.True(response.IsSuccessStatusCode, $"{operationId} answered {(int)response.StatusCode}.");
+    }
+
+    [Fact]
+    public void Every_case_matches_an_operation_and_every_operation_has_a_case() =>
+        Assert.Empty(ContractCases.Coverage(ContractCases.CommittedOperationIds(), ContractCases.All.Keys));
+
+    [Fact]
+    public void A_missing_case_and_a_stale_case_are_reported()
+    {
+        var operations = ContractCases.CommittedOperationIds();
+        var missing = operations[^1];
+
+        Assert.Equal([$"No contract case for '{missing}'. Add one to ContractCases."], ContractCases.Coverage(operations, ContractCases.All.Keys.Where(k => k != missing)));
+        Assert.Equal(["The contract case for 'ghost.get' is stale: the committed contract has no such operation."], ContractCases.Coverage(operations, [.. ContractCases.All.Keys, "ghost.get"]));
+    }
+}

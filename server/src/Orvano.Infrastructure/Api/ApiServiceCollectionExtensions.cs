@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Contract;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
@@ -36,7 +37,8 @@ public static class ApiServiceCollectionExtensions
     /// <summary>
     /// Registers the shared pipeline's services: the <c>Api</c> settings (checked at startup), the error catalog with
     /// the platform codes, the problem writer and exception handler, the HTTP JSON rules, forwarded headers, the rate
-    /// limiter, idempotency with its sweep, and the dry run context. Turns off Kestrel's <c>Server</c> header.
+    /// limiter, idempotency with its sweep, the dry run context, and the contract (spec 0007). Turns off Kestrel's
+    /// <c>Server</c> header.
     /// </summary>
     public static IServiceCollection AddOrvanoApi(this IServiceCollection services, IConfiguration configuration)
     {
@@ -83,6 +85,7 @@ public static class ApiServiceCollectionExtensions
         services.AddHostedService<IdempotencySweepService>();
 
         services.AddDryRunContext();
+        services.AddOrvanoContract();
         return services;
     }
 
