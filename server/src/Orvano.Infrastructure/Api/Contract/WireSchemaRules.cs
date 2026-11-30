@@ -47,24 +47,34 @@ internal static partial class WireSchemaRules
     public static JsonNode TransformCatalogNode(JsonSchemaExporterContext context, JsonNode schema)
     {
         var type = context.TypeInfo.Type;
+        if (type == typeof(System.Text.Json.JsonElement))
+        {
+            return new JsonObject();
+        }
+
+        // An ID and a timestamp have custom converters, so the exporter knows nothing of them (it gives "true").
+        var nullable = Nullable.GetUnderlyingType(type) is not null || (schema is JsonObject maybe && IsNullable(maybe));
+        if (OrvanoId.FindByType(type) is { } kind)
+        {
+            return new JsonObject
+            {
+                ["type"] = nullable ? new JsonArray("string", "null") : "string",
+                ["pattern"] = IdPattern(kind.Prefix),
+            };
+        }
+
+        if ((Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTimeOffset))
+        {
+            return new JsonObject
+            {
+                ["type"] = nullable ? new JsonArray("string", "null") : "string",
+                ["format"] = "date-time",
+            };
+        }
+
         if (schema is not JsonObject node)
         {
             return schema;
-        }
-
-        if (OrvanoId.FindByType(type) is { } kind)
-        {
-            var nullable = Nullable.GetUnderlyingType(type) is not null || IsNullable(node);
-            node.Clear();
-            node["type"] = nullable ? new JsonArray("string", "null") : "string";
-            node["pattern"] = IdPattern(kind.Prefix);
-            return node;
-        }
-
-        var plain = Nullable.GetUnderlyingType(type) ?? type;
-        if (plain == typeof(DateTimeOffset))
-        {
-            node["format"] = "date-time";
         }
 
         if (node["properties"] is JsonObject properties)

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Orvano.Infrastructure.Core;
@@ -7,6 +6,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Projects.Provisioning;
 using Orvano.Wire;
+using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 
@@ -33,7 +33,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
 
     public async ValueTask InitializeAsync()
     {
-        _factory = await new OrvanoAppFactory(postgres.ConnectionString).StartAsync(Cancel);
+        _factory = await new OrvanoAppFactory(postgres.ConnectionString, configureServices: services => services.AddEvents(NoteAdded)).StartAsync(Cancel);
         _organization = await SeedOrganizationAsync(Owner, Cancel);
     }
 
@@ -296,6 +296,24 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     }
 
     [Fact]
+    public async Task The_outbox_writer_refuses_an_event_that_was_never_registered_and_writes_no_row()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+        var outbox = scope.ServiceProvider.GetRequiredService<IOutboxWriter>();
+        var stray = new EventDefinition<Actor>("note.strayed", "A stray note", "Never registered.", OrvanoJsonContext.Default.Actor);
+        await using var connection = await Services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(Cancel);
+        await using var transaction = await connection.BeginTransactionAsync(Cancel);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            outbox.WriteAsync(connection, transaction, stray, null, null, Actor.System, TimeProvider.System.GetUtcNow(), Cancel));
+        await transaction.CommitAsync(Cancel);
+
+        Assert.Equal("The event 'note.strayed' is not registered. Add it with AddEvents.", refused.Message);
+        Assert.Equal(0L, await ScalarAsync<long>(Owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'note.strayed'", Cancel));
+    }
+
+    [Fact]
     public async Task Writer_rows_roll_back_with_the_callers_transaction()
     {
         await using var scope = Services.CreateAsyncScope();
@@ -507,15 +525,18 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
          await ScalarAsync<long>(Owner, "SELECT count(*) FROM core.outbox_events", Cancel),
          await ScalarAsync<long>(Owner, "SELECT count(*) FROM core.audit_events", Cancel));
 
+    // The tests' own event, registered on their host like a module's.
+    private static readonly EventDefinition<Actor> NoteAdded = new("note.added", "A note was added", "Sent by the tenancy tests.", OrvanoJsonContext.Default.Actor);
+
     private static Task WriteEventAsync(IOutboxWriter outbox, NpgsqlConnection connection, NpgsqlTransaction transaction, OrganizationId? organization = null, ProjectId? project = null) =>
-        outbox.WriteAsync(connection, transaction, "note.added", organization, project, new Actor(ActorType.System, null, null), OrvanoJsonContext.Default.Actor, TimeProvider.System.GetUtcNow(), Cancel);
+        outbox.WriteAsync(connection, transaction, NoteAdded, organization, project, new Actor(ActorType.System, null, null), TimeProvider.System.GetUtcNow(), Cancel);
 
     private static AuditEntry Entry(OrganizationId? organization = null, ProjectId? project = null) =>
         new("note.added", "note", "note-1", JsonDocument.Parse("""{"before":null,"after":{"body":"hi"}}""").RootElement, organization, project, TimeProvider.System.GetUtcNow());
 
     private sealed class FailingOutboxWriter : IOutboxWriter
     {
-        public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, DateTimeOffset occurredAt, CancellationToken cancellationToken) =>
+        public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The outbox is broken on purpose.");
     }
 }

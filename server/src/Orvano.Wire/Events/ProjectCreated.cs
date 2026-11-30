@@ -10,4 +10,11 @@ public sealed record ProjectCreated(ProjectId ProjectId, OrganizationId Organiza
 {
     /// <summary>The event type and audit action: <c>project.created</c>.</summary>
     public const string Type = "project.created";
+
+    /// <summary>The event's definition, registered by the Projects module.</summary>
+    public static EventDefinition<ProjectCreated> Definition { get; } = new(
+        Type,
+        "A project was created",
+        "Sent once, when a new project and its database schema exist.",
+        OrvanoJsonContext.Default.ProjectCreated);
 }

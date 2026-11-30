@@ -81,6 +81,7 @@ public static class DatabaseServiceCollectionExtensions
         services.AddScoped<ITenantContext>(provider => provider.GetRequiredService<TenantContextHolder>());
         services.AddScoped<ITenantDatabase, TenantDatabase>();
         services.AddDryRunContext();
+        services.AddEventCatalog();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<IAuditWriter, AuditWriter>();
 

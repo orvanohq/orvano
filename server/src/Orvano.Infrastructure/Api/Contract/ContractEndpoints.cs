@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Wire.Api;
+using Orvano.Wire.Contract;
 
 namespace Orvano.Infrastructure.Api.Contract;
 
@@ -21,6 +22,18 @@ internal static class ContractEndpoints
             .WithName("contract.get_openapi")
             .WithSummary("Get the OpenAPI document of this instance.")
             .Produces<JsonElement>(StatusCodes.Status200OK, "application/json")
+            .Produces(StatusCodes.Status304NotModified);
+
+        contract.MapGet("/events", (HttpContext context, ContractCache cache) => cache.AnswerAsync(context, ContractPart.Events))
+            .WithName("contract.get_events")
+            .WithSummary("Get the catalog of events this instance can send.")
+            .Produces<EventCatalogDocument>(StatusCodes.Status200OK, "application/json")
+            .Produces(StatusCodes.Status304NotModified);
+
+        contract.MapGet("/errors", (HttpContext context, ContractCache cache) => cache.AnswerAsync(context, ContractPart.Errors))
+            .WithName("contract.get_errors")
+            .WithSummary("Get the catalog of error codes this instance can answer with.")
+            .Produces<ErrorCatalogDocument>(StatusCodes.Status200OK, "application/json")
             .Produces(StatusCodes.Status304NotModified);
     }
 }

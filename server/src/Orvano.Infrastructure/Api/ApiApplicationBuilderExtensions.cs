@@ -9,6 +9,7 @@ using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.RateLimiting;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Api.Validation;
+using Orvano.Infrastructure.Core;
 
 namespace Orvano.Infrastructure.Api;
 
@@ -17,12 +18,13 @@ public static class ApiApplicationBuilderExtensions
 {
     /// <summary>
     /// Adds stages 1 to 11 in their fixed order. Call it before anything else that answers requests; nothing may sit
-    /// between its stages. Also checks the error catalog, so a bad or repeated code stops startup.
+    /// between its stages. Also checks the error and event catalogs, so a bad or repeated code or event type stops startup.
     /// </summary>
     public static IApplicationBuilder UseOrvanoApi(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
         _ = app.ApplicationServices.GetRequiredService<ErrorCatalog>();
+        _ = app.ApplicationServices.GetRequiredService<EventCatalog>();
         var stages = app.ApplicationServices.GetServices<ApiStageRegistration>().ToList();
 
         app.UseForwardedHeaders();                          // 1

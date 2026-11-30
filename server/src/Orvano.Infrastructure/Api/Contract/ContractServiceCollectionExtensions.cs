@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
+using Orvano.Infrastructure.Core;
 
 namespace Orvano.Infrastructure.Api.Contract;
 
@@ -30,6 +31,7 @@ public static class ContractServiceCollectionExtensions
             options.AddSchemaTransformer<ContractSchemaTransformer>();
         });
 
+        services.AddEventCatalog();
         services.TryAddSingleton<ContractBuilder>();
         services.TryAddSingleton<ContractCache>();
         services.TryAddSingleton<ContractExporter>();

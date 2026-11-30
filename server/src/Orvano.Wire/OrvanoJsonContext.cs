@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Orvano.Wire.Api;
+using Orvano.Wire.Contract;
 using Orvano.Wire.DryRun;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
@@ -20,6 +21,9 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(ActorType))]
 [JsonSerializable(typeof(ApiSurface))]
 [JsonSerializable(typeof(ProjectCreated))]
+[JsonSerializable(typeof(EventEnvelope))]
+[JsonSerializable(typeof(ErrorCatalogDocument))]
+[JsonSerializable(typeof(EventCatalogDocument))]
 [JsonSerializable(typeof(Problem))]
 [JsonSerializable(typeof(FieldError))]
 [JsonSerializable(typeof(DryRunResult))]

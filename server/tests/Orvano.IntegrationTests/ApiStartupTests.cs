@@ -58,7 +58,7 @@ public sealed class ApiStartupTests
     public async Task A_repeated_or_malformed_code_stops_startup(string code)
     {
         await using var factory = Create(UnreachableDatabase, withProbes: false, configureServices: services =>
-            services.AddErrors(new ErrorDefinition(code, 400, "Bad", "Fix it.")));
+            services.AddErrors(new ErrorDefinition(code, 400, "Bad", "Sent when it is bad.", "Fix it.")));
 
         var exception = Record.Exception(() => factory.CreateClient());
 

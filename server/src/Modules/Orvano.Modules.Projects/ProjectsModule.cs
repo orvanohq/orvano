@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Projects.Persistence;
 using Orvano.Modules.Projects.Provisioning;
+using Orvano.Wire.Events;
 
 namespace Orvano.Modules.Projects;
 
@@ -10,8 +12,9 @@ namespace Orvano.Modules.Projects;
 public static class ProjectsModule
 {
     /// <summary>
-    /// Registers the module: its DbContext on the <c>projects</c> schema, the project provisioner, and the startup task
-    /// that repairs every project's schema and roles. Call it after <c>AddOrvanoDatabase</c>.
+    /// Registers the module: its DbContext on the <c>projects</c> schema, the project provisioner, its event
+    /// (<c>project.created</c>), and the startup task that repairs every project's schema and roles. Call it after
+    /// <c>AddOrvanoDatabase</c>.
     /// </summary>
     public static IServiceCollection AddProjectsModule(this IServiceCollection services)
     {
@@ -19,6 +22,7 @@ public static class ProjectsModule
             ProjectsDbContext.Schema,
             startupTask: (provider, cancellationToken) => provider.GetRequiredService<ProjectProvisioner>().RepairAllAsync(cancellationToken));
         services.AddScoped<ProjectProvisioner>();
+        services.AddEvents(ProjectCreated.Definition);
         return services;
     }
 

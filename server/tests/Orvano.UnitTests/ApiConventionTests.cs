@@ -38,6 +38,7 @@ public sealed class ApiConventionTests
         {
             Assert.True(ErrorDefinition.IsValidCode(d.Code), d.Code);
             Assert.False(string.IsNullOrWhiteSpace(d.DefaultHint));
+            Assert.False(string.IsNullOrWhiteSpace(d.Description));
             Assert.Equal("https://orvano.dev/errors/" + d.Code, d.Type);
         });
         Assert.Equal(PlatformErrors.All.Count, PlatformErrors.All.Select(d => d.Code).Distinct().Count());
@@ -48,14 +49,24 @@ public sealed class ApiConventionTests
     {
         var duplicate = Assert.Throws<InvalidOperationException>(() => new ErrorCatalog([
             new ErrorRegistration([.. PlatformErrors.All]),
-            new ErrorRegistration([new ErrorDefinition("route.not_found", 404, "Again", "Hint.")]),
+            new ErrorRegistration([new ErrorDefinition("route.not_found", 404, "Again", "Again.", "Hint.")]),
         ]));
         var malformed = Assert.Throws<InvalidOperationException>(() => new ErrorCatalog([
-            new ErrorRegistration([new ErrorDefinition("Bad.code", 400, "Bad", "Hint.")]),
+            new ErrorRegistration([new ErrorDefinition("Bad.code", 400, "Bad", "Bad.", "Hint.")]),
         ]));
 
         Assert.Contains("route.not_found", duplicate.Message, StringComparison.Ordinal);
         Assert.Contains("Bad.code", malformed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_catalog_refuses_a_code_without_a_description()
+    {
+        var empty = Assert.Throws<InvalidOperationException>(() => new ErrorCatalog([
+            new ErrorRegistration([new ErrorDefinition("probe.silent", 400, "Silent", " ", "Hint.")]),
+        ]));
+
+        Assert.Equal("The error code 'probe.silent' needs a description.", empty.Message);
     }
 
     [Fact]
@@ -64,7 +75,7 @@ public sealed class ApiConventionTests
         var catalog = new ErrorCatalog([new ErrorRegistration([.. PlatformErrors.All])]);
 
         Assert.True(catalog.IsRegistered(PlatformErrors.RouteNotFound));
-        Assert.False(catalog.IsRegistered(new ErrorDefinition("probe.unknown", 400, "No", "No.")));
+        Assert.False(catalog.IsRegistered(new ErrorDefinition("probe.unknown", 400, "No", "No.", "No.")));
         Assert.False(catalog.IsRegistered(PlatformErrors.RouteNotFound with { Status = 410 }));
     }
 

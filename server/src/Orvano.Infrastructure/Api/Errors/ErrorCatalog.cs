@@ -6,8 +6,8 @@ namespace Orvano.Infrastructure.Api.Errors;
 internal sealed record ErrorRegistration(IReadOnlyList<ErrorDefinition> Definitions);
 
 /// <summary>
-/// Every registered error code. Built when the host starts: a code that breaks the grammar, or two definitions with one
-/// code, stop startup. Feature 9 writes <c>errors.yaml</c> from <see cref="All"/>.
+/// Every registered error code. Built when the host starts: a code that breaks the grammar, an empty title, description
+/// or hint, or two definitions with one code, stop startup. The contract writes <c>errors.yaml</c> from <see cref="All"/>.
 /// </summary>
 public sealed class ErrorCatalog
 {
@@ -26,6 +26,11 @@ public sealed class ErrorCatalog
             if (string.IsNullOrWhiteSpace(definition.DefaultHint) || string.IsNullOrWhiteSpace(definition.Title))
             {
                 throw new InvalidOperationException($"The error code '{definition.Code}' needs a title and a default hint.");
+            }
+
+            if (string.IsNullOrWhiteSpace(definition.Description))
+            {
+                throw new InvalidOperationException($"The error code '{definition.Code}' needs a description.");
             }
 
             if (definition.Status is < 400 or > 599)
