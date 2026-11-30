@@ -1,16 +1,20 @@
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api.Contract;
 using Orvano.Infrastructure.Database;
 
 namespace Orvano.IntegrationTests;
 
 /// <summary>
 /// Starts the real <c>orvano</c> host in memory with the given settings. An empty value counts as missing,
-/// so a variable set on the machine running the tests cannot hide a missing setting.
+/// so a variable set on the machine running the tests cannot hide a missing setting. Every client checks each
+/// <c>/v1</c> exchange against this host's contract (spec 0007, "The response check").
 /// </summary>
 public sealed class OrvanoAppFactory(
     string? connectionString,
@@ -26,6 +30,35 @@ public sealed class OrvanoAppFactory(
 
     /// <summary>Every log entry the host wrote, for tests that check startup messages.</summary>
     public RecordingLoggerProvider Logs { get; } = new();
+
+    /// <summary>A client with the redirect and cookie handlers it has always had, and the response check closest to the server.</summary>
+    public new HttpClient CreateClient() => CreateClient(new WebApplicationFactoryClientOptions());
+
+    /// <inheritdoc cref="CreateClient()" />
+    public new HttpClient CreateClient(WebApplicationFactoryClientOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var handlers = new List<DelegatingHandler>();
+        if (options.AllowAutoRedirect)
+        {
+            handlers.Add(new RedirectHandler(options.MaxAutomaticRedirections));
+        }
+
+        if (options.HandleCookies)
+        {
+            handlers.Add(new CookieContainerHandler());
+        }
+
+        handlers.Add(new ContractCheckingHandler(() => StrictContract.Value));
+        return CreateDefaultClient(options.BaseAddress, [.. handlers]);
+    }
+
+    /// <summary>This host's contract, built once on first use, as the response check's strict copy.</summary>
+    internal Lazy<Task<JsonObject>> StrictContract => field ??= new Lazy<Task<JsonObject>>(async () =>
+    {
+        var documents = await Services.GetRequiredService<ContractBuilder>().BuildAsync(CancellationToken.None);
+        return ContractChecker.Strict(documents.OpenApi);
+    });
 
     /// <summary>Starts the host and waits until the database startup steps have finished.</summary>
     public async Task<OrvanoAppFactory> StartAsync(CancellationToken cancellationToken)

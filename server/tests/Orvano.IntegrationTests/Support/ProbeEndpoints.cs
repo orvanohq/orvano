@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -24,12 +25,14 @@ using Orvano.Wire;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
+using Orvano.Wire.Paging;
 
 namespace Orvano.IntegrationTests;
 
 /// <summary>
 /// Test only endpoints under <c>/v1/test/</c>, mapped with <c>AddV1Endpoints</c> so the whole pipeline of spec 0006
-/// sits in front of them. Every one has a surface tag, so the convention checker passes on this host too.
+/// sits in front of them. Every one has a surface tag, so the convention checker passes on this host too. Each probe
+/// is either contract grade (a name, a summary, typed bodies, declared errors) or hidden from the contract.
 /// </summary>
 public static partial class ProbeEndpoints
 {
@@ -37,12 +40,15 @@ public static partial class ProbeEndpoints
 
     public static readonly ErrorDefinition NameTaken = new("probe.name_taken", 409, "Name taken", "Pick another name.");
 
+    /// <summary>A registered code no probe declares, for the liar that answers with it.</summary>
+    public static readonly ErrorDefinition LiarCode = new("probe.liar_code", 400, "Liar code", "None.");
+
     public static void Register(IServiceCollection services)
     {
         services.AddSingleton<ProbeGate>();
         services.AddSingleton<ProbeCounters>();
         services.AddSingleton<WidgetStore>();
-        services.AddErrors(NameTaken);
+        services.AddErrors(NameTaken, LiarCode);
         services.AddDbContext<ApiProbeDbContext>((provider, options) => options.UseOrvano(
             provider.GetRequiredService<NpgsqlDataSource>(), ProbeDatabase.Schema,
             provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<IDryRunContext>()));
@@ -53,66 +59,77 @@ public static partial class ProbeEndpoints
     {
         var test = v1.MapGroup("/test").WithSurface(ApiSurface.Management);
 
+        // Probes that exist to misbehave, hold or count are hidden from the contract (spec 0007, "Probes").
+        var hidden = test.MapGroup("").ExcludeFromDescription();
+
         // Errors and the request context.
-        test.MapGet("/throw", ThrowSecret);
-        test.MapPost("/throw", ThrowSecret);
-        test.MapGet("/unregistered", () => new ErrorDefinition("test.unregistered", 400, "Not registered", "None.").Problem("This code was never registered."));
-        test.MapGet("/ip", (ITenantContext tenant) => new { ip = tenant.ClientIp?.ToString() });
-        test.MapGet("/log", (ILogger<ProbeCounters> logger) =>
+        hidden.MapGet("/throw", ThrowSecret);
+        hidden.MapPost("/throw", ThrowSecret);
+        hidden.MapGet("/unregistered", () => new ErrorDefinition("test.unregistered", 400, "Not registered", "None.").Problem("This code was never registered."));
+        hidden.MapGet("/ip", (ITenantContext tenant) => new { ip = tenant.ClientIp?.ToString() });
+        hidden.MapGet("/log", (ILogger<ProbeCounters> logger) =>
         {
             LogProbe(logger);
             return new { ok = true };
         });
-        test.MapGet("/cache", (HttpContext context) =>
+        hidden.MapGet("/cache", (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "max-age=60";
             return new { ok = true };
         });
 
-        // JSON rules, body failures and validation.
-        test.MapGet("/json", () => new JsonSample(null, SampleColor.DarkBlue, ActorType.ApiKey,
+        // JSON rules, body failures and validation. Contract grade: a name, a summary, typed bodies.
+        test.MapGet("/json", () => TypedResults.Ok(new JsonSample(null, SampleColor.DarkBlue, ActorType.ApiKey,
             ProjectId.From(Guid.Parse("0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")),
-            new DateTimeOffset(2026, 11, 29, 16, 4, 5, TimeSpan.FromHours(1)).AddTicks(1_234_560)));
+            new DateTimeOffset(2026, 11, 29, 16, 4, 5, TimeSpan.FromHours(1)).AddTicks(1_234_560))))
+            .WithName("test_json.get").WithSummary("Get a sample of every JSON rule.");
         test.MapPost("/authors", (AuthorRequest author, ProbeCounters counters) =>
         {
             counters.Hit("authors");
-            return Results.Ok(new { ok = true });
-        });
+            return TypedResults.Ok(new ProbeOk(true));
+        }).WithName("test_authors.create").WithSummary("Accept an author.");
         test.MapPost("/orders", (OrderRequest order, ProbeCounters counters) =>
         {
             counters.Hit("orders");
-            return Results.Ok(new { ok = true });
-        });
-        test.MapGet("/search", ([FromQuery(Name = "term"), StringLength(3)] string? term) => new { term = term is null ? 0 : 1 });
+            return TypedResults.Ok(new ProbeOk(true));
+        }).WithName("test_orders.create").WithSummary("Accept an order.");
+        hidden.MapGet("/search", ([FromQuery(Name = "term"), StringLength(3)] string? term) => new { term = term is null ? 0 : 1 });
 
         // Create, update and delete.
         test.MapPost("/widgets", (WidgetCreate create, WidgetStore store) =>
         {
             var widget = store.Add(create);
             return ApiResults.Created($"/v1/test/widgets/{widget.Id}", widget);
-        });
-        test.MapPatch("/widgets/{widget_id}", ([FromRoute(Name = "widget_id")] Guid widgetId, WidgetPatch patch, WidgetStore store) =>
-            store.Update(widgetId, patch) is { } widget ? Results.Ok(widget) : Results.NotFound());
+        }).WithName("test_widgets.create").WithSummary("Create a widget.").WithErrors(NameTaken);
+        test.MapPatch("/widgets/{widget_id}", Results<Ok<Widget>, NotFound> ([FromRoute(Name = "widget_id")] Guid widgetId, WidgetPatch patch, WidgetStore store) =>
+            store.Update(widgetId, patch) is { } widget ? TypedResults.Ok(widget) : TypedResults.NotFound())
+            .WithName("test_widgets.update").WithSummary("Change a widget.");
         test.MapDelete("/widgets/{widget_id}", ([FromRoute(Name = "widget_id")] Guid widgetId, ProbeCounters counters) =>
         {
             counters.Hit("delete");
             return ApiResults.NoContent();
-        });
+        }).WithName("test_widgets.delete").WithSummary("Delete a widget.");
 
         // Paging over probe_tests.rows, newest first by id.
-        test.MapGet("/rows", ListRowsAsync);
+        test.MapGet("/rows", ListRowsAsync).WithName("test_rows.list").WithSummary("List rows, newest first.");
 
         // Probes that change the database, for idempotency and dry runs.
-        test.MapPost("/probes/tenant", TenantProbeAsync);
-        test.MapPost("/probes/ef", EfProbeAsync);
-        test.MapPost("/probes/anon", AnonymousProbeAsync);
-        test.MapPost("/probes/raw_commit", RawCommitProbeAsync);
+        hidden.MapPost("/probes/tenant", TenantProbeAsync);
+        hidden.MapPost("/probes/ef", EfProbeAsync);
+        hidden.MapPost("/probes/anon", AnonymousProbeAsync);
+        hidden.MapPost("/probes/raw_commit", RawCommitProbeAsync);
         test.MapPost("/secret", (ProbeCounters counters) =>
         {
             counters.Hit("secret");
-            return ApiResults.Created("/v1/test/secret/1", new { secret = "sk_test_TOPSECRET_value_123" });
-        }).WithSecretResponse();
-        test.MapPost("/big", (ProbeCounters counters) =>
+            return ApiResults.Created("/v1/test/secret/1", new ProbeSecret("sk_test_TOPSECRET_value_123"));
+        }).WithSecretResponse().WithName("test_secrets.create").WithSummary("Create a secret shown once.");
+        // Two probes that lie on purpose, so the response check has something to catch (spec 0007, "Probes").
+        test.MapGet("/liars/extra_field", () => Results.Json(new { ok = true, surprise = "not in ProbeOk" }))
+            .Produces<ProbeOk>().WithName("test_liars.extra_field").WithSummary("Answer with a field the contract does not name.");
+        test.MapGet("/liars/undeclared_code", () => LiarCode.Problem("This code was not declared."))
+            .Produces<ProbeOk>().WithName("test_liars.undeclared_code").WithSummary("Answer with an error code the endpoint did not declare.");
+
+        hidden.MapPost("/big", (ProbeCounters counters) =>
         {
             counters.Hit("big");
             return Results.Ok(new { filler = new string('x', 2000) });
@@ -122,7 +139,7 @@ public static partial class ProbeEndpoints
     private static IResult ThrowSecret() =>
         throw new InvalidOperationException("Exception detail with SECRET_TEXT that must never leak.");
 
-    private static async Task<IResult> ListRowsAsync([FromQuery(Name = "filter")] string filter, PageRequest page, NpgsqlDataSource appLogin, CancellationToken cancellationToken)
+    private static async Task<Ok<Page<RowItem>>> ListRowsAsync([FromQuery(Name = "filter")] string filter, PageRequest page, NpgsqlDataSource appLogin, CancellationToken cancellationToken)
     {
         Guid? after = null;
         if (page.AfterKeys(1) is { } keys)
@@ -145,7 +162,7 @@ public static partial class ProbeEndpoints
             }
         }
 
-        return Results.Ok(page.ToPage(rows, row => [row.Id.ToString()]));
+        return TypedResults.Ok(page.ToPage(rows, row => [row.Id.ToString()]));
     }
 
     // The outbox write comes first (and with it the idempotency mark), so a held request holds no row locks.
@@ -254,6 +271,10 @@ public sealed partial class ProbeJson : System.Text.Json.Serialization.JsonSeria
 
 public sealed record RowItem(Guid Id);
 
+public sealed record ProbeOk(bool Ok);
+
+public sealed record ProbeSecret(string Secret);
+
 public enum SampleColor
 {
     DarkBlue,
@@ -296,6 +317,7 @@ public sealed class OrderItem
 
 public sealed record Widget(Guid Id, string Name, string? Color, int? Size);
 
+/// <summary>A widget to create. This XML comment must never reach the contract.</summary>
 public sealed record WidgetCreate([property: Required] string Name, string? Color, int? Size);
 
 public sealed class WidgetPatch

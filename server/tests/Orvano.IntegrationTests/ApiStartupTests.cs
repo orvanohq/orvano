@@ -113,8 +113,8 @@ public sealed class ApiStartupTests
         using var realClient = real.CreateClient();
         using var testClient = test.CreateClient();
 
-        Assert.Empty(EndpointConventionChecker.Check([real.Services.GetRequiredService<EndpointDataSource>()]));
-        Assert.Empty(EndpointConventionChecker.Check([test.Services.GetRequiredService<EndpointDataSource>()]));
+        Assert.Empty(EndpointConventionChecker.Check([real.Services.GetRequiredService<EndpointDataSource>()], allowHidden: false));
+        Assert.Empty(EndpointConventionChecker.Check([test.Services.GetRequiredService<EndpointDataSource>()], allowHidden: true));
         Assert.Contains(test.Services.GetRequiredService<EndpointDataSource>().Endpoints, e => e.DisplayName?.Contains("/v1/test/", StringComparison.Ordinal) == true);
     }
 
@@ -133,7 +133,7 @@ public sealed class ApiStartupTests
         }));
         using var client = bad.CreateClient();
 
-        var violations = EndpointConventionChecker.Check([bad.Services.GetRequiredService<EndpointDataSource>()]);
+        var violations = EndpointConventionChecker.Check([bad.Services.GetRequiredService<EndpointDataSource>()], allowHidden: true);
 
         Assert.Contains(violations, v => v.Contains("/v1/untagged", StringComparison.Ordinal) && v.Contains("surface", StringComparison.Ordinal));
         Assert.Contains(violations, v => v.Contains("uses PUT", StringComparison.Ordinal));

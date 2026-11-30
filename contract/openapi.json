@@ -1,0 +1,366 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Orvano API",
+    "description": "The HTTP API of an Orvano instance. Generated from the server code.",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://{instance}",
+      "variables": {
+        "instance": {
+          "default": "orvano.example.com",
+          "description": "The host name of your Orvano instance."
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/v1/contract/openapi": {
+      "get": {
+        "tags": [
+          "contract"
+        ],
+        "summary": "Get the OpenAPI document of this instance.",
+        "operationId": "contract.get_openapi",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-sdk": {
+          "group": "contract",
+          "method": "get_openapi",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        }
+      }
+    }
+  },
+  "components": {
+    "headers": {
+      "Idempotency-Replayed": {
+        "description": "true when the answer is replayed from an earlier request with the same Idempotency-Key.",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "Location": {
+        "description": "The address of the created resource, a path under /v1/.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Orvano-Request-Id": {
+        "description": "The request's ID. Quote it when you report a problem.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "RateLimit-Limit": {
+        "description": "Your limit in the current window. Absent when the server has rate limits off.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimit-Remaining": {
+        "description": "Requests left in the current window. Absent when the server has rate limits off.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimit-Reset": {
+        "description": "Whole seconds until the current window ends. Absent when the server has rate limits off.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Retry-After": {
+        "description": "Whole seconds to wait before trying again.",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "parameters": {
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "The next_cursor of the previous page. Leave it out for the first page.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "DryRun": {
+        "name": "Orvano-Dry-Run",
+        "in": "header",
+        "description": "true runs the call without changing anything and answers 200 with a DryRunResult.",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "description": "A label of your choice, such as a UUID, that makes a retry of this call harmless.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "How many items the page holds at most.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        }
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "An error. The `code` says which one.",
+        "headers": {
+          "Orvano-Request-Id": {
+            "$ref": "#/components/headers/Orvano-Request-Id"
+          },
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit-Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit-Remaining"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit-Reset"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/Retry-After"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "DryRunEffects": {
+        "required": [
+          "events",
+          "sql",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DryRunEvent"
+            }
+          },
+          "sql": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DryRunFile"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DryRunEvent": {
+        "required": [
+          "type",
+          "payload"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "payload": {}
+        },
+        "additionalProperties": false
+      },
+      "DryRunFile": {
+        "required": [
+          "path",
+          "change"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DryRunResult": {
+        "required": [
+          "dry_run",
+          "status",
+          "result",
+          "effects"
+        ],
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "result": {},
+          "effects": {
+            "$ref": "#/components/schemas/DryRunEffects"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FieldError": {
+        "required": [
+          "in",
+          "field",
+          "code",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "in": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Problem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail",
+          "hint",
+          "docs_url",
+          "request_id"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "docs_url": {
+            "type": "string"
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RequestId": {
+        "pattern": "^req_[0-9a-hjkmnp-tv-z]{26}$",
+        "type": "string"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "contract"
+    }
+  ]
+}

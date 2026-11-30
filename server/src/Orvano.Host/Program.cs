@@ -1,6 +1,7 @@
 // The orvano host. It wires every module into one process.
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Orvano.Host.ConsoleFiles;
+using Orvano.Host.Contract;
 using Orvano.Host.Executor;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Database;
@@ -12,7 +13,18 @@ if (HealthProbe.IsRequested(args))
     return await HealthProbe.RunAsync();
 }
 
-var builder = WebApplication.CreateBuilder(args);
+// "contract export" writes the contract files and exits (spec 0007, "The export command").
+var contract = ContractCommand.Parse(args, Console.Error);
+if (contract.ExitCode is { } usageError)
+{
+    return usageError;
+}
+
+var builder = contract.Options is null ? WebApplication.CreateBuilder(args) : WebApplication.CreateBuilder(ContractCommand.BuilderOptions());
+if (contract.Options is not null)
+{
+    ContractCommand.UseContractConfiguration(builder);
+}
 
 builder.AddServiceDefaults();
 
@@ -31,6 +43,11 @@ builder.Services.AddErrors(ConsoleFilesEndpoints.NotBuilt);
 builder.Services.AddExecutorOptions();
 builder.Services.AddConsoleFilesOptions();
 
+if (contract.Options is not null)
+{
+    ContractCommand.Prepare(builder);
+}
+
 var app = builder.Build();
 
 // First, so every response (health and console included) carries Orvano-Request-Id. Nothing may sit between its stages.
@@ -45,6 +62,11 @@ app.MapHealthChecks("/readyz", new HealthCheckOptions
 app.MapConsoleFiles();
 var v1 = app.MapV1();
 v1.MapProjectsEndpoints();
+
+if (contract.Options is { } export)
+{
+    return await ContractCommand.RunAsync(app, export);
+}
 
 await app.RunAsync();
 

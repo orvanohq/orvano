@@ -5,23 +5,27 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
+using Orvano.Infrastructure.Api.Paging;
+using Orvano.Wire.Paging;
 
 namespace Orvano.Infrastructure.Api.Conventions;
 
 /// <summary>
-/// Checks a host's endpoint list against spec 0006 ("Endpoint conventions", AC-8). A function over a list, so a test
-/// can run it on the real host and on a host built with deliberately bad endpoints.
+/// Checks a host's endpoint list against spec 0006 ("Endpoint conventions", AC-8) and the endpoint rules of spec 0007
+/// (an operation ID, a summary, paging that matches, nothing hidden). A function over a list, so a test can run it on
+/// the real host and on a host built with deliberately bad endpoints. <c>allowHidden</c> is true only for the test host.
 /// </summary>
 internal static partial class EndpointConventionChecker
 {
     private static readonly HashSet<string> AllowedMethods = new(StringComparer.OrdinalIgnoreCase) { "GET", "POST", "PATCH", "DELETE" };
 
-    public static IReadOnlyList<string> Check(IEnumerable<EndpointDataSource> sources) =>
-        Check(sources.SelectMany(source => source.Endpoints));
+    public static IReadOnlyList<string> Check(IEnumerable<EndpointDataSource> sources, bool allowHidden) =>
+        Check(sources.SelectMany(source => source.Endpoints), allowHidden);
 
-    public static IReadOnlyList<string> Check(IEnumerable<Endpoint> endpoints)
+    public static IReadOnlyList<string> Check(IEnumerable<Endpoint> endpoints, bool allowHidden)
     {
         var violations = new List<string>();
+        var operationIds = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var endpoint in endpoints.OfType<RouteEndpoint>())
         {
             var pattern = endpoint.RoutePattern;
@@ -78,6 +82,8 @@ internal static partial class EndpointConventionChecker
                 CheckParameters(violations, name, method);
             }
 
+            CheckContract(violations, name, endpoint, method, allowHidden, operationIds);
+
             var bodyTypes = new List<Type>();
             if (accepts?.RequestType is { } requestType)
             {
@@ -101,6 +107,104 @@ internal static partial class EndpointConventionChecker
 
         return violations;
     }
+
+    // Spec 0007, "Endpoint rules and the lint". A hidden endpoint skips the first five rules.
+    private static void CheckContract(List<string> violations, string name, RouteEndpoint endpoint, MethodInfo? method, bool allowHidden, Dictionary<string, int> operationIds)
+    {
+        if (endpoint.Metadata.GetMetadata<IExcludeFromDescriptionMetadata>() is { ExcludeFromDescription: true })
+        {
+            if (!allowHidden)
+            {
+                violations.Add($"{name}: is hidden from the contract (ExcludeFromDescription).");
+            }
+
+            return;
+        }
+
+        var operationId = endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+        if (string.IsNullOrEmpty(operationId))
+        {
+            violations.Add($"{name}: needs an operation ID (WithName).");
+        }
+        else if (!OperationId().IsMatch(operationId))
+        {
+            violations.Add($"{name}: the operation ID '{operationId}' is not <group>.<method> in snake_case.");
+        }
+        else if (operationIds.TryGetValue(operationId, out var count))
+        {
+            operationIds[operationId] = count + 1;
+            if (count == 1)
+            {
+                violations.Add($"{name}: the operation ID '{operationId}' is used twice.");
+            }
+        }
+        else
+        {
+            operationIds[operationId] = 1;
+        }
+
+        if (string.IsNullOrWhiteSpace(endpoint.Metadata.GetMetadata<IEndpointSummaryMetadata>()?.Summary))
+        {
+            violations.Add($"{name}: needs a summary (WithSummary).");
+        }
+
+        var takesPage = method?.GetParameters().Any(p => p.ParameterType == typeof(PageRequest)) == true;
+        var answersPage = SuccessTypes(endpoint, method).Any(IsPage);
+        if (takesPage && !answersPage)
+        {
+            violations.Add($"{name}: takes PageRequest but does not answer Page<T>.");
+        }
+        else if (answersPage && !takesPage)
+        {
+            violations.Add($"{name}: answers Page<T> but does not take PageRequest.");
+        }
+    }
+
+    // The success body types: produced 2xx types, and the handler's return type unwrapped through Task and typed results.
+    private static IEnumerable<Type> SuccessTypes(RouteEndpoint endpoint, MethodInfo? method)
+    {
+        foreach (var produced in endpoint.Metadata.OfType<IProducesResponseTypeMetadata>())
+        {
+            if (produced.StatusCode is >= 200 and < 300 && produced.Type is { } type)
+            {
+                yield return type;
+            }
+        }
+
+        if (method is not null)
+        {
+            foreach (var type in Unwrap(method.ReturnType, 0))
+            {
+                yield return type;
+            }
+        }
+    }
+
+    private static IEnumerable<Type> Unwrap(Type type, int depth)
+    {
+        if (depth > 8)
+        {
+            yield break;
+        }
+
+        if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(Task<>) || type.GetGenericTypeDefinition() == typeof(ValueTask<>)
+            || typeof(IResult).IsAssignableFrom(type)))
+        {
+            foreach (var argument in type.GetGenericArguments())
+            {
+                foreach (var inner in Unwrap(argument, depth + 1))
+                {
+                    yield return inner;
+                }
+            }
+
+            yield break;
+        }
+
+        yield return type;
+    }
+
+    private static bool IsPage(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Page<>);
 
     private static void CheckParameters(List<string> violations, string name, MethodInfo method)
     {
@@ -178,4 +282,7 @@ internal static partial class EndpointConventionChecker
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex SnakeCase();
+
+    [GeneratedRegex("^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex OperationId();
 }

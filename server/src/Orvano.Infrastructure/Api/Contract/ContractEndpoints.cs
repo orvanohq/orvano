@@ -1,0 +1,26 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Wire.Api;
+
+namespace Orvano.Infrastructure.Api.Contract;
+
+/// <summary>
+/// The three <c>/v1/contract</c> endpoints (spec 0007, "API surface"): public, behind the whole pipeline and the
+/// anonymous rate limit, answered from <see cref="ContractCache"/> with an <c>ETag</c> and <c>Cache-Control: no-cache</c>.
+/// </summary>
+internal static class ContractEndpoints
+{
+    public static void Map(RouteGroupBuilder v1)
+    {
+        var contract = v1.MapGroup("/contract").WithSurface(ApiSurface.Client);
+
+        contract.MapGet("/openapi", (HttpContext context, ContractCache cache) => cache.AnswerAsync(context, ContractPart.OpenApi))
+            .WithName("contract.get_openapi")
+            .WithSummary("Get the OpenAPI document of this instance.")
+            .Produces<JsonElement>(StatusCodes.Status200OK, "application/json")
+            .Produces(StatusCodes.Status304NotModified);
+    }
+}

@@ -1,0 +1,331 @@
+using System.Reflection;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Api.Paging;
+using Orvano.Infrastructure.Api.Requests;
+using Orvano.Wire.DryRun;
+using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
+using Orvano.Wire.Paging;
+
+namespace Orvano.Infrastructure.Api.Contract;
+
+/// <summary>
+/// The document transformer (spec 0007, "OpenAPI rules"): the info block, the one server entry with its variable, and
+/// the three shared schemas. The shared headers, parameters and responses are added on the JSON tree by
+/// <see cref="ContractPostPass"/>, which also fills in each operation's tags.
+/// </summary>
+internal sealed class ContractDocumentTransformer(IOptions<JsonOptions> json, SchemaNames names) : IOpenApiDocumentTransformer
+{
+    /// <summary>A temporary extension on a shared component, so the post pass can replace its inline copies with a reference.</summary>
+    internal const string SharedExtension = "x-orvano-shared";
+
+    private static readonly Type[] SharedRoots = [typeof(Problem), typeof(FieldError), typeof(DryRunResult)];
+
+    public async Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    {
+        document.Info = new OpenApiInfo
+        {
+            Title = ContractDocument.Title,
+            Version = ContractDocument.Version,
+            Description = ContractDocument.Description,
+        };
+
+        // The whole list is replaced: in Development the framework adds the server's own addresses.
+        document.Servers =
+        [
+            new OpenApiServer
+            {
+                Url = ContractDocument.ServerUrl,
+                Variables = new Dictionary<string, OpenApiServerVariable>
+                {
+                    [ContractDocument.ServerVariable] = new()
+                    {
+                        Default = ContractDocument.ServerVariableDefault,
+                        Description = ContractDocument.ServerVariableDescription,
+                    },
+                },
+            },
+        ];
+
+        // The shared schemas and every named type they reach, each as its own component.
+        foreach (var (name, type) in Closure(SharedRoots))
+        {
+            if (document.Components?.Schemas?.ContainsKey(name) == true)
+            {
+                continue;
+            }
+
+            var schema = await context.GetOrCreateSchemaAsync(type, null, cancellationToken).ConfigureAwait(false);
+            schema.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+            schema.Extensions[SharedExtension] = new JsonNodeExtension(JsonValue.Create(true));
+            document.AddComponent<IOpenApiSchema>(name, schema);
+        }
+    }
+
+    private List<(string Name, Type Type)> Closure(IEnumerable<Type> roots)
+    {
+        var options = json.Value.SerializerOptions;
+        var found = new List<(string, Type)>();
+        var seen = new HashSet<Type>();
+        var queue = new Queue<Type>(roots);
+        while (queue.TryDequeue(out var next))
+        {
+            var type = Nullable.GetUnderlyingType(next) ?? next;
+            if (!seen.Add(type))
+            {
+                continue;
+            }
+
+            var info = options.GetTypeInfo(type);
+            if (names.Create(info) is { } name)
+            {
+                found.Add((name, type));
+            }
+
+            if (info.ElementType is { } element)
+            {
+                queue.Enqueue(element);
+            }
+
+            if (info.Kind == JsonTypeInfoKind.Object)
+            {
+                foreach (var property in info.Properties)
+                {
+                    queue.Enqueue(property.PropertyType);
+                }
+            }
+        }
+
+        return found;
+    }
+}
+
+/// <summary>
+/// The operation transformer (spec 0007, "OpenAPI rules", "The hint block"): the operation ID, the hint block and the
+/// declared errors, all from endpoint metadata. An endpoint with no name, or a name that breaks the grammar, gets no
+/// operation ID and no hint block; the convention check reports it. It never throws for a badly declared endpoint.
+/// </summary>
+internal sealed class ContractOperationTransformer : IOpenApiOperationTransformer
+{
+    /// <summary>A temporary extension: the declared codes grouped by status. <see cref="ContractPostPass"/> turns it into responses.</summary>
+    internal const string ErrorStatusesExtension = "x-orvano-error-statuses";
+
+    public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
+    {
+        var description = context.Description;
+        var metadata = description.ActionDescriptor.EndpointMetadata;
+        var method = description.HttpMethod ?? "";
+
+        // The framework tags each operation with the application name. Tags come from the group, on the tree.
+        operation.Tags = null;
+        operation.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+
+        var errors = metadata.OfType<DeclaredErrorsMetadata>().SelectMany(m => m.Errors)
+            .GroupBy(e => e.Code, StringComparer.Ordinal).Select(g => g.First())
+            .OrderBy(e => e.Code, StringComparer.Ordinal).ToList();
+        if (errors.Count > 0)
+        {
+            operation.Extensions["x-orvano-errors"] = new JsonNodeExtension(new JsonArray([.. errors.Select(e => JsonValue.Create(e.Code))]));
+            var statuses = new JsonObject();
+            foreach (var byStatus in errors.GroupBy(e => e.Status).OrderBy(g => g.Key))
+            {
+                statuses[byStatus.Key.ToString(System.Globalization.CultureInfo.InvariantCulture)] = string.Join(", ", byStatus.Select(e => e.Code));
+            }
+
+            operation.Extensions[ErrorStatusesExtension] = new JsonNodeExtension(statuses);
+        }
+
+        // Any parameter the framework described for a PageRequest argument goes: Limit and Cursor replace it on the tree.
+        var paged = description.ParameterDescriptions.Where(p => p.Type == typeof(PageRequest)).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        if (paged.Count > 0 && operation.Parameters is { } parameters)
+        {
+            foreach (var parameter in parameters.Where(p => p.Name is not null && paged.Contains(p.Name)).ToList())
+            {
+                parameters.Remove(parameter);
+            }
+        }
+
+        var name = metadata.OfType<IEndpointNameMetadata>().LastOrDefault()?.EndpointName;
+        if (!OperationIds.IsValid(name))
+        {
+            operation.OperationId = null;
+            return Task.CompletedTask;
+        }
+
+        operation.OperationId = name;
+        var (group, sdkMethod) = OperationIds.Split(name!);
+        var surface = metadata.OfType<SurfaceMetadata>().LastOrDefault()?.Surface;
+        var mutating = ApiPaths.IsMutating(method);
+        operation.Extensions["x-orvano-sdk"] = new JsonNodeExtension(new JsonObject
+        {
+            ["group"] = group,
+            ["method"] = sdkMethod,
+            ["surface"] = surface?.ToString().ToLowerInvariant(),
+            ["pagination"] = paged.Count > 0 || HasPageRequest(metadata) ? "cursor" : "none",
+            ["idempotency_key"] = mutating,
+            ["dry_run"] = mutating,
+            ["secret_response"] = metadata.OfType<SecretResponseMetadata>().Any(),
+        });
+        return Task.CompletedTask;
+    }
+
+    private static bool HasPageRequest(IList<object> metadata) =>
+        metadata.OfType<MethodInfo>().LastOrDefault()?.GetParameters().Any(p => p.ParameterType == typeof(PageRequest)) == true;
+}
+
+/// <summary>
+/// The schema transformer (spec 0007, "Schemas"): ID patterns, the <see cref="Optional{T}"/> swap, and the omit null
+/// marking that <see cref="ContractPostPass"/> reads and removes.
+/// </summary>
+internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
+{
+    /// <summary>A temporary extension on an object schema: the properties the server leaves out when they are null.</summary>
+    internal const string OmitNullExtension = "x-orvano-omit-null";
+
+    private static readonly NullabilityInfoContext Nullability = new();
+
+    public async Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
+    {
+        if (context.JsonPropertyInfo is { } property && Optional.InnerType(property.PropertyType) is { } inner)
+        {
+            var created = await context.GetOrCreateSchemaAsync(inner, null, cancellationToken).ConfigureAwait(false);
+            WireSchemaRules.CopyInto(created, schema);
+            if (!inner.IsValueType && property.AttributeProvider is PropertyInfo member && schema.Type is { } type
+                && Nullability.Create(member).GenericTypeArguments is [{ ReadState: NullabilityState.Nullable }])
+            {
+                schema.Type = type | JsonSchemaType.Null;
+            }
+
+            return;
+        }
+
+        var info = context.JsonTypeInfo;
+        if (OrvanoId.FindByType(info.Type) is { } kind)
+        {
+            schema.Type = Nullable.GetUnderlyingType(info.Type) is null ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+            schema.Format = null;
+            schema.Pattern = WireSchemaRules.IdPattern(kind.Prefix);
+            return;
+        }
+
+        // A timestamp has a custom converter, so the framework knows only its format.
+        var plain = Nullable.GetUnderlyingType(info.Type) ?? info.Type;
+        if (plain == typeof(DateTimeOffset))
+        {
+            schema.Type = plain == info.Type ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+            schema.Format = "date-time";
+            return;
+        }
+
+        if (plain.IsEnum && schema.Enum is { Count: > 0 } && schema.Type is null)
+        {
+            schema.Type = JsonSchemaType.String;
+        }
+
+        if (info.Kind != JsonTypeInfoKind.Object)
+        {
+            return;
+        }
+
+        var omitted = new JsonArray();
+        foreach (var member in info.Properties)
+        {
+            if (Optional.InnerType(member.PropertyType) is not null)
+            {
+                schema.Required?.Remove(member.Name);
+            }
+
+            if (WireSchemaRules.IsOmittedWhenNull(member))
+            {
+                omitted.Add(member.Name);
+            }
+        }
+
+        if (omitted.Count > 0)
+        {
+            schema.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+            schema.Extensions[OmitNullExtension] = new JsonNodeExtension(omitted);
+        }
+    }
+}
+
+/// <summary>
+/// Schema names (spec 0007, "Names"): the framework's default, except an ID type, which gets its C# name, and
+/// <c>Page&lt;T&gt;</c>, which gets <c>&lt;T&gt;Page</c>. A second type asking for a taken name throws.
+/// </summary>
+internal sealed class SchemaNames
+{
+    private readonly Dictionary<string, Type> _taken = new(StringComparer.Ordinal);
+    private readonly Lock _lock = new();
+
+    public string? Create(JsonTypeInfo info)
+    {
+        var type = Nullable.GetUnderlyingType(info.Type) ?? info.Type;
+        string? name;
+        if (type == typeof(System.Text.Json.JsonElement))
+        {
+            return null;
+        }
+
+        if (OrvanoId.FindByType(type) is not null)
+        {
+            name = type.Name;
+        }
+        else if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Page<>))
+        {
+            name = type.GetGenericArguments()[0].Name + "Page";
+        }
+        else
+        {
+            name = OpenApiOptions.CreateDefaultSchemaReferenceId(info);
+        }
+
+        if (name is null)
+        {
+            return null;
+        }
+
+        lock (_lock)
+        {
+            if (_taken.TryGetValue(name, out var existing) && existing != type)
+            {
+                throw new InvalidOperationException($"Two types are both named '{name}' ({existing.FullName} and {type.FullName}). Rename one.");
+            }
+
+            _taken[name] = type;
+        }
+
+        return name;
+    }
+}
+
+/// <summary>The operation ID grammar: <c>&lt;group&gt;.&lt;method&gt;</c>, both parts lowercase snake_case.</summary>
+internal static partial class OperationIds
+{
+    public static bool IsValid(string? id) => id is not null && Grammar().IsMatch(id);
+
+    public static (string Group, string Method) Split(string id)
+    {
+        var dot = id.IndexOf('.', StringComparison.Ordinal);
+        return (id[..dot], id[(dot + 1)..]);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex Grammar();
+}
+
+/// <summary>Reads a property's <c>JsonIgnore</c> condition.</summary>
+internal static partial class WireSchemaRules
+{
+    public static bool IsOmittedWhenNull(JsonPropertyInfo property) =>
+        property.AttributeProvider?.GetCustomAttributes(typeof(JsonIgnoreAttribute), inherit: true)
+            .OfType<JsonIgnoreAttribute>().Any(a => a.Condition == JsonIgnoreCondition.WhenWritingNull) == true;
+}

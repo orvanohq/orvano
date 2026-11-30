@@ -1,0 +1,2 @@
+# The generated contract files are LF on every platform, so the export gives the same bytes everywhere (spec 0007).
+contract/* text eol=lf

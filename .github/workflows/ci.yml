@@ -33,6 +33,9 @@ jobs:
         run: dotnet format Orvano.slnx --no-restore --verify-no-changes
       - name: Build (warnings are errors)
         run: dotnet build Orvano.slnx --no-restore -c Release
+      # Fails when an endpoint, event or error code changed without running the export command (spec 0007, AC-15).
+      - name: Check the contract is current
+        run: dotnet run --project server/src/Orvano.Host --no-build --no-launch-profile -c Release -- contract export --check
       - name: Test
         run: dotnet test --solution Orvano.slnx --no-build -c Release
 

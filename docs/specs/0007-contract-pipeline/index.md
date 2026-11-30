@@ -1,7 +1,7 @@
 # 0007. Contract pipeline: three files generated from the code, served by the instance and checked on every test response
 
 **Date**: 2026-11-29
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

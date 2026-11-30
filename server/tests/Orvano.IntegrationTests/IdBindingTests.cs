@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Orvano.Infrastructure.Api;
@@ -110,9 +111,9 @@ public sealed class IdBindingTests : IAsyncDisposable
     {
         public static void Map(RouteGroupBuilder v1)
         {
-            v1.MapGet("/test/projects/{project_id}", ([FromRoute(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management);
-            v1.MapGet("/test/search", ([FromQuery(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management);
-            v1.MapGet("/test/count", (int count) => count).WithSurface(ApiSurface.Management);
+            v1.MapGet("/test/projects/{project_id}", ([FromRoute(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management).ExcludeFromDescription();
+            v1.MapGet("/test/search", ([FromQuery(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management).ExcludeFromDescription();
+            v1.MapGet("/test/count", (int count) => count).WithSurface(ApiSurface.Management).ExcludeFromDescription();
         }
     }
 }

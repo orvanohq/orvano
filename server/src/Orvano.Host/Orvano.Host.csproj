@@ -3,6 +3,12 @@
   <!-- The orvano container: API, realtime, worker, scheduler, MCP and console files in one process.
        Modules are added here as each feature creates its Orvano.Modules.<Name> project. -->
 
+  <PropertyGroup>
+    <!-- dotnet run starts the app in the folder the command was typed in, so the contract export writes ./contract
+         under the repo root (spec 0007). -->
+    <RunWorkingDirectory>$(MSBuildStartupDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Orvano.ServiceDefaults\Orvano.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Orvano.Wire\Orvano.Wire.csproj" />
