@@ -23,6 +23,7 @@ dotnet test --solution Orvano.slnx               # test (Microsoft.Testing.Platf
 pnpm --filter @orvano/console test:e2e           # console Playwright and axe tests (build the console first)
 pnpm --filter @orvano/website test:e2e           # docs Playwright and axe tests (build the docs site first)
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
+dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # regenerate contract/ (add --check to compare only)
 ```
 
 ## Specs
@@ -45,7 +46,7 @@ Stored in `docs/specs/`. Format: `docs/specs/NNNN-title.md`, or a folder with `i
 
 - Lint and format: `.editorconfig`, built in .NET analyzers at the latest recommended level, `dotnet format`; ESLint (Next config) and Prettier for `console/` and `website/`.
 - Before each commit: format and lint the staged files only. The full build, typecheck and tests run in CI.
-- CI: GitHub Actions in `.github/workflows/` on every push and pull request: build, lint, test, `pnpm -r build`, both container images (amd64 and arm64, not pushed) and the Compose smoke test (`deploy/smoke-test.sh`).
+- CI: GitHub Actions in `.github/workflows/` on every push and pull request: build, the contract check (`contract export --check`), lint, test, `pnpm -r build`, both container images (amd64 and arm64, not pushed) and the Compose smoke test (`deploy/smoke-test.sh`).
 
 ## Git
 
