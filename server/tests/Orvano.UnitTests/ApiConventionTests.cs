@@ -90,21 +90,6 @@ public sealed class ApiConventionTests
         Assert.Contains("\"docs_url\":\"u\"", json, StringComparison.Ordinal);
     }
 
-    // ---- AC-22: the errors page has an anchor for every platform code -----------------------------------------
-
-    [Fact]
-    public void The_errors_docs_page_has_an_anchor_for_every_platform_code()
-    {
-        var page = File.ReadAllText(Path.Combine(RepoRoot(), "website", "src", "content", "docs", "docs", "api", "errors.mdx"));
-        var codes = PlatformErrors.All.Select(d => d.Code).Append("console.not_built");
-
-        // Prettier wraps a long tag across lines, so the match allows any whitespace between the tag and its code.
-        var missing = codes.Where(code => !System.Text.RegularExpressions.Regex.IsMatch(
-            page, $"(<ErrorCode\\s+code|\\bid)=\"{System.Text.RegularExpressions.Regex.Escape(code)}\"")).ToList();
-
-        Assert.True(missing.Count == 0, "No anchor on the errors page for: " + string.Join(", ", missing));
-    }
-
     // ---- AC-5: timestamps -------------------------------------------------------------------------------------
 
     [Fact]
@@ -215,19 +200,6 @@ public sealed class ApiConventionTests
         Assert.NotNull(limiter.IdleDuration);
         var fresh = (WindowLease)limiter.AttemptAcquire();
         Assert.Equal((true, 1, 60), (fresh.IsAcquired, fresh.Remaining, fresh.ResetSeconds));
-    }
-
-    private static string RepoRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Orvano.slnx")))
-            {
-                return directory.FullName;
-            }
-        }
-
-        throw new InvalidOperationException("The repository root (with Orvano.slnx) was not found above the test binaries.");
     }
 
     private sealed class FixedClock(DateTimeOffset start) : TimeProvider

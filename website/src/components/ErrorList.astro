@@ -1,0 +1,92 @@
+---
+/**
+ * Every error code the server can answer with, rendered from contract/errors.yaml at build time (spec 0007).
+ * Grouped by the part before the dot; each code is an <ErrorCode>, so its id is the code and every problem's
+ * docs_url lands on it. A span between backticks becomes code, and a Markdown link becomes a link.
+ *
+ *   <ErrorList />
+ */
+import { getCollection } from "astro:content";
+import ErrorCode from "./ErrorCode.astro";
+
+const entries = (await getCollection("errors"))
+  .map((entry) => entry.data)
+  .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+
+const groups = new Map<string, typeof entries>();
+for (const entry of entries) {
+  const area = entry.code.split(".")[0] ?? entry.code;
+  groups.set(area, [...(groups.get(area) ?? []), entry]);
+}
+
+type Part =
+  | { kind: "text"; value: string }
+  | { kind: "code"; value: string }
+  | { kind: "link"; value: string; href: string };
+
+// Splits plain text into text, `code` spans and [text](/path) links. Only site paths are linked.
+function parts(text: string): Part[] {
+  const found: Part[] = [];
+  const pattern = /`([^`]+)`|\[([^\]]+)\]\((\/[^)\s]*)\)/g;
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > last) {
+      found.push({ kind: "text", value: text.slice(last, match.index) });
+    }
+    if (match[1] !== undefined) {
+      found.push({ kind: "code", value: match[1] });
+    } else {
+      found.push({
+        kind: "link",
+        value: match[2] ?? "",
+        href: match[3] ?? "/",
+      });
+    }
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) {
+    found.push({ kind: "text", value: text.slice(last) });
+  }
+  return found;
+}
+---
+
+{[...groups].map(([area, codes]) => (
+  <section class="error-group">
+    <h3 class="error-group__title">
+      <code>{area}</code>
+    </h3>
+    {codes.map((entry) => (
+      <>
+        <ErrorCode
+          code={entry.code}
+          status={entry.status}
+          title={entry.title}
+        />
+        <p>
+          {parts(entry.description).map((part) =>
+            part.kind === "code" ? (
+              <code>{part.value}</code>
+            ) : part.kind === "link" ? (
+              <a href={part.href}>{part.value}</a>
+            ) : (
+              part.value
+            ),
+          )}
+        </p>
+        <p class="error-hint">Default hint: {entry.default_hint}</p>
+      </>
+    ))}
+  </section>
+))}
+
+<style>
+  .error-group__title {
+    margin-top: 2rem;
+  }
+
+  .error-hint {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+</style>

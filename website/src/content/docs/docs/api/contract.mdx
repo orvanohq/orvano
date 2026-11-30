@@ -1,0 +1,60 @@
+---
+title: Contract
+description: Orvano describes its whole API in three generated files, and every server serves them, so a tool always works from the API that server really has.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The contract is one machine readable description of the Orvano API. The SDKs, the CLI, the MCP tools and these docs are all generated from it, so they never drift apart.
+
+## The three files
+
+They live in [`contract/`](https://github.com/orvanohq/orvano/tree/main/contract) in the repository. The server code writes them; nobody edits them by hand.
+
+| File           | What it holds                                                                                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openapi.json` | An OpenAPI 3.1 document with every `/v1` endpoint: paths, bodies, headers, the errors each endpoint declares, and the hint block below.                                 |
+| `events.yaml`  | Every event the server can send, with the JSON Schema of its payload and of the envelope it comes in.                                                                   |
+| `errors.yaml`  | Every error code the server can answer with: status, title, when it is sent, its default hint and its docs path. The [errors page](/docs/api/errors/) is built from it. |
+
+## Your server serves its own contract
+
+A running server answers these three calls with no sign in. The answer is the contract of that server, so a tool or a coding agent talking to an older server reads the API that server really has, not the newest docs.
+
+| Call                       | Answers                                                         |
+| -------------------------- | --------------------------------------------------------------- |
+| `GET /v1/contract/openapi` | The OpenAPI document, byte for byte the file of the same build. |
+| `GET /v1/contract/events`  | The event catalog as JSON.                                      |
+| `GET /v1/contract/errors`  | The error catalog as JSON.                                      |
+
+Each answer carries an `ETag` and `Cache-Control: no-cache`. Send the `ETag` back in `If-None-Match` and an unchanged contract answers `304` with no body. The three calls count against the rate limit for callers who are not signed in.
+
+This script fetches the contract and prints every operation with its surface:
+
+<Sample file="typescript/fetch-contract.ts" />
+
+## The hint block
+
+Every operation has an `operationId` of the form `<group>.<method>`, such as `projects.create`, and an `x-orvano-sdk` block that tells a generator how to shape it:
+
+| Field             | Values                           | What it means                                                                                                  |
+| ----------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `group`           | `snake_case`                     | The service class the method belongs to.                                                                       |
+| `method`          | `snake_case`                     | The method name, cased the way each language likes.                                                            |
+| `surface`         | `client`, `server`, `management` | Who may call it, and which SDKs carry it.                                                                      |
+| `pagination`      | `cursor`, `none`                 | `cursor`: the answer is a page; walk it with `cursor`. See [pagination](/docs/api/pagination/).                |
+| `idempotency_key` | `true`, `false`                  | The call takes `Idempotency-Key`. See [safe retries](/docs/api/idempotency/).                                  |
+| `dry_run`         | `true`, `false`                  | With `Orvano-Dry-Run: true` the call answers `200` with a `DryRunResult`. See [dry runs](/docs/api/dry-runs/). |
+| `secret_response` | `true`, `false`                  | The answer holds a secret shown once. Do not log or cache it.                                                  |
+
+`x-orvano-errors` lists the codes the operation declares. Every operation can also answer with the platform codes on the [errors page](/docs/api/errors/).
+
+## When you change the server
+
+If you add or change an endpoint, an event or an error code, run the export command from the repository root and commit the files it writes:
+
+```bash
+dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export
+```
+
+It needs no database and no settings. With `--check` it writes nothing and fails when a file is out of date; CI runs it that way. Every integration test also checks each response against the contract, so an endpoint that does not match it fails its test.

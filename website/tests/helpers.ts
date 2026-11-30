@@ -35,6 +35,7 @@ export const pages = [
   ["Safe retries", "/docs/api/idempotency/"],
   ["Dry runs", "/docs/api/dry-runs/"],
   ["Rate limits", "/docs/api/rate-limits/"],
+  ["Contract", "/docs/api/contract/"],
 ] as const;
 
 /** A colour token as the browser reports it, `rgb(r, g, b)`. Reads tokens.json, never a typed value. */

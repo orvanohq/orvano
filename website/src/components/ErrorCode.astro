@@ -1,7 +1,8 @@
 ---
 /**
  * One error code on the errors page, as a heading whose id is the code itself (spec 0006), so every problem's
- * docs_url (https://orvano.dev/docs/api/errors/#<code>) lands on it. A unit test checks every platform code has one.
+ * docs_url (https://orvano.dev/docs/api/errors/#<code>) lands on it. <ErrorList> renders one per code in
+ * contract/errors.yaml, and a docs test checks the page has an anchor for each (spec 0007).
  *
  *   <ErrorCode code="route.not_found" status={404} title="Route not found" />
  */
@@ -17,12 +18,12 @@ interface Props {
 const { code, status, title } = Astro.props;
 ---
 
-<h3 id={code} class="error-code">
+<h4 id={code} class="error-code">
   <code>{code}</code>
   <span class="error-code__meta">
     {status} · {title}
   </span>
-</h3>
+</h4>
 
 <style>
   .error-code {

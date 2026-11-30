@@ -3,6 +3,7 @@ import path from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { parse } from "yaml";
 
 import {
   colour,
@@ -82,10 +83,31 @@ test.describe("AC-1: addresses", () => {
       "idempotency",
       "dry-runs",
       "rate-limits",
+      "contract",
     ]) {
       expect(sitemap).toContain(
         `<loc>https://orvano.dev/docs/api/${slug}/</loc>`,
       );
+    }
+  });
+});
+
+test.describe("Spec 0007, AC-17: the errors page is generated from the contract", () => {
+  test("every code in contract/errors.yaml has an anchor on /docs/api/errors/", async ({
+    page,
+  }) => {
+    const file = readFileSync(
+      path.join(websiteRoot, "../contract/errors.yaml"),
+      "utf8",
+    );
+    const codes = (
+      parse(file) as { errors: Array<{ code: string }> }
+    ).errors.map((entry) => entry.code);
+    expect(codes.length).toBeGreaterThan(0);
+
+    await page.goto("/docs/api/errors/");
+    for (const code of codes) {
+      await expect(page.locator(`[id="${code}"]`)).toHaveCount(1);
     }
   });
 });
@@ -289,7 +311,7 @@ test.describe("AC-6: the docs home", () => {
     ).toHaveAttribute("href", "https://github.com/orvanohq/orvano");
   });
 
-  // Spec 0004 shipped one group; spec 0005 adds Concepts after it; spec 0006 adds API last.
+  // Spec 0004 shipped one group; spec 0005 adds Concepts after it; spec 0006 adds API last; spec 0007 adds Contract to API.
   test("the sidebar starts with Start here, holding Overview and Check your server, then Concepts, then API", async ({
     page,
   }) => {
@@ -311,6 +333,7 @@ test.describe("AC-6: the docs home", () => {
       "Safe retries",
       "Dry runs",
       "Rate limits",
+      "Contract",
     ]);
   });
 });

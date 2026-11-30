@@ -51,6 +51,7 @@ export default defineConfig({
             { slug: "docs/api/idempotency" },
             { slug: "docs/api/dry-runs" },
             { slug: "docs/api/rate-limits" },
+            { slug: "docs/api/contract" },
           ],
         },
       ],
