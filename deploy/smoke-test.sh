@@ -4,7 +4,7 @@
 #
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
-# Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, and AC-1, AC-2 and AC-4 of spec 0003. Waits are poll loops with a deadline, never fixed sleeps.
+# Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, and AC-21 of spec 0006. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -176,8 +176,32 @@ expect_console_headers /console/no-such-page/ no-cache
 pass "GET /console/no-such-page/ -> 404, the not found page"
 
 console_get /healthz >/dev/null
-[[ -z "$(header_value X-Frame-Options)" ]] || fail "/healthz carries console headers"
-pass "/healthz carries no console headers"
+[[ "$(header_value Referrer-Policy)" == no-referrer ]] || fail "/healthz carries console headers, not the API's"
+pass "/healthz carries the API's security headers, not the console's"
+
+# ---------------------------------------------------------------------------------------------------------
+step "Spec 0006, AC-21: an unknown /v1 path through Caddy answers the shared problem with every header"
+[[ "$(console_get /v1/smoke/missing)" == 404 ]] || fail "GET /v1/smoke/missing did not return 404"
+grep -qi '^content-type: application/problem+json' "$WORK/console.headers" || fail "the 404 is not application/problem+json"
+request_id="$(header_value Orvano-Request-Id)"
+[[ "$request_id" =~ ^req_[0-7][0-9a-hjkmnp-tv-z]{25}$ ]] || fail "Orvano-Request-Id is '$request_id'"
+[[ "$(jq -r .code "$WORK/console.body")" == route.not_found ]] || fail "the code is '$(jq -r .code "$WORK/console.body")'"
+[[ "$(jq -r .request_id "$WORK/console.body")" == "$request_id" ]] || fail "the body's request_id differs from the header"
+[[ "$(jq -r '[.type, .title, .status, .detail, .hint, .docs_url] | map(. != null) | all' "$WORK/console.body")" == true ]] \
+  || fail "the problem misses a field: $(cat "$WORK/console.body")"
+[[ "$(jq -r 'keys | length' "$WORK/console.body")" == 8 ]] || fail "the problem does not have exactly eight fields"
+pass "GET /v1/smoke/missing -> 404 route.not_found, problem+json, matching request ID"
+for name in RateLimit-Limit RateLimit-Remaining RateLimit-Reset; do
+  [[ "$(header_value "$name")" =~ ^[0-9]+$ ]] || fail "$name is '$(header_value "$name")'"
+done
+[[ "$(header_value RateLimit-Limit)" == 120 ]] || fail "the anonymous limit is '$(header_value RateLimit-Limit)', expected 120"
+pass "rate limit headers, counted by the real caller's address (limit 120)"
+[[ "$(header_value X-Content-Type-Options)" == nosniff ]] || fail "X-Content-Type-Options missing"
+[[ "$(header_value X-Frame-Options)" == DENY ]] || fail "X-Frame-Options missing"
+[[ "$(header_value Referrer-Policy)" == no-referrer ]] || fail "Referrer-Policy is '$(header_value Referrer-Policy)'"
+[[ "$(header_value Content-Security-Policy)" == "default-src 'none'; frame-ancestors 'none'" ]] || fail "Content-Security-Policy is '$(header_value Content-Security-Policy)'"
+[[ "$(header_value Cache-Control)" == no-store ]] || fail "Cache-Control is '$(header_value Cache-Control)'"
+pass "the five security headers (Caddy adds its own Server header, so that one is not checked)"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-4 and AC-7: the executor answers privately, only Caddy publishes ports, the networks are split"
