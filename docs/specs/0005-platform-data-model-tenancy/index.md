@@ -3,6 +3,8 @@
 **Date**: 2026-11-29
 **Status**: Accepted
 
+> Amended 2026-11-30 by [spec 0006](../0006-api-conventions/index.md): `OrvanoExceptionHandler` moved to `Infrastructure/Api/Errors/` and now maps every exception through the shared error pipeline; `ITenantDatabase` is scoped and its commit rolls back during a dry run; `TenantContextHolder.SetRequest` sets the request ID and client IP first; the outbox writer also marks the request's idempotency key and records dry run events. The ID errors keep their texts and gain `docs_url` and `request_id`.
+
 ## Summary
 
 This spec fixes the shape every later feature stores data in. Every record gets a prefixed, time ordered ID (`prj_01jf...`), each module keeps its tables in its own schema, and each project gets its own schema plus two database roles, so one project can never read another's data. The app stops using the all powerful database login for requests: it logs in as a plain second login, which is what makes row level security (the database itself filters rows per caller) a real second wall. For building, this means the ID types in `Orvano.Wire`, the first EF Core setup and startup migrator, the first module (`Projects`) with a project provisioner, a tenant transaction helper, and the outbox and audit writers.
@@ -75,7 +77,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `server/src/Orvano.Infrastructure/Orvano.Infrastructure.csproj` | Gains `<FrameworkReference Include="Microsoft.AspNetCore.App" />` for the exception handler (spec 0001 allows it) and the EF Core packages |
 | `server/src/Orvano.Infrastructure/Database/` | `OwnerDataSource`, the app login derivation, the bootstrap service, its readiness check and ready signal, `AddOrvanoDbContext`, the ID value converters, the project wall interceptor and migration helper, `ITenantDatabase` |
 | `server/src/Orvano.Infrastructure/Core/` | `CoreDbContext` (schema `core`), its migrations and design time factory, the outbox writer and the audit writer |
-| `server/src/Orvano.Infrastructure/Errors/` | `OrvanoExceptionHandler`: turns ID binding failures and other bad requests into problem+json |
+| `server/src/Orvano.Infrastructure/Api/Errors/` | `OrvanoExceptionHandler` (moved here by spec 0006): turns ID binding failures, and since spec 0006 every other exception, into problem+json |
 | `server/src/Modules/Orvano.Modules.Projects/` | The first module: `ProjectsDbContext` (schema `projects`) and its design time factory, `Organization` and `Project` aggregates, the project provisioner, the startup repair task. Two public entry points; it maps no endpoint yet |
 | `server/src/Orvano.Host/Program.cs` | Registers the module, the bootstrap, `AddProblemDetails` and `UseExceptionHandler`; the unkeyed `NpgsqlDataSource` becomes the app login; returns `Environment.ExitCode` |
 | `server/tests/Orvano.UnitTests/` | New. ID codec, registry, name rules, derivation |
@@ -113,7 +115,7 @@ Reserved secret prefixes, never used for an ID: `ork` (API key secret) and `ora`
 
 **Parse failures.** `IdParseError` carries `Failure` (`Invalid` or `WrongType`), the expected prefix and kind, and the prefix and kind found (when known). The rule: a well formed ID whose prefix is another prefix in the registry is `WrongType`; everything else is `Invalid`.
 
-**The two errors** (`400`, `application/problem+json`; feature 8 later adds `docs_url` and `request_id`):
+**The two errors** (`400`, `application/problem+json`; spec 0006 added `docs_url` and `request_id` to every problem, shown below):
 
 ```json
 {
@@ -122,7 +124,9 @@ Reserved secret prefixes, never used for an ID: `ork` (API key secret) and `ora`
   "status": 400,
   "code": "id.wrong_type",
   "detail": "Expected a project ID (prj_...) in 'project_id', got an API key ID (key_...).",
-  "hint": "Send the ID that starts with prj_."
+  "hint": "Send the ID that starts with prj_.",
+  "docs_url": "https://orvano.dev/docs/api/errors/#id.wrong_type",
+  "request_id": "req_01jf3m9x8y7w6v5t4s3r2q1p0n"
 }
 ```
 
@@ -133,11 +137,11 @@ Reserved secret prefixes, never used for an ID: `ork` (API key secret) and `ora`
 - The `detail` of `id.wrong_type` uses `KindWithArticle` for both kinds. `id.invalid` uses `Kind`.
 
 **Binding.** Route and query parameters are typed as the ID struct and bind through `TryParse`. The error path:
-- `Program.cs` calls `AddProblemDetails()`, registers `OrvanoExceptionHandler` with `AddExceptionHandler`, calls `UseExceptionHandler()` first in the pipeline, and sets `RouteHandlerOptions.ThrowOnBadRequest = true` in every environment.
+- `Program.cs` calls `AddProblemDetails()`, registers `OrvanoExceptionHandler` with `AddExceptionHandler`, calls `UseExceptionHandler()` first in the pipeline, and sets `RouteHandlerOptions.ThrowOnBadRequest = true` in every environment. Since spec 0006, `AddOrvanoApi` and `UseOrvanoApi` do all four, and the exception handler is stage 3 of its pipeline.
 - `OrvanoExceptionHandler` (an `IExceptionHandler`) handles `BadHttpRequestException`. The exception middleware clears the endpoint and route values before handlers run, so it reads them from `IExceptionHandlerFeature.Endpoint` and `RouteValues`. It finds the parameters whose type implements `IOrvanoId` through the endpoint's `IParameterBindingMetadata`, reads each raw value from the route values or the query string, and parses it again with `OrvanoId.TryParse`. The first one that fails gets the body above.
-- Any other `BadHttpRequestException` becomes a plain problem+json with the exception's `StatusCode` and the `code` `request.invalid`. Feature 8 replaces this with its full error pipeline.
+- Any other `BadHttpRequestException` became a plain problem+json with the exception's `StatusCode` and the `code` `request.invalid`. Spec 0006 replaced this: each status has its own code (`request.timeout`, `request.too_large`, `request.unsupported_media_type`, else `request.invalid`), and a JSON body failure is explained field by field.
 - The exception's message holds the raw value, so nothing logs it. Keep the .NET default that skips the middleware's error log when a handler handles the exception.
-- Feature 7 has no public endpoint, so the integration test maps a test only endpoint. A bad ID inside a JSON body makes the converter throw `JsonException`; mapping body errors belongs to feature 8.
+- Feature 7 has no public endpoint, so the integration test maps a test only endpoint. A bad ID inside a JSON body makes the converter throw `JsonException`; spec 0006 maps it as `request.validation_failed` with an `invalid_type` entry for that field.
 
 **SQL helper.** `core.typeid(prefix text, id uuid) returns text` prints the prefixed form for debugging in `psql`. It is tested against the C# codec with fixed vectors.
 
@@ -262,6 +266,7 @@ SELECT set_config('orvano.project_id', $1, true),
        set_config('role',              $6, true);
 ```
 
+- `ITenantDatabase` is scoped (spec 0006), so its transactions know whether the request is a dry run; `CommitAsync` rolls back instead of committing during one.
 - `TenantAccess.Rules` picks `prj_<s>_api` and the rules timeout. `TenantAccess.Bypass` picks `prj_<s>_owner` and the bypass timeout.
 - It returns a `TenantTransaction` with the `NpgsqlConnection`, the `NpgsqlTransaction`, `CommitAsync` and `RunAsPlatformAsync(callback)`. The last one sets the role to `none` (the app login) and `search_path` to `pg_catalog`, runs the callback, then sets the tenant role and the project's `search_path` again. This is how the outbox and audit writers work inside a tenant transaction, so no tenant role ever gets insert rights on `core`. Resetting `search_path` stops a function or operator that the project's `owner` role created in its schema from running as the app login. When the callback throws, the transaction can only be rolled back.
 - A project whose roles do not exist fails with `ProjectNotProvisioned`: the statement above raises SQLSTATE `22023` when the role is missing, and `BeginAsync` maps it.
@@ -300,6 +305,7 @@ Both live in `Orvano.Infrastructure`, insert with plain Npgsql on the caller's c
 
 - `IOutboxWriter.WriteAsync<T>(connection, transaction, type, organizationId?, projectId?, payload, JsonTypeInfo<T>, occurredAt, ct)`
 - `IAuditWriter.WriteAsync(connection, transaction, AuditEntry, ct)`, where `AuditEntry` holds `Action`, `TargetType`, `TargetId?`, `Diff?` (a `JsonElement?` already in the before and after shape), `OrganizationId?`, `ProjectId?`, `OccurredAt`
+- In a request (spec 0006) the outbox writer also marks the request's `Idempotency-Key` committed in the same transaction, and in a dry run sets `orvano.dry_run` before its insert and records the event for the dry run envelope. A deferred trigger on `core.outbox_events` refuses to commit a transaction that wrote an event during a dry run. The audit writer is unchanged.
 - Neither writer reads the clock. The caller reads `TimeProvider` once per change and passes that time to both, so the changed rows, the event and the audit row carry the same `occurred_at`.
 
 Event payload types live in `Orvano.Wire/Events/`. `ProjectCreated` carries `project_id`, `organization_id` and `name`.
@@ -308,7 +314,7 @@ Event payload types live in `Orvano.Wire/Events/`. `ProjectCreated` carries `pro
 
 `ITenantContext` in `Orvano.Contracts`: `OrganizationId?`, `ProjectId?`, `Actor`, `ClientIp?` (`IPAddress`), `RequestId?`. `Actor` (in `Orvano.Wire`) is `ActorType Type`, `Guid? Id`, `string? Name`.
 
-- A scoped `TenantContextHolder` in `Orvano.Infrastructure` implements it and is set once per scope. A second set throws.
+- A scoped `TenantContextHolder` in `Orvano.Infrastructure` implements it and is set once per scope. A second set throws. Since spec 0006, `SetRequest(requestId, clientIp)` sets the request's two values once at the start of a request, and `Set` adds the caller (it throws when given a request ID or IP after `SetRequest`).
 - Reading `Actor` before it is set throws. A background job sets `Actor.System` on purpose.
 - Feature 7 sets it only in tests. The middleware that fills it from a session, a key or the `Orvano-Project` header arrives with features 8, 12, 14 and 15.
 
@@ -319,7 +325,7 @@ Feature 7 adds no HTTP endpoint. Its surface is internal:
 | Surface | Where | Key inputs | Key outputs | Key errors |
 |---|---|---|---|---|
 | `OrvanoId.TryParse<T>` | Wire | text | the ID | `IdParseError` (`Invalid`, `WrongType`) |
-| `OrvanoExceptionHandler` | Infrastructure | a failed parameter binding | `400` (or the binding's own `4xx`) problem+json | `id.invalid`, `id.wrong_type`, `request.invalid` |
+| `OrvanoExceptionHandler` | Infrastructure | a failed parameter binding (since spec 0006, any exception) | problem+json | `id.invalid`, `id.wrong_type`, and the spec 0006 platform codes |
 | `ProjectProvisioner.CreateAsync` | Projects (internal) | organization ID, name | `ProjectId` | `ProjectNameTaken`, `OrganizationNotFound`, invalid name, `DatabaseNotReady` |
 | `ProjectProvisioner.EnsureAsync` | Projects (internal) | project ID | nothing | a role with a forbidden attribute; other Postgres errors pass through |
 | `ITenantDatabase.BeginAsync` | Infrastructure | project ID, access, claims | `TenantTransaction` | `ProjectNotProvisioned`, `DatabaseNotReady` |
@@ -342,7 +348,7 @@ Feature 7 adds no HTTP endpoint. Its surface is internal:
 | Create project | Audit `target_id` | The project ID's text form |
 | Create project | Audit `diff` | `{"before": null, "after": {"name": <name>}}` |
 | Any write | `actor_type`, `actor_id`, `actor_name` | `ITenantContext.Actor` |
-| Any write | `ip`, `request_id` | `ITenantContext.ClientIp` and `RequestId`. Null until feature 8 sets them |
+| Any write | `ip`, `request_id` | `ITenantContext.ClientIp` and `RequestId`, set for every request by the spec 0006 pipeline; null in a job |
 | Any write | Event and audit `organization_id`, `project_id` | Passed by the caller. For `project.created` they are the input organization and the new project |
 | Begin tenant transaction | `orvano.project_id`, `search_path` | The `project` argument |
 | Begin tenant transaction | `role` | Schema name plus the suffix chosen by the `access` argument |

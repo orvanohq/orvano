@@ -21,8 +21,8 @@ Run the Compose stack (`deploy/smoke-test.sh` leaves nothing running; for a manu
 
 ## Commands
 
-- [x] `dotnet test --solution Orvano.slnx` → `ConsoleFilesTests` pass: 503 `console_not_built` with an empty folder, the startup warning names the folder, 405, 308, 301, immutable and no-cache, 404, no console headers outside the branch → AC-1, AC-2, AC-3, AC-4
-- [x] `Console__RootPath=/tmp/empty dotnet run --project server/src/Orvano.Host` (with a reachable database) → `/console/` answers 503 problem+json with `code` `console_not_built` and a `hint`; `/healthz` and `/readyz` unchanged → AC-3
+- [x] `dotnet test --solution Orvano.slnx` → `ConsoleFilesTests` pass: 503 `console.not_built` with an empty folder, the startup warning names the folder, 405, 308, 301, immutable and no-cache, 404, no console headers outside the branch → AC-1, AC-2, AC-3, AC-4
+- [x] `Console__RootPath=/tmp/empty dotnet run --project server/src/Orvano.Host` (with a reachable database) → `/console/` answers 503 problem+json with `code` `console.not_built` and a `hint`; `/healthz` and `/readyz` unchanged → AC-3
 - [x] `curl -sI https://localhost/console/` and a `/console/_next/static/…js` file through Caddy → the four security headers on both, `no-cache` and `public, max-age=31536000, immutable`; `curl -sI https://localhost/healthz` has none → AC-4
 - [x] `pnpm --filter @orvano/console lint` → passes; edit `src/styles/tokens.css` by hand or add `bg-blue-500` in `src/` → lint fails naming the problem → AC-5
 - [x] `pnpm --filter @orvano/console build && pnpm --filter @orvano/console test:e2e` → all Playwright and axe tests pass (axe: zero violations on three pages in light and dark) → AC-6 to AC-13

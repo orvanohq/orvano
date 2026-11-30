@@ -235,10 +235,10 @@ REST + JSON over HTTPS, versioned in the path (`/v1`), described by a single Ope
 
 - **Base URL:** `https://<instance>/v1` (e.g. `https://orvano.example.com/v1`). The project comes from the `Orvano-Project` header or from the API key, which is bound to one project.
 - **Auth:** `Authorization: Bearer <jwt | api key | agent token>`.
-- **Resource style:** plural nouns, `snake_case` JSON fields, ISO-8601 UTC timestamps, prefixed IDs.
-- **Pagination:** cursor-based: `?limit=50&cursor=…`, and the response returns `next_cursor`.
-- **Idempotency:** `Idempotency-Key` header on every POST; results are cached for 24h.
-- **Dry run:** `Orvano-Dry-Run: true` on any mutating call returns the planned effect (SQL, files touched, events that would fire) without doing it. This matters most for agents.
+- **Resource style:** plural nouns, `snake_case` paths and JSON fields, ISO-8601 UTC timestamps with six fraction digits, prefixed IDs. Methods are `GET`, `POST`, `PATCH` and `DELETE`: a create answers `201` with `Location`, an update is a `PATCH` with merge semantics (a field left out stays, a field sent as `null` is cleared), and there is no `PUT`. A body field the endpoint does not know is refused with a hint naming the closest known field.
+- **Pagination:** cursor-based: `?limit=50&cursor=…` (`limit` 1 to 200, default 50). A list answers `{ "data": [...], "next_cursor": "…" }`, with `next_cursor` `null` on the last page and no total count.
+- **Idempotency:** an optional `Idempotency-Key` header on `POST`, `PATCH` and `DELETE`. A repeat with the same key within 24h replays the saved answer, and the change never runs twice.
+- **Dry run:** `Orvano-Dry-Run: true` on any mutating call runs it and rolls it back, answering `200` with the result it would send and its planned effect (events that would fire, SQL, files touched) without doing it. This matters most for agents.
 - **Errors:** RFC 9457 problem+json, extended with `code` (stable, e.g. `db.column_not_found`), `hint` (what to do next, written for both humans and LLMs), `docs_url` and `request_id`.
 
 ```json
@@ -254,9 +254,11 @@ REST + JSON over HTTPS, versioned in the path (`/v1`), described by a single Ope
 }
 ```
 
-- **Rate limits:** `RateLimit-*` headers (IETF draft) and 429 with `Retry-After`.
+- **Rate limits:** `RateLimit-*` headers (IETF draft) and 429 with `Retry-After`, counted per caller (by default 120 a minute without sign in, 600 for a user, 3000 for a key or agent).
 - **Events:** one catalog (`events.yaml`) names every event (`db.row.created`, `storage.file.deleted`, …) and its payload schema. Realtime, webhooks, function triggers and docs all use it.
-- **Admin vs client surface:** endpoints are tagged `client` (callable with a user JWT) or `server` (needs an API key). SDK generators split on this tag, so a Flutter app never ships admin methods.
+- **Admin vs client surface:** endpoints are tagged `client` (callable with a user JWT), `server` (needs an API key) or `management` (console, CLI and MCP only, in no SDK). SDK generators split on this tag, so a Flutter app never ships admin methods.
+
+The exact rules (every code, header, limit and setting) live in [spec 0006](../specs/0006-api-conventions/index.md).
 
 ## AI-native layer
 
