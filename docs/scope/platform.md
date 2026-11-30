@@ -31,7 +31,7 @@ Spec [0006](../specs/0006-api-conventions/index.md) · code in `server/src/Orvan
   - [x] Docs and metrics: the six API pages, three samples, the errors anchor test, the `Orvano.Api` meter (AC-22)
 - [x] Verify it: `/check verify api conventions`
 
-### 9. Contract pipeline · in-progress
+### 9. Contract pipeline · done
 One machine readable contract as the source of truth, generated from the code and checked into Git.
 **Done when:** `contract/openapi.json` is generated from the endpoints and committed; `events.yaml` and `errors.yaml` name every event and error code; CI fails when the contract changes without regenerated outputs; contract tests run from the OpenAPI document.
 Spec [0007](../specs/0007-contract-pipeline/index.md) · code in `server/src/Orvano.Infrastructure/Api/Contract/`, `server/src/Orvano.Host/Contract/`, `server/src/Orvano.Wire/`, `server/tests/`, `contract/`, `deploy/`, `website/`
