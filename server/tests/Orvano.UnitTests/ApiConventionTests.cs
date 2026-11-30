@@ -87,8 +87,9 @@ public sealed class ApiConventionTests
         var page = File.ReadAllText(Path.Combine(RepoRoot(), "website", "src", "content", "docs", "docs", "api", "errors.mdx"));
         var codes = PlatformErrors.All.Select(d => d.Code).Append("console.not_built");
 
-        var missing = codes.Where(code =>
-            !page.Contains($"<ErrorCode code=\"{code}\"", StringComparison.Ordinal) && !page.Contains($"id=\"{code}\"", StringComparison.Ordinal)).ToList();
+        // Prettier wraps a long tag across lines, so the match allows any whitespace between the tag and its code.
+        var missing = codes.Where(code => !System.Text.RegularExpressions.Regex.IsMatch(
+            page, $"(<ErrorCode\\s+code|\\bid)=\"{System.Text.RegularExpressions.Regex.Escape(code)}\"")).ToList();
 
         Assert.True(missing.Count == 0, "No anchor on the errors page for: " + string.Join(", ", missing));
     }
