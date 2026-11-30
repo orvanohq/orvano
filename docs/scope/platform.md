@@ -23,12 +23,12 @@ The rules every endpoint follows, built once so agents and people get the same b
 **Done when:** every `/v1` endpoint returns `problem+json` errors with a stable `code`, a `hint`, `docs_url` and `request_id`; cursor pagination, `Idempotency-Key` (24 hours), `Orvano-Dry-Run`, rate limit headers, `snake_case` fields and security headers behave the same on all of them; each endpoint is tagged `client` or `server`.
 Spec [0006](../specs/0006-api-conventions/index.md) · code in `server/src/Orvano.Wire/`, `server/src/Orvano.Infrastructure/Api/`, `server/src/Orvano.Infrastructure/Core/`, `server/tests/`, `deploy/`, `website/src/content/docs/docs/api/`
 - [x] Design it (spec): `/architect api conventions`
-- [ ] Build it: `/develop api conventions`
-  - [ ] The thread: the error types, the pipeline and `/v1` group, the request ID, client IP and security headers, the `/v1` smoke check (AC-1, AC-2, AC-3, AC-4, AC-19, AC-20, AC-21)
-  - [ ] Requests and responses: JSON rules, body failures, validation, endpoint conventions and their test, pagination (AC-5 to AC-10)
-  - [ ] Rate limits and safe retries: the test harness, the limiter, the idempotency table and stage, the mark in the change's transaction, the sweep (AC-11 to AC-15, AC-18)
-  - [ ] Dry runs: the context and envelope, the three commit points, the Postgres backstop (AC-16, AC-17)
-  - [ ] Docs and metrics: the six API pages, three samples, the errors anchor test, the `Orvano.Api` meter (AC-22)
+- [x] Build it: `/develop api conventions`
+  - [x] The thread: the error types, the pipeline and `/v1` group, the request ID, client IP and security headers, the `/v1` smoke check (AC-1, AC-2, AC-3, AC-4, AC-19, AC-20, AC-21)
+  - [x] Requests and responses: JSON rules, body failures, validation, endpoint conventions and their test, pagination (AC-5 to AC-10)
+  - [x] Rate limits and safe retries: the test harness, the limiter, the idempotency table and stage, the mark in the change's transaction, the sweep (AC-11 to AC-15, AC-18)
+  - [x] Dry runs: the context and envelope, the three commit points, the Postgres backstop (AC-16, AC-17)
+  - [x] Docs and metrics: the six API pages, three samples, the errors anchor test, the `Orvano.Api` meter (AC-22)
 - [ ] Verify it: `/check verify api conventions`
 
 ### 9. Contract pipeline · needs a decision
