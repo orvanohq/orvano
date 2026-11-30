@@ -34,13 +34,13 @@ Spec [0006](../specs/0006-api-conventions/index.md) · code in `server/src/Orvan
 ### 9. Contract pipeline · in-progress
 One machine readable contract as the source of truth, generated from the code and checked into Git.
 **Done when:** `contract/openapi.json` is generated from the endpoints and committed; `events.yaml` and `errors.yaml` name every event and error code; CI fails when the contract changes without regenerated outputs; contract tests run from the OpenAPI document.
-Spec [0007](../specs/0007-contract-pipeline/index.md)
+Spec [0007](../specs/0007-contract-pipeline/index.md) · code in `server/src/Orvano.Infrastructure/Api/Contract/`, `server/src/Orvano.Host/Contract/`, `server/src/Orvano.Wire/`, `server/tests/`, `contract/`, `deploy/`, `website/`
 - [x] Design it (spec): `/architect contract pipeline`
-- [ ] Build it: `/develop contract pipeline`
-  - [ ] The thread: the OpenAPI builder, `GET /v1/contract/openapi`, the host's `contract export` command and contract mode, the CI drift check, the response check with the first contract case, the smoke test step (AC-1, AC-2, AC-3, AC-12, AC-13, AC-14, AC-15, AC-16)
-  - [ ] Operations and schemas: operation IDs, `x-orvano-sdk`, the endpoint rules and lint, typed `ApiResults` and contract grade probes, the schema rules, declared errors and shared headers, the full response check (AC-4, AC-5, AC-6, AC-7, AC-8, AC-13)
-  - [ ] The catalogs: error descriptions and `errors.yaml`, the event registry and `events.yaml`, their two endpoints and cases (AC-9, AC-10, AC-11, AC-12, AC-14)
-  - [ ] Docs and close: the generated errors list, the contract page and sample, `contract/README.md`, the AOT publish and every suite (AC-17, AC-18)
+- [x] Build it: `/develop contract pipeline`
+  - [x] The thread: the OpenAPI builder, `GET /v1/contract/openapi`, the host's `contract export` command and contract mode, the CI drift check, the response check with the first contract case, the smoke test step (AC-1, AC-2, AC-3, AC-12, AC-13, AC-14, AC-15, AC-16)
+  - [x] Operations and schemas: operation IDs, `x-orvano-sdk`, the endpoint rules and lint, typed `ApiResults` and contract grade probes, the schema rules, declared errors and shared headers, the full response check (AC-4, AC-5, AC-6, AC-7, AC-8, AC-13)
+  - [x] The catalogs: error descriptions and `errors.yaml`, the event registry and `events.yaml`, their two endpoints and cases (AC-9, AC-10, AC-11, AC-12, AC-14)
+  - [x] Docs and close: the generated errors list, the contract page and sample, `contract/README.md`, the AOT publish and every suite (AC-17, AC-18)
 - [ ] Verify it: `/check verify contract pipeline`
 
 ### 10. Event pipeline · needs a decision
