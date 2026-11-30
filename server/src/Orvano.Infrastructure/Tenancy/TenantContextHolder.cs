@@ -13,6 +13,7 @@ public sealed class TenantContextHolder : ITenantContext
 {
     private Actor? _actor;
     private int _set;
+    private int _requestSet;
 
     /// <inheritdoc />
     public OrganizationId? OrganizationId { get; private set; }
@@ -30,13 +31,39 @@ public sealed class TenantContextHolder : ITenantContext
     /// <inheritdoc />
     public RequestId? RequestId { get; private set; }
 
-    /// <summary>Whether the context has been set in this scope.</summary>
+    /// <summary>Whether the caller has been set in this scope.</summary>
     public bool IsSet => Volatile.Read(ref _set) == 1;
 
-    /// <summary>Sets the context. Throws when it was already set in this scope.</summary>
+    /// <summary>Whether <see cref="SetRequest"/> ran in this scope.</summary>
+    public bool IsRequestSet => Volatile.Read(ref _requestSet) == 1;
+
+    /// <summary>
+    /// Sets the request ID and client IP, once, at the start of a request (spec 0006, stage 2). The caller is set later
+    /// with <see cref="Set"/>. A second call throws.
+    /// </summary>
+    public void SetRequest(RequestId requestId, IPAddress? clientIp)
+    {
+        if (Interlocked.Exchange(ref _requestSet, 1) == 1)
+        {
+            throw new InvalidOperationException("The request ID and client IP are already set for this scope.");
+        }
+
+        RequestId = requestId;
+        ClientIp = clientIp;
+    }
+
+    /// <summary>
+    /// Sets the caller. Throws when it was already set in this scope, or when it is given a client IP or request ID
+    /// after <see cref="SetRequest"/> ran (a request's values come from the request only).
+    /// </summary>
     public void Set(Actor actor, OrganizationId? organizationId = null, ProjectId? projectId = null, IPAddress? clientIp = null, RequestId? requestId = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (IsRequestSet && (clientIp is not null || requestId is not null))
+        {
+            throw new InvalidOperationException("The request ID and client IP come from the request; do not pass them after SetRequest.");
+        }
+
         if (Interlocked.Exchange(ref _set, 1) == 1)
         {
             throw new InvalidOperationException("The tenant context is already set for this scope.");
@@ -45,7 +72,10 @@ public sealed class TenantContextHolder : ITenantContext
         _actor = actor;
         OrganizationId = organizationId;
         ProjectId = projectId;
-        ClientIp = clientIp;
-        RequestId = requestId;
+        if (!IsRequestSet)
+        {
+            ClientIp = clientIp;
+            RequestId = requestId;
+        }
     }
 }

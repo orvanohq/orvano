@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Wire;
 using Orvano.Wire.Ids;
 
@@ -76,12 +78,16 @@ internal static partial class WriterGuard
     private static partial Regex EventName();
 }
 
-internal sealed class OutboxWriter(ITenantContext tenant) : IOutboxWriter
+// In a dry run it marks the transaction (so the Postgres backstop refuses its commit) and records the event; with an
+// idempotency claim it marks the key committed in the same transaction (spec 0006).
+internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, IdempotencyClaim claim) : IOutboxWriter
 {
     private const string Sql = """
         INSERT INTO core.outbox_events (id, type, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         """;
+
+    private const string MarkDryRun = "SELECT set_config('orvano.dry_run', 'on', true)";
 
     public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, string type, OrganizationId? organizationId, ProjectId? projectId, T payload, JsonTypeInfo<T> typeInfo, DateTimeOffset occurredAt, CancellationToken cancellationToken)
     {
@@ -89,17 +95,33 @@ internal sealed class OutboxWriter(ITenantContext tenant) : IOutboxWriter
         WriterGuard.RequireName(type, nameof(type));
         ArgumentNullException.ThrowIfNull(typeInfo);
         var actor = tenant.Actor;
+        var json = JsonSerializer.Serialize(payload, typeInfo);
 
-        await using var command = new NpgsqlCommand(Sql, connection, transaction);
-        command.Parameters.Add(WriterGuard.Uuid(EventId.New().Value));
-        command.Parameters.Add(WriterGuard.Text(type));
-        command.Parameters.Add(WriterGuard.Uuid(organizationId?.Value));
-        command.Parameters.Add(WriterGuard.Uuid(projectId?.Value));
-        command.Parameters.Add(WriterGuard.Text(actor.Type.ToName()));
-        command.Parameters.Add(WriterGuard.Uuid(actor.Id));
-        command.Parameters.Add(WriterGuard.Jsonb(JsonSerializer.Serialize(payload, typeInfo)));
-        command.Parameters.Add(WriterGuard.Time(occurredAt));
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        if (dryRun.Active)
+        {
+            await using var mark = new NpgsqlCommand(MarkDryRun, connection, transaction);
+            await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using (var command = new NpgsqlCommand(Sql, connection, transaction))
+        {
+            command.Parameters.Add(WriterGuard.Uuid(EventId.New().Value));
+            command.Parameters.Add(WriterGuard.Text(type));
+            command.Parameters.Add(WriterGuard.Uuid(organizationId?.Value));
+            command.Parameters.Add(WriterGuard.Uuid(projectId?.Value));
+            command.Parameters.Add(WriterGuard.Text(actor.Type.ToName()));
+            command.Parameters.Add(WriterGuard.Uuid(actor.Id));
+            command.Parameters.Add(WriterGuard.Jsonb(json));
+            command.Parameters.Add(WriterGuard.Time(occurredAt));
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (dryRun.Active)
+        {
+            dryRun.RecordEvent(type, json);
+        }
+
+        await claim.MarkCommittedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
     }
 }
 

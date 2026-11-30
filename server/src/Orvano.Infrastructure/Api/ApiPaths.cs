@@ -1,0 +1,20 @@
+using Microsoft.AspNetCore.Http;
+
+namespace Orvano.Infrastructure.Api;
+
+/// <summary>Which part of the host a path belongs to.</summary>
+internal static class ApiPaths
+{
+    public const string V1 = "/v1";
+    public const string Console = "/console";
+
+    /// <summary>The path is <c>/v1</c> or starts with <c>/v1/</c>.</summary>
+    public static bool IsV1(PathString path) => path.StartsWithSegments(V1, StringComparison.Ordinal);
+
+    /// <summary>The path is <c>/console</c> or starts with <c>/console/</c>.</summary>
+    public static bool IsConsole(PathString path) => path.StartsWithSegments(Console, StringComparison.Ordinal);
+
+    /// <summary>A changing method: <c>POST</c>, <c>PATCH</c> or <c>DELETE</c>.</summary>
+    public static bool IsMutating(string method) =>
+        HttpMethods.IsPost(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
+}

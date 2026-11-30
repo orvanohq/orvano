@@ -8,8 +8,8 @@ using Orvano.Wire.Ids;
 namespace Orvano.Infrastructure.Core;
 
 /// <summary>
-/// The <c>core</c> schema: the outbox and the audit log. The app login may only insert into both tables; the writers
-/// use plain Npgsql, so this context exists for the migrations.
+/// The <c>core</c> schema: the outbox, the audit log and the idempotency keys. The app login may only insert into the
+/// first two, and has full rights on the third; the writers use plain Npgsql, so this context exists for the migrations.
 /// </summary>
 internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : OrvanoDbContext(options)
 {
@@ -20,6 +20,8 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
     public DbSet<OutboxEventRecord> OutboxEvents => Set<OutboxEventRecord>();
 
     public DbSet<AuditEventRecord> AuditEvents => Set<AuditEventRecord>();
+
+    public DbSet<IdempotencyKeyRecord> IdempotencyKeys => Set<IdempotencyKeyRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +47,22 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             entity.Property(e => e.TargetType).IsRequired();
             entity.Property(e => e.Diff).HasColumnType("jsonb");
             entity.Property(e => e.Ip).HasColumnType("inet");
+        });
+
+        // Spec 0006: no project_id, so no project wall. Every statement filters by id or (scope, key), except the sweep.
+        modelBuilder.Entity<IdempotencyKeyRecord>(entity =>
+        {
+            entity.ToTable("idempotency_keys", table => table.HasCheckConstraint("ck_idempotency_keys_state", "state IN ('started', 'committed', 'completed')"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Scope).IsRequired();
+            entity.Property(e => e.Key).IsRequired();
+            entity.Property(e => e.RequestHash).IsRequired();
+            entity.Property(e => e.State).IsRequired();
+            entity.Property(e => e.ResponseHeaders).HasColumnType("jsonb");
+            entity.Property(e => e.BodyWithheld).HasDefaultValue(false);
+            entity.HasIndex(e => new { e.Scope, e.Key }).IsUnique();
+            entity.HasIndex(e => e.ExpiresAt);
         });
     }
 }
@@ -97,6 +115,36 @@ internal sealed class AuditEventRecord
     public RequestId? RequestId { get; set; }
 
     public DateTimeOffset OccurredAt { get; set; }
+}
+
+/// <summary>A row of <c>core.idempotency_keys</c> (spec 0006). Written with plain Npgsql by the idempotency store.</summary>
+internal sealed class IdempotencyKeyRecord
+{
+    public Guid Id { get; set; }
+
+    public byte[] Scope { get; set; } = [];
+
+    public string Key { get; set; } = "";
+
+    public byte[] RequestHash { get; set; } = [];
+
+    public string State { get; set; } = "";
+
+    public Guid ClaimToken { get; set; }
+
+    public DateTimeOffset LockedUntil { get; set; }
+
+    public int? ResponseStatus { get; set; }
+
+    public string? ResponseHeaders { get; set; }
+
+    public byte[]? ResponseBody { get; set; }
+
+    public bool BodyWithheld { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>

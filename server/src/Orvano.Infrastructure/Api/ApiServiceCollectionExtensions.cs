@@ -1,0 +1,124 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.Idempotency;
+using Orvano.Infrastructure.Api.RateLimiting;
+using Orvano.Infrastructure.Api.Requests;
+using Orvano.Wire.Errors;
+
+namespace Orvano.Infrastructure.Api;
+
+/// <summary>The two named stages later features fill (spec 0006, "The pipeline").</summary>
+public enum ApiStage
+{
+    /// <summary>Stage 6: reads a session, a key or a token and sets the caller.</summary>
+    Identify,
+
+    /// <summary>Stage 8: refuses a caller. Runs after the rate limit, so a refused caller still counts.</summary>
+    Authorize,
+}
+
+internal sealed record ApiStageRegistration(ApiStage Stage, Action<IApplicationBuilder> Configure);
+
+internal sealed record V1EndpointRegistration(Action<RouteGroupBuilder> Map);
+
+/// <summary>Registers the API conventions of spec 0006.</summary>
+public static class ApiServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers the shared pipeline's services: the <c>Api</c> settings (checked at startup), the error catalog with
+    /// the platform codes, the problem writer and exception handler, the HTTP JSON rules, forwarded headers, the rate
+    /// limiter, idempotency with its sweep, and the dry run context. Turns off Kestrel's <c>Server</c> header.
+    /// </summary>
+    public static IServiceCollection AddOrvanoApi(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<ApiOptions>().Bind(configuration.GetSection(ApiOptions.Section)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ApiOptions>, ApiOptionsValidator>();
+
+        services.AddMetrics();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ApiMetrics>();
+        services.AddErrors([.. PlatformErrors.All]);
+        services.AddSingleton(provider => new ErrorCatalog(provider.GetServices<ErrorRegistration>()));
+        services.AddSingleton<ProblemWriter>();
+
+        // AddProblemDetails stays: UseExceptionHandler without a path needs IProblemDetailsService. Its writer is never reached.
+        services.AddProblemDetails();
+        services.AddExceptionHandler<OrvanoExceptionHandler>();
+        services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+        services.ConfigureHttpJsonOptions(options => HttpJsonRules.Apply(options.SerializerOptions));
+        services.Configure<KestrelServerOptions>(options => options.AddServerHeader = false);
+
+        services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<ApiOptions>>((forwarded, api) =>
+        {
+            forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            forwarded.ForwardLimit = api.Value.ForwardLimit;
+            forwarded.KnownProxies.Clear();
+            forwarded.KnownIPNetworks.Clear();
+            foreach (var range in api.Value.EffectiveTrustedProxies)
+            {
+                if (System.Net.IPNetwork.TryParse(range, out var network))
+                {
+                    forwarded.KnownIPNetworks.Add(network);
+                }
+            }
+        });
+
+        services.AddSingleton<ApiRateLimiter>();
+
+        services.AddSingleton<IdempotencyStore>();
+        services.TryAddScoped<IdempotencyClaim>();
+        services.TryAddSingleton<IIdempotencyFaults, NoIdempotencyFaults>();
+        services.AddHostedService<IdempotencySweepService>();
+
+        services.AddDryRunContext();
+        return services;
+    }
+
+    /// <summary>Registers a module's error definitions. Startup stops on a bad or repeated code.</summary>
+    public static IServiceCollection AddErrors(this IServiceCollection services, params ErrorDefinition[] definitions)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddSingleton(new ErrorRegistration(definitions));
+        return services;
+    }
+
+    /// <summary>Adds middleware to a named stage. Stages run in registration order.</summary>
+    public static IServiceCollection AddApiStage(this IServiceCollection services, ApiStage stage, Action<IApplicationBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+        services.AddSingleton(new ApiStageRegistration(stage, configure));
+        return services;
+    }
+
+    /// <summary>Registers extra endpoints that <c>MapV1</c> maps into the <c>/v1</c> group, behind the real pipeline.</summary>
+    public static IServiceCollection AddV1Endpoints(this IServiceCollection services, Action<RouteGroupBuilder> map)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(map);
+        services.AddSingleton(new V1EndpointRegistration(map));
+        return services;
+    }
+
+    /// <summary>The scoped dry run context and the raw commit point. Safe to call twice.</summary>
+    internal static IServiceCollection AddDryRunContext(this IServiceCollection services)
+    {
+        services.TryAddScoped<DryRunContext>();
+        services.TryAddScoped<IDryRunContext>(provider => provider.GetRequiredService<DryRunContext>());
+        services.TryAddScoped<ChangeCommitter>();
+        services.TryAddScoped<IdempotencyClaim>();
+        return services;
+    }
+}

@@ -1,0 +1,166 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
+using static Orvano.IntegrationTests.ApiTestHost;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>
+/// What stops the host before it serves anything (spec 0006, AC-2 and AC-20), and the endpoint convention checker run
+/// on real hosts (AC-8).
+/// </summary>
+public sealed class ApiStartupTests
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    // ---- AC-20: settings ------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Api:TrustedProxies:0", "banana", "Api:TrustedProxies:0")]
+    [InlineData("Api:RateLimits:User", "0", "Api:RateLimits:User")]
+    [InlineData("Api:DocsBaseUrl", "orvano.dev", "Api:DocsBaseUrl")]
+    [InlineData("Api:DocsBaseUrl", "https://orvano.dev/", "Api:DocsBaseUrl")]
+    [InlineData("Api:MaxJsonBodyBytes", "10", "Api:MaxJsonBodyBytes")]
+    [InlineData("Api:ForwardLimit", "11", "Api:ForwardLimit")]
+    [InlineData("Api:Idempotency:ClaimLock", "00:00:01", "Api:Idempotency:ClaimLock")]
+    public async Task A_bad_setting_stops_startup_and_names_the_setting(string key, string value, string named)
+    {
+        await using var factory = Create(UnreachableDatabase, new Dictionary<string, string> { [key] = value }, withProbes: false);
+
+        var failure = factory.StartupValidationFailure();
+
+        Assert.NotNull(failure);
+        Assert.Contains(failure.Failures, message => message.Contains(named, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task No_setting_is_required()
+    {
+        await using var factory = new OrvanoAppFactory(UnreachableDatabase);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/healthz", Cancel);
+
+        Assert.True(response.IsSuccessStatusCode);
+    }
+
+    // ---- AC-2: the catalog --------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("route.not_found")]
+    [InlineData("Probe.capital")]
+    [InlineData("no_dot")]
+    [InlineData("probe.")]
+    public async Task A_repeated_or_malformed_code_stops_startup(string code)
+    {
+        await using var factory = Create(UnreachableDatabase, withProbes: false, configureServices: services =>
+            services.AddErrors(new ErrorDefinition(code, 400, "Bad", "Fix it.")));
+
+        var exception = Record.Exception(() => factory.CreateClient());
+
+        Assert.NotNull(exception);
+        Assert.Contains(code, Flatten(exception), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_platform_codes_exist_with_their_statuses()
+    {
+        await using var factory = new OrvanoAppFactory(UnreachableDatabase);
+        using var client = factory.CreateClient();
+        var catalog = factory.Services.GetRequiredService<Orvano.Infrastructure.Api.Errors.ErrorCatalog>();
+
+        var expected = new Dictionary<string, int>
+        {
+            ["request.invalid"] = 400,
+            ["request.unknown_field"] = 400,
+            ["request.validation_failed"] = 400,
+            ["request.timeout"] = 408,
+            ["request.too_large"] = 413,
+            ["request.unsupported_media_type"] = 415,
+            ["route.not_found"] = 404,
+            ["route.method_not_allowed"] = 405,
+            ["auth.required"] = 401,
+            ["auth.forbidden"] = 403,
+            ["id.invalid"] = 400,
+            ["id.wrong_type"] = 400,
+            ["pagination.limit_invalid"] = 400,
+            ["pagination.cursor_invalid"] = 400,
+            ["idempotency.key_invalid"] = 400,
+            ["idempotency.key_reused"] = 422,
+            ["idempotency.in_progress"] = 409,
+            ["idempotency.response_unavailable"] = 409,
+            ["dry_run.invalid"] = 400,
+            ["rate_limit.exceeded"] = 429,
+            ["service.unavailable"] = 503,
+            ["internal.error"] = 500,
+            ["console.not_built"] = 503,
+        };
+
+        Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));
+    }
+
+    // ---- AC-8: endpoint conventions -----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task The_real_host_and_the_test_host_follow_the_endpoint_conventions()
+    {
+        await using var real = new OrvanoAppFactory(UnreachableDatabase);
+        await using var test = Create(UnreachableDatabase);
+        using var realClient = real.CreateClient();
+        using var testClient = test.CreateClient();
+
+        Assert.Empty(EndpointConventionChecker.Check([real.Services.GetRequiredService<EndpointDataSource>()]));
+        Assert.Empty(EndpointConventionChecker.Check([test.Services.GetRequiredService<EndpointDataSource>()]));
+        Assert.Contains(test.Services.GetRequiredService<EndpointDataSource>().Endpoints, e => e.DisplayName?.Contains("/v1/test/", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task The_checker_catches_each_kind_of_bad_endpoint()
+    {
+        await using var bad = Create(UnreachableDatabase, withProbes: false, configureServices: services => services.AddV1Endpoints(v1 =>
+        {
+            v1.MapGet("/untagged", () => "x");
+            v1.MapPut("/things", () => "x").WithSurface(ApiSurface.Server);
+            v1.MapGet("/apiKeys", () => "x").WithSurface(ApiSurface.Server);
+            v1.MapGet("/things/{thingId}", (string thingId) => thingId).WithSurface(ApiSurface.Server);
+            v1.MapGet("/stamped", () => new Stamped(DateTime.UtcNow)).WithSurface(ApiSurface.Server);
+            v1.MapDelete("/with_body", ([Microsoft.AspNetCore.Mvc.FromBody] Stamped body) => "x").WithSurface(ApiSurface.Server);
+            v1.MapGet("/twice", () => "x").WithSurface(ApiSurface.Server).WithSurface(ApiSurface.Client);
+        }));
+        using var client = bad.CreateClient();
+
+        var violations = EndpointConventionChecker.Check([bad.Services.GetRequiredService<EndpointDataSource>()]);
+
+        Assert.Contains(violations, v => v.Contains("/v1/untagged", StringComparison.Ordinal) && v.Contains("surface", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains("uses PUT", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains("'apiKeys'", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains("'thingId'", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains("DateTime", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains("/v1/with_body", StringComparison.Ordinal) && v.Contains("no JSON body", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains("/v1/twice", StringComparison.Ordinal) && v.Contains("has 2", StringComparison.Ordinal));
+    }
+
+    private static string Flatten(Exception exception)
+    {
+        var text = new System.Text.StringBuilder();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            text.AppendLine(current.Message);
+            if (current is AggregateException aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions)
+                {
+                    text.AppendLine(Flatten(inner));
+                }
+            }
+        }
+
+        return text.ToString();
+    }
+
+    public sealed record Stamped(DateTime At);
+}

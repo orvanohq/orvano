@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.DryRun;
 
 namespace Orvano.Infrastructure.Database;
 
@@ -11,22 +12,24 @@ public static class OrvanoDbContextOptions
     public const string HistoryTable = "__ef_migrations_history";
 
     /// <summary>
-    /// Configures a context against the app login: Npgsql with the schema's own history table, snake_case names, and
-    /// the project wall interceptor that reads <paramref name="tenant"/>. Never pool such a context.
+    /// Configures a context against the app login: Npgsql with the schema's own history table, snake_case names, the
+    /// project wall interceptor that reads <paramref name="tenant"/>, and, given <paramref name="dryRun"/>, the commit
+    /// interceptor that rolls back during a dry run (spec 0006). Never pool such a context.
     /// </summary>
-    public static DbContextOptionsBuilder UseOrvano(this DbContextOptionsBuilder builder, NpgsqlDataSource dataSource, string schema, ITenantContext tenant)
+    public static DbContextOptionsBuilder UseOrvano(this DbContextOptionsBuilder builder, NpgsqlDataSource dataSource, string schema, ITenantContext tenant, IDryRunContext? dryRun = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return builder
+        builder
             .UseNpgsql(dataSource, npgsql => npgsql.MigrationsHistoryTable(HistoryTable, schema))
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(new ProjectWallInterceptor(tenant));
+        return dryRun is null ? builder : builder.AddInterceptors(new DryRunCommitInterceptor(dryRun));
     }
 
-    /// <inheritdoc cref="UseOrvano(DbContextOptionsBuilder, NpgsqlDataSource, string, ITenantContext)" />
-    public static DbContextOptionsBuilder<TContext> UseOrvano<TContext>(this DbContextOptionsBuilder<TContext> builder, NpgsqlDataSource dataSource, string schema, ITenantContext tenant)
+    /// <inheritdoc cref="UseOrvano(DbContextOptionsBuilder, NpgsqlDataSource, string, ITenantContext, IDryRunContext)" />
+    public static DbContextOptionsBuilder<TContext> UseOrvano<TContext>(this DbContextOptionsBuilder<TContext> builder, NpgsqlDataSource dataSource, string schema, ITenantContext tenant, IDryRunContext? dryRun = null)
         where TContext : DbContext =>
-        (DbContextOptionsBuilder<TContext>)UseOrvano((DbContextOptionsBuilder)builder, dataSource, schema, tenant);
+        (DbContextOptionsBuilder<TContext>)UseOrvano((DbContextOptionsBuilder)builder, dataSource, schema, tenant, dryRun);
 
     /// <summary>Configures a context on an owner connection, for migrations only.</summary>
     internal static DbContextOptions<TContext> ForMigration<TContext>(NpgsqlConnection ownerConnection, string schema, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory)

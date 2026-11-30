@@ -1,17 +1,28 @@
 using System.Text.Json.Serialization;
+using Orvano.Wire.Api;
+using Orvano.Wire.DryRun;
+using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
+using Orvano.Wire.Json;
 
 namespace Orvano.Wire;
 
 /// <summary>
 /// The source generated JSON context for every type in <c>Orvano.Wire</c>: snake_case property names, enums as their
-/// lowercase names, IDs as prefixed strings. AOT safe, shared by the server and the CLI.
+/// lowercase names, IDs as prefixed strings, timestamps as UTC with six fraction digits. AOT safe, shared by the
+/// server and the CLI.
 /// </summary>
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
+    Converters = [typeof(UtcTimestampConverter)])]
 [JsonSerializable(typeof(Actor))]
 [JsonSerializable(typeof(ActorType))]
+[JsonSerializable(typeof(ApiSurface))]
 [JsonSerializable(typeof(ProjectCreated))]
+[JsonSerializable(typeof(Problem))]
+[JsonSerializable(typeof(FieldError))]
+[JsonSerializable(typeof(DryRunResult))]
 [JsonSerializable(typeof(OrganizationId))]
 [JsonSerializable(typeof(AccountId))]
 [JsonSerializable(typeof(MemberId))]

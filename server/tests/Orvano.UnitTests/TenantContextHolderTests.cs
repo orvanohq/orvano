@@ -45,4 +45,35 @@ public sealed class TenantContextHolderTests
 
         Assert.Equal(first, tenant.ProjectId);
     }
+
+    [Fact]
+    public void Set_request_holds_the_request_id_and_ip_and_is_set_once()
+    {
+        var tenant = new TenantContextHolder();
+        var requestId = RequestId.New();
+        var ip = System.Net.IPAddress.Parse("203.0.113.9");
+
+        tenant.SetRequest(requestId, ip);
+
+        Assert.Equal(requestId, tenant.RequestId);
+        Assert.Equal(ip, tenant.ClientIp);
+        Assert.True(tenant.IsRequestSet);
+        Assert.False(tenant.IsSet);
+        Assert.Throws<InvalidOperationException>(() => tenant.SetRequest(RequestId.New(), null));
+    }
+
+    [Fact]
+    public void After_set_request_the_caller_is_set_without_a_request_id_or_ip()
+    {
+        var tenant = new TenantContextHolder();
+        var requestId = RequestId.New();
+        tenant.SetRequest(requestId, null);
+
+        Assert.Throws<InvalidOperationException>(() => tenant.Set(Actor.System, requestId: RequestId.New()));
+        Assert.Throws<InvalidOperationException>(() => tenant.Set(Actor.System, clientIp: System.Net.IPAddress.Loopback));
+        tenant.Set(Actor.System);
+
+        Assert.True(tenant.IsSet);
+        Assert.Equal(requestId, tenant.RequestId);
+    }
 }

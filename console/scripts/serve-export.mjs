@@ -82,11 +82,13 @@ const server = createServer(async (req, res) => {
         "Cache-Control": "no-store",
       },
       JSON.stringify({
-        type: "about:blank",
+        type: "https://orvano.dev/errors/console.not_built",
         title: "Console not built",
         status: 503,
-        code: "console_not_built",
+        code: "console.not_built",
+        detail: "The console files are missing on this server.",
         hint: "Build it with `pnpm --filter @orvano/console build` and point `Console:RootPath` at `console/out`, or open the console dev server from the AppHost.",
+        docs_url: "https://orvano.dev/docs/api/errors/#console.not_built",
       }),
     );
     return;

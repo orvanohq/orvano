@@ -1,0 +1,43 @@
+namespace Orvano.Wire.Api;
+
+/// <summary>The HTTP header names the Orvano API reads and writes (spec 0006).</summary>
+public static class ApiHeaders
+{
+    /// <summary>The request's ID, on every response. Always made by the server.</summary>
+    public const string RequestId = "Orvano-Request-Id";
+
+    /// <summary>A caller chosen label that makes a repeated changing request harmless.</summary>
+    public const string IdempotencyKey = "Idempotency-Key";
+
+    /// <summary><c>true</c> on a response replayed from an earlier request with the same key.</summary>
+    public const string IdempotencyReplayed = "Idempotency-Replayed";
+
+    /// <summary><c>true</c> asks for a dry run; the answer to a dry run carries it too.</summary>
+    public const string DryRun = "Orvano-Dry-Run";
+
+    /// <summary>The project a call acts in (feature 14).</summary>
+    public const string Project = "Orvano-Project";
+
+    /// <summary>The caller's limit in the current window.</summary>
+    public const string RateLimitLimit = "RateLimit-Limit";
+
+    /// <summary>Requests left in the current window.</summary>
+    public const string RateLimitRemaining = "RateLimit-Remaining";
+
+    /// <summary>Whole seconds until the current window ends.</summary>
+    public const string RateLimitReset = "RateLimit-Reset";
+
+    /// <summary>Whole seconds to wait before trying again.</summary>
+    public const string RetryAfter = "Retry-After";
+
+    /// <summary>The address of a created resource.</summary>
+    public const string Location = "Location";
+
+    /// <summary>The request headers a browser may send across origins (CORS, feature 14).</summary>
+    public static IReadOnlyList<string> AllowedRequestHeaders { get; } =
+        ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project];
+
+    /// <summary>The response headers a browser may read across origins (CORS, feature 14).</summary>
+    public static IReadOnlyList<string> ExposedResponseHeaders { get; } =
+        [RequestId, RateLimitLimit, RateLimitRemaining, RateLimitReset, RetryAfter, Location, IdempotencyReplayed, DryRun];
+}

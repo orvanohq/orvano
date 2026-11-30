@@ -4,6 +4,7 @@ using Npgsql;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Projects.Provisioning;
 using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
 
@@ -40,7 +41,7 @@ public sealed class DatabaseUnavailableTests(PostgresFixture postgres) : IClassF
             }
 
             await Assert.ThrowsAsync<DatabaseNotReadyException>(() =>
-                factory.Services.GetRequiredService<ITenantDatabase>().BeginAsync(ProjectId.New(), TenantAccess.Rules, null, Cancel));
+                TenantDatabaseOf(factory.Services).BeginAsync(ProjectId.New(), TenantAccess.Rules, null, Cancel));
         }
         finally
         {

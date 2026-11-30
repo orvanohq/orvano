@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Projects.Domain;
@@ -41,6 +42,7 @@ internal sealed partial class ProjectProvisioner(
     DatabaseReadiness readiness,
     IOutboxWriter outbox,
     IAuditWriter audit,
+    ChangeCommitter committer,
     TimeProvider time,
     ILogger<ProjectProvisioner> logger)
 {
@@ -96,7 +98,7 @@ internal sealed partial class ProjectProvisioner(
             await audit.WriteAsync(connection, transaction,
                 new AuditEntry(ProjectCreated.Type, "project", project.Id.ToString(), CreatedDiff(project.Name.Value), organizationId, project.Id, project.CreatedAt), cancellationToken).ConfigureAwait(false);
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (exception is { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ProjectsDbContext.NameIndex })
         {

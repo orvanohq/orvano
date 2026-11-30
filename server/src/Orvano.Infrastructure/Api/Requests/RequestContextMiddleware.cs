@@ -1,0 +1,90 @@
+using System.Diagnostics;
+using System.Net;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Tenancy;
+using Orvano.Wire.Api;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Infrastructure.Api.Requests;
+
+/// <summary>The request's ID and client IP, set by stage 2 for the rest of the pipeline.</summary>
+public sealed record RequestContextFeature(RequestId RequestId, IPAddress? ClientIp);
+
+/// <summary>
+/// Stage 2: makes the request ID, records it and the client IP in the tenant context, opens a log scope and tags the
+/// trace span. In <c>Response.OnStarting</c> it sets <c>Orvano-Request-Id</c> and the security headers, so they
+/// survive the exception handler clearing the response.
+/// </summary>
+internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<ApiOptions> options, ILogger<RequestContextMiddleware> logger)
+{
+    public const string ActivityTag = "orvano.request_id";
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var requestId = RequestId.New();
+        var clientIp = Normalize(context.Connection.RemoteIpAddress);
+        var text = requestId.ToString();
+
+        context.Features.Set(new RequestContextFeature(requestId, clientIp));
+        context.RequestServices.GetRequiredService<TenantContextHolder>().SetRequest(requestId, clientIp);
+        Activity.Current?.SetTag(ActivityTag, text);
+
+        var response = context.Response;
+        var hsts = options.Value.Hsts;
+        response.OnStarting(() =>
+        {
+            response.Headers[ApiHeaders.RequestId] = text;
+            if (!ApiPaths.IsConsole(context.Request.Path))
+            {
+                SecurityHeaders.Apply(context, hsts);
+            }
+
+            return Task.CompletedTask;
+        });
+
+        using (logger.BeginScope(new Dictionary<string, object> { ["request_id"] = text }))
+        {
+            await next(context).ConfigureAwait(false);
+        }
+    }
+
+    internal static IPAddress? Normalize(IPAddress? address) =>
+        address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4() : address;
+}
+
+/// <summary>The headers every response outside <c>/console</c> carries, each only when the endpoint did not set it.</summary>
+internal static class SecurityHeaders
+{
+    public const string HstsValue = "max-age=31536000";
+
+    public static void Apply(HttpContext context, bool hsts)
+    {
+        var headers = context.Response.Headers;
+        SetIfMissing(headers, "X-Content-Type-Options", "nosniff");
+        SetIfMissing(headers, "X-Frame-Options", "DENY");
+        SetIfMissing(headers, "Referrer-Policy", "no-referrer");
+        SetIfMissing(headers, "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+        SetIfMissing(headers, "Cache-Control", "no-store");
+
+        if (hsts && context.Request.IsHttps && !IsLocal(context.Request.Host.Host))
+        {
+            SetIfMissing(headers, "Strict-Transport-Security", HstsValue);
+        }
+    }
+
+    private static void SetIfMissing(IHeaderDictionary headers, string name, string value)
+    {
+        if (!headers.ContainsKey(name))
+        {
+            headers[name] = value;
+        }
+    }
+
+    private static bool IsLocal(string host) =>
+        string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+        || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+        || (IPAddress.TryParse(host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address));
+}

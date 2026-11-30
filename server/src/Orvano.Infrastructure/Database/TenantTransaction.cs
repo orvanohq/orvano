@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Contracts;
 
 namespace Orvano.Infrastructure.Database;
 
@@ -14,10 +15,12 @@ public sealed class TenantTransaction : IAsyncDisposable
 
     private readonly string _role;
     private readonly string _searchPath;
+    private readonly IDryRunContext? _dryRun;
     private bool _broken;
 
-    internal TenantTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, string searchPath)
+    internal TenantTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, string searchPath, IDryRunContext? dryRun = null)
     {
+        _dryRun = dryRun;
         Connection = connection;
         Transaction = transaction;
         _role = role;
@@ -30,7 +33,10 @@ public sealed class TenantTransaction : IAsyncDisposable
     /// <summary>The open transaction. Pass it to every command.</summary>
     public NpgsqlTransaction Transaction { get; }
 
-    /// <summary>Commits. Refused after a <see cref="RunAsPlatformAsync"/> callback threw.</summary>
+    /// <summary>
+    /// Commits, or rolls back with no error during a dry run (spec 0006). Refused after a
+    /// <see cref="RunAsPlatformAsync"/> callback threw.
+    /// </summary>
     public Task CommitAsync(CancellationToken cancellationToken)
     {
         if (_broken)
@@ -38,7 +44,7 @@ public sealed class TenantTransaction : IAsyncDisposable
             throw new InvalidOperationException("A platform callback failed in this transaction, so it can only be rolled back.");
         }
 
-        return Transaction.CommitAsync(cancellationToken);
+        return _dryRun?.Active == true ? Transaction.RollbackAsync(cancellationToken) : Transaction.CommitAsync(cancellationToken);
     }
 
     /// <summary>Rolls back.</summary>

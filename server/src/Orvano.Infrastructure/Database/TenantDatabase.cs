@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Contracts;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Infrastructure.Database;
@@ -16,7 +17,10 @@ public enum TenantAccess
     Bypass,
 }
 
-/// <summary>The one way to open a database transaction for a project (spec 0005, "Tenant transaction").</summary>
+/// <summary>
+/// The one way to open a database transaction for a project (spec 0005, "Tenant transaction"). Scoped, so its
+/// transactions know whether the request is a dry run (spec 0006).
+/// </summary>
 public interface ITenantDatabase
 {
     /// <summary>
@@ -54,7 +58,7 @@ public sealed class ProjectNotProvisionedException : Exception
     }
 }
 
-internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadiness readiness, IOptions<DatabaseOptions> options) : ITenantDatabase
+internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadiness readiness, IOptions<DatabaseOptions> options, IDryRunContext dryRun) : ITenantDatabase
 {
     private const string Sql = """
         SELECT set_config('orvano.project_id', $1, true),
@@ -89,7 +93,7 @@ internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadines
             command.Parameters.Add(Text(role));
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
-            return new TenantTransaction(connection, transaction, role, searchPath);
+            return new TenantTransaction(connection, transaction, role, searchPath, dryRun);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InvalidParameterValue)
         {
