@@ -1,11 +1,23 @@
 # contract
 
-The API contract, the one source of truth for the SDKs, the CLI, the MCP tools and the docs.
+The API contract: the one source of truth for the SDKs, the CLI, the MCP tools and the docs (spec 0007).
 
-What lands here, starting with feature 9 (API contract):
+| File | What it holds |
+|---|---|
+| `openapi.json` | An OpenAPI 3.1 document with every `/v1` endpoint of the `orvano` host, and the `x-orvano-sdk` hint block on each operation |
+| `events.yaml` | Every registered event, with the JSON Schema of its payload and of the event envelope |
+| `errors.yaml` | Every registered error code, with its status, title, description, default hint and docs path |
 
-- `openapi.json`: the OpenAPI 3.1 document generated from the `orvano` endpoints and committed.
-- `events.yaml`: the event payloads modules publish.
-- `errors.yaml`: the error codes and the shared error shape.
+The server code writes these files. Never edit them by hand.
 
-Nothing here is written by hand once feature 9 lands. The server generates it, and the contract tests check it.
+## Regenerate
+
+After you add or change an endpoint, an event or an error code, run this from the repo root and commit what it writes:
+
+```bash
+dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export
+```
+
+It needs no database, no setting and no network. Add `--check` to compare without writing; CI runs it that way and fails when a file is out of date. `--output <dir>` writes somewhere else.
+
+A running instance serves the same data at `GET /v1/contract/openapi`, `/v1/contract/events` and `/v1/contract/errors`. Every integration test response is checked against the contract, so an endpoint that does not match it fails its test. The docs page is [Contract](https://orvano.dev/docs/api/contract/).
