@@ -21,6 +21,10 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | `src/Orvano.Infrastructure/Core/` | The `core` schema: its DbContext and migrations, the insert only outbox and audit writers, and `idempotency_keys` (spec 0006) |
 | `src/Orvano.Infrastructure/Api/` | The shared `/v1` pipeline (spec 0006): `AddOrvanoApi`, `UseOrvanoApi` (stages 1 to 11 in a fixed order), `MapV1`, `AddApiStage`, `AddErrors`, `AddV1Endpoints`; problems, JSON rules, validation, paging, rate limits, idempotency and dry runs |
 | `src/Orvano.Wire/Errors/PlatformErrors.cs` | The platform error codes; a module declares its own `ErrorDefinition`s and registers them with `AddErrors` |
+| `src/Orvano.Infrastructure/Api/Contract/` | The contract pipeline (spec 0007): `AddOrvanoContract`, the OpenAPI transformers and the post pass on the JSON tree, the event and error catalogs, `ContractLint`, the `/v1/contract` endpoints, the exporter |
+| `src/Orvano.Host/Contract/ContractCommand.cs` | `contract export [--check] [--output <dir>]`: contract mode (cleared configuration, a placeholder database, no hosted services or startup validators) |
+| `src/Orvano.Wire/Events/EventDefinition.cs`, `src/Orvano.Infrastructure/Core/EventCatalog.cs` | `EventDefinition<T>` and the registry a module adds its events to with `AddEvents` |
+| `tests/Orvano.IntegrationTests/Support/Contract/` | The response check every `OrvanoAppFactory` client runs against the contract, our own small JSON Schema validator, and `ContractCases` (one real call per operation) |
 | `src/Modules/Orvano.Modules.Projects/` | The `projects` schema and `ProjectProvisioner` (each project's schema, roles, outbox event and audit row in one transaction) |
 | `tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs` | The short list of files allowed to use the owner login |
 | `src/Orvano.AppHost/AppHost.cs` | Contributor orchestration: Postgres 17, `orvano`, `orvano-executor`, and the console dev server as the `console` resource |
@@ -35,6 +39,7 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 dotnet run --project server/src/Orvano.AppHost   # or: aspire start --apphost server/src/Orvano.AppHost/Orvano.AppHost.csproj
 dotnet test --solution Orvano.slnx               # run from the repo root
 dotnet tool restore                              # dotnet-ef, pinned in .config/dotnet-tools.json
+dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # from the repo root: regenerate contract/ (add --check to compare only)
 dotnet ef migrations add <Name> --project server/src/Modules/Orvano.Modules.<Module> --output-dir Persistence/Migrations
 dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --context CoreDbContext --output-dir Core/Migrations --namespace Orvano.Infrastructure.Core.Migrations   # core; then make the class internal like the others
 ```
@@ -52,6 +57,9 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - The outbox and audit writers insert only, inside the caller's transaction, take the actor from `ITenantContext`, and take `occurredAt` from the caller: read the clock once per change and pass that time to every row.
 - In a request the outbox writer also marks the request's `Idempotency-Key` committed in the same transaction, and in a dry run sets `orvano.dry_run` and records the event (spec 0006). A change with no outbox event calls `IdempotencyClaim.MarkCommittedAsync` itself.
 - Endpoints map into the group from `app.MapV1()` with paths relative to `/v1`, `snake_case` names (`[FromRoute(Name = "project_id")]`), `GET`, `POST`, `PATCH` or `DELETE`, and exactly one `.WithSurface(ApiSurface.Client | Server | Management)`; `EndpointConventionChecker` fails anything else. Creates return `ApiResults.Created`, deletes `ApiResults.NoContent`, updates are `PATCH` with `Optional<T>` init properties (in `PATCH` request types only).
+- Every `/v1` endpoint also needs `.WithName("<group>.<method>")` (lowercase `snake_case`, unique), `.WithSummary(...)`, a typed result (or `Produces`) that describes its success response, named request and response types, `.WithErrors(...)` for the module codes it can answer with, and `Page<T>` exactly when it takes `PageRequest`. Never `ExcludeFromDescription()` in the product. The convention test and the contract export both fail otherwise (spec 0007).
+- An event is an `EventDefinition<T>` (type of 2 or 3 lowercase `snake_case` parts, such as `project.created`, plus a summary and a description) registered with `services.AddEvents(...)`; the outbox writer takes the definition and refuses one that is not registered. An `ErrorDefinition` needs a description too; startup stops without one.
+- After changing an endpoint, an event or an error code, run the export command and commit `contract/` with the change; CI and a drift test fail otherwise. A new operation also needs its case in `ContractCases`.
 - Errors: return `definition.Problem(detail, hint)`, or throw `ApiException` where you cannot return; never `TypedResults.Problem` or `ValidationProblem`. Every code is an `ErrorDefinition` registered with `services.AddErrors(...)`; an unregistered one answers `internal.error`. Rules on request types are data annotation attributes, checked by the group's validation filter.
 - Dry runs: build the response from what the handler already holds, before the commit point. Commit a raw Npgsql transaction that wrote an outbox event through `ChangeCommitter`, never `CommitAsync` directly. Before an effect Postgres cannot roll back (a file, an outside call, a container), check `IDryRunContext.Active`, skip it, and record it with `RecordFile` or `RecordSql`.
 - Mark every endpoint whose response holds a secret shown once with `.WithSecretResponse()`, or the secret is stored for 24 hours with its idempotency key.
@@ -77,6 +85,8 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - `ITenantDatabase` is scoped (spec 0006), so resolving it from the root provider fails in tests; use `TenancyTestHelpers.TenantDatabaseOf(services)`.
 - Stage 4 turns an error status with no body into a problem; any status it does not map (401, 403, 404, 405, 415) is logged and answered as `internal.error`, loud on purpose. Return a `ProblemResult` instead of a bare status.
 - `/healthz` and `/readyz` accept every method, so the host has no route that answers `405` until a product `/v1` endpoint exists; the integration tests cover it through test endpoints.
+- Every exchange through an `OrvanoAppFactory` client is checked against the contract, so a test that sends something off contract on purpose wraps its request in `ContractCheck.Skip(...)` and says why. Test only endpoints that are not contract grade sit in the hidden probe group; only test hosts may hide endpoints (`allowHidden`).
+- `Orvano.Infrastructure.csproj` removes the OpenAPI XML comment source generator on purpose, so XML docs never become contract descriptions. `Orvano.Host.csproj` sets `RunWorkingDirectory`, so `dotnet run` writes `contract/` under the folder you run it from: run the export from the repo root.
 - The integration tests need Docker running. The test platform has no TRX reporter here; use `dotnet test --solution Orvano.slnx --output Detailed` for per test results.
 
 ## Agent skills
@@ -99,5 +109,6 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0003 Console shell and design foundation](../docs/specs/0003-console-shell-design-foundation/index.md)
 - [0005 Platform data model and tenancy](../docs/specs/0005-platform-data-model-tenancy/index.md)
 - [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
+- [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
