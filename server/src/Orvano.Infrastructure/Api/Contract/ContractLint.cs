@@ -4,7 +4,7 @@ namespace Orvano.Infrastructure.Api.Contract;
 
 /// <summary>
 /// Checks the finished OpenAPI document (spec 0007, "Endpoint rules and the lint"): every operation describes a
-/// success response, every body is a named type, and every <c>$ref</c> resolves.
+/// success response, every body is a named type, every error response is a problem, and every <c>$ref</c> resolves.
 /// </summary>
 internal static class ContractLint
 {
@@ -32,6 +32,16 @@ internal static class ContractLint
             if (bodies.Any(schema => !IsNamed(schema)))
             {
                 violations.Add($"{name}: has a body that is not a named type.");
+            }
+
+            // A bare error result (TypedResults.NotFound()) describes a status with no body, but the pipeline answers
+            // it with a problem. Errors go through an ErrorDefinition and WithErrors, which describe the problem body.
+            foreach (var (status, response) in responses.Where(r => r.Key[0] is '4' or '5'))
+            {
+                if (response is JsonObject r && !r.ContainsKey("$ref") && r["content"]?["application/problem+json"] is null)
+                {
+                    violations.Add($"{name}: answers {status} without a problem body (return an ErrorDefinition's problem and declare it with WithErrors).");
+                }
             }
         }
 

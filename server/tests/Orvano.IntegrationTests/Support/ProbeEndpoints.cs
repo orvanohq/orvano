@@ -45,6 +45,9 @@ public static partial class ProbeEndpoints
 
     public static readonly ErrorDefinition NameTaken = new("probe.name_taken", 409, "Name taken", "A probe with this name exists.", "Pick another name.");
 
+    /// <summary>The widget update's 404: a module's own not found code, the way a product endpoint declares one.</summary>
+    public static readonly ErrorDefinition WidgetNotFound = new("probe.widget_not_found", 404, "Widget not found", "No widget has this ID.", "List the widgets to find a valid ID.");
+
     /// <summary>A registered code no probe declares, for the liar that answers with it.</summary>
     public static readonly ErrorDefinition LiarCode = new("probe.liar_code", 400, "Liar code", "Sent by the liar probe, which never declares it.", "None.");
 
@@ -53,7 +56,7 @@ public static partial class ProbeEndpoints
         services.AddSingleton<ProbeGate>();
         services.AddSingleton<ProbeCounters>();
         services.AddSingleton<WidgetStore>();
-        services.AddErrors(NameTaken, LiarCode);
+        services.AddErrors(NameTaken, WidgetNotFound, LiarCode);
         services.AddEvents(ProbeCreated);
         services.AddDbContext<ApiProbeDbContext>((provider, options) => options.UseOrvano(
             provider.GetRequiredService<NpgsqlDataSource>(), ProbeDatabase.Schema,
@@ -107,9 +110,9 @@ public static partial class ProbeEndpoints
             var widget = store.Add(create);
             return ApiResults.Created($"/v1/test/widgets/{widget.Id}", widget);
         }).WithName("test_widgets.create").WithSummary("Create a widget.").WithErrors(NameTaken);
-        test.MapPatch("/widgets/{widget_id}", Results<Ok<Widget>, NotFound> ([FromRoute(Name = "widget_id")] Guid widgetId, WidgetPatch patch, WidgetStore store) =>
-            store.Update(widgetId, patch) is { } widget ? TypedResults.Ok(widget) : TypedResults.NotFound())
-            .WithName("test_widgets.update").WithSummary("Change a widget.");
+        test.MapPatch("/widgets/{widget_id}", Results<Ok<Widget>, ProblemResult> ([FromRoute(Name = "widget_id")] Guid widgetId, WidgetPatch patch, WidgetStore store) =>
+            store.Update(widgetId, patch) is { } widget ? TypedResults.Ok(widget) : WidgetNotFound.Problem($"No widget has the ID '{widgetId}'."))
+            .WithName("test_widgets.update").WithSummary("Change a widget.").WithErrors(WidgetNotFound);
         test.MapDelete("/widgets/{widget_id}", ([FromRoute(Name = "widget_id")] Guid widgetId, ProbeCounters counters) =>
         {
             counters.Hit("delete");

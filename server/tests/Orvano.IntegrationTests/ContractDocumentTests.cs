@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Infrastructure.Api;
@@ -176,6 +177,7 @@ public sealed class ContractDocumentTests
         { "hidden", "is hidden from the contract (ExcludeFromDescription)." },
         { "no_success", "describes no success response." },
         { "unnamed_body", "has a body that is not a named type." },
+        { "bare_error", "answers 404 without a problem body (return an ErrorDefinition's problem and declare it with WithErrors)." },
     };
 
     [Theory]
@@ -253,7 +255,10 @@ public sealed class ContractDocumentTests
                 v1.MapGet("/bad", ok).WithSurface(ApiSurface.Client).ExcludeFromDescription();
                 break;
             case "no_success":
-                v1.MapGet("/bad", () => TypedResults.NotFound()).WithName("bad.get").WithSummary("S.").WithSurface(ApiSurface.Client);
+                v1.MapGet("/bad", () => TypedResults.Redirect("/v1/elsewhere")).Produces(StatusCodes.Status302Found).WithName("bad.get").WithSummary("S.").WithSurface(ApiSurface.Client);
+                break;
+            case "bare_error":
+                v1.MapGet("/bad", Results<Ok<OrderA>, NotFound> () => TypedResults.Ok(new OrderA("x"))).WithName("bad.get").WithSummary("S.").WithSurface(ApiSurface.Client);
                 break;
             case "unnamed_body":
                 v1.MapGet("/bad", () => TypedResults.Ok("text")).WithName("bad.get").WithSummary("S.").WithSurface(ApiSurface.Client);
