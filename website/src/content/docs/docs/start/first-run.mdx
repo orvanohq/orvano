@@ -1,0 +1,77 @@
+---
+title: First run
+description: Claim a new Orvano instance with the setup token from its logs, sign in to the console, and reset a lost admin password.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A new Orvano server has no accounts. The first person to visit it creates the admin account, and to make sure that person is you, Orvano asks for a setup token that only someone who can read the server's logs has.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## Find the setup token
+
+While nobody has claimed the instance, every start of `orvano` writes one warning line with a new setup token. On a Compose install, from the `deploy` folder:
+
+```bash
+docker compose logs orvano | grep "setup token"
+```
+
+The token is eight groups of four letters and digits, such as `7QK2-M4XR-9D0B-ZT6W-3HNP-8VGS-1CJE-5FYA`. When you type it, case, spaces and dashes do not matter, and an `O` counts as a zero and an `I` or `L` as a one.
+
+The token lives in memory only, so a restart makes a new one. Once the instance is claimed, no token is written and none works.
+
+### Choose the token ahead
+
+An install script can set the token itself, so it can print it for you. Put it in `deploy/.env` before the first start:
+
+```bash
+echo "ORVANO_SETUP_TOKEN=$(openssl rand -hex 20 | tr a-f A-F)" >> .env
+```
+
+The log line then says the token came from the setting, without showing it. A set token is 24 to 128 characters of 0 to 9 and A to Z without I, L, O and U; anything else stops `orvano` at startup with an error that names `Auth:SetupToken`.
+
+## Claim the instance
+
+Open `https://orvano.example.com/console/`. On an unclaimed instance every console page leads to the setup form. Enter:
+
+- the setup token,
+- your name and email,
+- a password of 12 to 256 characters that is not your email,
+- your organization's name.
+
+You are signed in at once, and the console finishes setting up your organization in a moment. Nobody can claim the instance again.
+
+You can ask any server whether it has its admin yet, with no key:
+
+<Sample file="typescript/setup-status.ts" />
+
+## Sign in and out
+
+Sign in at `/console/sign-in/` with your email, in any case, and your password. The account menu at the top right of the console holds sign out, sign out everywhere (which ends your sessions on every device) and change password (which ends every other session).
+
+A session ends after 7 days without use, and after 30 days however much you use it. Then you sign in again.
+
+After 5 failed sign ins for one email within 15 minutes, that email is locked for 15 minutes, even with the right password. A session that is already signed in keeps working, and resetting the password on the server clears the lock.
+
+## Why the console needs HTTPS
+
+The console keeps your session in a secure, host only cookie (`__Host-orvano_session`), so a site on another subdomain of yours cannot read or set it. Browsers keep such a cookie only over HTTPS, or on `localhost`. Over plain HTTP to any other address, the setup and sign in screens say that HTTPS is needed instead of showing the form, and the server refuses the request with `auth.https_required`.
+
+The Compose stack serves HTTPS through Caddy. If you put another proxy in front, see [Client addresses behind a proxy](https://github.com/orvanohq/orvano/blob/main/deploy/README.md#client-addresses-behind-a-proxy): Orvano must see the real scheme, or its check that changes come from the console itself refuses them.
+
+## Reset a lost password
+
+There is no email reset for the admin yet. Set a new password on the server instead:
+
+```bash
+docker compose exec orvano dotnet Orvano.Host.dll account reset-password --email you@example.com
+```
+
+It asks for the new password twice without showing it, ends every session of the account, and clears its sign in lock. In a script, pass the password on one line of standard input with `--password-stdin`. To see the accounts:
+
+```bash
+docker compose exec orvano dotnet Orvano.Host.dll account list
+```
+
+The command exits with `0` when it is done, `1` when no account has the email, and `2` for bad input, such as a password that is too short.

@@ -64,6 +64,9 @@ services:
       Secrets__MasterKey: ${ORVANO_MASTER_KEY:-}
       Secrets__MasterKeyFile: ${ORVANO_MASTER_KEY_FILE:-}
       Secrets__PreviousMasterKeys: ${ORVANO_PREVIOUS_MASTER_KEYS:-}
+      # The setup token for the first visit (spec 0010). Empty means a new token in the logs at each start, until the
+      # instance is claimed. Only orvano gets it.
+      Auth__SetupToken: ${ORVANO_SETUP_TOKEN:-}
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
     # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
     # secrets:

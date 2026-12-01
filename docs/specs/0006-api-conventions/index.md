@@ -9,6 +9,8 @@
 
 > Amended 2026-12-01 by [spec 0009](../0009-secrets-encryption/index.md): `request_hash` is HMAC-SHA256 of the same bytes, keyed by the request hash key derived from the current master key, not a plain SHA-256, because a plain hash of a body that holds a password can be brute forced from a dump. A key retried across a master key rotation answers as a mismatch, which the 24 hour window makes rare.
 
+> Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): stage 6 (`Identify`) reads the session cookie and stage 8 (`Authorize`) checks CSRF and `Origin`, denies by default and limits session callers to `management` endpoints; both act only on a request matched to a real `/v1` endpoint, so the `404` and `405` answers are unchanged. `.AllowAnonymous()` marks an open endpoint. Stages within one slot run by an `order` given to `AddApiStage` (the Auth stages use 100, after a test stage at 0). `ApiPaths` is public.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.

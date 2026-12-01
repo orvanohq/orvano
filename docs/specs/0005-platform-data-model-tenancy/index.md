@@ -3,6 +3,8 @@
 **Date**: 2026-11-29
 **Status**: Accepted
 
+> Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): the prefix registry adds `ses` (`AccountSessionId`, owner Auth); `auth.accounts` gains `email_normalized` (the unique column that carries "ignoring case"), `name`, `password_changed_at`, `created_at` and `updated_at`, and the `auth` schema adds `instance`, `account_sessions` and `sign_in_failures`; `projects.members` is built by feature 12, with `created_at` and `updated_at`; `ck_audit_events_actor` becomes `actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL`, and `AuditEntry` gains `Anonymous` (the writer then records the literal actor type `anonymous` with no actor ID or name, and never reads the tenant actor; `ActorType` is unchanged); feature 12 adds no Data Protection keys table. Until v1.0 each schema keeps exactly one baseline migration, `Initial<Schema>`: a change deletes and regenerates it, carrying its hand written SQL, and dev and test databases are recreated.
+
 > Amended 2026-11-30 by [spec 0006](../0006-api-conventions/index.md): `OrvanoExceptionHandler` moved to `Infrastructure/Api/Errors/` and now maps every exception through the shared error pipeline; `ITenantDatabase` is scoped and its commit rolls back during a dry run; `TenantContextHolder.SetRequest` sets the request ID and client IP first; the outbox writer also marks the request's idempotency key and records dry run events. The ID errors keep their texts and gain `docs_url` and `request_id`.
 
 > Amended 2026-11-30 by [spec 0007](../0007-contract-pipeline/index.md): `IOutboxWriter.WriteAsync<T>` takes a registered `EventDefinition<T>` in place of the type name and the `JsonTypeInfo<T>`, and refuses one that is not registered. Event types and audit actions have 2 or 3 lowercase `snake_case` parts, and digits are allowed after the first letter of a part.
@@ -106,6 +108,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `org` | `OrganizationId` | organization | an organization | Projects |
 | `acc` | `AccountId` | account | an account | Auth |
 | `mem` | `MemberId` | member | a member | Projects |
+| `ses` | `AccountSessionId` | account session | an account session | Auth (spec 0010) |
 | `prj` | `ProjectId` | project | a project | Projects |
 | `plt` | `PlatformId` | platform | a platform | Projects |
 | `key` | `ApiKeyId` | API key | an API key | Projects |
@@ -439,7 +442,7 @@ Package pins (found by the registry check on 2026-11-29; EF Core 11 is already o
 |---|---|
 | 8. API conventions | Folds the two ID errors into the shared error pipeline, maps JSON body errors, sets `ClientIp` and `RequestId` on the context |
 | 10. Event pipeline | Delivery, retries, ordering and cleanup in its own tables. The outbox envelope is fixed and the app login cannot read it yet, so feature 10 grants what its worker needs |
-| 12. Instance admin | Creates the one organization and the first account at first run, with their events. Adds the Data Protection keys table to `core` |
+| 12. Instance admin | Creates the one organization and the first account at first run, with their events. Adds no Data Protection keys table (spec 0010) |
 | 14. Projects & platforms | The endpoints over the provisioner, project deletion (drop schema and roles) and any `status` column |
 | 15 and 18. Keys, sessions | A credential is looked up before the project is known, so the lookup cannot pass the project wall. A narrow `SECURITY DEFINER` function is the expected route |
 | 16. Audit log | Reading, filtering, indexes, and proof that even the owner cannot edit a row |
