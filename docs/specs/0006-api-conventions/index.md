@@ -5,6 +5,8 @@
 
 > Amended 2026-11-30 by [spec 0007](../0007-contract-pipeline/index.md): `ErrorDefinition` gains a required `Description`; the error code list on the errors page is generated from `contract/errors.yaml`, and a docs Playwright test replaces the unit test for its anchors; `ApiResults.Created` and `ApiResults.NoContent` return typed results; every `/v1` endpoint also needs an operation ID, a summary, a described success response and named body types, and is never hidden from the contract.
 
+> Amended 2026-12-01 by [spec 0008](../0008-event-pipeline/index.md): after a real commit the three commit points also flush the pipeline's wake signals (`UseOrvano` always adds a `CommitSignalInterceptor`; `TenantTransaction` and `ChangeCommitter` take `CommitSignals`); the dry run backstop trigger also sits on `core.jobs` and `core.schedules`, and the job queue and the scheduler set `orvano.dry_run` and mark the idempotency key like the outbox writer; the idempotency sweep stays a `BackgroundService`.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
@@ -444,7 +446,8 @@ Stage 10 runs when the method is `POST`, `PATCH` or `DELETE` and the path is und
   - `TenantTransaction.CommitAsync`. `ITenantDatabase` becomes scoped and hands the context to the transaction.
   - EF Core: a `DbTransactionInterceptor` that `AddOrvanoDbContext` adds to every context. In `TransactionCommittingAsync` during a dry run it rolls the transaction back and returns `InterceptionResult.Suppress()`.
   - Raw Npgsql: `ChangeCommitter.CommitAsync(transaction, cancellationToken)` in `Orvano.Infrastructure`. `ProjectProvisioner` uses it. No other code calls `NpgsqlTransaction.CommitAsync` on a transaction that wrote an outbox event.
-- **The backstop**: a commit that slips past those points fails in Postgres with `OR002` (the trigger above), which surfaces as `internal.error` and a `Critical` log line "A dry run tried to commit."
+  - After a real commit each of the three also flushes the event pipeline's wake signals, and a rollback clears them (spec 0008): `TenantTransaction` and `ChangeCommitter` take `CommitSignals`, and `UseOrvano` always adds a `CommitSignalInterceptor` beside the dry run interceptor.
+- **The backstop**: a commit that slips past those points fails in Postgres with `OR002` (the trigger above), which surfaces as `internal.error` and a `Critical` log line "A dry run tried to commit." Spec 0008 puts the same trigger on `core.jobs` (after insert) and `core.schedules` (after insert or update).
 - IDs made during a dry run are not kept. The real call makes new ones. The docs say so.
 
 ### Observability
@@ -588,7 +591,7 @@ Test only endpoints live in `server/tests/Orvano.IntegrationTests/Support/` and 
 | Feature | What it must settle, and what this spec already fixed for it |
 |---|---|
 | 9. Contract pipeline | Writes `errors.yaml` from `ErrorCatalog`. Puts the surface tag, the declared errors and the standard headers on every operation. Describes `Page<T>`, the dry run envelope and `Optional<T>` (as its inner type) in OpenAPI. May generate the errors docs page |
-| 10. Event pipeline | May move the idempotency sweep onto its scheduler |
+| 10. Event pipeline | May move the idempotency sweep onto its scheduler. Settled by spec 0008: the sweep stays a `BackgroundService`, because its interval can be 10 seconds, below cron's one minute floor |
 | 12, 15, 18. Sign in, keys, sessions | Register `Identify` and `Authorize` stages, set the caller, enforce the surface table, answer with `auth.required` and `auth.forbidden`, and mark secret responses |
 | 14. Projects & platforms | Resolves the project from `Orvano-Project`. Builds CORS from registered platforms with `ApiHeaders.AllowedRequestHeaders` (`Authorization`, `Content-Type`, `Idempotency-Key`, `Orvano-Dry-Run`, `Orvano-Project`) and `ApiHeaders.ExposedResponseHeaders` (`Orvano-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`, `Location`, `Idempotency-Replayed`, `Orvano-Dry-Run`) |
 | 27. Auth abuse protection | Stricter limits per endpoint on top of the tiers |

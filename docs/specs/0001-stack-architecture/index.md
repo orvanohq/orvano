@@ -3,6 +3,8 @@
 **Date**: 2026-11-27
 **Status**: Accepted
 
+> Amended 2026-12-01 by [spec 0008](../0008-event-pipeline/index.md): the feature 10 row in *Handed to later specs* is settled. The relay moves whatever is committed and never asks for rows after the last one, so a late commit is picked up by a later call, and log positions come from a counter row, so they have no gaps; tenant roles get no rights in `core`, and outbox rows are written as the platform role; the busy tables have batched cleanup and their own autovacuum settings. Spec 0008's *Critical test scenarios* hold the crash in the middle of a job and the late commit tests.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.
@@ -209,7 +211,7 @@ This spec picks the approach. These features design the details, and each alread
 
 | Feature | What it must settle |
 |---|---|
-| 10. Event pipeline | Outbox and jobs table shapes, the lease and its timeout, retries and backoff, what happens to a job that keeps failing, cron parsing, cleanup, and polling versus `LISTEN/NOTIFY` wakeups. Three known hazards: ids from a sequence can commit out of order, so a reader asking for "after the last id" can skip a late row for good (realtime resume reads this order); granting tenant roles insert rights on the outbox would let one project forge events for another, so the recommended path writes outbox rows as the platform role inside the tenant transaction; and busy queue tables need cleanup and autovacuum tuning on a 2 vCPU server |
+| 10. Event pipeline | Outbox and jobs table shapes, the lease and its timeout, retries and backoff, what happens to a job that keeps failing, cron parsing, cleanup, and polling versus `LISTEN/NOTIFY` wakeups. Three known hazards: ids from a sequence can commit out of order, so a reader asking for "after the last id" can skip a late row for good (realtime resume reads this order); granting tenant roles insert rights on the outbox would let one project forge events for another, so the recommended path writes outbox rows as the platform role inside the tenant transaction; and busy queue tables need cleanup and autovacuum tuning on a 2 vCPU server. Settled by [spec 0008](../0008-event-pipeline/index.md) |
 | 7. Platform data model | Schema names, table naming, the name of the `Orvano.Infrastructure` schema, and separate database logins for schema changes and for runtime |
 | 8. API conventions | How the built in rate limiter and the idempotency store are configured |
 | 20. Email + password sign in | Which Argon2id library and its cost settings |
@@ -245,7 +247,7 @@ This spec picks the approach. These features design the details, and each alread
 - [ ] Run `git init` and create the public `OrvanoHQ/orvano` repo before `/develop stack & architecture` (already on your list in the scope).
 - [ ] Update `docs/design/spec.md` and `docs/design/agent-rules.md` in the eleven places from *Where this spec changes the design spec*, so the documents never disagree.
 - [ ] Confirm the version pins at scaffold time. The web check ran out of budget before it reached them.
-- [ ] Feature 10 (event pipeline) designs the queue details and the three hazards listed in *Handed to later specs*. Before that spec is accepted, add a test plan for a crash in the middle of a job and for a late commit.
+- [x] Feature 10 (event pipeline) designs the queue details and the three hazards listed in *Handed to later specs*. Before that spec is accepted, add a test plan for a crash in the middle of a job and for a late commit.
 - [ ] `aspire` conventions are not yet in an `AGENTS.md`. They belong in the nested `server/AGENTS.md`. Note that the skill prefers the Aspire CLI, while this spec keeps `dotnet run` as the documented command.
 - [ ] `dotnet-webapi`, `postgresql-best-practices` and `testcontainers-dotnet` conventions belong in the nested `server/AGENTS.md`.
 - [ ] `dotnet-aot-compat` conventions belong in the nested `cli/AGENTS.md`, with a pointer from `server/AGENTS.md` for `Orvano.Wire`.

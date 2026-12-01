@@ -7,6 +7,8 @@
 
 > Amended 2026-11-30 by [spec 0007](../0007-contract-pipeline/index.md): `IOutboxWriter.WriteAsync<T>` takes a registered `EventDefinition<T>` in place of the type name and the `JsonTypeInfo<T>`, and refuses one that is not registered. Event types and audit actions have 2 or 3 lowercase `snake_case` parts, and digits are allowed after the first letter of a part.
 
+> Amended 2026-12-01 by [spec 0008](../0008-event-pipeline/index.md): `core.outbox_events` gains `seq bigint` (an identity column, unique) and `resource text?`; `IOutboxWriter.WriteAsync<T>` gains `string? resource` after `projectId`; a schema also registers read only tables and the functions the app login may run; the wall convention test exempts `core.events`, `core.dead_events`, `core.jobs` and `core.schedules`; the prefix registry adds `job` and `sch`. The app login still only inserts into the outbox, so AC-14 holds unchanged.
+
 ## Summary
 
 This spec fixes the shape every later feature stores data in. Every record gets a prefixed, time ordered ID (`prj_01jf...`), each module keeps its tables in its own schema, and each project gets its own schema plus two database roles, so one project can never read another's data. The app stops using the all powerful database login for requests: it logs in as a plain second login, which is what makes row level security (the database itself filters rows per caller) a real second wall. For building, this means the ID types in `Orvano.Wire`, the first EF Core setup and startup migrator, the first module (`Projects`) with a project provisioner, a tenant transaction helper, and the outbox and audit writers.
@@ -21,7 +23,7 @@ This spec fixes the shape every later feature stores data in. Every record gets 
 
 **Acceptance criteria** (the contract, each one checkable on its own):
 - **AC-1**: Every ID type renders as `<prefix>_<26 characters>`, where the 26 characters are the lowercase Crockford base32 form of a UUIDv7. Parsing the text gives back the same value. Two IDs created at least one millisecond apart sort in creation order, both as text and as Postgres `uuid`.
-- **AC-2**: `Orvano.Wire` holds exactly the eleven ID types in the prefix table below. A test fails when two types share a prefix or when a prefix equals a reserved secret prefix (`ork`, `ora`).
+- **AC-2**: `Orvano.Wire` holds exactly the thirteen ID types in the prefix table below (eleven at first; spec 0008 added `job` and `sch`). A test fails when two types share a prefix or when a prefix equals a reserved secret prefix (`ork`, `ora`).
 - **AC-3**: On an endpoint that expects a project ID, a well formed ID of another kind returns `400` problem+json with `code` `id.wrong_type`, a `detail` that names the expected kind and the kind received, and a `hint`. A value that is not a valid ID returns `400` with `code` `id.invalid`. The response never repeats more of the sent value than its prefix, and a value that starts with a secret prefix is never repeated at all. Any other binding failure (a bad number, a missing value) returns problem+json with its own `4xx` status, never `500`.
 - **AC-4**: IDs travel in JSON as the prefixed string, through the source generated JSON context in `Orvano.Wire`, and are stored in Postgres as `uuid`. `dotnet publish cli/Orvano.Cli -c Release -r <rid>` still succeeds with no trim or AOT warning.
 - **AC-5**: After startup on an empty database, the schemas `core` and `projects` exist with the tables `core.outbox_events`, `core.audit_events`, `projects.organizations` and `projects.projects`. Every table and column name is snake_case, every ID column is `uuid`, and each schema holds its own `__ef_migrations_history` table.
@@ -73,7 +75,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 | Path | What it is |
 |---|---|
-| `server/src/Orvano.Wire/Ids/` | The TypeID codec, `IOrvanoId<TSelf>`, the eleven ID types, the parse failure type, the JSON converter |
+| `server/src/Orvano.Wire/Ids/` | The TypeID codec, `IOrvanoId<TSelf>`, the thirteen ID types, the parse failure type, the JSON converter |
 | `server/src/Orvano.Wire/Actor.cs`, `Events/ProjectCreated.cs`, `OrvanoJsonContext.cs` | Actor and actor type, the first event payload, the source generated JSON context (snake_case, lowercase) |
 | `server/src/Orvano.Contracts/ITenantContext.cs` | Who is calling and for which organization and project |
 | `server/src/Orvano.Infrastructure/Orvano.Infrastructure.csproj` | Gains `<FrameworkReference Include="Microsoft.AspNetCore.App" />` for the exception handler (spec 0001 allows it) and the EF Core packages |
@@ -110,6 +112,8 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `aud` | `AuditEventId` | audit event | an audit event | Infrastructure |
 | `evt` | `EventId` | event | an event | Infrastructure |
 | `req` | `RequestId` | request | a request | feature 8 |
+| `job` | `JobId` | job | a job | Infrastructure (spec 0008) |
+| `sch` | `ScheduleId` | schedule | a schedule | Infrastructure (spec 0008) |
 
 Reserved secret prefixes, never used for an ID: `ork` (API key secret) and `ora` (agent token secret). A key or token has both a row ID you can show and revoke by, and a secret that is shown once.
 
@@ -171,7 +175,7 @@ Reserved secret prefixes, never used for an ID: `ork` (API key secret) and `ora`
 |---|---|---|
 | `projects.organizations` | `id uuid` PK, `name text`, `slug text`, `created_at`, `updated_at` | `name` is 1 to 63 characters after trimming. `slug` is unique, 3 to 40 characters, lowercase letters, digits and `-`, starting and ending with a letter or digit |
 | `projects.projects` | `id uuid` PK, `organization_id uuid` FK to `organizations` (many projects to one organization, delete restricted), `name text`, `created_at`, `updated_at` | `name` is 1 to 63 characters after trimming, with no control characters. Unique index `ix_projects_organization_id_lower_name` on `(organization_id, lower(name))`, written with `migrationBuilder.Sql` because EF Core cannot model an expression index (EF Core does not track it) |
-| `core.outbox_events` | `id uuid` PK, `type text`, `organization_id uuid?`, `project_id uuid?`, `actor_type text`, `actor_id uuid?`, `payload jsonb`, `occurred_at timestamptz` | The envelope is fixed here. `actor_id` is null only when `actor_type` is `system` (check constraint) |
+| `core.outbox_events` | `id uuid` PK, `type text`, `organization_id uuid?`, `project_id uuid?`, `actor_type text`, `actor_id uuid?`, `payload jsonb`, `occurred_at timestamptz`, `resource text?`, `seq bigint` (spec 0008) | The envelope is fixed here. `actor_id` is null only when `actor_type` is `system` (check constraint). `seq` is an identity column with a unique index, the relay's write order; `resource` matches `^[a-z0-9_-]{1,63}$` when set (check constraint) (spec 0008) |
 | `core.audit_events` | `id uuid` PK, `organization_id uuid?`, `project_id uuid?`, `actor_type text`, `actor_id uuid?`, `actor_name text?`, `action text`, `target_type text`, `target_id text?`, `diff jsonb?`, `ip inet?`, `request_id uuid?`, `occurred_at timestamptz` | Same actor check. `target_id` is text because a target may be a prefixed ID or a name such as a table |
 
 - `actor_type` is one of `system`, `account`, `user`, `api_key`, `agent`. The C# `ActorType` enum maps to these strings, in JSON and in the database, through a snake_case lowercase converter.
@@ -221,11 +225,11 @@ First run (feature 12) creates exactly one organization. Version 1 has no API to
 2. Ensure the app login, as above.
 3. Harden: `REVOKE ALL ON DATABASE <db> FROM PUBLIC`, `GRANT CONNECT ON DATABASE <db> TO <app>`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`.
 4. Migrate `core`, then each module in registration order, with EF Core on the owner connection.
-5. Apply grants. For every registered schema: `GRANT USAGE` to the app login; for each table except the migrations history table, revoke everything from the app login and grant the wanted set in one transaction. The default set is `SELECT, INSERT, UPDATE, DELETE`. A table declared insert only gets `INSERT`. Feature 7 declares `core.outbox_events` and `core.audit_events` insert only.
+5. Apply grants. For every registered schema: `GRANT USAGE` to the app login; for each table except the migrations history table, revoke everything from the app login and grant the wanted set in one transaction. The default set is `SELECT, INSERT, UPDATE, DELETE`. A table declared insert only gets `INSERT`. Feature 7 declares `core.outbox_events` and `core.audit_events` insert only. A table declared read only gets `SELECT`, and each declared function gets `GRANT EXECUTE` (spec 0008: `core.events` and `core.event_log_state` read only, the functions `core.relay_outbox` and `core.trim_events`, which their migrations revoke from `PUBLIC`).
 6. Run each module's startup database task. The Projects module runs the provisioner's ensure step for every row in `projects.projects`.
 7. Release the lock, mark the database ready, and let other hosted services start.
 
-- **Registering a context**: `AddOrvanoDbContext<TContext>(string schema, IReadOnlyList<string>? insertOnlyTables = null, Func<IServiceProvider, CancellationToken, Task>? startupTask = null)`. It registers the context against the app login (`UseNpgsql` with the schema's own migrations history table, `UseSnakeCaseNamingConvention`, the ID converters, the project wall interceptor, `AutoTransactionBehavior.Always`), and records the schema for steps 4 to 6 in registration order. DbContext pooling is not allowed, because the interceptor reads the scoped `ITenantContext`. A startup task opens its own owner connection from `OwnerDataSource`.
+- **Registering a context**: `AddOrvanoDbContext<TContext>(string schema, IReadOnlyList<string>? insertOnlyTables = null, Func<IServiceProvider, CancellationToken, Task>? startupTask = null, IReadOnlyList<string>? readOnlyTables = null, IReadOnlyList<string>? functions = null)` (the last two from spec 0008). It registers the context against the app login (`UseNpgsql` with the schema's own migrations history table, `UseSnakeCaseNamingConvention`, the ID converters, the project wall interceptor, `AutoTransactionBehavior.Always`), and records the schema for steps 4 to 6 in registration order. DbContext pooling is not allowed, because the interceptor reads the scoped `ITenantContext`. A startup task opens its own owner connection from `OwnerDataSource`.
 - **Order**: `CoreDbContext` is registered by `AddOrvanoDatabase`, which `Program.cs` calls before any module, so `core` always migrates first.
 - **Migrating**: `MigrationRunner` builds each context with the owner connection for step 4 only. Migrations never name a role, so they survive a renamed login and a restore. EF Core refusing to migrate because the model has changes with no migration is fatal, as intended.
 - **Design time**: each DbContext has an `IDesignTimeDbContextFactory` with a placeholder connection string, so `dotnet ef` never starts the host.
@@ -299,13 +303,13 @@ CREATE POLICY project_wall ON <schema>.<table>
 - Every such table has an index that leads with `project_id`.
 - **In EF Core**, a transaction interceptor registered by `AddOrvanoDbContext` runs `SELECT set_config('orvano.project_id', $1, true)` whenever a transaction starts or is attached and `ITenantContext.ProjectId` has a value. EF Core 7 and later open no transaction for a `SaveChanges` that sends one batch, so `AddOrvanoDbContext` sets `AutoTransactionBehavior.Always`; every `SaveChanges` then opens one and the interceptor fires. A read of a project scoped table must sit inside a transaction; outside one it fails with `OR001` once the table holds rows.
 - Tables that are not project scoped (`organizations`, `projects`, `accounts`, `members`) have no policy.
-- No table of this kind exists in feature 7, so the integration test builds a probe table with the same helper to prove the behaviour, and the convention test starts with an empty exempt list.
+- No table of this kind exists in feature 7, so the integration test builds a probe table with the same helper to prove the behaviour, and the convention test starts with an empty exempt list. Spec 0008 adds exactly four exempt tables, because the pipeline worker reads every project: `core.events`, `core.dead_events`, `core.jobs` and `core.schedules`. In return a source scan test allows only the pipeline folders to name them.
 
 ### Outbox and audit writers
 
 Both live in `Orvano.Infrastructure`, insert with plain Npgsql on the caller's connection, and throw `InvalidOperationException` when the transaction is missing or belongs to another connection. Each sends one schema qualified, parameterized plain `INSERT` with no `RETURNING` and no `ON CONFLICT`, because the app login cannot read these tables and both need `SELECT`.
 
-- `IOutboxWriter.WriteAsync<T>(connection, transaction, EventDefinition<T> definition, organizationId?, projectId?, payload, occurredAt, ct)`. The definition carries the type and the `JsonTypeInfo<T>`. A module registers its definitions with `AddEvents`, and the writer throws `InvalidOperationException` for one that is not registered (spec 0007)
+- `IOutboxWriter.WriteAsync<T>(connection, transaction, EventDefinition<T> definition, organizationId?, projectId?, string? resource, payload, occurredAt, ct)`. The definition carries the type and the `JsonTypeInfo<T>`. A module registers its definitions with `AddEvents`, and the writer throws `InvalidOperationException` for one that is not registered (spec 0007). It requires a `resource` exactly when the definition names a resource noun, and checks it against `^[a-z0-9_-]{1,63}$` (spec 0008)
 - `IAuditWriter.WriteAsync(connection, transaction, AuditEntry, ct)`, where `AuditEntry` holds `Action`, `TargetType`, `TargetId?`, `Diff?` (a `JsonElement?` already in the before and after shape), `OrganizationId?`, `ProjectId?`, `OccurredAt`
 - In a request (spec 0006) the outbox writer also marks the request's `Idempotency-Key` committed in the same transaction, and in a dry run sets `orvano.dry_run` before its insert and records the event for the dry run envelope. A deferred trigger on `core.outbox_events` refuses to commit a transaction that wrote an event during a dry run. The audit writer is unchanged.
 - Neither writer reads the clock. The caller reads `TimeProvider` once per change and passes that time to both, so the changed rows, the event and the audit row carry the same `occurred_at`.

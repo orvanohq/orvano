@@ -682,10 +682,10 @@ Ordered as a tracer bullet: task 1 is one thin thread from a committed change to
 
 ## Follow-up
 
-- [ ] Before adding Cronos, read its licence and current version on nuget.org and pin the stable release. This spec's facts about it come from memory, not a web check. If it cannot be used, `NCrontab` is the runner up and `CronSchedule` hides the difference.
-- [ ] At build time, confirm that the app login can insert into `core.outbox_events` after `seq` becomes an identity column, with no grant on its sequence. The existing writer tests show it.
-- [ ] At build time, confirm in the EF Core 10 source that `TransactionCommitted` still runs after `TransactionCommitting` returned `Suppress`. The spec guards against it either way (the interceptor checks the dry run), but the AC-1 test should cover both orders of the two interceptors.
-- [ ] Amend in place when the matching task lands: spec 0005 (the outbox columns, the writer signature, the grants, the exempt list, the two prefixes), spec 0006 (the commit points flush signals; the sweep stays), spec 0007 (the envelope, the resource noun, the catalog entry), spec 0001 (the handed over row is settled).
-- [ ] Update `docs/design/spec.md`: the request path sentence about the worker, and the realtime "short buffer" line.
-- [ ] For `/sync`: add to `server/AGENTS.md` how a module adds a consumer, a job kind and a schedule, the handler rules (given connection, database work only, event after the change), the `resource` parameter, the `...OnceAsync` test steps, and the line `Declined: Cronos skill (a small parser; nothing to gain)`.
+- [x] Before adding Cronos, read its licence and current version on nuget.org and pin the stable release. This spec's facts about it come from memory, not a web check. If it cannot be used, `NCrontab` is the runner up and `CronSchedule` hides the difference.
+- [x] At build time, confirm that the app login can insert into `core.outbox_events` after `seq` becomes an identity column, with no grant on its sequence. The existing writer tests show it.
+- [x] At build time, confirm in the EF Core 10 source that `TransactionCommitted` still runs after `TransactionCommitting` returned `Suppress`. The spec guards against it either way (the interceptor checks the dry run), but the AC-1 test should cover both orders of the two interceptors.
+- [x] Amend in place when the matching task lands: spec 0005 (the outbox columns, the writer signature, the grants, the exempt list, the two prefixes), spec 0006 (the commit points flush signals; the sweep stays), spec 0007 (the envelope, the resource noun, the catalog entry), spec 0001 (the handed over row is settled).
+- [x] Update `docs/design/spec.md`: the request path sentence about the worker, and the realtime "short buffer" line.
+- [x] For `/sync`: add to `server/AGENTS.md` how a module adds a consumer, a job kind and a schedule, the handler rules (given connection, database work only, event after the change), the `resource` parameter, the `...OnceAsync` test steps, and the line `Declined: Cronos skill (a small parser; nothing to gain)`.
 - [ ] Watch `orvano.events.consumer_lag` and table sizes during the private alpha. If one busy project makes the log large, daily partitions are the next step.
