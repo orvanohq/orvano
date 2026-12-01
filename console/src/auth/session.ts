@@ -1,0 +1,128 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+
+import { apiFetch, isSignedOut, setCsrfToken } from "@/lib/api/client";
+import type { SessionBody, SetupStatus } from "@/lib/api/types";
+
+export const sessionKey = ["session"] as const;
+export const setupKey = ["setup"] as const;
+
+/** The two pages a signed out person may see. They live in the `(entry)` route group. */
+export const setupRoute = "/setup/";
+export const signInRoute = "/sign-in/";
+export const projectsRoute = "/";
+
+export const basePath = "/console";
+
+/**
+ * Where to go after sign in (spec 0010, "next"): a path under `/console/` only, never `//host` or one with a
+ * backslash; anything else goes to the Projects page. Answers a path inside the console, without `/console`.
+ */
+export function safeNext(next: string | null | undefined): string {
+  if (
+    !next ||
+    !next.startsWith(`${basePath}/`) ||
+    next.startsWith("//") ||
+    next.includes("\\")
+  ) {
+    return projectsRoute;
+  }
+  const inside = next.slice(basePath.length);
+  return inside.startsWith("//") ? projectsRoute : inside;
+}
+
+/** The current console path for `next`, with `/console` and the query string. */
+export function currentNext(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+/** Drops the trailing slash, so `/setup/` and `/setup` compare equal. */
+export function normalisePath(pathname: string): string {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+}
+
+export function isEntryPath(pathname: string): boolean {
+  const path = normalisePath(pathname);
+  return (
+    path === normalisePath(setupRoute) || path === normalisePath(signInRoute)
+  );
+}
+
+async function readSession(): Promise<SessionBody> {
+  const session = await apiFetch<SessionBody>("/account/session");
+  setCsrfToken(session.csrf_token);
+  return session;
+}
+
+/** The signed in session: `GET /v1/account/session`, cached under `["session"]`. Never retried by itself. */
+export function useSessionQuery() {
+  return useQuery({
+    queryKey: sessionKey,
+    queryFn: readSession,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** `GET /v1/setup`, asked only once the session read answered `401`. */
+export function useSetupQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: setupKey,
+    queryFn: () => apiFetch<SetupStatus>("/setup"),
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** The session as the account menu and pages read it, once the gate has let them render. */
+export function useSession(): SessionBody | undefined {
+  return useSessionQuery().data;
+}
+
+/**
+ * Starts a session from the body the claim or sign in answered: caches it and its CSRF token, so the gate lets the
+ * console render without reading it again.
+ */
+export function useStartSession() {
+  const client = useQueryClient();
+  return useCallback(
+    (session: SessionBody) => {
+      setCsrfToken(session.csrf_token);
+      client.setQueryData(sessionKey, session);
+      client.setQueryData(setupKey, { claimed: true } satisfies SetupStatus);
+    },
+    [client],
+  );
+}
+
+/** Forgets the session: the gate then leads to sign in. */
+export function useEndSession() {
+  const client = useQueryClient();
+  return useCallback(() => {
+    setCsrfToken(null);
+    // Reset, not remove: the gate's active query reads the session again, gets 401 and leads to sign in.
+    void client.resetQueries({ queryKey: sessionKey });
+  }, [client]);
+}
+
+/**
+ * `DELETE /v1/account/session`, or `/sessions` for every device. A `401` counts as signed out already (spec 0010,
+ * AC-13); any other problem is thrown.
+ */
+export async function signOut(everywhere: boolean): Promise<void> {
+  try {
+    await apiFetch<void>(
+      everywhere ? "/account/sessions" : "/account/session",
+      { method: "DELETE" },
+    );
+  } catch (error) {
+    if (!isSignedOut(error)) {
+      throw error;
+    }
+  }
+}

@@ -1,21 +1,30 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 import { hydrated, path, projectPath } from "./helpers";
 
-/** The console asks for nothing outside /console: no font host, no analytics, no API call (spec 0003, AC-7). */
+/**
+ * The console asks for nothing outside /console but its own API on the same origin: no font host, no analytics
+ * (spec 0003, AC-7). Since spec 0010 it reads the session from /v1.
+ */
 for (const url of [
   path("/"),
   projectPath("/project/database/"),
   path("/kit/"),
 ]) {
-  test(`${url} requests only /console files`, async ({ page }) => {
+  test(`${url} requests only /console files and the same origin API`, async ({
+    page,
+  }) => {
     const requests: string[] = [];
     page.on("request", (request) => requests.push(request.url()));
     await page.goto(url);
     await hydrated(page);
     expect(requests.length).toBeGreaterThan(0);
     expect(
-      requests.filter((r) => !r.startsWith("http://localhost:3100/console/")),
+      requests.filter(
+        (r) =>
+          !r.startsWith("http://localhost:3100/console/") &&
+          !r.startsWith("http://localhost:3100/v1/"),
+      ),
     ).toEqual([]);
   });
 }
