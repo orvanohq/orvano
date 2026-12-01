@@ -12,7 +12,7 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | `src/Orvano.Executor/Program.cs` | The executor process (sandbox arrives with feature 54) |
 | `src/Orvano.Wire/` | IDs, error shape, event payloads, JSON context. MIT, AOT safe, shared with the CLI |
 | `src/Orvano.Contracts/` | Interfaces and events modules use to talk to each other |
-| `src/Orvano.Infrastructure/` | Shared building blocks: outbox writer, jobs, Data Protection keys |
+| `src/Orvano.Infrastructure/` | Shared building blocks: outbox writer, jobs, secrets (no ASP.NET Core Data Protection in v1, spec 0010) |
 | `src/Orvano.ServiceDefaults/Extensions.cs` | OpenTelemetry, JSON console logs outside Development, the health check service |
 | `src/Orvano.ServiceDefaults/HealthEndpoints.cs`, `HealthProbe.cs` | `/healthz` mapping, the shared health response writer, the container `healthcheck` probe |
 | `src/Orvano.Infrastructure/Database/` | `AddOrvanoDatabase` (the owner and app logins from `ConnectionStrings:orvano`), `AddOrvanoDbContext`, the readiness check behind `/readyz`, project schema and role names, the project wall |
@@ -32,6 +32,8 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | `tests/Orvano.ArchitectureTests/SecretsAllowListTests.cs` | Only `Secrets/`, the core migrations and `CoreDbContext.cs` may name `core.data_keys`; only `Secrets/` may use `AesGcm` |
 | `tests/Orvano.IntegrationTests/Support/Contract/` | The response check every `OrvanoAppFactory` client runs against the contract, our own small JSON Schema validator, and `ContractCases` (one real call per operation) |
 | `src/Modules/Orvano.Modules.Projects/` | The `projects` schema and `ProjectProvisioner` (each project's schema, roles, outbox event and audit row in one transaction) |
+| `src/Modules/Orvano.Modules.Projects/Members/`, `Setup/` | `projects.members` and `MembershipDirectory` (behind `IMembershipDirectory`); the `instance.claimed` consumer and the `projects.setup_organization` job that make the one organization, the slug rule and the startup repair (spec 0010) |
+| `src/Modules/Orvano.Modules.Auth/` | The `auth` schema (spec 0010), by feature folder: `Setup/` (status, claim, `SetupToken`, `SetupAnnouncer`, `IInstanceClaim`), `Sessions/` (sign in, read, sign out, sign out everywhere, `SessionTokens`, the `Identify` and `Authorize` stages in `AuthStages.cs`, the trim job), `Accounts/` (update), `Passwords/` (`PasswordHasher`, `PasswordRules`, `PasswordHashGate`), `SignIn/` (`SignInThrottle`), `Commands/` (the host commands), `Persistence/`, `AuthOptions`, `AuthErrors`, `AuthMetrics` |
 | `tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs` | The short list of files allowed to use the owner login |
 | `src/Orvano.AppHost/AppHost.cs` | Contributor orchestration: Postgres 17, `orvano`, `orvano-executor`, and the console dev server as the `console` resource |
 | `src/Orvano.Host/ConsoleFiles/` | Serves the console export at `/console` (redirects, 404 page, 503 `console.not_built`, headers, caching); folder from `Console:RootPath` |
@@ -46,8 +48,10 @@ dotnet run --project server/src/Orvano.AppHost   # or: aspire start --apphost se
 dotnet test --solution Orvano.slnx               # run from the repo root
 dotnet tool restore                              # dotnet-ef, pinned in .config/dotnet-tools.json
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # from the repo root: regenerate contract/ (add --check to compare only)
-dotnet ef migrations add <Name> --project server/src/Modules/Orvano.Modules.<Module> --output-dir Persistence/Migrations
-dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --context CoreDbContext --output-dir Core/Migrations --namespace Orvano.Infrastructure.Core.Migrations   # core; then make the class internal like the others
+# Until v1.0 a schema change regenerates that schema's one baseline: delete Initial<Schema> and its snapshot first
+dotnet ef migrations add Initial<Module> --project server/src/Modules/Orvano.Modules.<Module> --output-dir Persistence/Migrations
+dotnet ef migrations add InitialCore --project server/src/Orvano.Infrastructure --context CoreDbContext --output-dir Core/Migrations --namespace Orvano.Infrastructure.Core.Migrations   # core; then make the class internal like the others
+dotnet run --project server/src/Orvano.Host --no-launch-profile -- account list   # or: account reset-password --email <email> [--password-stdin]
 ```
 
 ## Conventions
@@ -55,6 +59,7 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - Reference rules (spec 0001) are enforced by `Orvano.ArchitectureTests`: Wire references no repo project and no ASP.NET Core, EF Core or Npgsql; Contracts only Wire; Infrastructure only Wire and Contracts; a module only Wire, Contracts and Infrastructure; the Executor only Wire and ServiceDefaults; only the Host wires modules. A new kind of project needs a spec row and a matching case in `ReferenceRules.cs`.
 - A module is `src/Modules/Orvano.Modules.<Name>/` and exposes exactly two public entry points: one that registers services, one that maps endpoints. Everything else is `internal`.
 - One schema, one `DbContext` and its own migrations per module. The Host migrates under a Postgres advisory lock: Infrastructure first, then modules in registration order, then hosted services start.
+- Until the first public release (v1.0, feature 101) each schema keeps exactly one baseline migration, `Initial<Schema>`. A schema change deletes the baseline and its snapshot and generates them again, carries the hand written SQL (RLS walls, expression indexes, functions, revokes) into the new file, and recreates dev and test databases instead of upgrading them. Never add a second migration to a schema before v1.0 (spec 0010).
 - One transaction never spans two modules. Cross module side effects travel as outbox events; the outbox writer takes the caller's open connection and transaction (EF Core or raw Npgsql alike).
 - A module registers its context with `AddOrvanoDbContext<T>(schema, ...)`; `public` and `prj_*` schemas are refused. Migrations never name a role, so they survive a renamed login and a restore.
 - A table the app login may only read, and a `SECURITY DEFINER` function it may run, are passed to `AddOrvanoDbContext` (`readOnlyTables`, `functions`), which grants them at startup; the migration revokes each function from `PUBLIC`.
@@ -76,6 +81,11 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - Dry runs: build the response from what the handler already holds, before the commit point. Commit a raw Npgsql transaction that wrote an outbox event through `ChangeCommitter`, never `CommitAsync` directly. Before an effect Postgres cannot roll back (a file, an outside call, a container), check `IDryRunContext.Active`, skip it, and record it with `RecordFile` or `RecordSql`.
 - Every commit point wakes the pipeline after a real commit: `TenantTransaction.CommitAsync`, `ChangeCommitter`, and the EF Core `CommitSignalInterceptor` that `UseOrvano` adds (it takes `CommitSignals`). A dry run or a rollback sends no signal; a commit that skips these still delivers, just up to one poll later.
 - Mark every endpoint whose response holds a secret shown once with `.WithSecretResponse()`, or the secret is stored for 24 hours with its idempotency key.
+- Every `/v1` endpoint needs a caller by default (spec 0010). The Auth module adds the `Identify` (stage 6) and `Authorize` (stage 8) stages with `AddApiStage(..., order: 100)`, after any test stage; both act only on a request matched to a real `/v1` endpoint. Mark an open endpoint with `.AllowAnonymous()`; the claim and sign in carry `.SignsIn()` (their handlers look up the cookie and set the caller themselves); every `/v1/account` endpoint except sign in carries `.RequiresSession()`.
+- A session caller (cookie `__Host-orvano_session`) may only call `management` surface endpoints; anything else answers `403` `auth.forbidden`. Its unsafe requests (`POST`, `PATCH`, `DELETE`) must send the `Orvano-Csrf` header and pass the `Origin` and `Sec-Fetch-Site` check (the request's own origin or `Auth:AllowedOrigins`), or get `403` `auth.csrf_failed`. Callers set by the test `Identify` stage are not session callers, so these rules skip them. Roles are not checked yet (feature 13).
+- Auth settings live under `Auth:` (`AuthOptions`, `ValidateOnStart`): `SetupToken` (`ORVANO_SETUP_TOKEN` in Compose), `Sessions:IdleTimeout`, `Sessions:Lifetime`, `Sessions:MaxPerAccount`, `SignIn:MaxFailures`, `SignIn:FailureWindow`, `Password:MaxConcurrentHashes`, and `AllowedOrigins` (the AppHost sets it to the console dev server; meant for nothing else).
+- The Host dispatches `account list` and `account reset-password --email <email> [--password-stdin]` before the web host, like `contract export`. They run as `system` on the app login with no hosted services; exit codes `0` done, `1` unknown email, `2` bad input or no `auth` schema. In Compose: `docker compose exec orvano dotnet Orvano.Host.dll account ...`.
+- Passwords hash only through `PasswordHasher` (NSec Argon2id, PHC string, upgraded on the next good sign in) behind `PasswordHashGate`; console accounts need 12 characters (`PasswordRules`).
 - Store a credential or secret only through `ISecretProtector.ProtectAsync(scope, purpose, value, context)` and read it back with `UnprotectAsync` using the same scope, purpose and context; never bring your own cipher. Type secret fields as `SecretValue` (it prints and serializes as `[redacted]`) and call `Reveal()` only at the point of use. A module that deletes a project calls `ISecretKeys.DeleteProjectKeyAsync` inside its own transaction.
 - `core.data_keys` is exempt from the project wall like the pipeline tables, and only the files in `SecretsAllowListTests` may name it.
 - Lists take a `PageRequest` parameter, fetch `Limit + 1` rows with a keyset condition on `After` ordered by a total order ending in `id`, and return `pageRequest.ToPage(rows, keys)`.
@@ -95,6 +105,7 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - Health bodies carry `status` only. `/healthz` checks nothing; `/readyz` runs the checks tagged `ready`. Required settings are validated with `ValidateOnStart` and the error names the setting.
 - `DatabaseLogins` turns Npgsql GSS encryption off for both logins unless the connection string sets it: the chiseled image has no Kerberos library, and the failed load prints a plain text line that breaks the all JSON logs rule. Build every connection string from `DatabaseLogins` so it keeps that setting.
 - `**/Migrations/*.cs` is marked generated code in `.editorconfig`, so the style rules skip what `dotnet ef` writes; do not hand edit migrations to satisfy the analyzers.
+- When a schema has no snapshot yet (right after you delete the baseline), `dotnet ef` writes the new snapshot into a folder named after its namespace instead of `--output-dir`; move it back beside the migration.
 - A host that fails options validation can be disposed before `WebApplicationFactory` reads it (an `ObjectDisposedException`). In tests, use `OrvanoAppFactory.StartupValidationFailure()`, which also searches the recorded logs.
 - `dotnet run --project server/src/Orvano.Host` applies `Properties/launchSettings.json` (Development, its own port), which overrides `ASPNETCORE_URLS`; add `--no-launch-profile` when you set the address or environment yourself.
 - To see a console build through the host, set `Console__RootPath` to `console/out` (an absolute path, or relative to `server/src/Orvano.Host`). The folder is the namespace `ConsoleFiles`, not `Console`, which would shadow `System.Console`.
@@ -121,6 +132,8 @@ Declined: Npgsql skill (no credible one exists yet; `postgresql-best-practices` 
 
 Declined: Cronos skill (a small parser; nothing to gain)
 
+Declined: NSec / Argon2id skill (none credible exists yet)
+
 MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 
 ## Related specs
@@ -133,5 +146,6 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
 - [0008 Event pipeline](../docs/specs/0008-event-pipeline/index.md)
 - [0009 Secrets encryption](../docs/specs/0009-secrets-encryption/index.md)
+- [0010 Instance admin and console sign in](../docs/specs/0010-instance-admin-console-sign-in/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

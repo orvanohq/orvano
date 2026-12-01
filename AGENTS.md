@@ -36,6 +36,8 @@ Stored in `docs/specs/`. Format: `docs/specs/NNNN-title.md`, or a folder with `i
 - Aggregates are the consistency boundary and are referenced across modules by ID only. Value objects (`ProjectId`, `Email`) are immutable and validated on construction. Endpoints and application services orchestrate; domain logic lives in aggregates and domain services.
 - Folder by feature: inside a module (and in the console) each feature folder holds its endpoint, request and response types, handler and validation together.
 - Every state change writes its outbox event in the same transaction. Tenant SQL is parameterized and runs under the project's role with RLS, never through EF Core.
+- Named exceptions to the outbox rule (spec 0010), which write no event: the session touch (`last_seen_at`), the sign in throttle counter, and a password hash upgrade on sign in. Add no other exception without a spec.
+- Until v1.0 (feature 101) each schema keeps one baseline migration, `Initial<Schema>`: a schema change deletes and regenerates it, carries the hand written SQL across, and recreates dev databases (`server/AGENTS.md`).
 - Errors are problem+json with a stable `code` and a `hint`. Every mutating endpoint supports `Idempotency-Key` and `Orvano-Dry-Run`. The contract in `contract/` is generated from code and committed (feature 9 onward).
 - Strict: nullable on and all warnings as errors in C#; TypeScript `strict` with no `any`.
 - Document public APIs: XML docs on public types in `Orvano.Wire` and `Orvano.Contracts` and on every endpoint. Validate every options class at startup (`ValidateOnStart`).
