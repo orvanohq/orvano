@@ -8,7 +8,7 @@ Everything you need to run Orvano on one Linux server with Docker Compose: Caddy
 | `compose.build.yaml` | Adds the build steps for the two Orvano images (for contributors and CI) |
 | `Caddyfile` | One site block: HTTPS for your domain, everything proxied to `orvano` |
 | `orvano.Dockerfile`, `orvano-executor.Dockerfile` | The two images. They build with the repo root as context |
-| `.env.example` | Every setting, with no secret value |
+| `.env.example` | Every setting, with no secret value (no password, no master key) |
 | `smoke-test.sh` | The end to end check CI runs on every change |
 
 ## Run it
@@ -17,6 +17,12 @@ You need Docker Engine with Compose v2. From this folder in a clone of the repo,
 
 ```bash
 cp .env.example .env && echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> .env
+```
+
+Then add a master key, which protects the secrets Orvano stores (see [The master key](#the-master-key) below, and back it up):
+
+```bash
+echo "ORVANO_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
 Then build and start the stack. `--wait` returns once all four services are healthy:
@@ -52,8 +58,36 @@ All of them live in `deploy/.env`, which git ignores.
 | `POSTGRES_PASSWORD` | yes | The password of the bundled Postgres. Letters and digits only, because it goes inside a connection string |
 | `ORVANO_VERSION` | yes | The image tag to run. `.env.example` carries `0.1.0-dev` |
 | `ORVANO_DOMAIN` | no | The domain Caddy serves. Default `localhost` |
+| `ORVANO_MASTER_KEY` | yes, or the file | The master key: base64 of 32 random bytes, from `openssl rand -base64 32` |
+| `ORVANO_MASTER_KEY_FILE` | instead of the key | A path inside the container to a file holding the key, such as a Compose secret |
+| `ORVANO_PREVIOUS_MASTER_KEYS` | no | Old master keys, separated by commas, only while rotating or after restoring an old backup |
 
-If a required setting is missing, Compose refuses to start and names it.
+If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with an error that names `Secrets:MasterKey` and never becomes healthy (the key may come from a file, so Compose cannot check it).
+
+### The master key
+
+Orvano encrypts every secret it stores (SMTP passwords, sign in provider credentials, project secrets) with a data key per project, and wraps each data key with the master key. The master key never goes into Postgres, so a stolen database dump or backup gives away no secret. In return:
+
+- **Back the key up apart from the database.** Without it, every stored secret is lost for good. Keep an old key for as long as you keep a backup made under it.
+- **Orvano refuses to start with the wrong key.** If a data key in the database was wrapped by a master key it does not have, it stops and logs that key's ID (never the key itself) and how many data keys need it.
+
+To keep the key out of `.env`, put it in a file next to `compose.yaml`, readable by the container's user (uid 1654), and uncomment the two `secrets:` blocks in `compose.yaml`:
+
+```bash
+openssl rand -base64 32 > orvano_master_key && sudo chown 1654 orvano_master_key && chmod 400 orvano_master_key
+```
+
+Then set `ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key` in `.env` and leave `ORVANO_MASTER_KEY` unset. Set only one of the two.
+
+To rotate the key, with no downtime for your data (only a restart):
+
+1. Stop every `orvano` process: `docker compose -f compose.yaml -f compose.build.yaml stop orvano`.
+2. Move the current key to `ORVANO_PREVIOUS_MASTER_KEYS`, and set a new one as `ORVANO_MASTER_KEY` (`openssl rand -base64 32`).
+3. Start again. A background job rewraps every data key with the new key; no stored secret is rewritten.
+4. Wait for the log line "Master key rotation finished". It names the previous keys you can remove.
+5. Remove the old key from `ORVANO_PREVIOUS_MASTER_KEYS` at any later restart.
+
+See [Secrets encryption](https://orvano.dev/docs/concepts/secrets-encryption/) for restoring an old backup and for what to do if a key is lost.
 
 ### The second database login
 

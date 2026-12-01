@@ -5,17 +5,19 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# and AC-16 of spec 0007. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, and AC-14 of spec 0009. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
 if [[ -z "${ORVANO_SMOKE_CLEAN_ENV:-}" ]]; then
-  exec env -u POSTGRES_PASSWORD -u ORVANO_VERSION -u ORVANO_DOMAIN ORVANO_SMOKE_CLEAN_ENV=1 bash "$0" "$@"
+  exec env -u POSTGRES_PASSWORD -u ORVANO_VERSION -u ORVANO_DOMAIN -u ORVANO_MASTER_KEY -u ORVANO_MASTER_KEY_FILE \
+    -u ORVANO_PREVIOUS_MASTER_KEYS ORVANO_SMOKE_CLEAN_ENV=1 bash "$0" "$@"
 fi
 
 cd "$(dirname "$0")"
 
 PROJECT=orvano-smoke
+NOKEY_PROJECT=orvano-smoke-nokey
 VERSION=0.1.0-dev
 ORVANO_SERVICES=(orvano orvano-executor)
 ALL_SERVICES=(caddy orvano orvano-executor postgres)
@@ -46,6 +48,11 @@ compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml -f compose.build.yaml "$@"
 }
 
+# A second stack with no master key, images only (they are built by then).
+nokey() {
+  docker compose -p "$NOKEY_PROJECT" --env-file "$WORK/nokey.env" -f compose.yaml "$@"
+}
+
 cleanup() {
   local status=$?
   if ((status != 0)); then
@@ -53,6 +60,7 @@ cleanup() {
     compose logs --no-color >&2 || true
   fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
+  [[ -f "$WORK/nokey.env" ]] && nokey down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
   exit "$status"
 }
@@ -102,16 +110,39 @@ if grep -Eq '^[[:space:]]*POSTGRES_PASSWORD=.+' .env.example; then
   fail ".env.example carries a password value"
 fi
 pass ".env.example carries no password"
+for name in ORVANO_MASTER_KEY ORVANO_MASTER_KEY_FILE ORVANO_PREVIOUS_MASTER_KEYS; do
+  grep -Eq "^#[[:space:]]*${name}=" .env.example || fail ".env.example does not document $name"
+  if grep -Eq "^[[:space:]]*${name}=.+" .env.example; then fail ".env.example carries a value for $name"; fi
+done
+pass ".env.example documents the three master key settings with no value"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-1: the stack starts with four healthy services"
-printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\n' "$(openssl rand -hex 32)" "$VERSION" >"$ENV_FILE"
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" >"$ENV_FILE"
 compose up --build --wait --wait-timeout 300 --quiet-pull
 for service in "${ALL_SERVICES[@]}"; do
   state="$(compose ps --format json "$service" | jq -rs '.[0] | "\(.State) \(.Health)"')"
   [[ "$state" == "running healthy" ]] || fail "$service is '$state'"
   pass "$service running and healthy"
 done
+
+# ---------------------------------------------------------------------------------------------------------
+step "Spec 0009, AC-14: only orvano gets the master key, and a stack with no key never becomes healthy"
+for name in Secrets__MasterKey Secrets__MasterKeyFile Secrets__PreviousMasterKeys; do
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano)" | grep -q "^${name}=" || fail "orvano does not get $name"
+  if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano-executor)" | grep -q "^${name}="; then
+    fail "the executor gets $name"
+  fi
+done
+pass "orvano gets the three settings, the executor none"
+
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\n' "$(openssl rand -hex 16)" "$VERSION" >"$WORK/nokey.env"
+nokey up -d --no-build --no-deps orvano >/dev/null 2>&1
+names_setting() { nokey logs --no-color orvano 2>/dev/null | grep -q 'Secrets:MasterKey'; }
+poll_until 60000 "the error naming Secrets:MasterKey" names_setting
+[[ "$(nokey ps --all --format json orvano | jq -rs '.[0].Health // ""')" != healthy ]] || fail "orvano with no key became healthy"
+pass "orvano with no master key does not become healthy and logs Secrets:MasterKey (${ELAPSED}ms)"
+nokey down -v --remove-orphans >/dev/null 2>&1
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-2: /healthz and /readyz through Caddy over validated HTTPS, and HTTP redirects"

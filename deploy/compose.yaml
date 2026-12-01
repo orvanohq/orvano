@@ -58,6 +58,16 @@ services:
     environment:
       ConnectionStrings__orvano: Host=postgres;Port=5432;Database=orvano;Username=orvano;Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       Executor__BaseUrl: http://orvano-executor:8080
+      # The master key that protects stored secrets (spec 0009): ORVANO_MASTER_KEY, or ORVANO_MASTER_KEY_FILE pointing at
+      # a mounted file. No ":?" here, because the key may come from a file; orvano itself refuses to start without one
+      # and names the setting. Only orvano gets these, never the executor.
+      Secrets__MasterKey: ${ORVANO_MASTER_KEY:-}
+      Secrets__MasterKeyFile: ${ORVANO_MASTER_KEY_FILE:-}
+      Secrets__PreviousMasterKeys: ${ORVANO_PREVIOUS_MASTER_KEYS:-}
+    # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
+    # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
+    # secrets:
+    #   - orvano_master_key
     networks:
       - edge
       - data
@@ -99,6 +109,10 @@ networks:
     internal: true
   executor:
     internal: true
+
+# secrets:
+#   orvano_master_key:
+#     file: ./orvano_master_key
 
 volumes:
   postgres-data: {}
