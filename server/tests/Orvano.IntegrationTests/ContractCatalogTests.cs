@@ -118,7 +118,9 @@ public sealed class ContractCatalogTests
         var entry = Assert.Single(events["events"]!.AsArray())!;
 
         Assert.Equal(1, events["version"]!.GetValue<int>());
-        Assert.Equal(["id", "type", "organization_id", "project_id", "occurred_at", "payload"], events["envelope"]!["properties"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["id", "type", "resource", "organization_id", "project_id", "actor", "occurred_at", "payload"], events["envelope"]!["properties"]!.AsObject().Select(p => p.Key));
+        Assert.Equal("^(acc|usr|key|agt)_[0-9a-hjkmnp-tv-z]{26}$", events["envelope"]!["properties"]!["actor"]!["properties"]!["id"]!["pattern"]!.GetValue<string>());
+        Assert.Null(entry["resource"]);
         Assert.Equal("project.created", entry["type"]!.GetValue<string>());
         Assert.Equal("A project was created", entry["summary"]!.GetValue<string>());
         Assert.Equal(["project_id", "organization_id", "name"], entry["payload"]!["properties"]!.AsObject().Select(p => p.Key));

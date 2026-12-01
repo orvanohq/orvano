@@ -21,6 +21,7 @@ using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Events;
 using Orvano.Wire;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
@@ -60,7 +61,7 @@ public static partial class ProbeEndpoints
         services.AddEvents(ProbeCreated);
         services.AddDbContext<ApiProbeDbContext>((provider, options) => options.UseOrvano(
             provider.GetRequiredService<NpgsqlDataSource>(), ProbeDatabase.Schema,
-            provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<IDryRunContext>()));
+            provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<CommitSignals>(), provider.GetRequiredService<IDryRunContext>()));
         services.AddV1Endpoints(Map);
     }
 
@@ -188,7 +189,7 @@ public static partial class ProbeEndpoints
         await gate.PassAsync();
         await tx.RunAsPlatformAsync(async (connection, transaction) =>
         {
-            await outbox.WriteAsync(connection, transaction, ProbeCreated, null, project, new ProbePayload(id, create.Name), now, cancellationToken);
+            await outbox.WriteAsync(connection, transaction, ProbeCreated, null, project, null, new ProbePayload(id, create.Name), now, cancellationToken);
             await audit.WriteAsync(connection, transaction, new AuditEntry(Event, "probe", id.ToString(), null, null, project, now), cancellationToken);
         }, cancellationToken);
 
@@ -216,7 +217,7 @@ public static partial class ProbeEndpoints
         var id = Guid.CreateVersion7();
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         await outbox.WriteAsync((NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction)tx.GetDbTransaction(),
-            ProbeCreated, null, null, new ProbePayload(id, create.Name), time.GetUtcNow(), cancellationToken);
+            ProbeCreated, null, null, null, new ProbePayload(id, create.Name), time.GetUtcNow(), cancellationToken);
         db.Probes.Add(new ProbeRow { Id = id, Name = create.Name });
         try
         {
@@ -259,7 +260,7 @@ public static partial class ProbeEndpoints
         var id = Guid.CreateVersion7();
         await using var connection = await appLogin.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await outbox.WriteAsync(connection, transaction, ProbeCreated, null, null, new ProbePayload(id, create.Name), time.GetUtcNow(), cancellationToken);
+        await outbox.WriteAsync(connection, transaction, ProbeCreated, null, null, null, new ProbePayload(id, create.Name), time.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ApiResults.Created($"/v1/test/probes/{id}", new ProbeResponse(id, create.Name));
     }

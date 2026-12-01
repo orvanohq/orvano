@@ -92,7 +92,7 @@ internal sealed partial class ProjectProvisioner(
                 $"CREATE ROLE {api} {RoleAttributes}");
             await GrantAndCreateSchemaAsync(connection, transaction, project.Id, ifNotExists: false, cancellationToken).ConfigureAwait(false);
 
-            await outbox.WriteAsync(connection, transaction, ProjectCreated.Definition, organizationId, project.Id,
+            await outbox.WriteAsync(connection, transaction, ProjectCreated.Definition, organizationId, project.Id, resource: null,
                 new ProjectCreated(project.Id, organizationId, project.Name.Value), project.CreatedAt, cancellationToken).ConfigureAwait(false);
             await audit.WriteAsync(connection, transaction,
                 new AuditEntry(ProjectCreated.Type, "project", project.Id.ToString(), CreatedDiff(project.Name.Value), organizationId, project.Id, project.CreatedAt), cancellationToken).ConfigureAwait(false);

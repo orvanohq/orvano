@@ -8,14 +8,22 @@ using Orvano.Wire.Ids;
 namespace Orvano.Infrastructure.Core;
 
 /// <summary>
-/// The <c>core</c> schema: the outbox, the audit log and the idempotency keys. The app login may only insert into the
-/// first two, and has full rights on the third; the writers use plain Npgsql, so this context exists for the migrations.
+/// The <c>core</c> schema: the outbox, the audit log, the idempotency keys and the event pipeline (spec 0008). The app
+/// login may only insert into the outbox and the audit log, only read the event log and its state row, and run the two
+/// pipeline functions; it has full rights on the rest. Runtime code uses plain Npgsql, so this context exists for the
+/// migrations.
 /// </summary>
 internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : OrvanoDbContext(options)
 {
     public const string Schema = "core";
 
     public static readonly IReadOnlyList<string> InsertOnlyTables = ["outbox_events", "audit_events"];
+
+    public static readonly IReadOnlyList<string> ReadOnlyTables = ["events", "event_log_state"];
+
+    public static readonly IReadOnlyList<string> AppFunctions = ["relay_outbox", "trim_events"];
+
+    private const string ActorCheck = "actor_type = 'system' OR actor_id IS NOT NULL";
 
     public DbSet<OutboxEventRecord> OutboxEvents => Set<OutboxEventRecord>();
 
@@ -29,12 +37,98 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
 
         modelBuilder.Entity<OutboxEventRecord>(entity =>
         {
-            entity.ToTable("outbox_events", table => table.HasCheckConstraint("ck_outbox_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL"));
+            entity.ToTable("outbox_events", table =>
+            {
+                table.HasCheckConstraint("ck_outbox_events_actor", ActorCheck);
+                table.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
+            });
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Seq).UseIdentityAlwaysColumn();
+            entity.HasIndex(e => e.Seq).IsUnique().HasDatabaseName("ix_outbox_events_seq");
             entity.Property(e => e.Type).IsRequired();
             entity.Property(e => e.ActorType).IsRequired();
             entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+        });
+
+        // Spec 0008, the event pipeline. No foreign keys: the log is trimmed, and a deleted project never blocks on it.
+        modelBuilder.Entity<EventLogStateRecord>(entity =>
+        {
+            entity.ToTable("event_log_state", table => table.HasCheckConstraint("ck_event_log_state_one_row", "id"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever().HasDefaultValue(true);
+            entity.Property(e => e.LastPosition).HasDefaultValue(0L);
+        });
+
+        modelBuilder.Entity<EventRecord>(entity =>
+        {
+            entity.ToTable("events", table => table.HasCheckConstraint("ck_events_actor", ActorCheck));
+            entity.HasKey(e => e.Position);
+            entity.Property(e => e.Position).ValueGeneratedNever();
+            entity.HasIndex(e => e.Id).IsUnique().HasDatabaseName("ux_events_id");
+            entity.Property(e => e.Type).IsRequired();
+            entity.Property(e => e.ActorType).IsRequired();
+            entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+        });
+
+        modelBuilder.Entity<EventCursorRecord>(entity =>
+        {
+            entity.ToTable("event_cursors");
+            entity.HasKey(e => e.Consumer);
+            entity.Property(e => e.Attempts).HasDefaultValue(0);
+        });
+
+        modelBuilder.Entity<DeadEventRecord>(entity =>
+        {
+            entity.ToTable("dead_events", table => table.HasCheckConstraint("ck_dead_events_actor", ActorCheck));
+            entity.HasKey(e => new { e.Consumer, e.EventId });
+            entity.Property(e => e.Type).IsRequired();
+            entity.Property(e => e.ActorType).IsRequired();
+            entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.Error).IsRequired();
+            entity.HasIndex(e => e.FailedAt).HasDatabaseName("ix_dead_events_failed_at");
+        });
+
+        modelBuilder.Entity<ScheduleRecord>(entity =>
+        {
+            entity.ToTable("schedules", table =>
+            {
+                table.HasCheckConstraint("ck_schedules_source", "source IN ('code', 'data')");
+                table.HasCheckConstraint("ck_schedules_name", "char_length(name) BETWEEN 1 AND 200");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Name).IsRequired();
+            entity.HasIndex(e => e.Name).IsUnique().HasDatabaseName("ux_schedules_name");
+            entity.Property(e => e.Source).IsRequired();
+            entity.Property(e => e.Cron).IsRequired();
+            entity.Property(e => e.TimeZone).IsRequired().HasDefaultValue("UTC");
+            entity.Property(e => e.JobKind).IsRequired();
+            entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.Enabled).HasDefaultValue(true);
+            entity.HasIndex(e => e.NextRunAt).HasDatabaseName("ix_schedules_due").HasFilter("enabled AND next_run_at IS NOT NULL");
+        });
+
+        modelBuilder.Entity<JobRecord>(entity =>
+        {
+            entity.ToTable("jobs", table =>
+            {
+                table.HasCheckConstraint("ck_jobs_state", "state IN ('queued', 'running', 'dead')");
+                table.HasCheckConstraint("ck_jobs_lock", "(state = 'running') = (locked_by IS NOT NULL) AND (state = 'running') = (lock_token IS NOT NULL) AND (state = 'running') = (locked_until IS NOT NULL)");
+                table.HasCheckConstraint("ck_jobs_dead", "(state = 'dead') = (dead_at IS NOT NULL)");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.Kind).IsRequired();
+            entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.State).IsRequired();
+            entity.Property(e => e.Attempts).HasDefaultValue(0);
+            entity.Property(e => e.DedupeKey).HasMaxLength(200);
+            entity.Property(e => e.LastError).HasMaxLength(2000);
+            entity.HasIndex(e => new { e.Kind, e.RunAt, e.Id }).HasDatabaseName("ix_jobs_ready").HasFilter("state = 'queued'");
+            entity.HasIndex(e => e.LockedUntil).HasDatabaseName("ix_jobs_running").HasFilter("state = 'running'");
+            entity.HasIndex(e => e.DeadAt).HasDatabaseName("ix_jobs_dead").HasFilter("state = 'dead'");
+            entity.HasIndex(e => e.DedupeKey).IsUnique().HasDatabaseName("ux_jobs_dedupe_key").HasFilter("dedupe_key IS NOT NULL AND state <> 'dead'");
         });
 
         modelBuilder.Entity<AuditEventRecord>(entity =>
@@ -67,12 +161,16 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
     }
 }
 
-/// <summary>A row of <c>core.outbox_events</c>. The envelope is fixed by spec 0005.</summary>
+/// <summary>A row of <c>core.outbox_events</c>. The envelope is fixed by spec 0005; spec 0008 adds <c>seq</c> and <c>resource</c>.</summary>
 internal sealed class OutboxEventRecord
 {
     public EventId Id { get; set; }
 
+    public long Seq { get; set; }
+
     public string Type { get; set; } = "";
+
+    public string? Resource { get; set; }
 
     public OrganizationId? OrganizationId { get; set; }
 
@@ -145,6 +243,158 @@ internal sealed class IdempotencyKeyRecord
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>The one row of <c>core.event_log_state</c>: the highest position the relay has given out.</summary>
+internal sealed class EventLogStateRecord
+{
+    public bool Id { get; set; } = true;
+
+    public long LastPosition { get; set; }
+}
+
+/// <summary>A row of <c>core.events</c>, the ordered log (spec 0008).</summary>
+internal sealed class EventRecord
+{
+    public long Position { get; set; }
+
+    public Guid Id { get; set; }
+
+    public string Type { get; set; } = "";
+
+    public string? Resource { get; set; }
+
+    public Guid? OrganizationId { get; set; }
+
+    public Guid? ProjectId { get; set; }
+
+    public string ActorType { get; set; } = "";
+
+    public Guid? ActorId { get; set; }
+
+    public string Payload { get; set; } = "{}";
+
+    public DateTimeOffset OccurredAt { get; set; }
+
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
+/// <summary>A row of <c>core.event_cursors</c>: one consumer's bookmark (spec 0008).</summary>
+internal sealed class EventCursorRecord
+{
+    public string Consumer { get; set; } = "";
+
+    public long Position { get; set; }
+
+    public long? SingleUntil { get; set; }
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset? NextAttemptAt { get; set; }
+
+    public string? LastError { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A row of <c>core.dead_events</c>: a full copy of a parked event (spec 0008).</summary>
+internal sealed class DeadEventRecord
+{
+    public string Consumer { get; set; } = "";
+
+    public Guid EventId { get; set; }
+
+    public long Position { get; set; }
+
+    public string Type { get; set; } = "";
+
+    public string? Resource { get; set; }
+
+    public Guid? OrganizationId { get; set; }
+
+    public Guid? ProjectId { get; set; }
+
+    public string ActorType { get; set; } = "";
+
+    public Guid? ActorId { get; set; }
+
+    public string Payload { get; set; } = "{}";
+
+    public DateTimeOffset OccurredAt { get; set; }
+
+    public DateTimeOffset RecordedAt { get; set; }
+
+    public string Error { get; set; } = "";
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset FailedAt { get; set; }
+}
+
+/// <summary>A row of <c>core.schedules</c> (spec 0008).</summary>
+internal sealed class ScheduleRecord
+{
+    public Guid Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public string Source { get; set; } = "";
+
+    public string Cron { get; set; } = "";
+
+    public string TimeZone { get; set; } = "UTC";
+
+    public string JobKind { get; set; } = "";
+
+    public string Payload { get; set; } = "{}";
+
+    public Guid? OrganizationId { get; set; }
+
+    public Guid? ProjectId { get; set; }
+
+    public bool Enabled { get; set; } = true;
+
+    public DateTimeOffset? NextRunAt { get; set; }
+
+    public DateTimeOffset? LastRunAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A row of <c>core.jobs</c> (spec 0008).</summary>
+internal sealed class JobRecord
+{
+    public Guid Id { get; set; }
+
+    public string Kind { get; set; } = "";
+
+    public string Payload { get; set; } = "{}";
+
+    public Guid? OrganizationId { get; set; }
+
+    public Guid? ProjectId { get; set; }
+
+    public string State { get; set; } = "";
+
+    public DateTimeOffset RunAt { get; set; }
+
+    public int Attempts { get; set; }
+
+    public Guid? LockedBy { get; set; }
+
+    public Guid? LockToken { get; set; }
+
+    public DateTimeOffset? LockedUntil { get; set; }
+
+    public string? DedupeKey { get; set; }
+
+    public string? LastError { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? DeadAt { get; set; }
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>

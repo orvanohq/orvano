@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
 using Orvano.Wire.Ids;
@@ -140,7 +141,20 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     // Every table with a project_id column that the app login may read, update or delete must carry the
-    // project_wall policy with row level security on, and an index that leads with project_id. Exempt: none yet.
+    // project_wall policy with row level security on, and an index that leads with project_id. Exempt (spec 0008):
+    // the pipeline's worker reads every project by design, and PipelineTableAllowListTests guards who names them.
+    internal static readonly string[] Exempt =
+    [
+        "core.dead_events",  // parked events of every project, replayed by the consumer that parked them
+        "core.events",       // the ordered log every consumer follows across projects
+        "core.jobs",         // the job runner claims due jobs of every project
+        "core.schedules",    // the scheduler fires due schedules of every project
+    ];
+
+    [Fact]
+    public void The_exempt_list_names_exactly_the_four_pipeline_tables() =>
+        Assert.Equal(["core.dead_events", "core.events", "core.jobs", "core.schedules"], Exempt);
+
     private async Task<List<string>> FindUnwalledTablesAsync() =>
         await ColumnAsync(_owner, """
             WITH scoped AS (
@@ -151,6 +165,7 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
               WHERE c.relkind IN ('r', 'p')
                 AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'prj\_%'
                 AND (has_table_privilege($1, c.oid, 'SELECT') OR has_table_privilege($1, c.oid, 'UPDATE') OR has_table_privilege($1, c.oid, 'DELETE'))
+                AND n.nspname || '.' || c.relname <> ALL($2)
             )
             SELECT name || ': no project_wall policy' FROM scoped s
             WHERE NOT s.relrowsecurity OR NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = s.oid AND p.polname = 'project_wall')
@@ -161,7 +176,7 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
               JOIN pg_attribute a ON a.attrelid = s.oid AND a.attnum = i.indkey[0]
               WHERE i.indrelid = s.oid AND a.attname = 'project_id')
             ORDER BY 1 DESC
-            """, Cancel, AppUser);
+            """, Cancel, AppUser, Exempt);
 
     [Fact]
     public async Task The_rows_an_ef_core_context_sees_follow_the_project_in_its_tenant_context()
@@ -181,7 +196,7 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
     {
         var tenant = new TenantContextHolder();
         tenant.Set(Actor.System, projectId: project);
-        return new ProbeDbContext(new DbContextOptionsBuilder<ProbeDbContext>().UseOrvano(AppLogin, "probe", tenant).Options);
+        return new ProbeDbContext(new DbContextOptionsBuilder<ProbeDbContext>().UseOrvano(AppLogin, "probe", tenant, new CommitSignals(new PipelineSignals())).Options);
     }
 
     private static async Task SetProjectAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project)

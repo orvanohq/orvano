@@ -8,6 +8,7 @@ using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Tenancy;
 
 namespace Orvano.Infrastructure.Database;
@@ -85,7 +86,7 @@ public static class DatabaseServiceCollectionExtensions
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<IAuditWriter, AuditWriter>();
 
-        services.AddOrvanoDbContext<CoreDbContext>(CoreDbContext.Schema, CoreDbContext.InsertOnlyTables);
+        services.AddOrvanoDbContext<CoreDbContext>(CoreDbContext.Schema, CoreDbContext.InsertOnlyTables, readOnlyTables: CoreDbContext.ReadOnlyTables, functions: CoreDbContext.AppFunctions);
 
         return services;
     }
@@ -93,14 +94,18 @@ public static class DatabaseServiceCollectionExtensions
     /// <summary>
     /// Registers a module's DbContext against the app login and records its schema for the startup steps, in
     /// registration order: migrated in step 4, granted in step 5 (<paramref name="insertOnlyTables"/> get
-    /// <c>INSERT</c> only), and <paramref name="startupTask"/> run in step 6 with its own owner connection.
-    /// DbContext pooling is not allowed: the project wall interceptor reads the scoped <see cref="ITenantContext"/>.
+    /// <c>INSERT</c> only, <paramref name="readOnlyTables"/> <c>SELECT</c> only, and the schema's
+    /// <paramref name="functions"/> <c>EXECUTE</c>), and <paramref name="startupTask"/> run in step 6 with its own owner
+    /// connection. DbContext pooling is not allowed: the project wall interceptor reads the scoped
+    /// <see cref="ITenantContext"/>.
     /// </summary>
     public static IServiceCollection AddOrvanoDbContext<TContext>(
         this IServiceCollection services,
         string schema,
         IReadOnlyList<string>? insertOnlyTables = null,
-        Func<IServiceProvider, CancellationToken, Task>? startupTask = null)
+        Func<IServiceProvider, CancellationToken, Task>? startupTask = null,
+        IReadOnlyList<string>? readOnlyTables = null,
+        IReadOnlyList<string>? functions = null)
         where TContext : OrvanoDbContext
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -115,10 +120,12 @@ public static class DatabaseServiceCollectionExtensions
             insertOnlyTables ?? [],
             (provider, connection) => ActivatorUtilities.CreateInstance<TContext>(
                 provider, OrvanoDbContextOptions.ForMigration<TContext>(connection, schema, provider.GetService<ILoggerFactory>())),
-            startupTask));
+            startupTask,
+            readOnlyTables ?? [],
+            functions ?? []));
 
         services.AddDbContext<TContext>((provider, options) =>
-            options.UseOrvano(provider.GetRequiredService<NpgsqlDataSource>(), schema, provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<IDryRunContext>()));
+            options.UseOrvano(provider.GetRequiredService<NpgsqlDataSource>(), schema, provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<CommitSignals>(), provider.GetRequiredService<IDryRunContext>()));
 
         return services;
     }

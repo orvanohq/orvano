@@ -71,7 +71,7 @@ internal sealed class ContractBuilder(IServiceProvider services)
         };
 
         var entries = services.GetRequiredService<EventCatalog>().All
-            .Select(d => new EventCatalogEntry(d.Type, d.Summary, d.Description, Element(options.GetJsonSchemaAsNode(d.PayloadType, exporter))))
+            .Select(d => new EventCatalogEntry(d.Type, d.Summary, d.Description, d.Resource, Element(options.GetJsonSchemaAsNode(d.PayloadType, exporter))))
             .ToList();
         return new EventCatalogDocument(CatalogVersion, Element(options.GetJsonSchemaAsNode(typeof(EventEnvelope), exporter)), entries);
     }

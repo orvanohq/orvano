@@ -4,6 +4,7 @@ using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Idempotency;
+using Orvano.Infrastructure.Events;
 using Orvano.Wire;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
@@ -25,10 +26,15 @@ public interface IOutboxWriter
     /// <param name="definition">The event's registered definition, such as <c>ProjectCreated.Definition</c>.</param>
     /// <param name="organizationId">The organization the event belongs to, when any.</param>
     /// <param name="projectId">The project the event belongs to, when any.</param>
+    /// <param name="resource">
+    /// What the event is about, such as a table name, when the definition declares a resource noun; else
+    /// <see langword="null"/>. Throws <see cref="ArgumentException"/> when it does not match the definition or breaks
+    /// the grammar <c>^[a-z0-9_-]{1,63}$</c> (spec 0008).
+    /// </param>
     /// <param name="payload">The payload, a type from <c>Orvano.Wire/Events</c>. Never a secret.</param>
     /// <param name="occurredAt">When the change happened: the caller's one <see cref="TimeProvider"/> read for this change, so the event, the audit row and the changed rows carry the same time.</param>
     /// <param name="cancellationToken">Cancels the insert.</param>
-    Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken);
+    Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken);
 }
 
 /// <summary>One audit row. The actor, IP and request ID come from <see cref="ITenantContext"/>.</summary>
@@ -74,26 +80,39 @@ internal static class WriterGuard
     public static NpgsqlParameter Jsonb(string? value) => new() { Value = (object?)value ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Jsonb };
 
     public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value.ToUniversalTime(), NpgsqlDbType = NpgsqlDbType.TimestampTz };
+
+    public static NpgsqlParameter NullableTime(DateTimeOffset? value) => new() { Value = value is { } v ? v.ToUniversalTime() : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
 }
 
 // In a dry run it marks the transaction (so the Postgres backstop refuses its commit) and records the event; with an
-// idempotency claim it marks the key committed in the same transaction (spec 0006).
-internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, IdempotencyClaim claim, EventCatalog events) : IOutboxWriter
+// idempotency claim it marks the key committed in the same transaction (spec 0006). Outside a dry run it marks the
+// Outbox wake signal, which the commit point pulses after a real commit (spec 0008).
+internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, IdempotencyClaim claim, EventCatalog events, CommitSignals signals) : IOutboxWriter
 {
     private const string Sql = """
-        INSERT INTO core.outbox_events (id, type, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO core.outbox_events (id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         """;
 
     private const string MarkDryRun = "SELECT set_config('orvano.dry_run', 'on', true)";
 
-    public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken)
+    public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken)
     {
         WriterGuard.RequireOpenTransaction(connection, transaction);
         ArgumentNullException.ThrowIfNull(definition);
         if (!events.IsRegistered(definition))
         {
             throw new InvalidOperationException($"The event '{definition.Type}' is not registered. Add it with AddEvents.");
+        }
+
+        if (definition.Resource is null && resource is not null)
+        {
+            throw new ArgumentException($"The event '{definition.Type}' declares no resource noun, so it takes no resource.", nameof(resource));
+        }
+
+        if (definition.Resource is { } noun && !EventTopic.IsValidResource(resource))
+        {
+            throw new ArgumentException($"The event '{definition.Type}' needs a {noun} name of 1 to 63 lowercase letters, digits, underscores or hyphens.", nameof(resource));
         }
 
         var type = definition.Type;
@@ -110,6 +129,7 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
         {
             command.Parameters.Add(WriterGuard.Uuid(EventId.New().Value));
             command.Parameters.Add(WriterGuard.Text(type));
+            command.Parameters.Add(WriterGuard.Text(resource));
             command.Parameters.Add(WriterGuard.Uuid(organizationId?.Value));
             command.Parameters.Add(WriterGuard.Uuid(projectId?.Value));
             command.Parameters.Add(WriterGuard.Text(actor.Type.ToName()));
@@ -122,6 +142,10 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
         if (dryRun.Active)
         {
             dryRun.RecordEvent(type, json);
+        }
+        else
+        {
+            signals.Mark(PipelineSignal.Outbox);
         }
 
         await claim.MarkCommittedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);

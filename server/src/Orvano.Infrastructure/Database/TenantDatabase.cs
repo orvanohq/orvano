@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Events;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Infrastructure.Database;
@@ -58,7 +59,7 @@ public sealed class ProjectNotProvisionedException : Exception
     }
 }
 
-internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadiness readiness, IOptions<DatabaseOptions> options, IDryRunContext dryRun) : ITenantDatabase
+internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadiness readiness, IOptions<DatabaseOptions> options, IDryRunContext dryRun, CommitSignals signals) : ITenantDatabase
 {
     private const string Sql = """
         SELECT set_config('orvano.project_id', $1, true),
@@ -93,7 +94,7 @@ internal sealed class TenantDatabase(NpgsqlDataSource appLogin, DatabaseReadines
             command.Parameters.Add(Text(role));
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
-            return new TenantTransaction(connection, transaction, role, searchPath, dryRun);
+            return new TenantTransaction(connection, transaction, role, searchPath, dryRun, signals);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.InvalidParameterValue)
         {

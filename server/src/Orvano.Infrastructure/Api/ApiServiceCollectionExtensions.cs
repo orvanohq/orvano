@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.RateLimiting;
 using Orvano.Infrastructure.Api.Requests;
+using Orvano.Infrastructure.Events;
 using Orvano.Wire.Errors;
 
 namespace Orvano.Infrastructure.Api;
@@ -121,6 +122,8 @@ public static class ApiServiceCollectionExtensions
         services.TryAddScoped<DryRunContext>();
         services.TryAddScoped<IDryRunContext>(provider => provider.GetRequiredService<DryRunContext>());
         services.TryAddScoped<ChangeCommitter>();
+        services.TryAddSingleton<IPipelineSignals, PipelineSignals>();
+        services.TryAddScoped<CommitSignals>();
         services.TryAddScoped<IdempotencyClaim>();
         return services;
     }

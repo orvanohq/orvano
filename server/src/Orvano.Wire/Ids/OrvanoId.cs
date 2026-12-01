@@ -39,6 +39,8 @@ public static class OrvanoId
         Describe<AuditEventId>(),
         Describe<EventId>(),
         Describe<RequestId>(),
+        Describe<JobId>(),
+        Describe<ScheduleId>(),
     ];
 
     /// <summary>

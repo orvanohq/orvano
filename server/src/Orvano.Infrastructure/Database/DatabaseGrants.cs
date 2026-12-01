@@ -11,6 +11,7 @@ internal static class DatabaseGrants
 {
     public const string FullRights = "SELECT, INSERT, UPDATE, DELETE";
     public const string InsertOnly = "INSERT";
+    public const string ReadOnly = "SELECT";
 
     public static async Task HardenAsync(NpgsqlConnection connection, DatabaseLogins logins, CancellationToken cancellationToken)
     {
@@ -41,9 +42,16 @@ internal static class DatabaseGrants
             foreach (var table in await TablesAsync(connection, transaction, registration.Schema, cancellationToken).ConfigureAwait(false))
             {
                 var target = $"{schema}.{ProjectWall.QuoteIdentifier(table)}";
-                var rights = registration.InsertOnlyTables.Contains(table) ? InsertOnly : FullRights;
+                var rights = registration.InsertOnlyTables.Contains(table) ? InsertOnly
+                    : registration.ReadOnlyTables.Contains(table) ? ReadOnly
+                    : FullRights;
                 await ExecuteAsync(connection, transaction, $"REVOKE ALL ON TABLE {target} FROM {app}", cancellationToken).ConfigureAwait(false);
                 await ExecuteAsync(connection, transaction, $"GRANT {rights} ON TABLE {target} TO {app}", cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var function in await FunctionsAsync(connection, transaction, registration.Schema, registration.Functions, cancellationToken).ConfigureAwait(false))
+            {
+                await ExecuteAsync(connection, transaction, $"GRANT EXECUTE ON FUNCTION {schema}.{function} TO {app}", cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -65,6 +73,33 @@ internal static class DatabaseGrants
         }
 
         return tables;
+    }
+
+    // Each function's quoted name and argument types, such as relay_outbox(p_limit integer, p_now timestamp with time zone).
+    private static async Task<List<string>> FunctionsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string schema, IReadOnlyList<string> names, CancellationToken cancellationToken)
+    {
+        var functions = new List<string>();
+        if (names.Count == 0)
+        {
+            return functions;
+        }
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT quote_ident(p.proname) || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')'
+            FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = $1 AND p.proname = ANY($2) ORDER BY 1
+            """, connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = schema, NpgsqlDbType = NpgsqlDbType.Text });
+        command.Parameters.Add(new NpgsqlParameter { Value = names.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            functions.Add(reader.GetString(0));
+        }
+
+        return functions;
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, CancellationToken cancellationToken)

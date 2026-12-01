@@ -37,7 +37,8 @@ public static class ApiTestHost
         string? connectionString,
         IReadOnlyDictionary<string, string>? settings = null,
         Action<IServiceCollection>? configureServices = null,
-        bool withProbes = true)
+        bool withProbes = true,
+        bool withPipeline = false)
     {
         var merged = new Dictionary<string, string>
         {
@@ -60,7 +61,7 @@ public static class ApiTestHost
             }
 
             configureServices?.Invoke(services);
-        });
+        }, withPipeline: withPipeline);
     }
 
     /// <summary>A header value for an actor.</summary>

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using Microsoft.OpenApi;
+using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Infrastructure.Api.Contract;
@@ -14,6 +15,9 @@ internal static partial class WireSchemaRules
 {
     /// <summary>The pattern of an ID with this prefix: the prefix, an underscore and 26 lowercase Crockford base32 characters.</summary>
     public static string IdPattern(string prefix) => $"^{prefix}_[0-9a-hjkmnp-tv-z]{{{OrvanoId.SuffixLength}}}$";
+
+    /// <summary>The pattern of <c>actor.id</c> in an event envelope: an account, user, API key or agent ID.</summary>
+    public const string ActorIdPattern = "^(acc|usr|key|agt)_[0-9a-hjkmnp-tv-z]{26}$";
 
     /// <summary>Copies the keywords this generator emits from one schema into another.</summary>
     public static void CopyInto(OpenApiSchema source, OpenApiSchema target)
@@ -75,6 +79,16 @@ internal static partial class WireSchemaRules
         if (schema is not JsonObject node)
         {
             return schema;
+        }
+
+        // Spec 0008: an actor's ID is the prefixed ID that fits its type, or null for the system.
+        if (type == typeof(EventActor) && node["properties"] is JsonObject actor)
+        {
+            actor["id"] = new JsonObject
+            {
+                ["type"] = new JsonArray("string", "null"),
+                ["pattern"] = ActorIdPattern,
+            };
         }
 
         if (node["properties"] is JsonObject properties)

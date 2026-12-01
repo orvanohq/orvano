@@ -496,6 +496,7 @@
           "type",
           "summary",
           "description",
+          "resource",
           "payload"
         ],
         "type": "object",
@@ -508,6 +509,12 @@
           },
           "description": {
             "type": "string"
+          },
+          "resource": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "payload": {}
         },

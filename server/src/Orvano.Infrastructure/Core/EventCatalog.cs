@@ -9,7 +9,8 @@ internal sealed record EventRegistration(IReadOnlyList<EventDefinition> Definiti
 
 /// <summary>
 /// Every registered event (spec 0007, "The catalogs"). Built when the host starts: a type that breaks the grammar, an
-/// empty summary or description, or two definitions with one type stop startup. The outbox writer refuses a definition
+/// empty summary or description, a bad resource noun or one on a two part type (spec 0008), or two definitions with one
+/// type stop startup. The outbox writer refuses a definition
 /// that is not in it, so <c>events.yaml</c> is complete by construction.
 /// </summary>
 public sealed class EventCatalog
@@ -29,6 +30,19 @@ public sealed class EventCatalog
             if (string.IsNullOrWhiteSpace(definition.Summary) || string.IsNullOrWhiteSpace(definition.Description))
             {
                 throw new InvalidOperationException($"The event type '{definition.Type}' needs a summary and a description.");
+            }
+
+            if (definition.Resource is { } noun)
+            {
+                if (!EventDefinition.IsValidResourceNoun(noun))
+                {
+                    throw new InvalidOperationException($"The event type '{definition.Type}' has the resource noun '{noun}', which breaks the grammar: lowercase snake_case, such as table.");
+                }
+
+                if (definition.Type.Count(c => c == '.') != 2)
+                {
+                    throw new InvalidOperationException($"The event type '{definition.Type}' declares the resource noun '{noun}', so it needs three parts, such as db.row.created.");
+                }
             }
 
             if (!_byType.TryAdd(definition.Type, definition))

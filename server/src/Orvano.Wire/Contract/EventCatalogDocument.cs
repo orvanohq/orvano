@@ -12,5 +12,9 @@ public sealed record EventCatalogDocument(int Version, JsonElement Envelope, IRe
 /// <param name="Type">The event type, such as <c>project.created</c>.</param>
 /// <param name="Summary">One short line.</param>
 /// <param name="Description">When the event is sent.</param>
+/// <param name="Resource">
+/// The noun the event's <c>resource</c> names, such as <c>table</c>, or <c>null</c> when the event is about no resource
+/// (spec 0008).
+/// </param>
 /// <param name="Payload">The JSON Schema of its payload.</param>
-public sealed record EventCatalogEntry(string Type, string Summary, string Description, JsonElement Payload);
+public sealed record EventCatalogEntry(string Type, string Summary, string Description, string? Resource, JsonElement Payload);

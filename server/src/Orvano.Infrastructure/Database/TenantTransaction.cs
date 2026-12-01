@@ -1,6 +1,7 @@
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Events;
 
 namespace Orvano.Infrastructure.Database;
 
@@ -16,11 +17,13 @@ public sealed class TenantTransaction : IAsyncDisposable
     private readonly string _role;
     private readonly string _searchPath;
     private readonly IDryRunContext? _dryRun;
+    private readonly CommitSignals? _signals;
     private bool _broken;
 
-    internal TenantTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, string searchPath, IDryRunContext? dryRun = null)
+    internal TenantTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, string role, string searchPath, IDryRunContext? dryRun = null, CommitSignals? signals = null)
     {
         _dryRun = dryRun;
+        _signals = signals;
         Connection = connection;
         Transaction = transaction;
         _role = role;
@@ -34,21 +37,33 @@ public sealed class TenantTransaction : IAsyncDisposable
     public NpgsqlTransaction Transaction { get; }
 
     /// <summary>
-    /// Commits, or rolls back with no error during a dry run (spec 0006). Refused after a
-    /// <see cref="RunAsPlatformAsync"/> callback threw.
+    /// Commits, or rolls back with no error during a dry run (spec 0006). After a real commit it pulses the scope's
+    /// wake signals (spec 0008). Refused after a <see cref="RunAsPlatformAsync"/> callback threw.
     /// </summary>
-    public Task CommitAsync(CancellationToken cancellationToken)
+    public async Task CommitAsync(CancellationToken cancellationToken)
     {
         if (_broken)
         {
             throw new InvalidOperationException("A platform callback failed in this transaction, so it can only be rolled back.");
         }
 
-        return _dryRun?.Active == true ? Transaction.RollbackAsync(cancellationToken) : Transaction.CommitAsync(cancellationToken);
+        if (_dryRun?.Active == true)
+        {
+            await Transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            _signals?.Clear();
+            return;
+        }
+
+        await Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        _signals?.Flush();
     }
 
-    /// <summary>Rolls back.</summary>
-    public Task RollbackAsync(CancellationToken cancellationToken) => Transaction.RollbackAsync(cancellationToken);
+    /// <summary>Rolls back and drops the scope's wake signal marks.</summary>
+    public async Task RollbackAsync(CancellationToken cancellationToken)
+    {
+        await Transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        _signals?.Clear();
+    }
 
     /// <summary>
     /// Runs the callback as the app login with <c>search_path</c> set to <c>pg_catalog</c>, inside this transaction,

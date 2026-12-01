@@ -59,6 +59,7 @@ public static class Extensions
             .WithMetrics(metrics =>
             {
                 metrics.AddMeter("Orvano.Api")
+                    .AddMeter("Orvano.Pipeline")
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation();
