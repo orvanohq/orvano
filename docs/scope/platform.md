@@ -82,7 +82,7 @@ Spec [0010](../specs/0010-instance-admin-console-sign-in/index.md) · code in `s
   - [x] Console: the dev proxy, the API client, the session gate, the setup and sign in screens, the account menu (AC-16, AC-17)
   - [x] Sign out, account and host commands: sign out and sign out everywhere, `PATCH /v1/account`, `account reset-password` and `account list` (AC-13, AC-14, AC-15)
   - [x] Hardening, deploy and docs: the meter and trim job, contract cases, Compose and the smoke test, the first run docs page, the amendments (AC-17, AC-18, AC-19)
-- [ ] Verify it: `/check verify instance admin & console sign in`
+- [x] Verify it: `/check verify instance admin & console sign in`
 - [ ] Test it: `/test instance admin & console sign in`
 
 ### 13. Members & roles · needs a decision · Beta
