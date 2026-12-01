@@ -1,0 +1,146 @@
+import { test as base, type Page, type Route } from "@playwright/test";
+
+import type { ProblemBody, SessionBody } from "../src/lib/api/types";
+
+export { expect } from "@playwright/test";
+
+/** A signed in admin whose organization exists. */
+export const signedIn: SessionBody = {
+  session: {
+    id: "ses_01jf8k2m4q0000000000000000",
+    created_at: "2026-12-01T10:00:00.000000Z",
+    last_seen_at: "2026-12-01T10:00:00.000000Z",
+    idle_expires_at: "2026-12-08T10:00:00.000000Z",
+    expires_at: "2026-12-31T10:00:00.000000Z",
+  },
+  account: {
+    id: "acc_01jf8k2m4q0000000000000000",
+    email: "ada@example.com",
+    name: "Ada Lovelace",
+    created_at: "2026-12-01T10:00:00.000000Z",
+  },
+  organization: {
+    id: "org_01jf8k2m4q0000000000000000",
+    name: "Acme",
+    slug: "acme",
+  },
+  role: "admin",
+  csrf_token: "csrf-token-for-tests",
+};
+
+/** A canned answer: a JSON body with a status and headers, a network failure, or a problem. */
+export type Answer =
+  | { status: number; body?: unknown; headers?: Record<string, string> }
+  | "network";
+
+export function problem(
+  status: number,
+  code: string,
+  detail: string,
+  extra: Partial<ProblemBody> = {},
+  headers: Record<string, string> = {},
+): Answer {
+  return {
+    status,
+    headers: { "Content-Type": "application/problem+json", ...headers },
+    body: {
+      type: `https://orvano.dev/errors/${code}`,
+      title: code,
+      status,
+      code,
+      detail,
+      hint: "A hint.",
+      docs_url: "https://orvano.dev/docs/api/errors/",
+      request_id: "req_01jf8k2m4q0000000000000000",
+      ...extra,
+    },
+  };
+}
+
+export const unauthorized = problem(
+  401,
+  "auth.required",
+  "This call needs a signed in caller.",
+);
+
+/**
+ * Mocks `/v1` for a page (spec 0010, "console/tests"): every page test starts signed in, with the instance claimed.
+ * A test sets `answers` per `METHOD /path` before it navigates; an answer may be a list, used in turn and then the
+ * last one kept. Every request is recorded with its headers and body.
+ */
+export class ApiMock {
+  readonly requests: {
+    method: string;
+    path: string;
+    headers: Record<string, string>;
+    body: unknown;
+  }[] = [];
+  private readonly answers = new Map<string, Answer[]>([
+    ["GET /v1/account/session", [{ status: 200, body: signedIn }]],
+    ["GET /v1/setup", [{ status: 200, body: { claimed: true } }]],
+  ]);
+
+  set(key: string, ...answers: Answer[]) {
+    this.answers.set(key, answers);
+  }
+
+  /** Signed out on a claimed instance (or an unclaimed one). */
+  signedOut(claimed = true) {
+    this.set("GET /v1/account/session", unauthorized);
+    this.set("GET /v1/setup", { status: 200, body: { claimed } });
+  }
+
+  sent(key: string) {
+    return this.requests.filter((r) => `${r.method} ${r.path}` === key);
+  }
+
+  async install(page: Page) {
+    await page.route("**/v1/**", (route) => this.answer(route));
+  }
+
+  private async answer(route: Route) {
+    const request = route.request();
+    const url = new URL(request.url());
+    const key = `${request.method()} ${url.pathname}`;
+    let body: unknown = undefined;
+    try {
+      body = request.postDataJSON();
+    } catch {
+      body = request.postData();
+    }
+    this.requests.push({
+      method: request.method(),
+      path: url.pathname,
+      headers: request.headers(),
+      body,
+    });
+
+    const queue = this.answers.get(key);
+    const answer = queue
+      ? queue.length > 1
+        ? queue.shift()!
+        : queue[0]
+      : problem(404, "route.not_found", `No mock for ${key}.`);
+    if (answer === "network") {
+      await route.abort("connectionrefused");
+      return;
+    }
+
+    await route.fulfill({
+      status: answer.status,
+      headers: { "Content-Type": "application/json", ...answer.headers },
+      body: answer.body === undefined ? "" : JSON.stringify(answer.body),
+    });
+  }
+}
+
+export const test = base.extend<{ api: ApiMock }>({
+  api: [
+    async ({ page }, use) => {
+      const api = new ApiMock();
+      await api.install(page);
+      await use(api);
+    },
+    { auto: true },
+  ],
+});

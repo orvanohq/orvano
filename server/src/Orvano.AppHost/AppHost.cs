@@ -15,18 +15,20 @@ var executor = builder.AddProject<Projects.Orvano_Executor>("orvano-executor")
 // Wiping the user secrets makes a new key, and the dev database must then be reset.
 var masterKey = builder.AddParameter("master-key", new MasterKeyDefault(), secret: true, persist: true);
 
-builder.AddProject<Projects.Orvano_Host>("orvano")
+var orvano = builder.AddProject<Projects.Orvano_Host>("orvano")
     .WithReference(database, connectionName: "orvano")
     .WithEnvironment("Secrets__MasterKey", masterKey)
     .WaitFor(database)
     .WithHttpHealthCheck("/readyz")
     .WithEnvironment("Executor__BaseUrl", executor.GetEndpoint("http"));
 
-// The console's Next.js dev server, with hot reload. It references nothing: the console makes no API calls yet.
-// next dev reads PORT; the dashboard link opens /console/, the base path.
-builder.AddJavaScriptApp("console", "../../../console", "dev")
+// The console's Next.js dev server, with hot reload. next dev reads PORT; the dashboard link opens /console/, the base
+// path. It proxies /v1 to orvano (ORVANO_API_URL, spec 0010 "Dev proxy"), so the browser sees one origin and the
+// session cookie works; orvano accepts the dev server's origin in its CSRF check (Auth:AllowedOrigins).
+var console = builder.AddJavaScriptApp("console", "../../../console", "dev")
     .WithPnpm()
     .WithHttpEndpoint(env: "PORT")
+    .WithEnvironment("ORVANO_API_URL", orvano.GetEndpoint("http"))
     .WithUrls(context =>
     {
         foreach (var url in context.Urls)
@@ -34,6 +36,8 @@ builder.AddJavaScriptApp("console", "../../../console", "dev")
             url.Url = new UriBuilder(url.Url) { Path = "/console/" }.ToString();
         }
     });
+
+orvano.WithEnvironment("Auth__AllowedOrigins__0", console.GetEndpoint("http"));
 
 builder.Build().Run();
 

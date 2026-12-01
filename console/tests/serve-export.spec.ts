@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 /**
  * The test server mirrors the host's /console rules (spec 0003, "HTTP surface"). Same order as the host's

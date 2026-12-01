@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 // The console is a static export served by orvano at /console.
-// It talks to Orvano only through the public API (via the TypeScript SDK, feature 17).
-const nextConfig: NextConfig = {
-  output: "export",
+// It talks to Orvano only through the public API (a small typed client now, the TypeScript SDK at feature 21).
+const shared: NextConfig = {
   basePath: "/console",
   // Every page exports as <route>/index.html, so the host's static file rules serve it (spec 0003).
   trailingSlash: true,
@@ -18,4 +18,33 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * `next build` writes the static export. `next dev` serves the console on its own port, so it proxies `/v1` to the
+ * API the AppHost names in `ORVANO_API_URL` (spec 0010, "Dev proxy"): the browser then sees one origin, and the
+ * session cookie and the CSRF check work as they do behind Caddy. Static exports cannot rewrite, so the rewrite
+ * exists only in development.
+ */
+export default function config(phase: string): NextConfig {
+  if (phase !== PHASE_DEVELOPMENT_SERVER) {
+    return { ...shared, output: "export" };
+  }
+
+  const api = process.env.ORVANO_API_URL?.replace(/\/+$/, "");
+  return {
+    ...shared,
+    // trailingSlash would answer /v1/setup with a 308 to /v1/setup/ before the rewrite runs. The dev server has no
+    // export to match, so its page redirect goes too.
+    skipTrailingSlashRedirect: true,
+    async rewrites() {
+      return api
+        ? [
+            {
+              source: "/v1/:path*",
+              destination: `${api}/v1/:path*`,
+              basePath: false,
+            },
+          ]
+        : [];
+    },
+  };
+}

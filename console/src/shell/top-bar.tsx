@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { AccountMenu } from "@/auth/account-menu";
+
 import { InstanceAddress } from "./instance-address";
 import { NavDrawer } from "./nav-drawer";
 import { useProjectId } from "./project-id";
@@ -12,7 +14,7 @@ import { useRail } from "./use-rail";
 /**
  * The 48px top bar: the menu button (below 768px), the placeholder mark and "Orvano", the instance address,
  * the project id on project pages, and the theme menu. Later features add, on the right and in this order:
- * the approvals badge (75), the command palette trigger (88), then the user menu (12) after the theme menu.
+ * the approvals badge (75) and the command palette trigger (88). The account menu (12) sits after the theme menu.
  */
 export function TopBar() {
   const { kind } = useRail();
@@ -39,6 +41,7 @@ export function TopBar() {
       )}
       <div className="ml-auto flex items-center gap-1">
         <ThemeMenu />
+        <AccountMenu />
       </div>
     </header>
   );

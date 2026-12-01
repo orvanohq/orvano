@@ -8,10 +8,9 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./globals.css";
 
+import { SessionGate } from "@/auth/session-gate";
 import { Providers } from "@/shell/providers";
-import { Rail } from "@/shell/rail";
 import { SkipLink } from "@/shell/skip-link";
-import { TopBar } from "@/shell/top-bar";
 
 export const metadata: Metadata = {
   title: { template: "%s · Orvano", default: "Orvano" },
@@ -19,8 +18,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * Every page shares the skip link, the top bar, the rail slot and `main#main` (spec 0003, "Layout ownership").
- * The rail is picked from the path, so the prerendered HTML already has the right one.
+ * Every page shares the skip link, the providers and the session gate (spec 0010). The `(console)` pages add the
+ * top bar, the rail slot and `main#main` (spec 0003, "Layout ownership"); the `(entry)` pages, setup and sign in,
+ * have their own frame.
  */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -29,19 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body>
         <SkipLink />
         <Providers>
-          <div className="flex min-h-svh flex-col">
-            <TopBar />
-            <div className="flex flex-1">
-              <Rail />
-              <main
-                id="main"
-                tabIndex={-1}
-                className="min-w-0 flex-1 p-6 outline-none"
-              >
-                {children}
-              </main>
-            </div>
-          </div>
+          <SessionGate>{children}</SessionGate>
         </Providers>
       </body>
     </html>

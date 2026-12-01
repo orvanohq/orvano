@@ -1,0 +1,348 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  ApiProblem,
+  isSignedOut,
+  setSignedOutHandler,
+  waitInWords,
+} from "@/lib/api/client";
+
+import { EntryCard, EntryFrame } from "./entry-frame";
+import {
+  currentNext,
+  isEntryPath,
+  normalisePath,
+  projectsRoute,
+  safeNext,
+  sessionKey,
+  setupRoute,
+  signInRoute,
+  useSessionQuery,
+  useSetupQuery,
+} from "./session";
+
+/** Waits before each automatic retry of an unreachable Orvano: 2, 4, 8, 16, then every 30 seconds. */
+const retryDelays = [2, 4, 8, 16];
+const retryEvery = 30;
+
+/** How long "finishing setup" polls for the organization before it gives up. */
+const setupPollSeconds = 30;
+
+/**
+ * Every console page sits behind this (spec 0010, "Session gate"). It reads the session; signed out it asks the setup
+ * status and leads to `/console/setup/` (unclaimed) or `/console/sign-in/?next=…` (claimed). Signed in on an entry
+ * page it leads to the Projects page; signed in before the organization exists it shows "finishing setup". When Orvano
+ * cannot answer it shows one "can't reach Orvano" state that retries by itself. The console is a static export, so
+ * all of this runs in the browser.
+ */
+export function SessionGate({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const client = useQueryClient();
+  const entry = isEntryPath(pathname);
+  const session = useSessionQuery();
+  const signedOut = isSignedOut(session.error);
+  const setup = useSetupQuery(signedOut);
+
+  // Any 401 elsewhere (a session that ended on another device) reads the session again, which leads to sign in.
+  useEffect(() => {
+    setSignedOutHandler(() => {
+      if (client.getQueryState(sessionKey)?.status === "success") {
+        void client.invalidateQueries({ queryKey: sessionKey });
+      }
+    });
+    return () => setSignedOutHandler(null);
+  }, [client]);
+
+  const target = where(
+    pathname,
+    session.data !== undefined,
+    signedOut ? setup.data?.claimed : undefined,
+  );
+  useEffect(() => {
+    if (target) {
+      router.replace(target);
+    }
+  }, [router, target]);
+
+  const failure = signedOut
+    ? setup.error
+    : session.error && !signedOut
+      ? session.error
+      : null;
+  const retry = useCallback(async () => {
+    if (session.error && !signedOut) {
+      await session.refetch();
+    } else {
+      await setup.refetch();
+    }
+  }, [session, setup, signedOut]);
+
+  if (failure) {
+    return <Unreachable error={failure} onRetry={retry} />;
+  }
+
+  const known =
+    session.data !== undefined || (signedOut && setup.data !== undefined);
+  if (!known || target) {
+    return <GateLoading />;
+  }
+
+  if (session.data && session.data.organization === null && !entry) {
+    return <FinishingSetup onPoll={() => session.refetch()} />;
+  }
+
+  return children;
+}
+
+/**
+ * Where the gate sends a page, or `null` to stay. `claimed` is the setup status, known only when signed out.
+ */
+function where(
+  pathname: string,
+  signedIn: boolean,
+  claimed: boolean | undefined,
+): string | null {
+  const path = normalisePath(pathname);
+  const onSetup = path === normalisePath(setupRoute);
+  const onSignIn = path === normalisePath(signInRoute);
+
+  if (signedIn) {
+    if (onSetup) {
+      return projectsRoute;
+    }
+    if (onSignIn) {
+      return safeNext(new URLSearchParams(window.location.search).get("next"));
+    }
+    return null;
+  }
+
+  if (claimed === undefined) {
+    return null;
+  }
+
+  if (!claimed) {
+    return onSetup ? null : setupRoute;
+  }
+
+  if (onSignIn) {
+    return null;
+  }
+
+  return onSetup
+    ? signInRoute
+    : `${signInRoute}?next=${encodeURIComponent(currentNext())}`;
+}
+
+/** A quiet full page placeholder while the session is read. */
+function GateLoading() {
+  return (
+    <div
+      aria-busy="true"
+      aria-live="polite"
+      className="flex min-h-svh flex-col bg-surface"
+    >
+      <span className="sr-only">Loading the console</span>
+      <div
+        aria-hidden="true"
+        className="h-12 shrink-0 border-b border-border"
+      />
+      <div aria-hidden="true" className="flex flex-1">
+        <div className="hidden w-14 shrink-0 border-r border-border bg-surface-subtle md:block" />
+        <div className="flex flex-1 flex-col gap-4 p-6">
+          <div className="h-7 w-48 animate-pulse rounded-md bg-surface-subtle" />
+          <div className="h-4 w-80 max-w-full animate-pulse rounded-md bg-surface-subtle" />
+          <div className="h-40 w-full max-w-3xl animate-pulse rounded-lg bg-surface-subtle" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Orvano gave no answer, or answered `503` or `429`: one state for all of them, retrying by itself after 2, 4, 8, 16
+ * and then every 30 seconds (or after `Retry-After`), with a button to retry now.
+ */
+function Unreachable({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => Promise<void>;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const retryAfter = error instanceof ApiProblem ? error.retryAfter : null;
+  const wait = retryAfter ?? retryDelays[attempt] ?? retryEvery;
+  const running = useRef(false);
+  const latest = useRef(onRetry);
+  useEffect(() => {
+    latest.current = onRetry;
+  }, [onRetry]);
+
+  const run = useCallback(async () => {
+    if (running.current) {
+      return;
+    }
+    running.current = true;
+    setRetrying(true);
+    try {
+      await latest.current();
+    } finally {
+      running.current = false;
+      setRetrying(false);
+      setAttempt((n) => n + 1);
+    }
+  }, []);
+
+  const detail =
+    error instanceof ApiProblem && error.status === 429
+      ? "Orvano is receiving too many requests right now."
+      : error instanceof ApiProblem && error.status === 503
+        ? "Orvano is starting or cannot reach its database right now."
+        : error instanceof ApiProblem
+          ? error.detail
+          : "The console could not reach the Orvano server. Check that it is running and that this address is right.";
+
+  return (
+    <EntryFrame>
+      <EntryCard
+        title="Can't reach Orvano"
+        description={detail}
+        headingId="gate-unreachable"
+      >
+        <p role="status" className="text-small text-ink-muted">
+          {retrying ? (
+            "Trying again…"
+          ) : (
+            <Countdown key={attempt} seconds={wait} onDone={run} />
+          )}
+        </p>
+        <Button
+          onClick={() => void run()}
+          disabled={retrying}
+          className="w-full"
+        >
+          Retry now
+        </Button>
+      </EntryCard>
+    </EntryFrame>
+  );
+}
+
+/**
+ * Signed in right after the claim, before the Projects module has made the organization: polls the session every
+ * second for up to 30 seconds, then says how to repair it (spec 0010, AC-16).
+ */
+function FinishingSetup({ onPoll }: { onPoll: () => Promise<unknown> }) {
+  const [gaveUp, setGaveUp] = useState(false);
+  const latest = useRef(onPoll);
+  useEffect(() => {
+    latest.current = onPoll;
+  }, [onPoll]);
+
+  useEffect(() => {
+    const started = Date.now();
+    const poll = window.setInterval(() => {
+      if (Date.now() - started >= setupPollSeconds * 1000) {
+        window.clearInterval(poll);
+        setGaveUp(true);
+        return;
+      }
+      void latest.current();
+    }, 1000);
+    return () => window.clearInterval(poll);
+  }, []);
+
+  if (gaveUp) {
+    return (
+      <EntryFrame>
+        <EntryCard
+          title="Setup did not finish"
+          headingId="gate-setup-failed"
+          description="Your account exists, but Orvano has not made your organization yet."
+        >
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-md border border-danger bg-danger-subtle p-4 text-body text-ink"
+          >
+            <p>
+              Restart <code className="font-mono text-mono-small">orvano</code>:
+              it finishes the setup when it starts. If this page stays, read the
+              logs with{" "}
+              <code className="font-mono text-mono-small">
+                docker compose logs orvano
+              </code>
+              .
+            </p>
+          </div>
+          <Button onClick={() => window.location.reload()} className="w-full">
+            Check again
+          </Button>
+        </EntryCard>
+      </EntryFrame>
+    );
+  }
+
+  return (
+    <EntryFrame>
+      <EntryCard
+        title="Finishing setup"
+        headingId="gate-finishing"
+        description="Orvano is making your organization. This takes a moment."
+      >
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-3 text-body text-ink-muted"
+        >
+          <span
+            aria-hidden="true"
+            className="size-4 animate-spin rounded-full border-2 border-border border-t-brand"
+          />
+          Setting up your organization…
+        </div>
+      </EntryCard>
+    </EntryFrame>
+  );
+}
+
+/** "Trying again in N seconds.", counting down once, then calling `onDone`. Keyed by the attempt, so it restarts. */
+function Countdown({
+  seconds,
+  onDone,
+}: {
+  seconds: number;
+  onDone: () => void;
+}) {
+  const [left, setLeft] = useState(seconds);
+
+  useEffect(() => {
+    const started = Date.now();
+    const tick = window.setInterval(() => {
+      const remaining = Math.max(
+        0,
+        seconds - Math.floor((Date.now() - started) / 1000),
+      );
+      setLeft(remaining);
+      if (remaining === 0) {
+        window.clearInterval(tick);
+        onDone();
+      }
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [seconds, onDone]);
+
+  return <>{`Trying again in ${waitInWords(left)}.`}</>;
+}
