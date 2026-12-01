@@ -30,6 +30,7 @@ export const pages = [
   ["IDs", "/docs/concepts/ids/"],
   ["Project isolation", "/docs/concepts/project-isolation/"],
   ["Events", "/docs/concepts/events/"],
+  ["Secrets encryption", "/docs/concepts/secrets-encryption/"],
   ["API overview", "/docs/api/overview/"],
   ["Errors", "/docs/api/errors/"],
   ["Pagination", "/docs/api/pagination/"],

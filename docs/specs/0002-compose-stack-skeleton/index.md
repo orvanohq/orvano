@@ -3,6 +3,8 @@
 **Date**: 2026-11-27
 **Status**: Accepted
 
+> Amended 2026-12-01 by [spec 0009](../0009-secrets-encryption/index.md): there are two secrets, `POSTGRES_PASSWORD` and `ORVANO_MASTER_KEY`. Compose passes `ORVANO_MASTER_KEY`, `ORVANO_MASTER_KEY_FILE` and `ORVANO_PREVIOUS_MASTER_KEYS` to `orvano` only, with `${NAME:-}` and not `:?`, because the key may come from a mounted file; `orvano` itself refuses to start without a key and names the setting. The smoke test makes a key and proves a stack with no key never becomes healthy.
+
 ## Summary
 
 This spec designs the first real thread through an Orvano deployment. Caddy answers HTTPS in front, `orvano` serves a liveness check (`/healthz`, "is the process up") and a readiness check (`/readyz`, "can it reach Postgres"), Postgres 17 sits behind it, and an executor placeholder answers its own health check beside it. The self hoster file names images only, a second file adds the build steps, and CI starts the whole stack on every change. For building, this means two Dockerfiles, two Compose files, one Caddyfile, a small amount of shared health and logging code, and the first integration test project.
@@ -199,7 +201,7 @@ No third party health check package and no Aspire client package in the host.
 - The cached readiness result means anonymous traffic can cause at most one Postgres probe a second. Real rate limiting arrives with feature 8.
 - Network split: Caddy, the only internet facing container, can reach `orvano` only. The executor, the riskiest container later on, has no route to Postgres from day one.
 - The two Orvano containers run as a non root user with a read only root filesystem, no Linux capabilities and no way to gain new privileges.
-- The only secret is `POSTGRES_PASSWORD`. It lives in `deploy/.env`, which `.gitignore` already excludes.
+- Two secrets: `POSTGRES_PASSWORD` and `ORVANO_MASTER_KEY` (spec 0009). They live in `deploy/.env`, which `.gitignore` already excludes; the master key may instead come from a mounted file named by `ORVANO_MASTER_KEY_FILE`.
 - No compliance scope applies. The skeleton stores no user data.
 
 ### Configuration required
