@@ -384,6 +384,55 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.DoesNotContain(Password, await ScalarAsync<string>(owner, "SELECT string_agg(coalesce(diff::text, ''), ' ') FROM core.audit_events", Cancel) ?? "", StringComparison.Ordinal);
     }
 
+    // AC-14 (and AC-10): after a password change the old CSRF token is refused, even on the new cookie.
+    [Fact]
+    public async Task After_a_password_change_the_old_csrf_token_is_refused_and_the_new_one_works()
+    {
+        var (factory, owner, session) = await StartClaimedAsync();
+        await using var _f = factory;
+        using var client = factory.Client();
+
+        using var change = await client.SendAsync(Request(HttpMethod.Patch, "/v1/account", session, new { current_password = Password, new_password = "a brand new long password" }), Cancel);
+        await JsonAsync(change, HttpStatusCode.OK, Cancel);
+        var replaced = session with { Cookie = CookieValue(SetCookie(change)!) };
+        var fresh = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/account/session", replaced), Cancel), HttpStatusCode.OK, Cancel);
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Patch, "/v1/account", replaced, new { name = "Old Csrf" }), Cancel), HttpStatusCode.Forbidden, "auth.csrf_failed");
+        Assert.Equal("Ada Admin", await ScalarAsync<string>(owner, "SELECT name FROM auth.accounts", Cancel));
+
+        var renewed = replaced with { Csrf = fresh.GetProperty("csrf_token").GetString()! };
+        var renamed = await JsonAsync(await client.SendAsync(Request(HttpMethod.Patch, "/v1/account", renewed, new { name = "New Csrf" }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("New Csrf", renamed.GetProperty("name").GetString());
+    }
+
+    // AC-14: account.updated holds only the name diff, account.password_changed no diff; neither holds a password.
+    [Fact]
+    public async Task The_update_and_password_change_audit_rows_never_hold_a_password()
+    {
+        var (factory, owner, session) = await StartClaimedAsync();
+        await using var _f = factory;
+        using var client = factory.Client();
+        const string NewPassword = "a brand new long password";
+
+        using var both = await client.SendAsync(Request(HttpMethod.Patch, "/v1/account", session, new { name = "Grace Admin", current_password = Password, new_password = NewPassword }), Cancel);
+        var account = await JsonAsync(both, HttpStatusCode.OK, Cancel);
+
+        Assert.Equal("Grace Admin", account.GetProperty("name").GetString());
+        Assert.False(account.TryGetProperty("password", out _));
+        Assert.Equal(["account.password_changed", "account.updated"], await ColumnAsync(owner, "SELECT action FROM core.audit_events WHERE action IN ('account.updated', 'account.password_changed') ORDER BY action", Cancel));
+        Assert.Equal("""{"after": {"name": "Grace Admin"}, "before": {"name": "Ada Admin"}}""", await ScalarAsync<string>(owner, "SELECT diff::text FROM core.audit_events WHERE action = 'account.updated'", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'account.password_changed' AND diff IS NULL", Cancel));
+        Assert.Equal("""["name"]""", await ScalarAsync<string>(owner, "SELECT payload->>'fields' FROM core.outbox_events WHERE type = 'account.updated'", Cancel));
+        var rows = string.Join('\n', await ColumnAsync(owner, """
+            SELECT row_to_json(a)::text FROM core.audit_events a WHERE action LIKE 'account.%'
+            UNION ALL SELECT row_to_json(o)::text FROM core.outbox_events o WHERE type LIKE 'account.%'
+            """, Cancel));
+        foreach (var secret in new[] { Password, NewPassword, "argon2id" })
+        {
+            Assert.DoesNotContain(secret, rows, StringComparison.Ordinal);
+        }
+    }
+
     private static List<string> AnonymousOperations(OrvanoAppFactory host) =>
     [
         .. host.Services.GetRequiredService<IEnumerable<EndpointDataSource>>().SelectMany(s => s.Endpoints).OfType<RouteEndpoint>()
