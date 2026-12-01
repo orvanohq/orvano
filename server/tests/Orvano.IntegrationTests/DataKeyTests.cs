@@ -92,6 +92,39 @@ public sealed class DataKeyTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.NotEqual(first[17..29], second[17..29]);
     }
 
+    // A cache miss on the protect path looks the key up by scope; that must stay an index lookup as projects grow.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_lookup_by_scope_uses_the_project_index(bool project)
+    {
+        await _host.ProtectAsync(SecretScope.ForProject(ProjectId.New()), Value);
+        await _host.ProtectAsync(SecretScope.Instance, Value);
+        await using var connection = new NpgsqlConnection(_superuser);
+        await connection.OpenAsync(Cancel);
+        await using (var off = new NpgsqlCommand("SET enable_seqscan = off", connection))
+        {
+            await off.ExecuteNonQueryAsync(Cancel);
+        }
+
+        await using var explain = new NpgsqlCommand("EXPLAIN " + (project ? DataKeyStore.ByProject : DataKeyStore.ByInstance), connection);
+        if (project)
+        {
+            explain.Parameters.Add(DataKeyStore.Uuid(Guid.CreateVersion7()));
+        }
+
+        var plan = new List<string>();
+        await using (var reader = await explain.ExecuteReaderAsync(Cancel))
+        {
+            while (await reader.ReadAsync(Cancel))
+            {
+                plan.Add(reader.GetString(0));
+            }
+        }
+
+        Assert.Contains("ux_data_keys_project_id", string.Join('\n', plan), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_instance_key_is_one_row_with_no_project()
     {
