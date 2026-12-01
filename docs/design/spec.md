@@ -40,7 +40,7 @@ Out of scope for v1: managed cloud, billing, quotas per plan, Kubernetes, multi-
 
 Status: **locked** for v1. Orvano self-hosts as two containers of its own behind a bundled Caddy, on one Docker Compose server. The `orvano` container is a modular monolith: API, realtime, worker, scheduler, MCP server and the dashboard in one .NET process, each as an isolated module. Only the executor runs apart, because it controls Docker. Modules can be split out later if load demands it.
 
-**Request path:** client SDK, CLI or MCP client → Caddy (HTTPS, custom domains, routing) → `orvano` → Postgres, file storage or the job queue. Any state change writes an event to an outbox table in the same transaction. The worker module reads the outbox and fans each event out to realtime, webhooks, function triggers and email. One event pipeline, many consumers.
+**Request path:** client SDK, CLI or MCP client → Caddy (HTTPS, custom domains, routing) → `orvano` → Postgres, file storage or the job queue. Any state change writes an event to an outbox table in the same transaction. A relay moves committed outbox rows into one ordered event log; each consumer (realtime, webhooks, function triggers, email) follows that log with its own bookmark, and outside work runs as jobs on the queue (spec 0008). One event pipeline, many consumers.
 
 ![Orvano architecture](architecture.png)
 
@@ -176,7 +176,7 @@ Status: **locked** for v1.
 - **Permissions:** every event is checked per subscriber with the same rule engine as the REST API before delivery. Broadcast and presence rooms use rules set per room prefix (default: signed-in users).
 - **Presence:** join/leave/state per room, with a small custom state object (e.g. `{ "typing": true }`); cleaned up on disconnect.
 - **Broadcast:** ephemeral messages to everyone in a room, never stored; size and rate limited.
-- **Reliability:** events come from the outbox; the client resumes with a last-event id and receives missed events from a short buffer (e.g. the last 2 minutes) after reconnecting.
+- **Reliability:** events come from the ordered event log, which keeps them for 24 hours by default (spec 0008); the client resumes with a last-event id and receives missed events after reconnecting. Feature 50 decides how far back a client may resume.
 - **SDKs:** Dart `Stream`, TypeScript callback or async iterator; docs show `StreamBuilder` and a React hook.
 - **Console:** live event inspector, active connection count.
 - **Later:** offline sync, full filter syntax, change streams to external sinks, function execution events.
