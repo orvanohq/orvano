@@ -122,6 +122,17 @@ public sealed class ContractExportTests : IDisposable
     }
 
     [Fact]
+    public async Task The_built_host_checks_the_contract_with_no_master_key()
+    {
+        // Spec 0009, AC-5: contract mode never reads the Secrets settings, so a build machine needs no key.
+        var (code, output, errors) = await RunHostAsync(["contract", "export", "--check", "--output", Path.Combine(ContractCases.RepoRoot, "contract")],
+            new Dictionary<string, string?> { ["Secrets__MasterKey"] = null, ["Secrets__MasterKeyFile"] = null });
+
+        Assert.True(code == 0, $"Exit {code}: {errors}");
+        Assert.Contains("The contract is current.", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_built_host_ignores_settings_from_the_environment()
     {
         // A value that fails validation in a normal start.
@@ -177,6 +188,11 @@ public sealed class ContractExportTests : IDisposable
         }
 
         foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("ConnectionStrings", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            start.Environment.Remove(key);
+        }
+
+        foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("Secrets", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             start.Environment.Remove(key);
         }
