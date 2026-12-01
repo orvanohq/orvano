@@ -82,6 +82,27 @@ public sealed class MasterKeyRotationTests(PostgresFixture postgres) : IClassFix
         Assert.Contains(meter.Seen, s => s == "orvano.secrets.data_keys.stale=0");
     }
 
+    // covers: AC-7 (value sourcing "Rewrap, times, actor"): each row's rewrapped_at is its own audit row's occurred_at, by the system.
+    [Fact]
+    public async Task Each_rewrapped_row_and_its_audit_row_share_one_time_and_the_system_actor()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var superuser = postgres.SuperuserFor(owner);
+        var (a, b) = (OrvanoAppFactory.NewMasterKey(), OrvanoAppFactory.NewMasterKey());
+        await SeedAsync(owner, a);
+
+        await using (var host = await PipelineTestHost.Create(owner, settings: Rotating(b, a)).StartAsync(Cancel))
+        {
+            await host.Jobs().RunJobsOnceAsync(Cancel);
+        }
+
+        Assert.Equal(4L, await ScalarAsync<long>(superuser, """
+            SELECT count(*) FROM core.data_keys d
+            JOIN core.audit_events e ON e.action = 'data_key.rewrapped' AND e.target_id = d.id::text
+            WHERE e.occurred_at = d.rewrapped_at AND e.actor_type = 'system'
+            """, Cancel));
+    }
+
     [Fact]
     public async Task After_the_rotation_a_start_with_only_the_new_key_succeeds_and_a_kept_old_key_is_reported_as_removable()
     {

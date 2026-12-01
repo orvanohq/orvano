@@ -61,6 +61,37 @@ public sealed class DataKeyTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Equal(_host.Services.GetRequiredService<MasterKeyring>().CurrentId, diff.GetProperty("after").GetProperty("master_key_id").GetString());
     }
 
+    // covers: AC-3 (value sourcing "Protect, one clock read"): the key row and its audit row share one time.
+    [Fact]
+    public async Task A_new_keys_created_at_equals_its_audit_rows_occurred_at()
+    {
+        var project = ProjectId.New();
+
+        await _host.ProtectAsync(SecretScope.ForProject(project), Value);
+
+        Assert.Equal(1L, await ScalarAsync<long>(_superuser, """
+            SELECT count(*) FROM core.data_keys d
+            JOIN core.audit_events a ON a.action = 'data_key.created' AND a.target_id = d.id::text
+            WHERE d.project_id = $1 AND a.occurred_at = d.created_at
+            """, Cancel, project.Value));
+    }
+
+    // covers: AC-1 (value sourcing "Protect, the data key and its ID" and "each nonce"): bytes 1 to 16 name the row, bytes 17 to 28 are fresh.
+    [Fact]
+    public async Task Every_value_names_its_data_key_row_and_carries_a_fresh_nonce()
+    {
+        var project = ProjectId.New();
+        var scope = SecretScope.ForProject(project);
+
+        var first = await _host.ProtectAsync(scope, Value);
+        var second = await _host.ProtectAsync(scope, Value);
+
+        var id = await ScalarAsync<Guid>(_superuser, "SELECT id FROM core.data_keys WHERE project_id = $1", Cancel, project.Value);
+        Assert.Equal(id, new Guid(first.AsSpan(1, 16), bigEndian: true));
+        Assert.Equal(id, new Guid(second.AsSpan(1, 16), bigEndian: true));
+        Assert.NotEqual(first[17..29], second[17..29]);
+    }
+
     [Fact]
     public async Task The_instance_key_is_one_row_with_no_project()
     {
@@ -236,6 +267,27 @@ public sealed class DataKeyTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Equal(1L, await RowsAsync(project));
         Assert.Equal(0L, await AuditAsync("data_key.deleted", project));
         Assert.Equal(Value, await _host.UnprotectAsync(SecretScope.ForProject(project), bytes));
+    }
+
+    // covers: AC-8 (value sourcing "Delete, occurred_at"): the audit row carries the caller's time, not a fresh clock read.
+    [Fact]
+    public async Task A_delete_writes_its_audit_row_at_the_time_the_caller_gives()
+    {
+        var project = ProjectId.New();
+        await _host.ProtectAsync(SecretScope.ForProject(project), Value);
+        var occurredAt = new DateTimeOffset(2026, 3, 14, 15, 9, 26, TimeSpan.Zero);
+
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(TestActor);
+            await using var connection = await scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(Cancel);
+            await using var transaction = await connection.BeginTransactionAsync(Cancel);
+            Assert.True(await scope.ServiceProvider.GetRequiredService<ISecretKeys>().DeleteProjectKeyAsync(connection, transaction, project, occurredAt, Cancel));
+            await transaction.CommitAsync(Cancel);
+        }
+
+        Assert.Equal(occurredAt.UtcDateTime, await ScalarAsync<DateTime>(_superuser,
+            "SELECT occurred_at FROM core.audit_events WHERE action = 'data_key.deleted' AND project_id = $1", Cancel, project.Value));
     }
 
     [Fact]

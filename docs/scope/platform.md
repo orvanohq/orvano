@@ -68,7 +68,7 @@ Spec [0009](../specs/0009-secrets-encryption/index.md) · code in `server/src/Or
   - [x] Redaction and hardening: the rest of `SecretValue`, the contract schema, the request hash HMAC, the leak tests, access and allow list tests, the `Orvano.Secrets` meter (AC-9, AC-10, AC-11, AC-13)
   - [x] Deploy, docs and close: Compose, `.env.example`, the smoke test, the docs page and sample, the amendments to specs 0002, 0005, 0006 and the design spec (AC-14, AC-15)
 - [x] Verify it: `/check verify secrets encryption`
-- [ ] Test it: `/test secrets encryption`
+- [x] Test it: `/test secrets encryption`
 
 ### 12. Instance admin & console sign in · needs a decision · Beta
 First run creates the instance admin, and people can sign in to the console. The same module later issues agent tokens.

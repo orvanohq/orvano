@@ -138,6 +138,16 @@ public sealed partial class SecretsUnitTests
 
     // ---- AC-12: the data key cache ---------------------------------------------------------------------------
 
+    // covers: AC-12 (default 5 minutes) and the rewrap batch default of 100.
+    [Fact]
+    public void The_settings_default_to_a_5_minute_cache_and_batches_of_100()
+    {
+        var options = new SecretsOptions();
+
+        Assert.Equal(TimeSpan.FromMinutes(5), options.DataKeyCacheTtl);
+        Assert.Equal(100, options.RewrapBatchSize);
+    }
+
     private static DataKeyCache Cache(Clock clock, string ttl = "00:05:00") =>
         new(Options.Create(new SecretsOptions { DataKeyCacheTtl = TimeSpan.Parse(ttl, System.Globalization.CultureInfo.InvariantCulture) }), clock);
 
