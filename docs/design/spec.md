@@ -422,7 +422,7 @@ Status: **locked** — Slate + Cobalt. Cool slate neutrals, one cobalt accent (`
 
 ### Security
 
-- Secrets (API keys, refresh tokens, agent tokens) are stored as SHA-256 hashes; provider credentials and function secrets are encrypted with envelope encryption (a per-project data key wrapped by a KMS or a local master key).
+- Secrets (API keys, refresh tokens, agent tokens) are stored as SHA-256 hashes; provider credentials and function secrets are encrypted with envelope encryption (a per-project data key wrapped by a local master key in v1, plus one instance data key for secrets with no project; a KMS can come later behind the keyring, spec 0009).
 - Tenant SQL is always parameterized and runs under a per-project Postgres role with RLS on; the platform role is never used for tenant queries.
 - Function and site build sandboxes have no access to the platform network, an egress allowlist, CPU/memory limits and read-only root filesystems.
 - Session cookies are host-only, hosted sites live on a separate wildcard subdomain, and uploaded files are served as downloads with a strict CSP, so neither a site nor an uploaded HTML file can read dashboard cookies (see Repositories and domains).

@@ -7,6 +7,8 @@
 
 > Amended 2026-12-01 by [spec 0008](../0008-event-pipeline/index.md): after a real commit the three commit points also flush the pipeline's wake signals (`UseOrvano` always adds a `CommitSignalInterceptor`; `TenantTransaction` and `ChangeCommitter` take `CommitSignals`); the dry run backstop trigger also sits on `core.jobs` and `core.schedules`, and the job queue and the scheduler set `orvano.dry_run` and mark the idempotency key like the outbox writer; the idempotency sweep stays a `BackgroundService`.
 
+> Amended 2026-12-01 by [spec 0009](../0009-secrets-encryption/index.md): `request_hash` is HMAC-SHA256 of the same bytes, keyed by the request hash key derived from the current master key, not a plain SHA-256, because a plain hash of a body that holds a password can be brute forced from a dump. A key retried across a master key rotation answers as a mismatch, which the 24 hour window makes rare.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
@@ -158,7 +160,7 @@ One new table. The app login gets full rights on it (it is not insert only).
 | `id` | `uuid`, PK | UUIDv7 made by the app |
 | `scope` | `bytea`, required | SHA-256 of the caller (below) |
 | `key` | `text`, required | The header value |
-| `request_hash` | `bytea`, required | SHA-256 of the request (below) |
+| `request_hash` | `bytea`, required | HMAC-SHA256 of the request (below, spec 0009) |
 | `state` | `text`, required | `started`, `committed` or `completed`, with a check constraint |
 | `claim_token` | `uuid`, required | Changes at every takeover |
 | `locked_until` | `timestamptz`, required | A `started` row older than this may be taken over |
@@ -396,7 +398,7 @@ Stage 11 runs when the method is `POST`, `PATCH` or `DELETE`, the path is under 
 
 **Scope**: SHA-256 of the UTF-8 text `<actor type>\n<actor ID>\n<project ID>`, Actor and project come from `TenantContextHolder`. When no caller is set, the actor type is `anonymous` and the actor ID is the address's rate limit key (`ip:<address>`, an IPv6 address cut to its `/64`). For `system` the actor ID is `-`. The project ID is the prefixed ID or `-`.
 
-**Request hash**: SHA-256 of the method, a line break, the path, a line break, the raw query string, a line break, then the buffered body bytes. For an endpoint that stage 9 did not buffer, the `Content-Length` header text takes the place of the body.
+**Request hash**: HMAC-SHA256, keyed by the request hash key derived from the current master key (spec 0009), of the method, a line break, the path, a line break, the raw query string, a line break, then the buffered body bytes. For an endpoint that stage 9 did not buffer, the `Content-Length` header text takes the place of the body.
 
 **Claim**, on a pooled app login connection, each statement on its own, with a 5 second command timeout (a timeout answers `idempotency.in_progress`; a connection failure or `DatabaseNotReadyException` answers `service.unavailable`; in both cases the handler does not run):
 

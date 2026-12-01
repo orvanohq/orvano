@@ -41,6 +41,7 @@ export default defineConfig({
             { slug: "docs/concepts/ids" },
             { slug: "docs/concepts/project-isolation" },
             { slug: "docs/concepts/events" },
+            { slug: "docs/concepts/secrets-encryption" },
           ],
         },
         {
