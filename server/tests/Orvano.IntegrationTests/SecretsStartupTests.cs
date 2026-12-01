@@ -128,6 +128,17 @@ public sealed class SecretsStartupTests(PostgresFixture postgres) : IClassFixtur
         Assert.Contains("Secrets:DataKeyCacheTtl must be between 00:00:00 and 01:00:00", Failure(factory), StringComparison.Ordinal);
     }
 
+    // covers: AC-5 (spec "Configuration required"): the rewrap batch size is 1 to 1,000.
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1001")]
+    public async Task A_rewrap_batch_size_outside_1_to_1000_stops_startup(string size)
+    {
+        await using var factory = new OrvanoAppFactory(UnreachableDatabase, settings: new Dictionary<string, string> { ["Secrets:RewrapBatchSize"] = size });
+
+        Assert.Contains("Secrets:RewrapBatchSize must be between 1 and 1000", Failure(factory), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_key_file_and_a_previous_keys_file_are_read_and_trimmed()
     {
