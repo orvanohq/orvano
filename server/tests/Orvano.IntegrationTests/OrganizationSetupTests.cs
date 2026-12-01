@@ -47,6 +47,37 @@ public sealed class OrganizationSetupTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(organization.Value, await ScalarAsync<Guid>(owner, "SELECT organization_id FROM projects.members WHERE role = 'admin'", Cancel));
     }
 
+    // AC-4: the setup job died (its retries ran out); a new start queues it again despite the dead job's dedupe key.
+    [Fact]
+    public async Task A_claim_whose_setup_job_was_made_dead_is_repaired_by_the_next_start()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using (var first = await Host(owner))
+        {
+            await first.ClaimAsync(Cancel);
+            await first.Relay().RelayOnceAsync(Cancel);
+            await first.Consumers().RunConsumerOnceAsync("projects_setup", Cancel);
+        }
+
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'projects.setup_organization'", Cancel));
+        await ExecuteAsync(owner, "UPDATE core.jobs SET state = 'dead', dead_at = now() WHERE kind = 'projects.setup_organization'", Cancel);
+
+        await using var second = await Host(owner);
+        using var client = second.Client();
+        var session = await second.SignInAsync(Cancel);
+        var before = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/account/session", session), Cancel), System.Net.HttpStatusCode.OK, Cancel);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, before.GetProperty("organization").ValueKind);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'projects.setup_organization' AND state = 'queued'", Cancel));
+
+        await second.Jobs().RunJobsOnceAsync(Cancel);
+
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.organizations", Cancel));
+        Assert.Equal(["admin"], await ColumnAsync(owner, "SELECT role FROM projects.members", Cancel));
+        var after = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/account/session", session), Cancel), System.Net.HttpStatusCode.OK, Cancel);
+        Assert.Equal("acme-corp", after.GetProperty("organization").GetProperty("slug").GetString());
+        Assert.Equal("admin", after.GetProperty("role").GetString());
+    }
+
     [Fact]
     public async Task The_reset_command_sets_a_password_ends_sessions_and_clears_the_lock()
     {

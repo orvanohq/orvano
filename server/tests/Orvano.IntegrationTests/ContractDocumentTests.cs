@@ -44,6 +44,44 @@ public sealed class ContractDocumentTests
         }
     }
 
+    // Spec 0010, AC-11: anonymous operations say security: []; the rest need the session cookie, and a change made
+    // with it names the Orvano-Csrf header.
+    [Fact]
+    public async Task Anonymous_operations_need_no_credentials_and_secured_changes_carry_the_csrf_header()
+    {
+        await using var host = new OrvanoAppFactory(UnreachableDatabase);
+        var document = await BuildAsync(host);
+
+        var scheme = document["components"]!["securitySchemes"]!["session"]!;
+        Assert.Equal(("apiKey", "cookie", "__Host-orvano_session"), (scheme["type"]!.GetValue<string>(), scheme["in"]!.GetValue<string>(), scheme["name"]!.GetValue<string>()));
+        Assert.Single(document["components"]!["securitySchemes"]!.AsObject());
+        var csrf = document["components"]!["parameters"]!["Csrf"]!;
+        Assert.Equal(("Orvano-Csrf", "header"), (csrf["name"]!.GetValue<string>(), csrf["in"]!.GetValue<string>()));
+
+        var operations = document["paths"]!.AsObject()
+            .SelectMany(path => path.Value!.AsObject().Select(op => (Id: op.Value!["operationId"]!.GetValue<string>(), Method: op.Key, Operation: op.Value!)))
+            .ToDictionary(o => o.Id);
+        Assert.All(operations.Values, o => Assert.Null(o.Operation["x-orvano-anonymous"]));
+        Assert.DoesNotContain("x-orvano-anonymous", document.ToJsonString(), StringComparison.Ordinal);
+
+        string[] anonymous = ["account.create_session", "contract.get_errors", "contract.get_events", "contract.get_openapi", "setup.claim", "setup.get_status"];
+        Assert.Equal(anonymous, operations.Values.Where(o => o.Operation["security"]!.AsArray().Count == 0).Select(o => o.Id).Order(StringComparer.Ordinal));
+        foreach (var (id, method, operation) in operations.Values)
+        {
+            var security = operation["security"]!.AsArray();
+            var parameters = (operation["parameters"] as JsonArray ?? []).Select(p => p!["$ref"]?.GetValue<string>()).ToList();
+            var expectCsrf = !anonymous.Contains(id) && method is "post" or "patch" or "delete";
+            if (!anonymous.Contains(id))
+            {
+                Assert.Equal("""[{"session":[]}]""", security.ToJsonString());
+            }
+
+            Assert.True(expectCsrf == parameters.Contains("#/components/parameters/Csrf"), $"{id}: Orvano-Csrf expected {expectCsrf}");
+        }
+
+        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update"], operations.Values.Where(o => (o.Operation["parameters"] as JsonArray ?? []).Any(p => p!["$ref"]?.GetValue<string>() == "#/components/parameters/Csrf")).Select(o => o.Id).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task Mapping_the_same_endpoints_in_another_order_gives_the_same_bytes()
     {

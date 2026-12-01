@@ -191,6 +191,122 @@ public sealed partial class SetupTests(PostgresFixture postgres) : IClassFixture
         await factory.ClaimAsync(Cancel);
     }
 
+    // AC-2: a bad pinned token stops startup whether or not the instance is claimed.
+    [Fact]
+    public async Task A_bad_pinned_token_stops_startup_also_once_claimed()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using (var claimed = await Start(owner))
+        {
+            await claimed.ClaimAsync(Cancel);
+        }
+
+        await using var factory = new OrvanoAppFactory(owner, settings: new Dictionary<string, string> { ["Auth:SetupToken"] = "7QK2-M4XR-9D0B-ZT6W-3HNU" });
+
+        var failure = factory.StartupValidationFailure();
+
+        Assert.NotNull(failure);
+        Assert.Contains("Auth:SetupToken", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("7QK2", failure.Message, StringComparison.Ordinal);
+    }
+
+    // AC-2: while the database is down the announcer logs at Error, waits 5 seconds, tries again, and never stops the host.
+    [Fact]
+    public async Task The_announcer_logs_an_error_and_retries_every_five_seconds_while_the_database_is_down()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var factory = await Start(owner);
+        await factory.WaitForSetupAsync();
+        var database = new Npgsql.NpgsqlConnectionStringBuilder(owner).Database!;
+        var timers = new ManualTimers();
+        var logs = new RecordingLoggerProvider();
+        using var loggers = LoggerFactory.Create(b => b.AddProvider(logs));
+        var holder = new SetupTokenHolder();
+        var readiness = new Orvano.Infrastructure.Database.DatabaseReadiness();
+        using var announcer = new SetupAnnouncer(
+            readiness,
+            factory.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(),
+            holder,
+            factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Orvano.Modules.Auth.AuthOptions>>(),
+            timers,
+            loggers.CreateLogger<SetupAnnouncer>());
+
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{database}\" ALLOW_CONNECTIONS false", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", Cancel, database);
+        Npgsql.NpgsqlConnection.ClearAllPools();
+        try
+        {
+            await announcer.StartAsync(Cancel);
+            readiness.MarkReady();
+
+            // Two failed checks, each followed by a 5 second wait.
+            for (var attempt = 1; attempt <= 2; attempt++)
+            {
+                var wait = await timers.NextAsync();
+                Assert.Equal(TimeSpan.FromSeconds(5), wait.Due);
+                var errors = logs.Entries.Where(e => e.Level == LogLevel.Error).ToList();
+                Assert.Equal(attempt, errors.Count);
+                Assert.All(errors, e => Assert.Contains("trying again in 5 seconds", e.Message, StringComparison.Ordinal));
+                Assert.Equal(SetupTokenState.Unknown, holder.State);
+                Assert.False(announcer.ExecuteTask!.IsCompleted);
+                if (attempt == 2)
+                {
+                    await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{database}\" ALLOW_CONNECTIONS true", Cancel);
+                }
+
+                wait.Fire();
+            }
+
+            // The database is back: the next check announces the token and the service ends on its own.
+            await announcer.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(15), Cancel);
+            Assert.True(announcer.ExecuteTask.IsCompletedSuccessfully);
+            Assert.Equal(SetupTokenState.Token, holder.State);
+            Assert.Single(logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("setup token", StringComparison.Ordinal));
+            Assert.Equal(2, logs.Entries.Count(e => e.Level == LogLevel.Error));
+            await announcer.StopAsync(Cancel);
+        }
+        finally
+        {
+            await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{database}\" ALLOW_CONNECTIONS true", Cancel);
+        }
+    }
+
+    /// <summary>A time provider whose timers fire only when a test says so; the clock itself is the real one.</summary>
+    private sealed class ManualTimers : TimeProvider
+    {
+        private readonly global::System.Threading.Channels.Channel<ManualTimer> _created = global::System.Threading.Channels.Channel.CreateUnbounded<ManualTimer>();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(callback, state, dueTime);
+            _created.Writer.TryWrite(timer);
+            return timer;
+        }
+
+        /// <summary>The next timer the code under test starts.</summary>
+        public async Task<ManualTimer> NextAsync()
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            return await _created.Reader.ReadAsync(timeout.Token);
+        }
+    }
+
+    private sealed class ManualTimer(TimerCallback callback, object? state, TimeSpan due) : ITimer
+    {
+        public TimeSpan Due { get; } = due;
+
+        public void Fire() => callback(state);
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private async Task<OrvanoAppFactory> Start(string? owner = null, IReadOnlyDictionary<string, string>? more = null, Action<IServiceCollection>? configure = null) =>
         await ApiTestHost.Create(owner ?? await postgres.CreateDatabaseAsync(), Settings(more), configure).StartAsync(Cancel);
 

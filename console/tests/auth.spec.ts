@@ -55,10 +55,13 @@ test.describe("the session gate", () => {
     });
   });
 
+  // AC-16: safeNext accepts only a path under /console/, never one starting with // or holding a backslash.
   for (const next of [
     "//evil.example/",
     "/other/",
     "https://evil.example/console/",
+    "/console/\\evil.example/",
+    "/console//evil.example/",
   ]) {
     test(`next ${next} is refused and leads to the Projects page`, async ({
       page,
@@ -123,6 +126,79 @@ test.describe("the session gate", () => {
       organization_name: "Acme",
       email: "ada@example.com",
     });
+  });
+
+  // AC-16: the organization never appears; after 30 seconds of polling the gate says how to repair it.
+  test("finishing setup gives up after 30 seconds and says to restart orvano", async ({
+    page,
+    api,
+  }) => {
+    await page.clock.install();
+    const fresh = { ...signedIn, organization: null, role: null };
+    api.set("GET /v1/account/session", { status: 200, body: fresh });
+    await page.goto(path("/"));
+    await expect(
+      page.getByRole("heading", { name: "Finishing setup" }),
+    ).toBeVisible();
+
+    await page.clock.runFor(10_000);
+    await expect(
+      page.getByRole("heading", { name: "Finishing setup" }),
+    ).toBeVisible();
+    await page.clock.runFor(21_000);
+
+    await expect(
+      page.getByRole("heading", { name: "Setup did not finish" }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Setup did not finish" })
+        .getByRole("alert"),
+    ).toContainText("docker compose logs orvano");
+    expect(api.sent("GET /v1/account/session").length).toBeGreaterThan(10);
+    expect(await axe(page)).toEqual([]);
+  });
+
+  // AC-16: a 429 from the session read is the same "can't reach Orvano" state, waiting for Retry-After.
+  test("a 429 shows can't reach Orvano and retries after Retry-After", async ({
+    page,
+    api,
+  }) => {
+    await page.clock.install();
+    api.set(
+      "GET /v1/account/session",
+      problem(
+        429,
+        "rate_limit.exceeded",
+        "Too many requests.",
+        {},
+        { "Retry-After": "45" },
+      ),
+    );
+    await page.goto(path("/"));
+    await expect(
+      page.getByRole("heading", { name: "Can't reach Orvano" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Orvano is receiving too many requests right now."),
+    ).toBeVisible();
+    await expect(page.getByRole("status")).toContainText(
+      "Trying again in 45 seconds.",
+    );
+
+    api.set("GET /v1/account/session", { status: 200, body: signedIn });
+    const reads = api.sent("GET /v1/account/session").length;
+    // Not after the default 2 seconds: the gate waits for Retry-After.
+    await page.clock.runFor(30_000);
+    await expect(
+      page.getByRole("heading", { name: "Can't reach Orvano" }),
+    ).toBeVisible();
+    expect(api.sent("GET /v1/account/session")).toHaveLength(reads);
+
+    await page.clock.runFor(20_000);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Projects" }),
+    ).toBeVisible();
   });
 
   for (const [name, answer] of [

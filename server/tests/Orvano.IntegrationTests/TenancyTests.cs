@@ -298,6 +298,30 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         await Assert.ThrowsAsync<InvalidOperationException>(() => audit.WriteAsync(connection, null!, Entry(), Cancel));
     }
 
+    // Spec 0010, AC-6: a failed sign in is audited with no caller set; the anonymous row never reads the actor.
+    [Fact]
+    public async Task An_anonymous_audit_row_is_written_without_a_caller_and_keeps_the_request_ip_and_id()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var request = RequestId.New();
+        scope.ServiceProvider.GetRequiredService<TenantContextHolder>().SetRequest(request, System.Net.IPAddress.Parse("203.0.113.7"));
+        var audit = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
+        var marker = OrganizationId.New();
+
+        await using (var connection = await Services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(Cancel))
+        await using (var transaction = await connection.BeginTransactionAsync(Cancel))
+        {
+            // Without the flag the writer reads the actor, which no one set.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => audit.WriteAsync(connection, transaction, Entry(marker), Cancel));
+            await audit.WriteAsync(connection, transaction, Entry(marker) with { Anonymous = true }, Cancel);
+            await transaction.CommitAsync(Cancel);
+        }
+
+        Assert.Equal(
+            $"anonymous|||203.0.113.7|{request.Value}",
+            await ScalarAsync<string>(Owner, "SELECT concat_ws('|', actor_type, coalesce(actor_id::text, ''), coalesce(actor_name, ''), host(ip), request_id) FROM core.audit_events WHERE organization_id = $1", Cancel, marker.Value));
+    }
+
     [Fact]
     public async Task The_outbox_writer_refuses_an_event_that_was_never_registered_and_writes_no_row()
     {
