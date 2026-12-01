@@ -54,7 +54,7 @@ Spec [0008](../specs/0008-event-pipeline/index.md) · code in `server/src/Orvano
   - [x] Jobs: retries and the two exceptions, leases with a token heartbeat, caps, the clean stop, the crash and restart tests (AC-8, AC-9, AC-10, AC-11, AC-12)
   - [x] Scheduler and cleanup: Cronos, schedules with time zones and missed runs, the two trim jobs, retry of a dead job (AC-13, AC-14)
   - [x] Hardening and close: settings checks, the `Orvano.Pipeline` meter, the access and allow list tests, the events docs page, the amendments to specs 0001, 0005, 0006 and 0007 (AC-15, AC-16, AC-17, AC-18)
-- [ ] Verify it: `/check verify event pipeline`
+- [x] Verify it: `/check verify event pipeline`
 
 ### 11. Secrets encryption · needs a decision · Beta
 Envelope encryption for provider credentials and project secrets. It lands here because sign in providers and SMTP need it in M2.
