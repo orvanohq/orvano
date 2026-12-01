@@ -48,7 +48,13 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
         var appUser = factory.Services.GetRequiredService<DatabaseLogins>().AppUser;
         var database = new NpgsqlConnectionStringBuilder(owner).Database!;
 
-        Assert.Equal(["core.audit_events:INSERT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.projects:DELETE,INSERT,SELECT,UPDATE"],
+        Assert.Equal(
+            [
+                "core.audit_events:INSERT", "core.dead_events:DELETE,INSERT,SELECT,UPDATE", "core.event_cursors:DELETE,INSERT,SELECT,UPDATE",
+                "core.event_log_state:SELECT", "core.events:SELECT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE",
+                "core.jobs:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "core.schedules:DELETE,INSERT,SELECT,UPDATE",
+                "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.projects:DELETE,INSERT,SELECT,UPDATE",
+            ],
             await ColumnAsync(owner, """
                 SELECT table_schema || '.' || table_name || ':' || string_agg(privilege_type, ',' ORDER BY privilege_type)
                 FROM information_schema.role_table_grants WHERE grantee = $1 GROUP BY table_schema, table_name ORDER BY 1
@@ -88,8 +94,8 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         var appUser = one.Services.GetRequiredService<DatabaseLogins>().AppUser;
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname = $1", Cancel, appUser));
-        // One row per core migration (spec 0005's initial one, spec 0006's two), each applied once.
-        Assert.Equal(3L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
+        // One row per core migration (spec 0005's initial one, spec 0006's two, spec 0008's three), each applied once.
+        Assert.Equal(6L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
     }
 
     [Fact]

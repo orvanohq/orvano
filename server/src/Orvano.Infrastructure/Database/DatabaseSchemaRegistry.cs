@@ -9,12 +9,16 @@ namespace Orvano.Infrastructure.Database;
 /// <param name="InsertOnlyTables">Tables the app login may only insert into.</param>
 /// <param name="CreateForMigration">Builds the context on an owner connection, for startup step 4 only.</param>
 /// <param name="StartupTask">The module's startup database task (step 6), or <see langword="null"/>.</param>
+/// <param name="ReadOnlyTables">Tables the app login may only select from (spec 0008).</param>
+/// <param name="Functions">Functions of the schema, by name, the app login may run (spec 0008).</param>
 internal sealed record DatabaseSchemaRegistration(
     string Schema,
     Type ContextType,
     IReadOnlyList<string> InsertOnlyTables,
     Func<IServiceProvider, NpgsqlConnection, DbContext> CreateForMigration,
-    Func<IServiceProvider, CancellationToken, Task>? StartupTask);
+    Func<IServiceProvider, CancellationToken, Task>? StartupTask,
+    IReadOnlyList<string> ReadOnlyTables,
+    IReadOnlyList<string> Functions);
 
 /// <summary>Every registered schema, in registration order. <c>core</c> is always first.</summary>
 internal sealed class DatabaseSchemaRegistry

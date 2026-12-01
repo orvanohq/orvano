@@ -1,10 +1,12 @@
 // The orvano host. It wires every module into one process.
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Orvano.Host.ConsoleFiles;
 using Orvano.Host.Contract;
 using Orvano.Host.Executor;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Projects;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
@@ -30,6 +32,12 @@ builder.AddServiceDefaults();
 
 // The database comes first: its startup steps are the first hosted service, and core migrates before any module.
 builder.Services.AddOrvanoDatabase(builder.Configuration);
+
+// The event pipeline (spec 0008): the relay, the consumers, the job runner and the scheduler. Running jobs get
+// Jobs:ShutdownGrace on a clean stop, so the host waits that long plus 10 seconds.
+builder.Services.AddOrvanoPipeline(builder.Configuration);
+builder.Services.AddOptions<HostOptions>().Configure<IOptions<JobsOptions>>((host, jobs) => host.ShutdownTimeout = jobs.Value.ShutdownGrace + TimeSpan.FromSeconds(10));
+
 builder.Services.AddProjectsModule();
 
 builder.Services.AddHealthChecks()

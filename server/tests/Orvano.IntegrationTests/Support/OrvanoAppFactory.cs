@@ -8,20 +8,24 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Api.Contract;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
 
 namespace Orvano.IntegrationTests;
 
 /// <summary>
 /// Starts the real <c>orvano</c> host in memory with the given settings. An empty value counts as missing,
 /// so a variable set on the machine running the tests cannot hide a missing setting. Every client checks each
-/// <c>/v1</c> exchange against this host's contract (spec 0007, "The response check").
+/// <c>/v1</c> exchange against this host's contract (spec 0007, "The response check"). The event pipeline's hosted
+/// service is left out unless <paramref name="withPipeline"/> is set, so a test finds its rows in the outbox and drives
+/// the pipeline's steps by hand (spec 0008, "Test support").
 /// </summary>
 public sealed class OrvanoAppFactory(
     string? connectionString,
     string? executorBaseUrl = OrvanoAppFactory.ExecutorBaseUrl,
     string? consoleRootPath = null,
     IReadOnlyDictionary<string, string>? settings = null,
-    Action<IServiceCollection>? configureServices = null)
+    Action<IServiceCollection>? configureServices = null,
+    bool withPipeline = false)
     : WebApplicationFactory<Program>
 {
     public const string ExecutorBaseUrl = "http://orvano-executor:8080";
@@ -134,9 +138,17 @@ public sealed class OrvanoAppFactory(
         }
 
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
-        if (configureServices is not null)
+        builder.ConfigureServices(services =>
         {
-            builder.ConfigureServices(configureServices);
-        }
+            if (!withPipeline)
+            {
+                foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(PipelineHost)).ToList())
+                {
+                    services.Remove(descriptor);
+                }
+            }
+
+            configureServices?.Invoke(services);
+        });
     }
 }

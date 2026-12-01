@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Events;
 using Orvano.Wire.DryRun;
 
 namespace Orvano.Infrastructure.Api.DryRun;
@@ -85,14 +86,22 @@ internal sealed class DryRunCommitInterceptor(IDryRunContext dryRun) : DbTransac
 
 /// <summary>
 /// The raw Npgsql commit point. Commit every raw transaction that wrote an outbox event through it: in a dry run it
-/// rolls back instead, with no error.
+/// rolls back instead, with no error. After a real commit it pulses the scope's wake signals (spec 0008).
 /// </summary>
-public sealed class ChangeCommitter(IDryRunContext dryRun)
+public sealed class ChangeCommitter(IDryRunContext dryRun, CommitSignals signals)
 {
     /// <summary>Commits, or rolls back during a dry run.</summary>
-    public Task CommitAsync(NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    public async Task CommitAsync(NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
-        return dryRun.Active ? transaction.RollbackAsync(cancellationToken) : transaction.CommitAsync(cancellationToken);
+        if (dryRun.Active)
+        {
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            signals.Clear();
+            return;
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        signals.Flush();
     }
 }

@@ -47,7 +47,8 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         var tables = await ColumnAsync(Owner,
             "SELECT schemaname || '.' || tablename FROM pg_tables WHERE schemaname IN ('core', 'projects') ORDER BY 1", Cancel);
         Assert.Equal(
-            ["core.__ef_migrations_history", "core.audit_events", "core.idempotency_keys", "core.outbox_events",
+            ["core.__ef_migrations_history", "core.audit_events", "core.dead_events", "core.event_cursors", "core.event_log_state",
+             "core.events", "core.idempotency_keys", "core.jobs", "core.outbox_events", "core.schedules",
              "projects.__ef_migrations_history", "projects.organizations", "projects.projects"],
             tables);
 
@@ -62,6 +63,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
             SELECT DISTINCT data_type FROM information_schema.columns
             WHERE table_schema IN ('core', 'projects') AND table_name <> '__ef_migrations_history'
               AND (column_name = 'id' OR column_name ~ '_id$') AND column_name <> 'target_id'
+              AND NOT (table_name = 'event_log_state' AND column_name = 'id')  -- spec 0008: a boolean that keeps the table to one row
             """, Cancel);
         Assert.Equal(["uuid"], idColumns);
 
@@ -306,7 +308,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         await using var transaction = await connection.BeginTransactionAsync(Cancel);
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            outbox.WriteAsync(connection, transaction, stray, null, null, Actor.System, TimeProvider.System.GetUtcNow(), Cancel));
+            outbox.WriteAsync(connection, transaction, stray, null, null, null, Actor.System, TimeProvider.System.GetUtcNow(), Cancel));
         await transaction.CommitAsync(Cancel);
 
         Assert.Equal("The event 'note.strayed' is not registered. Add it with AddEvents.", refused.Message);
@@ -529,14 +531,14 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     private static readonly EventDefinition<Actor> NoteAdded = new("note.added", "A note was added", "Sent by the tenancy tests.", OrvanoJsonContext.Default.Actor);
 
     private static Task WriteEventAsync(IOutboxWriter outbox, NpgsqlConnection connection, NpgsqlTransaction transaction, OrganizationId? organization = null, ProjectId? project = null) =>
-        outbox.WriteAsync(connection, transaction, NoteAdded, organization, project, new Actor(ActorType.System, null, null), TimeProvider.System.GetUtcNow(), Cancel);
+        outbox.WriteAsync(connection, transaction, NoteAdded, organization, project, null, new Actor(ActorType.System, null, null), TimeProvider.System.GetUtcNow(), Cancel);
 
     private static AuditEntry Entry(OrganizationId? organization = null, ProjectId? project = null) =>
         new("note.added", "note", "note-1", JsonDocument.Parse("""{"before":null,"after":{"body":"hi"}}""").RootElement, organization, project, TimeProvider.System.GetUtcNow());
 
     private sealed class FailingOutboxWriter : IOutboxWriter
     {
-        public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken) =>
+        public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The outbox is broken on purpose.");
     }
 }

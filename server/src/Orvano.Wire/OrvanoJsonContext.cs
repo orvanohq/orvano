@@ -38,4 +38,7 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(AuditEventId))]
 [JsonSerializable(typeof(EventId))]
 [JsonSerializable(typeof(RequestId))]
+[JsonSerializable(typeof(JobId))]
+[JsonSerializable(typeof(ScheduleId))]
+[JsonSerializable(typeof(EventActor))]
 public sealed partial class OrvanoJsonContext : JsonSerializerContext;

@@ -1,0 +1,106 @@
+using System.Text.Json;
+using Npgsql;
+using NpgsqlTypes;
+using Orvano.Wire;
+using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Infrastructure.Events;
+
+/// <summary>One event of the log with its position (spec 0008, "The log reader").</summary>
+/// <param name="Position">Its place in the log: rises by 1 with no gaps.</param>
+/// <param name="RecordedAt">When the relay moved it into the log.</param>
+/// <param name="Event">The envelope as it is delivered.</param>
+public sealed record RecordedEvent(long Position, DateTimeOffset RecordedAt, EventEnvelope Event);
+
+/// <summary>Reads the ordered event log. Each call uses its own connection.</summary>
+public interface IEventLog
+{
+    /// <summary>The highest position given out so far, 0 when the log has never held an event.</summary>
+    Task<long> GetHeadAsync(CancellationToken cancellationToken);
+
+    /// <summary>Up to <paramref name="limit"/> events after <paramref name="afterPosition"/>, in position order.</summary>
+    Task<IReadOnlyList<RecordedEvent>> ReadAsync(long afterPosition, int limit, CancellationToken cancellationToken);
+
+    /// <summary>The position of an event, or <see langword="null"/> when it is unknown or already trimmed.</summary>
+    Task<long?> FindPositionAsync(EventId id, CancellationToken cancellationToken);
+
+    /// <summary>Returns when the relay has moved new events, or when <paramref name="timeout"/> passes.</summary>
+    Task WaitForNewAsync(TimeSpan timeout, CancellationToken cancellationToken);
+}
+
+internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signals) : IEventLog
+{
+    public async Task<long> GetHeadAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await EventRows.HeadAsync(connection, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<RecordedEvent>> ReadAsync(long afterPosition, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await EventRows.ReadAsync(connection, null, afterPosition, afterPosition + limit, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<long?> FindPositionAsync(EventId id, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("SELECT position FROM core.events WHERE id = $1", connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = id.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long position ? position : null;
+    }
+
+    public Task WaitForNewAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+        signals.WaitAsync(PipelineSignal.Events, signals.Generation(PipelineSignal.Events), timeout, cancellationToken);
+}
+
+/// <summary>The one row mapping of <c>core.events</c>, shared by the log reader, the consumers and the admin.</summary>
+internal static class EventRows
+{
+    public const string Columns = "position, id, type, resource, organization_id, project_id, actor_type, actor_id, payload::text, occurred_at, recorded_at";
+
+    public static async Task<long> HeadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT last_position FROM core.event_log_state WHERE id", connection, transaction);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long head ? head : 0;
+    }
+
+    /// <summary>The events in <c>(after, upper]</c>, only of <paramref name="types"/> when given, in position order.</summary>
+    public static async Task<IReadOnlyList<RecordedEvent>> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, long after, long upper, string[]? types, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            $"SELECT {Columns} FROM core.events WHERE position > $1 AND position <= $2 AND ($3::text[] IS NULL OR type = ANY($3)) ORDER BY position",
+            connection,
+            transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = after, NpgsqlDbType = NpgsqlDbType.Bigint });
+        command.Parameters.Add(new NpgsqlParameter { Value = upper, NpgsqlDbType = NpgsqlDbType.Bigint });
+        command.Parameters.Add(new NpgsqlParameter { Value = (object?)types ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+
+        var events = new List<RecordedEvent>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            events.Add(Map(reader, 0));
+        }
+
+        return events;
+    }
+
+    /// <summary>Maps the eleven <see cref="Columns"/> starting at <paramref name="first"/>.</summary>
+    public static RecordedEvent Map(NpgsqlDataReader reader, int first)
+    {
+        using var payload = JsonDocument.Parse(reader.GetString(first + 8));
+        var envelope = new EventEnvelope(
+            EventId.From(reader.GetGuid(first + 1)),
+            reader.GetString(first + 2),
+            reader.IsDBNull(first + 3) ? null : reader.GetString(first + 3),
+            reader.IsDBNull(first + 4) ? null : OrganizationId.From(reader.GetGuid(first + 4)),
+            reader.IsDBNull(first + 5) ? null : ProjectId.From(reader.GetGuid(first + 5)),
+            EventActor.From(ActorTypeNames.FromName(reader.GetString(first + 6)), reader.IsDBNull(first + 7) ? null : reader.GetGuid(first + 7)),
+            reader.GetFieldValue<DateTimeOffset>(first + 9),
+            payload.RootElement.Clone());
+        return new RecordedEvent(reader.GetInt64(first), reader.GetFieldValue<DateTimeOffset>(first + 10), envelope);
+    }
+}

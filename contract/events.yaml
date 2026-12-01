@@ -8,6 +8,10 @@ envelope:
       pattern: "^evt_[0-9a-hjkmnp-tv-z]{26}$"
     type:
       type: "string"
+    resource:
+      type:
+        - "string"
+        - "null"
     organization_id:
       type:
         - "string"
@@ -18,6 +22,25 @@ envelope:
         - "string"
         - "null"
       pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+    actor:
+      type: "object"
+      properties:
+        type:
+          enum:
+            - "system"
+            - "account"
+            - "user"
+            - "api_key"
+            - "agent"
+        id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^(acc|usr|key|agt)_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "type"
+        - "id"
+      additionalProperties: false
     occurred_at:
       type: "string"
       format: "date-time"
@@ -25,8 +48,10 @@ envelope:
   required:
     - "id"
     - "type"
+    - "resource"
     - "organization_id"
     - "project_id"
+    - "actor"
     - "occurred_at"
     - "payload"
   additionalProperties: false
@@ -34,6 +59,7 @@ events:
   - type: "project.created"
     summary: "A project was created"
     description: "Sent once, when a new project and its database schema exist."
+    resource: null
     payload:
       type: "object"
       properties:
