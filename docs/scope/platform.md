@@ -56,7 +56,7 @@ Spec [0008](../specs/0008-event-pipeline/index.md) · code in `server/src/Orvano
   - [x] Hardening and close: settings checks, the `Orvano.Pipeline` meter, the access and allow list tests, the events docs page, the amendments to specs 0001, 0005, 0006 and 0007 (AC-15, AC-16, AC-17, AC-18)
 - [x] Verify it: `/check verify event pipeline`
 
-### 11. Secrets encryption · in-progress · Beta
+### 11. Secrets encryption · done · Beta
 Envelope encryption for provider credentials and project secrets. It lands here because sign in providers and SMTP need it in M2.
 **Done when:** provider credentials and project secrets are stored encrypted with a per project data key wrapped by a local master key; the master key can be rotated; no secret appears in logs, errors or API responses.
 Spec [0009](../specs/0009-secrets-encryption/index.md) · code in `server/src/Orvano.Infrastructure/Secrets/`, `Core/`, `Api/`, `server/src/Orvano.AppHost/`, `server/tests/`, `deploy/`, `website/src/content/docs/docs/concepts/`
