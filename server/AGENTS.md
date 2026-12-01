@@ -28,6 +28,8 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | `src/Orvano.Wire/Events/EventEnvelope.cs`, `EventActor.cs`, `EventTopic.cs` | The delivered event: `resource`, an `actor` of a type and a prefixed ID, and the topic rule |
 | `tests/Orvano.IntegrationTests/Support/PipelineTestSupport.cs` | `PipelineTestHost` (a host with the pipeline on), the probe events, consumers and job kinds, the step accessors |
 | `tests/Orvano.ArchitectureTests/PipelineTableAllowListTests.cs` | The folders allowed to name the pipeline tables |
+| `src/Orvano.Infrastructure/Secrets/` | Envelope encryption (spec 0009): `ISecretProtector` (protect and unprotect a value), `ISecretKeys` (delete a project's key, key status), `SecretValue`, the `core.data_keys` store and leased cache, the `secrets.rewrap` rotation job, the startup key check; settings under `Secrets:` |
+| `tests/Orvano.ArchitectureTests/SecretsAllowListTests.cs` | Only `Secrets/`, the core migrations and `CoreDbContext.cs` may name `core.data_keys`; only `Secrets/` may use `AesGcm` |
 | `tests/Orvano.IntegrationTests/Support/Contract/` | The response check every `OrvanoAppFactory` client runs against the contract, our own small JSON Schema validator, and `ContractCases` (one real call per operation) |
 | `src/Modules/Orvano.Modules.Projects/` | The `projects` schema and `ProjectProvisioner` (each project's schema, roles, outbox event and audit row in one transaction) |
 | `tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs` | The short list of files allowed to use the owner login |
@@ -74,6 +76,8 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - Dry runs: build the response from what the handler already holds, before the commit point. Commit a raw Npgsql transaction that wrote an outbox event through `ChangeCommitter`, never `CommitAsync` directly. Before an effect Postgres cannot roll back (a file, an outside call, a container), check `IDryRunContext.Active`, skip it, and record it with `RecordFile` or `RecordSql`.
 - Every commit point wakes the pipeline after a real commit: `TenantTransaction.CommitAsync`, `ChangeCommitter`, and the EF Core `CommitSignalInterceptor` that `UseOrvano` adds (it takes `CommitSignals`). A dry run or a rollback sends no signal; a commit that skips these still delivers, just up to one poll later.
 - Mark every endpoint whose response holds a secret shown once with `.WithSecretResponse()`, or the secret is stored for 24 hours with its idempotency key.
+- Store a credential or secret only through `ISecretProtector.ProtectAsync(scope, purpose, value, context)` and read it back with `UnprotectAsync` using the same scope, purpose and context; never bring your own cipher. Type secret fields as `SecretValue` (it prints and serializes as `[redacted]`) and call `Reveal()` only at the point of use. A module that deletes a project calls `ISecretKeys.DeleteProjectKeyAsync` inside its own transaction.
+- `core.data_keys` is exempt from the project wall like the pipeline tables, and only the files in `SecretsAllowListTests` may name it.
 - Lists take a `PageRequest` parameter, fetch `Limit + 1` rows with a keyset condition on `After` ordered by a total order ending in `id`, and return `pageRequest.ToPage(rows, keys)`.
 - Background work (worker, scheduler, realtime) runs as `BackgroundService` classes in the Host.
 - The pipeline's loops (relay, consumers, job runner, scheduler) are registered from Infrastructure by `AddOrvanoPipeline` and run inside one hosted service, `PipelineHost` (spec 0008). The Host sets `HostOptions.ShutdownTimeout` to `Jobs:ShutdownGrace` plus 10 seconds so running jobs can finish.
@@ -101,6 +105,7 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - `Orvano.Infrastructure.csproj` removes the OpenAPI XML comment source generator on purpose, so XML docs never become contract descriptions. `Orvano.Host.csproj` sets `RunWorkingDirectory`, so `dotnet run` writes `contract/` under the folder you run it from: run the export from the repo root.
 - The same setting makes the folder you run from the content root, so a local `dotnet run` from the repo root never loads `appsettings.json` and Npgsql logs every SQL command, several a second once the pipeline polls. Set `Logging__LogLevel__Npgsql=Warning` for quiet logs; the container runs from `/app` and is not affected.
 - Test hosts run no pipeline: `OrvanoAppFactory` leaves `PipelineHost` out unless `withPipeline: true`. Pipeline tests use `PipelineTestHost` with a `ManualClock` and drive each loop one step at a time with the `...OnceAsync` methods (`RelayOnceAsync`, `RunConsumerOnceAsync`, `RunJobsOnceAsync`, `ReapOnceAsync`, `HeartbeatOnceAsync`, `TickSchedulesOnceAsync`).
+- `orvano` will not start without exactly one of `Secrets:MasterKey` or `Secrets:MasterKeyFile` (base64 of 32 random bytes), nor when a stored data key needs a master key it lacks. The AppHost makes a dev key once and keeps it in your user secrets, each test factory uses a fresh random key, and `contract export` needs none.
 - The integration tests need Docker running. The test platform has no TRX reporter here; use `dotnet test --solution Orvano.slnx --output Detailed` for per test results.
 
 ## Agent skills
@@ -127,5 +132,6 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
 - [0008 Event pipeline](../docs/specs/0008-event-pipeline/index.md)
+- [0009 Secrets encryption](../docs/specs/0009-secrets-encryption/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
