@@ -21,6 +21,7 @@ public sealed record ProbeJob(string Label);
 /// <summary>The payload of the test events.</summary>
 public sealed record ProbeNote(string Note);
 
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(ProbeJob))]
 [JsonSerializable(typeof(ProbeNote))]
 public sealed partial class PipelineProbeJson : JsonSerializerContext;
