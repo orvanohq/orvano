@@ -28,6 +28,8 @@ That gives you three things:
 | `aud`  | audit event                                              |
 | `evt`  | event                                                    |
 | `req`  | request                                                  |
+| `job`  | job (a piece of background work)                         |
+| `sch`  | schedule (a cron line that adds jobs)                    |
 
 An API key and an agent token each have two values. The ID (`key_...`, `agt_...`) names the row: you can show it, log it and revoke by it. The secret (`ork_...`, `ora_...`) is shown once when you create it. No ID ever starts with `ork` or `ora`.
 

@@ -29,6 +29,7 @@ export const pages = [
   ["Check your server", "/docs/start/check-your-server/"],
   ["IDs", "/docs/concepts/ids/"],
   ["Project isolation", "/docs/concepts/project-isolation/"],
+  ["Events", "/docs/concepts/events/"],
   ["API overview", "/docs/api/overview/"],
   ["Errors", "/docs/api/errors/"],
   ["Pagination", "/docs/api/pagination/"],

@@ -1,0 +1,65 @@
+---
+title: Events
+description: Every change in Orvano sends an event. Each one says what happened, what it is about and who caused it, arrives in order, and may arrive more than once.
+---
+
+import Sample from "@/components/Sample.astro";
+
+When something changes in Orvano, such as a new project, it sends an event. Webhooks, function triggers and realtime all deliver the same events, in the same shape. Every event type Orvano can send is listed in the event catalog, at `GET /v1/contract/events` on your server and in `contract/events.yaml` in the repository.
+
+An event is written in the same database transaction as the change it describes. So you never get an event for a change that was rolled back, and a change that was saved always has its event.
+
+## The envelope
+
+Every event comes in the same envelope. Every field is always there; the ones marked "or null" may be `null`.
+
+```json
+{
+  "id": "evt_01jf3m9x8y7w6v5t4s3r2q1p0n",
+  "type": "db.row.created",
+  "resource": "posts",
+  "organization_id": "org_01jf3m9x8y7w6v5t4s3r2q1p0n",
+  "project_id": "prj_01jf3m9x8y7w6v5t4s3r2q1p0n",
+  "actor": { "type": "user", "id": "usr_01jf3m9x8y7w6v5t4s3r2q1p0n" },
+  "occurred_at": "2026-11-30T12:00:00.000000Z",
+  "payload": { "id": "row_42" }
+}
+```
+
+| Field             | What it holds                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | The event's own ID. Use it to spot a repeat.                                                                                          |
+| `type`            | What happened, such as `project.created`. The catalog gives each type's payload.                                                      |
+| `resource`        | What it is about, such as a table name, for types that are about one; or null.                                                        |
+| `organization_id` | The organization, or null.                                                                                                            |
+| `project_id`      | The project, or null.                                                                                                                 |
+| `actor`           | Who caused it: `type` is `system`, `account`, `user`, `api_key` or `agent`, and `id` is that caller's ID, or null when Orvano did it. |
+| `occurred_at`     | When the change happened, in UTC.                                                                                                     |
+| `payload`         | The details. Its shape depends on `type`.                                                                                             |
+
+The actor is only a type and an ID, never a name or an email.
+
+## The topic
+
+You route on the topic. With no resource, the topic is the type. With a resource, the resource takes the middle part of the type:
+
+| `type`            | `resource` | Topic              |
+| ----------------- | ---------- | ------------------ |
+| `project.created` | null       | `project.created`  |
+| `db.row.created`  | `posts`    | `db.posts.created` |
+
+Only types with three parts take a resource. A resource name is 1 to 63 lowercase letters, digits, underscores or hyphens. This script reads one envelope and prints its topic. It needs only Node 26, no packages:
+
+<Sample file="typescript/event-topic.ts" />
+
+## The order
+
+Orvano keeps every event in one log, in one order. Events written in one transaction stay in the order they were written. Two changes to the same record arrive in the order they happened.
+
+## At least once
+
+Orvano delivers each event at least once. After a crash or a retry the same event can arrive again, so make your handler safe to repeat: keep the event `id` you handled, and skip one you have seen.
+
+## How long events are kept
+
+The log keeps an event for 24 hours by default, and longer while a part of Orvano still has to handle it. A self hoster can change this with the setting `Events__Retention`.

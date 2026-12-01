@@ -40,6 +40,7 @@ export default defineConfig({
           items: [
             { slug: "docs/concepts/ids" },
             { slug: "docs/concepts/project-isolation" },
+            { slug: "docs/concepts/events" },
           ],
         },
         {

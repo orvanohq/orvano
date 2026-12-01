@@ -48,12 +48,12 @@ The outbox, the worker that fans events out, the durable job queue and the sched
 **Done when:** a state change and its outbox event commit or roll back together; the worker delivers each event to registered consumers at least once, with retries; scheduled jobs run on time; a restart loses no events.
 Spec [0008](../specs/0008-event-pipeline/index.md) · code in `server/src/Orvano.Infrastructure/Events/`, `Jobs/`, `Scheduling/`, `Pipeline/`, `Core/`, `Database/`, `server/src/Orvano.Wire/Events/`, `server/tests/`, `contract/`, `website/src/content/docs/docs/concepts/`
 - [x] Design it (spec): `/architect event pipeline`
-- [ ] Build it: `/develop event pipeline`
-  - [ ] The thread: the first migration and grants, the broadcast wake signals at the three commit points, the relay, one consumer, the job queue and runner, end to end from a commit to a finished job (AC-1, AC-2, AC-4, AC-8, AC-16)
-  - [ ] Order, envelope and consumers: the late commit tests, `resource` and `actor` in the envelope, `IEventLog`, batch and single mode, parking and replay, wakeups (AC-2, AC-3, AC-4, AC-5, AC-6, AC-7)
-  - [ ] Jobs: retries and the two exceptions, leases with a token heartbeat, caps, the clean stop, the crash and restart tests (AC-8, AC-9, AC-10, AC-11, AC-12)
-  - [ ] Scheduler and cleanup: Cronos, schedules with time zones and missed runs, the two trim jobs, retry of a dead job (AC-13, AC-14)
-  - [ ] Hardening and close: settings checks, the `Orvano.Pipeline` meter, the access and allow list tests, the events docs page, the amendments to specs 0001, 0005, 0006 and 0007 (AC-15, AC-16, AC-17, AC-18)
+- [x] Build it: `/develop event pipeline`
+  - [x] The thread: the first migration and grants, the broadcast wake signals at the three commit points, the relay, one consumer, the job queue and runner, end to end from a commit to a finished job (AC-1, AC-2, AC-4, AC-8, AC-16)
+  - [x] Order, envelope and consumers: the late commit tests, `resource` and `actor` in the envelope, `IEventLog`, batch and single mode, parking and replay, wakeups (AC-2, AC-3, AC-4, AC-5, AC-6, AC-7)
+  - [x] Jobs: retries and the two exceptions, leases with a token heartbeat, caps, the clean stop, the crash and restart tests (AC-8, AC-9, AC-10, AC-11, AC-12)
+  - [x] Scheduler and cleanup: Cronos, schedules with time zones and missed runs, the two trim jobs, retry of a dead job (AC-13, AC-14)
+  - [x] Hardening and close: settings checks, the `Orvano.Pipeline` meter, the access and allow list tests, the events docs page, the amendments to specs 0001, 0005, 0006 and 0007 (AC-15, AC-16, AC-17, AC-18)
 - [ ] Verify it: `/check verify event pipeline`
 
 ### 11. Secrets encryption · needs a decision · Beta
