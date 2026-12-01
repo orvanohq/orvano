@@ -56,10 +56,19 @@ Spec [0008](../specs/0008-event-pipeline/index.md) · code in `server/src/Orvano
   - [x] Hardening and close: settings checks, the `Orvano.Pipeline` meter, the access and allow list tests, the events docs page, the amendments to specs 0001, 0005, 0006 and 0007 (AC-15, AC-16, AC-17, AC-18)
 - [x] Verify it: `/check verify event pipeline`
 
-### 11. Secrets encryption · needs a decision · Beta
+### 11. Secrets encryption · in-progress · Beta
 Envelope encryption for provider credentials and project secrets. It lands here because sign in providers and SMTP need it in M2.
 **Done when:** provider credentials and project secrets are stored encrypted with a per project data key wrapped by a local master key; the master key can be rotated; no secret appears in logs, errors or API responses.
-- [ ] Design it (spec): `/architect secrets encryption`
+Spec [0009](../specs/0009-secrets-encryption/index.md)
+- [x] Design it (spec): `/architect secrets encryption`
+- [ ] Build it: `/develop secrets encryption`
+  - [ ] The thread: the keyring, the `core.data_keys` migration, `SecretScope`, `SecretValue`, the format and the protector with key creation on first use, the AppHost and test keys, the probe and a round trip through HTTP (AC-1, AC-3)
+  - [ ] Binding, failures and startup: purpose and context, the four failure reasons, tamper and race tests, the audit actor, the dry run key, the settings and key files, the wrong key check and readiness (AC-2, AC-3, AC-4, AC-5, AC-6)
+  - [ ] Rotation, delete and cache: the `secrets.rewrap` job with damaged rows, `DeleteProjectKeyAsync`, the leased cache with tombstones (AC-7, AC-8, AC-12)
+  - [ ] Redaction and hardening: the rest of `SecretValue`, the contract schema, the request hash HMAC, the leak tests, access and allow list tests, the `Orvano.Secrets` meter (AC-9, AC-10, AC-11, AC-13)
+  - [ ] Deploy, docs and close: Compose, `.env.example`, the smoke test, the docs page and sample, the amendments to specs 0002, 0005, 0006 and the design spec (AC-14, AC-15)
+- [ ] Verify it: `/check verify secrets encryption`
+- [ ] Test it: `/test secrets encryption`
 
 ### 12. Instance admin & console sign in · needs a decision · Beta
 First run creates the instance admin, and people can sign in to the console. The same module later issues agent tokens.
