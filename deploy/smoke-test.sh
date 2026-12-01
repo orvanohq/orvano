@@ -5,13 +5,13 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, and AC-14 of spec 0009. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009 and AC-17 of spec 0010. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
 if [[ -z "${ORVANO_SMOKE_CLEAN_ENV:-}" ]]; then
   exec env -u POSTGRES_PASSWORD -u ORVANO_VERSION -u ORVANO_DOMAIN -u ORVANO_MASTER_KEY -u ORVANO_MASTER_KEY_FILE \
-    -u ORVANO_PREVIOUS_MASTER_KEYS ORVANO_SMOKE_CLEAN_ENV=1 bash "$0" "$@"
+    -u ORVANO_PREVIOUS_MASTER_KEYS -u ORVANO_SETUP_TOKEN ORVANO_SMOKE_CLEAN_ENV=1 bash "$0" "$@"
 fi
 
 cd "$(dirname "$0")"
@@ -115,6 +115,9 @@ for name in ORVANO_MASTER_KEY ORVANO_MASTER_KEY_FILE ORVANO_PREVIOUS_MASTER_KEYS
   if grep -Eq "^[[:space:]]*${name}=.+" .env.example; then fail ".env.example carries a value for $name"; fi
 done
 pass ".env.example documents the three master key settings with no value"
+grep -Eq "^#[[:space:]]*ORVANO_SETUP_TOKEN=" .env.example || fail ".env.example does not document ORVANO_SETUP_TOKEN"
+if grep -Eq "^[[:space:]]*ORVANO_SETUP_TOKEN=.+" .env.example; then fail ".env.example carries a value for ORVANO_SETUP_TOKEN"; fi
+pass ".env.example documents ORVANO_SETUP_TOKEN with no value"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-1: the stack starts with four healthy services"
@@ -135,6 +138,11 @@ for name in Secrets__MasterKey Secrets__MasterKeyFile Secrets__PreviousMasterKey
   fi
 done
 pass "orvano gets the three settings, the executor none"
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano)" | grep -q "^Auth__SetupToken=" || fail "orvano does not get Auth__SetupToken"
+if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id orvano-executor)" | grep -q "^Auth__SetupToken="; then
+  fail "the executor gets Auth__SetupToken"
+fi
+pass "only orvano gets the setup token setting (spec 0010, AC-17)"
 
 printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\n' "$(openssl rand -hex 16)" "$VERSION" >"$WORK/nokey.env"
 nokey up -d --no-build --no-deps orvano >/dev/null 2>&1
@@ -256,6 +264,42 @@ grep -qi '^content-encoding: gzip' "$WORK/contract.headers" || fail "Caddy did n
 etag="$(contract_etag)"
 [[ "$(contract_get -H 'Accept-Encoding: gzip' -H "If-None-Match: $etag")" == 304 ]] || fail "sending the compressed answer's ETag ($etag) back did not return 304"
 pass "the compressed answer's ETag ($etag) back -> 304"
+
+# ---------------------------------------------------------------------------------------------------------
+step "Spec 0010, AC-17: claim the instance through Caddy over HTTPS with the token from the logs, read the session, sign out"
+api() { # method, path, extra curl arguments... Prints the status code; headers and body land in $WORK/api.*
+  local method=$1 path=$2
+  shift 2
+  curl -sS --max-time 20 --cacert "$ROOT_CERT" --resolve localhost:443:127.0.0.1 -X "$method" \
+    -D "$WORK/api.headers" -o "$WORK/api.body" -w '%{http_code}' "$@" "https://localhost$path" || true
+}
+token_logged() { compose logs --no-color orvano 2>/dev/null | grep -q 'The setup token is'; }
+poll_until 30000 "the setup token line" token_logged
+token="$(compose logs --no-color --no-log-prefix orvano | grep 'The setup token is' | tail -n1 | grep -oE '[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){7}' | head -n1)"
+[[ -n "$token" ]] || fail "no setup token in the logs"
+pass "the logs hold one setup token"
+
+[[ "$(api GET /v1/setup)" == 200 && "$(jq -c . "$WORK/api.body")" == '{"claimed":false}' ]] || fail "GET /v1/setup is not {\"claimed\":false}: $(cat "$WORK/api.body")"
+claim_body="$(jq -nc --arg t "$token" '{setup_token: $t, email: "smoke@orvano.example.com", name: "Smoke Admin", password: "smoke test password 1", organization_name: "Smoke Org"}')"
+[[ "$(api POST /v1/setup/claim -H 'Content-Type: application/json' -H 'Origin: https://localhost' -d "$claim_body")" == 201 ]] \
+  || fail "the claim did not answer 201: $(cat "$WORK/api.body")"
+cookie="$(grep -i '^set-cookie: __Host-orvano_session=' "$WORK/api.headers" | head -n1 | tr -d '\r')"
+[[ "$cookie" =~ __Host-orvano_session=([A-Za-z0-9_-]{43}) ]] || fail "the claim set no session cookie: $cookie"
+session="${BASH_REMATCH[1]}"
+for attribute in "Path=/" "Secure" "HttpOnly" "SameSite=Strict"; do
+  [[ "$cookie" == *"; $attribute"* ]] || fail "the cookie misses $attribute: $cookie"
+done
+pass "POST /v1/setup/claim -> 201 with a __Host- cookie (Path=/, Secure, HttpOnly, SameSite=Strict)"
+
+[[ "$(api GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 200 ]] || fail "the session read did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r .account.email "$WORK/api.body")" == smoke@orvano.example.com ]] || fail "the session is not the claiming account"
+csrf="$(jq -r .csrf_token "$WORK/api.body")"
+pass "GET /v1/account/session with the cookie -> 200, the claiming account"
+
+[[ "$(api DELETE /v1/account/session -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf")" == 204 ]] \
+  || fail "sign out did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 401 ]] || fail "the old cookie still works after sign out"
+pass "DELETE /v1/account/session -> 204, and the old cookie then gets 401"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-4 and AC-7: the executor answers privately, only Caddy publishes ports, the networks are split"

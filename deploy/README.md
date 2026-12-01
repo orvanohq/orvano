@@ -39,6 +39,28 @@ curl -k https://localhost/healthz
 
 You should see `{"status":"ok"}`. `/readyz` answers the same way while Postgres is reachable, and `503` with `{"status":"unavailable"}` while it is not.
 
+### Claim your instance
+
+The first visit to a fresh instance creates its admin. So that nobody who finds your server first can take it, the form asks for a setup token that only someone who can read the server's logs has:
+
+```bash
+docker compose -f compose.yaml -f compose.build.yaml logs orvano | grep "setup token"
+```
+
+Open `https://localhost/console/` (or your domain), enter the token, your name, email and a password of at least 12 characters, and your organization's name. You are signed in, and the token stops working. A new token is made at each start until the instance is claimed. To choose the token yourself, for example from an install script, set `ORVANO_SETUP_TOKEN` in `.env` before the first start.
+
+The console needs HTTPS (or `localhost`): it signs you in with a secure, host only cookie, which browsers drop over plain HTTP.
+
+### A lost admin password
+
+Set a new one on the server. Every session of the account ends and its sign in lock is cleared:
+
+```bash
+docker compose -f compose.yaml -f compose.build.yaml exec orvano dotnet Orvano.Host.dll account reset-password --email you@example.com
+```
+
+It asks for the new password twice, without showing it. `account list` prints the accounts. See [First run](https://orvano.dev/docs/start/first-run/) for more.
+
 Until the release pipeline publishes the images (feature 40), `compose.yaml` on its own cannot pull them, so you need the clone and the build file.
 
 To stop the stack, keeping your data and certificates:
@@ -61,6 +83,7 @@ All of them live in `deploy/.env`, which git ignores.
 | `ORVANO_MASTER_KEY` | yes, or the file | The master key: base64 of 32 random bytes, from `openssl rand -base64 32` |
 | `ORVANO_MASTER_KEY_FILE` | instead of the key | A path inside the container to a file holding the key, such as a Compose secret |
 | `ORVANO_PREVIOUS_MASTER_KEYS` | no | Old master keys, separated by commas, only while rotating or after restoring an old backup |
+| `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
 If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with an error that names `Secrets:MasterKey` and never becomes healthy (the key may come from a file, so Compose cannot check it).
 

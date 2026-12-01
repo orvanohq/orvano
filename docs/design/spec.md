@@ -2,6 +2,8 @@
 
 Nov 27, 2026 · @Ateyib A
 
+> Amended 2026-12-01 by [spec 0010](../specs/0010-instance-admin-console-sign-in/index.md): no ASP.NET Core Data Protection in v1 (the stack table); console accounts need passwords of at least 12 characters while end users keep 8 (Auth).
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.
@@ -80,7 +82,7 @@ The AI agent path is not a side door: MCP calls land in the same API modules and
 | Job queue | Postgres-backed durable queue (Wolverine, or a `SKIP LOCKED` queue) | No extra broker for self-hosters; outbox in the same transaction |
 | Object storage | S3 API; adapters for AWS S3, Cloudflare R2, local disk | Self-host on disk, cloud on R2/S3 |
 | Function sandbox | Containers via containerd; gVisor isolation in cloud | Untrusted code needs a kernel boundary; Firecracker is a later option |
-| Auth crypto | ASP.NET Core Identity password hasher, JWT (ES256), Data Protection keys in Postgres | Standard, audited primitives |
+| Auth crypto | ASP.NET Core Identity password hasher, JWT (ES256); no ASP.NET Core Data Protection in v1 (spec 0010: console sessions are opaque tokens stored as hashes, and a later feature that needs Data Protection decides where its keys live) | Standard, audited primitives |
 | MCP | `ModelContextProtocol.AspNetCore` (official C# SDK, v2.x) | Stable, tracks the 2026-07-28 MCP spec, stateless HTTP by default |
 | Observability | Health endpoints, JSON logs, optional Prometheus metrics and OpenTelemetry export | Standard; Aspire dashboard in dev |
 | Console | Next.js static export, React, Tailwind, shadcn/ui, TanStack Query; served by the orvano container | Dogfoods the Next.js and TS SDKs |
@@ -129,7 +131,7 @@ Status: **locked** for v1.
 - **Sessions:** short-lived access JWT (15 min, ES256, per-project signing key with rotation and a JWKS endpoint) plus a rotating refresh token stored hashed. Sign out and sign out of all devices. Web uses httpOnly cookies through the Next.js SDK; mobile stores tokens in secure storage.
 - **Account linking:** an OAuth sign-in whose verified email matches an existing account joins that account instead of creating a duplicate.
 - **User labels:** simple tags (`admin`, `pro`) set by server keys or the console, usable in permissions as `label:<label>`.
-- **Passwords:** Argon2id hashing, minimum length 8, breached-password check (k-anonymity) on by default.
+- **Passwords:** Argon2id hashing, minimum length 8, breached-password check (k-anonymity) on by default. Console accounts need 12 characters (spec 0010).
 - **Rate limits:** per IP and per email on sign-in, sign-up, magic link and passcode sends.
 - **Email:** auth emails need SMTP; setup asks for SMTP settings and offers a "send test email" button. Templates (verification, magic link, passcode, reset) are editable in the console.
 - **Console:** user list with search, user detail, block/unblock, delete, revoke sessions.

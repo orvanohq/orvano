@@ -5,6 +5,8 @@
 
 > Amended 2026-11-30 by [spec 0006](../0006-api-conventions/index.md): the missing console error is now `console.not_built` (it was `console_not_built`) and uses the shared problem shape, with `detail`, `docs_url` and `request_id`. Nothing else about `/console` changed.
 
+> Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): every console page except `/console/setup/` and `/console/sign-in/` needs a session, checked by a session gate in the root layout (the console is a static export, so the gate runs in the browser). The top bar, rail and `main#main` moved from the root layout into the `(console)` route group; the two entry pages sit in an `(entry)` group with their own frame, are not rail destinations, and set their own titles instead of reading `nav.ts`. The console now calls `/v1` on its own origin, and its Playwright tests mock `/v1/setup` and `/v1/account/session`.
+
 ## Summary
 
 This spec designs the empty dashboard that every later console page plugs into. The `orvano` host serves the console's static files at `/console`. The design tokens (the named colours, sizes and fonts in `docs/design/design-system/`) are generated into the console's CSS and mapped onto shadcn/ui. The app shell (left rail, top bar, theme menu) works in light and dark, and six base components are built and checked for keyboard use and contrast. Nothing here calls the API yet. Each service page is a stub that a later feature replaces.
@@ -253,7 +255,7 @@ This feature adds no API endpoint. Its HTTP surface is the static branch. Every 
 
 ### Security model
 
-There is no sign in yet (feature 12), so every console page is public. That's safe here because the pages hold no data and make no calls. The host serves only files under `RootPath` through `PhysicalFileProvider`, which refuses paths that climb out of the folder. Framing is blocked by both `X-Frame-Options` and `frame-ancestors`, and `nosniff` stops content type guessing. A strict script policy (CSP) is left to the security review (feature 99), because a static export inlines its bootstrap scripts and next-themes adds one, so a nonce is not possible and hashes change with every Next release. Nothing is regulated, and nothing here needs an audit log.
+Since spec 0010, every page except `/console/setup/` and `/console/sign-in/` needs a session: the session gate in the root layout reads it in the browser. Before that, every page was public, which was safe because the pages held no data and made no calls. The host serves only files under `RootPath` through `PhysicalFileProvider`, which refuses paths that climb out of the folder. Framing is blocked by both `X-Frame-Options` and `frame-ancestors`, and `nosniff` stops content type guessing. A strict script policy (CSP) is left to the security review (feature 99), because a static export inlines its bootstrap scripts and next-themes adds one, so a nonce is not possible and hashes change with every Next release. Nothing is regulated, and nothing here needs an audit log.
 
 ### Configuration required
 

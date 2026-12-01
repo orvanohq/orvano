@@ -3,6 +3,8 @@
 **Date**: 2026-12-01
 **Status**: Accepted
 
+> Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): feature 12 uses no ASP.NET Core Data Protection, so there is no key ring to encrypt; it still sets the actor that `data_key.created` records, through the `Identify` stage.
+
 ## Summary
 
 This spec builds the one building block that keeps stored secrets unreadable in the database: SMTP passwords, sign in provider credentials and, later, function secrets. Each project gets its own data key (the key that encrypts its values), the instance gets one too, and every data key is itself encrypted ("wrapped") by a master key that lives only in the server's settings, never in Postgres. For building, this means one new table, a small service in `Orvano.Infrastructure`, a `SecretValue` type that prints as `[redacted]`, a background job that rotates the master key, and three new settings for self hosters. It ships no `/v1` endpoint: the features that own secrets (12, 19, 24, 56) call it.
@@ -469,7 +471,7 @@ Integration tests on real Postgres unless marked.
 
 | Feature | What it must settle, and what this spec already fixed for it |
 |---|---|
-| 12. Instance admin & console sign in | Encrypts the Data Protection key ring at rest with the instance scope (purpose `auth.data_protection.key`). `IXmlEncryptor` is synchronous and the protector is not, so its spec decides how to bridge that. It also sets the actor that `data_key.created` records |
+| 12. Instance admin & console sign in | Nothing to encrypt: spec 0010 uses no Data Protection key ring. It still sets the actor that `data_key.created` records, through the `Identify` stage |
 | 14. Projects & platforms | Calls `DeleteProjectKeyAsync` in the transaction that deletes a project, after every module has dropped that project's secrets. Nothing may protect for that project afterwards, or a new key appears |
 | 19. SMTP & auth emails | Instance scope. Its request type takes the password as a `SecretValue` and no response returns it |
 | 24. Google & Apple sign in | Project scope, one purpose per credential kind |

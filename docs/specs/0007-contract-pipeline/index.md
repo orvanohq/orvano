@@ -5,6 +5,8 @@
 
 > Amended 2026-12-01 by [spec 0008](../0008-event-pipeline/index.md): the event envelope gains `resource` (a string or null) and `actor` (`type`, and `id` as a prefixed `acc_`, `usr_`, `key_` or `agt_` ID, or null for `system`), so it is `EventEnvelope(Id, Type, Resource, OrganizationId, ProjectId, Actor, OccurredAt, Payload)`; `EventDefinition<T>` gains an optional `resource` noun, allowed only on a 3 part type; each `events.yaml` entry gains `resource`. The catalog `version` stays `1`.
 
+> Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): the OpenAPI document gains a `session` security scheme (an API key in the cookie `__Host-orvano_session`); every operation that needs a caller carries `security: [{"session": []}]` and anonymous ones `security: []`, and every unsafe operation that needs a caller takes the shared `Orvano-Csrf` header parameter. `x-orvano-sdk` is unchanged. The three contract endpoints are anonymous. `ContractCases` now run against a host on a real database, so a case can claim the instance first.
+
 ## Summary
 
 This spec builds the pipeline that turns the server's own code into one machine readable contract: `contract/openapi.json` (every `/v1` endpoint), `contract/events.yaml` (every event) and `contract/errors.yaml` (every error code). One command in the `orvano` host writes the three files, CI fails when they are out of date, and a running instance serves the same data under `/v1/contract`. Every response in the integration tests is checked against the contract, so the files cannot quietly drift away from what the server really does. The SDKs, the CLI, the MCP tools and the docs are all generated from these files later, so this is the one place where "what the API is" gets written down.

@@ -33,7 +33,11 @@ export default defineConfig({
       sidebar: [
         {
           label: "Start here",
-          items: [{ slug: "docs" }, { slug: "docs/start/check-your-server" }],
+          items: [
+            { slug: "docs" },
+            { slug: "docs/start/check-your-server" },
+            { slug: "docs/start/first-run" },
+          ],
         },
         {
           label: "Concepts",
