@@ -12,6 +12,8 @@ const kinds: Record<string, string> = {
   aud: "audit event",
   evt: "event",
   req: "request",
+  job: "job",
+  sch: "schedule",
 };
 
 // 26 characters of lowercase Crockford base32. The first one is 0 to 7.

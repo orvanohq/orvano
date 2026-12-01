@@ -76,6 +76,9 @@ test.describe("AC-1: addresses", () => {
     expect(sitemap).toContain(
       "<loc>https://orvano.dev/docs/concepts/project-isolation/</loc>",
     );
+    expect(sitemap).toContain(
+      "<loc>https://orvano.dev/docs/concepts/events/</loc>",
+    );
     for (const slug of [
       "overview",
       "errors",
@@ -327,7 +330,8 @@ test.describe("AC-6: the docs home", () => {
     ).toHaveAttribute("href", "https://github.com/orvanohq/orvano");
   });
 
-  // Spec 0004 shipped one group; spec 0005 adds Concepts after it; spec 0006 adds API last; spec 0007 adds Contract to API.
+  // Spec 0004 shipped one group; spec 0005 adds Concepts after it; spec 0006 adds API last; spec 0007 adds Contract to API;
+  // spec 0008 adds Events to Concepts.
   test("the sidebar starts with Start here, holding Overview and Check your server, then Concepts, then API", async ({
     page,
   }) => {
@@ -343,6 +347,7 @@ test.describe("AC-6: the docs home", () => {
       "Check your server",
       "IDs",
       "Project isolation",
+      "Events",
       "API overview",
       "Errors",
       "Pagination",
