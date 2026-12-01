@@ -33,6 +33,12 @@ public static class ApiHeaders
     /// <summary>The address of a created resource.</summary>
     public const string Location = "Location";
 
+    /// <summary>The CSRF token of a console session, required on every change made with the session cookie (spec 0010).</summary>
+    public const string Csrf = "Orvano-Csrf";
+
+    /// <summary>The console session cookie: host only, <c>Secure</c>, <c>HttpOnly</c>, <c>SameSite=Strict</c> (spec 0010).</summary>
+    public const string SessionCookie = "__Host-orvano_session";
+
     /// <summary>The request headers a browser may send across origins (CORS, feature 14).</summary>
     public static IReadOnlyList<string> AllowedRequestHeaders { get; } =
         ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project];

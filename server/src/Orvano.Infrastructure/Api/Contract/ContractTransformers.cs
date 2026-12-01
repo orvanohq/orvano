@@ -119,6 +119,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>A temporary extension: the declared codes grouped by status. <see cref="ContractPostPass"/> turns it into responses.</summary>
     internal const string ErrorStatusesExtension = "x-orvano-error-statuses";
 
+    /// <summary>A temporary extension: the endpoint is marked <c>AllowAnonymous</c>. <see cref="ContractPostPass"/> turns it into <c>security: []</c>.</summary>
+    internal const string AnonymousExtension = "x-orvano-anonymous";
+
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         var description = context.Description;
@@ -128,6 +131,10 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         // The framework tags each operation with the application name. Tags come from the group, on the tree.
         operation.Tags = null;
         operation.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+        if (metadata.OfType<Microsoft.AspNetCore.Authorization.IAllowAnonymous>().Any())
+        {
+            operation.Extensions[AnonymousExtension] = new JsonNodeExtension(JsonValue.Create(true));
+        }
 
         var errors = metadata.OfType<DeclaredErrorsMetadata>().SelectMany(m => m.Errors)
             .GroupBy(e => e.Code, StringComparer.Ordinal).Select(g => g.First())

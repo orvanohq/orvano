@@ -147,7 +147,7 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
 /// </summary>
 internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<AuthOptions> options, AuthMetrics metrics, ILogger<AuthorizeStage> logger)
 {
-    public const string CsrfHeader = "Orvano-Csrf";
+    public const string CsrfHeader = ApiHeaders.Csrf;
 
     private static readonly IReadOnlyDictionary<string, string> Challenge = new Dictionary<string, string> { ["WWW-Authenticate"] = "Bearer" };
 

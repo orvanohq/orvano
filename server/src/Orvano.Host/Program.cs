@@ -17,6 +17,12 @@ if (HealthProbe.IsRequested(args))
     return await HealthProbe.RunAsync();
 }
 
+// "account reset-password" and "account list" run against the database and exit, with no web host (spec 0010).
+if (Orvano.Modules.Auth.Commands.AccountCommands.IsRequested(args))
+{
+    return await Orvano.Modules.Auth.Commands.AccountCommands.RunAsync(args, CancellationToken.None);
+}
+
 // "contract export" writes the contract files and exits (spec 0007, "The export command").
 var contract = ContractCommand.Parse(args, Console.Error);
 if (contract.ExitCode is { } usageError)

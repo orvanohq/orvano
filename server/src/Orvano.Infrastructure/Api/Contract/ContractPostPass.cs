@@ -29,6 +29,7 @@ internal static partial class ContractPostPass
         foreach (var (_, method, operation) in ContractLint.Operations(document))
         {
             Tag(operation);
+            Secure(method, operation);
             AddParameters(method, operation);
             AddResponses(method, operation);
         }
@@ -38,6 +39,7 @@ internal static partial class ContractPostPass
         CloseAndRequire(document, schemas);
         RemoveExtension(document, ContractSchemaTransformer.OmitNullExtension);
         RemoveExtension(document, ContractOperationTransformer.ErrorStatusesExtension);
+        RemoveExtension(document, ContractOperationTransformer.AnonymousExtension);
         Order(document);
     }
 
@@ -120,7 +122,23 @@ internal static partial class ContractPostPass
         headers[ApiHeaders.RetryAfter] = Header("Whole seconds to wait before trying again.", "integer");
         headers[ApiHeaders.IdempotencyReplayed] = Header("true when the answer is replayed from an earlier request with the same Idempotency-Key.", "boolean");
 
+        // Spec 0010: the console session. API keys and tokens add their own schemes later.
+        Child(components, "securitySchemes")[SessionScheme] = new JsonObject
+        {
+            ["type"] = "apiKey",
+            ["in"] = "cookie",
+            ["name"] = ApiHeaders.SessionCookie,
+            ["description"] = "A console session, set by signing in to the console. Every change made with it also needs the Orvano-Csrf header.",
+        };
+
         var parameters = Child(components, "parameters");
+        parameters["Csrf"] = new JsonObject
+        {
+            ["name"] = ApiHeaders.Csrf,
+            ["in"] = "header",
+            ["description"] = "The csrf_token of the console session. Required on every change made with the session cookie.",
+            ["schema"] = new JsonObject { ["type"] = "string" },
+        };
         parameters["IdempotencyKey"] = new JsonObject
         {
             ["name"] = ApiHeaders.IdempotencyKey,
@@ -168,6 +186,22 @@ internal static partial class ContractPostPass
             var keys = operation.Select(p => p.Key).ToList();
             operation["tags"] = new JsonArray(group.DeepClone());
             Reorder(operation, ["tags", .. keys]);
+        }
+    }
+
+    private const string SessionScheme = "session";
+
+    // Spec 0010: an anonymous operation needs no credentials (security: []); any other needs a caller, which is a
+    // console session today, and a change made with one carries the CSRF header.
+    private static void Secure(string method, JsonObject operation)
+    {
+        var anonymous = operation[ContractOperationTransformer.AnonymousExtension] is not null;
+        operation["security"] = anonymous ? new JsonArray() : new JsonArray(new JsonObject { [SessionScheme] = new JsonArray() });
+        if (!anonymous && ApiPaths.IsMutating(method.ToUpperInvariant()))
+        {
+            var parameters = operation["parameters"] as JsonArray ?? [];
+            parameters.Add(new JsonObject { ["$ref"] = "#/components/parameters/Csrf" });
+            operation["parameters"] = parameters;
         }
     }
 

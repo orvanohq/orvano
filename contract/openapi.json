@@ -153,7 +153,15 @@
           "dry_run": true,
           "secret_response": false
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           },
@@ -207,7 +215,12 @@
           "idempotency_key": false,
           "dry_run": false,
           "secret_response": true
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -276,7 +289,15 @@
           "dry_run": true,
           "secret_response": false
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           },
@@ -474,6 +495,7 @@
           "dry_run": true,
           "secret_response": true
         },
+        "security": [],
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -550,7 +572,15 @@
           "dry_run": true,
           "secret_response": false
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
           },
@@ -621,7 +651,8 @@
           "idempotency_key": false,
           "dry_run": false,
           "secret_response": false
-        }
+        },
+        "security": []
       }
     },
     "/v1/contract/events": {
@@ -685,7 +716,8 @@
           "idempotency_key": false,
           "dry_run": false,
           "secret_response": false
-        }
+        },
+        "security": []
       }
     },
     "/v1/contract/openapi": {
@@ -747,7 +779,8 @@
           "idempotency_key": false,
           "dry_run": false,
           "secret_response": false
-        }
+        },
+        "security": []
       }
     },
     "/v1/setup": {
@@ -794,7 +827,8 @@
           "idempotency_key": false,
           "dry_run": false,
           "secret_response": false
-        }
+        },
+        "security": []
       }
     },
     "/v1/setup/claim": {
@@ -961,6 +995,7 @@
           "dry_run": true,
           "secret_response": true
         },
+        "security": [],
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1020,6 +1055,14 @@
       }
     },
     "parameters": {
+      "Csrf": {
+        "name": "Orvano-Csrf",
+        "in": "header",
+        "description": "The csrf_token of the console session. Required on every change made with the session cookie.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "Cursor": {
         "name": "cursor",
         "in": "query",
@@ -1602,6 +1645,14 @@
           }
         },
         "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-orvano_session",
+        "description": "A console session, set by signing in to the console. Every change made with it also needs the Orvano-Csrf header."
       }
     }
   },
