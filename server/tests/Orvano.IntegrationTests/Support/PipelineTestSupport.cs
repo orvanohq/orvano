@@ -315,14 +315,18 @@ internal static class PipelineTestHost
     public static Task WriteNotesAsync(this OrvanoAppFactory factory, CancellationToken cancellationToken, params string[] notes) =>
         factory.WriteEventsAsync(Actor.System, cancellationToken, [.. notes.Select(n => (PipelineProbes.Noted, (string?)null, n))]);
 
-    /// <summary>Enqueues one job in its own transaction and returns its ID as a UUID, or null for a dedupe hit.</summary>
-    public static async Task<Guid?> EnqueueAsync(this OrvanoAppFactory factory, JobDefinition<ProbeJob> definition, string label, CancellationToken cancellationToken, EnqueueOptions? options = null)
+    /// <summary>Enqueues one test job in its own transaction and returns its ID as a UUID, or null for a dedupe hit.</summary>
+    public static Task<Guid?> EnqueueAsync(this OrvanoAppFactory factory, JobDefinition<ProbeJob> definition, string label, CancellationToken cancellationToken, EnqueueOptions? options = null) =>
+        factory.EnqueueJobAsync(definition, new ProbeJob(label), cancellationToken, options);
+
+    /// <summary>Enqueues one job of any registered kind in its own transaction.</summary>
+    public static async Task<Guid?> EnqueueJobAsync<T>(this OrvanoAppFactory factory, JobDefinition<T> definition, T payload, CancellationToken cancellationToken, EnqueueOptions? options = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
         await using var connection = await scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        var id = await scope.ServiceProvider.GetRequiredService<IJobQueue>().EnqueueAsync(connection, transaction, definition, new ProbeJob(label), options, cancellationToken);
+        var id = await scope.ServiceProvider.GetRequiredService<IJobQueue>().EnqueueAsync(connection, transaction, definition, payload, options, cancellationToken);
         await scope.ServiceProvider.GetRequiredService<ChangeCommitter>().CommitAsync(transaction, cancellationToken);
         return id?.Value;
     }
