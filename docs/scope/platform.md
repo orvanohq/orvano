@@ -43,7 +43,7 @@ Spec [0007](../specs/0007-contract-pipeline/index.md) · code in `server/src/Orv
   - [x] Docs and close: the generated errors list, the contract page and sample, `contract/README.md`, the AOT publish and every suite (AC-17, AC-18)
 - [x] Verify it: `/check verify contract pipeline`
 
-### 10. Event pipeline · in-progress
+### 10. Event pipeline · done
 The outbox, the worker that fans events out, the durable job queue and the scheduler. One pipeline that realtime, webhooks, function triggers and email all plug into later.
 **Done when:** a state change and its outbox event commit or roll back together; the worker delivers each event to registered consumers at least once, with retries; scheduled jobs run on time; a restart loses no events.
 Spec [0008](../specs/0008-event-pipeline/index.md) · code in `server/src/Orvano.Infrastructure/Events/`, `Jobs/`, `Scheduling/`, `Pipeline/`, `Core/`, `Database/`, `server/src/Orvano.Wire/Events/`, `server/tests/`, `contract/`, `website/src/content/docs/docs/concepts/`
