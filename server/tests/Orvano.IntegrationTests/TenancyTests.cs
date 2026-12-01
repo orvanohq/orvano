@@ -64,6 +64,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
             WHERE table_schema IN ('core', 'projects') AND table_name <> '__ef_migrations_history'
               AND (column_name = 'id' OR column_name ~ '_id$') AND column_name <> 'target_id'
               AND NOT (table_name = 'event_log_state' AND column_name = 'id')  -- spec 0008: a boolean that keeps the table to one row
+              AND NOT (table_name = 'data_keys' AND column_name = 'master_key_id')  -- spec 0009: 16 hex characters derived from a key, not a row ID
             """, Cancel);
         Assert.Equal(["uuid"], idColumns);
 
