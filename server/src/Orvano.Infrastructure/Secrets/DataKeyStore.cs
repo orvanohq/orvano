@@ -13,7 +13,11 @@ internal sealed record LoadedDataKey(Guid Id, SecretScope Scope, byte[] Key);
 /// </summary>
 internal sealed partial class DataKeyStore(NpgsqlDataSource database, MasterKeyring ring, ILogger<DataKeyStore> logger)
 {
-    public const string ByScope = "SELECT id, wrapped_key, master_key_id FROM core.data_keys WHERE project_id IS NOT DISTINCT FROM $1";
+    // Two statements, not one with IS NOT DISTINCT FROM: Postgres cannot use ux_data_keys_project_id for that operator,
+    // so a single query would read the whole table on every cache miss.
+    public const string ByProject = "SELECT id, wrapped_key, master_key_id FROM core.data_keys WHERE project_id = $1";
+
+    public const string ByInstance = "SELECT id, wrapped_key, master_key_id FROM core.data_keys WHERE project_id IS NULL";
 
     public const string ById = "SELECT project_id, wrapped_key, master_key_id FROM core.data_keys WHERE id = $1";
 
@@ -38,8 +42,12 @@ internal sealed partial class DataKeyStore(NpgsqlDataSource database, MasterKeyr
 
     public async Task<LoadedDataKey?> FindByScopeAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, SecretScope scope, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(ByScope, connection, transaction);
-        command.Parameters.Add(Uuid(scope.ProjectId?.Value));
+        await using var command = new NpgsqlCommand(scope.ProjectId is null ? ByInstance : ByProject, connection, transaction);
+        if (scope.ProjectId is { } project)
+        {
+            command.Parameters.Add(Uuid(project.Value));
+        }
+
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
