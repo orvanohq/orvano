@@ -94,8 +94,8 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         var appUser = one.Services.GetRequiredService<DatabaseLogins>().AppUser;
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname = $1", Cancel, appUser));
-        // One row per core migration (spec 0005's initial one, spec 0006's two, spec 0008's three, spec 0009's one), each applied once.
-        Assert.Equal(7L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
+        // Until v1.0 core keeps exactly one baseline migration, InitialCore (spec 0010), and it is applied once.
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
     }
 
     [Fact]
