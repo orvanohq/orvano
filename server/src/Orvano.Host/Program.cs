@@ -8,6 +8,7 @@ using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Auth;
 using Orvano.Modules.Projects;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
@@ -44,6 +45,9 @@ builder.Services.AddOrvanoSecrets(builder.Configuration);
 
 builder.Services.AddProjectsModule();
 
+// Console accounts, the instance claim and sessions (spec 0010). After Projects, whose membership directory it reads.
+builder.Services.AddAuthModule(builder.Configuration);
+
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseBootstrapCheck>(DatabaseBootstrapCheck.Name, tags: [ReadinessTag.Ready])
     .AddCheck<PostgresReadinessCheck>(PostgresReadinessCheck.Name, tags: [ReadinessTag.Ready]);
@@ -74,6 +78,7 @@ app.MapHealthChecks("/readyz", new HealthCheckOptions
 app.MapConsoleFiles();
 var v1 = app.MapV1();
 v1.MapProjectsEndpoints();
+v1.MapAuthEndpoints();
 
 if (contract.Options is { } export)
 {

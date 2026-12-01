@@ -89,6 +89,49 @@ namespace Orvano.Modules.Projects.Persistence.Migrations
                     b.ToTable("projects", "projects");
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Projects.Members.Member", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_members");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_members_account_id");
+
+                    b.HasIndex("OrganizationId", "AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_members_organization_id_account_id");
+
+                    b.ToTable("members", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_members_role", "role IN ('admin', 'developer', 'viewer')");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Projects.Domain.Project", b =>
                 {
                     b.HasOne("Orvano.Modules.Projects.Domain.Organization", null)
@@ -97,6 +140,16 @@ namespace Orvano.Modules.Projects.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_projects_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Projects.Members.Member", b =>
+                {
+                    b.HasOne("Orvano.Modules.Projects.Domain.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_members_organizations_organization_id");
                 });
 #pragma warning restore 612, 618
         }

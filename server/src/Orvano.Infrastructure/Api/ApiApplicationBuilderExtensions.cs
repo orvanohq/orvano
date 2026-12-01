@@ -25,7 +25,7 @@ public static class ApiApplicationBuilderExtensions
         ArgumentNullException.ThrowIfNull(app);
         _ = app.ApplicationServices.GetRequiredService<ErrorCatalog>();
         _ = app.ApplicationServices.GetRequiredService<EventCatalog>();
-        var stages = app.ApplicationServices.GetServices<ApiStageRegistration>().ToList();
+        var stages = app.ApplicationServices.GetServices<ApiStageRegistration>().OrderBy(s => s.Order).ToList();
 
         app.UseForwardedHeaders();                          // 1
         app.UseMiddleware<RequestContextMiddleware>();      // 2

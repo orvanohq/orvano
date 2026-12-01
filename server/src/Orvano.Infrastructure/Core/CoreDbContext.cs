@@ -133,7 +133,7 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
 
         modelBuilder.Entity<AuditEventRecord>(entity =>
         {
-            entity.ToTable("audit_events", table => table.HasCheckConstraint("ck_audit_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL"));
+            entity.ToTable("audit_events", table => table.HasCheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL"));
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.ActorType).IsRequired();

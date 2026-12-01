@@ -1,6 +1,17 @@
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using static Orvano.IntegrationTests.AuthTestSupport;
 
 namespace Orvano.IntegrationTests;
+
+/// <summary>What a contract case runs against: a host on its own fresh database, with the setup token pinned.</summary>
+/// <param name="Factory">The host.</param>
+/// <param name="Client">A checking client that keeps no cookies.</param>
+public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Client)
+{
+    /// <summary>Claims the instance through the checking client and returns the session.</summary>
+    public Task<TestSession> ClaimAsync(CancellationToken cancellationToken) => Factory.ClaimAsync(cancellationToken);
+}
 
 /// <summary>
 /// One happy path call per operation of the committed contract (spec 0007, AC-14). A new endpoint adds its case here;
@@ -9,12 +20,29 @@ namespace Orvano.IntegrationTests;
 public static class ContractCases
 {
     /// <summary>The cases by operation ID. Each makes one real call through a checking client.</summary>
-    public static IReadOnlyDictionary<string, Func<HttpClient, CancellationToken, Task<HttpResponseMessage>>> All { get; } =
-        new Dictionary<string, Func<HttpClient, CancellationToken, Task<HttpResponseMessage>>>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<string, Func<ContractCaseContext, CancellationToken, Task<HttpResponseMessage>>> All { get; } =
+        new Dictionary<string, Func<ContractCaseContext, CancellationToken, Task<HttpResponseMessage>>>(StringComparer.Ordinal)
         {
-            ["contract.get_errors"] = (client, ct) => client.GetAsync("/v1/contract/errors", ct),
-            ["contract.get_events"] = (client, ct) => client.GetAsync("/v1/contract/events", ct),
-            ["contract.get_openapi"] = (client, ct) => client.GetAsync("/v1/contract/openapi", ct),
+            ["contract.get_errors"] = (c, ct) => c.Client.GetAsync("/v1/contract/errors", ct),
+            ["contract.get_events"] = (c, ct) => c.Client.GetAsync("/v1/contract/events", ct),
+            ["contract.get_openapi"] = (c, ct) => c.Client.GetAsync("/v1/contract/openapi", ct),
+
+            // Spec 0010: the setup and console session endpoints.
+            ["setup.get_status"] = (c, ct) => c.Client.GetAsync("/v1/setup", ct),
+            ["setup.claim"] = async (c, ct) =>
+            {
+                await c.Factory.WaitForSetupAsync();
+                return await c.Client.PostAsJsonAsync("/v1/setup/claim", ClaimBody(), ct);
+            },
+            ["account.create_session"] = async (c, ct) =>
+            {
+                await c.ClaimAsync(ct);
+                return await c.Client.PostAsJsonAsync("/v1/account/sessions", new { email = Email, password = Password }, ct);
+            },
+            ["account.get_session"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/account/session", await c.ClaimAsync(ct)), ct),
+            ["account.delete_session"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Delete, "/v1/account/session", await c.ClaimAsync(ct)), ct),
+            ["account.delete_sessions"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Delete, "/v1/account/sessions", await c.ClaimAsync(ct)), ct),
+            ["account.update"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/account", await c.ClaimAsync(ct), new { name = "Grace Admin" }), ct),
         };
 
     /// <summary>The repo root: the first parent of the test's base folder that holds <c>Orvano.slnx</c>.</summary>

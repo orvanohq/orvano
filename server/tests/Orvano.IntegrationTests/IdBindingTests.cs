@@ -111,9 +111,9 @@ public sealed class IdBindingTests : IAsyncDisposable
     {
         public static void Map(RouteGroupBuilder v1)
         {
-            v1.MapGet("/test/projects/{project_id}", ([FromRoute(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management).ExcludeFromDescription();
-            v1.MapGet("/test/search", ([FromQuery(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management).ExcludeFromDescription();
-            v1.MapGet("/test/count", (int count) => count).WithSurface(ApiSurface.Management).ExcludeFromDescription();
+            v1.MapGet("/test/projects/{project_id}", ([FromRoute(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management).AllowAnonymous().ExcludeFromDescription();
+            v1.MapGet("/test/search", ([FromQuery(Name = "project_id")] ProjectId projectId) => projectId.ToString()).WithSurface(ApiSurface.Management).AllowAnonymous().ExcludeFromDescription();
+            v1.MapGet("/test/count", (int count) => count).WithSurface(ApiSurface.Management).AllowAnonymous().ExcludeFromDescription();
         }
     }
 }

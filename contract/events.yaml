@@ -56,6 +56,154 @@ envelope:
     - "payload"
   additionalProperties: false
 events:
+  - type: "account.password_changed"
+    summary: "An account changed its password"
+    description: "Sent when an account changes its own password in the console. Every other session of the account ends."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        sessions_ended:
+          type: "integer"
+      required:
+        - "account_id"
+        - "sessions_ended"
+      additionalProperties: false
+  - type: "account.password_reset"
+    summary: "An account password was reset on the server"
+    description: "Sent when someone on the server sets a new password for an account with the `account reset-password` command. Every session of the account ends."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        sessions_ended:
+          type: "integer"
+      required:
+        - "account_id"
+        - "sessions_ended"
+      additionalProperties: false
+  - type: "account.signed_in"
+    summary: "Someone signed in to the console"
+    description: "Sent when an account signs in to the console or claims the instance, and a new session starts."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        session_id:
+          type: "string"
+          pattern: "^ses_[0-9a-hjkmnp-tv-z]{26}$"
+        sessions_ended:
+          type: "integer"
+      required:
+        - "account_id"
+        - "session_id"
+        - "sessions_ended"
+      additionalProperties: false
+  - type: "account.signed_out"
+    summary: "Someone signed out of the console"
+    description: "Sent when an account signs out of the console, from one session or from every device."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        all:
+          type: "boolean"
+        sessions_ended:
+          type: "integer"
+      required:
+        - "account_id"
+        - "all"
+        - "sessions_ended"
+      additionalProperties: false
+  - type: "account.updated"
+    summary: "An account was changed"
+    description: "Sent when an account changes its own details, such as its name. A password change sends `account.password_changed` instead."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        fields:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "account_id"
+        - "fields"
+      additionalProperties: false
+  - type: "instance.claimed"
+    summary: "The instance was claimed"
+    description: "Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        organization_name:
+          type: "string"
+      required:
+        - "account_id"
+        - "organization_name"
+      additionalProperties: false
+  - type: "member.added"
+    summary: "A member was added to an organization"
+    description: "Sent when an account joins an organization with a role. The account that claims the instance joins as `admin`."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        member_id:
+          type: "string"
+          pattern: "^mem_[0-9a-hjkmnp-tv-z]{26}$"
+        organization_id:
+          type: "string"
+          pattern: "^org_[0-9a-hjkmnp-tv-z]{26}$"
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        role:
+          type: "string"
+      required:
+        - "member_id"
+        - "organization_id"
+        - "account_id"
+        - "role"
+      additionalProperties: false
+  - type: "organization.created"
+    summary: "An organization was created"
+    description: "Sent when an organization exists. Version 1 has one, made right after the instance is claimed."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        organization_id:
+          type: "string"
+          pattern: "^org_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        slug:
+          type: "string"
+      required:
+        - "organization_id"
+        - "name"
+        - "slug"
+      additionalProperties: false
   - type: "project.created"
     summary: "A project was created"
     description: "Sent once, when a new project and its database schema exist."

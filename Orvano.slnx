@@ -13,6 +13,7 @@
     <Project Path="server/src/Orvano.Wire/Orvano.Wire.csproj" />
   </Folder>
   <Folder Name="/server/src/Modules/">
+    <Project Path="server/src/Modules/Orvano.Modules.Auth/Orvano.Modules.Auth.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj" />
   </Folder>
   <Folder Name="/server/tests/">

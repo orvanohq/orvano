@@ -89,7 +89,7 @@ namespace Orvano.Infrastructure.Core.Migrations
 
                     b.ToTable("audit_events", "core", t =>
                         {
-                            t.HasCheckConstraint("ck_audit_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                            t.HasCheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                         });
                 });
 

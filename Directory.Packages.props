@@ -30,6 +30,10 @@
     <!-- The cron parser of the scheduler (spec 0008). MIT. -->
     <PackageVersion Include="Cronos" Version="0.13.0" />
   </ItemGroup>
+  <ItemGroup Label="Cryptography">
+    <!-- Argon2id password hashing for console accounts (spec 0010), on libsodium with native files per platform. MIT. -->
+    <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
+  </ItemGroup>
   <ItemGroup Label="Microsoft.Extensions">
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="10.0.15" />

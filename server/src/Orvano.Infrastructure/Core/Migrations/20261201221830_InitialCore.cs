@@ -67,7 +67,7 @@ namespace Orvano.Infrastructure.Core.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_audit_events", x => x.id);
-                    table.CheckConstraint("ck_audit_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                 });
 
             migrationBuilder.CreateTable(

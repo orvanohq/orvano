@@ -98,6 +98,14 @@ public sealed class ApiStartupTests
             ["service.unavailable"] = 503,
             ["internal.error"] = 500,
             ["console.not_built"] = 503,
+            ["setup.token_invalid"] = 403,
+            ["setup.already_claimed"] = 409,
+            ["auth.invalid_credentials"] = 401,
+            ["auth.sign_in_throttled"] = 429,
+            ["auth.csrf_failed"] = 403,
+            ["account.current_password_wrong"] = 403,
+            ["auth.busy"] = 503,
+            ["auth.https_required"] = 400,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

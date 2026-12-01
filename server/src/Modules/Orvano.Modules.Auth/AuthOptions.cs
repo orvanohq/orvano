@@ -1,0 +1,142 @@
+using Microsoft.Extensions.Options;
+using Orvano.Modules.Auth.Setup;
+
+namespace Orvano.Modules.Auth;
+
+/// <summary>The <c>Auth</c> settings (spec 0010, "Configuration required"). Checked at startup; every error names its setting.</summary>
+internal sealed class AuthOptions
+{
+    public const string Section = "Auth";
+
+    /// <summary>
+    /// A setup token chosen ahead (Compose <c>ORVANO_SETUP_TOKEN</c>): 24 to 128 Crockford base32 characters after
+    /// removing spaces and <c>-</c>. Empty or spaces mean unset. Ignored once the instance is claimed.
+    /// </summary>
+    public string? SetupToken { get; set; }
+
+    public SessionSettings Sessions { get; set; } = new();
+
+    public SignInSettings SignIn { get; set; } = new();
+
+    public PasswordSettings Password { get; set; } = new();
+
+    /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
+    public IList<string> AllowedOrigins { get; } = [];
+
+    /// <summary>The pinned token, normalized, or <see langword="null"/> when unset.</summary>
+    public string? PinnedSetupToken => string.IsNullOrWhiteSpace(SetupToken) ? null : SetupTokenFormat.Normalize(SetupToken);
+
+    internal sealed class SessionSettings
+    {
+        public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromDays(7);
+
+        public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(30);
+
+        public int MaxPerAccount { get; set; } = 50;
+    }
+
+    internal sealed class SignInSettings
+    {
+        public int MaxFailures { get; set; } = 5;
+
+        public TimeSpan FailureWindow { get; set; } = TimeSpan.FromMinutes(15);
+    }
+
+    internal sealed class PasswordSettings
+    {
+        public int MaxConcurrentHashes { get; set; } = Math.Max(2, Environment.ProcessorCount);
+    }
+}
+
+/// <summary>Checks <see cref="AuthOptions"/>. A bad setup token is named, never shown.</summary>
+internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AuthOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var errors = new List<string>();
+
+        if (options.PinnedSetupToken is { } pinned && !SetupTokenFormat.IsValidPinned(pinned))
+        {
+            errors.Add($"The setting Auth:SetupToken must be {SetupTokenFormat.MinPinnedLength} to {SetupTokenFormat.MaxPinnedLength} Crockford base32 characters (0-9 and A-Z without I, L, O and U) after removing spaces and dashes. Leave it empty to get a new token in the logs at each start.");
+        }
+
+        var sessions = options.Sessions;
+        if (sessions.IdleTimeout < TimeSpan.FromMinutes(5) || sessions.IdleTimeout > TimeSpan.FromDays(30))
+        {
+            errors.Add("The setting Auth:Sessions:IdleTimeout must be between 00:05:00 and 30.00:00:00.");
+        }
+
+        if (sessions.Lifetime < sessions.IdleTimeout || sessions.Lifetime > TimeSpan.FromDays(90))
+        {
+            errors.Add("The setting Auth:Sessions:Lifetime must be at least Auth:Sessions:IdleTimeout and at most 90.00:00:00.");
+        }
+
+        if (sessions.MaxPerAccount is < 1 or > 1_000)
+        {
+            errors.Add("The setting Auth:Sessions:MaxPerAccount must be between 1 and 1000.");
+        }
+
+        if (options.SignIn.MaxFailures is < 1 or > 100)
+        {
+            errors.Add("The setting Auth:SignIn:MaxFailures must be between 1 and 100.");
+        }
+
+        if (options.SignIn.FailureWindow < TimeSpan.FromMinutes(1) || options.SignIn.FailureWindow > TimeSpan.FromDays(1))
+        {
+            errors.Add("The setting Auth:SignIn:FailureWindow must be between 00:01:00 and 1.00:00:00.");
+        }
+
+        if (options.Password.MaxConcurrentHashes is < 1 or > 64)
+        {
+            errors.Add("The setting Auth:Password:MaxConcurrentHashes must be between 1 and 64.");
+        }
+
+        for (var i = 0; i < options.AllowedOrigins.Count; i++)
+        {
+            if (OriginRules.Normalize(options.AllowedOrigins[i]) is null)
+            {
+                errors.Add($"The setting Auth:AllowedOrigins:{i} must be an absolute http or https origin with no path, such as http://localhost:3000.");
+            }
+        }
+
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+}
+
+/// <summary>Origins as the CSRF check compares them: scheme and host lowercased, a default port removed.</summary>
+internal static class OriginRules
+{
+    /// <summary>The normalized origin, or <see langword="null"/> when the text is not an absolute http or https origin with no path.</summary>
+    public static string? Normalize(string? origin)
+    {
+        if (string.IsNullOrWhiteSpace(origin) || !Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || uri.AbsolutePath is not ("/" or "") || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return null;
+        }
+
+        return Format(uri.Scheme, uri.IdnHost, uri.IsDefaultPort ? null : uri.Port);
+    }
+
+    /// <summary>The origin of a request: its scheme and host after the forwarded headers stage.</summary>
+    public static string Of(string scheme, string host)
+    {
+        ArgumentNullException.ThrowIfNull(scheme);
+        ArgumentNullException.ThrowIfNull(host);
+        return Normalize($"{scheme}://{host}") ?? $"{scheme}://{host}".ToLowerInvariant();
+    }
+
+    private static string Format(string scheme, string host, int? port)
+    {
+        var lowered = host.ToLowerInvariant();
+        if (lowered.Contains(':', StringComparison.Ordinal) && !lowered.StartsWith('['))
+        {
+            lowered = $"[{lowered}]";
+        }
+
+        return port is { } p ? $"{scheme.ToLowerInvariant()}://{lowered}:{p}" : $"{scheme.ToLowerInvariant()}://{lowered}";
+    }
+}

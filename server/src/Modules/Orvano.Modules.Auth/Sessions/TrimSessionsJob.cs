@@ -1,0 +1,65 @@
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using NpgsqlTypes;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
+
+namespace Orvano.Modules.Auth.Sessions;
+
+/// <summary>The JSON metadata of the Auth module's job payloads.</summary>
+[JsonSerializable(typeof(NoPayload))]
+internal sealed partial class AuthJsonContext : JsonSerializerContext;
+
+/// <summary>The daily trim (spec 0010, AC-18): <c>auth.sessions.trim</c> at 03:30 UTC.</summary>
+internal static class AuthJobs
+{
+    public const string TrimCron = "30 3 * * *";
+
+    public static readonly JobDefinition<NoPayload> TrimSessions = new("auth.sessions.trim", AuthJsonContext.Default.NoPayload, new JobOptions { MaxConcurrency = 1 });
+}
+
+/// <summary>
+/// Deletes sessions past their hard limit or idle too long, and throttle rows whose window and lock both ended more
+/// than a day ago. Bookkeeping: no event.
+/// </summary>
+internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOptions<AuthOptions> options, AuthMetrics metrics, TimeProvider time, ILogger<TrimSessionsJob> logger) : IJobHandler<NoPayload>
+{
+    private const string TrimSessions = "DELETE FROM auth.account_sessions WHERE expires_at <= $1 OR last_seen_at <= $1 - $2";
+
+    private const string TrimFailures = """
+        DELETE FROM auth.sign_in_failures
+        WHERE window_started_at + $2 < $1 - interval '1 day'
+          AND (locked_until IS NULL OR locked_until < $1 - interval '1 day')
+        """;
+
+    public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow().ToUniversalTime();
+        var settings = options.Value;
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        int sessions;
+        await using (var command = new NpgsqlCommand(TrimSessions, connection))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = now, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            command.Parameters.Add(new NpgsqlParameter { Value = settings.Sessions.IdleTimeout, NpgsqlDbType = NpgsqlDbType.Interval });
+            sessions = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        int failures;
+        await using (var command = new NpgsqlCommand(TrimFailures, connection))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = now, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            command.Parameters.Add(new NpgsqlParameter { Value = settings.SignIn.FailureWindow, NpgsqlDbType = NpgsqlDbType.Interval });
+            failures = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        metrics.SessionsEnded("expired", sessions);
+        LogTrimmed(logger, sessions, failures);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Sessions} expired console sessions and {Failures} old sign in counters")]
+    private static partial void LogTrimmed(ILogger logger, int sessions, int failures);
+}

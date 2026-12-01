@@ -1,0 +1,239 @@
+using System.Net.Sockets;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Tenancy;
+using Orvano.Wire;
+using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
+
+namespace Orvano.Modules.Auth.Sessions;
+
+/// <summary>Marks the claim and sign in: they identify the person themselves, and get the <c>Origin</c> check (spec 0010).</summary>
+internal sealed class SignsInMetadata
+{
+    public static readonly SignsInMetadata Instance = new();
+}
+
+/// <summary>Marks an endpoint only a session caller may use (every <c>/v1/account</c> endpoint except sign in).</summary>
+internal sealed class RequiresSessionMetadata
+{
+    public static readonly RequiresSessionMetadata Instance = new();
+}
+
+internal static class AuthEndpointConventions
+{
+    public static TBuilder SignsIn<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(SignsInMetadata.Instance);
+
+    public static TBuilder RequiresSession<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(RequiresSessionMetadata.Instance);
+}
+
+/// <summary>The endpoint facts both stages read. They act only on a request matched to a real <c>/v1</c> endpoint.</summary>
+internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface Surface)
+{
+    public bool IsAnonymous => Endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+
+    public bool SignsIn => Endpoint.Metadata.GetMetadata<SignsInMetadata>() is not null;
+
+    public bool RequiresSession => Endpoint.Metadata.GetMetadata<RequiresSessionMetadata>() is not null;
+
+    public static V1Endpoint? Of(HttpContext context) =>
+        ApiPaths.IsV1(context.Request.Path) && context.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<SurfaceMetadata>() is { } surface
+            ? new V1Endpoint(endpoint, surface.Surface)
+            : null;
+}
+
+/// <summary>
+/// Stage 6 (spec 0010, "Identify"): reads the session cookie and sets the caller. Skips a caller already set (the test
+/// stage), the claim and sign in, and an anonymous <c>GET</c>; a failed lookup on an anonymous endpoint counts as no
+/// caller, so the contract and the setup status keep answering while the database is down.
+/// </summary>
+internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens tokens, IMembershipDirectory members, TimeProvider time, ILogger<IdentifyStage> logger)
+{
+    public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
+    {
+        if (V1Endpoint.Of(context) is not { } endpoint || SessionCookie.Read(context.Request) is not { } cookie)
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        // Any answer other than 2xx to a request whose cookie was rejected clears it, here or in the sign in handlers.
+        context.Response.OnStarting(() =>
+        {
+            if (context.Features.Get<CookieRejectedFeature>() is not null && context.Response.StatusCode is < 200 or >= 300)
+            {
+                SessionCookie.Clear(context.Response);
+            }
+
+            return Task.CompletedTask;
+        });
+
+        if (tenant.IsSet || endpoint.SignsIn || (endpoint.IsAnonymous && HttpMethods.IsGet(context.Request.Method)))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var now = time.GetUtcNow();
+        ValidSession? session;
+        AccountMembership? membership = null;
+        try
+        {
+            session = await tokens.FindValidAsync(cookie, now, context.RequestAborted).ConfigureAwait(false);
+            if (session is not null)
+            {
+                membership = await members.FindByAccountAsync(session.AccountId, context.RequestAborted).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (IsDatabaseFailure(exception))
+        {
+            if (!endpoint.IsAnonymous)
+            {
+                LogLookupFailed(logger, exception);
+                throw new ApiException(PlatformErrors.ServiceUnavailable, "The session could not be checked.",
+                    headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
+            }
+
+            session = null;
+        }
+
+        if (session is null)
+        {
+            context.Features.Set(CookieRejectedFeature.Instance);
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        tenant.Set(new Actor(ActorType.Account, session.AccountId.Value, session.Name), membership?.OrganizationId);
+        context.Features.Set(new SessionCaller(session));
+
+        try
+        {
+            await tokens.TouchIfStaleAsync(session, now, context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsDatabaseFailure(exception))
+        {
+            LogTouchFailed(logger, exception);
+        }
+
+        await next(context).ConfigureAwait(false);
+    }
+
+    internal static bool IsDatabaseFailure(Exception exception) =>
+        exception is NpgsqlException or SocketException or TimeoutException or DatabaseNotReadyException;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A session could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A session's last use could not be recorded")]
+    private static partial void LogTouchFailed(ILogger logger, Exception exception);
+}
+
+/// <summary>
+/// Stage 8 (spec 0010, "Authorize"): the <c>Origin</c> and CSRF checks for session callers and the sign in endpoints,
+/// then deny by default: a non anonymous endpoint needs a caller, a session caller reaches only <c>management</c>
+/// endpoints, and <c>/v1/account</c> endpoints need a session caller. Roles come with feature 13.
+/// </summary>
+internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<AuthOptions> options, AuthMetrics metrics, ILogger<AuthorizeStage> logger)
+{
+    public const string CsrfHeader = "Orvano-Csrf";
+
+    private static readonly IReadOnlyDictionary<string, string> Challenge = new Dictionary<string, string> { ["WWW-Authenticate"] = "Bearer" };
+
+    public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
+    {
+        if (V1Endpoint.Of(context) is not { } endpoint)
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var request = context.Request;
+        var writer = ProblemWriter.For(context);
+        var caller = context.Features.Get<SessionCaller>();
+        var unsafeMethod = ApiPaths.IsMutating(request.Method);
+
+        if (unsafeMethod && (caller is not null || endpoint.SignsIn))
+        {
+            var expected = OriginRules.Of(request.Scheme, request.Host.Value ?? "");
+            if (request.Headers.Origin is { Count: > 0 } origins)
+            {
+                var sent = origins.ToString();
+                var normalized = OriginRules.Normalize(sent);
+                if (normalized is null || (normalized != expected && !AllowedOrigins().Contains(normalized)))
+                {
+                    await RefuseAsync(context, writer, "origin", request.Path,
+                        $"The request came from the origin '{Shorten(sent)}', but this server is '{expected}'.",
+                        request.IsHttps ? null : "This server sees itself as plain HTTP. Behind a proxy, set Api:TrustedProxies so Orvano trusts its X-Forwarded-Proto header.").ConfigureAwait(false);
+                    return;
+                }
+            }
+
+            if (request.Headers["Sec-Fetch-Site"] is { Count: > 0 } site && site.ToString() is not ("same-origin" or "none"))
+            {
+                await RefuseAsync(context, writer, "fetch_site", request.Path,
+                    $"The browser marked the request as {Shorten(site.ToString())} (Sec-Fetch-Site), not from this server's own pages.", null).ConfigureAwait(false);
+                return;
+            }
+        }
+
+        if (unsafeMethod && caller is not null && !SessionTokens.CsrfMatches(request.Headers[CsrfHeader] is { Count: 1 } csrf ? csrf.ToString() : null, caller.Session.CsrfToken))
+        {
+            await RefuseAsync(context, writer, "header", request.Path,
+                $"A change made with a console session needs the {CsrfHeader} header from GET /v1/account/session.", null).ConfigureAwait(false);
+            return;
+        }
+
+        if (endpoint.IsAnonymous)
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        if (!tenant.IsSet)
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthRequired, "This call needs a signed in caller.", headers: Challenge).ConfigureAwait(false);
+            return;
+        }
+
+        if (caller is not null && endpoint.Surface != ApiSurface.Management)
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "A console session may call only management endpoints.").ConfigureAwait(false);
+            return;
+        }
+
+        if (endpoint.RequiresSession && caller is null)
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "Only a person signed in to the console may call this endpoint.").ConfigureAwait(false);
+            return;
+        }
+
+        await next(context).ConfigureAwait(false);
+    }
+
+    private HashSet<string> AllowedOrigins() =>
+        [.. options.Value.AllowedOrigins.Select(OriginRules.Normalize).OfType<string>()];
+
+    private async Task RefuseAsync(HttpContext context, ProblemWriter writer, string reason, PathString path, string detail, string? hint)
+    {
+        metrics.CsrfRefused(reason);
+        LogRefused(logger, reason, path.Value ?? "", detail);
+        await writer.WriteAsync(context, AuthErrors.CsrfFailed, detail, hint).ConfigureAwait(false);
+    }
+
+    private static string Shorten(string text) => text.Length > 200 ? text[..200] : text;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Refused a change by the CSRF check ({Reason}) on {Path}: {Detail}")]
+    private static partial void LogRefused(ILogger logger, string reason, string path, string detail);
+}

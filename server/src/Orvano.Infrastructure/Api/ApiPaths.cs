@@ -3,9 +3,12 @@ using Microsoft.AspNetCore.Http;
 namespace Orvano.Infrastructure.Api;
 
 /// <summary>Which part of the host a path belongs to.</summary>
-internal static class ApiPaths
+public static class ApiPaths
 {
+    /// <summary>The root of the API.</summary>
     public const string V1 = "/v1";
+
+    /// <summary>The root of the console files.</summary>
     public const string Console = "/console";
 
     /// <summary>The path is <c>/v1</c> or starts with <c>/v1/</c>.</summary>
