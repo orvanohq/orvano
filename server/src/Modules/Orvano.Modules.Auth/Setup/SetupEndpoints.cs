@@ -97,6 +97,7 @@ internal static partial class SetupEndpoints
         PasswordHashGate hashes,
         SessionIssuer sessions,
         SessionTokens tokens,
+        ITenantContext tenant,
         IDryRunContext dryRun,
         AuthMetrics metrics,
         TimeProvider time,
@@ -146,7 +147,7 @@ internal static partial class SetupEndpoints
                 CountClaim(metrics, dryRun, "already_claimed");
                 return AuthErrors.SetupAlreadyClaimed.Problem("This instance already has its admin account.");
             case SetupTokenState.Token when !holder.Matches(request.SetupToken.Reveal()):
-                LogWrongToken(logger, http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+                LogWrongToken(logger, tenant.ClientIp?.ToString() ?? "unknown");
                 CountClaim(metrics, dryRun, "token_invalid");
                 return AuthErrors.SetupTokenInvalid.Problem("The setup token does not match.");
         }
@@ -170,6 +171,8 @@ internal static partial class SetupEndpoints
             await db.Database.ExecuteSqlRawAsync(ClaimLock, cancellationToken).ConfigureAwait(false);
             if (await db.Instance.AnyAsync(cancellationToken).ConfigureAwait(false))
             {
+                // Another process claimed it: this one stops holding a token too.
+                holder.SetClaimed();
                 CountClaim(metrics, dryRun, "already_claimed");
                 return AuthErrors.SetupAlreadyClaimed.Problem("This instance already has its admin account.");
             }
@@ -203,7 +206,7 @@ internal static partial class SetupEndpoints
 
     /// <summary>
     /// The claim and sign in check the request's cookie themselves: a rejected one is noted so any answer other than
-    /// <c>2xx</c> clears it. A failed lookup counts as no cookie.
+    /// <c>2xx</c> clears it. A lookup that could not run counts as no cookie, but is not noted, so the cookie stays.
     /// </summary>
     internal static async Task<ValidSession?> RejectStaleCookieAsync(HttpContext http, SessionTokens tokens, TimeProvider time, CancellationToken cancellationToken)
     {
@@ -212,13 +215,15 @@ internal static partial class SetupEndpoints
             return null;
         }
 
-        ValidSession? session = null;
+        ValidSession? session;
         try
         {
             session = await tokens.FindValidAsync(cookie, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IdentifyStage.IsDatabaseFailure(exception))
         {
+            // Could not check is not rejected: keep the cookie.
+            return null;
         }
 
         if (session is null)

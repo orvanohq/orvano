@@ -54,12 +54,31 @@ internal sealed class PasswordHashGate : IDisposable
     public Task<string> HashAsync(SecretValue password, CancellationToken cancellationToken) =>
         RunAsync("hash", () => _hasher.Hash(PasswordRules.Normalize(password)), cancellationToken);
 
-    public Task<PasswordCheck> VerifyAsync(SecretValue password, string stored, CancellationToken cancellationToken) =>
-        RunAsync("verify", () => _hasher.Verify(PasswordRules.Normalize(password), stored), cancellationToken);
+    /// <summary>
+    /// Checks a password against a stored hash. An oversized password is never normalized or hashed in full: it costs
+    /// one dummy hash like any wrong password and is never valid.
+    /// </summary>
+    public async Task<PasswordCheck> VerifyAsync(SecretValue password, string stored, CancellationToken cancellationToken)
+    {
+        if (PasswordRules.IsOversized(password))
+        {
+            _ = await RunAsync("verify", () => _hasher.Verify(OversizedStandIn, _dummy.Value), cancellationToken).ConfigureAwait(false);
+            return default;
+        }
+
+        return await RunAsync("verify", () => _hasher.Verify(PasswordRules.Normalize(password), stored), cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>Checks the password against the dummy hash, so an unknown email costs one hash like a known one. Never valid.</summary>
-    public async Task VerifyDummyAsync(SecretValue password, CancellationToken cancellationToken) =>
-        _ = await RunAsync("verify", () => _hasher.Verify(PasswordRules.Normalize(password), _dummy.Value), cancellationToken).ConfigureAwait(false);
+    public async Task VerifyDummyAsync(SecretValue password, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        var checkedText = PasswordRules.IsOversized(password) ? OversizedStandIn : PasswordRules.Normalize(password);
+        _ = await RunAsync("verify", () => _hasher.Verify(checkedText, _dummy.Value), cancellationToken).ConfigureAwait(false);
+    }
+
+    // What an oversized password is checked as: the same work as a real one, against a hash it cannot match.
+    private const string OversizedStandIn = "oversized password stand in";
 
     public void Dispose() => _slots.Dispose();
 

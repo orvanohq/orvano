@@ -81,6 +81,11 @@ internal static class UpdateAccountEndpoint
             {
                 errors.Add(new FieldError("body", "current_password", "required", "The current password is required to set a new one."));
             }
+            else if (!PasswordRules.IsOversized(request.NewPassword.Value!) && !PasswordRules.IsOversized(request.CurrentPassword.Value!)
+                && PasswordRules.Normalize(request.NewPassword.Value!) == PasswordRules.Normalize(request.CurrentPassword.Value!))
+            {
+                errors.Add(new FieldError("body", "new_password", "invalid", "The new password must differ from the current one."));
+            }
         }
 
         if (request.NewPassword is { HasValue: true, Value: null })
@@ -101,8 +106,7 @@ internal static class UpdateAccountEndpoint
         string? newHash = null;
         if (changePassword)
         {
-            var (reservation, throttleConnection) = await throttle.ReserveAsync(account.EmailNormalized, cancellationToken).ConfigureAwait(false);
-            await using var _ = throttleConnection;
+            var (reservation, ticket) = await throttle.ReserveAsync(SignInThrottle.KeyFor(account.Email), cancellationToken).ConfigureAwait(false);
             if (reservation is Reservation.Locked locked)
             {
                 return SessionEndpoints.Throttled(locked.RetryAfter);
@@ -113,11 +117,11 @@ internal static class UpdateAccountEndpoint
                 var check = await hashes.VerifyAsync(request.CurrentPassword.Value!, account.PasswordHash, cancellationToken).ConfigureAwait(false);
                 if (!check.Valid)
                 {
-                    await throttleConnection.AuditAsync(audit, new AuditEntry(SessionEndpoints.AccountSignInFailed, "account", account.Id.ToString(), null, null, null, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+                    await ticket.AuditAsync(audit, new AuditEntry(SessionEndpoints.AccountSignInFailed, "account", account.Id.ToString(), null, null, null, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
                     return AuthErrors.CurrentPasswordWrong.Problem("The current password is wrong.");
                 }
 
-                await throttleConnection.SucceededAsync(cancellationToken).ConfigureAwait(false);
+                await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
                 newHash = await hashes.HashAsync(request.NewPassword.Value!, cancellationToken).ConfigureAwait(false);
             }
             catch (AuthBusyException)

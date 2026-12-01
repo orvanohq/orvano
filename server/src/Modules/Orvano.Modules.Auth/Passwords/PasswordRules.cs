@@ -12,6 +12,19 @@ internal static class PasswordRules
     public const int MinLength = 12;
     public const int MaxLength = 256;
 
+    /// <summary>
+    /// Past this many characters as typed, a password is never normalized or hashed: NFKC cannot shrink it back under
+    /// <see cref="MaxLength"/>, so it is too long for a rule check and can never match a stored hash.
+    /// </summary>
+    public const int MaxTypedLength = MaxLength * 4;
+
+    /// <summary>Whether the typed password is longer than any password could be.</summary>
+    public static bool IsOversized(SecretValue password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        return password.Reveal().Length > MaxTypedLength;
+    }
+
     /// <summary>The form every password is hashed and checked in.</summary>
     public static string Normalize(SecretValue password)
     {
@@ -23,6 +36,11 @@ internal static class PasswordRules
     public static string? Check(SecretValue password, string email)
     {
         ArgumentNullException.ThrowIfNull(email);
+        if (IsOversized(password))
+        {
+            return $"A password is at most {MaxLength} characters.";
+        }
+
         var normalized = Normalize(password);
         var length = normalized.EnumerateRunes().Count();
         if (length < MinLength)
@@ -43,6 +61,11 @@ internal static class PasswordRules
     /// <summary>The field error code for <see cref="Check"/>'s reason.</summary>
     public static string CodeFor(SecretValue password)
     {
+        if (IsOversized(password))
+        {
+            return "too_long";
+        }
+
         var length = Normalize(password).EnumerateRunes().Count();
         return length < MinLength ? "too_short" : length > MaxLength ? "too_long" : "invalid";
     }

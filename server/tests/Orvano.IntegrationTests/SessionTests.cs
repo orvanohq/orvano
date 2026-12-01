@@ -76,7 +76,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         await ApiTestHost.ProblemAsync(response, HttpStatusCode.Unauthorized, "auth.required");
         Assert.StartsWith($"{CookieName}=; Path=/; Max-Age=0", SetCookie(response), StringComparison.Ordinal);
         Assert.Equal(32, await ScalarAsync<int>(owner, "SELECT length(token_hash) FROM auth.account_sessions", Cancel));
-        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_sessions WHERE convert_from(token_hash, 'LATIN1') LIKE '%' || $1 || '%'", Cancel, session.Cookie[..10]));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_sessions WHERE position(convert_to($1, 'UTF8') in token_hash) > 0", Cancel, session.Cookie[..10]));
     }
 
     [Fact]
@@ -287,6 +287,45 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Contains("leak.get", AnonymousOperations(planted));
     }
 
+    // Review 2026-12-01, the blocker: routing matches /V1 like /v1, so every /v1 stage must too.
+
+    [Theory]
+    [InlineData("/V1/account/session")]
+    [InlineData("/v1/ACCOUNT/session")]
+    [InlineData("/V1/Secured/Management")]
+    public async Task A_path_in_another_case_is_denied_like_v1(string path)
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var factory = await Host(owner);
+        using var client = factory.Client();
+
+        using var response = await client.SendAsync(ContractCheck.Skip(new HttpRequestMessage(HttpMethod.Get, path)), Cancel);
+
+        await ApiTestHost.ProblemAsync(response, HttpStatusCode.Unauthorized, "auth.required");
+        Assert.True(response.Headers.Contains("RateLimit-Limit"), "the rate limiter counted the request");
+    }
+
+    [Fact]
+    public async Task A_session_caller_on_a_path_in_another_case_meets_the_surface_and_csrf_rules()
+    {
+        var (factory, owner, session) = await StartClaimedAsync();
+        await using var _f = factory;
+        using var client = factory.Client();
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(ContractCheck.Skip(Request(HttpMethod.Get, "/V1/secured/client", session)), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(ContractCheck.Skip(Request(HttpMethod.Delete, "/V1/account/session", session, csrf: false)), Cancel), HttpStatusCode.Forbidden, "auth.csrf_failed");
+
+        using var foreign = ContractCheck.Skip(Request(HttpMethod.Post, "/V1/Account/Sessions", null, new { email = Email, password = Password }));
+        foreign.Headers.Add("Origin", "https://evil.example");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(foreign, Cancel), HttpStatusCode.Forbidden, "auth.csrf_failed");
+
+        using var dryRun = ContractCheck.Skip(Request(HttpMethod.Post, "/V1/account/sessions", null, new { email = Email, password = Password }));
+        dryRun.Headers.Add("Orvano-Dry-Run", "true");
+        using var dryAnswer = await client.SendAsync(dryRun, Cancel);
+        Assert.Equal("true", (await JsonAsync(dryAnswer, HttpStatusCode.OK, Cancel)).GetProperty("dry_run").GetRawText());
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_sessions", Cancel));
+    }
+
     // AC-13
 
     [Fact]
@@ -431,6 +470,68 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         {
             Assert.DoesNotContain(secret, rows, StringComparison.Ordinal);
         }
+    }
+
+    // Review 2026-12-01: an outage never clears a cookie; rejected cookie lookups are bounded per address.
+
+    [Fact]
+    public async Task A_cookie_is_kept_when_the_database_could_not_check_it()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        var (factory, _, session) = await StartClaimedAsync(owner: owner);
+        await using var _f = factory;
+        using var client = factory.Client();
+        var database = new Npgsql.NpgsqlConnectionStringBuilder(owner).Database!;
+        await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{database}\" ALLOW_CONNECTIONS false", Cancel);
+        await ExecuteAsync(postgres.SuperuserConnectionString, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", Cancel, database);
+        Npgsql.NpgsqlConnection.ClearAllPools();
+
+        try
+        {
+            // The claim checks the cookie itself; the lookup fails, the answer is 409 from memory, and the cookie stays.
+            using var claim = Request(HttpMethod.Post, "/v1/setup/claim", session, ClaimBody(), csrf: false);
+            using var response = await client.SendAsync(claim, Cancel);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Null(SetCookie(response));
+        }
+        finally
+        {
+            await ExecuteAsync(postgres.SuperuserConnectionString, $"ALTER DATABASE \"{database}\" ALLOW_CONNECTIONS true", Cancel);
+        }
+    }
+
+    [Fact]
+    public async Task Past_sixty_rejected_cookies_a_minute_an_address_gets_no_more_lookups()
+    {
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var factory = await Host(owner);
+        using var client = factory.Client();
+        var cleared = 0;
+        for (var i = 0; i < Orvano.Modules.Auth.Sessions.RejectedCookieLimiter.MaxRejectedPerWindow + 5; i++)
+        {
+            var cookie = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            using var request = ApiTestHost.Request(HttpMethod.Get, "/v1/secured/management", peer: "203.0.113.9");
+            request.Headers.Add("Cookie", $"{CookieName}={cookie}");
+            using var response = await client.SendAsync(request, Cancel);
+            await ApiTestHost.ProblemAsync(response, HttpStatusCode.Unauthorized, "auth.required");
+            cleared += SetCookie(response) is null ? 0 : 1;
+        }
+
+        Assert.Equal(Orvano.Modules.Auth.Sessions.RejectedCookieLimiter.MaxRejectedPerWindow, cleared);
+    }
+
+    [Fact]
+    public async Task A_new_password_equal_to_the_current_one_is_refused()
+    {
+        var (factory, _, session) = await StartClaimedAsync();
+        await using var _f = factory;
+        using var client = factory.Client();
+
+        var problem = await ApiTestHost.ProblemAsync(
+            await client.SendAsync(Request(HttpMethod.Patch, "/v1/account", session, new { current_password = Password, new_password = Password }), Cancel),
+            HttpStatusCode.BadRequest, "request.validation_failed");
+
+        Assert.Equal("new_password", problem.GetProperty("errors")[0].GetProperty("field").GetString());
     }
 
     private static List<string> AnonymousOperations(OrvanoAppFactory host) =>

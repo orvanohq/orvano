@@ -307,6 +307,23 @@ public sealed partial class SetupTests(PostgresFixture postgres) : IClassFixture
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
+    [Fact]
+    public async Task A_second_process_that_meets_the_claim_stops_holding_its_token()
+    {
+        // Review 2026-12-01 nit: two replicas on one database, the claim through the first.
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var first = await Start(owner);
+        await using var second = await Start(owner);
+        await first.WaitForSetupAsync();
+        await second.WaitForSetupAsync();
+        await first.ClaimAsync(Cancel);
+        using var client = second.Client();
+
+        await ApiTestHost.ProblemAsync(await client.PostAsJsonAsync("/v1/setup/claim", ClaimBody(), Cancel), HttpStatusCode.Conflict, "setup.already_claimed");
+
+        Assert.Equal(SetupTokenState.Claimed, second.Services.GetRequiredService<SetupTokenHolder>().State);
+    }
+
     private async Task<OrvanoAppFactory> Start(string? owner = null, IReadOnlyDictionary<string, string>? more = null, Action<IServiceCollection>? configure = null) =>
         await ApiTestHost.Create(owner ?? await postgres.CreateDatabaseAsync(), Settings(more), configure).StartAsync(Cancel);
 

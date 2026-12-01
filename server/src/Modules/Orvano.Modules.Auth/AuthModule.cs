@@ -47,6 +47,7 @@ public static class AuthModule
         services.AddSingleton<SetupTokenHolder>();
         services.AddHostedService<SetupAnnouncer>();
         services.AddSingleton<SessionTokens>();
+        services.AddSingleton<RejectedCookieLimiter>();
         services.AddSingleton<SignInThrottle>();
         services.AddScoped<SessionIssuer>();
         services.AddSingleton<IInstanceClaim, InstanceClaimReader>();

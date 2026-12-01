@@ -23,8 +23,7 @@ internal abstract record Reservation
 /// The sign in throttle (spec 0010, "Sign in", step 2): every attempt for an email is counted before its password is
 /// checked, in one atomic upsert on a connection of its own, committed at once (no event: bookkeeping, also in a dry
 /// run). The attempt that reaches <c>Auth:SignIn:MaxFailures</c> within <c>Auth:SignIn:FailureWindow</c> locks the email
-/// for one window from that attempt. A success deletes the row. The open connection is kept for the failure's audit
-/// row and the success's delete.
+/// for one window from that attempt. A success deletes the row.
 /// </summary>
 internal sealed class SignInThrottle(NpgsqlDataSource database, IOptions<AuthOptions> options, TimeProvider time)
 {
@@ -43,41 +42,52 @@ internal sealed class SignInThrottle(NpgsqlDataSource database, IOptions<AuthOpt
 
     private const string ReadLock = "SELECT locked_until FROM auth.sign_in_failures WHERE email_key = $1";
 
-    /// <summary>Counts one attempt for <paramref name="emailKey"/> (the normalized email).</summary>
-    public async Task<(Reservation Result, ThrottleConnection Connection)> ReserveAsync(string emailKey, CancellationToken cancellationToken)
+    /// <summary>The longest key the throttle stores as typed; a longer one is stored as its SHA-256.</summary>
+    public const int MaxKeyLength = 254;
+
+    /// <summary>
+    /// The throttle key of a typed email: the normalized email, or, for a value longer than any valid email, a fixed
+    /// length hash of it, so a huge value can neither overflow the key's index nor fill the table with large rows.
+    /// </summary>
+    public static string KeyFor(string? typedEmail)
+    {
+        var normalized = Domain.AccountEmail.Normalize(typedEmail);
+        return normalized.Length <= MaxKeyLength
+            ? normalized
+            : "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
+    }
+
+    /// <summary>
+    /// Counts one attempt for <paramref name="emailKey"/> (from <see cref="KeyFor"/>) on a connection of its own, which
+    /// goes back to the pool at once: nothing holds a connection while the request waits for a hashing slot.
+    /// </summary>
+    public async Task<(Reservation Result, ThrottleTicket Ticket)> ReserveAsync(string emailKey, CancellationToken cancellationToken)
     {
         var settings = options.Value.SignIn;
         var now = time.GetUtcNow();
-        var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await using var reserve = new NpgsqlCommand(Reserve, connection);
-            reserve.Parameters.Add(Text(emailKey));
-            reserve.Parameters.Add(Time(now));
-            reserve.Parameters.Add(new NpgsqlParameter { Value = settings.MaxFailures, NpgsqlDbType = NpgsqlDbType.Integer });
-            reserve.Parameters.Add(new NpgsqlParameter { Value = settings.FailureWindow, NpgsqlDbType = NpgsqlDbType.Interval });
+        var ticket = new ThrottleTicket(database, emailKey);
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var reserve = new NpgsqlCommand(Reserve, connection);
+        reserve.Parameters.Add(Text(emailKey));
+        reserve.Parameters.Add(Time(now));
+        reserve.Parameters.Add(new NpgsqlParameter { Value = settings.MaxFailures, NpgsqlDbType = NpgsqlDbType.Integer });
+        reserve.Parameters.Add(new NpgsqlParameter { Value = settings.FailureWindow, NpgsqlDbType = NpgsqlDbType.Interval });
 
-            await using (var reader = await reserve.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        await using (var reader = await reserve.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    return (new Reservation.Counted(!reader.IsDBNull(0)), new ThrottleConnection(connection, emailKey));
-                }
+                return (new Reservation.Counted(!reader.IsDBNull(0)), ticket);
             }
+        }
 
-            await using var read = new NpgsqlCommand(ReadLock, connection);
-            read.Parameters.Add(Text(emailKey));
-            var lockedUntil = await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is DateTime until
-                ? new DateTimeOffset(DateTime.SpecifyKind(until, DateTimeKind.Utc))
-                : now;
-            var wait = TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((lockedUntil - now).TotalSeconds)));
-            return (new Reservation.Locked(wait), new ThrottleConnection(connection, emailKey));
-        }
-        catch
-        {
-            await connection.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
+        await using var read = new NpgsqlCommand(ReadLock, connection);
+        read.Parameters.Add(Text(emailKey));
+        var lockedUntil = await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is DateTime until
+            ? new DateTimeOffset(DateTime.SpecifyKind(until, DateTimeKind.Utc))
+            : now;
+        var wait = TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((lockedUntil - now).TotalSeconds)));
+        return (new Reservation.Locked(wait), ticket);
     }
 
     /// <summary>Clears the email's count, as a success does, on a connection of its own. Used by the reset command.</summary>
@@ -94,27 +104,43 @@ internal sealed class SignInThrottle(NpgsqlDataSource database, IOptions<AuthOpt
     private static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value.ToUniversalTime(), NpgsqlDbType = NpgsqlDbType.TimestampTz };
 }
 
-/// <summary>The reservation's own connection: a failure writes its audit row here, a success deletes the count here.</summary>
-internal sealed class ThrottleConnection(NpgsqlConnection connection, string emailKey) : IAsyncDisposable
+/// <summary>
+/// What a sign in does after its reservation, each step on a connection of its own, opened only when needed: a success
+/// deletes the count, a failure writes its audit row, or, for an email no account has, an equal empty commit.
+/// </summary>
+internal sealed class ThrottleTicket(NpgsqlDataSource database, string emailKey)
 {
-    public NpgsqlConnection Connection => connection;
-
     /// <summary>Deletes the count: the attempt was proven good. Also in a dry run.</summary>
     public async Task SucceededAsync(CancellationToken cancellationToken)
     {
-        await using var delete = new NpgsqlCommand("DELETE FROM auth.sign_in_failures WHERE email_key = $1", connection);
+        await using var delete = database.CreateCommand("DELETE FROM auth.sign_in_failures WHERE email_key = $1");
         delete.Parameters.Add(SignInThrottle.Text(emailKey));
         await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Writes one audit row in its own transaction on this connection.</summary>
+    /// <summary>Writes one audit row in its own transaction.</summary>
     public async Task AuditAsync(IAuditWriter audit, AuditEntry entry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(audit);
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public ValueTask DisposeAsync() => connection.DisposeAsync();
+    /// <summary>
+    /// The failure of an email no account has: a transaction that takes a transaction ID and commits, so it waits for
+    /// a WAL flush like the audit row of a known email does, and the two failures cost the same (review 2026-12-01).
+    /// </summary>
+    public async Task MatchAuditCostAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (var take = new NpgsqlCommand("SELECT pg_current_xact_id()", connection, transaction))
+        {
+            await take.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
