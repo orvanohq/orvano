@@ -76,6 +76,7 @@ internal static partial class SessionEndpoints
         PasswordHashGate hashes,
         IMembershipDirectory members,
         IAuditWriter audit,
+        ITenantContext tenant,
         IDryRunContext dryRun,
         AuthMetrics metrics,
         TimeProvider time,
@@ -88,9 +89,8 @@ internal static partial class SessionEndpoints
         }
 
         var logger = loggers.CreateLogger(typeof(SessionEndpoints));
-        var emailKey = AccountEmail.Normalize(request.Email);
-        var (reservation, throttleConnection) = await throttle.ReserveAsync(emailKey, cancellationToken).ConfigureAwait(false);
-        await using var _ = throttleConnection;
+        var emailKey = SignInThrottle.KeyFor(request.Email);
+        var (reservation, ticket) = await throttle.ReserveAsync(emailKey, cancellationToken).ConfigureAwait(false);
         if (reservation is Reservation.Locked locked)
         {
             Count(metrics, dryRun, "throttled");
@@ -99,7 +99,10 @@ internal static partial class SessionEndpoints
 
         var replaced = await SetupEndpoints.RejectStaleCookieAsync(http, tokens, time, cancellationToken).ConfigureAwait(false);
         var db = sessions.Db;
-        var account = await db.Accounts.SingleOrDefaultAsync(a => a.EmailNormalized == emailKey, cancellationToken).ConfigureAwait(false);
+        // Anything that is not an email is no account: no lookup, the same dummy hash and the same answer.
+        var account = AccountEmail.TryCreate(request.Email, out var email, out _)
+            ? await db.Accounts.SingleOrDefaultAsync(a => a.EmailNormalized == email.Normalized, cancellationToken).ConfigureAwait(false)
+            : null;
 
         PasswordCheck check;
         try
@@ -125,10 +128,14 @@ internal static partial class SessionEndpoints
             var now = time.GetUtcNow();
             if (account is not null)
             {
-                await throttleConnection.AuditAsync(audit, new AuditEntry(AccountSignInFailed, "account", account.Id.ToString(), null, null, null, now, Anonymous: true), cancellationToken).ConfigureAwait(false);
+                await ticket.AuditAsync(audit, new AuditEntry(AccountSignInFailed, "account", account.Id.ToString(), null, null, null, now, Anonymous: true), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await ticket.MatchAuditCostAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            var ip = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var ip = tenant.ClientIp?.ToString() ?? "unknown";
             var who = account?.Id.ToString() ?? "unknown";
             LogFailed(logger, who, ip);
             if (reservation is Reservation.Counted { LockedNow: true })
@@ -140,7 +147,7 @@ internal static partial class SessionEndpoints
             return AuthErrors.InvalidCredentials.Problem("The email or the password is wrong.");
         }
 
-        await throttleConnection.SucceededAsync(cancellationToken).ConfigureAwait(false);
+        await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
         var membership = await members.FindByAccountAsync(account!.Id, cancellationToken).ConfigureAwait(false);
         var signedInAt = time.GetUtcNow();
         StartedSession started;

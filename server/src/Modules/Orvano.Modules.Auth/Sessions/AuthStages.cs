@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -38,8 +39,12 @@ internal static class AuthEndpointConventions
         where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(RequiresSessionMetadata.Instance);
 }
 
-/// <summary>The endpoint facts both stages read. They act only on a request matched to a real <c>/v1</c> endpoint.</summary>
-internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface Surface)
+/// <summary>
+/// The endpoint facts both stages read. They act only on a request matched to a real <c>/v1</c> endpoint: one whose
+/// request path or route pattern is under <c>/v1</c>, in any case. A <c>/v1</c> route with no surface tag has a
+/// <see langword="null"/> <see cref="Surface"/> and is denied like any secured endpoint, never skipped.
+/// </summary>
+internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surface)
 {
     public bool IsAnonymous => Endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
 
@@ -47,10 +52,24 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface Surface
 
     public bool RequiresSession => Endpoint.Metadata.GetMetadata<RequiresSessionMetadata>() is not null;
 
-    public static V1Endpoint? Of(HttpContext context) =>
-        ApiPaths.IsV1(context.Request.Path) && context.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<SurfaceMetadata>() is { } surface
-            ? new V1Endpoint(endpoint, surface.Surface)
-            : null;
+    public static V1Endpoint? Of(HttpContext context)
+    {
+        if (context.GetEndpoint() is not { } endpoint)
+        {
+            return null;
+        }
+
+        var surface = endpoint.Metadata.GetMetadata<SurfaceMetadata>()?.Surface;
+        var routed = endpoint is RouteEndpoint route && ApiPaths.IsV1("/" + (route.RoutePattern.RawText ?? "").TrimStart('/'));
+
+        // Routing's own 405 endpoint is no RouteEndpoint and carries no surface: it passes, so spec 0006's answer stays.
+        if (surface is null && !routed)
+        {
+            return null;
+        }
+
+        return routed || ApiPaths.IsV1(context.Request.Path) ? new V1Endpoint(endpoint, surface) : null;
+    }
 }
 
 /// <summary>
@@ -58,7 +77,7 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface Surface
 /// stage), the claim and sign in, and an anonymous <c>GET</c>; a failed lookup on an anonymous endpoint counts as no
 /// caller, so the contract and the setup status keep answering while the database is down.
 /// </summary>
-internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens tokens, IMembershipDirectory members, TimeProvider time, ILogger<IdentifyStage> logger)
+internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens tokens, IMembershipDirectory members, RejectedCookieLimiter rejectedCookies, TimeProvider time, ILogger<IdentifyStage> logger)
 {
     public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
     {
@@ -85,6 +104,13 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
             return;
         }
 
+        // Too many rejected cookies from this address in the last minute: do not look this one up (could not check).
+        if (!rejectedCookies.Allows(tenant.ClientIp))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
         var now = time.GetUtcNow();
         ValidSession? session;
         AccountMembership? membership = null;
@@ -105,11 +131,14 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
                     headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
             }
 
-            session = null;
+            // Could not check is not rejected: an outage must not clear a cookie that may well be valid.
+            await next(context).ConfigureAwait(false);
+            return;
         }
 
         if (session is null)
         {
+            rejectedCookies.Rejected(tenant.ClientIp);
             context.Features.Set(CookieRejectedFeature.Instance);
             await next(context).ConfigureAwait(false);
             return;
@@ -183,7 +212,9 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             if (request.Headers["Sec-Fetch-Site"] is { Count: > 0 } site && site.ToString() is not ("same-origin" or "none"))
             {
                 await RefuseAsync(context, writer, "fetch_site", request.Path,
-                    $"The browser marked the request as {Shorten(site.ToString())} (Sec-Fetch-Site), not from this server's own pages.", null).ConfigureAwait(false);
+                    site.ToString() == "same-site"
+                        ? "The browser marked the request as same-site (Sec-Fetch-Site): it came from another site on this domain, not from this server's own pages."
+                        : $"The browser marked the request as {Shorten(site.ToString())} (Sec-Fetch-Site): it came from another site.", null).ConfigureAwait(false);
                 return;
             }
         }

@@ -167,6 +167,20 @@ public sealed class OrganizationSetupTests(PostgresFixture postgres) : IClassFix
         Assert.Contains("orvano.auth.sessions.ended", measured);
     }
 
+    [Fact]
+    public async Task A_password_on_stdin_ending_in_crlf_loses_its_line_ending()
+    {
+        // Review 2026-12-01 nit: input from a Windows file ends lines with CRLF.
+        var owner = await postgres.CreateDatabaseAsync();
+        await using var factory = await Host(owner);
+        await factory.ClaimAsync(Cancel);
+
+        var (code, _, _) = await RunAccountCommandAsync(owner, ["account", "reset-password", "--email", Email, "--password-stdin"], "a windows line ending\r\n");
+
+        Assert.Equal(0, code);
+        await factory.SignInAsync(Cancel, password: "a windows line ending");
+    }
+
     private static async Task<OrvanoAppFactory> Host(string owner, ManualClock? clock = null) =>
         await PipelineTestHost.Create(owner, settings: Settings(), clock: clock, consumers: false).StartAsync(Cancel);
 }

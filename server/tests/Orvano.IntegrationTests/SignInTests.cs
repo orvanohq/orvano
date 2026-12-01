@@ -213,6 +213,45 @@ public sealed class SignInTests(PostgresFixture postgres) : IClassFixture<Postgr
         await ApiTestHost.ProblemAsync(await again.PostAsJsonAsync("/v1/account/sessions", new { email = Email, password = Password }, Cancel), HttpStatusCode.TooManyRequests, "auth.sign_in_throttled");
     }
 
+    // Review 2026-12-01: sign in input is bounded, and a busy attempt still counts toward the lock.
+
+    [Fact]
+    public async Task An_oversized_email_or_password_answers_invalid_credentials_with_one_hash_and_a_bounded_key()
+    {
+        using var hasher = new TestHasher();
+        var (factory, owner, _) = await StartClaimedAsync(hasher: hasher);
+        await using var _f = factory;
+        using var client = factory.Client();
+        var huge = new string('x', 6_000) + "@orvano.example.com";
+
+        var before = hasher.Verifies;
+        await ApiTestHost.ProblemAsync(await client.PostAsJsonAsync("/v1/account/sessions", new { email = huge, password = "not the password at all" }, Cancel), HttpStatusCode.Unauthorized, "auth.invalid_credentials");
+        await ApiTestHost.ProblemAsync(await client.PostAsJsonAsync("/v1/account/sessions", new { email = Email, password = new string('p', 50_000) }, Cancel), HttpStatusCode.Unauthorized, "auth.invalid_credentials");
+
+        Assert.Equal(before + 2, hasher.Verifies);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.sign_in_failures WHERE length(email_key) > 254", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.sign_in_failures WHERE email_key LIKE 'sha256:%'", Cancel));
+    }
+
+    [Fact]
+    public async Task A_busy_attempt_is_counted_toward_the_lock()
+    {
+        using var hasher = new TestHasher();
+        var (factory, owner, _) = await StartClaimedAsync(hasher: hasher, more: new Dictionary<string, string> { ["Auth:Password:MaxConcurrentHashes"] = "1" });
+        await using var _f = factory;
+        hasher.Block();
+        var held = Enumerable.Range(0, 9).Select(i => SignInStatusAsync(factory, $"queued{i}@orvano.example.com")).ToList();
+        await PipelineTestHost.WaitUntilAsync(() => hasher.Inside == 1, TimeSpan.FromSeconds(10), "the first hash to start");
+        await Task.Delay(200, Cancel);
+
+        using var client = factory.Client();
+        await ApiTestHost.ProblemAsync(await client.PostAsJsonAsync("/v1/account/sessions", new { email = Email, password = Password }, Cancel), HttpStatusCode.ServiceUnavailable, "auth.busy");
+        Assert.Equal(1, await ScalarAsync<int>(owner, "SELECT failures FROM auth.sign_in_failures WHERE email_key = 'admin@orvano.example.com'", Cancel));
+
+        hasher.Release();
+        await Task.WhenAll(held);
+    }
+
     private static async Task<HttpStatusCode> SignInStatusAsync(OrvanoAppFactory factory, string email)
     {
         using var client = factory.Client();
