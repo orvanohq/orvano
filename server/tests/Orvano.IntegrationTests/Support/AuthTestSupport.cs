@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Orvano.Modules.Auth.Commands;
 using Orvano.Modules.Auth.Setup;
 
 namespace Orvano.IntegrationTests;
@@ -138,5 +140,36 @@ public static class AuthTestSupport
         await factory.Relay().RelayOnceAsync(cancellationToken);
         await factory.Consumers().RunConsumerOnceAsync("projects_setup", cancellationToken);
         await factory.Jobs().RunJobsOnceAsync(cancellationToken);
+    }
+
+    /// <summary>Runs an <c>account</c> host command against the database, with <paramref name="stdin"/> as its redirected input.</summary>
+    public static async Task<(int Code, string Output, string Error)> RunAccountCommandAsync(string owner, string[] args, string? stdin)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:orvano"] = owner }).Build();
+        using var console = new FakeConsole(stdin);
+        var code = await AccountCommands.RunAsync(args, configuration, console, TestContext.Current.CancellationToken);
+        return (code, console.Out.ToString()!, console.Error.ToString()!);
+    }
+
+    private sealed class FakeConsole(string? stdin) : ICommandConsole, IDisposable
+    {
+        private readonly StringReader _in = new(stdin ?? "");
+
+        public bool IsInputRedirected => true;
+
+        public TextWriter Out { get; } = new StringWriter();
+
+        public TextWriter Error { get; } = new StringWriter();
+
+        public string? ReadLine() => _in.ReadLine();
+
+        public string ReadSecret(string prompt) => throw new InvalidOperationException("A redirected console never prompts.");
+
+        public void Dispose()
+        {
+            _in.Dispose();
+            Out.Dispose();
+            Error.Dispose();
+        }
     }
 }

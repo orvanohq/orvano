@@ -214,4 +214,65 @@ public sealed class SecretLeakTests(PostgresFixture postgres) : IClassFixture<Po
 
         return keys;
     }
+
+    [Fact]
+    public async Task No_password_setup_token_or_session_token_reaches_a_log_a_body_or_a_platform_row()
+    {
+        // Spec 0010, AC-5 and AC-9: a claim, a sign in, a failed sign in, a password change and a reset, with Debug logs.
+        const string Changed = "Ch4nged-console-password-never-logged";
+        const string Reset = "R3set-console-password-never-logged";
+        var owner = await postgres.CreateDatabaseAsync();
+        var superuser = postgres.SuperuserFor(owner);
+        var bodies = new StringBuilder();
+        var tokens = new List<string>();
+        var settings = AuthTestSupport.Settings(new Dictionary<string, string> { ["Logging:LogLevel:Default"] = "Debug", ["Logging:LogLevel:Npgsql"] = "Debug" });
+
+        await using var host = await Create(owner, settings).StartAsync(Cancel);
+        await host.WaitForSetupAsync();
+        using var client = AuthTestSupport.Client(host);
+
+        async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+        {
+            using (request)
+            {
+                request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                var response = await client.SendAsync(request, Cancel);
+                bodies.AppendLine(await response.Content.ReadAsStringAsync(Cancel));
+                if (AuthTestSupport.SetCookie(response) is { } cookie && AuthTestSupport.CookieValue(cookie) is { Length: > 0 } value)
+                {
+                    tokens.Add(value);
+                }
+
+                return response;
+            }
+        }
+
+        using var claim = await SendAsync(AuthTestSupport.Request(HttpMethod.Post, "/v1/setup/claim", null, AuthTestSupport.ClaimBody()));
+        var session = await AuthTestSupport.SessionFromAsync(claim, HttpStatusCode.Created, Cancel);
+        (await SendAsync(AuthTestSupport.Request(HttpMethod.Post, "/v1/account/sessions", null, new { email = AuthTestSupport.Email, password = AuthTestSupport.Password }))).Dispose();
+        (await SendAsync(AuthTestSupport.Request(HttpMethod.Post, "/v1/account/sessions", null, new { email = AuthTestSupport.Email, password = Changed }))).Dispose();
+        (await SendAsync(AuthTestSupport.Request(HttpMethod.Patch, "/v1/account", session, new { current_password = AuthTestSupport.Password, new_password = Changed }))).Dispose();
+        var reset = await AuthTestSupport.RunAccountCommandAsync(owner, ["account", "reset-password", "--email", AuthTestSupport.Email, "--password-stdin"], Reset);
+        Assert.Equal(0, reset.Code);
+
+        string[] secrets = [AuthTestSupport.Password, Changed, Reset, AuthTestSupport.SetupToken, Orvano.Modules.Auth.Setup.SetupTokenFormat.Normalize(AuthTestSupport.SetupToken), .. tokens];
+        Assert.True(tokens.Count >= 3, "The claim, the sign in and the password change each set a cookie.");
+        var rows = string.Join("\n", await ColumnAsync(superuser, """
+            SELECT coalesce(payload::text, '') FROM core.outbox_events
+            UNION ALL SELECT coalesce(payload::text, '') FROM core.events
+            UNION ALL SELECT concat_ws(' ', actor_name, target_id, diff::text) FROM core.audit_events
+            UNION ALL SELECT concat_ws(' ', key, response_headers::text, convert_from(coalesce(response_body, ''::bytea), 'UTF8')) FROM core.idempotency_keys
+            """, Cancel));
+        foreach (var secret in secrets)
+        {
+            Assert.DoesNotContain(secret, host.Logs.AllText, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, rows, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, reset.Output + reset.Error, StringComparison.Ordinal);
+        }
+
+        foreach (var secret in secrets.Where(s => !tokens.Contains(s)))
+        {
+            Assert.DoesNotContain(secret, bodies.ToString(), StringComparison.Ordinal);
+        }
+    }
 }

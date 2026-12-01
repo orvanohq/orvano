@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Wire.Api;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.Sessions;
@@ -145,7 +146,7 @@ internal sealed class SessionTokens(NpgsqlDataSource database, IOptions<AuthOpti
 /// <summary>Writes and clears the session cookie (spec 0010, AC-9).</summary>
 internal static class SessionCookie
 {
-    public const string Name = "__Host-orvano_session";
+    public const string Name = ApiHeaders.SessionCookie;
 
     public static void Write(HttpResponse response, string token, DateTimeOffset expiresAt, DateTimeOffset now)
     {
