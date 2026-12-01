@@ -325,7 +325,7 @@ Status: **locked** for v1. Every SDK covers only v1 features: auth (five methods
 ### Generator
 
 - `tools/Orvano.SdkGen` (a .NET console app) reads `openapi.json` and `events.yaml` and renders Scriban templates per language. Generic OpenAPI generators produce code that feels foreign, and agents copy whatever idiom they see, so the output must read like hand-written code.
-- Each operation carries `x-orvano-sdk` hints: method name, grouping, `client`/`server` surface, pagination style.
+- Each operation carries `x-orvano-sdk` hints: `group`, `method`, `surface` (`client`, `server` or `management`), `pagination` (`cursor` or `none`), `idempotency_key`, `dry_run` and `secret_response`. The generator may add fields but never renames these (spec 0007).
 - The same generator emits the CLI command tree and MCP tool definitions, so all surfaces stay in sync.
 - CI: regenerate → compile → run SDK integration tests against a Testcontainers Orvano → publish with npm provenance and pub.dev verified publisher.
 
@@ -476,7 +476,7 @@ orvano/
   AGENTS.md                 # written by /audit (from docs/design/agent-rules.md)
   docs/design/              # this spec, diagrams, agent-rules.md, design-system/, mockups/
   docs/scope/  docs/specs/  # written by /scope and /architect
-  contract/                 # openapi.json (generated + committed), events.yaml, errors.yaml
+  contract/                 # openapi.json (generated + committed), events.yaml, errors.yaml; a running instance also serves them under /v1/contract
   server/
     Orvano.sln
     src/

@@ -56,6 +56,7 @@ Envelope encryption for provider credentials and project secrets. It lands here 
 ### 12. Instance admin & console sign in · needs a decision · Beta
 First run creates the instance admin, and people can sign in to the console. The same module later issues agent tokens.
 **Done when:** the first visit to a fresh instance creates the instance admin and nobody else can claim it afterwards; the admin can sign in and out of the console; console sessions use host only cookies with CSRF protection.
+**From spec 0007:** its spec is not accepted without a test that `/v1/contract/openapi`, `/v1/contract/events` and `/v1/contract/errors` still answer with no credentials.
 - [ ] Design it (spec): `/architect instance admin & console sign in`
 
 ### 13. Members & roles · needs a decision · Beta

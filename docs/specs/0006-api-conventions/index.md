@@ -3,6 +3,8 @@
 **Date**: 2026-11-29
 **Status**: Accepted
 
+> Amended 2026-11-30 by [spec 0007](../0007-contract-pipeline/index.md): `ErrorDefinition` gains a required `Description`; the error code list on the errors page is generated from `contract/errors.yaml`, and a docs Playwright test replaces the unit test for its anchors; `ApiResults.Created` and `ApiResults.NoContent` return typed results; every `/v1` endpoint also needs an operation ID, a summary, a described success response and named body types, and is never hidden from the contract.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
@@ -38,7 +40,7 @@ This spec builds the rules every `/v1` endpoint follows, once, in one shared pip
 - **AC-19**: Every response outside `/console` carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `Cache-Control: no-store`, each only when the endpoint did not set that header itself. Over HTTPS on a host other than localhost it also carries `Strict-Transport-Security: max-age=31536000`, unless `Api:Hsts` is `false`. No response carries a `Server` header from `orvano`.
 - **AC-20**: Every setting under `Api` is optional and checked at startup. A bad value (a trusted proxy that is not an address range, a limit of zero, a `DocsBaseUrl` that is not an absolute `http` or `https` URL) stops startup with an error that names the setting. `deploy/compose.yaml`, `deploy/.env.example` and the AppHost need no change.
 - **AC-21**: `deploy/smoke-test.sh` calls an unknown `/v1` path through Caddy and checks the `404` problem body, the `Orvano-Request-Id` header, the rate limit headers and the security headers (not the `Server` header: Caddy adds its own). `dotnet publish cli/Orvano.Cli -c Release -r <rid>` still succeeds with no trim or AOT warning. The existing test suites still pass.
-- **AC-22**: The docs site gains an "API" sidebar group with `/docs/api/overview/`, `/docs/api/errors/`, `/docs/api/pagination/`, `/docs/api/idempotency/`, `/docs/api/dry-runs/` and `/docs/api/rate-limits/`. The errors page has an element whose `id` equals each platform code, and a unit test in `Orvano.UnitTests` (reading `website/src/content/docs/docs/api/errors.mdx` from the repo root) fails when a platform code has none. Three compiled samples are shown through `<Sample>`: `handle-problem.ts`, `safe-retry.ts` and `page-through.ts`.
+- **AC-22**: The docs site gains an "API" sidebar group with `/docs/api/overview/`, `/docs/api/errors/`, `/docs/api/pagination/`, `/docs/api/idempotency/`, `/docs/api/dry-runs/` and `/docs/api/rate-limits/`. The errors page has an element whose `id` equals each platform code. Since spec 0007 the list is generated from `contract/errors.yaml`, and a docs Playwright test fails when a code has none. Three compiled samples are shown through `<Sample>`: `handle-problem.ts`, `safe-retry.ts` and `page-through.ts`.
 
 ## Decision
 
@@ -228,7 +230,7 @@ The `WHEN` test runs at insert time, so a normal insert queues nothing. In a dry
 
 `Problem` (in `Orvano.Wire`): `Type`, `Title`, `Status`, `Code`, `Detail`, `Hint`, `DocsUrl`, `RequestId` (a `RequestId`), `Errors` (a list of `FieldError`, or null). `errors` is the one field left out of the JSON when null. `FieldError`: `In`, `Field`, `Code`, `Detail`.
 
-`ErrorDefinition` (in `Orvano.Wire`): `Code`, `Status`, `Title`, `DefaultHint`, `DocsPath` (null for the default). A module declares its definitions as static fields and registers them with `services.AddErrors(...)`. `ErrorCatalog` checks the grammar `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$` and uniqueness when the host starts, and exposes the full list (feature 9 writes `errors.yaml` from it).
+`ErrorDefinition` (in `Orvano.Wire`): `Code`, `Status`, `Title`, `Description` (one to three sentences on when the code is sent, required since spec 0007), `DefaultHint`, `DocsPath` (null for the default). A module declares its definitions as static fields and registers them with `services.AddErrors(...)`. `ErrorCatalog` checks the grammar `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$` and uniqueness when the host starts, and exposes the full list (feature 9 writes `errors.yaml` from it).
 
 - `docs_url` is `Api:DocsBaseUrl` plus `DocsPath`, or plus `/docs/api/errors/#<code>` when `DocsPath` is null.
 - An endpoint fails with `return definition.Problem(detail, hint)`, an extension method in `Orvano.Infrastructure.Api.Errors` that returns a `ProblemResult` (an `IResult`). Code that cannot return throws `new ApiException(definition, detail, hint)`. A null `hint` means the definition's default. Every problem has a `hint` that is not empty.
@@ -339,8 +341,9 @@ When any entry exists the filter returns `request.validation_failed` with `detai
 
 - **Names**: literal path segments match `^[a-z][a-z0-9_]*$`. A route or query parameter sets its wire name with `[FromRoute(Name = "project_id")]` or `[FromQuery(Name = "...")]`, and that name is `snake_case`.
 - **Methods**: `GET`, `POST`, `PATCH`, `DELETE`. `GET` and `DELETE` take no JSON body.
-- **Create**: `ApiResults.Created(location, resource)` gives `201`, `Location` and the body. `location` is a path that starts with `/v1/`.
-- **Delete**: `ApiResults.NoContent()` gives `204`.
+- **Create**: `ApiResults.Created(location, resource)` gives `201`, `Location` and the body, as a typed `Created<T>`. `location` is a path that starts with `/v1/`.
+- **Delete**: `ApiResults.NoContent()` gives `204`, as a typed `NoContent`.
+- **Contract** (spec 0007): `.WithName("<group>.<method>")` (lowercase `snake_case`, unique), `.WithSummary(...)`, a typed result (or `.Produces<T>()`) that describes the success response, named request and response types, and `Page<T>` exactly when the endpoint takes `PageRequest`. Never `ExcludeFromDescription()`. The convention test and the contract export fail otherwise.
 - **Update**: a `PATCH` request type declares each field as `Optional<T>`. `Optional<T>` is a struct with `HasValue` and `Value`; its converter sets `HasValue` for any present field, including `null`. A nested object is replaced as a whole unless its own type uses `Optional<T>`. `Optional<T>` is used only in `PATCH` request types. A field that may be cleared is declared `Optional<T?>` (for example `Optional<string?>`), because `RespectNullableAnnotations` refuses `null` for `Optional<string>`.
 - **Secrets**: an endpoint whose response holds a secret that is shown once adds `.WithSecretResponse()`.
 - **Declared errors**: `.WithErrors(definition, ...)` lists the codes an endpoint can answer, for the contract (feature 9). The platform codes are implied.
@@ -649,7 +652,7 @@ Ordered as a tracer bullet: tasks 1 to 4 run one thin thread from a request thro
 
 - [x] Update `docs/design/spec.md`: the `management` tag, idempotency on `POST`, `PATCH` and `DELETE`, the list shape, `PATCH` with merge semantics, and unknown fields being refused.
 - [x] For `/sync`: add to `server/AGENTS.md` the handler rules (return `ProblemResult`, build the response before the commit point, check `IDryRunContext.Active` before an outside effect, mark secret responses, commit raw transactions through `ChangeCommitter`, `Optional<T>` only in `PATCH` types) and note in spec 0003 that the console code is now `console.not_built`. (Done: `/sync` recorded the rules, and spec 0003 is amended in place.)
-- [ ] Feature 9 should replace the hand written errors page and its anchor test with a page generated from `errors.yaml`.
+- [x] Feature 9 should replace the hand written errors page and its anchor test with a page generated from `errors.yaml`. (Done in spec 0007: `<ErrorList />` and a docs Playwright test.)
 - [ ] Features 15 and 18: do not accept either spec without a test that no key or token value is ever present in `core.idempotency_keys`.
 - [ ] Add to the threat model when the security review runs: "a forgotten secret marker stores a secret for 24 hours", "a spoofed `X-Forwarded-For` when port 8080 is published", and "an effect outside Postgres that ignores a dry run".
 - [ ] When a second `orvano` process is ever planned, the rate limit counters need a shared store. Spec 0001 defers that.

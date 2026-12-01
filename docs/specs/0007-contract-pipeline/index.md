@@ -240,7 +240,7 @@ Feature 17 may add fields. It does not rename these.
 
 An endpoint author writes, for every `/v1` endpoint: `.WithName("<group>.<method>")`, `.WithSummary("...")`, `.WithSurface(...)`, `.WithErrors(...)` for its own codes, and a typed result (`TypedResults`, `ApiResults` or `.Produces<T>()`) so the success body has a schema. A handler declared as returning `IResult` describes nothing. `.WithDescription("...")` is optional.
 
-`ApiResults.Created<T>(location, resource)` now returns `Created<T>` and `ApiResults.NoContent()` returns `NoContent`, so the response metadata flows into the document. An endpoint with more than one outcome declares them, such as `Results<Ok<Widget>, NotFound>`.
+`ApiResults.Created<T>(location, resource)` now returns `Created<T>` and `ApiResults.NoContent()` returns `NoContent`, so the response metadata flows into the document. An endpoint with more than one outcome declares them, such as `Results<Ok<Widget>, ProblemResult>`, and lists its error codes with `WithErrors`. A bare error result such as `NotFound` describes a status with no body, while the pipeline answers it with a problem, so the lint refuses it.
 
 `EndpointConventionChecker.Check(sources, allowHidden)` gains these rules (endpoint metadata only):
 
@@ -261,6 +261,7 @@ A hidden endpoint skips the first five rules. `allowHidden` is `false` for the r
 |---|---|
 | Every operation has at least one `2xx` response | "describes no success response." |
 | A request body schema and a `2xx` body schema is a `$ref`, an array of a `$ref`, or the free form schema | "has a body that is not a named type." |
+| Every `4xx` and `5xx` response has an `application/problem+json` body (a declared error, not a bare `NotFound`) | "answers <status> without a problem body (return an ErrorDefinition's problem and declare it with WithErrors)." |
 | Every `$ref` resolves under `#/components/` | "refers to '<ref>', which does not exist." |
 
 `ContractExporter` runs both checks on the real host before it writes or compares. On a violation it prints every line to standard error, writes nothing and exits `1`. The running server does not run them: the tests and the export are the gates.
@@ -372,7 +373,7 @@ A request that matches no operation (an unknown path, a hidden probe) gets rules
 
 A violation message has: the method and path, the operation ID, the rule, the JSON pointer of the offending place, and "If the endpoint is right, run the export command (dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export). If the contract is right, fix the endpoint."
 
-**Probes.** These become contract grade (a name, a summary, typed bodies, declared errors): the widget create, patch and delete (`test_widgets.create` with `.WithErrors(ProbeEndpoints.NameTaken)`, `test_widgets.update`, `test_widgets.delete`), the rows list (`test_rows.list`), the author and order creates (`test_authors.create`, `test_orders.create`), the JSON sample (`test_json.get`) and the secret (`test_secrets.create`, with `WithSecretResponse`). Each gets a typed result: `Created<Widget>` through `ApiResults.Created`, `Results<Ok<Widget>, NotFound>` for the update, `NoContent` for the delete, `Task<Ok<Page<RowItem>>>` for the list, and named records in place of anonymous objects (`new { ok }`, `new { secret }`). Every other probe gets `ExcludeFromDescription()`. So do the ad hoc `/v1` endpoints in `IdBindingTests` (they answer plain text) and in `ApiStartupTests`, except the hosts that map a bad endpoint on purpose. Two new probes lie on purpose: `test_liars.extra_field` answers with a field its type does not have, and `test_liars.undeclared_code` answers with `probe.liar_code` (a second registered test code, `400`) that it did not declare.
+**Probes.** These become contract grade (a name, a summary, typed bodies, declared errors): the widget create, patch and delete (`test_widgets.create` with `.WithErrors(ProbeEndpoints.NameTaken)`, `test_widgets.update`, `test_widgets.delete`), the rows list (`test_rows.list`), the author and order creates (`test_authors.create`, `test_orders.create`), the JSON sample (`test_json.get`) and the secret (`test_secrets.create`, with `WithSecretResponse`). Each gets a typed result: `Created<Widget>` through `ApiResults.Created`, `Results<Ok<Widget>, ProblemResult>` for the update (with `.WithErrors(ProbeEndpoints.WidgetNotFound)`, a third registered test code, `404`), `NoContent` for the delete, `Task<Ok<Page<RowItem>>>` for the list, and named records in place of anonymous objects (`new { ok }`, `new { secret }`). Every other probe gets `ExcludeFromDescription()`. So do the ad hoc `/v1` endpoints in `IdBindingTests` (they answer plain text) and in `ApiStartupTests`, except the hosts that map a bad endpoint on purpose. Two new probes lie on purpose: `test_liars.extra_field` answers with a field its type does not have, and `test_liars.undeclared_code` answers with `probe.liar_code` (a second registered test code, `400`) that it did not declare.
 
 **Contract cases.** `ContractCases` maps an operation ID to a function that takes a client and makes one happy path call. `ContractCaseTests` has one theory, fed with the operation IDs of the committed file. Today it has three cases, one per contract endpoint.
 
@@ -494,9 +495,11 @@ Ordered as a tracer bullet: tasks 1 to 5 run one thin thread from an endpoint in
 
 ## Follow-up
 
-- [ ] Update `docs/design/spec.md`: the instance serves its contract under `/v1/contract`, and the fields of `x-orvano-sdk`.
-- [ ] Amend spec 0005 in place: the `IOutboxWriter` signature and the event name grammar. Amend spec 0006 in place: `ErrorDefinition.Description`, the generated errors page and the new endpoint rules.
-- [ ] For `/sync`: add to `server/AGENTS.md` what an endpoint author writes (`WithName`, `WithSummary`, `WithSurface`, `WithErrors`, a typed result, a contract case), that a handler returns a typed result, that events and errors are registered, and to run the export command before a commit that changes any of them. Add `dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export` to the root `AGENTS.md` commands.
-- [ ] Feature 12: do not accept its spec without a test that the three contract endpoints answer with no credentials.
-- [ ] Feature 17: owns the CI check that SDKs are regenerated when `contract/` changes (design spec, API conventions).
-- [ ] Feature 101: add a breaking change check on `contract/` before the v1.0 freeze.
+- [x] Update `docs/design/spec.md`: the instance serves its contract under `/v1/contract`, and the fields of `x-orvano-sdk`.
+- [x] Amend spec 0005 in place: the `IOutboxWriter` signature and the event name grammar. Amend spec 0006 in place: `ErrorDefinition.Description`, the generated errors page and the new endpoint rules.
+- [x] For `/sync`: add to `server/AGENTS.md` what an endpoint author writes (`WithName`, `WithSummary`, `WithSurface`, `WithErrors`, a typed result, a contract case), that a handler returns a typed result, that events and errors are registered, and to run the export command before a commit that changes any of them. Add `dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export` to the root `AGENTS.md` commands.
+- [x] Feature 12: do not accept its spec without a test that the three contract endpoints answer with no credentials.
+- [x] Feature 17: owns the CI check that SDKs are regenerated when `contract/` changes (design spec, API conventions).
+- [x] Feature 101: add a breaking change check on `contract/` before the v1.0 freeze.
+
+The last three are handed off: each is a **From spec 0007** line on its feature in `docs/scope/`, so its own spec picks it up.
