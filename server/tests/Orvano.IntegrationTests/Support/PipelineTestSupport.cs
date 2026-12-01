@@ -49,6 +49,9 @@ internal static class PipelineProbes
 
     /// <summary>Waits on <see cref="PipelineProbe.Block"/> or for its cancellation.</summary>
     public static readonly JobDefinition<ProbeJob> Block = new("probe.block", PipelineProbeJson.Default.ProbeJob);
+
+    /// <summary>Waits on <see cref="PipelineProbe.Block"/> and ignores its cancellation; a 1 second timeout.</summary>
+    public static readonly JobDefinition<ProbeJob> Stubborn = new("probe.stubborn", PipelineProbeJson.Default.ProbeJob, new JobOptions { Timeout = TimeSpan.FromSeconds(1) });
 }
 
 /// <summary>What the test consumers and jobs saw, and how they should behave (one per host).</summary>
@@ -207,6 +210,16 @@ internal sealed class ProbeBlockHandler(PipelineProbe probe) : IJobHandler<Probe
     }
 }
 
+/// <summary>A handler that ignores its cancellation.</summary>
+internal sealed class ProbeStubbornHandler(PipelineProbe probe) : IJobHandler<ProbeJob>
+{
+    public async Task HandleAsync(JobContext<ProbeJob> job, CancellationToken cancellationToken)
+    {
+        probe.Runs.Enqueue(job);
+        await probe.Block.Task;
+    }
+}
+
 /// <summary>Jitter fixed to 1, so retry waits are exact.</summary>
 internal sealed class FixedJitter : JobJitter
 {
@@ -257,6 +270,7 @@ internal static class PipelineTestHost
             services.AddJob<ProbeJob, ProbeBlockHandler>(PipelineProbes.Slow);
             services.AddJob<ProbeJob, ProbeBlockHandler>(PipelineProbes.Capped);
             services.AddJob<ProbeJob, ProbeBlockHandler>(PipelineProbes.Block);
+            services.AddJob<ProbeJob, ProbeStubbornHandler>(PipelineProbes.Stubborn);
             services.Replace(ServiceDescriptor.Singleton<JobJitter, FixedJitter>());
             if (clock is not null)
             {
