@@ -32,7 +32,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 9 | Contract pipeline | M1 | done |
 | 10 | Event pipeline | M1 | done |
 | 11 | Secrets encryption | M1 | done |
-| 12 | Instance admin & console sign in | M1 | in-progress |
+| 12 | Instance admin & console sign in | M1 | done |
 | 13 | Members & roles | M1 | planned |
 | 14 | Projects & platforms | M1 | planned |
 | 15 | API keys | M1 | planned |

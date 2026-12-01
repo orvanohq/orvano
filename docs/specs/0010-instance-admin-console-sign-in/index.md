@@ -1,7 +1,7 @@
 # 0010. Instance admin and console sign in: a setup token, opaque cookie sessions and deny by default
 
 **Date**: 2026-12-01
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

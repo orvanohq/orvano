@@ -70,7 +70,7 @@ Spec [0009](../specs/0009-secrets-encryption/index.md) · code in `server/src/Or
 - [x] Verify it: `/check verify secrets encryption`
 - [x] Test it: `/test secrets encryption`
 
-### 12. Instance admin & console sign in · in-progress · Beta
+### 12. Instance admin & console sign in · done · Beta
 First run creates the instance admin, and people can sign in to the console. The same module later issues agent tokens.
 **Done when:** the first visit to a fresh instance creates the instance admin and nobody else can claim it afterwards; the admin can sign in and out of the console; console sessions use host only cookies with CSRF protection.
 **From spec 0007:** its spec is not accepted without a test that `/v1/contract/openapi`, `/v1/contract/events` and `/v1/contract/errors` still answer with no credentials (spec 0010, AC-11).
