@@ -142,9 +142,11 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
 
     // Every table with a project_id column that the app login may read, update or delete must carry the
     // project_wall policy with row level security on, and an index that leads with project_id. Exempt (spec 0008):
-    // the pipeline's worker reads every project by design, and PipelineTableAllowListTests guards who names them.
+    // the pipeline's worker reads every project by design, and PipelineTableAllowListTests guards who names them. Spec
+    // 0009 adds core.data_keys, guarded by SecretsAllowListTests.
     internal static readonly string[] Exempt =
     [
+        "core.data_keys",    // the instance key has no project, the rewrap job reads every project; useless without the master key
         "core.dead_events",  // parked events of every project, replayed by the consumer that parked them
         "core.events",       // the ordered log every consumer follows across projects
         "core.jobs",         // the job runner claims due jobs of every project
@@ -152,8 +154,8 @@ public sealed class ProjectWallTests(PostgresFixture postgres) : IClassFixture<P
     ];
 
     [Fact]
-    public void The_exempt_list_names_exactly_the_four_pipeline_tables() =>
-        Assert.Equal(["core.dead_events", "core.events", "core.jobs", "core.schedules"], Exempt);
+    public void The_exempt_list_names_exactly_the_four_pipeline_tables_and_the_data_keys() =>
+        Assert.Equal(["core.data_keys", "core.dead_events", "core.events", "core.jobs", "core.schedules"], Exempt);
 
     private async Task<List<string>> FindUnwalledTablesAsync() =>
         await ColumnAsync(_owner, """

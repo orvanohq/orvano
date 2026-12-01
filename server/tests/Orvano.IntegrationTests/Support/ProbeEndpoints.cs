@@ -57,6 +57,7 @@ public static partial class ProbeEndpoints
         services.AddSingleton<ProbeGate>();
         services.AddSingleton<ProbeCounters>();
         services.AddSingleton<WidgetStore>();
+        SecretProbes.Register(services);
         services.AddErrors(NameTaken, WidgetNotFound, LiarCode);
         services.AddEvents(ProbeCreated);
         services.AddDbContext<ApiProbeDbContext>((provider, options) => options.UseOrvano(
@@ -138,6 +139,9 @@ public static partial class ProbeEndpoints
             .Produces<ProbeOk>().WithName("test_liars.extra_field").WithSummary("Answer with a field the contract does not name.");
         test.MapGet("/liars/undeclared_code", () => LiarCode.Problem("This code was not declared."))
             .Produces<ProbeOk>().WithName("test_liars.undeclared_code").WithSummary("Answer with an error code the endpoint did not declare.");
+
+        // Spec 0009: protect a secret under a project, and open it again.
+        SecretProbes.Map(test, hidden);
 
         hidden.MapPost("/big", (ProbeCounters counters) =>
         {

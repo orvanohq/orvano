@@ -32,6 +32,9 @@ public sealed class OrvanoAppFactory(
 
     private static readonly TimeSpan ReadyWithin = TimeSpan.FromSeconds(60);
 
+    /// <summary>A new random master key: base64 of 32 random bytes, as <c>openssl rand -base64 32</c> prints it.</summary>
+    public static string NewMasterKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
     /// <summary>Every log entry the host wrote, for tests that check startup messages.</summary>
     public RecordingLoggerProvider Logs { get; } = new();
 
@@ -132,7 +135,15 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Console:RootPath", consoleRootPath);
         }
 
-        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+        // A fresh random master key per factory (spec 0009), unless the test sets the key or its file itself: pass
+        // Secrets:MasterKey as "" for no key, or a keyring of its own to play a restart with other keys.
+        var given = settings ?? new Dictionary<string, string>();
+        if (!given.ContainsKey("Secrets:MasterKey") && !given.ContainsKey("Secrets:MasterKeyFile"))
+        {
+            builder.UseSetting("Secrets:MasterKey", NewMasterKey());
+        }
+
+        foreach (var (key, value) in given)
         {
             builder.UseSetting(key, value);
         }

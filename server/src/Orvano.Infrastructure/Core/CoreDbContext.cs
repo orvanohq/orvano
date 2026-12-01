@@ -8,9 +8,9 @@ using Orvano.Wire.Ids;
 namespace Orvano.Infrastructure.Core;
 
 /// <summary>
-/// The <c>core</c> schema: the outbox, the audit log, the idempotency keys and the event pipeline (spec 0008). The app
-/// login may only insert into the outbox and the audit log, only read the event log and its state row, and run the two
-/// pipeline functions; it has full rights on the rest. Runtime code uses plain Npgsql, so this context exists for the
+/// The <c>core</c> schema: the outbox, the audit log, the idempotency keys, the event pipeline (spec 0008) and the data
+/// keys (spec 0009). The app login may only insert into the outbox and the audit log, only read the event log and its
+/// state row, and run the two pipeline functions; it has full rights on the rest. Runtime code uses plain Npgsql, so this context exists for the
 /// migrations.
 /// </summary>
 internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : OrvanoDbContext(options)
@@ -143,6 +143,24 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             entity.Property(e => e.Ip).HasColumnType("inet");
         });
 
+        // Spec 0009: one data key per project plus at most one instance row (project_id null). No project wall and no
+        // foreign key: the rewrap job reads every project, and the project lives in another module's schema. Only the
+        // Secrets folder names this table (SecretsAllowListTests).
+        modelBuilder.Entity<DataKeyRecord>(entity =>
+        {
+            entity.ToTable("data_keys", table =>
+            {
+                table.HasCheckConstraint("ck_data_keys_wrapped_key", "octet_length(wrapped_key) = 61");
+                table.HasCheckConstraint("ck_data_keys_master_key_id", "master_key_id ~ '^[0-9a-f]{16}$'");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.WrappedKey).IsRequired();
+            entity.Property(e => e.MasterKeyId).IsRequired();
+            entity.HasIndex(e => e.ProjectId).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_data_keys_project_id");
+            entity.HasIndex(e => e.MasterKeyId).HasDatabaseName("ix_data_keys_master_key_id");
+        });
+
         // Spec 0006: no project_id, so no project wall. Every statement filters by id or (scope, key), except the sweep.
         modelBuilder.Entity<IdempotencyKeyRecord>(entity =>
         {
@@ -243,6 +261,25 @@ internal sealed class IdempotencyKeyRecord
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// A row of <c>core.data_keys</c> (spec 0009): a data key wrapped by a master key. For migrations only; the Secrets
+/// folder reads and writes it with plain Npgsql.
+/// </summary>
+internal sealed class DataKeyRecord
+{
+    public Guid Id { get; set; }
+
+    public Guid? ProjectId { get; set; }
+
+    public byte[] WrappedKey { get; set; } = [];
+
+    public string MasterKeyId { get; set; } = "";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? RewrappedAt { get; set; }
 }
 
 /// <summary>The one row of <c>core.event_log_state</c>: the highest position the relay has given out.</summary>

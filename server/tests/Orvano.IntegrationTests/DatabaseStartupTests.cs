@@ -50,7 +50,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(
             [
-                "core.audit_events:INSERT", "core.dead_events:DELETE,INSERT,SELECT,UPDATE", "core.event_cursors:DELETE,INSERT,SELECT,UPDATE",
+                "core.audit_events:INSERT", "core.data_keys:DELETE,INSERT,SELECT,UPDATE", "core.dead_events:DELETE,INSERT,SELECT,UPDATE", "core.event_cursors:DELETE,INSERT,SELECT,UPDATE",
                 "core.event_log_state:SELECT", "core.events:SELECT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE",
                 "core.jobs:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "core.schedules:DELETE,INSERT,SELECT,UPDATE",
                 "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.projects:DELETE,INSERT,SELECT,UPDATE",
@@ -94,8 +94,8 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         var appUser = one.Services.GetRequiredService<DatabaseLogins>().AppUser;
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname = $1", Cancel, appUser));
-        // One row per core migration (spec 0005's initial one, spec 0006's two, spec 0008's three), each applied once.
-        Assert.Equal(6L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
+        // One row per core migration (spec 0005's initial one, spec 0006's two, spec 0008's three, spec 0009's one), each applied once.
+        Assert.Equal(7L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.__ef_migrations_history", Cancel));
     }
 
     [Fact]

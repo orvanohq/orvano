@@ -7,6 +7,7 @@ using Orvano.Host.Executor;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Projects;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
@@ -37,6 +38,9 @@ builder.Services.AddOrvanoDatabase(builder.Configuration);
 // Jobs:ShutdownGrace on a clean stop, so the host waits that long plus 10 seconds.
 builder.Services.AddOrvanoPipeline(builder.Configuration);
 builder.Services.AddOptions<HostOptions>().Configure<IOptions<JobsOptions>>((host, jobs) => host.ShutdownTimeout = jobs.Value.ShutdownGrace + TimeSpan.FromSeconds(10));
+
+// Secrets encryption (spec 0009): the master key from Secrets:MasterKey or Secrets:MasterKeyFile, checked at startup.
+builder.Services.AddOrvanoSecrets(builder.Configuration);
 
 builder.Services.AddProjectsModule();
 

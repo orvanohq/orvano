@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.RateLimiting;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
 using Orvano.Wire.Api;
@@ -29,6 +30,7 @@ internal sealed partial class IdempotencyMiddleware(
     TimeProvider time,
     IOptions<ApiOptions> options,
     ApiMetrics metrics,
+    MasterKeyring keyring,
     ILogger<IdempotencyMiddleware> logger)
 {
     public const int MaxKeyLength = 255;
@@ -61,7 +63,7 @@ internal sealed partial class IdempotencyMiddleware(
         ClaimOutcome outcome;
         try
         {
-            outcome = await store.ClaimAsync(ScopeOf(tenant), key, RequestHashOf(context), now, settings, context.RequestAborted).ConfigureAwait(false);
+            outcome = await store.ClaimAsync(ScopeOf(tenant), key, RequestHashOf(context, keyring), now, settings, context.RequestAborted).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsTimeout(exception))
         {
@@ -197,10 +199,12 @@ internal sealed partial class IdempotencyMiddleware(
         return SHA256.HashData(Encoding.UTF8.GetBytes($"{type}\n{id}\n{project}"));
     }
 
-    internal static byte[] RequestHashOf(HttpContext context)
+    // Spec 0006 as amended by spec 0009: HMAC-SHA256 keyed from the current master key, not a plain hash, so a body
+    // that holds a password cannot be brute forced from a database dump.
+    internal static byte[] RequestHashOf(HttpContext context, MasterKeyring keyring)
     {
         var request = context.Request;
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var hash = keyring.CreateRequestHash();
         hash.AppendData(Encoding.UTF8.GetBytes($"{request.Method}\n{request.PathBase + request.Path}\n{request.QueryString.Value}\n"));
         if (context.Features.Get<BufferedBodyFeature>() is { } buffered)
         {

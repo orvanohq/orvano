@@ -9,6 +9,7 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
+using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Tenancy;
 
 namespace Orvano.Infrastructure.Database;
@@ -86,7 +87,13 @@ public static class DatabaseServiceCollectionExtensions
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<IAuditWriter, AuditWriter>();
 
-        services.AddOrvanoDbContext<CoreDbContext>(CoreDbContext.Schema, CoreDbContext.InsertOnlyTables, readOnlyTables: CoreDbContext.ReadOnlyTables, functions: CoreDbContext.AppFunctions);
+        // The core schema's startup task checks the data keys against the master keys (spec 0009, "Startup").
+        services.AddOrvanoDbContext<CoreDbContext>(
+            CoreDbContext.Schema,
+            CoreDbContext.InsertOnlyTables,
+            startupTask: (provider, cancellationToken) => provider.GetRequiredService<SecretsStartup>().RunAsync(cancellationToken),
+            readOnlyTables: CoreDbContext.ReadOnlyTables,
+            functions: CoreDbContext.AppFunctions);
 
         return services;
     }
