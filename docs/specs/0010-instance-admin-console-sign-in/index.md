@@ -468,9 +468,9 @@ Ordered as a tracer bullet: task 1 is one thin thread from a fresh instance thro
 
 ## Follow-up
 
-- [ ] For `/sync`: add to `server/AGENTS.md` the Auth module and its folders, the `Identify` and `Authorize` rules (deny by default, `.AllowAnonymous()`, `.SignsIn()`, the surface rule for session callers, the CSRF header), the `Auth:` settings, the two host commands, and that NSec was chosen with no Agent Skill available (record "Declined: NSec / Argon2id skill (none credible exists yet)").
-- [ ] For `/sync`: add to `console/AGENTS.md` the `apiFetch` client, the session gate, the `(entry)` route group, the dev proxy, and that Playwright tests mock `/v1/setup` and `/v1/account/session`.
-- [ ] For `/sync`: note in root `AGENTS.md` the three new named exceptions to the outbox rule.
-- [ ] For `/sync`: replace the `dotnet ef migrations add` guidance in `server/AGENTS.md` with the baseline rule (one `Initial<Schema>` per schema until v1.0; delete and regenerate it on a change, carry the hand written SQL across, recreate dev databases), and add the same line to root `AGENTS.md` `## Rules`.
+- [x] For `/sync`: add to `server/AGENTS.md` the Auth module and its folders, the `Identify` and `Authorize` rules (deny by default, `.AllowAnonymous()`, `.SignsIn()`, the surface rule for session callers, the CSRF header), the `Auth:` settings, the two host commands, and that NSec was chosen with no Agent Skill available (record "Declined: NSec / Argon2id skill (none credible exists yet)").
+- [x] For `/sync`: add to `console/AGENTS.md` the `apiFetch` client, the session gate, the `(entry)` route group, the dev proxy, and that Playwright tests mock `/v1/setup` and `/v1/account/session`.
+- [x] For `/sync`: note in root `AGENTS.md` the three new named exceptions to the outbox rule.
+- [x] For `/sync`: replace the `dotnet ef migrations add` guidance in `server/AGENTS.md` with the baseline rule (one `Initial<Schema>` per schema until v1.0; delete and regenerate it on a change, carry the hand written SQL across, recreate dev databases), and add the same line to root `AGENTS.md` `## Rules`.
 - [ ] At v1.0 (feature 101): end the baseline rule; from then on every schema change is an additive migration.
 - [ ] Add to the threat model when the security review runs: "the setup token is readable in container logs until the claim", "an injected console script can act as the admin until a script policy exists", "an attacker can lock an admin's email for 15 minutes at a time", "a stolen session cookie lasts up to 30 days unless ended".
