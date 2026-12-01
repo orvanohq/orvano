@@ -24,6 +24,10 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | `src/Orvano.Infrastructure/Api/Contract/` | The contract pipeline (spec 0007): `AddOrvanoContract`, the OpenAPI transformers and the post pass on the JSON tree, the event and error catalogs, `ContractLint`, the `/v1/contract` endpoints, the exporter |
 | `src/Orvano.Host/Contract/ContractCommand.cs` | `contract export [--check] [--output <dir>]`: contract mode (cleared configuration, a placeholder database, no hosted services or startup validators) |
 | `src/Orvano.Wire/Events/EventDefinition.cs`, `src/Orvano.Infrastructure/Core/EventCatalog.cs` | `EventDefinition<T>` and the registry a module adds its events to with `AddEvents` |
+| `src/Orvano.Infrastructure/Events/`, `Jobs/`, `Scheduling/`, `Pipeline/` | The event pipeline (spec 0008): the outbox relay into the ordered log `core.events`, consumers with their own bookmarks, the leased job queue and runner, the Cronos scheduler and the two cleanup jobs. `AddOrvanoPipeline` registers it all and runs the loops in one hosted service, `PipelineHost`; settings under `Events:`, `Jobs:` and `Scheduler:` |
+| `src/Orvano.Wire/Events/EventEnvelope.cs`, `EventActor.cs`, `EventTopic.cs` | The delivered event: `resource`, an `actor` of a type and a prefixed ID, and the topic rule |
+| `tests/Orvano.IntegrationTests/Support/PipelineTestSupport.cs` | `PipelineTestHost` (a host with the pipeline on), the probe events, consumers and job kinds, the step accessors |
+| `tests/Orvano.ArchitectureTests/PipelineTableAllowListTests.cs` | The folders allowed to name the pipeline tables |
 | `tests/Orvano.IntegrationTests/Support/Contract/` | The response check every `OrvanoAppFactory` client runs against the contract, our own small JSON Schema validator, and `ContractCases` (one real call per operation) |
 | `src/Modules/Orvano.Modules.Projects/` | The `projects` schema and `ProjectProvisioner` (each project's schema, roles, outbox event and audit row in one transaction) |
 | `tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs` | The short list of files allowed to use the owner login |
@@ -51,20 +55,28 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - One schema, one `DbContext` and its own migrations per module. The Host migrates under a Postgres advisory lock: Infrastructure first, then modules in registration order, then hosted services start.
 - One transaction never spans two modules. Cross module side effects travel as outbox events; the outbox writer takes the caller's open connection and transaction (EF Core or raw Npgsql alike).
 - A module registers its context with `AddOrvanoDbContext<T>(schema, ...)`; `public` and `prj_*` schemas are refused. Migrations never name a role, so they survive a renamed login and a restore.
+- A table the app login may only read, and a `SECURITY DEFINER` function it may run, are passed to `AddOrvanoDbContext` (`readOnlyTables`, `functions`), which grants them at startup; the migration revokes each function from `PUBLIC`.
 - `orvano` runs as a second login, `<owner>_app`, derived from the owner password. Only the files in `OwnerDataSourceAllowListTests` may use `OwnerDataSource`; everything else runs as the app login, which is what makes row level security a real wall.
 - Tenant SQL goes through `ITenantDatabase.BeginAsync(project, access, claims)`: the project's `_api` role for rules access, its `_owner` role for bypass access, with timeouts from `Database:Tenant`. Never set the role or `orvano.project_id` by hand.
 - A platform table with a `project_id` gets `migrationBuilder.EnableProjectWall(schema, table)` and an index on `project_id`; a catalog test in `ProjectWallTests` fails otherwise.
+- The pipeline tables (`core.events`, `event_log_state`, `event_cursors`, `dead_events`, `jobs`, `schedules`) are exempt from the wall, because the worker reads every project. In return only the pipeline folders may name them (`PipelineTableAllowListTests`); a feature that shows their rows to a caller filters by project in its own code, adds its own test, and joins that list.
 - The outbox and audit writers insert only, inside the caller's transaction, take the actor from `ITenantContext`, and take `occurredAt` from the caller: read the clock once per change and pass that time to every row.
 - In a request the outbox writer also marks the request's `Idempotency-Key` committed in the same transaction, and in a dry run sets `orvano.dry_run` and records the event (spec 0006). A change with no outbox event calls `IdempotencyClaim.MarkCommittedAsync` itself.
 - Endpoints map into the group from `app.MapV1()` with paths relative to `/v1`, `snake_case` names (`[FromRoute(Name = "project_id")]`), `GET`, `POST`, `PATCH` or `DELETE`, and exactly one `.WithSurface(ApiSurface.Client | Server | Management)`; `EndpointConventionChecker` fails anything else. Creates return `ApiResults.Created`, deletes `ApiResults.NoContent`, updates are `PATCH` with `Optional<T>` init properties (in `PATCH` request types only).
 - Every `/v1` endpoint also needs `.WithName("<group>.<method>")` (lowercase `snake_case`, unique), `.WithSummary(...)`, a typed result (or `Produces`) that describes its success response, named request and response types, `.WithErrors(...)` for the module codes it can answer with (return errors as an `ErrorDefinition`'s problem, never a bare `TypedResults.NotFound()`), and `Page<T>` exactly when it takes `PageRequest`. Never `ExcludeFromDescription()` in the product. The convention test and the contract export both fail otherwise (spec 0007).
 - An event is an `EventDefinition<T>` (type of 2 or 3 lowercase `snake_case` parts, such as `project.created`, plus a summary and a description) registered with `services.AddEvents(...)`; the outbox writer takes the definition and refuses one that is not registered. An `ErrorDefinition` needs a description too; startup stops without one.
+- A 3 part event type that is about one thing names its noun (`resource: "table"` on the `EventDefinition`); the outbox writer then requires a `resource` matching `^[a-z0-9_-]{1,63}$`, and refuses one for a definition without a noun. Write each event after the change it describes, in the same transaction, so two changes to one record keep their order.
+- A module reacts to events with an `IEventConsumer` (a stable `Name` matching `^[a-z][a-z0-9_]{0,62}$`, and `Types` or `null` for all) registered with `services.AddEventConsumer<T>()`. Events arrive in log order, at least once, so the handler must be safe to repeat. It uses only the `EventConsumerContext` connection and transaction with plain Npgsql (`UseProjectAsync` for walled tables), does database work only (usually `IJobQueue.EnqueueAsync`), and never calls outside the process; throwing rolls its work back and the same events come again.
+- Slow or outside work is a job: a `JobDefinition<T>` (a kind with the event type grammar, its JSON type info, `JobOptions`) and an `IJobHandler<T>`, registered with `services.AddJob<T, THandler>(definition)` and enqueued with `IJobQueue.EnqueueAsync` inside the caller's open transaction. Jobs run at least once; throw `PermanentJobException` to stop retrying, or `JobRetryException` to set the next wait.
+- A recurring job declared in code is `services.AddSchedule(name, cron, definition, payload, timeZone)`, synced into `core.schedules` at startup; cron lines parse with Cronos in IANA time zones. Schedules made at runtime go through `IScheduler`, which never changes a code schedule.
 - After changing an endpoint, an event or an error code, run the export command and commit `contract/` with the change; CI and a drift test fail otherwise. A new operation also needs its case in `ContractCases`.
 - Errors: return `definition.Problem(detail, hint)`, or throw `ApiException` where you cannot return; never `TypedResults.Problem` or `ValidationProblem`. Every code is an `ErrorDefinition` registered with `services.AddErrors(...)`; an unregistered one answers `internal.error`. Rules on request types are data annotation attributes, checked by the group's validation filter.
 - Dry runs: build the response from what the handler already holds, before the commit point. Commit a raw Npgsql transaction that wrote an outbox event through `ChangeCommitter`, never `CommitAsync` directly. Before an effect Postgres cannot roll back (a file, an outside call, a container), check `IDryRunContext.Active`, skip it, and record it with `RecordFile` or `RecordSql`.
+- Every commit point wakes the pipeline after a real commit: `TenantTransaction.CommitAsync`, `ChangeCommitter`, and the EF Core `CommitSignalInterceptor` that `UseOrvano` adds (it takes `CommitSignals`). A dry run or a rollback sends no signal; a commit that skips these still delivers, just up to one poll later.
 - Mark every endpoint whose response holds a secret shown once with `.WithSecretResponse()`, or the secret is stored for 24 hours with its idempotency key.
 - Lists take a `PageRequest` parameter, fetch `Limit + 1` rows with a keyset condition on `After` ordered by a total order ending in `id`, and return `pageRequest.ToPage(rows, keys)`.
 - Background work (worker, scheduler, realtime) runs as `BackgroundService` classes in the Host.
+- The pipeline's loops (relay, consumers, job runner, scheduler) are registered from Infrastructure by `AddOrvanoPipeline` and run inside one hosted service, `PipelineHost` (spec 0008). The Host sets `HostOptions.ShutdownTimeout` to `Jobs:ShutdownGrace` plus 10 seconds so running jobs can finish.
 - Package versions live only in the root `Directory.Packages.props`; a `.csproj` lists `PackageReference` without a version. Add every new project to `Orvano.slnx`.
 - Tests use xUnit v3 and real Postgres through Testcontainers, never a fake database. Test projects reference library projects only, never an executable (one exception: `Orvano.IntegrationTests` may reference `Orvano.Host`, spec 0002).
 
@@ -87,6 +99,8 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 - `/healthz` and `/readyz` accept every method, so the host has no route that answers `405` until a product `/v1` endpoint exists; the integration tests cover it through test endpoints.
 - Every exchange through an `OrvanoAppFactory` client is checked against the contract, so a test that sends something off contract on purpose wraps its request in `ContractCheck.Skip(...)` and says why. Test only endpoints that are not contract grade sit in the hidden probe group; only test hosts may hide endpoints (`allowHidden`).
 - `Orvano.Infrastructure.csproj` removes the OpenAPI XML comment source generator on purpose, so XML docs never become contract descriptions. `Orvano.Host.csproj` sets `RunWorkingDirectory`, so `dotnet run` writes `contract/` under the folder you run it from: run the export from the repo root.
+- The same setting makes the folder you run from the content root, so a local `dotnet run` from the repo root never loads `appsettings.json` and Npgsql logs every SQL command, several a second once the pipeline polls. Set `Logging__LogLevel__Npgsql=Warning` for quiet logs; the container runs from `/app` and is not affected.
+- Test hosts run no pipeline: `OrvanoAppFactory` leaves `PipelineHost` out unless `withPipeline: true`. Pipeline tests use `PipelineTestHost` with a `ManualClock` and drive each loop one step at a time with the `...OnceAsync` methods (`RelayOnceAsync`, `RunConsumerOnceAsync`, `RunJobsOnceAsync`, `ReapOnceAsync`, `HeartbeatOnceAsync`, `TickSchedulesOnceAsync`).
 - The integration tests need Docker running. The test platform has no TRX reporter here; use `dotnet test --solution Orvano.slnx --output Detailed` for per test results.
 
 ## Agent skills
@@ -100,6 +114,8 @@ dotnet ef migrations add <Name> --project server/src/Orvano.Infrastructure --con
 
 Declined: Npgsql skill (no credible one exists yet; `postgresql-best-practices` covers Postgres itself)
 
+Declined: Cronos skill (a small parser; nothing to gain)
+
 MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 
 ## Related specs
@@ -110,5 +126,6 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0005 Platform data model and tenancy](../docs/specs/0005-platform-data-model-tenancy/index.md)
 - [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
+- [0008 Event pipeline](../docs/specs/0008-event-pipeline/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
