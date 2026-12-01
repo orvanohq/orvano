@@ -77,7 +77,7 @@ First run creates the instance admin, and people can sign in to the console. The
 Spec [0010](../specs/0010-instance-admin-console-sign-in/index.md)
 - [x] Design it (spec): `/architect instance admin & console sign in`
 - [ ] Build it: `/develop instance admin & console sign in`
-  - [ ] The thread: the Auth module, the setup token, the claim, the session cookie and read, the Projects job that makes the organization and admin member, deny by default (AC-1, AC-2, AC-3, AC-4, AC-11)
+  - [ ] The thread: fold `core` into one baseline migration, then the Auth module, the setup token, the claim, the session cookie and read, the Projects job that makes the organization and admin member, deny by default (AC-1, AC-2, AC-3, AC-4, AC-11)
   - [ ] Sessions and passwords: sign in, expiry and the cap, CSRF and `Origin`, surfaces, the HTTPS guard, Argon2id rules and upgrade, the hash limit, the throttle, failed sign in audit, the leak tests (AC-5 to AC-12)
   - [ ] Console: the dev proxy, the API client, the session gate, the setup and sign in screens, the account menu (AC-16, AC-17)
   - [ ] Sign out, account and host commands: sign out and sign out everywhere, `PATCH /v1/account`, `account reset-password` and `account list` (AC-13, AC-14, AC-15)
