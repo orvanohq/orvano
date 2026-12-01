@@ -66,3 +66,22 @@ Feature 12 adds the Auth module (setup token claim, opaque cookie sessions, CSRF
 
 ## Test coverage
 Strong for the paths the author thought of: unit tests for the password rules, PHC format and upgrade, token format, email and name rules, CSRF compare, cookie text, origin normalization and options validation; real Postgres integration tests for claim races, dry runs, sign in (equal answers, one hash each, busy), the throttle (lock timing, 20 parallel attempts, restart, dry run counting), sessions (idle and absolute expiry, touch rate, cap, database down), CSRF and Origin matrix, account update, the reset command, the trim job, secret leak scans, and the contract. Gaps: no test sends a `/v1` path in another casing (the blocker), no test of an oversized sign in email or password, none of what a `Busy` attempt does to the throttle count, none of the cookie clearing during a database failure on a mutating anonymous call. I did not run the test suite or the console e2e tests.
+
+## Resolution (2026-12-01, commit e25a82b)
+
+Every finding was fixed on this branch, each with a test. The full server suite (828 tests) and the console suite (89) pass, and the contract is unchanged.
+
+- 🔴 `/V1/...` casing: `ApiPaths.IsV1` and `IsConsole` now ignore case, and the `Identify` and `Authorize` stages also decide from the matched endpoint's route pattern; a `/v1` route with no surface tag is denied, never skipped. Tests send `/V1/account/session`, `/v1/ACCOUNT/session` and `/V1/Secured/Management` (401, rate limit counted), and check the surface rule, the CSRF header, the `Origin` check and dry runs on mixed case paths.
+- 🟡 Unbounded sign in input: the throttle key is the normalized email up to 254 characters, else `sha256:<hex>`; a value that is not an email is never looked up; a password longer than 1,024 characters as typed is never normalized or hashed in full (one dummy hash, the same `auth.invalid_credentials`).
+- 🟡 Connection held during the hash wait: the reservation now uses a short lived connection; the audit row and the success delete open their own (`ThrottleTicket`).
+- 🟡 Extra commit for known emails: a failure for an unknown email now runs a transaction that takes a transaction ID and commits, so both failures wait for a WAL flush.
+- 🟡 Cookie cleared on an outage: a lookup that could not run is no longer marked as rejected, in `Identify` and in the claim and sign in handlers.
+- 🟡 Lookup before the rate limit: `RejectedCookieLimiter` allows 60 rejected cookie lookups per client address per minute; past that, cookies from that address are not looked up for the rest of the minute (no caller, cookie not cleared). Trade off: a valid session sharing that address with an attacker gets `401` for up to a minute.
+- 🟡 Two IP sources: the claim and sign in log lines use `ITenantContext.ClientIp`.
+- 🟡 Missing tests: a busy attempt counts toward the lock, and the mixed case paths above.
+- ⚪ `--password-stdin` and CRLF: no change needed, `TextReader.ReadLine` already drops `\r\n`; a test proves it.
+- ⚪ Same password: a new password equal to the current one is refused (`400`, field `new_password`).
+- ⚪ Second replica: a claim that meets an existing `auth.instance` row now sets this process's holder to `Claimed`.
+- ⚪ `same-site` wording: the refusal now says the request came from another site on this domain.
+
+Also fixed: a flaky assertion in `SessionTests` that read a random `bytea` hash as `LATIN1`.
