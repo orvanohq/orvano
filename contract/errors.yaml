@@ -54,6 +54,27 @@ problem:
         additionalProperties: false
   additionalProperties: false
 errors:
+  - code: "account.current_password_wrong"
+    status: 403
+    title: "Current password is wrong"
+    description: "A password change needs the account's current password, and the one sent is wrong. Wrong guesses count toward the sign in lock."
+    default_hint: "Enter your current password exactly, then try again."
+    docs_path: "/docs/api/errors/#account.current_password_wrong"
+    type: "https://orvano.dev/errors/account.current_password_wrong"
+  - code: "auth.busy"
+    status: 503
+    title: "Too many sign ins at once"
+    description: "The server is checking too many passwords at once. Retry after `Retry-After` seconds."
+    default_hint: "Retry in a second."
+    docs_path: "/docs/api/errors/#auth.busy"
+    type: "https://orvano.dev/errors/auth.busy"
+  - code: "auth.csrf_failed"
+    status: 403
+    title: "Request not from the console"
+    description: "A change made with a console session must come from the console itself: it needs the `Orvano-Csrf` header from the session, and its `Origin` must be this server's own."
+    default_hint: "Send the request from the console. Behind a proxy, check that Api:TrustedProxies lets Orvano see the real scheme and host."
+    docs_path: "/docs/api/errors/#auth.csrf_failed"
+    type: "https://orvano.dev/errors/auth.csrf_failed"
   - code: "auth.forbidden"
     status: 403
     title: "Not allowed"
@@ -61,6 +82,20 @@ errors:
     default_hint: "Use a caller with the rights this call needs."
     docs_path: "/docs/api/errors/#auth.forbidden"
     type: "https://orvano.dev/errors/auth.forbidden"
+  - code: "auth.https_required"
+    status: 400
+    title: "HTTPS required"
+    description: "Signing in or claiming the instance over plain HTTP is refused outside `localhost`, because the browser would drop the session cookie."
+    default_hint: "Serve Orvano over HTTPS (the Compose stack does), or use localhost."
+    docs_path: "/docs/start/first-run/"
+    type: "https://orvano.dev/errors/auth.https_required"
+  - code: "auth.invalid_credentials"
+    status: 401
+    title: "Email or password is wrong"
+    description: "No account has this email, or the password is wrong. The answer is the same in both cases."
+    default_hint: "Check the email and the password. A lost password is reset on the server with the account reset-password command."
+    docs_path: "/docs/start/first-run/"
+    type: "https://orvano.dev/errors/auth.invalid_credentials"
   - code: "auth.required"
     status: 401
     title: "Sign in required"
@@ -68,6 +103,13 @@ errors:
     default_hint: "Send a valid token or key in the Authorization header."
     docs_path: "/docs/api/errors/#auth.required"
     type: "https://orvano.dev/errors/auth.required"
+  - code: "auth.sign_in_throttled"
+    status: 429
+    title: "Too many failed sign ins"
+    description: "Too many sign ins failed for this email in a short time, so it is locked for a while. Wait for `Retry-After` seconds; the right password is refused too until then."
+    default_hint: "Wait for the number of seconds in Retry-After, then sign in again."
+    docs_path: "/docs/start/first-run/"
+    type: "https://orvano.dev/errors/auth.sign_in_throttled"
   - code: "console.not_built"
     status: 503
     title: "Console not built"
@@ -215,3 +257,17 @@ errors:
     default_hint: "Retry the request in a few seconds."
     docs_path: "/docs/api/errors/#service.unavailable"
     type: "https://orvano.dev/errors/service.unavailable"
+  - code: "setup.already_claimed"
+    status: 409
+    title: "Instance already set up"
+    description: "This instance already has its admin account, so it cannot be claimed again."
+    default_hint: "Sign in instead. If you lost the admin password, reset it on the server with the account reset-password command."
+    docs_path: "/docs/start/first-run/"
+    type: "https://orvano.dev/errors/setup.already_claimed"
+  - code: "setup.token_invalid"
+    status: 403
+    title: "Setup token is wrong"
+    description: "The setup token sent with the claim does not match the one this instance logged at startup (or the one set in `ORVANO_SETUP_TOKEN`). Case, spaces and dashes do not matter."
+    default_hint: "Find the token with docker compose logs orvano | grep \"setup token\", then try again."
+    docs_path: "/docs/start/first-run/"
+    type: "https://orvano.dev/errors/setup.token_invalid"

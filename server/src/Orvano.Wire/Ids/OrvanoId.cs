@@ -31,6 +31,7 @@ public static class OrvanoId
         Describe<OrganizationId>(),
         Describe<AccountId>(),
         Describe<MemberId>(),
+        Describe<AccountSessionId>(),
         Describe<ProjectId>(),
         Describe<PlatformId>(),
         Describe<ApiKeyId>(),

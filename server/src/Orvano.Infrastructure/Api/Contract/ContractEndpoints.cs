@@ -16,7 +16,8 @@ internal static class ContractEndpoints
 {
     public static void Map(RouteGroupBuilder v1)
     {
-        var contract = v1.MapGroup("/contract").WithSurface(ApiSurface.Client);
+        // Anonymous (spec 0010, AC-11): the contract answers with no credentials, and to a session caller too.
+        var contract = v1.MapGroup("/contract").WithSurface(ApiSurface.Client).AllowAnonymous();
 
         contract.MapGet("/openapi", (HttpContext context, ContractCache cache) => cache.AnswerAsync(context, ContractPart.OpenApi))
             .WithName("contract.get_openapi")

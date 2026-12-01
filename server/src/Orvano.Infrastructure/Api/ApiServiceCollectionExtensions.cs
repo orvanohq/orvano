@@ -28,7 +28,7 @@ public enum ApiStage
     Authorize,
 }
 
-internal sealed record ApiStageRegistration(ApiStage Stage, Action<IApplicationBuilder> Configure);
+internal sealed record ApiStageRegistration(ApiStage Stage, Action<IApplicationBuilder> Configure, int Order);
 
 internal sealed record V1EndpointRegistration(Action<RouteGroupBuilder> Map);
 
@@ -98,12 +98,15 @@ public static class ApiServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Adds middleware to a named stage. Stages run in registration order.</summary>
-    public static IServiceCollection AddApiStage(this IServiceCollection services, ApiStage stage, Action<IApplicationBuilder> configure)
+    /// <summary>
+    /// Adds middleware to a named stage. Within a stage, middleware runs by <paramref name="order"/>, lowest first, then
+    /// in registration order. The Auth module's stages use 100, so a test stage at the default 0 runs before them.
+    /// </summary>
+    public static IServiceCollection AddApiStage(this IServiceCollection services, ApiStage stage, Action<IApplicationBuilder> configure, int order = 0)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
-        services.AddSingleton(new ApiStageRegistration(stage, configure));
+        services.AddSingleton(new ApiStageRegistration(stage, configure, order));
         return services;
     }
 

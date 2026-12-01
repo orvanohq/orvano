@@ -1,9 +1,7 @@
-using static Orvano.IntegrationTests.ApiTestHost;
-
 namespace Orvano.IntegrationTests;
 
 /// <summary>Every operation of the committed contract has a contract case that passes (spec 0007, AC-14).</summary>
-public sealed class ContractCaseTests
+public sealed class ContractCaseTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     public static TheoryData<string> Operations => [.. ContractCases.CommittedOperationIds()];
 
@@ -14,10 +12,10 @@ public sealed class ContractCaseTests
     public async Task Each_operation_has_a_case_that_answers_2xx_and_passes_the_check(string operationId)
     {
         Assert.True(ContractCases.All.TryGetValue(operationId, out var call), $"No contract case for '{operationId}'. Add one to ContractCases.");
-        await using var host = new OrvanoAppFactory(UnreachableDatabase);
-        using var client = host.CreateClient();
+        await using var host = await new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: AuthTestSupport.Settings()).StartAsync(Cancel);
+        using var client = host.Client();
 
-        using var response = await call(client, Cancel);
+        using var response = await call(new ContractCaseContext(host, client), Cancel);
 
         Assert.True(response.IsSuccessStatusCode, $"{operationId} answered {(int)response.StatusCode}.");
     }

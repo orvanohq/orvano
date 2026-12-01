@@ -2,10 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Projects.Domain;
+using Orvano.Modules.Projects.Members;
 
 namespace Orvano.Modules.Projects.Persistence;
 
-/// <summary>The <c>projects</c> schema. Organizations and projects are not project scoped, so they carry no project wall.</summary>
+/// <summary>The <c>projects</c> schema. Organizations, members and projects are not project scoped, so they carry no project wall.</summary>
 internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> options) : OrvanoDbContext(options)
 {
     public const string Schema = "projects";
@@ -16,6 +17,8 @@ internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> opti
     public DbSet<Organization> Organizations => Set<Organization>();
 
     public DbSet<Project> Projects => Set<Project>();
+
+    public DbSet<Member> Members => Set<Member>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -36,6 +39,18 @@ internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> opti
             entity.Property(p => p.Id).ValueGeneratedNever();
             entity.Property(p => p.Name).HasConversion(name => name.Value, value => ProjectName.FromDatabase(value)).IsRequired();
             entity.HasOne<Organization>().WithMany().HasForeignKey(p => p.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // The account lives in the Auth module, so account_id is an ID only, with no foreign key (spec 0010).
+        modelBuilder.Entity<Member>(entity =>
+        {
+            entity.ToTable("members", table => table.HasCheckConstraint("ck_members_role", "role IN ('admin', 'developer', 'viewer')"));
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Id).ValueGeneratedNever();
+            entity.Property(m => m.Role).HasConversion(role => role.ToName(), name => MemberRoles.FromName(name)).IsRequired();
+            entity.HasOne<Organization>().WithMany().HasForeignKey(m => m.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(m => new { m.OrganizationId, m.AccountId }).IsUnique();
+            entity.HasIndex(m => m.AccountId);
         });
     }
 }

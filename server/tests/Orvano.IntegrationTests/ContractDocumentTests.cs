@@ -34,7 +34,9 @@ public sealed class ContractDocumentTests
         Assert.Single(document["servers"]!.AsArray());
         var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
         Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
-        Assert.Equal(["/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi"], paths);
+        Assert.Equal(
+            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/setup", "/v1/setup/claim"],
+            paths);
         Assert.DoesNotContain(paths, p => p.Contains("healthz", StringComparison.Ordinal) || p.Contains("readyz", StringComparison.Ordinal) || p.Contains("console", StringComparison.Ordinal));
         foreach (var shared in ContractDocument.SharedSchemas)
         {

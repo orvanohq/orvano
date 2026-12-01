@@ -100,9 +100,9 @@ public sealed class OrvanoIdTests
         Assert.Throws<ArgumentException>(() => ProjectId.From(Guid.Empty));
 
     [Fact]
-    public void The_registry_holds_exactly_the_eleven_types_with_unique_prefixes_and_no_secret_prefix()
+    public void The_registry_holds_exactly_the_known_types_with_unique_prefixes_and_no_secret_prefix()
     {
-        string[] expected = ["org", "acc", "mem", "prj", "plt", "key", "agt", "usr", "aud", "evt", "req", "job", "sch"];
+        string[] expected = ["org", "acc", "mem", "ses", "prj", "plt", "key", "agt", "usr", "aud", "evt", "req", "job", "sch"];
 
         Assert.Equal(expected, OrvanoId.Kinds.Select(k => k.Prefix));
         Assert.Equal(OrvanoId.Kinds.Count, OrvanoId.Kinds.Select(k => k.Prefix).Distinct(StringComparer.Ordinal).Count());

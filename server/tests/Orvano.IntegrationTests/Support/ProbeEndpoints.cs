@@ -68,7 +68,9 @@ public static partial class ProbeEndpoints
 
     private static void Map(RouteGroupBuilder v1)
     {
-        var test = v1.MapGroup("/test").WithSurface(ApiSurface.Management);
+        // Anonymous, so the pipeline tests run with or without a test caller; deny by default (spec 0010) is tested
+        // through the secured probes in AuthProbes instead.
+        var test = v1.MapGroup("/test").WithSurface(ApiSurface.Management).AllowAnonymous();
 
         // Probes that exist to misbehave, hold or count are hidden from the contract (spec 0007, "Probes").
         var hidden = test.MapGroup("").ExcludeFromDescription();

@@ -21,6 +21,7 @@ public abstract class OrvanoDbContext : DbContext
         configurationBuilder.Properties<OrganizationId>().HaveConversion<OrvanoIdValueConverter<OrganizationId>>();
         configurationBuilder.Properties<AccountId>().HaveConversion<OrvanoIdValueConverter<AccountId>>();
         configurationBuilder.Properties<MemberId>().HaveConversion<OrvanoIdValueConverter<MemberId>>();
+        configurationBuilder.Properties<AccountSessionId>().HaveConversion<OrvanoIdValueConverter<AccountSessionId>>();
         configurationBuilder.Properties<ProjectId>().HaveConversion<OrvanoIdValueConverter<ProjectId>>();
         configurationBuilder.Properties<PlatformId>().HaveConversion<OrvanoIdValueConverter<PlatformId>>();
         configurationBuilder.Properties<ApiKeyId>().HaveConversion<OrvanoIdValueConverter<ApiKeyId>>();

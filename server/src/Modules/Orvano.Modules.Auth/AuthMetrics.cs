@@ -1,0 +1,43 @@
+using System.Diagnostics.Metrics;
+
+namespace Orvano.Modules.Auth;
+
+/// <summary>The instruments on the <c>Orvano.Auth</c> meter (spec 0010, "Observability"). Dry runs are never counted.</summary>
+internal sealed class AuthMetrics
+{
+    public const string MeterName = "Orvano.Auth";
+
+    private readonly Counter<long> _signIns;
+    private readonly Counter<long> _claims;
+    private readonly Counter<long> _sessionsEnded;
+    private readonly Histogram<double> _hashDuration;
+    private readonly Counter<long> _csrfRefused;
+
+    public AuthMetrics(IMeterFactory meterFactory)
+    {
+        ArgumentNullException.ThrowIfNull(meterFactory);
+        var meter = meterFactory.Create(MeterName);
+        _signIns = meter.CreateCounter<long>("orvano.auth.sign_ins", description: "Console sign ins, by outcome.");
+        _claims = meter.CreateCounter<long>("orvano.auth.claims", description: "Instance claims, by outcome.");
+        _sessionsEnded = meter.CreateCounter<long>("orvano.auth.sessions.ended", description: "Console sessions ended, by reason.");
+        _hashDuration = meter.CreateHistogram<double>("orvano.auth.password_hash.duration", unit: "ms", description: "Time to hash or verify one password.");
+        _csrfRefused = meter.CreateCounter<long>("orvano.auth.csrf.refused", description: "Changes refused by the CSRF check, by reason.");
+    }
+
+    public void SignIn(string outcome) => _signIns.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void Claim(string outcome) => _claims.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void SessionsEnded(string reason, int count)
+    {
+        if (count > 0)
+        {
+            _sessionsEnded.Add(count, new KeyValuePair<string, object?>("reason", reason));
+        }
+    }
+
+    public void HashDuration(string operation, TimeSpan elapsed) =>
+        _hashDuration.Record(elapsed.TotalMilliseconds, new KeyValuePair<string, object?>("operation", operation));
+
+    public void CsrfRefused(string reason) => _csrfRefused.Add(1, new KeyValuePair<string, object?>("reason", reason));
+}

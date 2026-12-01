@@ -37,7 +37,10 @@ public interface IOutboxWriter
     Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken);
 }
 
-/// <summary>One audit row. The actor, IP and request ID come from <see cref="ITenantContext"/>.</summary>
+/// <summary>
+/// One audit row. The actor, IP and request ID come from <see cref="ITenantContext"/>, except for an
+/// <paramref name="Anonymous"/> row.
+/// </summary>
 /// <param name="Action">The same string as the event type: 2 or 3 lowercase snake_case parts joined by dots.</param>
 /// <param name="TargetType">What was changed, such as <c>project</c>.</param>
 /// <param name="TargetId">The target's prefixed ID or name, when any.</param>
@@ -45,7 +48,12 @@ public interface IOutboxWriter
 /// <param name="OrganizationId">The organization, when any.</param>
 /// <param name="ProjectId">The project, when any.</param>
 /// <param name="OccurredAt">When the change happened: the caller's one <see cref="TimeProvider"/> read for this change.</param>
-public sealed record AuditEntry(string Action, string TargetType, string? TargetId, JsonElement? Diff, OrganizationId? OrganizationId, ProjectId? ProjectId, DateTimeOffset OccurredAt);
+/// <param name="Anonymous">
+/// The row records a caller nobody has identified, such as a failed sign in (spec 0010): its actor type is the literal
+/// <c>anonymous</c>, with no actor ID or name, and the tenant context's actor is not read. <c>ActorType</c> has no such
+/// member, so no event can carry it.
+/// </param>
+public sealed record AuditEntry(string Action, string TargetType, string? TargetId, JsonElement? Diff, OrganizationId? OrganizationId, ProjectId? ProjectId, DateTimeOffset OccurredAt, bool Anonymous = false);
 
 /// <summary>Writes an audit row into <c>core.audit_events</c> inside the caller's open transaction.</summary>
 public interface IAuditWriter
@@ -154,6 +162,9 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
 
 internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
 {
+    /// <summary>The literal actor type of an <see cref="AuditEntry.Anonymous"/> row. Feature 16 maps it when reading.</summary>
+    public const string AnonymousActorType = "anonymous";
+
     private const string Sql = """
         INSERT INTO core.audit_events (id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, ip, request_id, occurred_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -164,15 +175,19 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
         WriterGuard.RequireOpenTransaction(connection, transaction);
         ArgumentNullException.ThrowIfNull(entry);
         WriterGuard.RequireName(entry.Action, nameof(entry));
-        var actor = tenant.Actor;
+
+        // Checked first: an anonymous row is written where no caller is set, and reading the actor would throw.
+        var (actorType, actorId, actorName) = entry.Anonymous
+            ? (AnonymousActorType, (Guid?)null, (string?)null)
+            : (tenant.Actor.Type.ToName(), tenant.Actor.Id, tenant.Actor.Name);
 
         await using var command = new NpgsqlCommand(Sql, connection, transaction);
         command.Parameters.Add(WriterGuard.Uuid(AuditEventId.New().Value));
         command.Parameters.Add(WriterGuard.Uuid(entry.OrganizationId?.Value));
         command.Parameters.Add(WriterGuard.Uuid(entry.ProjectId?.Value));
-        command.Parameters.Add(WriterGuard.Text(actor.Type.ToName()));
-        command.Parameters.Add(WriterGuard.Uuid(actor.Id));
-        command.Parameters.Add(WriterGuard.Text(actor.Name));
+        command.Parameters.Add(WriterGuard.Text(actorType));
+        command.Parameters.Add(WriterGuard.Uuid(actorId));
+        command.Parameters.Add(WriterGuard.Text(actorName));
         command.Parameters.Add(WriterGuard.Text(entry.Action));
         command.Parameters.Add(WriterGuard.Text(entry.TargetType));
         command.Parameters.Add(WriterGuard.Text(entry.TargetId));
