@@ -5,6 +5,8 @@
 
 > Amended 2026-11-30 by [spec 0006](../0006-api-conventions/index.md): `OrvanoExceptionHandler` moved to `Infrastructure/Api/Errors/` and now maps every exception through the shared error pipeline; `ITenantDatabase` is scoped and its commit rolls back during a dry run; `TenantContextHolder.SetRequest` sets the request ID and client IP first; the outbox writer also marks the request's idempotency key and records dry run events. The ID errors keep their texts and gain `docs_url` and `request_id`.
 
+> Amended 2026-11-30 by [spec 0007](../0007-contract-pipeline/index.md): `IOutboxWriter.WriteAsync<T>` takes a registered `EventDefinition<T>` in place of the type name and the `JsonTypeInfo<T>`, and refuses one that is not registered. Event types and audit actions have 2 or 3 lowercase `snake_case` parts, and digits are allowed after the first letter of a part.
+
 ## Summary
 
 This spec fixes the shape every later feature stores data in. Every record gets a prefixed, time ordered ID (`prj_01jf...`), each module keeps its tables in its own schema, and each project gets its own schema plus two database roles, so one project can never read another's data. The app stops using the all powerful database login for requests: it logs in as a plain second login, which is what makes row level security (the database itself filters rows per caller) a real second wall. For building, this means the ID types in `Orvano.Wire`, the first EF Core setup and startup migrator, the first module (`Projects`) with a project provisioner, a tenant transaction helper, and the outbox and audit writers.
@@ -174,7 +176,7 @@ Reserved secret prefixes, never used for an ID: `ork` (API key secret) and `ora`
 
 - `actor_type` is one of `system`, `account`, `user`, `api_key`, `agent`. The C# `ActorType` enum maps to these strings, in JSON and in the database, through a snake_case lowercase converter.
 - Tests seed an organization with a raw insert on an owner connection, through a test helper. In the product, feature 12 creates it.
-- Event `type` and audit `action` are lowercase `<noun>.<past tense verb>`: `project.created`. The same fact uses the same string in both tables.
+- Event `type` and audit `action` are lowercase `<noun>.<past tense verb>`, with an optional middle part: `project.created`, `db.row.created`. Each part is `snake_case` and starts with a letter (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$`, spec 0007). The same fact uses the same string in both tables.
 - Audit `diff` is `{"before": <object or null>, "after": <object or null>}` with changed fields only. A secret never goes into `diff` or `payload`.
 - Projects have no `status` column. Feature 14 designs deletion and adds what it needs.
 
@@ -303,7 +305,7 @@ CREATE POLICY project_wall ON <schema>.<table>
 
 Both live in `Orvano.Infrastructure`, insert with plain Npgsql on the caller's connection, and throw `InvalidOperationException` when the transaction is missing or belongs to another connection. Each sends one schema qualified, parameterized plain `INSERT` with no `RETURNING` and no `ON CONFLICT`, because the app login cannot read these tables and both need `SELECT`.
 
-- `IOutboxWriter.WriteAsync<T>(connection, transaction, type, organizationId?, projectId?, payload, JsonTypeInfo<T>, occurredAt, ct)`
+- `IOutboxWriter.WriteAsync<T>(connection, transaction, EventDefinition<T> definition, organizationId?, projectId?, payload, occurredAt, ct)`. The definition carries the type and the `JsonTypeInfo<T>`. A module registers its definitions with `AddEvents`, and the writer throws `InvalidOperationException` for one that is not registered (spec 0007)
 - `IAuditWriter.WriteAsync(connection, transaction, AuditEntry, ct)`, where `AuditEntry` holds `Action`, `TargetType`, `TargetId?`, `Diff?` (a `JsonElement?` already in the before and after shape), `OrganizationId?`, `ProjectId?`, `OccurredAt`
 - In a request (spec 0006) the outbox writer also marks the request's `Idempotency-Key` committed in the same transaction, and in a dry run sets `orvano.dry_run` before its insert and records the event for the dry run envelope. A deferred trigger on `core.outbox_events` refuses to commit a transaction that wrote an event during a dry run. The audit writer is unchanged.
 - Neither writer reads the clock. The caller reads `TimeProvider` once per change and passes that time to both, so the changed rows, the event and the audit row carry the same `occurred_at`.

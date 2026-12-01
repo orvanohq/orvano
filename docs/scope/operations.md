@@ -61,6 +61,7 @@ Early users run Orvano on their own servers and tell you what breaks.
 ### 101. Gate: v1.0 release · needs a decision
 The gate that closes Phase 3: the public self hosted release.
 **Done when:** the agent build test passes with a site deploy included; install, upgrade from the last beta, backup and restore pass on a fresh server; the docs cover every v1 feature; the 1.0.0 images and packages are published with release notes.
+**From spec 0007:** add a breaking change check on `contract/` before the v1.0 freeze.
 - [ ] Design it (spec): `/architect v1.0 release gate`
 
 ## Deferred
