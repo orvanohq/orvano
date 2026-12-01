@@ -110,6 +110,22 @@ test.describe("Spec 0007, AC-17: the errors page is generated from the contract"
       await expect(page.locator(`[id="${code}"]`)).toHaveCount(1);
     }
   });
+
+  test("descriptions and default hints show code spans, never raw backticks", async ({
+    page,
+  }) => {
+    await page.goto("/docs/api/errors/");
+    const texts = await page
+      .locator(".error-group p")
+      .evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ""));
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.filter((text) => text.includes("`"))).toEqual([]);
+    await expect(
+      page.locator(".error-hint code", {
+        hasText: "pnpm --filter @orvano/console build",
+      }),
+    ).toHaveCount(1);
+  });
 });
 
 test.describe("AC-3: the look follows the tokens", () => {

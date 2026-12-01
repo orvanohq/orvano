@@ -2,7 +2,8 @@
 /**
  * Every error code the server can answer with, rendered from contract/errors.yaml at build time (spec 0007).
  * Grouped by the part before the dot; each code is an <ErrorCode>, so its id is the code and every problem's
- * docs_url lands on it. A span between backticks becomes code, and a Markdown link becomes a link.
+ * docs_url lands on it. In the description and the default hint, a span between backticks becomes code, and a
+ * Markdown link becomes a link.
  *
  *   <ErrorList />
  */
@@ -74,7 +75,18 @@ function parts(text: string): Part[] {
             ),
           )}
         </p>
-        <p class="error-hint">Default hint: {entry.default_hint}</p>
+        <p class="error-hint">
+          Default hint:{" "}
+          {parts(entry.default_hint).map((part) =>
+            part.kind === "code" ? (
+              <code>{part.value}</code>
+            ) : part.kind === "link" ? (
+              <a href={part.href}>{part.value}</a>
+            ) : (
+              part.value
+            ),
+          )}
+        </p>
       </>
     ))}
   </section>
