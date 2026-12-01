@@ -11,8 +11,13 @@ var database = builder.AddPostgres("postgres")
 var executor = builder.AddProject<Projects.Orvano_Executor>("orvano-executor")
     .WithHttpHealthCheck("/healthz");
 
+// The contributor's dev master key (spec 0009): made once, kept in the AppHost's user secrets, so it survives restarts.
+// Wiping the user secrets makes a new key, and the dev database must then be reset.
+var masterKey = builder.AddParameter("master-key", new MasterKeyDefault(), secret: true, persist: true);
+
 builder.AddProject<Projects.Orvano_Host>("orvano")
     .WithReference(database, connectionName: "orvano")
+    .WithEnvironment("Secrets__MasterKey", masterKey)
     .WaitFor(database)
     .WithHttpHealthCheck("/readyz")
     .WithEnvironment("Executor__BaseUrl", executor.GetEndpoint("http"));
@@ -31,3 +36,17 @@ builder.AddJavaScriptApp("console", "../../../console", "dev")
     });
 
 builder.Build().Run();
+
+/// <summary>
+/// A master key default: base64 of 32 random bytes, which Aspire's <see cref="GenerateParameterDefault"/> cannot make
+/// (it makes random characters).
+/// </summary>
+internal sealed class MasterKeyDefault : ParameterDefault
+{
+    public override string GetDefaultValue() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
+    // Only run mode uses this parameter; a published manifest asks for the value instead.
+    public override void WriteToManifest(Aspire.Hosting.Publishing.ManifestPublishingContext context)
+    {
+    }
+}

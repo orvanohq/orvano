@@ -90,6 +90,54 @@ namespace Orvano.Infrastructure.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Infrastructure.Core.DataKeyRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("MasterKeyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("master_key_id");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateTimeOffset?>("RewrappedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rewrapped_at");
+
+                    b.Property<byte[]>("WrappedKey")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("wrapped_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_data_keys");
+
+                    b.HasIndex("MasterKeyId")
+                        .HasDatabaseName("ix_data_keys_master_key_id");
+
+                    b.HasIndex("ProjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_data_keys_project_id");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ProjectId"), false);
+
+                    b.ToTable("data_keys", "core", t =>
+                        {
+                            t.HasCheckConstraint("ck_data_keys_master_key_id", "master_key_id ~ '^[0-9a-f]{16}$'");
+
+                            t.HasCheckConstraint("ck_data_keys_wrapped_key", "octet_length(wrapped_key) = 61");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Infrastructure.Core.DeadEventRecord", b =>
                 {
                     b.Property<string>("Consumer")

@@ -10,6 +10,7 @@ using Microsoft.OpenApi;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
+using Orvano.Infrastructure.Secrets;
 using Orvano.Wire.DryRun;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
@@ -208,6 +209,17 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
         }
 
         var info = context.JsonTypeInfo;
+
+        // Spec 0009: a secret is a write only password string; its converter hides it from the framework.
+        if (info.Type == typeof(SecretValue))
+        {
+            schema.Type = JsonSchemaType.String;
+            schema.Format = "password";
+            schema.WriteOnly = true;
+            schema.Properties = null;
+            return;
+        }
+
         if (OrvanoId.FindByType(info.Type) is { } kind)
         {
             schema.Type = Nullable.GetUnderlyingType(info.Type) is null ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;

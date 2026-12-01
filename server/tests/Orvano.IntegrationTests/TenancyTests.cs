@@ -47,7 +47,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         var tables = await ColumnAsync(Owner,
             "SELECT schemaname || '.' || tablename FROM pg_tables WHERE schemaname IN ('core', 'projects') ORDER BY 1", Cancel);
         Assert.Equal(
-            ["core.__ef_migrations_history", "core.audit_events", "core.dead_events", "core.event_cursors", "core.event_log_state",
+            ["core.__ef_migrations_history", "core.audit_events", "core.data_keys", "core.dead_events", "core.event_cursors", "core.event_log_state",
              "core.events", "core.idempotency_keys", "core.jobs", "core.outbox_events", "core.schedules",
              "projects.__ef_migrations_history", "projects.organizations", "projects.projects"],
             tables);

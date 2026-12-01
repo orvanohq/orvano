@@ -1,7 +1,7 @@
 # 0009. Secrets encryption: envelope encryption with a data key per project, wrapped by a local master key
 
 **Date**: 2026-12-01
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
