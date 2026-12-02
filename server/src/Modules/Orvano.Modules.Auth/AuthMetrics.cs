@@ -14,6 +14,7 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _csrfRefused;
     private readonly Counter<long> _roleDenied;
     private readonly Counter<long> _invitations;
+    private readonly Counter<long> _signingKeys;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -26,7 +27,10 @@ internal sealed class AuthMetrics
         _csrfRefused = meter.CreateCounter<long>("orvano.auth.csrf.refused", description: "Changes refused by the CSRF check, by reason.");
         _invitations = meter.CreateCounter<long>("orvano.auth.invitations", description: "Invitations created, replaced, revoked and accepted, and invite links refused, by outcome.");
         _roleDenied = meter.CreateCounter<long>("orvano.auth.role_denied", description: "Calls refused because the caller's role is too low, by the role needed.");
+        _signingKeys = meter.CreateCounter<long>("orvano.auth.signing_keys.created", description: "Project signing keys made (spec 0012).");
     }
+
+    public void SigningKeyCreated() => _signingKeys.Add(1);
 
     public void SignIn(string outcome) => _signIns.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 

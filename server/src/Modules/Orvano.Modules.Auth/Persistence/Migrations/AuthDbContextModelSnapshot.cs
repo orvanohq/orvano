@@ -251,6 +251,48 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Auth.SigningKeys.SigningKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Algorithm")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("algorithm");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<byte[]>("PrivateKey")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("private_key");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("PublicJwk")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("public_jwk");
+
+                    b.HasKey("Id")
+                        .HasName("pk_signing_keys");
+
+                    b.HasIndex("ProjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_signing_keys_project_id");
+
+                    b.ToTable("signing_keys", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_signing_keys_algorithm", "algorithm = 'ES256'");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Auth.Domain.AccountSession", b =>
                 {
                     b.HasOne("Orvano.Modules.Auth.Domain.Account", null)

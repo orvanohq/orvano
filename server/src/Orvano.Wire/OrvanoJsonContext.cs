@@ -26,6 +26,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(PlatformCreated))]
 [JsonSerializable(typeof(PlatformUpdated))]
 [JsonSerializable(typeof(PlatformDeleted))]
+[JsonSerializable(typeof(SigningKeyCreated))]
+[JsonSerializable(typeof(SigningKeyDeleted))]
 [JsonSerializable(typeof(InstanceClaimed))]
 [JsonSerializable(typeof(AccountSignedIn))]
 [JsonSerializable(typeof(AccountSignedOut))]
@@ -61,5 +63,6 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(JobId))]
 [JsonSerializable(typeof(ScheduleId))]
 [JsonSerializable(typeof(InvitationId))]
+[JsonSerializable(typeof(SigningKeyId))]
 [JsonSerializable(typeof(EventActor))]
 public sealed partial class OrvanoJsonContext : JsonSerializerContext;

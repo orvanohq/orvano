@@ -464,3 +464,40 @@ events:
         - "name"
         - "previous_name"
       additionalProperties: false
+  - type: "signing_key.created"
+    summary: "A project's signing key was made"
+    description: "Sent once per project, a moment after `project.created`, when the Auth module has made the project's ES256 key for signing tokens."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        signing_key_id:
+          type: "string"
+          pattern: "^sgk_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        algorithm:
+          type: "string"
+      required:
+        - "signing_key_id"
+        - "project_id"
+        - "algorithm"
+      additionalProperties: false
+  - type: "signing_key.deleted"
+    summary: "A project's signing key was removed"
+    description: "Sent after a project is deleted, when the Auth module has removed the project's signing key."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        signing_key_id:
+          type: "string"
+          pattern: "^sgk_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "signing_key_id"
+        - "project_id"
+      additionalProperties: false
