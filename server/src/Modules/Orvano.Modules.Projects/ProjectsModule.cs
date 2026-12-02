@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
@@ -32,8 +34,10 @@ public static class ProjectsModule
     /// directories, the first run setup (the <c>projects_setup</c> consumer of <c>instance.claimed</c> and the
     /// <c>projects.setup_organization</c> job), joining (the <c>projects_members</c> consumer and the
     /// <c>projects.add_member</c> job), and the startup task that repairs every project's schema and roles and queues
-    /// the setup and member jobs again when they never finished. Call it after <c>AddOrvanoDatabase</c> and
-    /// <c>AddOrvanoPipeline</c>.
+    /// the setup and member jobs again when they never finished. Spec 0012 adds the project and platform endpoints'
+    /// services, <c>IProjectDirectory</c>, the two Projects stages (order 200 in <c>Identify</c> and <c>Authorize</c>),
+    /// and CORS for <c>client</c> endpoints (stage 5a, the policy provider and the origin copy with its refresh). Call it
+    /// after <c>AddOrvanoDatabase</c> and <c>AddOrvanoPipeline</c>.
     /// </summary>
     public static IServiceCollection AddProjectsModule(this IServiceCollection services)
     {
@@ -54,6 +58,14 @@ public static class ProjectsModule
         services.AddSingleton<IProjectDirectory, ProjectDirectory>();
         services.AddSingleton<ProjectsMetrics>();
         services.AddSingleton<WebOriginSnapshot>();
+        services.AddHostedService<WebOriginRefreshService>();
+        services.AddCors();
+        services.Replace(ServiceDescriptor.Transient<ICorsPolicyProvider, PlatformCorsPolicyProvider>());
+        services.AddApiStage(ApiStage.Cors, app =>
+        {
+            app.UseMiddleware<CorsStage>();
+            app.UseCors();
+        });
         services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition, MemberRoleChanged.Definition, MemberRemoved.Definition,
             ProjectRenamed.Definition, ProjectDeleted.Definition, PlatformCreated.Definition, PlatformUpdated.Definition, PlatformDeleted.Definition);
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ProjectIdentifyStage>(), order: 200);
