@@ -17,6 +17,7 @@ using Orvano.Modules.Auth.Persistence;
 using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.Setup;
 using Orvano.Modules.Auth.SignIn;
+using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Wire.Events;
 
 namespace Orvano.Modules.Auth;
@@ -28,8 +29,9 @@ public static class AuthModule
     /// Registers the module: the <c>Auth</c> settings (checked at startup), its DbContext on the <c>auth</c> schema, the
     /// password hasher and its limit, the setup token and its announcer, sessions, the sign in throttle, its events,
     /// errors and meter, the daily trim job, the <c>Identify</c> and <c>Authorize</c> stages of the <c>/v1</c> pipeline,
-    /// <see cref="IInstanceClaim"/> and <see cref="IAccountDirectory"/>. Call it after the Projects module, which provides
-    /// <see cref="IMembershipDirectory"/>.
+    /// <see cref="IInstanceClaim"/> and <see cref="IAccountDirectory"/>, and each project's signing key (spec 0012: the
+    /// <c>auth_projects</c> consumer, its three jobs and the startup repair). Call it after the Projects module, which
+    /// provides <see cref="IMembershipDirectory"/> and <c>IProjectDirectory</c>.
     /// </summary>
     public static IServiceCollection AddAuthModule(this IServiceCollection services, IConfiguration configuration)
     {
@@ -39,7 +41,10 @@ public static class AuthModule
         services.AddOptions<AuthOptions>().Bind(configuration.GetSection(AuthOptions.Section)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
 
-        services.AddOrvanoDbContext<AuthDbContext>(AuthDbContext.Schema);
+        services.AddOrvanoDbContext<AuthDbContext>(
+            AuthDbContext.Schema,
+            startupTask: (provider, cancellationToken) => provider.GetRequiredService<SigningKeyRepair>().RunAsync(cancellationToken));
+        services.AddScoped<SigningKeyRepair>();
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuthMetrics>();
@@ -65,9 +70,15 @@ public static class AuthModule
             InvitationCreated.Definition,
             InvitationRevoked.Definition,
             InvitationAccepted.Definition,
-            AccountDeleted.Definition);
+            AccountDeleted.Definition,
+            SigningKeyCreated.Definition,
+            SigningKeyDeleted.Definition);
 
         services.AddEventConsumer<AuthMembersConsumer>();
+        services.AddEventConsumer<AuthProjectsConsumer>();
+        services.AddJob<ProjectRef, CreateSigningKeyJob>(SigningKeyJobs.Create);
+        services.AddJob<ProjectRef, ForgetProjectJob>(SigningKeyJobs.ForgetProject);
+        services.AddJob<Orvano.Infrastructure.Pipeline.NoPayload, RepairSigningKeysJob>(SigningKeyJobs.Repair);
         services.AddJob<DeleteAccountPayload, DeleteAccountJob>(AccountJobs.DeleteAccount);
         services.AddJob<Orvano.Infrastructure.Pipeline.NoPayload, TrimSessionsJob>(AuthJobs.TrimSessions);
         services.AddSchedule(AuthJobs.TrimSessions.Kind, AuthJobs.TrimCron, AuthJobs.TrimSessions, Orvano.Infrastructure.Pipeline.NoPayload.Value);

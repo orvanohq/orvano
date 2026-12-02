@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Net;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Orvano.Infrastructure.Database;
 
 #nullable disable
 
@@ -49,6 +50,24 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_sign_in_failures", x => x.email_key);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "signing_keys",
+                schema: "auth",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    algorithm = table.Column<string>(type: "text", nullable: false),
+                    public_jwk = table.Column<string>(type: "jsonb", nullable: false),
+                    private_key = table.Column<byte[]>(type: "bytea", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_signing_keys", x => x.id);
+                    table.CheckConstraint("ck_signing_keys_algorithm", "algorithm = 'ES256'");
                 });
 
             migrationBuilder.CreateTable(
@@ -186,6 +205,17 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 table: "invitations",
                 column: "token_hash",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_signing_keys_project_id",
+                schema: "auth",
+                table: "signing_keys",
+                column: "project_id",
+                unique: true);
+
+            // Spec 0012: a signing key belongs to one project, so its table takes the project wall. The unique index
+            // on project_id leads with it.
+            migrationBuilder.EnableProjectWall("auth", "signing_keys");
         }
 
         /// <inheritdoc />
@@ -205,6 +235,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "sign_in_failures",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "signing_keys",
                 schema: "auth");
 
             migrationBuilder.DropTable(

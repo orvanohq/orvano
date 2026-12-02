@@ -2,7 +2,7 @@ using Orvano.Wire.Ids;
 
 namespace Orvano.Wire.Events;
 
-// The project and platform events of spec 0012 ("Events"). project.created lives in ProjectCreated.cs (spec 0005).
+// The project, platform and signing key events of spec 0012 ("Events"). project.created lives in ProjectCreated.cs (spec 0005).
 
 /// <summary>The payload of the <c>project.renamed</c> event.</summary>
 /// <param name="ProjectId">The project.</param>
@@ -93,4 +93,37 @@ public sealed record PlatformDeleted(PlatformId PlatformId, ProjectId ProjectId,
         "A platform was removed",
         "Sent when a developer or admin removes a platform. Deleting a whole project sends only `project.deleted`.",
         OrvanoJsonContext.Default.PlatformDeleted);
+}
+
+/// <summary>The payload of the <c>signing_key.created</c> event. It never carries key material.</summary>
+/// <param name="SigningKeyId">The key; its text is the key's <c>kid</c>.</param>
+/// <param name="ProjectId">The project it signs for.</param>
+/// <param name="Algorithm">Always <c>ES256</c>.</param>
+public sealed record SigningKeyCreated(SigningKeyId SigningKeyId, ProjectId ProjectId, string Algorithm)
+{
+    /// <summary>The event type and audit action: <c>signing_key.created</c>.</summary>
+    public const string Type = "signing_key.created";
+
+    /// <summary>The event's definition, registered by the Auth module.</summary>
+    public static EventDefinition<SigningKeyCreated> Definition { get; } = new(
+        Type,
+        "A project's signing key was made",
+        "Sent once per project, a moment after `project.created`, when the Auth module has made the project's ES256 key for signing tokens.",
+        OrvanoJsonContext.Default.SigningKeyCreated);
+}
+
+/// <summary>The payload of the <c>signing_key.deleted</c> event.</summary>
+/// <param name="SigningKeyId">The key, now gone.</param>
+/// <param name="ProjectId">The deleted project it signed for.</param>
+public sealed record SigningKeyDeleted(SigningKeyId SigningKeyId, ProjectId ProjectId)
+{
+    /// <summary>The event type and audit action: <c>signing_key.deleted</c>.</summary>
+    public const string Type = "signing_key.deleted";
+
+    /// <summary>The event's definition, registered by the Auth module.</summary>
+    public static EventDefinition<SigningKeyDeleted> Definition { get; } = new(
+        Type,
+        "A project's signing key was removed",
+        "Sent after a project is deleted, when the Auth module has removed the project's signing key.",
+        OrvanoJsonContext.Default.SigningKeyDeleted);
 }

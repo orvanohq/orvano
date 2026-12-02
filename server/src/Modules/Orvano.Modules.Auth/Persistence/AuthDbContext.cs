@@ -4,10 +4,11 @@ using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Auth.Domain;
 using Orvano.Modules.Auth.Invitations;
+using Orvano.Modules.Auth.SigningKeys;
 
 namespace Orvano.Modules.Auth.Persistence;
 
-/// <summary>The <c>auth</c> schema. No table has a <c>project_id</c>, so none takes the project wall.</summary>
+/// <summary>The <c>auth</c> schema. Only <c>signing_keys</c> has a <c>project_id</c>, and it takes the project wall (spec 0012).</summary>
 internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : OrvanoDbContext(options)
 {
     public const string Schema = "auth";
@@ -21,6 +22,8 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
     public DbSet<SignInFailureRow> SignInFailures => Set<SignInFailureRow>();
 
     public DbSet<Invitation> Invitations => Set<Invitation>();
+
+    public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -81,6 +84,18 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
         {
             entity.ToTable("sign_in_failures");
             entity.HasKey(f => f.EmailKey);
+        });
+
+        // The project lives in the Projects module, so project_id is an ID only, with no foreign key (spec 0012).
+        modelBuilder.Entity<SigningKey>(entity =>
+        {
+            entity.ToTable("signing_keys", table => table.HasCheckConstraint("ck_signing_keys_algorithm", "algorithm = 'ES256'"));
+            entity.HasKey(k => k.Id);
+            entity.Property(k => k.Id).ValueGeneratedNever();
+            entity.Property(k => k.Algorithm).IsRequired();
+            entity.Property(k => k.PublicJwk).HasColumnType("jsonb").IsRequired();
+            entity.Property(k => k.PrivateKey).IsRequired();
+            entity.HasIndex(k => k.ProjectId).IsUnique();
         });
     }
 
