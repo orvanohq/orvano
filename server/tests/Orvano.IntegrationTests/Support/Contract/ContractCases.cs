@@ -102,6 +102,18 @@ public static class ContractCases
                 var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
                 return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/projects/{project}", admin), ct);
             },
+            ["project.update"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{project}", admin, new { name = "Shop" }), ct);
+            },
+            ["project.delete"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{project}", admin), ct);
+            },
             ["platform.create"] = async (c, ct) =>
             {
                 var admin = await c.AdminAsync(ct);

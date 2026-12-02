@@ -254,7 +254,7 @@ test.describe("projects page", () => {
     test(`axe finds nothing on the page and the open dialog in ${colorScheme}`, async ({
       page,
     }) => {
-      await page.emulateMedia({ colorScheme });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto(path("/"));
       await hydrated(page);
       await axe(page);

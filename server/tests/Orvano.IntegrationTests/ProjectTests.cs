@@ -235,3 +235,191 @@ public sealed class PlatformEndpointsTests(PostgresFixture postgres) : IClassFix
         Assert.Contains("http:// or https://", error.GetProperty("detail").GetString(), StringComparison.Ordinal);
     }
 }
+
+/// <summary>Renaming a project (spec 0012, AC-3).</summary>
+public sealed class ProjectRenameTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_rename_writes_its_event_and_audit_row_and_the_same_name_writes_nothing()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var created = await client.CreateProjectAsync(admin, "Store", Cancel);
+        var id = created.GetProperty("id").GetString()!;
+        await Task.Delay(5, Cancel);
+
+        var renamed = await JsonAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { name = " Shop " }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("Shop", renamed.GetProperty("name").GetString());
+        Assert.NotEqual(created.GetProperty("updated_at").GetString(), renamed.GetProperty("updated_at").GetString());
+        Assert.Equal(["Store>Shop"], await ColumnAsync(owner, "SELECT (payload->>'previous_name') || '>' || (payload->>'name') FROM core.outbox_events WHERE type = 'project.renamed'", Cancel));
+        Assert.Equal(["Store>Shop"], await ColumnAsync(owner, "SELECT (diff->'before'->>'name') || '>' || (diff->'after'->>'name') FROM core.audit_events WHERE action = 'project.renamed'", Cancel));
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { name = "Shop" }), Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { }), Cancel)).StatusCode);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'project.renamed'", Cancel));
+
+        // A name that differs only by case is a change.
+        await JsonAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { name = "SHOP" }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'project.renamed'", Cancel));
+    }
+
+    [Fact]
+    public async Task A_taken_name_a_null_name_and_an_unknown_project_are_refused()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var id = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        await client.CreateProjectIdAsync(admin, "Shop", Cancel);
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { name = "shop" }), Cancel), HttpStatusCode.Conflict, "project.name_taken");
+        var missing = await ApiTestHost.ProblemAsync(await client.SendAsync(ContractCheck.Skip(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { name = (string?)null })), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Equal("required", missing.GetProperty("errors")[0].GetProperty("code").GetString());
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Patch, "/v1/projects/prj_01jf8k2m4q0000000000000000", admin, new { name = "X" }), Cancel), HttpStatusCode.NotFound, "project.not_found");
+    }
+
+    [Fact]
+    public async Task Two_renames_at_once_each_record_the_right_previous_name()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var id = await client.CreateProjectIdAsync(admin, "Zero", Cancel);
+
+        var first = client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { name = "One" }), Cancel);
+        var second = client.SendAsync(Request(HttpMethod.Patch, $"/v1/projects/{id}", admin, new { name = "Two" }), Cancel);
+        await Task.WhenAll(first, second);
+
+        var pairs = await ColumnAsync(owner, "SELECT (payload->>'previous_name') || '>' || (payload->>'name') FROM core.outbox_events WHERE type = 'project.renamed' ORDER BY id", Cancel);
+        Assert.Equal(2, pairs.Count);
+        Assert.Equal("Zero", pairs[0].Split('>')[0]);
+        Assert.Equal(pairs[0].Split('>')[1], pairs[1].Split('>')[0]);
+    }
+}
+
+/// <summary>Deleting a project (spec 0012, AC-4, AC-5, AC-14).</summary>
+public sealed class ProjectDeleteTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_delete_removes_the_row_platforms_schema_roles_and_data_key_and_frees_the_name()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var id = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var other = await client.CreateProjectIdAsync(admin, "Other", Cancel);
+        await client.CreatePlatformAsync(admin, id, "web", "https://a.example.com", Cancel);
+        await client.CreatePlatformAsync(admin, other, "web", "https://b.example.com", Cancel);
+        await ExecuteAsync(owner, $"CREATE TABLE \"{id}\".items (id int)", Cancel);
+        await host.ProtectAsync(Orvano.Infrastructure.Secrets.SecretScope.ForProject(Orvano.Wire.Ids.ProjectId.Parse(id, null)), "value");
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.data_keys WHERE core.typeid('prj', project_id) = $1", Cancel, id));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{id}", admin), Cancel)).StatusCode);
+
+        Assert.Equal(["Other"], await ColumnAsync(owner, "SELECT name FROM projects.projects", Cancel));
+        Assert.Equal(["https://b.example.com"], await ColumnAsync(owner, "SELECT identifier FROM projects.platforms", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", Cancel, id));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2)", Cancel, id + "_owner", id + "_api"));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.data_keys WHERE core.typeid('prj', project_id) = $1", Cancel, id));
+        Assert.Equal(["Store"], await ColumnAsync(owner, "SELECT payload->>'name' FROM core.outbox_events WHERE type = 'project.deleted'", Cancel));
+        Assert.Equal(["1"], await ColumnAsync(owner, "SELECT diff->'before'->>'platforms' FROM core.audit_events WHERE action = 'project.deleted'", Cancel));
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{id}", admin), Cancel), HttpStatusCode.NotFound, "project.not_found");
+        await client.CreateProjectIdAsync(admin, "Store", Cancel);
+    }
+
+    [Fact]
+    public async Task A_failure_after_the_schema_drop_leaves_everything()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var id = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        await client.CreatePlatformAsync(admin, id, "web", "https://a.example.com", Cancel);
+        await ExecuteAsync(owner, $"CREATE TABLE \"{id}\".items (id int)", Cancel);
+
+        // A row that points at the project makes the row delete fail, after the schema and the roles are gone.
+        await ExecuteAsync(owner, "CREATE SCHEMA scratch", Cancel);
+        await ExecuteAsync(owner, "CREATE TABLE scratch.refs (project_id uuid REFERENCES projects.projects (id))", Cancel);
+        await ExecuteAsync(owner, $"INSERT INTO scratch.refs SELECT id FROM projects.projects", Cancel);
+
+        var response = await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{id}", admin), Cancel);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.platforms", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, $"SELECT count(*) FROM \"{id}\".items", Cancel));
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2)", Cancel, id + "_owner", id + "_api"));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'project.deleted'", Cancel));
+    }
+
+    [Fact]
+    public async Task A_held_lock_gives_busy_and_a_dry_run_neither_waits_nor_changes_anything()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Projects:DeleteLockTimeout"] = "00:00:01" });
+        await using var _h = host;
+        using var client = host.Client();
+        var id = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        await client.CreatePlatformAsync(admin, id, "web", "https://a.example.com", Cancel);
+        await ExecuteAsync(owner, $"CREATE TABLE \"{id}\".items (id int)", Cancel);
+
+        await using var holder = new Npgsql.NpgsqlConnection(owner);
+        await holder.OpenAsync(Cancel);
+        await using var held = await holder.BeginTransactionAsync(Cancel);
+        await using (var lockTable = new Npgsql.NpgsqlCommand($"LOCK TABLE \"{id}\".items IN ACCESS SHARE MODE", holder, held))
+        {
+            await lockTable.ExecuteNonQueryAsync(Cancel);
+        }
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{id}", admin), Cancel), HttpStatusCode.Conflict, "project.busy");
+
+        using var dry = Request(HttpMethod.Delete, $"/v1/projects/{id}", admin);
+        dry.Headers.Add("Orvano-Dry-Run", "true");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var body = await JsonAsync(await client.SendAsync(dry, Cancel), HttpStatusCode.OK, Cancel);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"The dry run waited {watch.Elapsed}.");
+        Assert.Equal(204, body.GetProperty("status").GetInt32());
+        Assert.Contains(body.GetProperty("effects").GetProperty("events").EnumerateArray(), e => e.GetProperty("type").GetString() == "project.deleted");
+
+        await held.RollbackAsync(Cancel);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.platforms", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", Cancel, id));
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2)", Cancel, id + "_owner", id + "_api"));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'project.deleted'", Cancel));
+    }
+
+    [Fact]
+    public async Task A_delete_succeeds_after_the_api_role_was_granted_something_outside_its_schema()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var id = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        await ExecuteAsync(owner, "CREATE SCHEMA scratch", Cancel);
+        await ExecuteAsync(owner, "CREATE TABLE scratch.shared (id int)", Cancel);
+        await ExecuteAsync(owner, $"GRANT USAGE ON SCHEMA scratch TO \"{id}_api\"", Cancel);
+        await ExecuteAsync(owner, $"GRANT SELECT ON scratch.shared TO \"{id}_api\"", Cancel);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{id}", admin), Cancel)).StatusCode);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2)", Cancel, id + "_owner", id + "_api"));
+    }
+
+    [Fact]
+    public async Task Only_an_admin_deletes()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var id = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, developer) = await host.JoinAsync(admin, "developer", Cancel);
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{id}", developer), Cancel), HttpStatusCode.Forbidden, "auth.role_required");
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel));
+    }
+}
