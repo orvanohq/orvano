@@ -79,11 +79,25 @@ public sealed class MemberAdminTests(PostgresFixture postgres) : IClassFixture<P
 
         for (var round = 0; round < 3; round++)
         {
+            // Hold the organization row lock until both changes wait on it, so both have passed the role check and the
+            // lock alone decides (otherwise the slower request may be refused by its role first, which proves less).
+            await using var holder = new Npgsql.NpgsqlConnection(owner);
+            await holder.OpenAsync(Cancel);
+            await using var held = await holder.BeginTransactionAsync(Cancel);
+            await using (var take = new Npgsql.NpgsqlCommand("SELECT id FROM projects.organizations FOR UPDATE", holder, held))
+            {
+                await take.ExecuteNonQueryAsync(Cancel);
+            }
+
             using var one = host.Client();
             using var two = host.Client();
-            var answers = await Task.WhenAll(
-                one.SendAsync(Request(HttpMethod.Patch, $"/v1/members/{graceMember}", admin, new { role = "viewer" }), Cancel),
-                two.SendAsync(Request(HttpMethod.Patch, $"/v1/members/{adaMember}", grace, new { role = "viewer" }), Cancel));
+            var first = one.SendAsync(Request(HttpMethod.Patch, $"/v1/members/{graceMember}", admin, new { role = "viewer" }), Cancel);
+            var second = two.SendAsync(Request(HttpMethod.Patch, $"/v1/members/{adaMember}", grace, new { role = "viewer" }), Cancel);
+            await PipelineTestHost.WaitUntilAsync(
+                async () => await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%projects.organizations FOR UPDATE%'", Cancel) == 2,
+                TimeSpan.FromSeconds(10), "both changes to wait on the organization lock");
+            await held.CommitAsync(Cancel);
+            var answers = await Task.WhenAll(first, second);
 
             Assert.Equal(1, answers.Count(a => a.StatusCode == HttpStatusCode.OK));
             Assert.Equal(1, answers.Count(a => a.StatusCode == HttpStatusCode.Conflict));
