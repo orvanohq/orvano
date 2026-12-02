@@ -12,18 +12,21 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/app/layout.tsx` | Root layout: fonts, providers, `%s · Orvano` title template, skip link, `SessionGate` |
 | `src/app/(console)/layout.tsx` | The signed in frame (`ConsoleShell`): top bar with the account menu, rail slot, `main#main` |
 | `src/app/(entry)/` | `/console/setup/`, `/console/sign-in/` and `/console/invite/` (spec 0011) under their own layout (no rail, no drawer); not rail destinations, so they set their own title |
-| `src/lib/api/` | `apiFetch<T>` (same origin `/v1`, `Orvano-Csrf` and a fresh `Idempotency-Key` on unsafe calls, `ApiProblem` from problem+json, drops the session on `401`) and hand written types until the SDK replaces them |
+| `src/lib/api/` | `apiFetch<T>` (same origin `/v1`, `Orvano-Csrf` and a fresh `Idempotency-Key` on unsafe calls, `Orvano-Project` from its `project` option, `ApiProblem` from problem+json, drops the session on `401`) and hand written types until the SDK replaces them |
 | `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts, `useRole()` and `hasRole()` (`roles.ts`), `RoleChangeNotice` |
 | `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
+| `src/projects/` | The Projects page (spec 0012): project cards, the New project dialog, and the project queries and changes (`useProjectsQuery`, `useProject`, `createProject`, `renameProject`, `deleteProject`, `nameSchema`) |
+| `src/project-settings/` | The project Settings page (spec 0012): General (rename), Platforms (the list, the platform dialog, `platforms.ts`), Members (read only) and Delete project (typed name) |
 | `src/app/globals.css` | Tailwind entry: imports the tokens, the dark variant, the shadcn mapping onto tokens, the reduced motion rule |
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
 | `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone, and an optional `minRole` that hides it from lower roles); rails, drawer, stubs and titles read it |
-| `src/shell/project-id.ts` | `useProjectId()` and `projectHref()` for `?project=` project addresses |
+| `src/shell/project-id.ts` | `useProjectId()`, `projectHref()` and `projectIdPattern` (the real ID format, spec 0012) for `?project=` project addresses |
+| `src/shell/project-guard.tsx` | The guard in `src/app/(console)/project/layout.tsx`: reads `GET /v1/projects/{id}` and sends a malformed or missing project to `/console/` without a history entry (spec 0012) |
 | `src/components/ui/` | shadcn/ui components, adjusted to the tokens after `shadcn add` |
 | `src/app/(console)/kit/` | `/console/kit/`, every base component and state; not linked from the rails |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/serve-export.mjs` | Serves `out/` at `/console` with the host's rules, for Playwright and for looking at a build |
-| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin) and `/v1/members`, signed in by default |
+| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin), `/v1/members`, `/v1/projects` and `/v1/projects/{id}` (one `sampleProject`) and `/v1/platforms` (empty), signed in by default |
 
 ## Commands
 
@@ -43,7 +46,7 @@ pnpm --filter @orvano/console test:e2e  # Playwright and axe against console/out
 - Folder by feature under `src/`; every screen meets WCAG AA (keyboard reachable, visible focus, AA contrast, labelled controls, status never shown by color alone).
 - TypeScript `strict`, no `any`.
 - Colours only through the shadcn names (`bg-primary`) or the token names (`bg-surface-subtle`, `text-ink-muted`); `lint` rejects hex values, colour functions with literals, palette classes and `text-white` or `bg-black`. Text on a `-subtle` background uses `brand-ink` or `ink`, never the strong colour (contrast).
-- Project pages read the project from `?project=` (spec 0003): build every project link with `projectHref(route, id)`, and wrap anything that calls `useProjectId()` in Suspense (it uses `useSearchParams`). Project pages sit under `src/app/(console)/project/`, whose layout guards the id.
+- Project pages read the project from `?project=` (spec 0003): build every project link with `projectHref(route, id)`, and wrap anything that calls `useProjectId()` in Suspense (it uses `useSearchParams`). Project pages sit under `src/app/(console)/project/`, whose layout guards the id. A call that acts in a project passes `apiFetch(..., { project })`, which sends `Orvano-Project` (spec 0012); a project page test opens `sampleProject.id` from the fixtures.
 - A new page exports `metadata.title` from its `nav.ts` entry; a page that replaces a stub changes its own `nav.ts` entry only.
 - After `shadcn add`, adjust the component to the tokens (36px and 32px heights, `radius-md`, the 2px brand focus ring with offset, `shadow-popover` only on floating parts, `bg-overlay` for scrims), then check it on `/console/kit/` in both themes.
 - Every sheet and dialog has a title and a description (visually hidden where the design shows none). A sheet opened without a `SheetTrigger` returns focus itself through `onCloseAutoFocus`.
@@ -80,6 +83,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0003 Console shell and design foundation](../docs/specs/0003-console-shell-design-foundation/index.md)
 - [0010 Instance admin and console sign in](../docs/specs/0010-instance-admin-console-sign-in/index.md)
 - [0011 Members and roles](../docs/specs/0011-members-roles/index.md)
+- [0012 Projects and platforms](../docs/specs/0012-projects-platforms/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 
