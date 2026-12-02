@@ -58,6 +58,24 @@ public sealed class SigningKeyTests(PostgresFixture postgres) : IClassFixture<Po
     }
 
     [Fact]
+    public async Task A_private_key_copied_under_another_key_id_does_not_open()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        await ArmAsync(host);
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        await RunAsync(host);
+        var (_, _, _, privateKey) = Assert.Single(await KeysAsync(owner, project));
+
+        // The protection context is the key's own ID, so the same bytes under any other ID fail authentication.
+        var scope = SecretScope.ForProject(ProjectId.Parse(project, null));
+        var other = SigningKeyId.New().ToString();
+        var exception = await Assert.ThrowsAsync<SecretProtectionException>(() => host.UnprotectAsync(scope, privateKey, context: other, purpose: SigningKeyJobs.Purpose));
+        Assert.Equal(SecretFailure.AuthenticationFailed, exception.Reason);
+    }
+
+    [Fact]
     public async Task The_event_twice_and_the_job_twice_still_leave_one_key()
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel);
