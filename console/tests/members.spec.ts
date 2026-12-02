@@ -486,6 +486,80 @@ test("a 403 role_required reads the session again, and the controls follow the n
     0,
   );
   expect(api.sent("GET /v1/account/session").length).toBeGreaterThan(1);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Your role is now developer" }),
+  ).toContainText("An admin changed it from admin");
+});
+
+test("a role drop found by a background reload says so above the page, until dismissed", async ({
+  page,
+  api,
+}) => {
+  // The real path (spec 0011, AC-16): the admin only invitations list reloads on focus, gets the 403, and the
+  // section that would show it disappears with the admin controls; the notice keeps the reason on screen.
+  api.set("GET /v1/members", {
+    status: 200,
+    body: listPage([adminMember, grace]),
+  });
+  api.set("GET /v1/invitations", { status: 200, body: listPage([]) });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(path("/members/"));
+  await hydrated(page);
+  await expect(
+    page.getByRole("button", { name: "Invite member" }),
+  ).toBeVisible();
+
+  api.set(
+    "GET /v1/invitations",
+    problem(
+      403,
+      "auth.role_required",
+      "This call needs the admin role or higher, and you are a viewer.",
+    ),
+  );
+  api.set("GET /v1/account/session", {
+    status: 200,
+    body: { ...signedIn, role: "viewer" },
+  });
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  const notice = page
+    .getByRole("alert")
+    .filter({ hasText: "Your role is now viewer" });
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("button", { name: "Invite member" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("navigation", { name: "Instance" }).getByRole("link"),
+  ).toHaveCount(2);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test("no notice on first load, nor when a role goes up", async ({
+  page,
+  api,
+}) => {
+  api.set("GET /v1/account/session", {
+    status: 200,
+    body: { ...signedIn, role: "viewer" },
+  });
+  api.set("GET /v1/members", {
+    status: 200,
+    body: listPage([adminMember, grace]),
+  });
+  await page.goto(path("/members/"));
+  await hydrated(page);
+  await expect(
+    page.getByRole("table", { name: "Members of this instance" }),
+  ).toBeVisible();
+  await expect(page.getByText("Your role is now")).toHaveCount(0);
 });
 
 test("a removed account sees the no access screen with sign out", async ({

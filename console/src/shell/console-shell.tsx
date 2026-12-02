@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { RoleChangeNotice } from "@/auth/role-change-notice";
+
 import { Rail } from "./rail";
 import { TopBar } from "./top-bar";
 
@@ -18,6 +20,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           tabIndex={-1}
           className="min-w-0 flex-1 p-6 outline-none"
         >
+          <RoleChangeNotice />
           {children}
         </main>
       </div>
