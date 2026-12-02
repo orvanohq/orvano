@@ -102,14 +102,14 @@ Spec [0011](../specs/0011-members-roles/index.md) · code in `server/src/Orvano.
 ### 14. Projects & platforms · in-progress
 Create and manage projects, and register the client apps (web origins, iOS and Android bundle ids) allowed to call them.
 **Done when:** a member can create, list, open and delete a project from the API and the console Projects page (as in the `Projects` mockup, without the usage numbers); each project gets its schema, role and signing key; requests resolve the project from the `Orvano-Project` header or the key; registered platforms set the allowed origins for CORS and redirects.
-Spec [0012](../specs/0012-projects-platforms/index.md)
+Spec [0012](../specs/0012-projects-platforms/index.md) · code in `server/src/Modules/Orvano.Modules.Projects/` (`Projects/`, `Platforms/`, `Resolution/`, `Cors/`, `Provisioning/`), `server/src/Modules/Orvano.Modules.Auth/SigningKeys/`, `server/src/Orvano.Infrastructure/Api/` (`Access/ProjectMarks.cs`, the CORS stage), `server/src/Orvano.Contracts/IProjectDirectory.cs`, `server/tests/`, `console/src/projects/`, `console/src/project-settings/`, `console/src/shell/`, `deploy/smoke-test.sh`, `website/src/content/docs/docs/start/projects-and-platforms.mdx`
 - [x] Design it (spec): `/architect projects & platforms`
-- [ ] Build it: `/develop projects & platforms`
-  - [ ] The thread: create, list and get projects, `IProjectDirectory`, `.RequiresProject()` with the two Projects stages, `projects.platforms` behind the wall with create and list for web origins, the contract header, the Projects page landing on Overview (AC-1, AC-2, AC-8, AC-15)
-  - [ ] Rename and delete: the locked rename, `DeleteAsync` on the plain owner with both roles cleared, `project.busy` and the dry run, the missing project guard, the top bar name, General and Delete project on Settings (AC-3, AC-4, AC-5, AC-14, AC-16)
-  - [ ] Platforms in full: the three types and their identifier rules, update, delete, the limit, the Platforms and Members sections of Settings (AC-9, AC-10, AC-17)
-  - [ ] CORS and the signing key: `list_web_origins()`, the origin copy and its refresh, the Cors stage and policy provider, `Vary`; `auth.signing_keys` with its consumer, jobs, `HoldAsync` and repair (AC-6, AC-7, AC-11, AC-12)
-  - [ ] Hardening, docs and close: role matrix rows, metrics, contract cases, the smoke test, the docs page and sample, the amendments to earlier documents (AC-13, AC-18, AC-19, AC-20)
+- [x] Build it: `/develop projects & platforms`
+  - [x] The thread: create, list and get projects, `IProjectDirectory`, `.RequiresProject()` with the two Projects stages, `projects.platforms` behind the wall with create and list for web origins, the contract header, the Projects page landing on Overview (AC-1, AC-2, AC-8, AC-15)
+  - [x] Rename and delete: the locked rename, `DeleteAsync` on the plain owner with both roles cleared, `project.busy` and the dry run, the missing project guard, the top bar name, General and Delete project on Settings (AC-3, AC-4, AC-5, AC-14, AC-16)
+  - [x] Platforms in full: the three types and their identifier rules, update, delete, the limit, the Platforms and Members sections of Settings (AC-9, AC-10, AC-17)
+  - [x] CORS and the signing key: `list_web_origins()`, the origin copy and its refresh, the Cors stage and policy provider, `Vary`; `auth.signing_keys` with its consumer, jobs, `HoldAsync` and repair (AC-6, AC-7, AC-11, AC-12)
+  - [x] Hardening, docs and close: role matrix rows, metrics, contract cases, the smoke test, the docs page and sample, the amendments to earlier documents (AC-13, AC-18, AC-19, AC-20)
 - [ ] Verify it: `/check verify projects & platforms`
 
 ### 15. API keys · needs a decision · Beta
