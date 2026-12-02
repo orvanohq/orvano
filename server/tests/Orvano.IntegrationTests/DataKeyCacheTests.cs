@@ -7,14 +7,16 @@ namespace Orvano.IntegrationTests;
 /// <summary>
 /// The data key cache on a real host (spec 0009, AC-12): a warm cache sends no SQL, a TTL of zero reads every time.
 /// The lease, TTL, size and zeroing rules are unit tests (<c>SecretsUnitTests</c>). Npgsql logs each command it runs
-/// at <c>Debug</c> under <c>Npgsql.Command</c>, which is what these tests count.
+/// at <c>Debug</c> under <c>Npgsql.Command</c>, with its SQL. These tests count the commands that touch
+/// <c>core.data_keys</c>, since the host's own background services (the origin refresh, the setup check, the idempotency
+/// sweep) send SQL of their own once the database is ready, at times no test controls.
 /// </summary>
 public sealed class DataKeyCacheTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static int Commands(OrvanoAppFactory host) =>
-        host.Logs.Entries.Count(e => e.Category.StartsWith("Npgsql.Command", StringComparison.Ordinal));
+        host.Logs.Entries.Count(e => e.Category.StartsWith("Npgsql.Command", StringComparison.Ordinal) && e.Message.Contains("core.data_keys", StringComparison.Ordinal));
 
     private async Task<OrvanoAppFactory> HostAsync(bool cache)
     {
