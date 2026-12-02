@@ -1,7 +1,7 @@
 # 0012. Projects and platforms: delete at once, the project from a header, exact origins and a signing key from Auth
 
 **Date**: 2026-12-01
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
