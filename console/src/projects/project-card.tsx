@@ -20,8 +20,8 @@ export function ProjectCard({ project }: { project: ProjectBody }) {
           {project.name}
         </Link>
       </h2>
-      <div className="flex min-w-0 items-center gap-1">
-        <span className="truncate font-mono text-mono-small text-ink-muted">
+      <div className="flex min-w-0 items-start gap-1">
+        <span className="min-w-0 pt-1.5 font-mono text-mono-small break-all text-ink-muted">
           {project.id}
         </span>
         <CopyButton
