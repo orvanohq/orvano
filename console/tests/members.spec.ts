@@ -312,7 +312,11 @@ test.describe("members page as an admin", () => {
       .getByRole("table", { name: "Members of this instance" })
       .waitFor();
     await page.getByRole("button", { name: "Load more" }).click();
-    await expect(page.getByRole("row", { name: /Grace Hopper/ })).toBeVisible();
+    await expect(
+      page
+        .getByRole("table", { name: "Members of this instance" })
+        .getByRole("row", { name: /Grace Hopper/ }),
+    ).toBeVisible();
   });
 
   test("a failed list shows the problem and retries", async ({ page, api }) => {
@@ -329,7 +333,11 @@ test.describe("members page as an admin", () => {
     const alert = page.getByRole("alert").filter({ hasText: "not ready" });
     await expect(alert).toContainText("Try again in a few seconds.");
     await alert.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("row", { name: /Ada Lovelace/ })).toBeVisible();
+    await expect(
+      page
+        .getByRole("table", { name: "Members of this instance" })
+        .getByRole("row", { name: /Ada Lovelace/ }),
+    ).toBeVisible();
   });
 
   test("the invite flow works by keyboard alone", async ({ page, api }) => {
