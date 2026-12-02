@@ -9,6 +9,8 @@
 
 > Amended 2026-12-01 by [spec 0011](../0011-members-roles/index.md): a `NavItem` may carry `minRole`; Instance settings and Audit log carry `admin` and the rail and drawer hide them from anyone else (the server refuses those pages anyway). `/console/members/` is a real page, and `/console/invite/` joins the `(entry)` group, reachable signed in or out. The session gate shows "finishing setup" only for `access: "pending"` and a "no access" card for `access: "none"`; `apiFetch` reads the session again on `403` `auth.role_required` and `auth.forbidden`.
 
+> Amended 2026-12-02 by [spec 0012](../0012-projects-platforms/index.md): `useProjectId` checks the real `ProjectId` format, `^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$`, and the project guard also reads `GET /v1/projects/{id}`: a project that does not exist replaces the address with `/console/` like a bad ID, and another failure shows the shared error block. The top bar shows the project's name, with the ID as its title text, and the ID alone while the name loads. `/console/` is the real Projects page, and project Settings ships General, Platforms, Members (read only) and Delete project; API keys come with feature 15 and the export with its own feature. `apiFetch` takes a `project` option that sends `Orvano-Project`.
+
 ## Summary
 
 This spec designs the empty dashboard that every later console page plugs into. The `orvano` host serves the console's static files at `/console`. The design tokens (the named colours, sizes and fonts in `docs/design/design-system/`) are generated into the console's CSS and mapped onto shadcn/ui. The app shell (left rail, top bar, theme menu) works in light and dark, and six base components are built and checked for keyboard use and contrast. Nothing here calls the API yet. Each service page is a stub that a later feature replaces.
@@ -311,7 +313,7 @@ Ordered as a tracer bullet: the first slice proves the whole path (image, host, 
 
 - [ ] Update `docs/design/design-system/README.md` so destructive buttons use `on-brand` text, not white (the dark value fails AA), and consider an `on-danger` token in `tokens.json`.
 - [ ] Design system: raise `border-strong` to at least 3:1 on `surface` in both themes, and update the README's badge rule (text on `-subtle` uses `brand-ink` or `ink`; `danger` on `danger-subtle` is 4.23:1 and `brand` on `brand-subtle` in dark is 4.39:1). Then regenerate `tokens.css`.
-- [ ] Features 7 and 14: replace the loose project id pattern in `useProjectId` with the real `ProjectId` format.
+- [x] Features 7 and 14: replace the loose project id pattern in `useProjectId` with the real `ProjectId` format (done in feature 14, spec 0012).
 - [ ] Feature 99: design a hash based `Content-Security-Policy` for `/console`.
 - [ ] Feature 89: add Firefox and WebKit to the Playwright projects.
 - [ ] The newly installed skills (`nextjs-app-router-patterns`, `tailwind-4-docs`, `tanstack-query`, `react-hook-form`, `zod`, `playwright-best-practices`) are not yet listed in `console/AGENTS.md` `## Agent skills`, and the Next.js DevTools MCP server (`vercel/next-devtools-mcp`) belongs on its `MCP servers:` line as recommended. These are console only conventions, so the nested file is their home, not root AGENTS.md.

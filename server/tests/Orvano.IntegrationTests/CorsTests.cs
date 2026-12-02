@@ -169,6 +169,64 @@ public sealed class CorsTests(PostgresFixture postgres) : IClassFixture<Postgres
         Assert.Null(Header(gone, "Access-Control-Allow-Origin"));
     }
 
+    // Spec 0012, AC-19. The listener sees every host in the process, so the checks look for this test's own values.
+    [Fact]
+    public async Task The_projects_cors_and_signing_key_instruments_are_recorded()
+    {
+        var measured = new System.Collections.Concurrent.ConcurrentBag<(string Name, string Tags)>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name is "Orvano.Projects" or "Orvano.Auth")
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) => measured.Add((instrument.Name, Tags(tags))));
+        listener.SetMeasurementEventCallback<double>((instrument, _, tags, _) => measured.Add((instrument.Name, Tags(tags))));
+        listener.Start();
+
+        var (host, admin, a, _) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        await host.Consumers().RunConsumerOnceAsync("auth_projects", Cancel);
+        var c = await client.CreateProjectIdAsync(admin, "C", Cancel);
+        await host.Relay().RelayOnceAsync(Cancel);
+        await host.Consumers().RunConsumerOnceAsync("auth_projects", Cancel);
+        for (var i = 0; i < 3; i++)
+        {
+            await host.Jobs().RunJobsOnceAsync(Cancel);
+        }
+
+        using (await client.SendAsync(Real(HttpMethod.Get, Probe, "https://evil.example.com", a), Cancel))
+        {
+        }
+
+        using (await client.SendAsync(Preflight(Probe, "https://evil.example.com"), Cancel))
+        {
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{c}", admin), Cancel)).StatusCode);
+
+        Assert.Contains(measured, m => m.Name == "orvano.projects.created");
+        Assert.Contains(measured, m => m.Name == "orvano.projects.deleted");
+        Assert.Contains(measured, m => m.Name == "orvano.projects.delete.duration" && m.Tags == "outcome=deleted");
+        Assert.Contains(measured, m => m.Name == "orvano.cors.refused" && m.Tags == "preflight=false");
+        Assert.Contains(measured, m => m.Name == "orvano.cors.refused" && m.Tags == "preflight=true");
+        Assert.Contains(measured, m => m.Name == "orvano.auth.signing_keys.created");
+    }
+
+    private static string Tags(ReadOnlySpan<KeyValuePair<string, object?>> tags)
+    {
+        var parts = new List<string>();
+        foreach (var tag in tags)
+        {
+            parts.Add($"{tag.Key}={tag.Value}");
+        }
+
+        return string.Join(",", parts);
+    }
+
     private async Task<(OrvanoAppFactory Host, TestSession Admin, string A, string B)> StartAsync()
     {
         var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel, configure: services => services.AddV1Endpoints(MapProbes));

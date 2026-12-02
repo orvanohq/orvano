@@ -34,6 +34,10 @@ Some of Orvano's own tables hold rows for many projects, for example API keys. E
 
 A Postgres dump holds your tables but not your roles. When you restore onto a fresh server and start Orvano, it creates the app login and every project's roles again, gives back their grants, and hands each project's tables back to its `owner` role. Restore as the owner login, with `--no-owner`, so Orvano owns what it needs to repair.
 
+## Deleting a project
+
+Deleting a project removes its schema with everything in it, drops both of its roles and anything they own, removes its platforms and its data key, all in one transaction: either everything goes or nothing does. A moment later each Orvano module removes its own rows for the project, such as its signing key. A delete cannot be undone; see [Projects and platforms](/docs/start/projects-and-platforms/#delete-a-project).
+
 ## What this does not protect against
 
 The walls stop a query that forgets its project filter, and a query in one project that reaches for another. They do not stop someone who takes over the `orvano` process itself, which holds the owner password. Keep the server and its settings file private.

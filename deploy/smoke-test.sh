@@ -310,6 +310,22 @@ invite_token="$(jq -r .token "$WORK/api.body")"
   || fail "the invite preview is wrong: $(cat "$WORK/api.body")"
 pass "POST /v1/invitations -> 201 with a link on this origin, and GET /v1/invitation reads it back"
 
+# Spec 0012, AC-20: create a project, register a web platform on it, then delete it, all through Caddy.
+session_headers=(-H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf" -H 'Origin: https://localhost')
+[[ "$(api POST /v1/projects "${session_headers[@]}" -H 'Content-Type: application/json' -d '{"name":"smoke-project"}')" == 201 ]] \
+  || fail "the project create did not answer 201: $(cat "$WORK/api.body")"
+project_id="$(jq -r .id "$WORK/api.body")"
+[[ "$project_id" =~ ^prj_[0-9a-hjkmnp-tv-z]{26}$ ]] || fail "the project ID is not a project ID: $project_id"
+[[ "$(api POST /v1/platforms "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"type":"web","name":"Smoke web","identifier":"https://app.example.com"}')" == 201 ]] \
+  || fail "the platform create did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/platforms -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Project: $project_id")" == 200 ]] \
+  || fail "the platform list did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.data[0].identifier' "$WORK/api.body")" == https://app.example.com ]] || fail "the platform list is wrong: $(cat "$WORK/api.body")"
+[[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
+pass "POST /v1/projects -> 201, POST and GET /v1/platforms with Orvano-Project, DELETE the project -> 204 and then 404"
+
 [[ "$(api DELETE /v1/account/session -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf")" == 204 ]] \
   || fail "sign out did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 401 ]] || fail "the old cookie still works after sign out"

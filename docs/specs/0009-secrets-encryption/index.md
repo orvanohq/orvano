@@ -5,6 +5,8 @@
 
 > Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): feature 12 uses no ASP.NET Core Data Protection, so there is no key ring to encrypt; it still sets the actor that `data_key.created` records, through the `Identify` stage.
 
+> Amended 2026-12-02 by [spec 0012](../0012-projects-platforms/index.md): under *Delete*, the connection may also be the project provisioner's owner connection, which deletes a project in one owner transaction. It is still never a tenant transaction.
+
 ## Summary
 
 This spec builds the one building block that keeps stored secrets unreadable in the database: SMTP passwords, sign in provider credentials and, later, function secrets. Each project gets its own data key (the key that encrypts its values), the instance gets one too, and every data key is itself encrypted ("wrapped") by a master key that lives only in the server's settings, never in Postgres. For building, this means one new table, a small service in `Orvano.Infrastructure`, a `SecretValue` type that prints as `[redacted]`, a background job that rotates the master key, and three new settings for self hosters. It ships no `/v1` endpoint: the features that own secrets (12, 19, 24, 56) call it.

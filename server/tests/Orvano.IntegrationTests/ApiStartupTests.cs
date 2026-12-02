@@ -113,6 +113,13 @@ public sealed class ApiStartupTests
             ["invitation.email_taken"] = 409,
             ["member.not_found"] = 404,
             ["member.last_admin"] = 409,
+            ["project.not_found"] = 404,
+            ["project.name_taken"] = 409,
+            ["project.required"] = 400,
+            ["project.busy"] = 409,
+            ["platform.not_found"] = 404,
+            ["platform.identifier_taken"] = 409,
+            ["platform.limit_reached"] = 409,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));
