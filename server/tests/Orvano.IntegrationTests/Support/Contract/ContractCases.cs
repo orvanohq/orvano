@@ -127,12 +127,23 @@ public static class ContractCases
                 await c.Client.CreatePlatformAsync(admin, project, "web", "https://app.example.com", ct);
                 return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/platforms", admin, project), ct);
             },
+            ["platform.get"] = async (c, ct) => await PlatformCaseAsync(c, HttpMethod.Get, null, ct),
+            ["platform.update"] = async (c, ct) => await PlatformCaseAsync(c, HttpMethod.Patch, new { name = "Shop" }, ct),
+            ["platform.delete"] = async (c, ct) => await PlatformCaseAsync(c, HttpMethod.Delete, null, ct),
             ["invitation.accept"] = async (c, ct) =>
             {
                 var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "developer", ct);
                 return await c.Client.SendAsync(Accept(invitation.Token), ct);
             },
         };
+
+    private static async Task<HttpResponseMessage> PlatformCaseAsync(ContractCaseContext c, HttpMethod method, object? json, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        var platform = (await c.Client.CreatePlatformAsync(admin, project, "web", "https://app.example.com", ct)).GetProperty("id").GetString()!;
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(method, $"/v1/platforms/{platform}", admin, project, json), ct);
+    }
 
     /// <summary>The repo root: the first parent of the test's base folder that holds <c>Orvano.slnx</c>.</summary>
     public static string RepoRoot { get; } = FindRepoRoot();

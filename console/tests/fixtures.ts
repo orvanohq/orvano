@@ -120,6 +120,7 @@ export class ApiMock {
       `GET /v1/projects/${sampleProject.id}`,
       [{ status: 200, body: sampleProject }],
     ],
+    ["GET /v1/platforms", [{ status: 200, body: page([]) }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {

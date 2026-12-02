@@ -8,6 +8,8 @@ import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { DeleteSection } from "./delete-section";
 import { GeneralSection } from "./general-section";
+import { MembersSection } from "./members-section";
+import { PlatformsSection } from "./platforms-section";
 
 const item = serviceNav.settings;
 
@@ -27,6 +29,8 @@ export function SettingsPage() {
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
       <PageHeader title={item.title} description={item.description} />
       <GeneralSection project={project.data} />
+      <PlatformsSection project={id} />
+      <MembersSection />
       {isAdmin && <DeleteSection project={project.data} />}
     </div>
   );

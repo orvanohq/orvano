@@ -352,6 +352,55 @@ events:
         - "name"
         - "identifier"
       additionalProperties: false
+  - type: "platform.deleted"
+    summary: "A platform was removed"
+    description: "Sent when a developer or admin removes a platform. Deleting a whole project sends only `project.deleted`."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        platform_id:
+          type: "string"
+          pattern: "^plt_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        type:
+          type: "string"
+        identifier:
+          type: "string"
+      required:
+        - "platform_id"
+        - "project_id"
+        - "type"
+        - "identifier"
+      additionalProperties: false
+  - type: "platform.updated"
+    summary: "A platform was changed"
+    description: "Sent when a platform's name or identifier changes."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        platform_id:
+          type: "string"
+          pattern: "^plt_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        type:
+          type: "string"
+        name:
+          type: "string"
+        identifier:
+          type: "string"
+      required:
+        - "platform_id"
+        - "project_id"
+        - "type"
+        - "name"
+        - "identifier"
+      additionalProperties: false
   - type: "project.created"
     summary: "A project was created"
     description: "Sent once, when a new project and its database schema exist."
