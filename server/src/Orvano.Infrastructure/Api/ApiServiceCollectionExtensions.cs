@@ -18,7 +18,7 @@ using Orvano.Wire.Errors;
 
 namespace Orvano.Infrastructure.Api;
 
-/// <summary>The two named stages later features fill (spec 0006, "The pipeline").</summary>
+/// <summary>The named stages later features fill (spec 0006, "The pipeline"; spec 0012 adds CORS).</summary>
 public enum ApiStage
 {
     /// <summary>Stage 6: reads a session, a key or a token and sets the caller.</summary>
@@ -26,6 +26,12 @@ public enum ApiStage
 
     /// <summary>Stage 8: refuses a caller. Runs after the rate limit, so a refused caller still counts.</summary>
     Authorize,
+
+    /// <summary>
+    /// Stage 5a, between routing and <see cref="Identify"/> (spec 0012): CORS. A preflight ends here; the policy for a
+    /// <c>client</c> endpoint comes from the Projects module.
+    /// </summary>
+    Cors,
 }
 
 internal sealed record ApiStageRegistration(ApiStage Stage, Action<IApplicationBuilder> Configure, int Order);

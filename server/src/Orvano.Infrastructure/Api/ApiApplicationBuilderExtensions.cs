@@ -17,7 +17,7 @@ namespace Orvano.Infrastructure.Api;
 public static class ApiApplicationBuilderExtensions
 {
     /// <summary>
-    /// Adds stages 1 to 11 in their fixed order. Call it before anything else that answers requests; nothing may sit
+    /// Adds stages 1 to 11 (and 5a, CORS, spec 0012) in their fixed order. Call it before anything else that answers requests; nothing may sit
     /// between its stages. Also checks the error and event catalogs, so a bad or repeated code or event type stops startup.
     /// </summary>
     public static IApplicationBuilder UseOrvanoApi(this IApplicationBuilder app)
@@ -32,6 +32,11 @@ public static class ApiApplicationBuilderExtensions
         app.UseExceptionHandler();                          // 3
         app.UseMiddleware<StatusProblemsMiddleware>();      // 4
         app.UseRouting();                                   // 5
+        foreach (var stage in stages.Where(s => s.Stage == ApiStage.Cors))
+        {
+            stage.Configure(app);                           // 5a
+        }
+
         foreach (var stage in stages.Where(s => s.Stage == ApiStage.Identify))
         {
             stage.Configure(app);                           // 6

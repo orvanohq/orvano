@@ -34,10 +34,10 @@ public static class ProjectTestSupport
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", session, project, new { type, name, identifier }), cancellationToken), HttpStatusCode.Created, cancellationToken);
 
     /// <summary>A host with the pipeline steppable, the instance claimed and the organization made.</summary>
-    public static async Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(PostgresFixture postgres, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? more = null)
+    public static async Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(PostgresFixture postgres, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? more = null, Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configure = null)
     {
         var owner = await postgres.CreateDatabaseAsync();
-        var host = await PipelineTestHost.Create(owner, settings: Settings(more), consumers: false).StartAsync(cancellationToken);
+        var host = await PipelineTestHost.Create(owner, settings: Settings(more), consumers: false, configure: configure).StartAsync(cancellationToken);
         return (host, owner, await host.ClaimAsAdminAsync(cancellationToken));
     }
 }

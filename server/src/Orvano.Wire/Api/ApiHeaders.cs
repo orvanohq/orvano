@@ -42,11 +42,17 @@ public static class ApiHeaders
     /// <summary>The console session cookie: host only, <c>Secure</c>, <c>HttpOnly</c>, <c>SameSite=Strict</c> (spec 0010).</summary>
     public const string SessionCookie = "__Host-orvano_session";
 
-    /// <summary>The request headers a browser may send across origins (CORS, feature 14).</summary>
-    public static IReadOnlyList<string> AllowedRequestHeaders { get; } =
-        ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project];
+    /// <summary>The W3C trace context header browser tracing libraries send.</summary>
+    public const string TraceParent = "traceparent";
 
-    /// <summary>The response headers a browser may read across origins (CORS, feature 14).</summary>
+    /// <summary>The W3C trace state header that travels with <see cref="TraceParent"/>.</summary>
+    public const string TraceState = "tracestate";
+
+    /// <summary>The request headers a browser may send across origins (CORS, spec 0012).</summary>
+    public static IReadOnlyList<string> AllowedRequestHeaders { get; } =
+        ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project, TraceParent, TraceState];
+
+    /// <summary>The response headers a browser may read across origins (CORS, spec 0012).</summary>
     public static IReadOnlyList<string> ExposedResponseHeaders { get; } =
         [RequestId, RateLimitLimit, RateLimitRemaining, RateLimitReset, RetryAfter, Location, IdempotencyReplayed, DryRun];
 }

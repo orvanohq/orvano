@@ -1,10 +1,28 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 
 namespace Orvano.Infrastructure.Api.Conventions;
+
+/// <summary>The CORS policy of <c>client</c> endpoints (spec 0012). The Projects module answers it from the registered web platforms.</summary>
+public static class ApiCors
+{
+    /// <summary>The policy name every <c>client</c> endpoint carries.</summary>
+    public const string PolicyName = "orvano-client";
+
+    /// <summary>How long a browser may keep a preflight answer: 600 seconds.</summary>
+    public static readonly TimeSpan PreflightMaxAge = TimeSpan.FromSeconds(600);
+
+    /// <summary>The methods a browser may send across origins.</summary>
+    public static IReadOnlyList<string> AllowedMethods { get; } = ["GET", "POST", "PATCH", "DELETE"];
+
+    /// <summary>Whether the endpoint carries the CORS mark of a <c>client</c> endpoint.</summary>
+    public static bool IsMarked(Endpoint? endpoint) =>
+        endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Cors.Infrastructure.IEnableCorsAttribute>()?.PolicyName == PolicyName;
+}
 
 /// <summary>The surface tag on an endpoint.</summary>
 public sealed record SurfaceMetadata(ApiSurface Surface);
@@ -25,12 +43,18 @@ public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Error
 /// <summary>The endpoint conventions of spec 0006 ("Endpoint conventions").</summary>
 public static class EndpointConventions
 {
-    /// <summary>Tags the endpoint <c>client</c>, <c>server</c> or <c>management</c>. Exactly one per <c>/v1</c> endpoint.</summary>
+    /// <summary>
+    /// Tags the endpoint <c>client</c>, <c>server</c> or <c>management</c>. Exactly one per <c>/v1</c> endpoint. A
+    /// <c>client</c> endpoint also gets the CORS mark (<see cref="ApiCors.PolicyName"/>, spec 0012), which makes routing
+    /// match a browser's preflight to it; the other two never answer a preflight.
+    /// </summary>
     public static TBuilder WithSurface<TBuilder>(this TBuilder builder, ApiSurface surface)
         where TBuilder : IEndpointConventionBuilder
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return builder.WithMetadata(new SurfaceMetadata(surface));
+        return surface == ApiSurface.Client
+            ? builder.WithMetadata(new SurfaceMetadata(surface), new EnableCorsAttribute(ApiCors.PolicyName))
+            : builder.WithMetadata(new SurfaceMetadata(surface));
     }
 
     /// <summary>Marks a response that holds a secret shown only once, such as a new key. Its body is never stored.</summary>
