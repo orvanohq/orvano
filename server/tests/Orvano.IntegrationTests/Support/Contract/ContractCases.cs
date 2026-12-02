@@ -11,6 +11,9 @@ public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Cl
 {
     /// <summary>Claims the instance through the checking client and returns the session.</summary>
     public Task<TestSession> ClaimAsync(CancellationToken cancellationToken) => Factory.ClaimAsync(cancellationToken);
+
+    /// <summary>Claims the instance and runs the setup pipeline, so the session's account is the admin member.</summary>
+    public Task<TestSession> AdminAsync(CancellationToken cancellationToken) => Factory.ClaimAsAdminAsync(cancellationToken);
 }
 
 /// <summary>
@@ -43,6 +46,9 @@ public static class ContractCases
             ["account.delete_session"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Delete, "/v1/account/session", await c.ClaimAsync(ct)), ct),
             ["account.delete_sessions"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Delete, "/v1/account/sessions", await c.ClaimAsync(ct)), ct),
             ["account.update"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/account", await c.ClaimAsync(ct), new { name = "Grace Admin" }), ct),
+
+            // Spec 0011.
+            ["member.list"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/members", await c.AdminAsync(ct)), ct),
         };
 
     /// <summary>The repo root: the first parent of the test's base folder that holds <c>Orvano.slnx</c>.</summary>

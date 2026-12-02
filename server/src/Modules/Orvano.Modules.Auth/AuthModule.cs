@@ -27,7 +27,7 @@ public static class AuthModule
     /// Registers the module: the <c>Auth</c> settings (checked at startup), its DbContext on the <c>auth</c> schema, the
     /// password hasher and its limit, the setup token and its announcer, sessions, the sign in throttle, its events,
     /// errors and meter, the daily trim job, the <c>Identify</c> and <c>Authorize</c> stages of the <c>/v1</c> pipeline,
-    /// and <see cref="IInstanceClaim"/>. Call it after the Projects module, which provides
+    /// <see cref="IInstanceClaim"/> and <see cref="IAccountDirectory"/>. Call it after the Projects module, which provides
     /// <see cref="IMembershipDirectory"/>.
     /// </summary>
     public static IServiceCollection AddAuthModule(this IServiceCollection services, IConfiguration configuration)
@@ -51,6 +51,7 @@ public static class AuthModule
         services.AddSingleton<SignInThrottle>();
         services.AddScoped<SessionIssuer>();
         services.AddSingleton<IInstanceClaim, InstanceClaimReader>();
+        services.AddSingleton<IAccountDirectory, AccountDirectory>();
 
         services.AddErrors([.. AuthErrors.All]);
         services.AddEvents(

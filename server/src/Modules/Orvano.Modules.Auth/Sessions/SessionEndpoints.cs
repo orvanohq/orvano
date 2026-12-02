@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Core;

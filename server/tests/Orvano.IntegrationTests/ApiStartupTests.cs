@@ -106,6 +106,7 @@ public sealed class ApiStartupTests
             ["account.current_password_wrong"] = 403,
             ["auth.busy"] = 503,
             ["auth.https_required"] = 400,
+            ["auth.role_required"] = 403,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

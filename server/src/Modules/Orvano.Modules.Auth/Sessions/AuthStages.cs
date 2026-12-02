@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Database;
@@ -24,19 +25,10 @@ internal sealed class SignsInMetadata
     public static readonly SignsInMetadata Instance = new();
 }
 
-/// <summary>Marks an endpoint only a session caller may use (every <c>/v1/account</c> endpoint except sign in).</summary>
-internal sealed class RequiresSessionMetadata
-{
-    public static readonly RequiresSessionMetadata Instance = new();
-}
-
 internal static class AuthEndpointConventions
 {
     public static TBuilder SignsIn<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(SignsInMetadata.Instance);
-
-    public static TBuilder RequiresSession<TBuilder>(this TBuilder builder)
-        where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(RequiresSessionMetadata.Instance);
 }
 
 /// <summary>
@@ -51,6 +43,9 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
     public bool SignsIn => Endpoint.Metadata.GetMetadata<SignsInMetadata>() is not null;
 
     public bool RequiresSession => Endpoint.Metadata.GetMetadata<RequiresSessionMetadata>() is not null;
+
+    /// <summary>The lowest role the endpoint allows, or <see langword="null"/> when it carries no role mark.</summary>
+    public ApiRole? RequiredRole => Endpoint.Metadata.GetMetadata<RequiresRoleMetadata>()?.Role;
 
     public static V1Endpoint? Of(HttpContext context)
     {
@@ -146,6 +141,18 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
 
         tenant.Set(new Actor(ActorType.Account, session.AccountId.Value, session.Name), membership?.OrganizationId);
         context.Features.Set(new SessionCaller(session));
+        if (membership is not null)
+        {
+            // Spec 0011: the role in force is the membership read on this request; nothing caches it.
+            if (ApiRoles.TryParse(membership.Role, out var role))
+            {
+                context.Features.Set(new CallerRole(role));
+            }
+            else
+            {
+                LogUnknownRole(logger, membership.MemberId.ToString());
+            }
+        }
 
         try
         {
@@ -167,12 +174,17 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A session's last use could not be recorded")]
     private static partial void LogTouchFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The member {MemberId} holds a role Orvano does not know; treating the caller as holding no role")]
+    private static partial void LogUnknownRole(ILogger logger, string memberId);
 }
 
 /// <summary>
 /// Stage 8 (spec 0010, "Authorize"): the <c>Origin</c> and CSRF checks for session callers and the sign in endpoints,
 /// then deny by default: a non anonymous endpoint needs a caller, a session caller reaches only <c>management</c>
-/// endpoints, and <c>/v1/account</c> endpoints need a session caller. Roles come with feature 13.
+/// endpoints, and <c>/v1/account</c> endpoints need a session caller. Then the role steps of spec 0011: a role marked
+/// <c>management</c> endpoint needs a <see cref="CallerRole"/> at or above its mark (and never a viewer on a change),
+/// and a <c>management</c> endpoint with no access mark at all is refused.
 /// </summary>
 internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<AuthOptions> options, AuthMetrics metrics, ILogger<AuthorizeStage> logger)
 {
@@ -250,6 +262,36 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             return;
         }
 
+        if (endpoint.Surface == ApiSurface.Management)
+        {
+            if (endpoint.RequiredRole is { } required)
+            {
+                if (context.CallerRoleOf() is not { } held)
+                {
+                    await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "This call needs a member of the organization.").ConfigureAwait(false);
+                    return;
+                }
+
+                if (held < required || (held == ApiRole.Viewer && unsafeMethod))
+                {
+                    var needed = (held == ApiRole.Viewer && required == ApiRole.Viewer ? ApiRole.Developer : required).ToName();
+                    var holds = held.ToName();
+                    metrics.RoleDenied(needed);
+                    LogRoleDenied(logger, request.Path.Value ?? "", needed, holds);
+                    await writer.WriteAsync(context, AuthErrors.RoleRequired,
+                        $"This call needs the {needed} role or higher, and you are a {holds}.").ConfigureAwait(false);
+                    return;
+                }
+            }
+            else if (!endpoint.RequiresSession)
+            {
+                // RoleCoverageTests stops a build with an unmarked management endpoint; this is the runtime backstop.
+                LogUnmarked(logger, (endpoint.Endpoint as RouteEndpoint)?.RoutePattern.RawText ?? request.Path.Value ?? "");
+                await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "This endpoint declares no access rule, so nobody may call it.").ConfigureAwait(false);
+                return;
+            }
+        }
+
         await next(context).ConfigureAwait(false);
     }
 
@@ -267,4 +309,10 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Refused a change by the CSRF check ({Reason}) on {Path}: {Detail}")]
     private static partial void LogRefused(ILogger logger, string reason, string path, string detail);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refused {Path}: it needs the {Required} role and the caller is a {Held}")]
+    private static partial void LogRoleDenied(ILogger logger, string path, string required, string held);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The management endpoint {Route} carries no access mark (AllowAnonymous, RequiresSession or RequiresRole); refused")]
+    private static partial void LogUnmarked(ILogger logger, string route);
 }

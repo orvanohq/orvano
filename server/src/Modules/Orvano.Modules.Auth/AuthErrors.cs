@@ -42,6 +42,11 @@ internal static class AuthErrors
         "Serve Orvano over HTTPS (the Compose stack does), or use localhost.",
         "/docs/start/first-run/");
 
+    public static readonly ErrorDefinition RoleRequired = new("auth.role_required", 403, "Your role can't do this",
+        "The caller is a member of the organization, but this call needs a higher role. The `detail` names the role it needs and the role the caller holds. Viewers never make changes.",
+        "Ask an admin to change your role on the Members page.",
+        "/docs/start/members-and-roles/");
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
+        [RoleRequired, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
 }

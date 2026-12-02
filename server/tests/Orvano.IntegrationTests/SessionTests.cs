@@ -255,6 +255,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         var (factory, _, session) = await StartClaimedAsync();
         await using var _f = factory;
+        await factory.RunSetupPipelineAsync(Cancel); // spec 0011: the role marked probes need a member
         using var client = factory.Client();
         var tester = ApiTestHost.NewAccount();
 

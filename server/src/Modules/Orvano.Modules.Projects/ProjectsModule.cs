@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
@@ -8,6 +10,7 @@ using Orvano.Modules.Projects.Members;
 using Orvano.Modules.Projects.Persistence;
 using Orvano.Modules.Projects.Provisioning;
 using Orvano.Modules.Projects.Setup;
+using Orvano.Wire.Api;
 using Orvano.Wire.Events;
 
 namespace Orvano.Modules.Projects;
@@ -41,6 +44,15 @@ public static class ProjectsModule
         return services;
     }
 
-    /// <summary>Maps the module's endpoints. None yet: feature 14 adds the project endpoints over the provisioner.</summary>
-    public static IEndpointRouteBuilder MapProjectsEndpoints(this IEndpointRouteBuilder endpoints) => endpoints;
+    /// <summary>
+    /// Maps <c>/v1/members</c> into the <c>/v1</c> group (spec 0011), tagged <c>management</c>: console only, in no SDK.
+    /// Feature 14 adds the project endpoints over the provisioner.
+    /// </summary>
+    public static IEndpointRouteBuilder MapProjectsEndpoints(this RouteGroupBuilder v1)
+    {
+        ArgumentNullException.ThrowIfNull(v1);
+        var members = v1.MapGroup("/members").WithSurface(ApiSurface.Management);
+        ListMembersEndpoint.Map(members);
+        return v1;
+    }
 }

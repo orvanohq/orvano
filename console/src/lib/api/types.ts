@@ -1,4 +1,4 @@
-// Hand written types for the endpoints the console calls (spec 0010). The TypeScript SDK replaces them at feature 21.
+// Hand written types for the endpoints the console calls (specs 0010 and 0011). The TypeScript SDK replaces them at feature 21.
 
 /** `GET /v1/setup`. */
 export type SetupStatus = {
@@ -35,6 +35,25 @@ export type AccountBody = {
   created_at: string;
   updated_at: string;
   password_changed_at: string;
+};
+
+/** A cursor page of a list endpoint (spec 0006). */
+export type Page<T> = {
+  data: T[];
+  next_cursor: string | null;
+};
+
+/** A member of `GET /v1/members` (spec 0011). */
+export type MemberBody = {
+  id: string;
+  account_id: string;
+  /** `null` only while a removal is finishing. */
+  email: string | null;
+  name: string | null;
+  role: MemberRole;
+  created_at: string;
+  updated_at: string;
+  last_seen_at: string | null;
 };
 
 /** One bad field of a `request.validation_failed` problem. */

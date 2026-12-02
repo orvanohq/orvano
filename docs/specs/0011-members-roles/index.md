@@ -1,7 +1,7 @@
 # 0011. Members and roles: invite links, a role on every endpoint and always one admin
 
 **Date**: 2026-12-01
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

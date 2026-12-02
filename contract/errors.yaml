@@ -103,6 +103,13 @@ errors:
     default_hint: "Send a valid token or key in the Authorization header."
     docs_path: "/docs/api/errors/#auth.required"
     type: "https://orvano.dev/errors/auth.required"
+  - code: "auth.role_required"
+    status: 403
+    title: "Your role can't do this"
+    description: "The caller is a member of the organization, but this call needs a higher role. The `detail` names the role it needs and the role the caller holds. Viewers never make changes."
+    default_hint: "Ask an admin to change your role on the Members page."
+    docs_path: "/docs/start/members-and-roles/"
+    type: "https://orvano.dev/errors/auth.role_required"
   - code: "auth.sign_in_throttled"
     status: 429
     title: "Too many failed sign ins"

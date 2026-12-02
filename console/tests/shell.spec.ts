@@ -116,7 +116,8 @@ test.describe("project guard", () => {
 });
 
 test.describe("stub pages and titles", () => {
-  for (const item of instanceNav) {
+  // Members is a real page since spec 0011; tests/members.spec.ts covers it.
+  for (const item of instanceNav.filter((i) => i.route !== "/members/")) {
     test(`${item.title} (instance)`, async ({ page }) => {
       await page.goto(path(item.route));
       await expect(page).toHaveTitle(`${item.title} · Orvano`);

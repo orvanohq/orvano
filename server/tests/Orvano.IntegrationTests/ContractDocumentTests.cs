@@ -35,7 +35,7 @@ public sealed class ContractDocumentTests
         var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
         Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
         Assert.Equal(
-            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/setup", "/v1/setup/claim"],
+            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/members", "/v1/setup", "/v1/setup/claim"],
             paths);
         Assert.DoesNotContain(paths, p => p.Contains("healthz", StringComparison.Ordinal) || p.Contains("readyz", StringComparison.Ordinal) || p.Contains("console", StringComparison.Ordinal));
         foreach (var shared in ContractDocument.SharedSchemas)
@@ -191,7 +191,7 @@ public sealed class ContractDocumentTests
         Assert.DoesNotContain("errors", schemas["Problem"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()));
         Assert.Equal("#/components/schemas/FieldError", schemas["Problem"]!["properties"]!["errors"]!["items"]!["$ref"]!.GetValue<string>());
         Assert.Equal("#/components/schemas/RequestId", schemas["Problem"]!["properties"]!["request_id"]!["$ref"]!.GetValue<string>());
-        Assert.DoesNotContain("x-orvano", (await BuildAsync(host)).ToJsonString().Replace("x-orvano-sdk", "", StringComparison.Ordinal).Replace("x-orvano-errors", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.DoesNotContain("x-orvano", (await BuildAsync(host)).ToJsonString().Replace("x-orvano-sdk", "", StringComparison.Ordinal).Replace("x-orvano-errors", "", StringComparison.Ordinal).Replace("x-orvano-role", "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
     [Fact]

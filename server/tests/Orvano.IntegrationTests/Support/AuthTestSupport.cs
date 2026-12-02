@@ -79,6 +79,14 @@ public static class AuthTestSupport
         return await SessionFromAsync(response, HttpStatusCode.Created, cancellationToken);
     }
 
+    /// <summary>Claims the instance, then runs the setup pipeline: the session's account is then the organization's admin member.</summary>
+    public static async Task<TestSession> ClaimAsAdminAsync(this OrvanoAppFactory factory, CancellationToken cancellationToken)
+    {
+        var session = await factory.ClaimAsync(cancellationToken);
+        await factory.RunSetupPipelineAsync(cancellationToken);
+        return session;
+    }
+
     /// <summary>Signs in and returns the new session.</summary>
     public static async Task<TestSession> SignInAsync(this OrvanoAppFactory factory, CancellationToken cancellationToken, string email = Email, string password = Password)
     {

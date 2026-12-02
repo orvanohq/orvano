@@ -1,6 +1,11 @@
 import { test as base, type Page, type Route } from "@playwright/test";
 
-import type { ProblemBody, SessionBody } from "../src/lib/api/types";
+import type {
+  MemberBody,
+  Page as ApiPage,
+  ProblemBody,
+  SessionBody,
+} from "../src/lib/api/types";
 
 export { expect } from "@playwright/test";
 
@@ -27,6 +32,26 @@ export const signedIn: SessionBody = {
   role: "admin",
   csrf_token: "csrf-token-for-tests",
 };
+
+/** The signed in admin as a member (spec 0011). */
+export const adminMember: MemberBody = {
+  id: "mem_01jf8k2m4q0000000000000000",
+  account_id: signedIn.account.id,
+  email: signedIn.account.email,
+  name: signedIn.account.name,
+  role: "admin",
+  created_at: "2026-12-01T10:00:00.000000Z",
+  updated_at: "2026-12-01T10:00:00.000000Z",
+  last_seen_at: "2026-12-01T10:00:00.000000Z",
+};
+
+/** A page of a list endpoint. */
+export function page<T>(
+  data: T[],
+  next_cursor: string | null = null,
+): ApiPage<T> {
+  return { data, next_cursor };
+}
 
 /** A canned answer: a JSON body with a status and headers, a network failure, or a problem. */
 export type Answer =
@@ -78,6 +103,7 @@ export class ApiMock {
   private readonly answers = new Map<string, Answer[]>([
     ["GET /v1/account/session", [{ status: 200, body: signedIn }]],
     ["GET /v1/setup", [{ status: 200, body: { claimed: true } }]],
+    ["GET /v1/members", [{ status: 200, body: page([adminMember]) }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {

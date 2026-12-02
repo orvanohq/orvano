@@ -122,6 +122,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>A temporary extension: the endpoint is marked <c>AllowAnonymous</c>. <see cref="ContractPostPass"/> turns it into <c>security: []</c>.</summary>
     internal const string AnonymousExtension = "x-orvano-anonymous";
 
+    /// <summary>The lowest role that may call the operation (spec 0011). Kept in the contract.</summary>
+    internal const string RoleExtension = "x-orvano-role";
+
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         var description = context.Description;
@@ -134,6 +137,12 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (metadata.OfType<Microsoft.AspNetCore.Authorization.IAllowAnonymous>().Any())
         {
             operation.Extensions[AnonymousExtension] = new JsonNodeExtension(JsonValue.Create(true));
+        }
+
+        // Spec 0011: the lowest role that may call it, so agents and the CLI read the same rule the server enforces.
+        if (metadata.OfType<Access.RequiresRoleMetadata>().LastOrDefault() is { } required)
+        {
+            operation.Extensions[RoleExtension] = new JsonNodeExtension(JsonValue.Create(Access.ApiRoles.ToName(required.Role)));
         }
 
         var errors = metadata.OfType<DeclaredErrorsMetadata>().SelectMany(m => m.Errors)

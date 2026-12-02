@@ -91,7 +91,7 @@ Organization members with the Admin, Developer and Viewer roles.
 Spec [0011](../specs/0011-members-roles/index.md)
 - [x] Design it (spec): `/architect members & roles`
 - [ ] Build it: `/develop members & roles`
-  - [ ] The thread: access marks and `ApiRole` in `Orvano.Infrastructure/Api/Access/`, `CallerRole` in `Identify`, the role steps in `Authorize`, marks on every endpoint and `RoleCoverageTests`, `x-orvano-role`, `IAccountDirectory`, `GET /v1/members` and a read only Members table (AC-1, AC-2, AC-8)
+  - [x] The thread: access marks and `ApiRole` in `Orvano.Infrastructure/Api/Access/`, `CallerRole` in `Identify`, the role steps in `Authorize`, marks on every endpoint and `RoleCoverageTests`, `x-orvano-role`, `IAccountDirectory`, `GET /v1/members` and a read only Members table (AC-1, AC-2, AC-8)
   - [ ] Invitations: `auth.invitations`, `pending_role` and the `auth.instance` FK change, the email lock, create, read, list, revoke, preview and accept, `access` on the session, the member job and its startup repair (AC-4, AC-5, AC-6, AC-7, AC-13, AC-14)
   - [ ] Role changes and removal: the last admin guard under the organization lock, account deletion, revoking a removed or demoted admin's invitations, the backstop, the claim repair change (AC-9, AC-10, AC-11, AC-12)
   - [ ] Console: role aware rail, admin controls and dialogs, pending invitations, the invite page, the `pending` and `none` gate states (AC-16, AC-17)

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
@@ -23,6 +24,9 @@ public static class ApiTestHost
 {
     /// <summary><c>&lt;actor type&gt;:&lt;uuid&gt;</c>, or <c>system</c>. Without it the caller is anonymous.</summary>
     public const string ActorHeader = "X-Test-Actor";
+
+    /// <summary>The caller's role: <c>viewer</c>, <c>developer</c> or <c>admin</c> (the default), or <c>none</c> for no membership.</summary>
+    public const string RoleHeader = "X-Test-Role";
 
     /// <summary>The project the caller acts in.</summary>
     public const string ProjectHeader = "X-Test-Project";
@@ -68,7 +72,7 @@ public static class ApiTestHost
     public static string ActorValue(Actor actor) => actor.Type == ActorType.System ? "system" : $"{actor.Type.ToName()}:{actor.Id}";
 
     /// <summary>A request with the test headers set.</summary>
-    public static HttpRequestMessage Request(HttpMethod method, string path, object? json = null, Actor? actor = null, ProjectId? project = null, string? peer = null)
+    public static HttpRequestMessage Request(HttpMethod method, string path, object? json = null, Actor? actor = null, ProjectId? project = null, string? peer = null, string? role = null)
     {
         var request = new HttpRequestMessage(method, path);
         if (json is not null)
@@ -86,6 +90,11 @@ public static class ApiTestHost
         if (project is { } p)
         {
             request.Headers.Add(ProjectHeader, p.ToString());
+        }
+
+        if (role is not null)
+        {
+            request.Headers.Add(RoleHeader, role);
         }
 
         if (peer is not null)
@@ -122,6 +131,11 @@ public static class ApiTestHost
                 : new Actor(ActorTypeNames.FromName(text[..text.IndexOf(':', StringComparison.Ordinal)]), Guid.Parse(text[(text.IndexOf(':', StringComparison.Ordinal) + 1)..]), "test");
             ProjectId? project = context.Request.Headers.TryGetValue(ProjectHeader, out var p) ? ProjectId.Parse(p[0]!, null) : null;
             context.RequestServices.GetRequiredService<TenantContextHolder>().Set(actor, projectId: project);
+            var role = context.Request.Headers.TryGetValue(RoleHeader, out var r) ? r[0]! : ApiRoles.Admin;
+            if (ApiRoles.TryParse(role, out var parsed))
+            {
+                context.Features.Set(new CallerRole(parsed));
+            }
         }
 
         await next();
