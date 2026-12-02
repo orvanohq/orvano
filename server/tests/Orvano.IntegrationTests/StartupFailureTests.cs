@@ -75,14 +75,13 @@ public sealed class StartupFailureTests(PostgresFixture postgres) : IClassFixtur
     {
         Environment.ExitCode = 0;
         await using var factory = new OrvanoAppFactory(connectionString);
-        var readiness = factory.Services.GetRequiredService<DatabaseReadiness>();
 
         await factory.WaitForStopAsync(Cancel);
 
         Assert.Equal(1, Environment.ExitCode);
         var critical = Assert.Single(factory.Logs.Entries, e => e.Level == LogLevel.Critical);
         Assert.Contains(expectedInMessage, critical.Exception?.ToString(), StringComparison.Ordinal);
-        Assert.False(readiness.IsReady);
+        Assert.False(factory.Readiness.IsReady);
         Environment.ExitCode = 0;
     }
 }

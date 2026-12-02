@@ -139,7 +139,6 @@ public sealed class SecretLeakTests(PostgresFixture postgres) : IClassFixture<Po
 
         await using (var wrongKey = Create(owner, DebugKeys(b)))
         {
-            _ = wrongKey.Services;
             await wrongKey.WaitForStopAsync(Cancel);
             logs.AppendLine(wrongKey.Logs.AllText);
             Environment.ExitCode = 0;
