@@ -99,7 +99,7 @@ Everything hangs off a three-level tree: Organization → Project → resources.
 | --- | --- | --- |
 | Organization | id, name, slug, members (admin/developer/viewer) | Membership boundary; a self-hosted instance usually has one |
 | Project | id (`prj_…`), org, name | Own Postgres schema, buckets, functions, secrets, auth settings |
-| Platform (client app) | type (web, flutter-ios, flutter-android, …), origin or bundle id | Allowed origins for CORS and OAuth redirects |
+| Platform (client app) | type (`web`, `ios` or `android`; the framework is not stored, spec 0012), exact origin, bundle id or package name | Allowed origins for CORS and OAuth redirects |
 | API key | `ork_…`, scopes, project, expiry | Server keys. Shown once, stored hashed |
 | Agent token | `ora_…`, scopes, project, expiry (default 8h), dry-run-only flag, issuing human | Issued to MCP clients via OAuth; every action is audit-logged with the agent's name |
 | Audit event | actor (user/key/agent), action, target, diff, ip, time | Immutable; shown in the console and queryable by agents |

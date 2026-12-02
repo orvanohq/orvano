@@ -327,12 +327,18 @@ internal sealed partial class RepairSigningKeysJob(
 
 /// <summary>
 /// The Auth module's startup task (spec 0012): only queues one <c>auth.repair_signing_keys</c> job, so startup, which
-/// runs under the advisory lock, does no work per project.
+/// runs under the advisory lock, does no work per project. An instance with no project has nothing to repair and queues
+/// nothing.
 /// </summary>
-internal sealed class SigningKeyRepair(NpgsqlDataSource database, IJobQueue queue, ChangeCommitter committer)
+internal sealed class SigningKeyRepair(NpgsqlDataSource database, IProjectDirectory projects, IJobQueue queue, ChangeCommitter committer)
 {
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        if ((await projects.ListAsync(cancellationToken).ConfigureAwait(false)).Count == 0)
+        {
+            return;
+        }
+
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await queue.EnqueueAsync(connection, transaction, SigningKeyJobs.Repair, NoPayload.Value,

@@ -1,0 +1,83 @@
+---
+title: Projects and platforms
+description: Create a project for each app and environment, register the web and mobile apps allowed to call it, and delete a project for good.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A project is one app's backend: its own database schema, its own database roles and its own keys. Nothing in one project can reach another. Most teams keep **dev and production as two projects**, so a test never touches real data.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## Create a project
+
+On the **Projects** page, a developer or admin chooses **New project** and types a name. The console opens the new project right away. A name is 1 to 63 characters, and no two projects of your organization may share one, ignoring case. You can rename a project later on its **Settings** page; its ID never changes.
+
+Every project has an ID like `prj_01jf8k2m4q0000000000000000`. Calls that act inside a project name it in the `Orvano-Project` header.
+
+## Platforms: the apps allowed to call a project
+
+A platform is a client app you register on a project. There are three types:
+
+| Type    | Identifier                                                                               | Example                   |
+| ------- | ---------------------------------------------------------------------------------------- | ------------------------- |
+| Web     | The exact origin of your web app: `http://` or `https://`, the host and an optional port | `https://app.example.com` |
+| iOS     | The app's bundle id: two or more parts of letters, digits and hyphens, joined by dots    | `com.example.app`         |
+| Android | The app's package name: two or more parts, each starting with a letter, joined by dots   | `com.example.app`         |
+
+A web identifier is an origin only: no path, no query, no user name and no `*`. Orvano stores it in a normal form, so `HTTPS://App.Example.com:443/` becomes `https://app.example.com`.
+
+**Ports.** On the machine itself (`localhost`, a name ending in `.localhost`, `127.0.0.1` or `[::1]`), an origin with no port matches **any** port, so `http://localhost` covers every dev server you run. Write a port, such as `http://localhost:3000`, to allow only that one. On any other host, no port means the scheme's own (443 or 80).
+
+**Plain `http://`** works on any host, so you can test from a phone on your network, but the console marks such a platform **Not encrypted**. Sign in redirects will not accept one later.
+
+A project holds up to 100 platforms. Register every address you use by hand, including preview deployments: there are no wildcards.
+
+## What a web platform does
+
+A web platform lets pages on that origin **read** the project's answers from a browser (CORS). A request from any other origin still runs; the browser just hides the answer from the page. So a platform is not a lock: your data is protected by tokens and permission rules, as with any API. Orvano never answers with `Access-Control-Allow-Origin: *` and never lets a browser send cookies across origins.
+
+A platform you add or remove takes effect at once. With more than one Orvano process, the others follow within 30 seconds.
+
+iOS and Android platforms are stored for sign in callbacks, which arrive with a later feature.
+
+## Create a project from code
+
+This sample runs in the browser on the console's own address, so the console session cookie goes with it. It creates a project, then registers a web platform with `Orvano-Project`:
+
+<Sample file="typescript/create-project.ts" />
+
+## Delete a project
+
+Only an admin deletes a project, on its **Settings** page, after typing the project's name exactly. In one database transaction Orvano removes:
+
+- the project's database schema with every table and row in it,
+- its two database roles and anything they own,
+- its platforms,
+- its data key, which makes every secret stored for it unreadable,
+- and, a moment later, its signing key.
+
+**A delete is final.** Nothing keeps a copy; only a backup of the whole instance brings a project back. Afterwards the name is free for a new project.
+
+If something is still using the project, such as a long query, the delete waits up to 5 seconds and then answers `409` with the code `project.busy`, changing nothing. Try again in a moment. To see what a delete would do first, send it with `Orvano-Dry-Run: true`.
+
+## Who may do what
+
+| Role      | Projects               | Platforms              |
+| --------- | ---------------------- | ---------------------- |
+| Viewer    | List and read          | List and read          |
+| Developer | Also create and rename | Also add, edit, remove |
+| Admin     | Also delete            | The same               |
+
+Roles cover the whole organization, so the **Members** section of a project's Settings shows every member. See [Members and roles](/docs/start/members-and-roles/).
+
+## Errors you may meet
+
+| Code                        | What to do                                                            |
+| --------------------------- | --------------------------------------------------------------------- |
+| `project.required`          | Send the project's ID in the `Orvano-Project` header.                 |
+| `project.not_found`         | List the projects to find the right ID.                               |
+| `project.name_taken`        | Pick another name. Names are compared ignoring case.                  |
+| `project.busy`              | Something is still running in the project. Try again in a moment.     |
+| `platform.identifier_taken` | The project already has a platform of this type with this identifier. |
+| `platform.limit_reached`    | Remove a platform you no longer use.                                  |

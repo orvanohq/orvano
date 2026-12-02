@@ -36,7 +36,9 @@ public sealed class PipelineThreadTests(PostgresFixture postgres) : IClassFixtur
         listener.SetMeasurementEventCallback<double>((instrument, _, _, _) => { lock (instruments) { instruments.Add(instrument.Name); } });
         listener.Start();
 
-        await using var factory = await PipelineTestHost.Create(owner, withPipeline: true).StartAsync(Cancel);
+        // The Auth module's signing key consumer would add its own job and event for the project; this test follows one event.
+        await using var factory = await PipelineTestHost.Create(owner, withPipeline: true, configure: services => services.Remove(services.Single(d =>
+            d.ImplementationInstance is Orvano.Infrastructure.Events.EventConsumerRegistration r && r.ConsumerType == typeof(Orvano.Modules.Auth.SigningKeys.AuthProjectsConsumer)))).StartAsync(Cancel);
         var probe = factory.Probe();
         probe.EnqueueWork = true;
 

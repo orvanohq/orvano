@@ -38,6 +38,7 @@ export default defineConfig({
             { slug: "docs/start/check-your-server" },
             { slug: "docs/start/first-run" },
             { slug: "docs/start/members-and-roles" },
+            { slug: "docs/start/projects-and-platforms" },
           ],
         },
         {

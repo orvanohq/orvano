@@ -52,10 +52,12 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
             [
                 "auth.account_sessions:DELETE,INSERT,SELECT,UPDATE", "auth.accounts:DELETE,INSERT,SELECT,UPDATE",
                 "auth.instance:DELETE,INSERT,SELECT,UPDATE", "auth.invitations:DELETE,INSERT,SELECT,UPDATE", "auth.sign_in_failures:DELETE,INSERT,SELECT,UPDATE",
+                "auth.signing_keys:DELETE,INSERT,SELECT,UPDATE",
                 "core.audit_events:INSERT", "core.data_keys:DELETE,INSERT,SELECT,UPDATE", "core.dead_events:DELETE,INSERT,SELECT,UPDATE", "core.event_cursors:DELETE,INSERT,SELECT,UPDATE",
                 "core.event_log_state:SELECT", "core.events:SELECT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE",
                 "core.jobs:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "core.schedules:DELETE,INSERT,SELECT,UPDATE",
-                "projects.members:DELETE,INSERT,SELECT,UPDATE", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.projects:DELETE,INSERT,SELECT,UPDATE",
+                "projects.members:DELETE,INSERT,SELECT,UPDATE", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.platforms:DELETE,INSERT,SELECT,UPDATE",
+                "projects.projects:DELETE,INSERT,SELECT,UPDATE",
             ],
             await ColumnAsync(owner, """
                 SELECT table_schema || '.' || table_name || ':' || string_agg(privilege_type, ',' ORDER BY privilege_type)
