@@ -3,6 +3,8 @@
 **Date**: 2026-12-01
 **Status**: Accepted
 
+> Amended 2026-12-01 by [spec 0011](../0011-members-roles/index.md): `auth.instance.account_id` is nullable with its foreign key on delete set null, and `IInstanceClaim.GetAsync` returns a nullable account ID. The claim sets `pending_role = 'admin'` on the claiming account, and the session body gains `access` (`member`, `pending` or `none`). Authorize step 7 is replaced by the role steps of spec 0011, and `.RequiresSession()` moved to `Orvano.Infrastructure/Api/Access/`; every management endpoint is checked by role. The startup repair queues the setup job only when the claim has an account and the organization has no member at all, and the job adds the claimant only when the organization has none, so a removed claimant is never added back.
+
 ## Summary
 
 This spec decides how a fresh Orvano instance gets its first admin and how people sign in to the console. While nobody has claimed the instance, `orvano` logs a one time setup token. The person who enters it on `/console/setup/` becomes the instance admin, and a stranger who finds the server first cannot. Console sessions are random tokens in a host only cookie, stored in the database only as a hash, so they can be ended at once. Every change also needs a CSRF header (a check that the request came from the console itself, not from another site). For building, this means a new `Auth` module, a members table pulled forward from feature 13, the `Identify` and `Authorize` stages of the `/v1` pipeline (every endpoint now needs a signed in caller unless it is marked anonymous), two console screens, an account menu, a host command that resets a lost password, and one new package (NSec, for Argon2id password hashing).

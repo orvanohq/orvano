@@ -7,6 +7,8 @@
 
 > Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): every console page except `/console/setup/` and `/console/sign-in/` needs a session, checked by a session gate in the root layout (the console is a static export, so the gate runs in the browser). The top bar, rail and `main#main` moved from the root layout into the `(console)` route group; the two entry pages sit in an `(entry)` group with their own frame, are not rail destinations, and set their own titles instead of reading `nav.ts`. The console now calls `/v1` on its own origin, and its Playwright tests mock `/v1/setup` and `/v1/account/session`.
 
+> Amended 2026-12-01 by [spec 0011](../0011-members-roles/index.md): a `NavItem` may carry `minRole`; Instance settings and Audit log carry `admin` and the rail and drawer hide them from anyone else (the server refuses those pages anyway). `/console/members/` is a real page, and `/console/invite/` joins the `(entry)` group, reachable signed in or out. The session gate shows "finishing setup" only for `access: "pending"` and a "no access" card for `access: "none"`; `apiFetch` reads the session again on `403` `auth.role_required` and `auth.forbidden`.
+
 ## Summary
 
 This spec designs the empty dashboard that every later console page plugs into. The `orvano` host serves the console's static files at `/console`. The design tokens (the named colours, sizes and fonts in `docs/design/design-system/`) are generated into the console's CSS and mapped onto shadcn/ui. The app shell (left rail, top bar, theme menu) works in light and dark, and six base components are built and checked for keyboard use and contrast. Nothing here calls the API yet. Each service page is a stub that a later feature replaces.

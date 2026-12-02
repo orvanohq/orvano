@@ -5,7 +5,7 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009 and AC-17 of spec 0010. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010 and AC-18 of spec 0011. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -295,6 +295,20 @@ pass "POST /v1/setup/claim -> 201 with a __Host- cookie (Path=/, Secure, HttpOnl
 [[ "$(jq -r .account.email "$WORK/api.body")" == smoke@orvano.example.com ]] || fail "the session is not the claiming account"
 csrf="$(jq -r .csrf_token "$WORK/api.body")"
 pass "GET /v1/account/session with the cookie -> 200, the claiming account"
+
+# Spec 0011, AC-18: once the admin member exists, invite someone and read the invitation back through Caddy.
+is_member() { [[ "$(api GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 200 && "$(jq -r .access "$WORK/api.body")" == member ]]; }
+poll_until 30000 "the claiming account to become the admin member" is_member
+[[ "$(jq -r .role "$WORK/api.body")" == admin ]] || fail "the claiming account is not an admin: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/invitations -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf" -H 'Origin: https://localhost' \
+  -H 'Content-Type: application/json' -d '{"email":"invited@orvano.example.com","role":"developer"}')" == 201 ]] \
+  || fail "the invite did not answer 201: $(cat "$WORK/api.body")"
+invite_token="$(jq -r .token "$WORK/api.body")"
+[[ "$(jq -r .accept_url "$WORK/api.body")" == "https://localhost/console/invite/#$invite_token" ]] || fail "the invite link is not on this origin: $(jq -r .accept_url "$WORK/api.body")"
+[[ "$(api GET /v1/invitation -H "Orvano-Invitation-Token: $invite_token")" == 200 ]] || fail "the invite preview did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.email + " " + .role + " " + .organization.name' "$WORK/api.body")" == "invited@orvano.example.com developer Smoke Org" ]] \
+  || fail "the invite preview is wrong: $(cat "$WORK/api.body")"
+pass "POST /v1/invitations -> 201 with a link on this origin, and GET /v1/invitation reads it back"
 
 [[ "$(api DELETE /v1/account/session -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf")" == 204 ]] \
   || fail "sign out did not answer 204: $(cat "$WORK/api.body")"

@@ -7,6 +7,8 @@
 
 > Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): the OpenAPI document gains a `session` security scheme (an API key in the cookie `__Host-orvano_session`); every operation that needs a caller carries `security: [{"session": []}]` and anonymous ones `security: []`, and every unsafe operation that needs a caller takes the shared `Orvano-Csrf` header parameter. `x-orvano-sdk` is unchanged. The three contract endpoints are anonymous. `ContractCases` now run against a host on a real database, so a case can claim the instance first.
 
+> Amended 2026-12-01 by [spec 0011](../0011-members-roles/index.md): every operation with `.RequiresRole()` carries `x-orvano-role` (`viewer`, `developer` or `admin`), the lowest role that may call it; `RoleCoverageTests` checks it against the endpoints. The shared header `Orvano-Invitation-Token` is a request header parameter of `invitation.preview`.
+
 ## Summary
 
 This spec builds the pipeline that turns the server's own code into one machine readable contract: `contract/openapi.json` (every `/v1` endpoint), `contract/events.yaml` (every event) and `contract/errors.yaml` (every error code). One command in the `orvano` host writes the three files, CI fails when they are out of date, and a running instance serves the same data under `/v1/contract`. Every response in the integration tests is checked against the contract, so the files cannot quietly drift away from what the server really does. The SDKs, the CLI, the MCP tools and the docs are all generated from these files later, so this is the one place where "what the API is" gets written down.

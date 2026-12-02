@@ -21,8 +21,8 @@ internal static class AuthJobs
 }
 
 /// <summary>
-/// Deletes sessions past their hard limit or idle too long, and throttle rows whose window and lock both ended more
-/// than a day ago. Bookkeeping: no event.
+/// Deletes sessions past their hard limit or idle too long, throttle rows whose window and lock both ended more than a
+/// day ago, and invitations that expired more than 30 days ago (spec 0011, AC-15). Bookkeeping: no event.
 /// </summary>
 internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOptions<AuthOptions> options, AuthMetrics metrics, TimeProvider time, ILogger<TrimSessionsJob> logger) : IJobHandler<NoPayload>
 {
@@ -33,6 +33,8 @@ internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOption
         WHERE window_started_at + $2 < $1 - interval '1 day'
           AND (locked_until IS NULL OR locked_until < $1 - interval '1 day')
         """;
+
+    private const string TrimInvitations = "DELETE FROM auth.invitations WHERE expires_at < $1 - interval '30 days'";
 
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
@@ -56,10 +58,17 @@ internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOption
             failures = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        int invitations;
+        await using (var command = new NpgsqlCommand(TrimInvitations, connection))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = now, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            invitations = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         metrics.SessionsEnded("expired", sessions);
-        LogTrimmed(logger, sessions, failures);
+        LogTrimmed(logger, sessions, failures, invitations);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Sessions} expired console sessions and {Failures} old sign in counters")]
-    private static partial void LogTrimmed(ILogger logger, int sessions, int failures);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Sessions} expired console sessions, {Failures} old sign in counters and {Invitations} invitations expired over 30 days ago")]
+    private static partial void LogTrimmed(ILogger logger, int sessions, int failures, int invitations);
 }

@@ -275,4 +275,68 @@ public sealed class SecretLeakTests(PostgresFixture postgres) : IClassFixture<Po
             Assert.DoesNotContain(secret, bodies.ToString(), StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public async Task No_invite_token_reaches_a_log_an_event_an_audit_row_the_idempotency_store_or_another_response()
+    {
+        // Spec 0011, AC-14: create, replace, preview, accept and revoke, with Debug logs. Only the create answers hold a token.
+        var owner = await postgres.CreateDatabaseAsync();
+        var superuser = postgres.SuperuserFor(owner);
+        var otherBodies = new StringBuilder();
+        var settings = AuthTestSupport.Settings(new Dictionary<string, string> { ["Logging:LogLevel:Default"] = "Debug", ["Logging:LogLevel:Npgsql"] = "Debug" });
+
+        await using var host = await PipelineTestHost.Create(owner, settings: settings, consumers: false).StartAsync(Cancel);
+        var admin = await host.ClaimAsAdminAsync(Cancel);
+        using var client = AuthTestSupport.Client(host);
+
+        async Task<string> SendAsync(HttpRequestMessage request, bool holdsToken = false)
+        {
+            using (request)
+            {
+                request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                using var response = await client.SendAsync(request, Cancel);
+                var text = await response.Content.ReadAsStringAsync(Cancel);
+                if (!holdsToken)
+                {
+                    otherBodies.AppendLine(text);
+                }
+
+                return text;
+            }
+        }
+
+        string TokenOf(string body) => JsonDocument.Parse(body).RootElement.GetProperty("token").GetString()!;
+
+        var first = TokenOf(await SendAsync(AuthTestSupport.Request(HttpMethod.Post, "/v1/invitations", admin, new { email = "grace@orvano.example.com", role = "viewer" }), holdsToken: true));
+        var replacing = await SendAsync(AuthTestSupport.Request(HttpMethod.Post, "/v1/invitations", admin, new { email = "grace@orvano.example.com", role = "developer" }), holdsToken: true);
+        var second = TokenOf(replacing);
+        var revokedBody = await SendAsync(AuthTestSupport.Request(HttpMethod.Post, "/v1/invitations", admin, new { email = "linus@orvano.example.com", role = "viewer" }), holdsToken: true);
+        var revoked = TokenOf(revokedBody);
+        var revokedId = JsonDocument.Parse(revokedBody).RootElement.GetProperty("id").GetString();
+
+        await SendAsync(AuthTestSupport.Preview(first));
+        await SendAsync(AuthTestSupport.Preview(second));
+        await SendAsync(AuthTestSupport.Request(HttpMethod.Delete, $"/v1/invitations/{revokedId}", admin));
+        await SendAsync(AuthTestSupport.Preview(revoked));
+        await SendAsync(AuthTestSupport.Accept(first));
+        await SendAsync(AuthTestSupport.Accept(second));
+        await SendAsync(AuthTestSupport.Request(HttpMethod.Get, "/v1/invitations", admin));
+        await host.RunMemberPipelineAsync(Cancel);
+
+        var rows = string.Join("\n", await ColumnAsync(superuser, """
+            SELECT coalesce(payload::text, '') FROM core.outbox_events
+            UNION ALL SELECT coalesce(payload::text, '') FROM core.events
+            UNION ALL SELECT concat_ws(' ', actor_name, target_id, diff::text) FROM core.audit_events
+            UNION ALL SELECT concat_ws(' ', key, response_headers::text, convert_from(coalesce(response_body, ''::bytea), 'UTF8')) FROM core.idempotency_keys
+            UNION ALL SELECT coalesce(payload::text, '') FROM core.jobs
+            """, Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM core.audit_events WHERE action = 'invitation.accepted'", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(superuser, "SELECT count(*) FROM core.audit_events WHERE action = 'invitation.revoked'", Cancel));
+        foreach (var token in new[] { first, second, revoked })
+        {
+            Assert.DoesNotContain(token, host.Logs.AllText, StringComparison.Ordinal);
+            Assert.DoesNotContain(token, rows, StringComparison.Ordinal);
+            Assert.DoesNotContain(token, otherBodies.ToString(), StringComparison.Ordinal);
+        }
+    }
 }

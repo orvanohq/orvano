@@ -1,0 +1,72 @@
+---
+title: Members and roles
+description: Invite people to your Orvano instance with a link, choose what each one may do, change roles and remove people.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Everyone who signs in to the Orvano console is a member of your organization, with one of three roles. You add people by sending them an invite link; they choose their own name and password.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## The three roles
+
+Each role can do everything the one below it can.
+
+| Role      | What it may do                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Viewer    | Read everything: members, projects, schemas, rows, logs and settings that hold no secret. A viewer never changes anything.                       |
+| Developer | Also create projects, and create or change anything inside a project: tables, rows, files, functions, deployments, webhooks, email and API keys. |
+| Admin     | Also manage members and invitations, delete projects, read the audit log and change instance settings.                                           |
+
+The server checks the role on every request, so hiding a button is never the only guard. A call your role can't make answers `403` with the code `auth.role_required`, which names the role it needs and the role you hold. A role applies from the very next request, so a change never waits for anyone to sign in again.
+
+The role covers the whole organization: one role applies to every project.
+
+## Invite someone
+
+On the **Members** page, an admin chooses **Invite member**, types the person's email and picks a role. Orvano shows a link like this one, once:
+
+```text
+https://orvano.example.com/console/invite/#Xq3f9KcY0vR2mT8pL5wN1bZ7sD4hJ6gA9eU2iO0yQcW
+```
+
+Copy it and send it to them yourself, in chat or email. Anyone who has the link can join with its role until it is used or expires, so treat it like a password. It works for 7 days.
+
+Inviting the same email again makes a new link and the old one stops working. On the Members page, **Copy new link** next to a pending invitation does exactly that, and **Revoke** ends a link at once.
+
+The part of the link after `#` never reaches a server or a log, because browsers keep it to themselves.
+
+## What the invited person sees
+
+The link opens a page that says who invited them, to which organization and with which role, and shows their email. They type their name and a password of at least 12 characters, choose **Join**, and land in the console a second later, once Orvano has made them a member.
+
+If the link was used, revoked or replaced, the page says so and asks them to get a new one from an admin. If they already joined, they just sign in.
+
+## Change a role
+
+An admin picks a new role in the row of the person on the Members page. It applies to their next request. Moving an admin to another role also revokes every invitation that admin made, so nobody they invited can still join as an admin.
+
+You can change your own role too; the console asks you to confirm first.
+
+## Remove someone
+
+**Remove** on the Members page ends the person's access at once. Orvano then deletes their account, signs them out everywhere and revokes the invitations they made. To bring them back, invite their email again: they get a new account.
+
+## The last admin
+
+An organization always keeps at least one admin. Demoting or removing the only admin answers `409` with the code `member.last_admin` and changes nothing: make someone else an admin first. Two admins who try to demote each other at the same moment can't both succeed.
+
+The person who claimed the instance is a member like any other, and another admin may remove them.
+
+## When a link expired
+
+Ask an admin for a new link. On the Members page an expired invitation is marked **Expired**; **Copy new link** makes a fresh one for the same email and role. Orvano deletes invitations that expired more than 30 days ago.
+
+## List the members from code
+
+Every member, from viewer up, may read the members list. This sample runs in the browser on the console's own address, so the console session cookie goes with it:
+
+<Sample file="typescript/list-members.ts" />
+
+The list is paged: follow `next_cursor` until it is `null`. Pending invitations are only for admins, at `GET /v1/invitations`.

@@ -13,6 +13,8 @@
 
 > Amended 2026-12-01 by [spec 0009](../0009-secrets-encryption/index.md): the `core` schema gains `core.data_keys` (no project wall, the fifth table on the wall test's exempt list, guarded by a source scan); the core registration in `AddOrvanoDatabase` runs `SecretsStartup` as its step 6 startup task, on the app login.
 
+> Amended 2026-12-01 by [spec 0011](../0011-members-roles/index.md): the prefix registry adds `inv` (`InvitationId`, kind "invitation", owner Auth); the `auth` schema adds `invitations`; `auth.accounts` gains `pending_role` (null, checked against the three roles, with a partial index); `auth.instance.account_id` becomes nullable with its foreign key on delete set null.
+
 ## Summary
 
 This spec fixes the shape every later feature stores data in. Every record gets a prefixed, time ordered ID (`prj_01jf...`), each module keeps its tables in its own schema, and each project gets its own schema plus two database roles, so one project can never read another's data. The app stops using the all powerful database login for requests: it logs in as a plain second login, which is what makes row level security (the database itself filters rows per caller) a real second wall. For building, this means the ID types in `Orvano.Wire`, the first EF Core setup and startup migrator, the first module (`Projects`) with a project provisioner, a tenant transaction helper, and the outbox and audit writers.

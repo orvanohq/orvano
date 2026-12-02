@@ -122,7 +122,7 @@ public sealed class OrganizationSetupTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
-    public async Task The_trim_job_deletes_ended_sessions_and_old_counters_and_the_meter_counts()
+    public async Task The_trim_job_deletes_ended_sessions_old_counters_and_long_expired_invitations_and_the_meter_counts()
     {
         var clock = new ManualClock();
         var owner = await postgres.CreateDatabaseAsync();
@@ -139,7 +139,23 @@ public sealed class OrganizationSetupTests(PostgresFixture postgres) : IClassFix
         listener.SetMeasurementEventCallback<long>((instrument, _, _, _) => measured.Add(instrument.Name));
         listener.SetMeasurementEventCallback<double>((instrument, _, _, _) => measured.Add(instrument.Name));
         listener.Start();
-        await factory.ClaimAsync(Cancel);
+        var admin = await factory.ClaimAsAdminAsync(Cancel);
+
+        // Spec 0011, AC-15 and AC-18: three invitations, one expired 31 days ago, one 29 days ago, one live; a role denial.
+        using (var client = factory.Client())
+        {
+            foreach (var email in new[] { "gone@orvano.example.com", "recent@orvano.example.com", "live@orvano.example.com" })
+            {
+                await client.InviteAsync(admin, email, "viewer", Cancel);
+            }
+
+            await ApiTestHost.ProblemAsync(
+                await client.SendAsync(ApiTestHost.Request(HttpMethod.Get, "/v1/invitations", actor: ApiTestHost.NewAccount(), role: "viewer"), Cancel),
+                System.Net.HttpStatusCode.Forbidden, "auth.role_required");
+        }
+
+        await ExecuteAsync(owner, "UPDATE auth.invitations SET expires_at = $1::timestamptz - interval '31 days' WHERE email_normalized = 'gone@orvano.example.com'", Cancel, clock.GetUtcNow());
+        await ExecuteAsync(owner, "UPDATE auth.invitations SET expires_at = $1::timestamptz - interval '29 days' WHERE email_normalized = 'recent@orvano.example.com'", Cancel, clock.GetUtcNow());
 
         await ExecuteAsync(owner, """
             INSERT INTO auth.account_sessions (id, account_id, token_hash, created_at, last_seen_at, expires_at)
@@ -165,6 +181,9 @@ public sealed class OrganizationSetupTests(PostgresFixture postgres) : IClassFix
         Assert.Contains("orvano.auth.sign_ins", measured);
         Assert.Contains("orvano.auth.password_hash.duration", measured);
         Assert.Contains("orvano.auth.sessions.ended", measured);
+        Assert.Equal(["live@orvano.example.com", "recent@orvano.example.com"], await ColumnAsync(owner, "SELECT email_normalized FROM auth.invitations ORDER BY 1", Cancel));
+        Assert.Contains("orvano.auth.invitations", measured);
+        Assert.Contains("orvano.auth.role_denied", measured);
     }
 
     [Fact]

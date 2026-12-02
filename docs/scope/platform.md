@@ -88,14 +88,14 @@ Spec [0010](../specs/0010-instance-admin-console-sign-in/index.md) · code in `s
 ### 13. Members & roles · in-progress · Beta
 Organization members with the Admin, Developer and Viewer roles.
 **Done when:** an admin can add, change and remove members from the API and the console; the three roles are enforced on every endpoint, not only hidden in the UI; a Viewer cannot change anything; a Developer cannot touch instance settings or members.
-Spec [0011](../specs/0011-members-roles/index.md)
+Spec [0011](../specs/0011-members-roles/index.md) · code in `server/src/Orvano.Infrastructure/Api/Access/`, `server/src/Modules/Orvano.Modules.Auth/` (`Invitations/`, `Accounts/`, `Sessions/AuthStages.cs`), `server/src/Modules/Orvano.Modules.Projects/Members/`, `server/src/Orvano.Contracts/`, `server/tests/`, `console/src/members/`, `console/src/auth/`, `console/src/app/(entry)/invite/`, `deploy/smoke-test.sh`, `website/src/content/docs/docs/start/members-and-roles.mdx`
 - [x] Design it (spec): `/architect members & roles`
-- [ ] Build it: `/develop members & roles`
+- [x] Build it: `/develop members & roles`
   - [x] The thread: access marks and `ApiRole` in `Orvano.Infrastructure/Api/Access/`, `CallerRole` in `Identify`, the role steps in `Authorize`, marks on every endpoint and `RoleCoverageTests`, `x-orvano-role`, `IAccountDirectory`, `GET /v1/members` and a read only Members table (AC-1, AC-2, AC-8)
   - [x] Invitations: `auth.invitations`, `pending_role` and the `auth.instance` FK change, the email lock, create, read, list, revoke, preview and accept, `access` on the session, the member job and its startup repair (AC-4, AC-5, AC-6, AC-7, AC-13, AC-14)
   - [x] Role changes and removal: the last admin guard under the organization lock, account deletion, revoking a removed or demoted admin's invitations, the backstop, the claim repair change (AC-9, AC-10, AC-11, AC-12)
   - [x] Console: role aware rail, admin controls and dialogs, pending invitations, the invite page, the `pending` and `none` gate states (AC-16, AC-17)
-  - [ ] Hardening, docs and close: `RoleMatrixTests`, leak tests, the invitation trim, metrics, the smoke test, the docs page and sample, the amendments (AC-3, AC-14, AC-15, AC-18, AC-19)
+  - [x] Hardening, docs and close: `RoleMatrixTests`, leak tests, the invitation trim, metrics, the smoke test, the docs page and sample, the amendments (AC-3, AC-14, AC-15, AC-18, AC-19)
 - [ ] Verify it: `/check verify members & roles`
 - [ ] Test it: `/test members & roles`
 

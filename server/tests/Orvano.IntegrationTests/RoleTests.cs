@@ -180,3 +180,52 @@ public sealed class MemberListTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal(3, (await JsonAsync(await client.SendAsync(asViewer, Cancel), HttpStatusCode.OK, Cancel)).GetProperty("data").GetArrayLength());
     }
 }
+
+/// <summary>
+/// Every management operation of the committed contract, called as an admin, a developer and a viewer (spec 0011,
+/// AC-3). Only the access outcome is checked: <c>auth.role_required</c> or not.
+/// </summary>
+public sealed class RoleMatrixTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static readonly string[] Ladder = ["viewer", "developer", "admin"];
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Each_role_reaches_exactly_what_the_ladder_allows_on_every_management_operation()
+    {
+        var document = JsonNode.Parse(File.ReadAllText(Path.Combine(ContractCases.RepoRoot, "contract", "openapi.json")))!.AsObject();
+        var operations = (document["paths"] as JsonObject ?? [])
+            .SelectMany(path => (path.Value as JsonObject ?? []).Select(op => (Path: path.Key, Method: op.Key.ToUpperInvariant(), Operation: op.Value!)))
+            .Where(o => o.Operation["x-orvano-sdk"]?["surface"]?.GetValue<string>() == "management")
+            .ToList();
+        Assert.NotEmpty(operations);
+
+        await using var host = await PipelineTestHost.Create(await postgres.CreateDatabaseAsync(), settings: Settings(), consumers: false).StartAsync(Cancel);
+        using var client = host.Client();
+        var failures = new List<string>();
+        foreach (var (path, method, operation) in operations)
+        {
+            var required = operation["x-orvano-role"]?.GetValue<string>();
+            var mutating = method is "POST" or "PATCH" or "DELETE";
+            foreach (var role in Ladder)
+            {
+                var url = path.Replace("{member_id}", "mem_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
+                    .Replace("{invitation_id}", "inv_01jf8k2m4q0000000000000000", StringComparison.Ordinal);
+                using var request = ApiTestHost.Request(new HttpMethod(method), url, json: mutating ? "{}" : null, actor: ApiTestHost.NewAccount(), role: role);
+                using var response = await client.SendAsync(ContractCheck.Skip(request), Cancel);
+                var body = await response.Content.ReadAsStringAsync(Cancel);
+                var denied = response.StatusCode == HttpStatusCode.Forbidden && body.Contains("\"auth.role_required\"", StringComparison.Ordinal);
+                var expected = required is not null
+                    && (Array.IndexOf(Ladder, role) < Array.IndexOf(Ladder, required) || (role == "viewer" && mutating));
+                if (denied != expected)
+                {
+                    failures.Add($"{method} {path} as {role}: expected {(expected ? "auth.role_required" : "no role denial")}, got {(int)response.StatusCode} {body}");
+                }
+            }
+        }
+
+        Assert.Empty(failures);
+        Assert.Contains(operations, o => o.Operation["x-orvano-role"]?.GetValue<string>() == "admin" && o.Method == "DELETE");
+    }
+}

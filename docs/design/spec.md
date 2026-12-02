@@ -4,6 +4,8 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-01 by [spec 0010](../specs/0010-instance-admin-console-sign-in/index.md): no ASP.NET Core Data Protection in v1 (the stack table); console accounts need passwords of at least 12 characters while end users keep 8 (Auth).
 
+> Amended 2026-12-01 by [spec 0011](../specs/0011-members-roles/index.md): Dashboard roles: developers may create projects; deleting a project and reading the instance audit log are admin only. New members join through an invite link an admin shares; removing a member deletes their account.
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.
@@ -387,7 +389,7 @@ Rules for every command: `--json` output for scripts and agents; `--dry-run` on 
 
 Status: **locked** for v1. The dashboard is a static Next.js export served by the `orvano` container at `orvano.example.com/console`, with v1 pages only. It has no private powers: it uses only the public API through the `orvano` TypeScript SDK, so anything a human can click, an agent or the CLI can also do. Layout: a slim left rail of services, a top bar with instance → project switcher and an approvals badge, and a command palette (`⌘K`) that can open any page or run any action. Light and dark themes follow the OS with a toggle.
 
-**Roles:** Admin (everything, including instance settings and members), Developer (build, deploy and manage project data; no instance settings or member management), Viewer (read-only).
+**Roles:** Admin (everything, including instance settings and members), Developer (build, deploy and manage project data, and create projects; no instance settings, member management, project deletion or audit log), Viewer (read-only).
 
 ### Instance level
 
