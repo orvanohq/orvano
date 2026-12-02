@@ -174,13 +174,12 @@ public sealed class SecretsStartupTests(PostgresFixture postgres) : IClassFixtur
         }
 
         await using var second = Create(owner, Keys(b));
-        var readiness = second.Services.GetRequiredService<DatabaseReadiness>();
         await second.WaitForStopAsync(Cancel);
 
         var aId = MasterKeyMaterial.IdOf(Convert.FromBase64String(a));
         var fatal = Assert.Single(second.Logs.Entries, e => e.Level == LogLevel.Critical);
         Assert.Equal($"2 data keys are wrapped by master key {aId}, which is not in Secrets:MasterKey or Secrets:PreviousMasterKeys. Put that key back and start again. Without it those secrets cannot be read.", fatal.Exception?.Message);
-        Assert.False(readiness.IsReady);
+        Assert.False(second.Readiness.IsReady);
         Assert.DoesNotContain(a, second.Logs.AllText, StringComparison.Ordinal);
         Assert.DoesNotContain(b, second.Logs.AllText, StringComparison.Ordinal);
         Environment.ExitCode = 0;

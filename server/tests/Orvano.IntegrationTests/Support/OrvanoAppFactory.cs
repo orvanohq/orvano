@@ -32,6 +32,8 @@ public sealed class OrvanoAppFactory(
 
     private static readonly TimeSpan ReadyWithin = TimeSpan.FromSeconds(60);
 
+    private HostWatch? _watch;
+
     /// <summary>A new random master key: base64 of 32 random bytes, as <c>openssl rand -base64 32</c> prints it.</summary>
     public static string NewMasterKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
@@ -100,10 +102,31 @@ public sealed class OrvanoAppFactory(
         return FindValidation(exception) ?? Logs.Entries.Select(entry => FindValidation(entry.Exception)).FirstOrDefault(found => found is not null);
     }
 
-    /// <summary>Waits until the host stops on its own, as it does after a fatal startup failure.</summary>
+    /// <summary>
+    /// The host's database readiness, read while its hosted services were created, before any of them started. Use it
+    /// after <see cref="WaitForStopAsync"/>, when the host may already be disposed.
+    /// </summary>
+    public DatabaseReadiness Readiness => _watch?.Readiness ?? throw new InvalidOperationException("The host has not been built yet.");
+
+    /// <summary>
+    /// Starts the host if it has not started, and waits until it stops on its own, as it does after a fatal startup
+    /// failure. A failure that fast can stop and dispose the host before <see cref="WebApplicationFactory{TEntryPoint}"/>
+    /// reads its services, which surfaces as <see cref="ObjectDisposedException"/>; the stopping token was read before
+    /// the host started, so it still tells whether the host stopped. Read the services only once: after that exception
+    /// another read would build a second host.
+    /// </summary>
     public async Task WaitForStopAsync(CancellationToken cancellationToken)
     {
-        var stopping = Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        try
+        {
+            _ = Services;
+        }
+        catch (ObjectDisposedException) when (_watch is { Stopping.IsCancellationRequested: true })
+        {
+            // The host failed, stopped and was disposed before WebApplicationFactory read its services.
+        }
+
+        var stopping = _watch?.Stopping ?? throw new InvalidOperationException("The host has not been built yet.");
         await Task.Delay(ReadyWithin, stopping).ContinueWith(_ => { }, cancellationToken, TaskContinuationOptions.None, TaskScheduler.Default);
         Assert.True(stopping.IsCancellationRequested, "The host did not stop.");
     }
@@ -151,6 +174,7 @@ public sealed class OrvanoAppFactory(
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureServices(services =>
         {
+            services.AddHostedService(provider => _watch = new HostWatch(provider));
             if (!withPipeline)
             {
                 foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(PipelineHost)).ToList())
@@ -161,5 +185,20 @@ public sealed class OrvanoAppFactory(
 
             configureServices?.Invoke(services);
         });
+    }
+
+    /// <summary>
+    /// Reads what a test needs after a fatal startup failure while the host creates its hosted services, which happens
+    /// before any of them starts, so before the database startup steps can fail and the host can be disposed.
+    /// </summary>
+    private sealed class HostWatch(IServiceProvider services) : IHostedService
+    {
+        public DatabaseReadiness Readiness { get; } = services.GetRequiredService<DatabaseReadiness>();
+
+        public CancellationToken Stopping { get; } = services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }
