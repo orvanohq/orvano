@@ -3,10 +3,14 @@ using Microsoft.EntityFrameworkCore.Design;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Projects.Domain;
 using Orvano.Modules.Projects.Members;
+using Orvano.Modules.Projects.Platforms;
 
 namespace Orvano.Modules.Projects.Persistence;
 
-/// <summary>The <c>projects</c> schema. Organizations, members and projects are not project scoped, so they carry no project wall.</summary>
+/// <summary>
+/// The <c>projects</c> schema. Organizations, members and projects are not project scoped, so they carry no project
+/// wall; platforms are, and do (spec 0012).
+/// </summary>
 internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> options) : OrvanoDbContext(options)
 {
     public const string Schema = "projects";
@@ -18,7 +22,15 @@ internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> opti
 
     public DbSet<Project> Projects => Set<Project>();
 
+    /// <summary>Written with <c>migrationBuilder.Sql</c>: the one unique index of a platform, which also leads with <c>project_id</c>.</summary>
+    public const string PlatformIdentifierIndex = "ix_platforms_project_id_type_lower_identifier";
+
+    /// <summary>The <c>SECURITY DEFINER</c> function CORS reads every web origin through (spec 0012). Granted to the app login.</summary>
+    public const string ListWebOrigins = "list_web_origins";
+
     public DbSet<Member> Members => Set<Member>();
+
+    public DbSet<Platform> Platforms => Set<Platform>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -51,6 +63,18 @@ internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> opti
             entity.HasOne<Organization>().WithMany().HasForeignKey(m => m.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(m => new { m.OrganizationId, m.AccountId }).IsUnique();
             entity.HasIndex(m => m.AccountId);
+        });
+
+        // The foreign key to projects (delete restricted) and the unique expression index are hand written in the
+        // migration: EF Core would add a second index on project_id for the key, and cannot model lower(identifier).
+        modelBuilder.Entity<Platform>(entity =>
+        {
+            entity.ToTable("platforms", table => table.HasCheckConstraint("ck_platforms_type", "type IN ('web', 'ios', 'android')"));
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).ValueGeneratedNever();
+            entity.Property(p => p.Type).HasConversion(type => type.ToName(), name => PlatformTypes.FromName(name)).IsRequired();
+            entity.Property(p => p.Name).IsRequired();
+            entity.Property(p => p.Identifier).IsRequired();
         });
     }
 }

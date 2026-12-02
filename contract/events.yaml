@@ -326,6 +326,32 @@ events:
         - "name"
         - "slug"
       additionalProperties: false
+  - type: "platform.created"
+    summary: "A platform was registered"
+    description: "Sent when a developer or admin registers a web origin, an iOS bundle id or an Android package name on a project."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        platform_id:
+          type: "string"
+          pattern: "^plt_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        type:
+          type: "string"
+        name:
+          type: "string"
+        identifier:
+          type: "string"
+      required:
+        - "platform_id"
+        - "project_id"
+        - "type"
+        - "name"
+        - "identifier"
+      additionalProperties: false
   - type: "project.created"
     summary: "A project was created"
     description: "Sent once, when a new project and its database schema exist."

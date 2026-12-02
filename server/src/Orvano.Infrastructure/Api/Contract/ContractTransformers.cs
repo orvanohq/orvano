@@ -125,6 +125,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>The lowest role that may call the operation (spec 0011). Kept in the contract.</summary>
     internal const string RoleExtension = "x-orvano-role";
 
+    /// <summary>A temporary extension: the endpoint is marked <c>RequiresProject</c>. <see cref="ContractPostPass"/> turns it into the required <c>Orvano-Project</c> header.</summary>
+    internal const string ProjectExtension = "x-orvano-project";
+
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         var description = context.Description;
@@ -143,6 +146,12 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (metadata.OfType<Access.RequiresRoleMetadata>().LastOrDefault() is { } required)
         {
             operation.Extensions[RoleExtension] = new JsonNodeExtension(JsonValue.Create(Access.ApiRoles.ToName(required.Role)));
+        }
+
+        // Spec 0012: the call acts in the project the Orvano-Project header names.
+        if (metadata.OfType<Access.RequiresProjectMetadata>().Any())
+        {
+            operation.Extensions[ProjectExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }
 
         var errors = metadata.OfType<DeclaredErrorsMetadata>().SelectMany(m => m.Errors)

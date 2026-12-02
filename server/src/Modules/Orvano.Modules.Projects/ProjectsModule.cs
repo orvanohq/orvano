@@ -1,15 +1,21 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Projects.Cors;
 using Orvano.Modules.Projects.Members;
 using Orvano.Modules.Projects.Persistence;
+using Orvano.Modules.Projects.Platforms;
+using Orvano.Modules.Projects.Projects;
 using Orvano.Modules.Projects.Provisioning;
+using Orvano.Modules.Projects.Resolution;
 using Orvano.Modules.Projects.Setup;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
@@ -31,8 +37,11 @@ public static class ProjectsModule
     /// </summary>
     public static IServiceCollection AddProjectsModule(this IServiceCollection services)
     {
+        services.AddOptions<ProjectsOptions>().BindConfiguration(ProjectsOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ProjectsOptions>, ProjectsOptionsValidator>();
         services.AddOrvanoDbContext<ProjectsDbContext>(
             ProjectsDbContext.Schema,
+            functions: [ProjectsDbContext.ListWebOrigins],
             startupTask: async (provider, cancellationToken) =>
             {
                 await provider.GetRequiredService<ProjectProvisioner>().RepairAllAsync(cancellationToken).ConfigureAwait(false);
@@ -42,7 +51,13 @@ public static class ProjectsModule
         services.AddScoped<SetupRepair>();
         services.AddSingleton<IMembershipDirectory, MembershipDirectory>();
         services.AddSingleton<IOrganizationDirectory, OrganizationDirectory>();
-        services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition, MemberRoleChanged.Definition, MemberRemoved.Definition);
+        services.AddSingleton<IProjectDirectory, ProjectDirectory>();
+        services.AddSingleton<ProjectsMetrics>();
+        services.AddSingleton<WebOriginSnapshot>();
+        services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition, MemberRoleChanged.Definition, MemberRemoved.Definition,
+            PlatformCreated.Definition);
+        services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ProjectIdentifyStage>(), order: 200);
+        services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<ProjectAuthorizeStage>(), order: 200);
         services.AddErrors([.. ProjectsErrors.All]);
         services.AddEventConsumer<ProjectsSetupConsumer>();
         services.AddEventConsumer<ProjectsMembersConsumer>();
@@ -52,8 +67,9 @@ public static class ProjectsModule
     }
 
     /// <summary>
-    /// Maps <c>/v1/members</c> into the <c>/v1</c> group (spec 0011), tagged <c>management</c>: console only, in no SDK.
-    /// Feature 14 adds the project endpoints over the provisioner.
+    /// Maps <c>/v1/members</c> (spec 0011), <c>/v1/projects</c> and <c>/v1/platforms</c> (spec 0012) into the
+    /// <c>/v1</c> group, tagged <c>management</c>: console, CLI and MCP only, in no SDK. Every platform endpoint acts in
+    /// the project the <c>Orvano-Project</c> header names.
     /// </summary>
     public static IEndpointRouteBuilder MapProjectsEndpoints(this RouteGroupBuilder v1)
     {
@@ -61,6 +77,8 @@ public static class ProjectsModule
         var members = v1.MapGroup("/members").WithSurface(ApiSurface.Management);
         ListMembersEndpoint.Map(members);
         ManageMembersEndpoints.Map(members);
+        ProjectEndpoints.Map(v1.MapGroup("/projects").WithSurface(ApiSurface.Management));
+        PlatformEndpoints.Map(v1.MapGroup("/platforms").WithSurface(ApiSurface.Management).RequiresProject());
         return v1;
     }
 }

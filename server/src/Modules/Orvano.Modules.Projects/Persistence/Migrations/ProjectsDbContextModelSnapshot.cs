@@ -132,6 +132,48 @@ namespace Orvano.Modules.Projects.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Projects.Platforms.Platform", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Identifier")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("identifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_platforms");
+
+                    b.ToTable("platforms", "projects", t =>
+                        {
+                            t.HasCheckConstraint("ck_platforms_type", "type IN ('web', 'ios', 'android')");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Projects.Domain.Project", b =>
                 {
                     b.HasOne("Orvano.Modules.Projects.Domain.Organization", null)
