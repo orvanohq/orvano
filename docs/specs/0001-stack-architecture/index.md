@@ -5,6 +5,8 @@
 
 > Amended 2026-12-01 by [spec 0008](../0008-event-pipeline/index.md): the feature 10 row in *Handed to later specs* is settled. The relay moves whatever is committed and never asks for rows after the last one, so a late commit is picked up by a later call, and log positions come from a counter row, so they have no gaps; tenant roles get no rights in `core`, and outbox rows are written as the platform role; the busy tables have batched cleanup and their own autovacuum settings. Spec 0008's *Critical test scenarios* hold the crash in the middle of a job and the late commit tests.
 
+> Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): no ASP.NET Core Data Protection in v1. Console sessions are opaque tokens whose SHA-256 is stored, and their CSRF token is an HMAC of the session token, so nothing needs a Data Protection key ring, and `core` gets no keys table. Passwords use Argon2id through NSec. A later feature that needs Data Protection decides where its keys live.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.
@@ -38,7 +40,7 @@ Rows marked **settled here** are calls this spec makes. Every other row is recor
 | Cache, pub/sub, rate limits | No Valkey in v1. Rate limits use ASP.NET Core's built in rate limiter. No cache or pub/sub interface exists until a feature needs one | Valkey only helps with several `orvano` instances, which the scope defers. **Settled here.** |
 | Object storage | Local disk by default, with an S3 API adapter | Self hosters start with a volume and can move to S3, R2 or MinIO. |
 | Function sandbox | Docker containers reached through `docker-socket-proxy`, gVisor as an optional setting | Already chosen in the design spec's open decisions list. Its older "containerd" wording is reconciled here. |
-| Auth crypto | Argon2id for passwords, ES256 for access tokens (JWT), ASP.NET Core Data Protection keys kept in Postgres | Argon2id follows the locked Auth section. The older "Identity password hasher" wording no longer applies. **Settled here.** |
+| Auth crypto | Argon2id for passwords (NSec, spec 0010), ES256 for access tokens (JWT); no ASP.NET Core Data Protection in v1 (spec 0010) | Argon2id follows the locked Auth section. The older "Identity password hasher" wording no longer applies. Console sessions are opaque tokens stored as hashes, so they need no Data Protection keys; a later feature that needs Data Protection decides where its keys live. **Settled here, amended by spec 0010.** |
 | MCP | `ModelContextProtocol.AspNetCore`, the official C# SDK, mounted at `/mcp` inside the host | Agent calls land in the same modules and permission checks as SDK calls. |
 | API contract | OpenAPI 3.1 from `Microsoft.AspNetCore.OpenApi`, committed at `contract/openapi.json` | One source of truth for SDKs, CLI, MCP tools and docs. |
 | Observability | `/healthz` and `/readyz`, JSON logs to stdout from the built in .NET logging, optional Prometheus `/metrics`, OpenTelemetry export off by default | Standard parts and no extra logging library. The built in logger choice is **settled here**. |
@@ -150,7 +152,7 @@ These rules are the architecture. "May reference" is an allow list of repo proje
 6. **Every state change writes its event in the same transaction.** One outbox writer in `Orvano.Infrastructure` takes the caller's open connection and transaction, so it works the same for EF Core and for raw Npgsql.
 7. **Tenant SQL never goes through EF Core or the platform role.** It runs through Npgsql under the project's role with row level security on.
 8. **Background work runs as hosted services in `Orvano.Host`.** The worker, the scheduler and realtime are `BackgroundService` classes in the one process. Tests may switch them off. Production has no such switch until scale out.
-9. **`Orvano.Infrastructure` has its own `DbContext` and schema** for shared tables (outbox, jobs, Data Protection keys). Feature 7 names the schema.
+9. **`Orvano.Infrastructure` has its own `DbContext` and schema** for shared tables (outbox, jobs, data keys). Feature 7 names the schema. No Data Protection keys table in v1 (spec 0010).
 
 ### What the M0 scaffold contains
 
