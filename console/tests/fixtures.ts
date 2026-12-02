@@ -4,6 +4,7 @@ import type {
   MemberBody,
   Page as ApiPage,
   ProblemBody,
+  ProjectBody,
   SessionBody,
 } from "../src/lib/api/types";
 
@@ -44,6 +45,15 @@ export const adminMember: MemberBody = {
   created_at: "2026-12-01T10:00:00.000000Z",
   updated_at: "2026-12-01T10:00:00.000000Z",
   last_seen_at: "2026-12-01T10:00:00.000000Z",
+};
+
+/** The project every project page test opens (spec 0012). */
+export const sampleProject: ProjectBody = {
+  id: "prj_01jf8k2m4q0000000000000000",
+  organization_id: "org_01jf8k2m4q0000000000000000",
+  name: "recipes-prod",
+  created_at: "2026-12-01T10:00:00.000000Z",
+  updated_at: "2026-12-01T10:00:00.000000Z",
 };
 
 /** A page of a list endpoint. */
@@ -105,6 +115,11 @@ export class ApiMock {
     ["GET /v1/account/session", [{ status: 200, body: signedIn }]],
     ["GET /v1/setup", [{ status: 200, body: { claimed: true } }]],
     ["GET /v1/members", [{ status: 200, body: page([adminMember]) }]],
+    ["GET /v1/projects", [{ status: 200, body: page([sampleProject]) }]],
+    [
+      `GET /v1/projects/${sampleProject.id}`,
+      [{ status: 200, body: sampleProject }],
+    ],
   ]);
 
   set(key: string, ...answers: Answer[]) {

@@ -132,17 +132,7 @@ public sealed partial class OrvanoExceptionHandler(ProblemWriter writer, IOption
                 continue;
             }
 
-            return error.Failure == IdParseFailure.WrongType && error.Found is { } found
-                ? new ApiException(
-                    PlatformErrors.IdWrongType,
-                    $"Expected {kind.KindWithArticle} ID ({kind.Prefix}_...) in '{wireName}', got {found.KindWithArticle} ID ({found.Prefix}_...).",
-                    $"Send the ID that starts with {kind.Prefix}_.")
-                : new ApiException(
-                    PlatformErrors.IdInvalid,
-                    $"The value in '{wireName}' is not a valid {kind.Kind} ID.",
-                    error.LooksLikeSecret
-                        ? "This looks like a secret, not an ID. Never send a key or token where an ID belongs."
-                        : $"A {kind.Kind} ID is {kind.Prefix}_ followed by 26 lowercase letters and digits.");
+            return IdProblems.For(kind, wireName, error);
         }
 
         return null;

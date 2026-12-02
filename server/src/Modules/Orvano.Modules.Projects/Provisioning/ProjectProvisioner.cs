@@ -19,8 +19,15 @@ internal abstract record CreateProjectResult
     {
     }
 
-    /// <summary>The project, its row, roles, schema, event and audit row were committed together.</summary>
-    public sealed record Created(ProjectId ProjectId) : CreateProjectResult;
+    /// <summary>
+    /// The project, its row, roles, schema, event and audit row were committed together (or, in a dry run, would have
+    /// been). Carries the project as built, so a dry run answers without reading the rolled back row.
+    /// </summary>
+    public sealed record Created(Project Project) : CreateProjectResult
+    {
+        /// <summary>The new project's ID.</summary>
+        public ProjectId ProjectId => Project.Id;
+    }
 
     /// <summary>The organization already has a project with this name, ignoring case. Nothing was created.</summary>
     public sealed record NameTaken : CreateProjectResult;
@@ -28,8 +35,8 @@ internal abstract record CreateProjectResult
     /// <summary>The organization does not exist. Nothing was created.</summary>
     public sealed record OrganizationNotFound : CreateProjectResult;
 
-    /// <summary>The name breaks the naming rules. Nothing was created.</summary>
-    public sealed record InvalidName(string Reason) : CreateProjectResult;
+    /// <summary>The name breaks the naming rules. Nothing was created. <paramref name="Code"/> is the field code.</summary>
+    public sealed record InvalidName(string Code, string Reason) : CreateProjectResult;
 }
 
 /// <summary>
@@ -65,9 +72,9 @@ internal sealed partial class ProjectProvisioner(
     {
         readiness.ThrowIfNotReady();
 
-        if (!ProjectName.TryCreate(name, out var projectName, out var reason))
+        if (!ProjectName.TryCreate(name, out var projectName, out var code, out var reason))
         {
-            return new CreateProjectResult.InvalidName(reason);
+            return new CreateProjectResult.InvalidName(code, reason);
         }
 
         var project = Project.Create(organizationId, projectName, time.GetUtcNow());
@@ -109,7 +116,7 @@ internal sealed partial class ProjectProvisioner(
         }
 
         LogCreated(logger, project.Id);
-        return new CreateProjectResult.Created(project.Id);
+        return new CreateProjectResult.Created(project);
     }
 
     /// <summary>

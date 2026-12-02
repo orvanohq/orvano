@@ -14,6 +14,7 @@ public sealed class TenantContextHolder : ITenantContext
     private Actor? _actor;
     private int _set;
     private int _requestSet;
+    private int _projectSet;
 
     /// <inheritdoc />
     public OrganizationId? OrganizationId { get; private set; }
@@ -77,5 +78,24 @@ public sealed class TenantContextHolder : ITenantContext
             ClientIp = clientIp;
             RequestId = requestId;
         }
+    }
+
+    /// <summary>
+    /// Sets the project the caller acts in (spec 0012), once, after <see cref="Set"/>. The organization never changes.
+    /// Throws when no caller is set yet, or when a project was already set in this scope.
+    /// </summary>
+    public void SetProject(ProjectId projectId)
+    {
+        if (!IsSet)
+        {
+            throw new InvalidOperationException("Set the caller before the project.");
+        }
+
+        if (ProjectId is not null || Interlocked.Exchange(ref _projectSet, 1) == 1)
+        {
+            throw new InvalidOperationException("The project is already set for this scope.");
+        }
+
+        ProjectId = projectId;
     }
 }

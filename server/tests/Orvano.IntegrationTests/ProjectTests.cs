@@ -1,0 +1,237 @@
+using System.Net;
+using static Orvano.IntegrationTests.AuthTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>Create, list and get a project (spec 0012, AC-1, AC-2, AC-14).</summary>
+public sealed class ProjectEndpointsTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_developer_creates_a_project_with_its_schema_roles_event_and_audit_row()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+
+        using var response = await client.SendAsync(Request(HttpMethod.Post, "/v1/projects", admin, new { name = "  Store  " }), Cancel);
+        var body = await JsonAsync(response, HttpStatusCode.Created, Cancel);
+        var id = body.GetProperty("id").GetString()!;
+        var suffix = id[4..];
+
+        Assert.Equal($"/v1/projects/{id}", response.Headers.Location?.OriginalString);
+        Assert.Equal("Store", body.GetProperty("name").GetString());
+        Assert.Equal(body.GetProperty("created_at").GetString(), body.GetProperty("updated_at").GetString());
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", Cancel, "prj_" + suffix));
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2)", Cancel, $"prj_{suffix}_owner", $"prj_{suffix}_api"));
+        Assert.Equal([admin.AccountId], await ColumnAsync(owner, "SELECT core.typeid('acc', actor_id) FROM core.outbox_events WHERE type = 'project.created'", Cancel));
+        Assert.Equal(["Store"], await ColumnAsync(owner, "SELECT diff->'after'->>'name' FROM core.audit_events WHERE action = 'project.created'", Cancel));
+    }
+
+    [Fact]
+    public async Task A_bad_or_taken_name_is_refused_and_creates_nothing()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        var blank = await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Post, "/v1/projects", admin, new { name = "   " }), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Equal("too_short", blank.GetProperty("errors")[0].GetProperty("code").GetString());
+        var tooLong = await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Post, "/v1/projects", admin, new { name = new string('a', 64) }), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Equal("too_long", tooLong.GetProperty("errors")[0].GetProperty("code").GetString());
+        var control = await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Post, "/v1/projects", admin, new { name = "a\u0007b" }), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Equal("invalid_format", control.GetProperty("errors")[0].GetProperty("code").GetString());
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Post, "/v1/projects", admin, new { name = "STORE" }), Cancel), HttpStatusCode.Conflict, "project.name_taken");
+
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'prj\\_%'", Cancel));
+    }
+
+    [Fact]
+    public async Task Any_member_lists_newest_first_in_pages_and_gets_one_and_an_unknown_id_is_not_found()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var first = await client.CreateProjectIdAsync(admin, "One", Cancel);
+        var second = await client.CreateProjectIdAsync(admin, "Two", Cancel);
+        var third = await client.CreateProjectIdAsync(admin, "Three", Cancel);
+        var (_, viewer) = await host.JoinAsync(admin, "viewer", Cancel);
+
+        var page = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/projects?limit=2", viewer), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal([third, second], page.GetProperty("data").EnumerateArray().Select(p => p.GetProperty("id").GetString()!));
+        var cursor = page.GetProperty("next_cursor").GetString()!;
+        var rest = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, $"/v1/projects?limit=2&cursor={Uri.EscapeDataString(cursor)}", viewer), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal([first], rest.GetProperty("data").EnumerateArray().Select(p => p.GetProperty("id").GetString()!));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, rest.GetProperty("next_cursor").ValueKind);
+
+        var one = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, $"/v1/projects/{second}", viewer), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("Two", one.GetProperty("name").GetString());
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/projects/prj_01jf8k2m4q0000000000000000", viewer), Cancel), HttpStatusCode.NotFound, "project.not_found");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Request(HttpMethod.Post, "/v1/projects", viewer, new { name = "Nope" }), Cancel), HttpStatusCode.Forbidden, "auth.role_required");
+    }
+
+    [Fact]
+    public async Task A_dry_run_create_answers_the_body_and_the_event_and_leaves_no_row_role_or_schema()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+
+        using var request = Request(HttpMethod.Post, "/v1/projects", admin, new { name = "Ghost" });
+        request.Headers.Add("Orvano-Dry-Run", "true");
+        var body = await JsonAsync(await client.SendAsync(request, Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal("Ghost", body.GetProperty("result").GetProperty("name").GetString());
+        Assert.Equal(201, body.GetProperty("status").GetInt32());
+        Assert.Contains(body.GetProperty("effects").GetProperty("events").EnumerateArray(), e => e.GetProperty("type").GetString() == "project.created");
+        var suffix = body.GetProperty("result").GetProperty("id").GetString()![4..];
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", Cancel, "prj_" + suffix));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2)", Cancel, $"prj_{suffix}_owner", $"prj_{suffix}_api"));
+    }
+
+    [Fact]
+    public async Task The_same_idempotency_key_twice_creates_one_project()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+
+        string? firstId = null;
+        for (var i = 0; i < 2; i++)
+        {
+            using var request = Request(HttpMethod.Post, "/v1/projects", admin, new { name = "Once" });
+            request.Headers.Add("Idempotency-Key", "create-once");
+            var body = await JsonAsync(await client.SendAsync(request, Cancel), HttpStatusCode.Created, Cancel);
+            firstId ??= body.GetProperty("id").GetString();
+            Assert.Equal(firstId, body.GetProperty("id").GetString());
+        }
+
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.projects", Cancel));
+    }
+}
+
+/// <summary>The <c>Orvano-Project</c> header on a marked endpoint (spec 0012, AC-8).</summary>
+public sealed class ProjectResolutionTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task The_header_sets_the_project_and_a_walled_read_sees_only_its_rows()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var a = await client.CreateProjectIdAsync(admin, "A", Cancel);
+        var b = await client.CreateProjectIdAsync(admin, "B", Cancel);
+        await client.CreatePlatformAsync(admin, a, "web", "https://a.example.com", Cancel);
+        await client.CreatePlatformAsync(admin, b, "web", "https://b.example.com", Cancel);
+
+        var list = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/platforms", admin, a), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal(["https://a.example.com"], list.GetProperty("data").EnumerateArray().Select(p => p.GetProperty("identifier").GetString()!));
+    }
+
+    [Fact]
+    public async Task A_missing_malformed_wrong_kind_or_unknown_project_is_refused_with_its_code()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/platforms", admin, null), Cancel), HttpStatusCode.BadRequest, "project.required");
+        var invalid = await ApiTestHost.ProblemAsync(await client.SendAsync(ContractCheck.Skip(InProject(HttpMethod.Get, "/v1/platforms", admin, "nope")), Cancel), HttpStatusCode.BadRequest, "id.invalid");
+        Assert.Contains("Orvano-Project", invalid.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        var wrong = await ApiTestHost.ProblemAsync(await client.SendAsync(ContractCheck.Skip(InProject(HttpMethod.Get, "/v1/platforms", admin, "mem_01jf8k2m4q0000000000000000")), Cancel), HttpStatusCode.BadRequest, "id.wrong_type");
+        Assert.Contains("Orvano-Project", wrong.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/platforms", admin, "prj_01jf8k2m4q0000000000000000"), Cancel), HttpStatusCode.NotFound, "project.not_found");
+    }
+
+    [Fact]
+    public async Task A_caller_with_no_session_gets_auth_required_for_any_project_and_no_lookup_happens()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var real = await client.CreateProjectIdAsync(admin, "Real", Cancel);
+
+        using var unknown = new HttpRequestMessage(HttpMethod.Get, "/v1/platforms");
+        unknown.Headers.Add(ProjectHeader, "prj_01jf8k2m4q0000000000000000");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(unknown, Cancel), HttpStatusCode.Unauthorized, "auth.required");
+        using var known = new HttpRequestMessage(HttpMethod.Get, "/v1/platforms");
+        known.Headers.Add(ProjectHeader, real);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(known, Cancel), HttpStatusCode.Unauthorized, "auth.required");
+    }
+
+    [Fact]
+    public async Task An_endpoint_without_the_mark_ignores_a_bad_header()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+
+        using var request = Request(HttpMethod.Get, "/v1/projects", admin);
+        request.Headers.Add(ProjectHeader, "nope");
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request, Cancel)).StatusCode);
+    }
+}
+
+/// <summary>Registering and listing platforms (spec 0012, AC-9, AC-10).</summary>
+public sealed class PlatformEndpointsTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_developer_registers_a_web_origin_in_normal_form_with_its_event_and_audit_row()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        using var response = await client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", admin, project, new { type = "web", name = " Web ", identifier = "HTTPS://App.Example.com:443/" }), Cancel);
+        var body = await JsonAsync(response, HttpStatusCode.Created, Cancel);
+        var id = body.GetProperty("id").GetString()!;
+
+        Assert.Equal($"/v1/platforms/{id}", response.Headers.Location?.OriginalString);
+        Assert.Equal("https://app.example.com", body.GetProperty("identifier").GetString());
+        Assert.Equal("Web", body.GetProperty("name").GetString());
+        Assert.Equal(project, body.GetProperty("project_id").GetString());
+        Assert.Equal(["https://app.example.com"], await ColumnAsync(owner, "SELECT payload->>'identifier' FROM core.outbox_events WHERE type = 'platform.created'", Cancel));
+        Assert.Equal(["web"], await ColumnAsync(owner, "SELECT diff->'after'->>'type' FROM core.audit_events WHERE action = 'platform.created'", Cancel));
+    }
+
+    [Fact]
+    public async Task Duplicates_ignoring_case_are_refused_but_the_same_origin_on_two_projects_is_fine()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var a = await client.CreateProjectIdAsync(admin, "A", Cancel);
+        var b = await client.CreateProjectIdAsync(admin, "B", Cancel);
+
+        await client.CreatePlatformAsync(admin, a, "ios", "com.Example.App", Cancel);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", admin, a, new { type = "ios", name = "Again", identifier = "com.example.app" }), Cancel), HttpStatusCode.Conflict, "platform.identifier_taken");
+        await client.CreatePlatformAsync(admin, a, "android", "com.example.app", Cancel);
+        await client.CreatePlatformAsync(admin, b, "ios", "com.example.app", Cancel);
+    }
+
+    [Fact]
+    public async Task A_bad_identifier_states_the_rule_of_its_type()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        var problem = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", admin, project, new { type = "web", name = "Web", identifier = "https://*.example.com" }), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        var error = problem.GetProperty("errors")[0];
+        Assert.Equal("identifier", error.GetProperty("field").GetString());
+        Assert.Contains("http:// or https://", error.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+}

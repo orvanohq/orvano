@@ -1,4 +1,4 @@
-// Hand written types for the endpoints the console calls (specs 0010 and 0011). The TypeScript SDK replaces them at feature 21.
+// Hand written types for the endpoints the console calls (specs 0010, 0011 and 0012). The TypeScript SDK replaces them at feature 21.
 
 /** `GET /v1/setup`. */
 export type SetupStatus = {
@@ -108,4 +108,26 @@ export type ProblemBody = {
   docs_url: string;
   request_id: string;
   errors?: FieldProblem[];
+};
+
+/** A project of `GET /v1/projects` (spec 0012). */
+export type ProjectBody = {
+  id: string;
+  organization_id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PlatformType = "web" | "ios" | "android";
+
+/** A platform of `GET /v1/platforms` (spec 0012). */
+export type PlatformBody = {
+  id: string;
+  project_id: string;
+  type: PlatformType;
+  name: string;
+  identifier: string;
+  created_at: string;
+  updated_at: string;
 };

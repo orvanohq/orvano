@@ -1,0 +1,37 @@
+using System.Data.Common;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Contracts;
+
+/// <summary>
+/// Reads projects for other modules (spec 0012). Implemented by the Projects module on the app login. A module that
+/// does work for one project calls <see cref="HoldAsync"/> first, so the project cannot be deleted under it.
+/// </summary>
+public interface IProjectDirectory
+{
+    /// <summary>The project, or <see langword="null"/> when no project has this ID.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    Task<ProjectSummary?> FindAsync(ProjectId projectId, CancellationToken cancellationToken);
+
+    /// <summary>Every project of the instance, oldest first.</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    Task<IReadOnlyList<ProjectSummary>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes a shared lock on the project's row in the caller's transaction and answers whether the project exists.
+    /// While the transaction is open, the project cannot be deleted. Run it as the app login, before any <c>SET ROLE</c>
+    /// to a project role, and before touching the project's rows.
+    /// </summary>
+    /// <param name="connection">The caller's open connection.</param>
+    /// <param name="transaction">The caller's open transaction.</param>
+    /// <param name="projectId">The project.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    Task<bool> HoldAsync(DbConnection connection, DbTransaction transaction, ProjectId projectId, CancellationToken cancellationToken);
+}
+
+/// <summary>A project, as other modules see it.</summary>
+/// <param name="Id">The project.</param>
+/// <param name="OrganizationId">The organization it belongs to.</param>
+/// <param name="Name">Its name.</param>
+public sealed record ProjectSummary(ProjectId Id, OrganizationId OrganizationId, string Name);

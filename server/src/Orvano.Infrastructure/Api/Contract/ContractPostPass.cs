@@ -40,6 +40,7 @@ internal static partial class ContractPostPass
         RemoveExtension(document, ContractSchemaTransformer.OmitNullExtension);
         RemoveExtension(document, ContractOperationTransformer.ErrorStatusesExtension);
         RemoveExtension(document, ContractOperationTransformer.AnonymousExtension);
+        RemoveExtension(document, ContractOperationTransformer.ProjectExtension);
         Order(document);
     }
 
@@ -139,6 +140,14 @@ internal static partial class ContractPostPass
             ["description"] = "The csrf_token of the console session. Required on every change made with the session cookie.",
             ["schema"] = new JsonObject { ["type"] = "string" },
         };
+        parameters["Project"] = new JsonObject
+        {
+            ["name"] = ApiHeaders.Project,
+            ["in"] = "header",
+            ["required"] = true,
+            ["description"] = "The ID of the project the call acts in (prj_...).",
+            ["schema"] = new JsonObject { ["type"] = "string", ["pattern"] = WireSchemaRules.IdPattern(Orvano.Wire.Ids.ProjectId.Prefix) },
+        };
         parameters["IdempotencyKey"] = new JsonObject
         {
             ["name"] = ApiHeaders.IdempotencyKey,
@@ -208,6 +217,11 @@ internal static partial class ContractPostPass
     private static void AddParameters(string method, JsonObject operation)
     {
         var added = new List<string>();
+        if (operation[ContractOperationTransformer.ProjectExtension] is not null)
+        {
+            added.Add("Project");
+        }
+
         if (ApiPaths.IsMutating(method.ToUpperInvariant()))
         {
             added.AddRange(["IdempotencyKey", "DryRun"]);

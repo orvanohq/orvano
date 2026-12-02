@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
+import { ProjectsPage } from "@/projects/projects-page";
 import { projectsItem } from "@/shell/nav";
-import { StubPage } from "@/shell/stub-page";
 
 export const metadata: Metadata = { title: projectsItem.title };
 
 export default function Page() {
-  return <StubPage item={projectsItem} />;
+  return <ProjectsPage />;
 }

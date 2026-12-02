@@ -76,6 +76,8 @@ type ApiInit = {
   signal?: AbortSignal;
   /** Extra request headers, such as `Orvano-Invitation-Token`. */
   headers?: Record<string, string>;
+  /** The project the call acts in, sent as `Orvano-Project` (spec 0012). Every platform call passes it. */
+  project?: string;
 };
 
 /**
@@ -93,6 +95,9 @@ export async function apiFetch<T>(
     ...init.headers,
     Accept: "application/json",
   };
+  if (init.project !== undefined) {
+    headers["Orvano-Project"] = init.project;
+  }
   if (init.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }

@@ -4,7 +4,7 @@ import { instanceNav, serviceNavItems } from "../src/shell/nav";
 
 export { instanceNav, serviceNavItems };
 
-export const projectId = "prj_01JF8K2M4Q";
+export const projectId = "prj_01jf8k2m4q0000000000000000";
 
 /** A page path relative to the base URL (`/console/`), so `page.goto(path("/members/"))` works. */
 export const path = (route: string) => `.${route}`;

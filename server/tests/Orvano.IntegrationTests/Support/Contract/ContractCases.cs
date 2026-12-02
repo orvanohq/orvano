@@ -88,6 +88,33 @@ public static class ContractCases
                 var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "admin", ct);
                 return await c.Client.SendAsync(Preview(invitation.Token), ct);
             },
+            // Spec 0012.
+            ["project.create"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Post, "/v1/projects", await c.AdminAsync(ct), new { name = "Store" }), ct),
+            ["project.list"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/projects", admin), ct);
+            },
+            ["project.get"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/projects/{project}", admin), ct);
+            },
+            ["platform.create"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/platforms", admin, project, new { type = "web", name = "Web", identifier = "https://app.example.com" }), ct);
+            },
+            ["platform.list"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                await c.Client.CreatePlatformAsync(admin, project, "web", "https://app.example.com", ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/platforms", admin, project), ct);
+            },
             ["invitation.accept"] = async (c, ct) =>
             {
                 var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "developer", ct);

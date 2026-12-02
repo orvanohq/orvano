@@ -1,0 +1,146 @@
+using System.Net.Sockets;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using NpgsqlTypes;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Tenancy;
+using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Modules.Projects.Resolution;
+
+/// <summary>
+/// What the Projects <c>Identify</c> stage found in <c>Orvano-Project</c>, kept on <c>HttpContext.Features</c> for its
+/// <c>Authorize</c> stage (spec 0012, "Request pipeline").
+/// </summary>
+internal abstract record ProjectResolution
+{
+    private ProjectResolution()
+    {
+    }
+
+    /// <summary>The header is missing or empty.</summary>
+    public sealed record Missing : ProjectResolution;
+
+    /// <summary>The header is not a project ID.</summary>
+    public sealed record Malformed(IdParseError Error) : ProjectResolution;
+
+    /// <summary>No project of the caller's organization has the ID, or there is no caller to ask for.</summary>
+    public sealed record NotFound(ProjectId? ProjectId) : ProjectResolution;
+
+    /// <summary>The project exists in the caller's organization, and the tenant context names it.</summary>
+    public sealed record Found(ProjectId ProjectId) : ProjectResolution;
+}
+
+/// <summary>
+/// Stage 6, order 200, after Auth's (spec 0012): on an endpoint marked <c>RequiresProject</c>, reads
+/// <c>Orvano-Project</c> and, for a caller with an organization, sets the tenant context's project. It refuses nothing
+/// itself; <see cref="ProjectAuthorizeStage"/> does, after Auth's checks, so a caller with no session never learns
+/// whether a project exists.
+/// </summary>
+internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlDataSource database, ILogger<ProjectIdentifyStage> logger)
+{
+    private const string Sql = "SELECT organization_id FROM projects.projects WHERE id = $1";
+
+    public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
+    {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<RequiresProjectMetadata>() is null)
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        context.Features.Set(await ResolveAsync(context, tenant).ConfigureAwait(false));
+        await next(context).ConfigureAwait(false);
+    }
+
+    private async Task<ProjectResolution> ResolveAsync(HttpContext context, TenantContextHolder tenant)
+    {
+        var raw = context.Request.Headers[ApiHeaders.Project] is { Count: > 0 } values ? values[0] : null;
+        if (string.IsNullOrEmpty(raw))
+        {
+            return new ProjectResolution.Missing();
+        }
+
+        if (!OrvanoId.TryParse<ProjectId>(raw, out var projectId, out var error))
+        {
+            return new ProjectResolution.Malformed(error);
+        }
+
+        // No caller, or no organization: read nothing. Auth's Authorize answers 401 or 403 before ours runs.
+        if (!tenant.IsSet || tenant.OrganizationId is not { } organizationId)
+        {
+            return new ProjectResolution.NotFound(projectId);
+        }
+
+        // A caller that already names a project (a test stage, later a key) keeps it; a different header is not found.
+        if (tenant.ProjectId is { } already)
+        {
+            return already == projectId ? new ProjectResolution.Found(projectId) : new ProjectResolution.NotFound(projectId);
+        }
+
+        Guid? owner;
+        try
+        {
+            await using var command = database.CreateCommand(Sql);
+            command.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            owner = await command.ExecuteScalarAsync(context.RequestAborted).ConfigureAwait(false) as Guid?;
+        }
+        catch (Exception exception) when (exception is NpgsqlException or SocketException or TimeoutException or DatabaseNotReadyException)
+        {
+            LogLookupFailed(logger, exception);
+            throw new ApiException(PlatformErrors.ServiceUnavailable, "The project could not be checked.",
+                headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
+        }
+
+        if (owner != organizationId.Value)
+        {
+            return new ProjectResolution.NotFound(projectId);
+        }
+
+        tenant.SetProject(projectId);
+        return new ProjectResolution.Found(projectId);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A project could not be checked; answering service.unavailable")]
+    private static partial void LogLookupFailed(ILogger logger, Exception exception);
+}
+
+/// <summary>
+/// Stage 8, order 200, after Auth's (spec 0012): on an endpoint marked <c>RequiresProject</c>, refuses a missing
+/// (<c>project.required</c>), malformed (<c>id.invalid</c>, <c>id.wrong_type</c>) or unknown
+/// (<c>project.not_found</c>) project.
+/// </summary>
+internal sealed class ProjectAuthorizeStage(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<RequiresProjectMetadata>() is null)
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var writer = ProblemWriter.For(context);
+        switch (context.Features.Get<ProjectResolution>())
+        {
+            case ProjectResolution.Found:
+                await next(context).ConfigureAwait(false);
+                return;
+            case ProjectResolution.Missing or null:
+                await writer.WriteAsync(context, ProjectsErrors.ProjectRequired, $"This call acts in a project, and the request has no {ApiHeaders.Project} header.").ConfigureAwait(false);
+                return;
+            case ProjectResolution.Malformed malformed:
+                await writer.WriteAsync(context, IdProblems.For(malformed.Error.Expected, ApiHeaders.Project, malformed.Error)).ConfigureAwait(false);
+                return;
+            case ProjectResolution.NotFound notFound:
+                await writer.WriteAsync(context, ProjectsErrors.ProjectNotFound,
+                    $"No project of your organization has the ID {notFound.ProjectId} (from the {ApiHeaders.Project} header).").ConfigureAwait(false);
+                return;
+        }
+    }
+}

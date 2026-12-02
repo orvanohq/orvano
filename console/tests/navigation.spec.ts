@@ -38,7 +38,7 @@ test("rail navigation stays in the app with no failed requests", async ({
   ]) {
     await rail.getByRole("link", { name: label }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
-    await expect(page).toHaveURL(/\?project=prj_01JF8K2M4Q$/);
+    await expect(page).toHaveURL(/\?project=prj_01jf8k2m4q0000000000000000$/);
   }
   await rail.getByRole("link", { name: "Projects" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Projects");
