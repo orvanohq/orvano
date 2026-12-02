@@ -127,6 +127,35 @@ public static class AuthTestSupport
         return await SessionFromAsync(response, HttpStatusCode.Created, cancellationToken);
     }
 
+    /// <summary>Invites and accepts a person with <paramref name="role"/>, runs the member pipeline, and answers their member ID.</summary>
+    public static async Task<string> SecondMemberAsync(this OrvanoAppFactory factory, TestSession admin, string role, CancellationToken cancellationToken, string email = "grace@orvano.example.com")
+    {
+        var (memberId, _) = await factory.JoinAsync(admin, role, cancellationToken, email);
+        return memberId;
+    }
+
+    /// <summary>Invites and accepts a person with <paramref name="role"/>, runs the member pipeline, and answers their member ID and session.</summary>
+    public static async Task<(string MemberId, TestSession Session)> JoinAsync(this OrvanoAppFactory factory, TestSession admin, string role, CancellationToken cancellationToken, string email = "grace@orvano.example.com")
+    {
+        using var client = factory.Client();
+        var invitation = await client.InviteAsync(admin, email, role, cancellationToken);
+        var session = await client.AcceptAsync(invitation.Token, cancellationToken);
+        await factory.RunMemberPipelineAsync(cancellationToken);
+        var members = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/members?limit=200", admin), cancellationToken), HttpStatusCode.OK, cancellationToken);
+        var memberId = members.GetProperty("data").EnumerateArray().Single(m => m.GetProperty("account_id").GetString() == session.AccountId).GetProperty("id").GetString()!;
+        return (memberId, session);
+    }
+
+    /// <summary>Relays the outbox, runs the Auth member consumer, the jobs, then the Projects backstop: a removed member's account is gone after.</summary>
+    public static async Task RunRemovalPipelineAsync(this OrvanoAppFactory factory, CancellationToken cancellationToken)
+    {
+        await factory.Relay().RelayOnceAsync(cancellationToken);
+        await factory.Consumers().RunConsumerOnceAsync("auth_members", cancellationToken);
+        await factory.Jobs().RunJobsOnceAsync(cancellationToken);
+        await factory.Relay().RelayOnceAsync(cancellationToken);
+        await factory.Consumers().RunConsumerOnceAsync("projects_members", cancellationToken);
+    }
+
     /// <summary>Relays the outbox, runs the Projects and Auth member consumers, then the due jobs, twice: a member exists after.</summary>
     public static async Task RunMemberPipelineAsync(this OrvanoAppFactory factory, CancellationToken cancellationToken)
     {

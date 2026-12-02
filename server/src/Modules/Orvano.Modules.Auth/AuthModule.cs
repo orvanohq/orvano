@@ -68,6 +68,7 @@ public static class AuthModule
             AccountDeleted.Definition);
 
         services.AddEventConsumer<AuthMembersConsumer>();
+        services.AddJob<DeleteAccountPayload, DeleteAccountJob>(AccountJobs.DeleteAccount);
         services.AddJob<Orvano.Infrastructure.Pipeline.NoPayload, TrimSessionsJob>(AuthJobs.TrimSessions);
         services.AddSchedule(AuthJobs.TrimSessions.Kind, AuthJobs.TrimCron, AuthJobs.TrimSessions, Orvano.Infrastructure.Pipeline.NoPayload.Value);
 

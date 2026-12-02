@@ -208,6 +208,20 @@ errors:
     default_hint: "List the invitations to find the right ID."
     docs_path: "/docs/start/members-and-roles/"
     type: "https://orvano.dev/errors/invitation.not_found"
+  - code: "member.last_admin"
+    status: 409
+    title: "The last admin can't be removed"
+    description: "The change would leave the organization with no admin, so nothing was changed. The organization always keeps at least one admin."
+    default_hint: "Make someone else an admin first."
+    docs_path: "/docs/start/members-and-roles/"
+    type: "https://orvano.dev/errors/member.last_admin"
+  - code: "member.not_found"
+    status: 404
+    title: "Member not found"
+    description: "No member has this ID. They may have been removed already."
+    default_hint: "List the members to find the right ID."
+    docs_path: "/docs/start/members-and-roles/"
+    type: "https://orvano.dev/errors/member.not_found"
   - code: "pagination.cursor_invalid"
     status: 400
     title: "Invalid cursor"

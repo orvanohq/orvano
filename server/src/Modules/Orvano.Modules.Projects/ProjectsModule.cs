@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
@@ -20,7 +21,8 @@ public static class ProjectsModule
 {
     /// <summary>
     /// Registers the module: its DbContext on the <c>projects</c> schema, the project provisioner, its events
-    /// (<c>project.created</c>, <c>organization.created</c>, <c>member.added</c>), the membership and organization
+    /// (<c>project.created</c>, <c>organization.created</c>, <c>member.added</c>, <c>member.role_changed</c>,
+    /// <c>member.removed</c>) and errors, the membership and organization
     /// directories, the first run setup (the <c>projects_setup</c> consumer of <c>instance.claimed</c> and the
     /// <c>projects.setup_organization</c> job), joining (the <c>projects_members</c> consumer and the
     /// <c>projects.add_member</c> job), and the startup task that repairs every project's schema and roles and queues
@@ -40,7 +42,8 @@ public static class ProjectsModule
         services.AddScoped<SetupRepair>();
         services.AddSingleton<IMembershipDirectory, MembershipDirectory>();
         services.AddSingleton<IOrganizationDirectory, OrganizationDirectory>();
-        services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition);
+        services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition, MemberRoleChanged.Definition, MemberRemoved.Definition);
+        services.AddErrors([.. ProjectsErrors.All]);
         services.AddEventConsumer<ProjectsSetupConsumer>();
         services.AddEventConsumer<ProjectsMembersConsumer>();
         services.AddJob<InstanceClaimed, SetupOrganizationJob>(SetupJobs.SetupOrganization);
@@ -57,6 +60,7 @@ public static class ProjectsModule
         ArgumentNullException.ThrowIfNull(v1);
         var members = v1.MapGroup("/members").WithSurface(ApiSurface.Management);
         ListMembersEndpoint.Map(members);
+        ManageMembersEndpoints.Map(members);
         return v1;
     }
 }

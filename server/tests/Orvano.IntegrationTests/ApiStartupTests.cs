@@ -111,6 +111,8 @@ public sealed class ApiStartupTests
             ["invitation.invalid"] = 404,
             ["invitation.expired"] = 410,
             ["invitation.email_taken"] = 409,
+            ["member.not_found"] = 404,
+            ["member.last_admin"] = 409,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

@@ -256,6 +256,57 @@ events:
         - "account_id"
         - "role"
       additionalProperties: false
+  - type: "member.removed"
+    summary: "A member was removed"
+    description: "Sent when an admin removes a member. Their access ends at once, and their account, sessions and invitations are deleted right after (`account.deleted`)."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        member_id:
+          type: "string"
+          pattern: "^mem_[0-9a-hjkmnp-tv-z]{26}$"
+        organization_id:
+          type: "string"
+          pattern: "^org_[0-9a-hjkmnp-tv-z]{26}$"
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        role:
+          type: "string"
+      required:
+        - "member_id"
+        - "organization_id"
+        - "account_id"
+        - "role"
+      additionalProperties: false
+  - type: "member.role_changed"
+    summary: "A member's role changed"
+    description: "Sent when an admin changes a member's role. It applies from the member's next request. Moving someone off `admin` also revokes the invitations they created."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        member_id:
+          type: "string"
+          pattern: "^mem_[0-9a-hjkmnp-tv-z]{26}$"
+        organization_id:
+          type: "string"
+          pattern: "^org_[0-9a-hjkmnp-tv-z]{26}$"
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        from:
+          type: "string"
+        to:
+          type: "string"
+      required:
+        - "member_id"
+        - "organization_id"
+        - "account_id"
+        - "from"
+        - "to"
+      additionalProperties: false
   - type: "organization.created"
     summary: "An organization was created"
     description: "Sent when an organization exists. Version 1 has one, made right after the instance is claimed."

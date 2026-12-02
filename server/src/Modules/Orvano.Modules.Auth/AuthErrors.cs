@@ -25,9 +25,7 @@ internal static class AuthErrors
         "Wait for the number of seconds in Retry-After, then sign in again.",
         "/docs/start/first-run/");
 
-    public static readonly ErrorDefinition CsrfFailed = new("auth.csrf_failed", 403, "Request not from the console",
-        "A change made with a console session must come from the console itself: it needs the `Orvano-Csrf` header from the session, and its `Origin` must be this server's own.",
-        "Send the request from the console. Behind a proxy, check that Api:TrustedProxies lets Orvano see the real scheme and host.");
+    public static readonly ErrorDefinition CsrfFailed = Orvano.Infrastructure.Api.Access.AccessErrors.CsrfFailed;
 
     public static readonly ErrorDefinition CurrentPasswordWrong = new("account.current_password_wrong", 403, "Current password is wrong",
         "A password change needs the account's current password, and the one sent is wrong. Wrong guesses count toward the sign in lock.",

@@ -37,14 +37,17 @@ internal static class MemberJobs
 }
 
 /// <summary>
-/// <c>projects_members</c>: turns each <c>invitation.accepted</c> into a <c>projects.add_member</c> job. Database work
-/// only, safe to repeat (the dedupe key and the job both are).
+/// <c>projects_members</c>: turns each <c>invitation.accepted</c> into a <c>projects.add_member</c> job, and on
+/// <c>account.deleted</c> removes any member row the account still has (the backstop of spec 0011: no member row ever
+/// outlives its account). Database work only, safe to repeat.
 /// </summary>
-internal sealed class ProjectsMembersConsumer(IJobQueue queue) : IEventConsumer
+internal sealed class ProjectsMembersConsumer(IJobQueue queue, IOutboxWriter outbox, IAuditWriter audit, TimeProvider time) : IEventConsumer
 {
+    private const string FindByAccount = "SELECT id, organization_id, role, created_at, updated_at FROM projects.members WHERE account_id = $1 FOR UPDATE";
+
     public string Name => "projects_members";
 
-    public IReadOnlyCollection<EventDefinition>? Types { get; } = [InvitationAccepted.Definition];
+    public IReadOnlyCollection<EventDefinition>? Types { get; } = [InvitationAccepted.Definition, AccountDeleted.Definition];
 
     public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
     {
@@ -52,9 +55,39 @@ internal sealed class ProjectsMembersConsumer(IJobQueue queue) : IEventConsumer
         ArgumentNullException.ThrowIfNull(context);
         foreach (var recorded in events)
         {
-            var accepted = recorded.Event.Payload.Deserialize(OrvanoJsonContext.Default.InvitationAccepted)
-                ?? throw new InvalidOperationException($"The event {recorded.Event.Id} has no invitation.accepted payload.");
-            await MemberJobs.EnqueueAsync(queue, context.Connection, context.Transaction, accepted.AccountId, cancellationToken).ConfigureAwait(false);
+            if (recorded.Event.Type == InvitationAccepted.Type)
+            {
+                var accepted = recorded.Event.Payload.Deserialize(OrvanoJsonContext.Default.InvitationAccepted)
+                    ?? throw new InvalidOperationException($"The event {recorded.Event.Id} has no invitation.accepted payload.");
+                await MemberJobs.EnqueueAsync(queue, context.Connection, context.Transaction, accepted.AccountId, cancellationToken).ConfigureAwait(false);
+            }
+            else if (recorded.Event.Type == AccountDeleted.Type)
+            {
+                var deleted = recorded.Event.Payload.Deserialize(OrvanoJsonContext.Default.AccountDeleted)
+                    ?? throw new InvalidOperationException($"The event {recorded.Event.Id} has no account.deleted payload.");
+                await RemoveLeftoversAsync(deleted.AccountId, context, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task RemoveLeftoversAsync(AccountId accountId, EventConsumerContext context, CancellationToken cancellationToken)
+    {
+        var leftovers = new List<Member>();
+        await using (var find = new NpgsqlCommand(FindByAccount, context.Connection, context.Transaction))
+        {
+            find.Parameters.Add(new NpgsqlParameter { Value = accountId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            await using var reader = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                leftovers.Add(Member.FromDatabase(MemberId.From(reader.GetGuid(0)), OrganizationId.From(reader.GetGuid(1)), accountId,
+                    MemberRoles.FromName(reader.GetString(2)), reader.GetFieldValue<DateTimeOffset>(3), reader.GetFieldValue<DateTimeOffset>(4)));
+            }
+        }
+
+        var now = time.GetUtcNow();
+        foreach (var member in leftovers)
+        {
+            await ManageMembersEndpoints.WriteRemovalAsync(context.Connection, context.Transaction, outbox, audit, member, now, cancellationToken).ConfigureAwait(false);
         }
     }
 }

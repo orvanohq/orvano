@@ -14,6 +14,9 @@ public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Cl
 
     /// <summary>Claims the instance and runs the setup pipeline, so the session's account is the admin member.</summary>
     public Task<TestSession> AdminAsync(CancellationToken cancellationToken) => Factory.ClaimAsAdminAsync(cancellationToken);
+
+    /// <summary>Invites and accepts a second person with <paramref name="role"/>, runs the member pipeline, and answers their member ID.</summary>
+    public Task<string> SecondMemberAsync(TestSession admin, string role, CancellationToken cancellationToken) => Factory.SecondMemberAsync(admin, role, cancellationToken);
 }
 
 /// <summary>
@@ -49,6 +52,18 @@ public static class ContractCases
 
             // Spec 0011.
             ["member.list"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/members", await c.AdminAsync(ct)), ct),
+            ["member.update"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var other = await c.SecondMemberAsync(admin, "developer", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Patch, $"/v1/members/{other}", admin, new { role = "viewer" }), ct);
+            },
+            ["member.remove"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var other = await c.SecondMemberAsync(admin, "viewer", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Delete, $"/v1/members/{other}", admin), ct);
+            },
             ["invitation.create"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Post, "/v1/invitations", await c.AdminAsync(ct), new { email = "grace@orvano.example.com", role = "developer" }), ct),
             ["invitation.list"] = async (c, ct) =>
             {

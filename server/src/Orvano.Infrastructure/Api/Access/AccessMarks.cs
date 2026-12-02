@@ -63,6 +63,11 @@ public static class AccessErrors
         "The caller is a member of the organization, but this call needs a higher role. The `detail` names the role it needs and the role the caller holds. Viewers never make changes.",
         "Ask an admin to change your role on the Members page.",
         "/docs/start/members-and-roles/");
+
+    /// <summary><c>auth.csrf_failed</c>: a change made with a console session failed the CSRF or <c>Origin</c> check (spec 0010).</summary>
+    public static readonly ErrorDefinition CsrfFailed = new("auth.csrf_failed", 403, "Request not from the console",
+        "A change made with a console session must come from the console itself: it needs the `Orvano-Csrf` header from the session, and its `Origin` must be this server's own.",
+        "Send the request from the console. Behind a proxy, check that Api:TrustedProxies lets Orvano see the real scheme and host.");
 }
 
 /// <summary>The lowest role that may call the endpoint (spec 0011, AC-1).</summary>
