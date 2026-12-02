@@ -97,7 +97,7 @@ Spec [0011](../specs/0011-members-roles/index.md) · code in `server/src/Orvano.
   - [x] Console: role aware rail, admin controls and dialogs, pending invitations, the invite page, the `pending` and `none` gate states (AC-16, AC-17)
   - [x] Hardening, docs and close: `RoleMatrixTests`, leak tests, the invitation trim, metrics, the smoke test, the docs page and sample, the amendments (AC-3, AC-14, AC-15, AC-18, AC-19)
 - [x] Verify it: `/check verify members & roles`
-- [ ] Test it: `/test members & roles`
+- [x] Test it: `/test members & roles`
 
 ### 14. Projects & platforms · needs a decision
 Create and manage projects, and register the client apps (web origins, iOS and Android bundle ids) allowed to call them.
