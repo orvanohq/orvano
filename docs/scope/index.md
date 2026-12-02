@@ -34,7 +34,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 11 | Secrets encryption | M1 | done |
 | 12 | Instance admin & console sign in | M1 | done |
 | 13 | Members & roles | M1 | done |
-| 14 | Projects & platforms | M1 | in-progress |
+| 14 | Projects & platforms | M1 | done |
 | 15 | API keys | M1 | planned |
 | 16 | Audit log | M1 | planned |
 | 17 | SDK generator | M2 | planned |
