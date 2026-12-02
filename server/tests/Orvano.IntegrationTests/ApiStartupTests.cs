@@ -107,6 +107,10 @@ public sealed class ApiStartupTests
             ["auth.busy"] = 503,
             ["auth.https_required"] = 400,
             ["auth.role_required"] = 403,
+            ["invitation.not_found"] = 404,
+            ["invitation.invalid"] = 404,
+            ["invitation.expired"] = 410,
+            ["invitation.email_taken"] = 409,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

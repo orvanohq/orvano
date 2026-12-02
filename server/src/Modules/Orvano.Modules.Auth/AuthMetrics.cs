@@ -13,6 +13,7 @@ internal sealed class AuthMetrics
     private readonly Histogram<double> _hashDuration;
     private readonly Counter<long> _csrfRefused;
     private readonly Counter<long> _roleDenied;
+    private readonly Counter<long> _invitations;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -23,6 +24,7 @@ internal sealed class AuthMetrics
         _sessionsEnded = meter.CreateCounter<long>("orvano.auth.sessions.ended", description: "Console sessions ended, by reason.");
         _hashDuration = meter.CreateHistogram<double>("orvano.auth.password_hash.duration", unit: "ms", description: "Time to hash or verify one password.");
         _csrfRefused = meter.CreateCounter<long>("orvano.auth.csrf.refused", description: "Changes refused by the CSRF check, by reason.");
+        _invitations = meter.CreateCounter<long>("orvano.auth.invitations", description: "Invitations created, replaced, revoked and accepted, and invite links refused, by outcome.");
         _roleDenied = meter.CreateCounter<long>("orvano.auth.role_denied", description: "Calls refused because the caller's role is too low, by the role needed.");
     }
 
@@ -40,6 +42,8 @@ internal sealed class AuthMetrics
 
     public void HashDuration(string operation, TimeSpan elapsed) =>
         _hashDuration.Record(elapsed.TotalMilliseconds, new KeyValuePair<string, object?>("operation", operation));
+
+    public void Invitation(string outcome) => _invitations.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 
     public void RoleDenied(string required) => _roleDenied.Add(1, new KeyValuePair<string, object?>("required", required));
 

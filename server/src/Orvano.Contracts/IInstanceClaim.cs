@@ -14,6 +14,9 @@ public interface IInstanceClaim
 }
 
 /// <summary>Who claimed the instance, and the organization name they chose.</summary>
-/// <param name="AccountId">The claiming account, the instance's first admin.</param>
+/// <param name="AccountId">
+/// The claiming account, the instance's first admin, or <see langword="null"/> once that account was removed as a
+/// member and deleted (spec 0011, AC-12). The instance stays claimed either way.
+/// </param>
 /// <param name="OrganizationName">The organization name from the setup form, trimmed.</param>
-public sealed record InstanceClaimInfo(AccountId AccountId, string OrganizationName);
+public sealed record InstanceClaimInfo(AccountId? AccountId, string OrganizationName);

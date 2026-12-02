@@ -20,10 +20,11 @@ public static class ProjectsModule
 {
     /// <summary>
     /// Registers the module: its DbContext on the <c>projects</c> schema, the project provisioner, its events
-    /// (<c>project.created</c>, <c>organization.created</c>, <c>member.added</c>), the membership directory, the first
-    /// run setup (the <c>projects_setup</c> consumer of <c>instance.claimed</c> and the
-    /// <c>projects.setup_organization</c> job), and the startup task that repairs every project's schema and roles and
-    /// queues the setup job again when it never finished. Call it after <c>AddOrvanoDatabase</c> and
+    /// (<c>project.created</c>, <c>organization.created</c>, <c>member.added</c>), the membership and organization
+    /// directories, the first run setup (the <c>projects_setup</c> consumer of <c>instance.claimed</c> and the
+    /// <c>projects.setup_organization</c> job), joining (the <c>projects_members</c> consumer and the
+    /// <c>projects.add_member</c> job), and the startup task that repairs every project's schema and roles and queues
+    /// the setup and member jobs again when they never finished. Call it after <c>AddOrvanoDatabase</c> and
     /// <c>AddOrvanoPipeline</c>.
     /// </summary>
     public static IServiceCollection AddProjectsModule(this IServiceCollection services)
@@ -38,9 +39,12 @@ public static class ProjectsModule
         services.AddScoped<ProjectProvisioner>();
         services.AddScoped<SetupRepair>();
         services.AddSingleton<IMembershipDirectory, MembershipDirectory>();
+        services.AddSingleton<IOrganizationDirectory, OrganizationDirectory>();
         services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition);
         services.AddEventConsumer<ProjectsSetupConsumer>();
+        services.AddEventConsumer<ProjectsMembersConsumer>();
         services.AddJob<InstanceClaimed, SetupOrganizationJob>(SetupJobs.SetupOrganization);
+        services.AddJob<AddMemberPayload, AddMemberJob>(MemberJobs.AddMember);
         return services;
     }
 

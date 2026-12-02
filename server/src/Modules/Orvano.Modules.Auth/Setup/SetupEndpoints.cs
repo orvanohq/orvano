@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Secrets;
@@ -177,7 +178,7 @@ internal static partial class SetupEndpoints
                 return AuthErrors.SetupAlreadyClaimed.Problem("This instance already has its admin account.");
             }
 
-            account = Account.Create(email!, name!, hash, now);
+            account = Account.Create(email!, name!, hash, ApiRole.Admin, now);
             db.Accounts.Add(account);
             db.Instance.Add(new InstanceClaimRow { AccountId = account.Id, OrganizationName = organizationName, ClaimedAt = now });
             started = await sessions.StartAsync(account.Id, now, http, cancellationToken).ConfigureAwait(false);

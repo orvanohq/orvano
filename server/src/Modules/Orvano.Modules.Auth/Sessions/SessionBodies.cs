@@ -9,11 +9,19 @@ namespace Orvano.Modules.Auth.Sessions;
 /// <param name="Account">The signed in account.</param>
 /// <param name="Organization">The account's organization, or <see langword="null"/> while first run setup is finishing.</param>
 /// <param name="Role">The account's role in it: <c>admin</c>, <c>developer</c> or <c>viewer</c>; <see langword="null"/> with no organization.</param>
+/// <param name="Access">
+/// <c>member</c> when the account belongs to the organization; <c>pending</c> while it waits to become a member (right
+/// after the claim or an accepted invitation); <c>none</c> when it was removed and has no access left (spec 0011).
+/// </param>
 /// <param name="CsrfToken">Send it as <c>Orvano-Csrf</c> on every change. <see langword="null"/> in a dry run.</param>
-internal sealed record SessionBody(SessionTimes Session, SessionAccount Account, SessionOrganization? Organization, string? Role, string? CsrfToken)
+internal sealed record SessionBody(SessionTimes Session, SessionAccount Account, SessionOrganization? Organization, string? Role, string Access, string? CsrfToken)
 {
+    public const string AccessMember = "member";
+    public const string AccessPending = "pending";
+    public const string AccessNone = "none";
+
     public static SessionBody From(AccountSessionId sessionId, DateTimeOffset createdAt, DateTimeOffset lastSeenAt, DateTimeOffset expiresAt, TimeSpan idleTimeout,
-        SessionAccount account, AccountMembership? membership, string? csrfToken)
+        SessionAccount account, AccountMembership? membership, string? pendingRole, string? csrfToken)
     {
         var idle = lastSeenAt + idleTimeout;
         return new SessionBody(
@@ -21,6 +29,7 @@ internal sealed record SessionBody(SessionTimes Session, SessionAccount Account,
             account,
             membership is null ? null : new SessionOrganization(membership.OrganizationId, membership.OrganizationName, membership.OrganizationSlug),
             membership?.Role,
+            membership is not null ? AccessMember : pendingRole is not null ? AccessPending : AccessNone,
             csrfToken);
     }
 }

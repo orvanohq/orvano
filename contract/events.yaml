@@ -56,6 +56,22 @@ envelope:
     - "payload"
   additionalProperties: false
 events:
+  - type: "account.deleted"
+    summary: "A console account was deleted"
+    description: "Sent when the account of a removed member is deleted, with its sessions and the invitations it created."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        sessions_ended:
+          type: "integer"
+      required:
+        - "account_id"
+        - "sessions_ended"
+      additionalProperties: false
   - type: "account.password_changed"
     summary: "An account changed its password"
     description: "Sent when an account changes its own password in the console. Every other session of the account ends."
@@ -160,6 +176,61 @@ events:
       required:
         - "account_id"
         - "organization_name"
+      additionalProperties: false
+  - type: "invitation.accepted"
+    summary: "Someone accepted an invitation"
+    description: "Sent when an invited person sets their name and password: their account exists, and they become a member with the invited role right after (`member.added`)."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        invitation_id:
+          type: "string"
+          pattern: "^inv_[0-9a-hjkmnp-tv-z]{26}$"
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        role:
+          type: "string"
+      required:
+        - "invitation_id"
+        - "account_id"
+        - "role"
+      additionalProperties: false
+  - type: "invitation.created"
+    summary: "Someone was invited"
+    description: "Sent when an admin invites an email with a role, or invites the same email again (`replaced: true`, same ID, a new link)."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        invitation_id:
+          type: "string"
+          pattern: "^inv_[0-9a-hjkmnp-tv-z]{26}$"
+        role:
+          type: "string"
+        replaced:
+          type: "boolean"
+      required:
+        - "invitation_id"
+        - "role"
+        - "replaced"
+      additionalProperties: false
+  - type: "invitation.revoked"
+    summary: "An invitation was revoked"
+    description: "Sent when an invitation is deleted before it is used: by an admin, or because the admin who created it was removed or is no longer an admin."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        invitation_id:
+          type: "string"
+          pattern: "^inv_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type: "string"
+      required:
+        - "invitation_id"
+        - "reason"
       additionalProperties: false
   - type: "member.added"
     summary: "A member was added to an organization"

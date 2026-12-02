@@ -49,6 +49,35 @@ public static class ContractCases
 
             // Spec 0011.
             ["member.list"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/members", await c.AdminAsync(ct)), ct),
+            ["invitation.create"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Post, "/v1/invitations", await c.AdminAsync(ct), new { email = "grace@orvano.example.com", role = "developer" }), ct),
+            ["invitation.list"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                await c.Client.InviteAsync(admin, "grace@orvano.example.com", "viewer", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/invitations", admin), ct);
+            },
+            ["invitation.get"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var invitation = await c.Client.InviteAsync(admin, "grace@orvano.example.com", "viewer", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/invitations/{invitation.Id}", admin), ct);
+            },
+            ["invitation.revoke"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var invitation = await c.Client.InviteAsync(admin, "grace@orvano.example.com", "viewer", ct);
+                return await c.Client.SendAsync(Request(HttpMethod.Delete, $"/v1/invitations/{invitation.Id}", admin), ct);
+            },
+            ["invitation.preview"] = async (c, ct) =>
+            {
+                var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "admin", ct);
+                return await c.Client.SendAsync(Preview(invitation.Token), ct);
+            },
+            ["invitation.accept"] = async (c, ct) =>
+            {
+                var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "developer", ct);
+                return await c.Client.SendAsync(Accept(invitation.Token), ct);
+            },
         };
 
     /// <summary>The repo root: the first parent of the test's base folder that holds <c>Orvano.slnx</c>.</summary>

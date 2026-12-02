@@ -54,9 +54,10 @@ internal sealed class ProjectsSetupConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>
-/// <c>projects.setup_organization</c>, in one transaction on the app login: when the account is a member already,
-/// nothing; when an organization exists, only the member (a repair); else the organization and the member, both built
-/// by their aggregates. Writes <c>organization.created</c> and <c>member.added</c> with audit rows, actor <c>system</c>.
+/// <c>projects.setup_organization</c>, in one transaction on the app login: when any member exists already, nothing
+/// (spec 0011: a removed claimant is never added back); when an organization exists, only the member (a repair); else
+/// the organization and the member, both built by their aggregates. Writes <c>organization.created</c> and
+/// <c>member.added</c> with audit rows, actor <c>system</c>.
 /// </summary>
 internal sealed partial class SetupOrganizationJob(
     NpgsqlDataSource database,
@@ -68,7 +69,7 @@ internal sealed partial class SetupOrganizationJob(
 {
     // A constant key, so two runs never interleave even before a row exists to lock.
     private const string Lock = "SELECT pg_advisory_xact_lock(hashtext('orvano.projects.setup_organization'))";
-    private const string FindMember = "SELECT 1 FROM projects.members WHERE account_id = $1";
+    private const string FindAnyMember = "SELECT 1 FROM projects.members LIMIT 1";
     private const string FindOrganization = "SELECT id FROM projects.organizations ORDER BY created_at, id LIMIT 1";
 
     private const string InsertOrganization = """
@@ -89,9 +90,8 @@ internal sealed partial class SetupOrganizationJob(
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteAsync(connection, transaction, Lock, cancellationToken).ConfigureAwait(false);
 
-        await using (var find = new NpgsqlCommand(FindMember, connection, transaction))
+        await using (var find = new NpgsqlCommand(FindAnyMember, connection, transaction))
         {
-            find.Parameters.Add(Uuid(claim.AccountId.Value));
             if (await find.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null)
             {
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
@@ -193,14 +193,16 @@ internal sealed partial class SetupOrganizationJob(
 }
 
 /// <summary>
-/// The Projects startup step for first run (spec 0010, "Repair at start"): when the instance is claimed and the
-/// claiming account is no member yet, the setup job is queued again, so a dead or lost job is redone by a restart.
+/// The Projects startup step for first run and joins (specs 0010 and 0011, "Repair at start"): when the instance is
+/// claimed by an account that still exists and the organization has no member at all, the setup job is queued again.
+/// Then every account waiting for its member (a <c>pending_role</c> in Auth) that has none gets its
+/// <c>projects.add_member</c> job again, so a dead or lost job is redone by a restart.
 /// </summary>
 internal sealed partial class SetupRepair(NpgsqlDataSource database, IJobQueue queue, ChangeCommitter committer, IServiceProvider services, ILogger<SetupRepair> logger)
 {
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        // The Auth module implements the claim; a host without it has nothing to repair.
+        // The Auth module implements the claim and the accounts; a host without it has nothing to repair.
         if (services.GetService<IInstanceClaim>() is not { } instance
             || await instance.GetAsync(cancellationToken).ConfigureAwait(false) is not { } claim)
         {
@@ -209,21 +211,45 @@ internal sealed partial class SetupRepair(NpgsqlDataSource database, IJobQueue q
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await using (var find = new NpgsqlCommand("SELECT 1 FROM projects.members WHERE account_id = $1", connection, transaction))
+        if (claim.AccountId is { } claimant && !await ExistsAsync(connection, transaction, "SELECT 1 FROM projects.members LIMIT 1", null, cancellationToken).ConfigureAwait(false))
         {
-            find.Parameters.Add(SetupOrganizationJob.Uuid(claim.AccountId.Value));
-            if (await find.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null)
+            var queued = await SetupJobs.EnqueueAsync(queue, connection, transaction, new InstanceClaimed(claimant, claim.OrganizationName), cancellationToken).ConfigureAwait(false);
+            LogRepair(logger, claimant, queued is not null);
+        }
+
+        if (services.GetService<IAccountDirectory>() is { } accounts)
+        {
+            foreach (var pending in await accounts.ListPendingAsync(cancellationToken).ConfigureAwait(false))
             {
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                return;
+                // The claimant's own member comes from the setup job above.
+                if (pending == claim.AccountId
+                    || await ExistsAsync(connection, transaction, "SELECT 1 FROM projects.members WHERE account_id = $1", pending, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                var queued = await MemberJobs.EnqueueAsync(queue, connection, transaction, pending, cancellationToken).ConfigureAwait(false);
+                LogMemberRepair(logger, pending, queued is not null);
             }
         }
 
-        var queued = await SetupJobs.EnqueueAsync(queue, connection, transaction, new InstanceClaimed(claim.AccountId, claim.OrganizationName), cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
-        LogRepair(logger, claim.AccountId, queued is not null);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The instance was claimed by {AccountId}, but no organization member exists for it; queued the setup job again: {Queued}")]
+    private static async Task<bool> ExistsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, AccountId? accountId, CancellationToken cancellationToken)
+    {
+        await using var find = new NpgsqlCommand(sql, connection, transaction);
+        if (accountId is { } id)
+        {
+            find.Parameters.Add(SetupOrganizationJob.Uuid(id.Value));
+        }
+
+        return await find.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The instance was claimed by {AccountId}, but the organization has no member; queued the setup job again: {Queued}")]
     private static partial void LogRepair(ILogger logger, AccountId accountId, bool queued);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The account {AccountId} joined but is no member yet; queued its member job again: {Queued}")]
+    private static partial void LogMemberRepair(ILogger logger, AccountId accountId, bool queued);
 }

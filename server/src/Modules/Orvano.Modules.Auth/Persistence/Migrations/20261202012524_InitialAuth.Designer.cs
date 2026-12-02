@@ -13,7 +13,7 @@ using Orvano.Modules.Auth.Persistence;
 namespace Orvano.Modules.Auth.Persistence.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-    [Migration("20261201223411_InitialAuth")]
+    [Migration("20261202012524_InitialAuth")]
     partial class InitialAuth
     {
         /// <inheritdoc />
@@ -61,6 +61,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 
+                    b.Property<string>("PendingRole")
+                        .HasColumnType("text")
+                        .HasColumnName("pending_role");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -72,7 +76,14 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_accounts_email_normalized");
 
-                    b.ToTable("accounts", "auth");
+                    b.HasIndex("PendingRole")
+                        .HasDatabaseName("ix_accounts_pending_role")
+                        .HasFilter("pending_role IS NOT NULL");
+
+                    b.ToTable("accounts", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_accounts_pending_role", "pending_role IN ('admin', 'developer', 'viewer')");
+                        });
                 });
 
             modelBuilder.Entity("Orvano.Modules.Auth.Domain.AccountSession", b =>
@@ -129,7 +140,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("AccountId")
+                    b.Property<Guid?>("AccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
@@ -178,6 +189,71 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.ToTable("sign_in_failures", "auth");
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Auth.Invitations.Invitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<string>("EmailNormalized")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email_normalized");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid?>("InvitedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invited_by");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invitations");
+
+                    b.HasIndex("EmailNormalized")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invitations_email_normalized");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_invitations_expires_at");
+
+                    b.HasIndex("InvitedBy")
+                        .HasDatabaseName("ix_invitations_invited_by");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invitations_token_hash");
+
+                    b.ToTable("invitations", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_invitations_role", "role IN ('admin', 'developer', 'viewer')");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Auth.Domain.AccountSession", b =>
                 {
                     b.HasOne("Orvano.Modules.Auth.Domain.Account", null)
@@ -193,9 +269,17 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.HasOne("Orvano.Modules.Auth.Domain.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
+                        .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_instance_accounts_account_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Invitations.Invitation", b =>
+                {
+                    b.HasOne("Orvano.Modules.Auth.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("InvitedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_invitations_accounts_invited_by");
                 });
 #pragma warning restore 612, 618
         }

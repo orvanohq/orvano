@@ -20,6 +20,8 @@ internal sealed class AuthOptions
 
     public PasswordSettings Password { get; set; } = new();
 
+    public InvitationSettings Invitations { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -40,6 +42,12 @@ internal sealed class AuthOptions
         public int MaxFailures { get; set; } = 5;
 
         public TimeSpan FailureWindow { get; set; } = TimeSpan.FromMinutes(15);
+    }
+
+    internal sealed class InvitationSettings
+    {
+        /// <summary>How long an invite link works (spec 0011): 1 hour to 30 days.</summary>
+        public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(7);
     }
 
     internal sealed class PasswordSettings
@@ -75,6 +83,11 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (sessions.MaxPerAccount is < 1 or > 1_000)
         {
             errors.Add("The setting Auth:Sessions:MaxPerAccount must be between 1 and 1000.");
+        }
+
+        if (options.Invitations.Lifetime < TimeSpan.FromHours(1) || options.Invitations.Lifetime > TimeSpan.FromDays(30))
+        {
+            errors.Add("The setting Auth:Invitations:Lifetime must be between 01:00:00 and 30.00:00:00.");
         }
 
         if (options.SignIn.MaxFailures is < 1 or > 100)

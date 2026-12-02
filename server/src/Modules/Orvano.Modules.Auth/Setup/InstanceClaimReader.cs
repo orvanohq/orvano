@@ -12,7 +12,7 @@ internal sealed class InstanceClaimReader(NpgsqlDataSource database) : IInstance
         await using var command = database.CreateCommand("SELECT account_id, organization_name FROM auth.instance WHERE id = 1");
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? new InstanceClaimInfo(AccountId.From(reader.GetGuid(0)), reader.GetString(1))
+            ? new InstanceClaimInfo(reader.IsDBNull(0) ? null : AccountId.From(reader.GetGuid(0)), reader.GetString(1))
             : null;
     }
 }

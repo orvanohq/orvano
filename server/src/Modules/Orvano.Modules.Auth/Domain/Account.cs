@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.Domain;
@@ -66,8 +67,9 @@ internal static class AccountName
 /// <summary>A console account (spec 0010, "Data model"). Its password is only ever held as an Argon2id PHC string.</summary>
 internal sealed class Account
 {
-    private Account(AccountId id, string email, string emailNormalized, string name, string passwordHash, DateTimeOffset createdAt)
+    private Account(AccountId id, string email, string emailNormalized, string name, string passwordHash, string? pendingRole, DateTimeOffset createdAt)
     {
+        PendingRole = pendingRole;
         Id = id;
         Email = email;
         EmailNormalized = emailNormalized;
@@ -90,14 +92,21 @@ internal sealed class Account
 
     public DateTimeOffset PasswordChangedAt { get; private set; }
 
+    /// <summary>
+    /// The role the account waits to join with (spec 0011): set by the claim (<c>admin</c>) and by an accepted
+    /// invitation, cleared when its member exists. A removed account never has one, so nothing can add it back.
+    /// </summary>
+    public string? PendingRole { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public static Account Create(AccountEmail email, string name, string passwordHash, DateTimeOffset now)
+    /// <summary>A new account that waits to join the organization with <paramref name="pendingRole"/>.</summary>
+    public static Account Create(AccountEmail email, string name, string passwordHash, ApiRole pendingRole, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(email);
-        return new Account(AccountId.New(), email.Value, email.Normalized, name, passwordHash, now);
+        return new Account(AccountId.New(), email.Value, email.Normalized, name, passwordHash, pendingRole.ToName(), now);
     }
 
     public void Rename(string name, DateTimeOffset now)
@@ -166,7 +175,8 @@ internal sealed class InstanceClaimRow
 
     public short Id { get; set; } = OnlyId;
 
-    public AccountId AccountId { get; set; }
+    /// <summary>The claimant, or <see langword="null"/> once they were removed and their account deleted (spec 0011).</summary>
+    public AccountId? AccountId { get; set; }
 
     public required string OrganizationName { get; set; }
 

@@ -11,6 +11,7 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Auth.Accounts;
+using Orvano.Modules.Auth.Invitations;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.Persistence;
 using Orvano.Modules.Auth.Sessions;
@@ -60,8 +61,13 @@ public static class AuthModule
             AccountSignedOut.Definition,
             AccountUpdated.Definition,
             AccountPasswordChanged.Definition,
-            AccountPasswordReset.Definition);
+            AccountPasswordReset.Definition,
+            InvitationCreated.Definition,
+            InvitationRevoked.Definition,
+            InvitationAccepted.Definition,
+            AccountDeleted.Definition);
 
+        services.AddEventConsumer<AuthMembersConsumer>();
         services.AddJob<Orvano.Infrastructure.Pipeline.NoPayload, TrimSessionsJob>(AuthJobs.TrimSessions);
         services.AddSchedule(AuthJobs.TrimSessions.Kind, AuthJobs.TrimCron, AuthJobs.TrimSessions, Orvano.Infrastructure.Pipeline.NoPayload.Value);
 
@@ -72,7 +78,7 @@ public static class AuthModule
     }
 
     /// <summary>
-    /// Maps <c>/v1/setup</c> and <c>/v1/account</c> into the <c>/v1</c> group. Every one is tagged <c>management</c>:
+    /// Maps <c>/v1/setup</c>, <c>/v1/account</c>, <c>/v1/invitations</c> and <c>/v1/invitation</c> into the <c>/v1</c> group. Every one is tagged <c>management</c>:
     /// console only, in no SDK.
     /// </summary>
     public static IEndpointRouteBuilder MapAuthEndpoints(this RouteGroupBuilder v1)
@@ -82,6 +88,8 @@ public static class AuthModule
         var account = v1.MapGroup("/account").WithSurface(Wire.Api.ApiSurface.Management);
         SessionEndpoints.Map(account);
         UpdateAccountEndpoint.Map(account);
+        InvitationEndpoints.Map(v1.MapGroup("/invitations").WithSurface(Wire.Api.ApiSurface.Management));
+        AcceptEndpoints.Map(v1.MapGroup("/invitation").WithSurface(Wire.Api.ApiSurface.Management));
         return v1;
     }
 }

@@ -42,6 +42,7 @@ public static class OrvanoId
         Describe<RequestId>(),
         Describe<JobId>(),
         Describe<ScheduleId>(),
+        Describe<InvitationId>(),
     ];
 
     /// <summary>

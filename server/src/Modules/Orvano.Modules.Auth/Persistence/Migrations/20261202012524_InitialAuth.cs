@@ -26,12 +26,14 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     name = table.Column<string>(type: "text", nullable: false),
                     password_hash = table.Column<string>(type: "text", nullable: false),
                     password_changed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    pending_role = table.Column<string>(type: "text", nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_accounts", x => x.id);
+                    table.CheckConstraint("ck_accounts_pending_role", "pending_role IN ('admin', 'developer', 'viewer')");
                 });
 
             migrationBuilder.CreateTable(
@@ -81,7 +83,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 columns: table => new
                 {
                     id = table.Column<short>(type: "smallint", nullable: false),
-                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: true),
                     organization_name = table.Column<string>(type: "text", nullable: false),
                     claimed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
@@ -95,7 +97,35 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         principalSchema: "auth",
                         principalTable: "accounts",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Restrict);
+                        onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "invitations",
+                schema: "auth",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    email = table.Column<string>(type: "text", nullable: false),
+                    email_normalized = table.Column<string>(type: "text", nullable: false),
+                    role = table.Column<string>(type: "text", nullable: false),
+                    token_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    invited_by = table.Column<Guid>(type: "uuid", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_invitations", x => x.id);
+                    table.CheckConstraint("ck_invitations_role", "role IN ('admin', 'developer', 'viewer')");
+                    table.ForeignKey(
+                        name: "fk_invitations_accounts_invited_by",
+                        column: x => x.invited_by,
+                        principalSchema: "auth",
+                        principalTable: "accounts",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.SetNull);
                 });
 
             migrationBuilder.CreateIndex(
@@ -119,10 +149,43 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "ix_accounts_pending_role",
+                schema: "auth",
+                table: "accounts",
+                column: "pending_role",
+                filter: "pending_role IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_instance_account_id",
                 schema: "auth",
                 table: "instance",
                 column: "account_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_invitations_email_normalized",
+                schema: "auth",
+                table: "invitations",
+                column: "email_normalized",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_invitations_expires_at",
+                schema: "auth",
+                table: "invitations",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_invitations_invited_by",
+                schema: "auth",
+                table: "invitations",
+                column: "invited_by");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_invitations_token_hash",
+                schema: "auth",
+                table: "invitations",
+                column: "token_hash",
+                unique: true);
         }
 
         /// <inheritdoc />
@@ -134,6 +197,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "instance",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "invitations",
                 schema: "auth");
 
             migrationBuilder.DropTable(

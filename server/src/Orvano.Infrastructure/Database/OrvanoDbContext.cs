@@ -30,6 +30,7 @@ public abstract class OrvanoDbContext : DbContext
         configurationBuilder.Properties<AuditEventId>().HaveConversion<OrvanoIdValueConverter<AuditEventId>>();
         configurationBuilder.Properties<EventId>().HaveConversion<OrvanoIdValueConverter<EventId>>();
         configurationBuilder.Properties<RequestId>().HaveConversion<OrvanoIdValueConverter<RequestId>>();
+        configurationBuilder.Properties<InvitationId>().HaveConversion<OrvanoIdValueConverter<InvitationId>>();
         configurationBuilder.Properties<ActorType>().HaveConversion<ActorTypeValueConverter>();
     }
 }

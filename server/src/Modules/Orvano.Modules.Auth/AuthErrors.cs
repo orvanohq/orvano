@@ -42,11 +42,28 @@ internal static class AuthErrors
         "Serve Orvano over HTTPS (the Compose stack does), or use localhost.",
         "/docs/start/first-run/");
 
-    public static readonly ErrorDefinition RoleRequired = new("auth.role_required", 403, "Your role can't do this",
-        "The caller is a member of the organization, but this call needs a higher role. The `detail` names the role it needs and the role the caller holds. Viewers never make changes.",
-        "Ask an admin to change your role on the Members page.",
+    public static readonly ErrorDefinition RoleRequired = Orvano.Infrastructure.Api.Access.AccessErrors.RoleRequired;
+
+    public static readonly ErrorDefinition InvitationNotFound = new("invitation.not_found", 404, "Invitation not found",
+        "No invitation has this ID. It may have been accepted, revoked or replaced by a new one, or it never existed.",
+        "List the invitations to find the right ID.",
+        "/docs/start/members-and-roles/");
+
+    public static readonly ErrorDefinition InvitationInvalid = new("invitation.invalid", 404, "Invite link not valid",
+        "The invite link's token matches no invitation: it was used, revoked or replaced by a newer link, or it was never made.",
+        "Ask an admin for a new link. If you already joined, sign in.",
+        "/docs/start/members-and-roles/");
+
+    public static readonly ErrorDefinition InvitationExpired = new("invitation.expired", 410, "Invite link expired",
+        "The invitation's `expires_at` has passed, so its link no longer works.",
+        "Ask an admin for a new link.",
+        "/docs/start/members-and-roles/");
+
+    public static readonly ErrorDefinition InvitationEmailTaken = new("invitation.email_taken", 409, "Already a member",
+        "An account with this email exists already, so it cannot be invited.",
+        "They can sign in. If they were just removed, try again in a minute.",
         "/docs/start/members-and-roles/");
 
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [RoleRequired, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
+        [RoleRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
 }

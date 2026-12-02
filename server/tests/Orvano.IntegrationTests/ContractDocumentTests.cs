@@ -35,7 +35,7 @@ public sealed class ContractDocumentTests
         var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
         Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
         Assert.Equal(
-            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/members", "/v1/setup", "/v1/setup/claim"],
+            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations", "/v1/invitations/{invitation_id}", "/v1/members", "/v1/setup", "/v1/setup/claim"],
             paths);
         Assert.DoesNotContain(paths, p => p.Contains("healthz", StringComparison.Ordinal) || p.Contains("readyz", StringComparison.Ordinal) || p.Contains("console", StringComparison.Ordinal));
         foreach (var shared in ContractDocument.SharedSchemas)
@@ -64,7 +64,7 @@ public sealed class ContractDocumentTests
         Assert.All(operations.Values, o => Assert.Null(o.Operation["x-orvano-anonymous"]));
         Assert.DoesNotContain("x-orvano-anonymous", document.ToJsonString(), StringComparison.Ordinal);
 
-        string[] anonymous = ["account.create_session", "contract.get_errors", "contract.get_events", "contract.get_openapi", "setup.claim", "setup.get_status"];
+        string[] anonymous = ["account.create_session", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "setup.claim", "setup.get_status"];
         Assert.Equal(anonymous, operations.Values.Where(o => o.Operation["security"]!.AsArray().Count == 0).Select(o => o.Id).Order(StringComparer.Ordinal));
         foreach (var (id, method, operation) in operations.Values)
         {
@@ -79,7 +79,7 @@ public sealed class ContractDocumentTests
             Assert.True(expectCsrf == parameters.Contains("#/components/parameters/Csrf"), $"{id}: Orvano-Csrf expected {expectCsrf}");
         }
 
-        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update"], operations.Values.Where(o => (o.Operation["parameters"] as JsonArray ?? []).Any(p => p!["$ref"]?.GetValue<string>() == "#/components/parameters/Csrf")).Select(o => o.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update", "invitation.create", "invitation.revoke"], operations.Values.Where(o => (o.Operation["parameters"] as JsonArray ?? []).Any(p => p!["$ref"]?.GetValue<string>() == "#/components/parameters/Csrf")).Select(o => o.Id).Order(StringComparer.Ordinal));
     }
 
     [Fact]

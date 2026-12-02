@@ -24,7 +24,8 @@ internal sealed record ValidSession(
     string Email,
     string Name,
     DateTimeOffset AccountCreatedAt,
-    string CsrfToken);
+    string CsrfToken,
+    string? PendingRole = null);
 
 /// <summary>
 /// The caller of a request identified by a session cookie (spec 0010, "Identify"). Its presence on
@@ -49,7 +50,7 @@ internal sealed class SessionTokens(NpgsqlDataSource database, IOptions<AuthOpti
     private static readonly byte[] CsrfLabel = Encoding.UTF8.GetBytes("orvano/csrf/v1");
 
     private const string Lookup = """
-        SELECT s.id, s.account_id, s.created_at, s.last_seen_at, s.expires_at, a.email, a.name, a.created_at
+        SELECT s.id, s.account_id, s.created_at, s.last_seen_at, s.expires_at, a.email, a.name, a.created_at, a.pending_role
         FROM auth.account_sessions s JOIN auth.accounts a ON a.id = s.account_id
         WHERE s.token_hash = $1
         """;
@@ -120,7 +121,8 @@ internal sealed class SessionTokens(NpgsqlDataSource database, IOptions<AuthOpti
             reader.GetString(5),
             reader.GetString(6),
             reader.GetFieldValue<DateTimeOffset>(7),
-            CsrfOf(raw));
+            CsrfOf(raw),
+            reader.IsDBNull(8) ? null : reader.GetString(8));
         CryptographicOperations.ZeroMemory(raw);
 
         return session.ExpiresAt <= now || session.LastSeenAt + options.Value.Sessions.IdleTimeout <= now ? null : session;

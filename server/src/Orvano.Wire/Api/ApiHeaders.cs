@@ -36,6 +36,9 @@ public static class ApiHeaders
     /// <summary>The CSRF token of a console session, required on every change made with the session cookie (spec 0010).</summary>
     public const string Csrf = "Orvano-Csrf";
 
+    /// <summary>An invite link's token, sent by the invite page to preview the invitation (spec 0011). Never logged.</summary>
+    public const string InvitationToken = "Orvano-Invitation-Token";
+
     /// <summary>The console session cookie: host only, <c>Secure</c>, <c>HttpOnly</c>, <c>SameSite=Strict</c> (spec 0010).</summary>
     public const string SessionCookie = "__Host-orvano_session";
 

@@ -198,7 +198,7 @@ internal static partial class SessionEndpoints
         var session = Caller(http);
         var membership = await members.FindByAccountAsync(session.AccountId, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(SessionBody.From(session.SessionId, session.CreatedAt, session.LastSeenAt, session.ExpiresAt, sessions.Settings.Sessions.IdleTimeout,
-            new SessionAccount(session.AccountId, session.Email, session.Name, session.AccountCreatedAt), membership, session.CsrfToken));
+            new SessionAccount(session.AccountId, session.Email, session.Name, session.AccountCreatedAt), membership, session.PendingRole, session.CsrfToken));
     }
 
     private static Task<NoContent> SignOutAsync(HttpContext http, SessionIssuer sessions, IDryRunContext dryRun, AuthMetrics metrics, TimeProvider time, CancellationToken cancellationToken) =>

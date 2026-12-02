@@ -95,7 +95,7 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(1, errors["version"]!.GetValue<int>());
         Assert.Equal(ErrorDefinition.TypeBase, errors["type_base"]!.GetValue<string>());
-        Assert.Equal(32, entries.Count);
+        Assert.Equal(36, entries.Count);
         Assert.Equal(codes.Order(StringComparer.Ordinal), codes);
         Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
         Assert.All(entries, e =>
@@ -117,8 +117,8 @@ public sealed class ContractCatalogTests
         var events = FromYaml(await File.ReadAllTextAsync(Path.Combine(ContractCases.RepoRoot, "contract", "events.yaml"), Cancel))!;
         var all = events["events"]!.AsArray();
         Assert.Equal(
-            ["account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated", "instance.claimed",
-             "member.added", "organization.created", "project.created"],
+            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated", "instance.claimed",
+             "invitation.accepted", "invitation.created", "invitation.revoked", "member.added", "organization.created", "project.created"],
             all.Select(e => e!["type"]!.GetValue<string>()));
         var entry = all.Single(e => e!["type"]!.GetValue<string>() == "project.created")!;
 
@@ -143,8 +143,8 @@ public sealed class ContractCatalogTests
         var errors = JsonNode.Parse(await client.GetStringAsync("/v1/contract/errors", Cancel))!;
 
         Assert.Equal(
-            ["account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated", "instance.claimed",
-             "member.added", "organization.created", "probe.created", "project.created"],
+            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated", "instance.claimed",
+             "invitation.accepted", "invitation.created", "invitation.revoked", "member.added", "organization.created", "probe.created", "project.created"],
             events["events"]!.AsArray().Select(e => e!["type"]!.GetValue<string>()));
         Assert.Contains("probe.name_taken", errors["errors"]!.AsArray().Select(e => e!["code"]!.GetValue<string>()));
         Assert.Equal(StatusCodes.Status200OK, (int)(await client.GetAsync("/v1/contract/errors", Cancel)).StatusCode);

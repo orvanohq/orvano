@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Orvano.Wire.Errors;
 
 namespace Orvano.Infrastructure.Api.Access;
 
@@ -54,6 +55,16 @@ public static class ApiRoles
     }
 }
 
+/// <summary>The access error codes. The Auth module, which answers them in its <c>Authorize</c> stage, registers them.</summary>
+public static class AccessErrors
+{
+    /// <summary><c>auth.role_required</c>: the caller's role is below the endpoint's mark (spec 0011, AC-2).</summary>
+    public static readonly ErrorDefinition RoleRequired = new("auth.role_required", 403, "Your role can't do this",
+        "The caller is a member of the organization, but this call needs a higher role. The `detail` names the role it needs and the role the caller holds. Viewers never make changes.",
+        "Ask an admin to change your role on the Members page.",
+        "/docs/start/members-and-roles/");
+}
+
 /// <summary>The lowest role that may call the endpoint (spec 0011, AC-1).</summary>
 /// <param name="Role">The role.</param>
 public sealed record RequiresRoleMetadata(ApiRole Role);
@@ -82,12 +93,15 @@ public sealed record CallerRole(ApiRole Role);
 /// </summary>
 public static class AccessConventions
 {
-    /// <summary>Only a caller holding <paramref name="role"/> or a higher one may call the endpoint.</summary>
+    /// <summary>
+    /// Only a caller holding <paramref name="role"/> or a higher one may call the endpoint. Declares
+    /// <c>auth.role_required</c>, which the <c>Authorize</c> stage answers to a lower role.
+    /// </summary>
     public static TBuilder RequiresRole<TBuilder>(this TBuilder builder, ApiRole role)
         where TBuilder : IEndpointConventionBuilder
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return builder.WithMetadata(new RequiresRoleMetadata(role));
+        return builder.WithMetadata(new RequiresRoleMetadata(role), new Conventions.DeclaredErrorsMetadata([AccessErrors.RoleRequired]));
     }
 
     /// <summary>Only a person signed in to the console may call the endpoint, whatever their role.</summary>

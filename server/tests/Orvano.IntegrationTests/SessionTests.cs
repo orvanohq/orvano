@@ -275,11 +275,11 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
     }
 
     [Fact]
-    public async Task The_real_host_marks_exactly_the_six_anonymous_operations()
+    public async Task The_real_host_marks_exactly_the_eight_anonymous_operations()
     {
         await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
         Assert.Equal(
-            ["account.create_session", "contract.get_errors", "contract.get_events", "contract.get_openapi", "setup.claim", "setup.get_status"],
+            ["account.create_session", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "setup.claim", "setup.get_status"],
             AnonymousOperations(host));
 
         // A planted anonymous endpoint is caught.

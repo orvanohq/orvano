@@ -74,6 +74,8 @@ public static class AuthTestSupport
     {
         await factory.WaitForSetupAsync();
         await factory.Consumers().EnsureCursorAsync("projects_setup", cancellationToken);
+        await factory.Consumers().EnsureCursorAsync("projects_members", cancellationToken);
+        await factory.Consumers().EnsureCursorAsync("auth_members", cancellationToken);
         using var client = factory.Client();
         using var response = await client.PostAsJsonAsync("/v1/setup/claim", ClaimBody(), cancellationToken);
         return await SessionFromAsync(response, HttpStatusCode.Created, cancellationToken);
@@ -85,6 +87,57 @@ public static class AuthTestSupport
         var session = await factory.ClaimAsync(cancellationToken);
         await factory.RunSetupPipelineAsync(cancellationToken);
         return session;
+    }
+
+    /// <summary>An invitation made through <c>POST /v1/invitations</c>: its ID, token and link.</summary>
+    public sealed record TestInvitation(string Id, string Token, string AcceptUrl, JsonElement Body);
+
+    /// <summary>Invites an email with a role as the admin session, and checks the <c>201</c>.</summary>
+    public static async Task<TestInvitation> InviteAsync(this HttpClient client, TestSession admin, string email, string role, CancellationToken cancellationToken)
+    {
+        using var response = await client.SendAsync(Request(HttpMethod.Post, "/v1/invitations", admin, new { email, role }), cancellationToken);
+        var body = await JsonAsync(response, HttpStatusCode.Created, cancellationToken);
+        return new TestInvitation(body.GetProperty("id").GetString()!, body.GetProperty("token").GetString()!, body.GetProperty("accept_url").GetString()!, body);
+    }
+
+    /// <summary>A preview request: <c>GET /v1/invitation</c> with the token header.</summary>
+    public static HttpRequestMessage Preview(string token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/v1/invitation");
+        request.Headers.Add("Orvano-Invitation-Token", token);
+        return request;
+    }
+
+    /// <summary>An accept request: <c>POST /v1/invitation/accept</c>.</summary>
+    public static HttpRequestMessage Accept(string token, string name = "Grace Hopper", string password = "another horse battery staple", TestSession? cookieOf = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/v1/invitation/accept") { Content = JsonContent.Create(new { token, name, password }) };
+        if (cookieOf is not null)
+        {
+            request.Headers.Add("Cookie", $"{CookieName}={cookieOf.Cookie}");
+        }
+
+        return request;
+    }
+
+    /// <summary>Accepts an invitation and returns the new session.</summary>
+    public static async Task<TestSession> AcceptAsync(this HttpClient client, string token, CancellationToken cancellationToken, string name = "Grace Hopper")
+    {
+        using var response = await client.SendAsync(Accept(token, name), cancellationToken);
+        return await SessionFromAsync(response, HttpStatusCode.Created, cancellationToken);
+    }
+
+    /// <summary>Relays the outbox, runs the Projects and Auth member consumers, then the due jobs, twice: a member exists after.</summary>
+    public static async Task RunMemberPipelineAsync(this OrvanoAppFactory factory, CancellationToken cancellationToken)
+    {
+        for (var round = 0; round < 2; round++)
+        {
+            await factory.Relay().RelayOnceAsync(cancellationToken);
+            await factory.Consumers().RunConsumerOnceAsync("projects_members", cancellationToken);
+            await factory.Jobs().RunJobsOnceAsync(cancellationToken);
+            await factory.Relay().RelayOnceAsync(cancellationToken);
+            await factory.Consumers().RunConsumerOnceAsync("auth_members", cancellationToken);
+        }
     }
 
     /// <summary>Signs in and returns the new session.</summary>

@@ -79,7 +79,7 @@ internal sealed class SessionIssuer(AuthDbContext db, IOptions<AuthOptions> opti
     /// <summary>The session body for a session just started.</summary>
     public SessionBody BodyFor(StartedSession started, Account account, AccountMembership? membership, bool dryRun) =>
         SessionBody.From(started.Session.Id, started.Session.CreatedAt, started.Session.LastSeenAt, started.Session.ExpiresAt,
-            options.Value.Sessions.IdleTimeout, SessionAccount.From(account), membership, dryRun ? null : started.Token.CsrfToken);
+            options.Value.Sessions.IdleTimeout, SessionAccount.From(account), membership, account.PendingRole, dryRun ? null : started.Token.CsrfToken);
 
     public static NpgsqlTransaction Raw(IDbContextTransaction transaction)
     {
