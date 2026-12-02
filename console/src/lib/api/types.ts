@@ -24,6 +24,11 @@ export type SessionBody = {
   };
   organization: { id: string; name: string; slug: string } | null;
   role: MemberRole | null;
+  /**
+   * `member` in the organization; `pending` while waiting to become a member (right after the claim or joining);
+   * `none` once removed (spec 0011).
+   */
+  access: "member" | "pending" | "none";
   csrf_token: string | null;
 };
 
@@ -54,6 +59,34 @@ export type MemberBody = {
   created_at: string;
   updated_at: string;
   last_seen_at: string | null;
+};
+
+/** An invitation of `GET /v1/invitations` (spec 0011). */
+export type InvitationBody = {
+  id: string;
+  email: string;
+  role: MemberRole;
+  invited_by: { account_id: string; name: string } | null;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+  expired: boolean;
+};
+
+/** `POST /v1/invitations`: the invitation with its one time link. */
+export type InvitationCreatedBody = InvitationBody & {
+  token: string | null;
+  accept_url: string | null;
+  replaced: boolean;
+};
+
+/** `GET /v1/invitation`: what an invite link offers. */
+export type InvitationPreview = {
+  email: string;
+  role: MemberRole;
+  organization: { name: string };
+  invited_by_name: string | null;
+  expires_at: string;
 };
 
 /** One bad field of a `request.validation_failed` problem. */

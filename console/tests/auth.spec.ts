@@ -93,7 +93,12 @@ test.describe("the session gate", () => {
     api,
   }) => {
     api.signedOut(false);
-    const fresh = { ...signedIn, organization: null, role: null };
+    const fresh = {
+      ...signedIn,
+      organization: null,
+      role: null,
+      access: "pending" as const,
+    };
     api.set("POST /v1/setup/claim", created(fresh));
     await page.goto(path("/setup/"));
     await hydrated(page);
@@ -134,7 +139,12 @@ test.describe("the session gate", () => {
     api,
   }) => {
     await page.clock.install();
-    const fresh = { ...signedIn, organization: null, role: null };
+    const fresh = {
+      ...signedIn,
+      organization: null,
+      role: null,
+      access: "pending" as const,
+    };
     api.set("GET /v1/account/session", { status: 200, body: fresh });
     await page.goto(path("/"));
     await expect(

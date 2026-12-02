@@ -12,6 +12,8 @@ export const setupKey = ["setup"] as const;
 /** The two pages a signed out person may see. They live in the `(entry)` route group. */
 export const setupRoute = "/setup/";
 export const signInRoute = "/sign-in/";
+/** The invite page: reachable signed in and signed out, and never redirected away by the gate (spec 0011). */
+export const inviteRoute = "/invite/";
 export const projectsRoute = "/";
 
 export const basePath = "/console";
@@ -41,6 +43,10 @@ export function currentNext(): string {
 /** Drops the trailing slash, so `/setup/` and `/setup` compare equal. */
 export function normalisePath(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+}
+
+export function isInvitePath(pathname: string): boolean {
+  return normalisePath(pathname) === normalisePath(inviteRoute);
 }
 
 export function isEntryPath(pathname: string): boolean {

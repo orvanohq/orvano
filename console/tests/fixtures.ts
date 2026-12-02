@@ -30,6 +30,7 @@ export const signedIn: SessionBody = {
     slug: "acme",
   },
   role: "admin",
+  access: "member",
   csrf_token: "csrf-token-for-tests",
 };
 

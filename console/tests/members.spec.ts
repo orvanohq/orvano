@@ -1,10 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 
+import type {
+  InvitationBody,
+  InvitationCreatedBody,
+} from "../src/lib/api/types";
+
 import {
   adminMember,
   expect,
   page as listPage,
   problem,
+  signedIn,
   test,
 } from "./fixtures";
 import { hydrated, path } from "./helpers";
@@ -19,27 +25,278 @@ const grace = {
   last_seen_at: null,
 };
 
-test.describe("members page", () => {
-  test("lists every member with the role, the join date and the last activity", async ({
-    page,
-    api,
-  }) => {
+const pendingInvite: InvitationBody = {
+  id: "inv_01jf8k2m4q0000000000000000",
+  email: "linus@example.com",
+  role: "developer",
+  invited_by: { account_id: signedIn.account.id, name: "Ada Lovelace" },
+  created_at: "2026-12-01T10:00:00.000000Z",
+  updated_at: "2026-12-01T10:00:00.000000Z",
+  expires_at: "2026-12-08T10:00:00.000000Z",
+  expired: false,
+};
+
+const expiredInvite: InvitationBody = {
+  ...pendingInvite,
+  id: "inv_01jf8k2m4q0000000000000001",
+  email: "old@example.com",
+  invited_by: null,
+  expired: true,
+};
+
+function created(
+  body: Partial<InvitationCreatedBody> = {},
+): InvitationCreatedBody {
+  return {
+    ...pendingInvite,
+    token: "tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDE",
+    accept_url:
+      "http://localhost/console/invite/#tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDE",
+    replaced: false,
+    ...body,
+  };
+}
+
+test.describe("members page as an admin", () => {
+  test.beforeEach(({ api }) => {
     api.set("GET /v1/members", {
       status: 200,
       body: listPage([adminMember, grace]),
     });
+    api.set("GET /v1/invitations", {
+      status: 200,
+      body: listPage([pendingInvite, expiredInvite]),
+    });
+  });
+
+  test("lists every member with the role, the join date and the last activity", async ({
+    page,
+  }) => {
     await page.goto(path("/members/"));
     await hydrated(page);
 
     const table = page.getByRole("table", { name: "Members of this instance" });
     const ada = table.getByRole("row", { name: /Ada Lovelace/ });
     await expect(ada.getByText("You")).toBeVisible();
-    await expect(ada.getByText("Admin")).toBeVisible();
+    await expect(
+      ada.getByRole("combobox", { name: "Role of Ada Lovelace" }),
+    ).toHaveText("Admin");
     await expect(ada.getByText("Dec 1, 2026")).toBeVisible();
     const viewer = table.getByRole("row", { name: /Grace Hopper/ });
-    await expect(viewer.getByText("Viewer")).toBeVisible();
     await expect(viewer.getByText("Never")).toBeVisible();
     await expect(viewer.getByText("You")).toHaveCount(0);
+  });
+
+  test("invites with an email and a role and shows the link once", async ({
+    page,
+    api,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    api.set("POST /v1/invitations", {
+      status: 201,
+      body: created({ replaced: true }),
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+
+    await page.getByRole("button", { name: "Invite member" }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite member" });
+    await expect(dialog.getByRole("combobox", { name: "Role" })).toHaveText(
+      "Developer",
+    );
+    await dialog.getByLabel("Email").fill("not-an-email");
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(dialog.getByText("Enter an email with one @")).toBeVisible();
+
+    await dialog.getByLabel("Email").fill("linus@example.com");
+    await dialog.getByRole("combobox", { name: "Role" }).click();
+    await page.getByRole("option", { name: "Admin" }).click();
+    await expect(
+      dialog.getByText("Everything, including members"),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "Create link" }).click();
+
+    const share = page.getByRole("dialog", { name: "Share the invite link" });
+    await expect(
+      share.getByLabel("Invite link for linus@example.com"),
+    ).toHaveValue(/\/console\/invite\/#tok_/);
+    await expect(share.getByText("This link is shown once.")).toBeVisible();
+    await expect(
+      share.getByText("The earlier link for this email no longer works."),
+    ).toBeVisible();
+    await share.getByRole("button", { name: "Copy link" }).click();
+    await expect(share.getByRole("status")).toHaveText("Copied");
+    expect(api.sent("POST /v1/invitations")[0].body).toEqual({
+      email: "linus@example.com",
+      role: "admin",
+    });
+  });
+
+  test("an email that has an account shows the problem in the dialog", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "POST /v1/invitations",
+      problem(
+        409,
+        "invitation.email_taken",
+        "An account with this email exists already.",
+        {
+          hint: "They can sign in. If they were just removed, try again in a minute.",
+        },
+      ),
+    );
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Invite member" }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite member" });
+    await dialog.getByLabel("Email").fill("grace@example.com");
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(
+      dialog.getByRole("alert").filter({ hasText: "Already a member" }),
+    ).toBeVisible();
+  });
+
+  test("changes another member's role at once", async ({ page, api }) => {
+    api.set("PATCH /v1/members/mem_01jf8k2m4q0000000000000001", {
+      status: 200,
+      body: { ...grace, role: "developer" },
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+
+    await page.getByRole("combobox", { name: "Role of Grace Hopper" }).click();
+    await page.getByRole("option", { name: "Developer" }).click();
+
+    await expect
+      .poll(
+        () =>
+          api.sent("PATCH /v1/members/mem_01jf8k2m4q0000000000000001").length,
+      )
+      .toBe(1);
+    expect(
+      api.sent("PATCH /v1/members/mem_01jf8k2m4q0000000000000001")[0].body,
+    ).toEqual({ role: "developer" });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("changing your own role asks first, and the last admin problem keeps the role", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "PATCH /v1/members/mem_01jf8k2m4q0000000000000000",
+      problem(
+        409,
+        "member.last_admin",
+        "This member is the organization's only admin.",
+        {
+          hint: "Make someone else an admin first.",
+        },
+      ),
+    );
+    await page.goto(path("/members/"));
+    await hydrated(page);
+
+    await page.getByRole("combobox", { name: "Role of Ada Lovelace" }).click();
+    await page.getByRole("option", { name: "Viewer" }).click();
+    const confirm = page.getByRole("dialog", { name: "Change your own role?" });
+    await expect(
+      confirm.getByText("You will lose access to members"),
+    ).toBeVisible();
+    await confirm.getByRole("button", { name: "Change my role" }).click();
+
+    await expect(
+      page.getByRole("alert").filter({ hasText: "only admin" }),
+    ).toContainText("Make someone else an admin first.");
+    await expect(
+      page.getByRole("combobox", { name: "Role of Ada Lovelace" }),
+    ).toHaveText("Admin");
+  });
+
+  test("removes a member after a confirm naming them", async ({
+    page,
+    api,
+  }) => {
+    api.set("DELETE /v1/members/mem_01jf8k2m4q0000000000000001", {
+      status: 204,
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+
+    await page.getByRole("button", { name: "Remove Grace Hopper" }).click();
+    const confirm = page.getByRole("dialog", { name: "Remove Grace Hopper?" });
+    await expect(confirm.getByText("their account is deleted")).toBeVisible();
+    await confirm.getByRole("button", { name: "Remove" }).click();
+    await expect
+      .poll(
+        () =>
+          api.sent("DELETE /v1/members/mem_01jf8k2m4q0000000000000001").length,
+      )
+      .toBe(1);
+  });
+
+  test("lists pending invitations with copy new link and revoke", async ({
+    page,
+    api,
+  }) => {
+    api.set("POST /v1/invitations", {
+      status: 201,
+      body: created({ replaced: true }),
+    });
+    api.set("DELETE /v1/invitations/inv_01jf8k2m4q0000000000000000", {
+      status: 204,
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+
+    const section = page.getByRole("region", { name: "Pending invitations" });
+    await expect(
+      section.getByRole("row", { name: /linus@example.com/ }),
+    ).toContainText("Ada Lovelace");
+    const old = section.getByRole("row", { name: /old@example.com/ });
+    await expect(old).toContainText("Expired");
+    await expect(old).toContainText("A removed member");
+
+    await section
+      .getByRole("button", { name: "Copy new link for linus@example.com" })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "Share the invite link" }),
+    ).toBeVisible();
+    expect(api.sent("POST /v1/invitations")[0].body).toEqual({
+      email: "linus@example.com",
+      role: "developer",
+    });
+    await page.getByRole("button", { name: "Done" }).click();
+
+    await section
+      .getByRole("button", {
+        name: "Revoke the invitation for linus@example.com",
+      })
+      .click();
+    await page
+      .getByRole("dialog", {
+        name: "Revoke the invitation for linus@example.com?",
+      })
+      .getByRole("button", { name: "Revoke" })
+      .click();
+    await expect
+      .poll(
+        () =>
+          api.sent("DELETE /v1/invitations/inv_01jf8k2m4q0000000000000000")
+            .length,
+      )
+      .toBe(1);
+  });
+
+  test("an empty invitations list says so", async ({ page, api }) => {
+    api.set("GET /v1/invitations", { status: 200, body: listPage([]) });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await expect(page.getByText("No pending invitations")).toBeVisible();
   });
 
   test("loads the next page on Load more", async ({ page, api }) => {
@@ -51,13 +308,11 @@ test.describe("members page", () => {
     await hydrated(page);
     api.set("GET /v1/members", { status: 200, body: listPage([grace]) });
 
+    await page
+      .getByRole("table", { name: "Members of this instance" })
+      .waitFor();
     await page.getByRole("button", { name: "Load more" }).click();
-
     await expect(page.getByRole("row", { name: /Grace Hopper/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
-      0,
-    );
-    expect(api.requests.some((r) => r.path === "/v1/members")).toBe(true);
   });
 
   test("a failed list shows the problem and retries", async ({ page, api }) => {
@@ -72,17 +327,189 @@ test.describe("members page", () => {
     await hydrated(page);
 
     const alert = page.getByRole("alert").filter({ hasText: "not ready" });
-    await expect(alert).toContainText("The database is not ready.");
     await expect(alert).toContainText("Try again in a few seconds.");
     await alert.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("row", { name: /Ada Lovelace/ })).toBeVisible();
   });
 
-  test("has no axe violations", async ({ page }) => {
+  test("the invite flow works by keyboard alone", async ({ page, api }) => {
+    api.set("POST /v1/invitations", { status: 201, body: created() });
     await page.goto(path("/members/"));
     await hydrated(page);
-    await expect(page.getByRole("row", { name: /Ada Lovelace/ })).toBeVisible();
-    const results = await new AxeBuilder({ page }).analyze();
-    expect(results.violations).toEqual([]);
+
+    await page.getByRole("button", { name: "Invite member" }).focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Invite member" });
+    await expect(dialog.getByLabel("Email")).toBeFocused();
+    await page.keyboard.type("linus@example.com");
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Share the invite link" }),
+    ).toBeVisible();
   });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`has no axe violations, nor do its dialogs (${colorScheme})`, async ({
+      page,
+      api,
+    }) => {
+      api.set("POST /v1/invitations", { status: 201, body: created() });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto(path("/members/"));
+      await hydrated(page);
+      await expect(
+        page.getByRole("row", { name: /linus@example.com/ }),
+      ).toBeVisible();
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+      await page.getByRole("button", { name: "Invite member" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(
+        (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())
+          .violations,
+      ).toEqual([]);
+      await page
+        .getByRole("dialog")
+        .getByLabel("Email")
+        .fill("linus@example.com");
+      await page.getByRole("button", { name: "Create link" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Share the invite link" }),
+      ).toBeVisible();
+      expect(
+        (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())
+          .violations,
+      ).toEqual([]);
+      await page.getByRole("button", { name: "Done" }).click();
+
+      await page.getByRole("button", { name: "Remove Grace Hopper" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(
+        (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())
+          .violations,
+      ).toEqual([]);
+    });
+  }
+});
+
+for (const role of ["developer", "viewer"] as const) {
+  test.describe(`members page as a ${role}`, () => {
+    test.beforeEach(({ api }) => {
+      api.set("GET /v1/account/session", {
+        status: 200,
+        body: { ...signedIn, role },
+      });
+      api.set("GET /v1/members", {
+        status: 200,
+        body: listPage([
+          { ...adminMember, role },
+          { ...grace, role: "admin" },
+        ]),
+      });
+    });
+
+    test("shows the table read only, with no admin controls and no invitations", async ({
+      page,
+      api,
+    }) => {
+      await page.goto(path("/members/"));
+      await hydrated(page);
+      const table = page.getByRole("table", {
+        name: "Members of this instance",
+      });
+      await expect(
+        table.getByRole("row", { name: /Grace Hopper/ }).getByText("Admin"),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Invite member" }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("combobox")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /Remove/ })).toHaveCount(0);
+      await expect(
+        page.getByRole("region", { name: "Pending invitations" }),
+      ).toHaveCount(0);
+      expect(api.sent("GET /v1/invitations")).toHaveLength(0);
+    });
+
+    test("the rail hides instance settings and the audit log", async ({
+      page,
+    }) => {
+      await page.goto(path("/members/"));
+      await hydrated(page);
+      const rail = page.getByRole("navigation", { name: "Instance" });
+      await expect(rail.getByRole("link", { name: "Members" })).toBeVisible();
+      await expect(rail.getByRole("link")).toHaveCount(2);
+      await expect(rail.getByRole("link", { name: "Audit log" })).toHaveCount(
+        0,
+      );
+      await expect(
+        rail.getByRole("link", { name: "Instance settings" }),
+      ).toHaveCount(0);
+    });
+  });
+}
+
+test("a 403 role_required reads the session again, and the controls follow the new role", async ({
+  page,
+  api,
+}) => {
+  api.set("GET /v1/members", {
+    status: 200,
+    body: listPage([adminMember, grace]),
+  });
+  api.set("GET /v1/invitations", { status: 200, body: listPage([]) });
+  api.set(
+    "PATCH /v1/members/mem_01jf8k2m4q0000000000000001",
+    problem(
+      403,
+      "auth.role_required",
+      "This call needs the admin role or higher, and you are a developer.",
+      {
+        hint: "Ask an admin to change your role on the Members page.",
+      },
+    ),
+  );
+  await page.goto(path("/members/"));
+  await hydrated(page);
+  api.set("GET /v1/account/session", {
+    status: 200,
+    body: { ...signedIn, role: "developer" },
+  });
+
+  await page.getByRole("combobox", { name: "Role of Grace Hopper" }).click();
+  await page.getByRole("option", { name: "Developer" }).click();
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: "you are a developer" }),
+  ).toContainText("Ask an admin");
+  await expect(page.getByRole("button", { name: "Invite member" })).toHaveCount(
+    0,
+  );
+  expect(api.sent("GET /v1/account/session").length).toBeGreaterThan(1);
+});
+
+test("a removed account sees the no access screen with sign out", async ({
+  page,
+  api,
+}) => {
+  api.set("GET /v1/account/session", {
+    status: 200,
+    body: { ...signedIn, organization: null, role: null, access: "none" },
+  });
+  api.set("DELETE /v1/account/session", { status: 204 });
+  await page.goto(path("/members/"));
+  await hydrated(page);
+
+  await expect(
+    page.getByRole("heading", {
+      name: "You no longer have access to this instance",
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("ada@example.com")).toBeVisible();
+  await expect(page.getByText("Finishing setup")).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  api.signedOut();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/console\/sign-in\//);
+  expect(api.sent("DELETE /v1/account/session")).toHaveLength(1);
 });

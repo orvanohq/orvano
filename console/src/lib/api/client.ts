@@ -50,6 +50,7 @@ export function isSignedOut(error: unknown): boolean {
 
 let csrfToken: string | null = null;
 let onSignedOut: (() => void) | null = null;
+let onAccessChanged: (() => void) | null = null;
 
 /** The CSRF token of the cached session, sent as `Orvano-Csrf` on every change. Set from the session read. */
 export function setCsrfToken(token: string | null) {
@@ -61,10 +62,20 @@ export function setSignedOutHandler(handler: (() => void) | null) {
   onSignedOut = handler;
 }
 
+/**
+ * Called on a `403` `auth.role_required` or `auth.forbidden` (spec 0011): the role may have changed since the session
+ * was read, so the gate reads it again and the rail and controls follow the new role.
+ */
+export function setAccessChangedHandler(handler: (() => void) | null) {
+  onAccessChanged = handler;
+}
+
 type ApiInit = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  /** Extra request headers, such as `Orvano-Invitation-Token`. */
+  headers?: Record<string, string>;
 };
 
 /**
@@ -78,7 +89,10 @@ export async function apiFetch<T>(
   init: ApiInit = {},
 ): Promise<T> {
   const method = init.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = {
+    ...init.headers,
+    Accept: "application/json",
+  };
   if (init.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
@@ -127,6 +141,13 @@ export async function apiFetch<T>(
     if (response.status === 401) {
       csrfToken = null;
       onSignedOut?.();
+    }
+    if (
+      response.status === 403 &&
+      (problem.code === "auth.role_required" ||
+        problem.code === "auth.forbidden")
+    ) {
+      onAccessChanged?.();
     }
     throw problem;
   }

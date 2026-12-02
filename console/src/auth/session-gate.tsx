@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import {
   ApiProblem,
   isSignedOut,
+  setAccessChangedHandler,
   setSignedOutHandler,
   waitInWords,
 } from "@/lib/api/client";
@@ -22,12 +23,15 @@ import { EntryCard, EntryFrame } from "./entry-frame";
 import {
   currentNext,
   isEntryPath,
+  isInvitePath,
   normalisePath,
   projectsRoute,
   safeNext,
   sessionKey,
+  signOut,
   setupRoute,
   signInRoute,
+  useEndSession,
   useSessionQuery,
   useSetupQuery,
 } from "./session";
@@ -42,8 +46,10 @@ const setupPollSeconds = 30;
 /**
  * Every console page sits behind this (spec 0010, "Session gate"). It reads the session; signed out it asks the setup
  * status and leads to `/console/setup/` (unclaimed) or `/console/sign-in/?next=…` (claimed). Signed in on an entry
- * page it leads to the Projects page; signed in before the organization exists it shows "finishing setup". When Orvano
- * cannot answer it shows one "can't reach Orvano" state that retries by itself. The console is a static export, so
+ * page it leads to the Projects page; signed in while waiting to become a member (`access: "pending"`) it shows
+ * "finishing setup", and signed in with no access left (`access: "none"`, spec 0011) it says so with a way to sign out.
+ * The invite page is let through signed in or not. When Orvano cannot answer it shows one "can't reach Orvano" state
+ * that retries by itself. The console is a static export, so
  * all of this runs in the browser.
  */
 export function SessionGate({ children }: { children: ReactNode }) {
@@ -51,6 +57,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const client = useQueryClient();
   const entry = isEntryPath(pathname);
+  const invite = isInvitePath(pathname);
   const session = useSessionQuery();
   const signedOut = isSignedOut(session.error);
   const setup = useSetupQuery(signedOut);
@@ -62,7 +69,16 @@ export function SessionGate({ children }: { children: ReactNode }) {
         void client.invalidateQueries({ queryKey: sessionKey });
       }
     });
-    return () => setSignedOutHandler(null);
+    // A role change or removal shows as a 403: read the session again, so the rail and controls follow.
+    setAccessChangedHandler(() => {
+      if (client.getQueryState(sessionKey)?.status === "success") {
+        void client.invalidateQueries({ queryKey: sessionKey });
+      }
+    });
+    return () => {
+      setSignedOutHandler(null);
+      setAccessChangedHandler(null);
+    };
   }, [client]);
 
   const target = where(
@@ -99,8 +115,13 @@ export function SessionGate({ children }: { children: ReactNode }) {
     return <GateLoading />;
   }
 
-  if (session.data && session.data.organization === null && !entry) {
-    return <FinishingSetup onPoll={() => session.refetch()} />;
+  if (session.data && !entry && !invite) {
+    if (session.data.access === "pending") {
+      return <FinishingSetup onPoll={() => session.refetch()} />;
+    }
+    if (session.data.access === "none") {
+      return <NoAccess email={session.data.account.email} />;
+    }
   }
 
   return children;
@@ -114,6 +135,10 @@ function where(
   signedIn: boolean,
   claimed: boolean | undefined,
 ): string | null {
+  if (isInvitePath(pathname)) {
+    return null;
+  }
+
   const path = normalisePath(pathname);
   const onSetup = path === normalisePath(setupRoute);
   const onSignIn = path === normalisePath(signInRoute);
@@ -313,6 +338,45 @@ function FinishingSetup({ onPoll }: { onPoll: () => Promise<unknown> }) {
           />
           Setting up your organization…
         </div>
+      </EntryCard>
+    </EntryFrame>
+  );
+}
+
+/**
+ * Signed in, but removed from the organization (spec 0011, AC-16): the account is about to be deleted. Says so, and
+ * offers sign out; an admin can invite the email again.
+ */
+function NoAccess({ email }: { email: string }) {
+  const endSession = useEndSession();
+  const [busy, setBusy] = useState(false);
+  const leave = async () => {
+    setBusy(true);
+    try {
+      await signOut(false);
+    } finally {
+      endSession();
+    }
+  };
+
+  return (
+    <EntryFrame>
+      <EntryCard
+        title="You no longer have access to this instance"
+        headingId="gate-no-access"
+        description={
+          <>
+            You are signed in as <span className="text-ink">{email}</span>, but
+            an admin removed you from this organization.
+          </>
+        }
+      >
+        <p className="text-body text-ink-muted">
+          To come back, ask an admin to invite you again.
+        </p>
+        <Button onClick={() => void leave()} disabled={busy} className="w-full">
+          Sign out
+        </Button>
       </EntryCard>
     </EntryFrame>
   );

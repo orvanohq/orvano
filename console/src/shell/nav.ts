@@ -18,6 +18,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { MemberRole } from "@/lib/api/types";
+
 /**
  * One rail destination. Rails, the drawer, stub pages and page titles all read this list (spec 0003, "Nav config").
  * A later feature that builds a page changes its own entry only.
@@ -34,6 +36,8 @@ export type NavItem = {
   description: string;
   /** The milestone the real page arrives in, shown on the stub. */
   milestone: string;
+  /** The lowest role that sees the item in the rail and the drawer (spec 0011). Everyone when absent. */
+  minRole?: MemberRole;
 };
 
 export const projectsItem = {
@@ -63,6 +67,7 @@ export const auditLogItem = {
   description:
     "Every change made on this instance, by people, keys and agents.",
   milestone: "M1",
+  minRole: "admin",
 } as const satisfies NavItem;
 
 export const instanceSettingsItem = {
@@ -72,6 +77,7 @@ export const instanceSettingsItem = {
   route: "/settings/",
   description: "Email, domains, GitHub, backups and updates for this instance.",
   milestone: "M2",
+  minRole: "admin",
 } as const satisfies NavItem;
 
 /** The instance rail, in order. */
