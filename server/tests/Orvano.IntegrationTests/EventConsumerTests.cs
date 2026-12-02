@@ -108,9 +108,12 @@ public sealed class EventConsumerTests(PostgresFixture postgres) : IClassFixture
 
         await factory.WriteNotesAsync(Cancel, "a", "b", "c", "d", "e");
 
-        await PipelineTestHost.WaitUntilAsync(() => probe.Positions(First).Count == 5 && probe.Positions(Third).Count == 5, Wakeup * 2, "the healthy consumers to see every event");
+        // The wait covers every condition asserted below: the healthy consumers may finish before the pipeline first tries Second.
+        await PipelineTestHost.WaitUntilAsync(
+            () => probe.Positions(First).Count == 5 && probe.Positions(Third).Count == 5 && probe.Calls.GetValueOrDefault(Second) > 0,
+            Wakeup * 2,
+            "the healthy consumers to see every event and the failing one to be tried");
         Assert.Empty(probe.Positions(Second));
-        Assert.True(probe.Calls.GetValueOrDefault(Second) > 0);
     }
 
     [Fact]
