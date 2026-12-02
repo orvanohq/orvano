@@ -55,7 +55,7 @@ public static class ProjectsModule
         services.AddSingleton<ProjectsMetrics>();
         services.AddSingleton<WebOriginSnapshot>();
         services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition, MemberRoleChanged.Definition, MemberRemoved.Definition,
-            PlatformCreated.Definition);
+            ProjectRenamed.Definition, ProjectDeleted.Definition, PlatformCreated.Definition);
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ProjectIdentifyStage>(), order: 200);
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<ProjectAuthorizeStage>(), order: 200);
         services.AddErrors([.. ProjectsErrors.All]);

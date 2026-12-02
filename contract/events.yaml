@@ -372,3 +372,46 @@ events:
         - "organization_id"
         - "name"
       additionalProperties: false
+  - type: "project.deleted"
+    summary: "A project was deleted"
+    description: "Sent once, when a project, its platforms, its database schema, its roles and its data key are gone for good. Every module removes its own rows for the project when this arrives."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        organization_id:
+          type: "string"
+          pattern: "^org_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+      required:
+        - "project_id"
+        - "organization_id"
+        - "name"
+      additionalProperties: false
+  - type: "project.renamed"
+    summary: "A project was renamed"
+    description: "Sent when a developer or admin gives a project a new name. The ID never changes."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        organization_id:
+          type: "string"
+          pattern: "^org_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        previous_name:
+          type: "string"
+      required:
+        - "project_id"
+        - "organization_id"
+        - "name"
+        - "previous_name"
+      additionalProperties: false

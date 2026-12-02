@@ -183,7 +183,7 @@ export const serviceNav = {
     title: "Settings",
     icon: Settings,
     route: "/project/settings/",
-    description: "Platforms, API keys, members and project export.",
+    description: "The project's name, its platforms and who can reach it.",
     milestone: "M1",
   },
 } as const satisfies Record<string, NavItem>;

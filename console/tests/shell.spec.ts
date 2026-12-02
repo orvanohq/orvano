@@ -75,14 +75,17 @@ test.describe("service rail", () => {
     );
   });
 
-  test("the top bar shows the mark, the instance address and the project id", async ({
+  test("the top bar shows the mark, the instance address and the project's name", async ({
     page,
   }) => {
     await page.goto(projectPath("/project/storage/"));
     const header = page.getByRole("banner");
     await expect(header.getByRole("link", { name: "Orvano" })).toBeVisible();
     await expect(header.getByText("localhost:3100")).toBeVisible();
-    await expect(header.getByText(projectId)).toBeVisible();
+    await expect(header.getByText("recipes-prod")).toHaveAttribute(
+      "title",
+      projectId,
+    );
     expect((await header.boundingBox())?.height).toBe(48);
   });
 });
@@ -91,6 +94,7 @@ test.describe("project guard", () => {
   for (const [name, query] of [
     ["missing", ""],
     ["invalid", "?project=bad%20id"],
+    ["unknown", "?project=prj_01jf8k2m4q00000000000000zz"],
   ] as const) {
     test(`a ${name} project id replaces the address with /console/`, async ({
       page,
@@ -136,7 +140,10 @@ test.describe("stub pages and titles", () => {
     });
   }
 
-  for (const item of serviceNavItems) {
+  // Settings is a real page since spec 0012; tests/project-settings.spec.ts covers it.
+  for (const item of serviceNavItems.filter(
+    (i) => i.route !== "/project/settings/",
+  )) {
     test(`${item.title} (project)`, async ({ page }) => {
       await page.goto(projectPath(item.route));
       await expect(page).toHaveTitle(`${item.title} · Orvano`);

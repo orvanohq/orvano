@@ -4,10 +4,10 @@ import { useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
 /**
- * A loose project id check until features 7 and 14 own the real `ProjectId` format and tighten it.
+ * The real `ProjectId` text (spec 0005): `prj_`, then 26 lowercase Crockford base32 characters, the first 0 to 7.
  * Project addresses carry the id as `?project=` (spec 0003, Decision).
  */
-export const projectIdPattern = /^prj_[0-9A-Za-z]{1,64}$/;
+export const projectIdPattern = /^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 
 export type ProjectIdState =
   | { status: "loading" }

@@ -1,10 +1,13 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Projects.Domain;
 using Orvano.Modules.Projects.Persistence;
 using Orvano.Wire.Events;
@@ -39,6 +42,26 @@ internal abstract record CreateProjectResult
     public sealed record InvalidName(string Code, string Reason) : CreateProjectResult;
 }
 
+/// <summary>What <see cref="ProjectProvisioner.DeleteAsync"/> returns.</summary>
+internal abstract record DeleteProjectResult
+{
+    private DeleteProjectResult()
+    {
+    }
+
+    /// <summary>
+    /// The project, its platforms, schema, roles and data key are gone, with the event and audit row (or, in a dry
+    /// run, would have been).
+    /// </summary>
+    public sealed record Deleted(string Name, long Platforms) : DeleteProjectResult;
+
+    /// <summary>No project of the organization has the ID. Nothing changed.</summary>
+    public sealed record NotFound : DeleteProjectResult;
+
+    /// <summary>A lock the delete needs was held longer than <c>Projects:DeleteLockTimeout</c>. Nothing changed.</summary>
+    public sealed record Busy : DeleteProjectResult;
+}
+
 /// <summary>
 /// Makes and repairs a project's schema and roles (spec 0005, "The provisioner"). Raw Npgsql on an owner connection,
 /// all SQL schema qualified, every identifier built only from the project ID's text.
@@ -49,6 +72,9 @@ internal sealed partial class ProjectProvisioner(
     IOutboxWriter outbox,
     IAuditWriter audit,
     ChangeCommitter committer,
+    ISecretKeys secretKeys,
+    IDryRunContext dryRun,
+    IOptions<ProjectsOptions> options,
     TimeProvider time,
     ILogger<ProjectProvisioner> logger)
 {
@@ -117,6 +143,104 @@ internal sealed partial class ProjectProvisioner(
 
         LogCreated(logger, project.Id);
         return new CreateProjectResult.Created(project);
+    }
+
+    /// <summary>
+    /// Deletes a project in one owner transaction (spec 0012, "Delete a project"): its platforms, its schema with
+    /// everything in it, both roles and whatever they own, the row, the data key, then <c>project.deleted</c> and its
+    /// audit row. Any failure leaves all of them. A dry run stops after counting the platforms, so it never takes the
+    /// schema's locks or touches the roles.
+    /// </summary>
+    public async Task<DeleteProjectResult> DeleteAsync(OrganizationId organizationId, ProjectId projectId, CancellationToken cancellationToken)
+    {
+        readiness.ThrowIfNotReady();
+        var now = time.GetUtcNow();
+        var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(projectId));
+        string[] roles = [ProjectSchema.OwnerRole(projectId), ProjectSchema.ApiRole(projectId)];
+
+        await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using (var timeout = new NpgsqlCommand("SELECT set_config('lock_timeout', $1, true)", connection, transaction))
+            {
+                timeout.Parameters.Add(new NpgsqlParameter { Value = options.Value.DeleteLockTimeoutSetting, NpgsqlDbType = NpgsqlDbType.Text });
+                await timeout.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            string name;
+            await using (var find = new NpgsqlCommand("SELECT name FROM projects.projects WHERE id = $1 AND organization_id = $2 FOR UPDATE", connection, transaction))
+            {
+                find.Parameters.Add(Uuid(projectId.Value));
+                find.Parameters.Add(Uuid(organizationId.Value));
+                if (await find.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not string found)
+                {
+                    return new DeleteProjectResult.NotFound();
+                }
+
+                name = found;
+            }
+
+            long platforms;
+            await using (var count = new NpgsqlCommand("SELECT count(*) FROM projects.platforms WHERE project_id = $1", connection, transaction))
+            {
+                count.Parameters.Add(Uuid(projectId.Value));
+                platforms = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+            }
+
+            if (!dryRun.Active)
+            {
+                await using (var delete = new NpgsqlCommand("DELETE FROM projects.platforms WHERE project_id = $1", connection, transaction))
+                {
+                    delete.Parameters.Add(Uuid(projectId.Value));
+                    await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                await ExecuteAsync(connection, transaction, cancellationToken, $"DROP SCHEMA IF EXISTS {schema} CASCADE").ConfigureAwait(false);
+                var existing = await ExistingRolesAsync(connection, transaction, roles, cancellationToken).ConfigureAwait(false);
+                foreach (var role in existing)
+                {
+                    // DROP OWNED needs the role's privileges, so the owner login holds the role with INHERIT for
+                    // the rest of this transaction, which ends by dropping it. Run as the owner login (not as the
+                    // role), it also revokes what the owner login granted the role outside its schema, which the
+                    // role itself could not revoke.
+                    var quoted = ProjectSchema.Quote(role);
+                    await ExecuteAsync(connection, transaction, cancellationToken,
+                        $"GRANT {quoted} TO CURRENT_USER WITH INHERIT TRUE, SET TRUE",
+                        $"DROP OWNED BY {quoted}").ConfigureAwait(false);
+                }
+
+                if (existing.Count > 0)
+                {
+                    await ExecuteAsync(connection, transaction, cancellationToken, $"DROP ROLE IF EXISTS {string.Join(", ", existing.Select(ProjectSchema.Quote))}").ConfigureAwait(false);
+                }
+
+                await using (var delete = new NpgsqlCommand("DELETE FROM projects.projects WHERE id = $1", connection, transaction))
+                {
+                    delete.Parameters.Add(Uuid(projectId.Value));
+                    await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                await secretKeys.DeleteProjectKeyAsync(connection, transaction, projectId, now, cancellationToken).ConfigureAwait(false);
+            }
+
+            await outbox.WriteAsync(connection, transaction, ProjectDeleted.Definition, organizationId, projectId, resource: null,
+                new ProjectDeleted(projectId, organizationId, name), now, cancellationToken).ConfigureAwait(false);
+            await audit.WriteAsync(connection, transaction, new AuditEntry(ProjectDeleted.Type, "project", projectId.ToString(),
+                AuditDiff.Of([("name", name), ("platforms", platforms)], null), organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+            await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
+
+            if (!dryRun.Active)
+            {
+                LogDeleted(logger, projectId, platforms);
+            }
+
+            return new DeleteProjectResult.Deleted(name, platforms);
+        }
+        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
+        {
+            return new DeleteProjectResult.Busy();
+        }
     }
 
     /// <summary>
@@ -249,6 +373,22 @@ internal sealed partial class ProjectProvisioner(
         }
     }
 
+    private static async Task<List<string>> ExistingRolesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string[] roles, CancellationToken cancellationToken)
+    {
+        var found = new List<string>();
+        await using var command = new NpgsqlCommand("SELECT rolname FROM pg_catalog.pg_roles WHERE rolname = ANY($1) ORDER BY rolname DESC", connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = roles, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            found.Add(reader.GetString(0));
+        }
+
+        return found;
+    }
+
+    private static NpgsqlParameter Uuid(Guid value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Uuid };
+
     private static JsonElement CreatedDiff(string name)
     {
         using var buffer = new MemoryStream();
@@ -277,6 +417,9 @@ internal sealed partial class ProjectProvisioner(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Created the project {ProjectId} with its schema and roles")]
     private static partial void LogCreated(ILogger logger, ProjectId projectId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Deleted the project {ProjectId} with its schema, roles, data key and {Platforms} platforms")]
+    private static partial void LogDeleted(ILogger logger, ProjectId projectId, long platforms);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Checked the schema and roles of {Count} projects")]
     private static partial void LogRepaired(ILogger logger, int count);

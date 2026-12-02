@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AccountMenu } from "@/auth/account-menu";
+import { useProject } from "@/projects/projects";
 
 import { InstanceAddress } from "./instance-address";
 import { NavDrawer } from "./nav-drawer";
@@ -13,7 +14,7 @@ import { useRail } from "./use-rail";
 
 /**
  * The 48px top bar: the menu button (below 768px), the placeholder mark and "Orvano", the instance address,
- * the project id on project pages, and the theme menu. Later features add, on the right and in this order:
+ * the project's name on project pages (spec 0012), and the theme menu. Later features add, on the right and in this order:
  * the approvals badge (75) and the command palette trigger (88). The account menu (12) sits after the theme menu.
  */
 export function TopBar() {
@@ -60,12 +61,24 @@ function ProjectCrumb() {
   if (project.status !== "valid") {
     return null;
   }
+  return <ProjectName id={project.id} />;
+}
+
+/** The project's name, with its ID as the title text; the ID alone while the name loads (spec 0012). */
+function ProjectName({ id }: { id: string }) {
+  const project = useProject(id);
   return (
     <>
       <Separator />
-      <span className="truncate font-mono text-mono-small text-ink">
-        {project.id}
-      </span>
+      {project.data ? (
+        <span title={id} className="truncate text-body font-medium text-ink">
+          {project.data.name}
+        </span>
+      ) : (
+        <span className="truncate font-mono text-mono-small text-ink">
+          {id}
+        </span>
+      )}
     </>
   );
 }
