@@ -39,10 +39,15 @@ internal static class MemberJobs
 /// <summary>
 /// <c>projects_members</c>: turns each <c>invitation.accepted</c> into a <c>projects.add_member</c> job, and on
 /// <c>account.deleted</c> removes any member row the account still has (the backstop of spec 0011: no member row ever
-/// outlives its account). Database work only, safe to repeat.
+/// outlives its account). The removal takes the organization row lock first, like every other change that can take
+/// someone off <c>admin</c>. It skips the last admin rule on purpose (the account is gone, so its row grants nobody
+/// anything), and logs an <c>Error</c> when it leaves the organization with no admin. Database work only, safe to repeat.
 /// </summary>
-internal sealed class ProjectsMembersConsumer(IJobQueue queue, IOutboxWriter outbox, IAuditWriter audit, TimeProvider time) : IEventConsumer
+internal sealed partial class ProjectsMembersConsumer(IJobQueue queue, IOutboxWriter outbox, IAuditWriter audit, TimeProvider time, ILogger<ProjectsMembersConsumer> logger) : IEventConsumer
 {
+    private const string LockOrganizations = "SELECT id FROM projects.organizations FOR UPDATE";
+    private const string CountAdmins = "SELECT count(*)::int FROM projects.members WHERE role = 'admin'";
+
     private const string FindByAccount = "SELECT id, organization_id, role, created_at, updated_at FROM projects.members WHERE account_id = $1 FOR UPDATE";
 
     public string Name => "projects_members";
@@ -72,6 +77,11 @@ internal sealed class ProjectsMembersConsumer(IJobQueue queue, IOutboxWriter out
 
     private async Task RemoveLeftoversAsync(AccountId accountId, EventConsumerContext context, CancellationToken cancellationToken)
     {
+        await using (var lockOrganizations = new NpgsqlCommand(LockOrganizations, context.Connection, context.Transaction))
+        {
+            await lockOrganizations.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var leftovers = new List<Member>();
         await using (var find = new NpgsqlCommand(FindByAccount, context.Connection, context.Transaction))
         {
@@ -84,12 +94,29 @@ internal sealed class ProjectsMembersConsumer(IJobQueue queue, IOutboxWriter out
             }
         }
 
+        if (leftovers.Count == 0)
+        {
+            return;
+        }
+
         var now = time.GetUtcNow();
         foreach (var member in leftovers)
         {
             await ManageMembersEndpoints.WriteRemovalAsync(context.Connection, context.Transaction, outbox, audit, member, now, cancellationToken).ConfigureAwait(false);
         }
+
+        if (leftovers.Any(m => m.Role == MemberRole.Admin))
+        {
+            await using var count = new NpgsqlCommand(CountAdmins, context.Connection, context.Transaction);
+            if ((int)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))! == 0)
+            {
+                LogNoAdminLeft(logger, accountId);
+            }
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Removing the member row of the deleted account {AccountId} left the organization with no admin. Make someone an admin again with SQL on projects.members")]
+    private static partial void LogNoAdminLeft(ILogger logger, AccountId accountId);
 }
 
 /// <summary>

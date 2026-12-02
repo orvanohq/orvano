@@ -154,7 +154,7 @@ export function InviteForm() {
   const gone: Dead | null = token === null ? "invalid" : (dead ?? previewDead);
 
   useEffect(() => {
-    if (gone === "invalid" || gone === "expired") {
+    if (gone) {
       store(null);
     }
   }, [gone]);

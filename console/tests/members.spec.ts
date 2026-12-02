@@ -133,6 +133,47 @@ test.describe("members page as an admin", () => {
     });
   });
 
+  test("Escape while the link is being made keeps the dialog, so the one time link is not lost", async ({
+    page,
+  }) => {
+    // Review 2026-12-01, minor: a slow invite answer, and the person presses Escape and clicks outside meanwhile.
+    let release: () => void = () => {};
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/v1/invitations", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      await answered;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify(created()),
+      });
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Invite member" }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite member" });
+    await dialog.getByLabel("Email").fill("linus@example.com");
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(
+      dialog.getByRole("button", { name: "Create link" }),
+    ).toBeDisabled();
+
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    // Let a close (and its exit animation) finish before looking, so a closed dialog cannot pass as open.
+    await page.waitForTimeout(400);
+    await expect(dialog).toBeVisible();
+
+    release();
+    await expect(
+      page.getByRole("dialog", { name: "Share the invite link" }),
+    ).toBeVisible();
+  });
+
   test("an email that has an account shows the problem in the dialog", async ({
     page,
     api,

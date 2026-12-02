@@ -63,6 +63,14 @@ internal sealed partial class DeleteAccountJob(
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // The inviter lock comes before the account row lock: invite creation takes it first too, then needs a key share
+        // lock on this row for its foreign key, so the other order could deadlock.
+        await using (var lockInviter = new NpgsqlCommand(Invitations.InvitationRevoker.InviterLock, connection, transaction))
+        {
+            lockInviter.Parameters.Add(new NpgsqlParameter { Value = accountId.Value.ToString(), NpgsqlDbType = NpgsqlDbType.Text });
+            await lockInviter.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         string email;
         string name;
         await using (var find = new NpgsqlCommand(FindAccount, connection, transaction))

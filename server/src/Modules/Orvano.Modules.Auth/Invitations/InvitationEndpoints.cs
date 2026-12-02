@@ -115,6 +115,7 @@ internal static partial class InvitationEndpoints
         HttpContext http,
         AuthDbContext db,
         SessionIssuer sessions,
+        IMembershipDirectory members,
         IAuditWriter audit,
         ITenantContext tenant,
         IDryRunContext dryRun,
@@ -148,6 +149,23 @@ internal static partial class InvitationEndpoints
         bool replaced;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
+            // The role was read at the start of the request. Under the inviter lock, read it again: a demotion or removal
+            // that lands meanwhile either revokes this invitation after it commits, or is seen here (spec 0011).
+            if (inviter is not null)
+            {
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"orvano.inviter:" + inviter.AccountId.Value}, 0))", cancellationToken).ConfigureAwait(false);
+                var membership = await members.FindByAccountAsync(inviter.AccountId, cancellationToken).ConfigureAwait(false);
+                if (membership is null)
+                {
+                    return PlatformErrors.AuthForbidden.Problem("This call needs a member of the organization.");
+                }
+
+                if (!ApiRoles.TryParse(membership.Role, out var held) || held < ApiRole.Admin)
+                {
+                    return AccessErrors.RoleRequired.Problem($"This call needs the admin role or higher, and you are a {membership.Role}.");
+                }
+            }
+
             await LockEmailAsync(db, email!.Normalized, cancellationToken).ConfigureAwait(false);
             if (await db.Accounts.AnyAsync(a => a.EmailNormalized == email.Normalized, cancellationToken).ConfigureAwait(false))
             {

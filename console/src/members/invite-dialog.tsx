@@ -90,6 +90,10 @@ export function InviteDialog({
   const role = useWatch({ control: form.control, name: "role" });
 
   const change = (next: boolean) => {
+    // Escape or an outside click while the link is being made would drop the answer, and the link is shown once.
+    if (!next && isSubmitting) {
+      return;
+    }
     if (!next) {
       form.reset();
       setCreated(null);

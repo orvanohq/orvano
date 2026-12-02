@@ -221,6 +221,9 @@ test.describe("invite page", () => {
         name: "An account with this email already exists",
       }),
     ).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => sessionStorage.getItem("orvano.invite")))
+      .toBeNull();
     await expect(page.getByText("Sign in instead.")).toBeVisible();
   });
 

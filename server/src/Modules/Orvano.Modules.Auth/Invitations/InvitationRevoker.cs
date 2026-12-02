@@ -13,6 +13,12 @@ namespace Orvano.Modules.Auth.Invitations;
 /// </summary>
 internal static class InvitationRevoker
 {
+    /// <summary>
+    /// The inviter lock: invite creation, the demotion revoke and the account deletion job take it for the inviting
+    /// account before they act, so an invite either commits before a revoke (and is revoked) or sees the new role.
+    /// </summary>
+    public const string InviterLock = "SELECT pg_advisory_xact_lock(hashtextextended('orvano.inviter:' || $1, 0))";
+
     private const string DeleteByInviter = "DELETE FROM auth.invitations WHERE invited_by = $1 RETURNING id, email, role";
 
     public static async Task<int> RevokeByInviterAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IOutboxWriter outbox, IAuditWriter audit,
@@ -20,6 +26,12 @@ internal static class InvitationRevoker
     {
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(audit);
+        await using (var lockInviter = new NpgsqlCommand(InviterLock, connection, transaction))
+        {
+            lockInviter.Parameters.Add(new NpgsqlParameter { Value = inviter.Value.ToString(), NpgsqlDbType = NpgsqlDbType.Text });
+            await lockInviter.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var revoked = new List<(InvitationId Id, string Email, string Role)>();
         await using (var delete = new NpgsqlCommand(DeleteByInviter, connection, transaction))
         {

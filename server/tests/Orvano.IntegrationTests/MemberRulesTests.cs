@@ -223,6 +223,108 @@ public sealed class MemberRulesTests(PostgresFixture postgres) : IClassFixture<P
         await ApiTestHost.ProblemAsync(response, HttpStatusCode.BadRequest, "request.invalid");
     }
 
+    // Review 2026-12-01, minor: an invite racing its inviter's demotion never outlives the revoke.
+
+    [Fact]
+    public async Task An_invite_that_waits_on_its_inviters_demotion_sees_the_new_role_and_makes_nothing()
+    {
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var (_, grace) = await host.JoinAsync(admin, "admin", Cancel);
+        var graceAccount = Orvano.Wire.Ids.AccountId.Parse(grace.AccountId, null).Value;
+
+        // Hold the inviter lock as the demotion revoke would, then send the invite: it passes Authorize as an admin
+        // and waits on the lock inside its transaction.
+        await using var holder = new Npgsql.NpgsqlConnection(owner);
+        await holder.OpenAsync(Cancel);
+        await using var held = await holder.BeginTransactionAsync(Cancel);
+        await using (var take = new Npgsql.NpgsqlCommand(Orvano.Modules.Auth.Invitations.InvitationRevoker.InviterLock, holder, held))
+        {
+            take.Parameters.AddWithValue(graceAccount.ToString());
+            await take.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var invite = client.SendAsync(Request(HttpMethod.Post, "/v1/invitations", grace, new { email = "linus@orvano.example.com", role = "admin" }), Cancel);
+        await PipelineTestHost.WaitUntilAsync(
+            async () => await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted", Cancel) > 0,
+            TimeSpan.FromSeconds(10), "the invite to wait on the inviter lock");
+        await ExecuteAsync(owner, "UPDATE projects.members SET role = 'developer' WHERE account_id = $1", Cancel, graceAccount);
+        await held.CommitAsync(Cancel);
+
+        using var response = await invite;
+        await ApiTestHost.ProblemAsync(response, HttpStatusCode.Forbidden, "auth.role_required");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.invitations", Cancel));
+    }
+
+    [Fact]
+    public async Task An_invite_from_an_inviter_whose_membership_is_gone_is_refused()
+    {
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var (_, grace) = await host.JoinAsync(admin, "admin", Cancel);
+        var graceAccount = Orvano.Wire.Ids.AccountId.Parse(grace.AccountId, null).Value;
+
+        await using var holder = new Npgsql.NpgsqlConnection(owner);
+        await holder.OpenAsync(Cancel);
+        await using var held = await holder.BeginTransactionAsync(Cancel);
+        await using (var take = new Npgsql.NpgsqlCommand(Orvano.Modules.Auth.Invitations.InvitationRevoker.InviterLock, holder, held))
+        {
+            take.Parameters.AddWithValue(graceAccount.ToString());
+            await take.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var invite = client.SendAsync(Request(HttpMethod.Post, "/v1/invitations", grace, new { email = "linus@orvano.example.com", role = "viewer" }), Cancel);
+        await PipelineTestHost.WaitUntilAsync(
+            async () => await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted", Cancel) > 0,
+            TimeSpan.FromSeconds(10), "the invite to wait on the inviter lock");
+        await ExecuteAsync(owner, "DELETE FROM projects.members WHERE account_id = $1", Cancel, graceAccount);
+        await held.CommitAsync(Cancel);
+
+        using var response = await invite;
+        await ApiTestHost.ProblemAsync(response, HttpStatusCode.Forbidden, "auth.forbidden");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.invitations", Cancel));
+    }
+
+    // Review 2026-12-01, minor: the account.deleted backstop takes the organization lock and says so if no admin is left.
+
+    [Fact]
+    public async Task The_backstop_waits_for_the_organization_lock_and_logs_an_error_when_it_leaves_no_admin()
+    {
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var (graceMember, grace) = await host.JoinAsync(admin, "admin", Cancel);
+        var graceAccount = Orvano.Wire.Ids.AccountId.Parse(grace.AccountId, null).Value;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/members/{graceMember}", admin), Cancel)).StatusCode);
+        await host.Relay().RelayOnceAsync(Cancel);
+        await host.Consumers().RunConsumerOnceAsync("auth_members", Cancel);
+
+        // A late admin row for the account about to be deleted, and the only other admin stepped down by hand.
+        await ExecuteAsync(owner, "INSERT INTO projects.members (id, organization_id, account_id, role, created_at, updated_at) SELECT gen_random_uuid(), id, $1, 'admin', now(), now() FROM projects.organizations", Cancel, graceAccount);
+        await ExecuteAsync(owner, "UPDATE projects.members SET role = 'viewer' WHERE account_id <> $1", Cancel, graceAccount);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        await host.Relay().RelayOnceAsync(Cancel);
+
+        await using var holder = new Npgsql.NpgsqlConnection(owner);
+        await holder.OpenAsync(Cancel);
+        await using var held = await holder.BeginTransactionAsync(Cancel);
+        await using (var take = new Npgsql.NpgsqlCommand("SELECT id FROM projects.organizations FOR UPDATE", holder, held))
+        {
+            await take.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var backstop = host.Consumers().RunConsumerOnceAsync("projects_members", Cancel);
+        await Task.Delay(300, Cancel);
+        Assert.False(backstop.IsCompleted, "The backstop must wait for the organization row lock.");
+        await held.CommitAsync(Cancel);
+        await backstop;
+
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.members WHERE account_id = $1", Cancel, graceAccount));
+        Assert.Contains(host.Logs.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error && e.Message.Contains("no admin", StringComparison.Ordinal));
+    }
+
     private async Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(IReadOnlyDictionary<string, string>? more = null, Action<IServiceCollection>? configure = null)
     {
         var owner = await postgres.CreateDatabaseAsync();
