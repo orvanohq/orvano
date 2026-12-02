@@ -169,6 +169,21 @@ public sealed class ProjectResolutionTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task A_caller_with_no_organization_finds_no_project_even_a_real_one()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var real = await client.CreateProjectIdAsync(admin, "Real", Cancel);
+        await client.CreatePlatformAsync(admin, real, "web", "https://a.example.com", Cancel);
+
+        // The test Identify stage sets a caller with a role but no organization, so the header alone never picks a project.
+        using var request = ApiTestHost.Request(HttpMethod.Get, "/v1/platforms", actor: ApiTestHost.NewAccount(), role: "viewer");
+        request.Headers.Add(ProjectHeader, real);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(request, Cancel), HttpStatusCode.NotFound, "project.not_found");
+    }
+
+    [Fact]
     public async Task An_endpoint_without_the_mark_ignores_a_bad_header()
     {
         var (host, _, admin) = await StartAsync(postgres, Cancel);
