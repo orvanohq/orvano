@@ -243,7 +243,7 @@ Every change reads `TimeProvider` once and uses that time for the rows, the even
 3. `SELECT count(*) FROM projects.platforms WHERE project_id = $1`. In a dry run, stop here: write `project.deleted` and its audit row, and let the committer roll back. A dry run never takes the schema's locks or touches the roles, so it cannot stall live traffic.
 4. `DELETE FROM projects.platforms WHERE project_id = $1`.
 5. `DROP SCHEMA IF EXISTS "prj_<s>" CASCADE`.
-6. For each of `prj_<s>_owner` and `prj_<s>_api` that exists: `GRANT "<role>" TO CURRENT_USER WITH INHERIT FALSE, SET TRUE` (already held for the owner role, needed for the api role), `SET LOCAL ROLE "<role>"`, `DROP OWNED BY CURRENT_USER`, `SET LOCAL ROLE NONE`. This removes anything either role still owns or was granted outside its schema, which a plain owner login may not do from the outside.
+6. For each of `prj_<s>_owner` and `prj_<s>_api` that exists: `GRANT "<role>" TO CURRENT_USER WITH INHERIT TRUE, SET TRUE`, then `DROP OWNED BY "<role>"`, run as the owner login. `DROP OWNED` needs the role's privileges, which `INHERIT TRUE` gives the owner login for the rest of this transaction only (it ends by dropping the role). Run as the owner login, not as the role, it also revokes what the owner login granted the role outside its schema: the role itself cannot revoke a grant someone else made, and `DROP ROLE` would then fail. This removes anything either role still owns or was granted.
 7. `DROP ROLE IF EXISTS "prj_<s>_owner", "prj_<s>_api"`.
 8. `DELETE FROM projects.projects WHERE id = $1`.
 9. `ISecretKeys.DeleteProjectKeyAsync(connection, transaction, projectId, now, ct)`.
@@ -271,7 +271,7 @@ Every change reads `TimeProvider` once and uses that time for the rows, the even
   6. Insert the row. Write `signing_key.created` and the audit row (`after` holds `algorithm` and `kid` only). Commit. A unique violation on `project_id` means another run won: finish.
   - The project's data key, made by `ProtectAsync` on first use, commits in its own transaction (spec 0009) and stays even when this job's transaction rolls back. That is intended: the project exists, and its delete removes the key. Do not "fix" it.
 - `auth.forget_project`: one transaction; set `orvano.project_id`; `DELETE FROM auth.signing_keys WHERE project_id = $1 RETURNING id`; for each, write `signing_key.deleted` and an audit row; commit. Later Auth features add their own project rows to this job.
-- `SigningKeyRepair`: the Auth module's startup task only queues one `auth.repair_signing_keys` job (`dedupe_key` `repair_signing_keys`), so startup, which runs under the advisory lock, does no per project work. The job, on the app login: for each project from `IProjectDirectory.ListAsync`, in a short transaction with that project's wall setting, check for a key and queue `auth.create_signing_key` (its usual dedupe key) when there is none.
+- `SigningKeyRepair`: the Auth module's startup task only queues one `auth.repair_signing_keys` job (`dedupe_key` `repair_signing_keys`), so startup, which runs under the advisory lock, does no per project work. An instance with no project has nothing to repair and queues nothing. The job, on the app login: for each project from `IProjectDirectory.ListAsync`, in a short transaction with that project's wall setting, check for a key and queue `auth.create_signing_key` (its usual dedupe key) when there is none.
 - The actor of all of these is `system`.
 
 **`IProjectDirectory`** (`Orvano.Contracts`, implemented by the Projects module on the app login):
