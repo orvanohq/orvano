@@ -222,6 +222,83 @@ public sealed class PlatformEndpointsTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task Get_update_and_delete_work_with_their_events_and_audit_rows()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var id = (await client.CreatePlatformAsync(admin, project, "web", "https://a.example.com", Cancel, name: "Web")).GetProperty("id").GetString()!;
+
+        var one = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/platforms/{id}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("Web", one.GetProperty("name").GetString());
+
+        var changed = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/platforms/{id}", admin, project, new { identifier = "http://localhost:5173" }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("http://localhost:5173", changed.GetProperty("identifier").GetString());
+        Assert.Equal("web", changed.GetProperty("type").GetString());
+        Assert.Equal(["http://localhost:5173"], await ColumnAsync(owner, "SELECT payload->>'identifier' FROM core.outbox_events WHERE type = 'platform.updated'", Cancel));
+        Assert.Equal(["https://a.example.com>http://localhost:5173:name=false"],
+            await ColumnAsync(owner, "SELECT (diff->'before'->>'identifier') || '>' || (diff->'after'->>'identifier') || ':name=' || (diff->'after' ? 'name')::text FROM core.audit_events WHERE action = 'platform.updated'", Cancel));
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/platforms/{id}", admin, project, new { name = "Web" }), Cancel)).StatusCode);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'platform.updated'", Cancel));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/platforms/{id}", admin, project), Cancel)).StatusCode);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.platforms", Cancel));
+        Assert.Equal(["http://localhost:5173"], await ColumnAsync(owner, "SELECT payload->>'identifier' FROM core.outbox_events WHERE type = 'platform.deleted'", Cancel));
+        Assert.Equal(["Web"], await ColumnAsync(owner, "SELECT diff->'before'->>'name' FROM core.audit_events WHERE action = 'platform.deleted'", Cancel));
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/platforms/{id}", admin, project), Cancel), HttpStatusCode.NotFound, "platform.not_found");
+    }
+
+    [Fact]
+    public async Task A_platform_of_one_project_is_not_found_under_another_projects_header()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var a = await client.CreateProjectIdAsync(admin, "A", Cancel);
+        var b = await client.CreateProjectIdAsync(admin, "B", Cancel);
+        var id = (await client.CreatePlatformAsync(admin, a, "web", "https://a.example.com", Cancel)).GetProperty("id").GetString()!;
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/platforms/{id}", admin, b), Cancel), HttpStatusCode.NotFound, "platform.not_found");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/platforms/{id}", admin, b, new { name = "X" }), Cancel), HttpStatusCode.NotFound, "platform.not_found");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/platforms/{id}", admin, b), Cancel), HttpStatusCode.NotFound, "platform.not_found");
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.platforms", Cancel));
+    }
+
+    [Fact]
+    public async Task The_limit_holds_with_two_creates_at_once()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Projects:MaxPlatformsPerProject"] = "2" });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        await client.CreatePlatformAsync(admin, project, "web", "https://a.example.com", Cancel);
+
+        var first = client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", admin, project, new { type = "web", name = "B", identifier = "https://b.example.com" }), Cancel);
+        var second = client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", admin, project, new { type = "web", name = "C", identifier = "https://c.example.com" }), Cancel);
+        var statuses = (await Task.WhenAll(first, second)).Select(r => r.StatusCode).Order().ToList();
+
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], statuses);
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM projects.platforms", Cancel));
+        var limit = await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", admin, project, new { type = "ios", name = "D", identifier = "com.example.d" }), Cancel), HttpStatusCode.Conflict, "platform.limit_reached");
+        Assert.Contains("2 platforms", limit.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_viewer_reads_but_changes_nothing()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, viewer) = await host.JoinAsync(admin, "viewer", Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InProject(HttpMethod.Get, "/v1/platforms", viewer, project), Cancel)).StatusCode);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/platforms", viewer, project, new { type = "web", name = "W", identifier = "https://a.example.com" }), Cancel), HttpStatusCode.Forbidden, "auth.role_required");
+    }
+
+    [Fact]
     public async Task A_bad_identifier_states_the_rule_of_its_type()
     {
         var (host, _, admin) = await StartAsync(postgres, Cancel);

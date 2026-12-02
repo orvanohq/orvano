@@ -1,7 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
+import type { PlatformBody } from "../src/lib/api/types";
+
 import {
+  adminMember,
   expect,
   page as listPage,
   problem,
@@ -114,6 +117,197 @@ test.describe("project settings, general", () => {
   });
 });
 
+const web: PlatformBody = {
+  id: "plt_01jf8k2m4q0000000000000000",
+  project_id: sampleProject.id,
+  type: "web",
+  name: "Web app",
+  identifier: "https://app.example.com",
+  created_at: "2026-12-01T10:00:00.000000Z",
+  updated_at: "2026-12-01T10:00:00.000000Z",
+};
+
+const plain: PlatformBody = {
+  ...web,
+  id: "plt_01jf8k2m4q0000000000000001",
+  name: "Staging",
+  identifier: "http://staging.example.com",
+};
+
+test.describe("project settings, platforms", () => {
+  test("lists platforms with the project header and marks an unencrypted origin", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/platforms", {
+      status: 200,
+      body: listPage([web, plain]),
+    });
+    await page.goto(settings);
+    const platforms = page.getByRole("region", { name: "Platforms" });
+    await expect(platforms.getByRole("row")).toHaveCount(3);
+    const staging = platforms.getByRole("row", { name: /Staging/ });
+    await expect(staging.getByText("Not encrypted")).toBeVisible();
+    await expect(
+      platforms
+        .getByRole("row", { name: /Web app/ })
+        .getByText("Not encrypted"),
+    ).toHaveCount(0);
+    expect(api.sent("GET /v1/platforms")[0].headers["orvano-project"]).toBe(
+      sampleProject.id,
+    );
+  });
+
+  test("the empty state says what to register", async ({ page }) => {
+    await page.goto(settings);
+    await expect(
+      page.getByText(
+        "No platforms yet. Register your app's address so its pages can call this project.",
+      ),
+    ).toBeVisible();
+  });
+
+  test("adds a platform, and the identifier hint follows the type", async ({
+    page,
+    api,
+  }) => {
+    api.set("POST /v1/platforms", { status: 201, body: web });
+    await page.goto(settings);
+    await hydrated(page);
+    await page.getByRole("button", { name: "Add platform" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add platform" });
+    await expect(dialog.getByLabel("Identifier")).toHaveAttribute(
+      "placeholder",
+      "https://app.example.com",
+    );
+    await dialog.getByLabel("Type").click();
+    await page.getByRole("option", { name: "iOS" }).click();
+    await expect(dialog.getByLabel("Identifier")).toHaveAttribute(
+      "placeholder",
+      "com.example.app",
+    );
+    await dialog.getByLabel("Type").click();
+    await page.getByRole("option", { name: "Web" }).click();
+
+    api.set("GET /v1/platforms", { status: 200, body: listPage([web]) });
+    await dialog.getByLabel("Name").fill("Web app");
+    await dialog.getByLabel("Identifier").fill("https://app.example.com");
+    await dialog.getByRole("button", { name: "Add platform" }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole("region", { name: "Platforms" }).getByText("Web app"),
+    ).toBeVisible();
+    const sent = api.sent("POST /v1/platforms")[0];
+    expect(sent.body).toEqual({
+      type: "web",
+      name: "Web app",
+      identifier: "https://app.example.com",
+    });
+    expect(sent.headers["orvano-project"]).toBe(sampleProject.id);
+  });
+
+  test("a refused identifier shows the server's rule on the field", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "POST /v1/platforms",
+      problem(400, "request.validation_failed", "Bad.", {
+        errors: [
+          {
+            in: "body",
+            field: "identifier",
+            code: "invalid_format",
+            detail: "A web origin holds no wildcard (*).",
+          },
+        ],
+      }),
+    );
+    await page.goto(settings);
+    await hydrated(page);
+    await page.getByRole("button", { name: "Add platform" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add platform" });
+    await dialog.getByLabel("Name").fill("Web");
+    await dialog.getByLabel("Identifier").fill("https://*.example.com");
+    await dialog.getByRole("button", { name: "Add platform" }).click();
+    await expect(
+      dialog.getByText("A web origin holds no wildcard (*)."),
+    ).toBeVisible();
+  });
+
+  test("edits the name and identifier but not the type", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/platforms", { status: 200, body: listPage([web]) });
+    api.set(`PATCH /v1/platforms/${web.id}`, {
+      status: 200,
+      body: { ...web, name: "Web" },
+    });
+    await page.goto(settings);
+    await hydrated(page);
+    await page.getByRole("button", { name: "Edit Web app" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit platform" });
+    await expect(dialog.getByLabel("Type")).toHaveCount(0);
+    await dialog.getByLabel("Name").fill("Web");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    expect(api.sent(`PATCH /v1/platforms/${web.id}`)[0].body).toEqual({
+      name: "Web",
+      identifier: "https://app.example.com",
+    });
+  });
+
+  test("removes a platform after a confirm", async ({ page, api }) => {
+    api.set("GET /v1/platforms", { status: 200, body: listPage([web]) });
+    api.set(`DELETE /v1/platforms/${web.id}`, { status: 204 });
+    await page.goto(settings);
+    await hydrated(page);
+    await page.getByRole("button", { name: "Remove Web app" }).click();
+    api.set("GET /v1/platforms", { status: 200, body: listPage([]) });
+    await page
+      .getByRole("dialog", { name: "Remove Web app?" })
+      .getByRole("button", { name: "Remove platform" })
+      .click();
+    await expect(
+      page.getByText("No platforms yet.", { exact: false }),
+    ).toBeVisible();
+    expect(api.sent(`DELETE /v1/platforms/${web.id}`)).toHaveLength(1);
+  });
+
+  test("a viewer sees the platforms but no controls", async ({ page, api }) => {
+    api.set("GET /v1/account/session", {
+      status: 200,
+      body: { ...signedIn, role: "viewer" },
+    });
+    api.set("GET /v1/platforms", { status: 200, body: listPage([web]) });
+    await page.goto(settings);
+    await expect(page.getByText("Web app")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Add platform" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Edit Web app" }),
+    ).toHaveCount(0);
+  });
+});
+
+test.describe("project settings, members", () => {
+  test("lists the members read only with a link to Members", async ({
+    page,
+  }) => {
+    await page.goto(settings);
+    const members = page.getByRole("region", { name: "Members" });
+    await expect(members.getByText(adminMember.name!)).toBeVisible();
+    await expect(members.getByText("Admin")).toBeVisible();
+    await expect(members.getByRole("combobox")).toHaveCount(0);
+    await expect(
+      members.getByRole("link", { name: "Manage members" }),
+    ).toHaveAttribute("href", "/console/members/");
+  });
+});
+
 test.describe("project settings, delete", () => {
   test("the delete button enables only for the exact name, then lands on Projects without the card", async ({
     page,
@@ -202,6 +396,23 @@ for (const colorScheme of ["light", "dark"] as const) {
       .getByRole("region", { name: "Delete project" })
       .getByRole("button", { name: "Delete project" })
       .click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await axe(page);
+  });
+
+  test(`axe finds nothing on Settings with platforms and the platform dialog in ${colorScheme}`, async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/platforms", {
+      status: 200,
+      body: listPage([web, plain]),
+    });
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.goto(settings);
+    await hydrated(page);
+    await axe(page);
+    await page.getByRole("button", { name: "Add platform" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await axe(page);
   });
