@@ -11,18 +11,19 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `next.config.ts` | A phase function: `output: "export"` for builds only; `basePath: "/console"`, `trailingSlash: true`, unoptimized images; in `next dev` only, a rewrite of `/v1/:path*` to `ORVANO_API_URL` (`basePath: false`) and `skipTrailingSlashRedirect` |
 | `src/app/layout.tsx` | Root layout: fonts, providers, `%s · Orvano` title template, skip link, `SessionGate` |
 | `src/app/(console)/layout.tsx` | The signed in frame (`ConsoleShell`): top bar with the account menu, rail slot, `main#main` |
-| `src/app/(entry)/` | `/console/setup/` and `/console/sign-in/` under their own layout (no rail, no drawer); not rail destinations, so they set their own title |
+| `src/app/(entry)/` | `/console/setup/`, `/console/sign-in/` and `/console/invite/` (spec 0011) under their own layout (no rail, no drawer); not rail destinations, so they set their own title |
 | `src/lib/api/` | `apiFetch<T>` (same origin `/v1`, `Orvano-Csrf` and a fresh `Idempotency-Key` on unsafe calls, `ApiProblem` from problem+json, drops the session on `401`) and hand written types until the SDK replaces them |
-| `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts |
+| `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts, `useRole()` and `hasRole()` (`roles.ts`), `RoleChangeNotice` |
+| `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
 | `src/app/globals.css` | Tailwind entry: imports the tokens, the dark variant, the shadcn mapping onto tokens, the reduced motion rule |
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
-| `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone); rails, drawer, stubs and titles read it |
+| `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone, and an optional `minRole` that hides it from lower roles); rails, drawer, stubs and titles read it |
 | `src/shell/project-id.ts` | `useProjectId()` and `projectHref()` for `?project=` project addresses |
 | `src/components/ui/` | shadcn/ui components, adjusted to the tokens after `shadcn add` |
 | `src/app/(console)/kit/` | `/console/kit/`, every base component and state; not linked from the rails |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/serve-export.mjs` | Serves `out/` at `/console` with the host's rules, for Playwright and for looking at a build |
-| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup` and `/v1/account/session`, signed in by default |
+| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin) and `/v1/members`, signed in by default |
 
 ## Commands
 
@@ -46,7 +47,8 @@ pnpm --filter @orvano/console test:e2e  # Playwright and axe against console/out
 - A new page exports `metadata.title` from its `nav.ts` entry; a page that replaces a stub changes its own `nav.ts` entry only.
 - After `shadcn add`, adjust the component to the tokens (36px and 32px heights, `radius-md`, the 2px brand focus ring with offset, `shadow-popover` only on floating parts, `bg-overlay` for scrims), then check it on `/console/kit/` in both themes.
 - Every sheet and dialog has a title and a description (visually hidden where the design shows none). A sheet opened without a `SheetTrigger` returns focus itself through `onCloseAutoFocus`.
-- Every page needs a session except the two `(entry)` pages (spec 0010). A new signed in page goes under `src/app/(console)/`; the root layout no longer holds the top bar or the rail. Call the API only through `apiFetch`, never a bare `fetch`.
+- Every page needs a session except the `(entry)` pages (spec 0010); `/console/invite/` is reached signed in or out and the gate never redirects it (spec 0011). A new signed in page goes under `src/app/(console)/`; the root layout no longer holds the top bar or the rail. Call the API only through `apiFetch`, never a bare `fetch`.
+- Show or hide controls by role with `hasRole(useRole(), minimum)`; the server checks every call anyway, and a `403` `auth.role_required` or `auth.forbidden` makes `apiFetch` read the session again (spec 0011).
 - Playwright tests import `test` and `expect` from `tests/fixtures.ts`, not `@playwright/test`, so `/v1/setup` and `/v1/account/session` are mocked and the page stays signed in; set other answers through the `api` fixture.
 
 ## Gotchas
@@ -54,6 +56,7 @@ pnpm --filter @orvano/console test:e2e  # Playwright and axe against console/out
 - Every URL is under `/console`; links must go through Next's `Link` or `basePath` aware helpers, not hand written absolute paths.
 - Project addresses use the query string (`/console/project/database/?project=prj_…`), not a path segment, because a static export cannot prerender every project id.
 - Run Prettier from the repo root (`pnpm exec prettier --write console`): run from `console/` it misses the root `.prettierignore` and reformats `AGENTS.md` and the generated `tokens.css`.
+- On a page reachable signed out (the invite page), read the session from the cache with `getQueryData(sessionKey)`, never `useSession()`: a second observer fetches the errored session query again, which sends the gate back to loading and unmounts the page in a loop.
 - `next dev` appends a "This is NOT the Next.js you know" block to this file and adds it back on every run; leave it committed.
 - Locally, Playwright reuses whatever already answers on port 3100, so a running `orvano` host on 3100 gets tested instead of `serve-export.mjs`.
 - `pnpm dev` alone has no API: the `/v1` rewrite exists only when `ORVANO_API_URL` is set, which the AppHost does (and sets `Auth__AllowedOrigins__0` to the dev server). Run the AppHost to sign in locally.
@@ -76,6 +79,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
 - [0003 Console shell and design foundation](../docs/specs/0003-console-shell-design-foundation/index.md)
 - [0010 Instance admin and console sign in](../docs/specs/0010-instance-admin-console-sign-in/index.md)
+- [0011 Members and roles](../docs/specs/0011-members-roles/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 
