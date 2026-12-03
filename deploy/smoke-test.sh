@@ -322,9 +322,27 @@ project_id="$(jq -r .id "$WORK/api.body")"
 [[ "$(api GET /v1/platforms -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Project: $project_id")" == 200 ]] \
   || fail "the platform list did not answer 200: $(cat "$WORK/api.body")"
 [[ "$(jq -r '.data[0].identifier' "$WORK/api.body")" == https://app.example.com ]] || fail "the platform list is wrong: $(cat "$WORK/api.body")"
+pass "POST /v1/projects -> 201, POST and GET /v1/platforms with Orvano-Project"
+
+# Spec 0013, AC-22: create a server key, call with it, revoke it, and see the refusal, all through Caddy.
+[[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke backend","scopes":["database.read"]}')" == 201 ]] \
+  || fail "the key create did not answer 201: $(cat "$WORK/api.body")"
+key_id="$(jq -r .id "$WORK/api.body")"
+key_secret="$(jq -r .secret "$WORK/api.body")"
+[[ "$key_secret" =~ ^ork_[0-9a-hjkmnp-tv-z]{48}$ ]] || fail "the key secret has the wrong form"
+[[ "$(api GET /v1/api_key -H "Authorization: Bearer $key_secret")" == 200 ]] || fail "the key could not read itself: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.id + " " + .project_id + " " + (.scopes | join(","))' "$WORK/api.body")" == "$key_id $project_id database.read" ]] \
+  || fail "GET /v1/api_key is not the new key: $(cat "$WORK/api.body")"
+[[ "$(api DELETE "/v1/api_keys/$key_id" "${session_headers[@]}" -H "Orvano-Project: $project_id")" == 204 ]] \
+  || fail "the key revoke did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/api_key -H "Authorization: Bearer $key_secret")" == 401 && "$(jq -r .code "$WORK/api.body")" == api_key.revoked ]] \
+  || fail "the revoked key was not refused as api_key.revoked: $(cat "$WORK/api.body")"
+pass "POST /v1/api_keys -> 201, GET /v1/api_key with the key -> 200, DELETE the key, then 401 api_key.revoked"
+
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
-pass "POST /v1/projects -> 201, POST and GET /v1/platforms with Orvano-Project, DELETE the project -> 204 and then 404"
+pass "DELETE the project -> 204 and then 404"
 
 [[ "$(api DELETE /v1/account/session -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf")" == 204 ]] \
   || fail "sign out did not answer 204: $(cat "$WORK/api.body")"

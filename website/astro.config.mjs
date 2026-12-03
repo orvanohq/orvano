@@ -39,6 +39,7 @@ export default defineConfig({
             { slug: "docs/start/first-run" },
             { slug: "docs/start/members-and-roles" },
             { slug: "docs/start/projects-and-platforms" },
+            { slug: "docs/start/api-keys" },
           ],
         },
         {

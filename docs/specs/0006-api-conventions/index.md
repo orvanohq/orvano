@@ -15,6 +15,8 @@
 
 > Amended 2026-12-02 by [spec 0012](../0012-projects-platforms/index.md): `ApiHeaders.AllowedRequestHeaders` adds `traceparent` and `tracestate`. The pipeline gains stage 5a, `ApiStage.Cors`, between routing and `Identify`, and `.WithSurface(ApiSurface.Client)` also adds the CORS mark (`ApiCors.PolicyName`); `management` and `server` endpoints never answer a preflight. The Projects module's stages run at order 200 in both `Identify` and `Authorize`, after Auth's.
 
+> Amended 2026-12-02 by [spec 0013](../0013-api-keys/index.md): every `client` and `server` endpoint that is not anonymous carries exactly one scope mark, `.RequiresScope(<scope>)` or `.RequiresNoScope()` (`ScopeCoverageTests`). The key stage runs in `Identify` at order 150, between Auth's (100) and the project stage (200). A refused key sets no caller, so it counts against the anonymous rate limit of its address.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
