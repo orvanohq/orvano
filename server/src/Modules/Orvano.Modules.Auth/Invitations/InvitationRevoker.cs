@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
@@ -52,20 +53,5 @@ internal static class InvitationRevoker
         return revoked.Count;
     }
 
-    private static JsonElement Before(string email, string role)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteStartObject("before");
-            writer.WriteString("email", email);
-            writer.WriteString("role", role);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
-    }
+    private static JsonElement Before(string email, string role) => AuditDiff.Of([("email", email), ("role", role)], null);
 }

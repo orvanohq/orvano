@@ -9,19 +9,28 @@ namespace Orvano.Infrastructure.Core;
 
 /// <summary>
 /// The <c>core</c> schema: the outbox, the audit log, the idempotency keys, the event pipeline (spec 0008) and the data
-/// keys (spec 0009). The app login may only insert into the outbox and the audit log, only read the event log and its
-/// state row, and run the two pipeline functions; it has full rights on the rest. Runtime code uses plain Npgsql, so this context exists for the
+/// keys (spec 0009). The app login may only insert into the outbox, only insert into and read the audit log (spec 0014),
+/// only read the event log and its state row, and run the pipeline functions and the audit trim; it has full rights on
+/// the rest. Runtime code uses plain Npgsql, so this context exists for the
 /// migrations.
 /// </summary>
 internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : OrvanoDbContext(options)
 {
     public const string Schema = "core";
 
-    public static readonly IReadOnlyList<string> InsertOnlyTables = ["outbox_events", "audit_events"];
+    public static readonly IReadOnlyList<string> InsertOnlyTables = ["outbox_events"];
+
+    /// <summary>Tables the app login may insert into and read, never change (spec 0014): the audit log.</summary>
+    public static readonly IReadOnlyList<string> AppendOnlyTables = ["audit_events"];
 
     public static readonly IReadOnlyList<string> ReadOnlyTables = ["events", "event_log_state"];
 
-    public static readonly IReadOnlyList<string> AppFunctions = ["relay_outbox", "trim_events"];
+    public static readonly IReadOnlyList<string> AppFunctions = ["relay_outbox", "trim_events", "trim_audit_events"];
+
+    /// <summary>The shape every audit <c>diff</c> must have (spec 0014, AC-2): <c>null</c>, or exactly <c>before</c> and <c>after</c>, each an object or <c>null</c>.</summary>
+    private const string AuditDiffCheck =
+        "diff IS NULL OR (jsonb_typeof(diff) = 'object' AND diff ? 'before' AND diff ? 'after' AND diff - 'before' - 'after' = '{}'::jsonb " +
+        "AND jsonb_typeof(diff -> 'before') IN ('object', 'null') AND jsonb_typeof(diff -> 'after') IN ('object', 'null'))";
 
     private const string ActorCheck = "actor_type = 'system' OR actor_id IS NOT NULL";
 
@@ -131,9 +140,16 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             entity.HasIndex(e => e.DedupeKey).IsUnique().HasDatabaseName("ux_jobs_dedupe_key").HasFilter("dedupe_key IS NOT NULL AND state <> 'dead'");
         });
 
+        // Spec 0014: append only (the guard triggers are hand written in the baseline), the diff shape, and the seven
+        // indexes the list reads. The action index uses COLLATE "C" and is written in the baseline as SQL; no project
+        // wall, because admins read every project, and only the Audit folder names the table (AuditTableAllowListTests).
         modelBuilder.Entity<AuditEventRecord>(entity =>
         {
-            entity.ToTable("audit_events", table => table.HasCheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL"));
+            entity.ToTable("audit_events", table =>
+            {
+                table.HasCheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+                table.HasCheckConstraint("ck_audit_events_diff", AuditDiffCheck);
+            });
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.ActorType).IsRequired();
@@ -141,6 +157,12 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             entity.Property(e => e.TargetType).IsRequired();
             entity.Property(e => e.Diff).HasColumnType("jsonb");
             entity.Property(e => e.Ip).HasColumnType("inet");
+            entity.HasIndex(e => new { e.OccurredAt, e.Id }).IsDescending(true, true).HasDatabaseName("ix_audit_events_occurred_at_id");
+            entity.HasIndex(e => new { e.ProjectId, e.OccurredAt, e.Id }).IsDescending(false, true, true).HasDatabaseName("ix_audit_events_project_id_occurred_at_id");
+            entity.HasIndex(e => new { e.ActorId, e.OccurredAt, e.Id }).IsDescending(false, true, true).HasDatabaseName("ix_audit_events_actor_id_occurred_at_id").HasFilter("actor_id IS NOT NULL");
+            entity.HasIndex(e => new { e.ActorType, e.OccurredAt, e.Id }).IsDescending(false, true, true).HasDatabaseName("ix_audit_events_actor_type_occurred_at_id");
+            entity.HasIndex(e => new { e.TargetType, e.TargetId, e.OccurredAt, e.Id }).IsDescending(false, false, true, true).HasDatabaseName("ix_audit_events_target_occurred_at_id");
+            entity.HasIndex(e => e.RequestId).HasDatabaseName("ix_audit_events_request_id").HasFilter("request_id IS NOT NULL");
         });
 
         // Spec 0009: one data key per project plus at most one instance row (project_id null). No project wall and no

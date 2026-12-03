@@ -1,11 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Tenancy;
@@ -233,7 +232,7 @@ internal sealed partial class SecretProtector(
 
                 if (inserted)
                 {
-                    var diff = SecretAudit.Diff(null, new JsonObject { ["scope"] = scope.KindName, ["master_key_id"] = masterKeyId });
+                    var diff = AuditDiff.Of(null, [("scope", scope.KindName), ("master_key_id", masterKeyId)]);
                     await WriteCreatedAuditAsync(connection, transaction, new AuditEntry(SecretAudit.Created, SecretAudit.TargetType, id.ToString("D"), diff, null, scope.ProjectId, now), cancellationToken).ConfigureAwait(false);
                 }
 
@@ -318,13 +317,6 @@ internal static class SecretAudit
     public const string Created = "data_key.created";
     public const string Rewrapped = "data_key.rewrapped";
     public const string Deleted = "data_key.deleted";
-
-    public static JsonElement Diff(JsonObject? before, JsonObject? after)
-    {
-        var diff = new JsonObject { ["before"] = before, ["after"] = after };
-        using var document = JsonDocument.Parse(diff.ToJsonString());
-        return document.RootElement.Clone();
-    }
 }
 
 /// <summary>The scoped <see cref="ISecretKeys"/> (spec 0009, "Delete").</summary>
@@ -368,7 +360,7 @@ internal sealed class SecretKeys(
             masterKeyId = reader.GetString(1);
         }
 
-        var diff = SecretAudit.Diff(new JsonObject { ["scope"] = "project", ["master_key_id"] = masterKeyId }, null);
+        var diff = AuditDiff.Of([("scope", "project"), ("master_key_id", masterKeyId)], null);
         await audit.WriteAsync(connection, transaction, new AuditEntry(SecretAudit.Deleted, SecretAudit.TargetType, id.ToString("D"), diff, tenant.OrganizationId, projectId, occurredAt), cancellationToken).ConfigureAwait(false);
 
         if (!dryRun.Active)

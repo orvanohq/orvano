@@ -13,7 +13,7 @@ using Orvano.Infrastructure.Core;
 namespace Orvano.Infrastructure.Core.Migrations
 {
     [DbContext(typeof(CoreDbContext))]
-    [Migration("20261201221830_InitialCore")]
+    [Migration("20261203071801_InitialCore")]
     partial class InitialCore
     {
         /// <inheritdoc />
@@ -87,9 +87,36 @@ namespace Orvano.Infrastructure.Core.Migrations
                     b.HasKey("Id")
                         .HasName("pk_audit_events");
 
+                    b.HasIndex("RequestId")
+                        .HasDatabaseName("ix_audit_events_request_id")
+                        .HasFilter("request_id IS NOT NULL");
+
+                    b.HasIndex("OccurredAt", "Id")
+                        .IsDescending()
+                        .HasDatabaseName("ix_audit_events_occurred_at_id");
+
+                    b.HasIndex("ActorId", "OccurredAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_audit_events_actor_id_occurred_at_id")
+                        .HasFilter("actor_id IS NOT NULL");
+
+                    b.HasIndex("ActorType", "OccurredAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_audit_events_actor_type_occurred_at_id");
+
+                    b.HasIndex("ProjectId", "OccurredAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_audit_events_project_id_occurred_at_id");
+
+                    b.HasIndex("TargetType", "TargetId", "OccurredAt", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_audit_events_target_occurred_at_id");
+
                     b.ToTable("audit_events", "core", t =>
                         {
                             t.HasCheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_audit_events_diff", "diff IS NULL OR (jsonb_typeof(diff) = 'object' AND diff ? 'before' AND diff ? 'after' AND diff - 'before' - 'after' = '{}'::jsonb AND jsonb_typeof(diff -> 'before') IN ('object', 'null') AND jsonb_typeof(diff -> 'after') IN ('object', 'null'))");
                         });
                 });
 
