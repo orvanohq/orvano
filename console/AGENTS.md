@@ -17,6 +17,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
 | `src/projects/` | The Projects page (spec 0012): project cards, the New project dialog, and the project queries and changes (`useProjectsQuery`, `useProject`, `createProject`, `renameProject`, `deleteProject`, `nameSchema`) |
 | `src/project-settings/` | The project Settings page (spec 0012): General (rename), Platforms (the list, the platform dialog, `platforms.ts`), Members (read only) and Delete project (typed name); spec 0013 adds API keys (`api-keys.ts` with the scope list that mirrors `ApiScopes`, the create and roll dialogs and the secret view) between Platforms and Members |
+| `src/audit-log/` | The Audit log page (spec 0014): every filter in the page address (`filters.ts`, Zod, the API's parameter names plus `range`), the TanStack infinite list that fixes a relative range to one `occurred_from`, the five column table, the filter bar with "More filters", and the side sheet opened by `?event=aud_…`; project names come from `useAllProjects()` in `src/projects/projects.ts`, which walks every page of projects |
 | `src/app/globals.css` | Tailwind entry: imports the tokens, the dark variant, the shadcn mapping onto tokens, the reduced motion rule |
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
 | `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone, and an optional `minRole` that hides it from lower roles); rails, drawer, stubs and titles read it |
@@ -26,7 +27,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/app/(console)/kit/` | `/console/kit/`, every base component and state; not linked from the rails |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/serve-export.mjs` | Serves `out/` at `/console` with the host's rules, for Playwright and for looking at a build |
-| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin), `/v1/members`, `/v1/projects` and `/v1/projects/{id}` (one `sampleProject`) and `/v1/platforms` and `/v1/api_keys` (empty), signed in by default |
+| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin), `/v1/members`, `/v1/projects` and `/v1/projects/{id}` (one `sampleProject`) and `/v1/platforms`, `/v1/api_keys` and `/v1/audit_events` (empty), signed in by default; each recorded request also keeps its query string in `search` |
 
 ## Commands
 
@@ -87,6 +88,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0011 Members and roles](../docs/specs/0011-members-roles/index.md)
 - [0012 Projects and platforms](../docs/specs/0012-projects-platforms/index.md)
 - [0013 API keys](../docs/specs/0013-api-keys/index.md)
+- [0014 Audit log](../docs/specs/0014-audit-log/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 
