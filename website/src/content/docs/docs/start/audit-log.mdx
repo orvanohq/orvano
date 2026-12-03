@@ -1,0 +1,138 @@
+---
+title: Audit log
+description: See who changed what on your instance, and when. Filter by project, actor, action, target, time or request, and decide how long events are kept.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every change on your Orvano instance writes one audit event: who made it, what they did, to what, from which address and request, and when. People, API keys, agents and Orvano's own jobs all show up here. Reading the log is not a change, so it writes nothing.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## What an event holds
+
+```json
+{
+  "id": "aud_01jf8k2m4q0000000000000000",
+  "occurred_at": "2026-12-02T09:41:07.123456Z",
+  "actor": {
+    "type": "account",
+    "id": "acc_01jf8k2m4q0000000000000000",
+    "name": "Ada Lovelace"
+  },
+  "action": "project.renamed",
+  "target": { "type": "project", "id": "prj_01jf8k2m4q0000000000000000" },
+  "organization_id": "org_01jf8k2m4q0000000000000000",
+  "project_id": "prj_01jf8k2m4q0000000000000000",
+  "diff": { "before": { "name": "Store" }, "after": { "name": "Shop" } },
+  "ip": "203.0.113.7",
+  "request_id": "req_01jf8k2m4q0000000000000000"
+}
+```
+
+- **`actor`** says who made the change. Its `type` is `account` (a person in the console), `api_key`, `agent`, `user` (an end user of a project), `system` (Orvano itself, such as a scheduled job) or `anonymous` (nobody identified, such as a failed sign in). `system` and `anonymous` have no `id` or `name`.
+- **`actor.name`** is the name the actor had at the time. It stays on the event after a member is removed or a key is gone.
+- **`action`** is the event type, such as `api_key.created`.
+- **`project_id`** stays on the event after the project is deleted, so you can still find its history.
+- **`request_id`** matches the `Orvano-Request-Id` header of the answer that made the change, and the `request_id` in its logs. A job's events have none.
+
+## Read a diff
+
+`diff` holds only the fields that changed, under `before` and `after`. A created thing has `"before": null`, a removed one has `"after": null`, and an event that changed no field has `"diff": null`. Diffs never hold a secret: a new key's diff shows its last four characters, never the key.
+
+## Who may read it
+
+Only **admins** read the audit log: on the **Audit log** page of the console, and through the API with their console session. Developers and viewers are refused with `403` `auth.role_required`, and an API key with `403` `auth.forbidden`. Agents will read it once agent tokens exist.
+
+## Filter the list
+
+`GET /v1/audit_events` answers 50 events at a time, newest first, with a `next_cursor` for the next page (see [pagination](/docs/api/pagination/)). Each filter narrows the list, and several filters must all match. Every match is exact.
+
+| Filter                            | Example                          | Matches                                                                       |
+| --------------------------------- | -------------------------------- | ----------------------------------------------------------------------------- |
+| `project_id`                      | `prj_01jf8k2m4q0000000000000000` | Events of one project, deleted or not                                         |
+| `actor_type`                      | `api_key`                        | Events made by one kind of actor                                              |
+| `actor_id`                        | `acc_01jf8k2m4q0000000000000000` | Events made by one account, user, key or agent                                |
+| `action`                          | `api_key.created` or `api_key.*` | One action, or every action that starts with the parts before `.*`            |
+| `target_type`, `target_id`        | `project`, `prj_01jf8k…`         | Events about one kind of thing, or one thing. `target_id` needs `target_type` |
+| `occurred_from`, `occurred_until` | `2026-12-01T00:00:00Z`           | From is included, until is not. RFC 3339 with an offset                       |
+| `request_id`                      | `req_01jf8k2m4q0000000000000000` | Every event one request made                                                  |
+
+`api_key.*` matches `api_key.created` and `api_key.revoked`, never `api_keyx.created`. In a query string, write `+` in an offset as `%2B`, or use `Z`.
+
+Every key rotation in December:
+
+```http
+GET /v1/audit_events?action=api_key.rolled&occurred_from=2026-12-01T00:00:00Z&occurred_until=2027-01-01T00:00:00Z HTTP/1.1
+Host: orvano.example.com
+Cookie: __Host-orvano_session=…
+```
+
+Everything one member did in one project:
+
+```http
+GET /v1/audit_events?project_id=prj_01jf8k2m4q0000000000000000&actor_id=acc_01jf8k2m4q0000000000000000 HTTP/1.1
+Host: orvano.example.com
+Cookie: __Host-orvano_session=…
+```
+
+Every failed sign in:
+
+```http
+GET /v1/audit_events?actor_type=anonymous HTTP/1.1
+Host: orvano.example.com
+Cookie: __Host-orvano_session=…
+```
+
+The whole history of one key, by target:
+
+```http
+GET /v1/audit_events?target_type=api_key&target_id=key_01jf8k2m4q0000000000000000 HTTP/1.1
+Host: orvano.example.com
+Cookie: __Host-orvano_session=…
+```
+
+Everything one request changed, from the `Orvano-Request-Id` of its answer:
+
+```http
+GET /v1/audit_events?request_id=req_01jf8k2m4q0000000000000000 HTTP/1.1
+Host: orvano.example.com
+Cookie: __Host-orvano_session=…
+```
+
+`GET /v1/audit_events/{id}` answers one event, or `404` `audit_event.not_found`.
+
+This sample walks every page of a filtered list from the console's own address:
+
+<Sample file="typescript/list-audit-events.ts" />
+
+| Status | Code                        | What to do                                                                          |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------- |
+| 400    | `request.validation_failed` | A filter breaks its format. `errors` names each bad parameter, all at once          |
+| 400    | `pagination.cursor_invalid` | A cursor works only with the filters that made it. Start again from the first page  |
+| 503    | `audit_event.query_timeout` | The query took longer than `Audit:QueryTimeout`. Add a time range or another filter |
+
+A filter that is well formed but matches nothing, such as a deleted project's ID, answers an empty page.
+
+## What "cannot be changed" means
+
+Audit events are **append only**. The database itself refuses to edit an event, empty the table, or remove an event younger than 90 days, whichever login asks, Orvano's own included. So no bug, no script and no stolen application password can quietly rewrite recent history.
+
+What this does **not** promise:
+
+- **That every event is genuine.** Someone holding Orvano's application password could add forged events. The log proves what was not removed, not that each event is real.
+- **Protection from the database owner.** A person with the database owner's password or superuser rights can switch the protection off. If you need a record they cannot touch, copy the events to another system as they happen.
+
+## Keep events for a set time
+
+By default Orvano keeps audit events for ever. Events hold names, emails and IP addresses, which are personal data, so you may want to keep them for a set time instead. Set `Audit:Retention` to a time span of **at least 90 days**:
+
+```yaml
+# compose.yaml, the orvano service
+environment:
+  Audit__Retention: "180.00:00:00" # 180 days
+```
+
+Once an hour, Orvano removes events older than that. Each batch it removes writes one `audit_log.trimmed` event saying how many and up to when, so a trimmed log shows where it was trimmed. Orvano never removes an event younger than 90 days: a shorter setting stops startup with an error that names the setting, and the database refuses it anyway.
+
+`Audit:QueryTimeout` (default 5 seconds, 1 to 60) bounds how long one read of the log may take.

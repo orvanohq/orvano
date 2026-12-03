@@ -3,6 +3,8 @@
 **Date**: 2026-12-02
 **Status**: Accepted
 
+> Amended 2026-12-02 by [spec 0014](../0014-audit-log/index.md): the follow up on trimming dead key rows is free to be decided, because each audit row stores the key's name, so the audit log names a key whose row is gone.
+
 > Updated 2026-12-02 to match the build: the key lookup function may be named in `ApiKeys/Identify/` (its one caller) and in `Persistence/` (the migration that creates it and the constant that grants it), like `list_web_origins()` in spec 0012; and the five credential refusal codes live in `Orvano.Infrastructure` as `CredentialErrors`, beside the marks that declare them, while the Projects module registers them.
 
 ## Summary

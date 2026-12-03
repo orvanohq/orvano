@@ -5,7 +5,7 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012 and AC-22 of spec 0013. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013 and AC-22 of spec 0014. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -343,6 +343,13 @@ pass "POST /v1/api_keys -> 201, GET /v1/api_key with the key -> 200, DELETE the 
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
 pass "DELETE the project -> 204 and then 404"
+
+# Spec 0014, AC-22: the admin reads the audit log, which the claim and every change above already wrote to.
+[[ "$(api GET '/v1/audit_events?limit=1' -H "Cookie: __Host-orvano_session=$session")" == 200 ]] \
+  || fail "the audit log read did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq '.data | length' "$WORK/api.body")" == 1 && "$(jq -r '.data[0].id' "$WORK/api.body")" =~ ^aud_[0-9a-hjkmnp-tv-z]{26}$ ]] \
+  || fail "the audit log page does not hold one event: $(cat "$WORK/api.body")"
+pass "GET /v1/audit_events?limit=1 with the admin session -> 200 and one event"
 
 [[ "$(api DELETE /v1/account/session -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf")" == 204 ]] \
   || fail "sign out did not answer 204: $(cat "$WORK/api.body")"

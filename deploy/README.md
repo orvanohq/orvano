@@ -127,6 +127,19 @@ Orvano records each caller's IP address (in the audit log, and to count anonymou
 
 See [Rate limits](https://orvano.dev/docs/api/rate-limits/) for the other `Api` settings.
 
+### How long audit events are kept
+
+Orvano keeps every audit event for ever by default. Events hold names, emails and IP addresses, so you may want to keep them for a set time instead: set `Audit__Retention` on the `orvano` service to a time span of at least 90 days, for example in a `compose.override.yaml`:
+
+```yaml
+services:
+  orvano:
+    environment:
+      Audit__Retention: "180.00:00:00" # 180 days
+```
+
+Once an hour Orvano then removes older events and records each removal in the log itself. It never removes an event younger than 90 days; a shorter value stops `orvano` at startup with an error that names `Audit:Retention`. See [Audit log](https://orvano.dev/docs/start/audit-log/).
+
 With a real domain in `ORVANO_DOMAIN`, point its DNS at your server and open ports 80 and 443. Caddy gets a Let's Encrypt certificate on its own.
 
 ## Trust the local certificate

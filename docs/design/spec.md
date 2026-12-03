@@ -102,7 +102,7 @@ Everything hangs off a three-level tree: Organization → Project → resources.
 | Platform (client app) | type (`web`, `ios` or `android`; the framework is not stored, spec 0012), exact origin, bundle id or package name | Allowed origins for CORS and OAuth redirects |
 | API key | `ork_…`, scopes, project, expiry | Server keys. Shown once, stored hashed. Sixteen fixed scopes (`read` and `write` per service); only the name can change; a roll replaces a key with a grace period (spec 0013) |
 | Agent token | `ora_…`, scopes, project, expiry (default 8h), dry-run-only flag, issuing human | Issued to MCP clients via OAuth; every action is audit-logged with the agent's name |
-| Audit event | actor (user/key/agent), action, target, diff, ip, time | Immutable; shown in the console and queryable by agents |
+| Audit event | actor (user/key/agent), action, target, diff, ip, time | Immutable; shown in the console; kept for ever unless `Audit:Retention` is set (at least 90 days); reading by agents arrives with agent tokens (spec 0014) |
 
 ### IDs and naming
 
@@ -490,7 +490,7 @@ orvano/
       Orvano.Executor/      # the `orvano-executor` container
       Orvano.Contracts/     # shared interfaces, events, IDs, errors
       Modules/
-        Orvano.Modules.Projects/    # instance, projects, keys, roles, audit
+        Orvano.Modules.Projects/    # instance, projects, keys, roles (audit reading and trimming: Orvano.Infrastructure/Audit/, spec 0014)
         Orvano.Modules.Auth/
         Orvano.Modules.Database/
         Orvano.Modules.Storage/
