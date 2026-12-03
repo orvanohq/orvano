@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Orvano.Infrastructure.Api.Contract;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
@@ -17,7 +18,9 @@ namespace Orvano.IntegrationTests;
 /// so a variable set on the machine running the tests cannot hide a missing setting. Every client checks each
 /// <c>/v1</c> exchange against this host's contract (spec 0007, "The response check"). The event pipeline's hosted
 /// service is left out unless <paramref name="withPipeline"/> is set, so a test finds its rows in the outbox and drives
-/// the pipeline's steps by hand (spec 0008, "Test support").
+/// the pipeline's steps by hand (spec 0008, "Test support"). When it is disposed it runs the audit coverage check
+/// (spec 0014, AC-10): an event this host saw written with no audit row fails the test, unless
+/// <see cref="AuditCoverage.Skip"/> was called.
 /// </summary>
 public sealed class OrvanoAppFactory(
     string? connectionString,
@@ -33,6 +36,11 @@ public sealed class OrvanoAppFactory(
     private static readonly TimeSpan ReadyWithin = TimeSpan.FromSeconds(60);
 
     private HostWatch? _watch;
+
+    private bool _coverageChecked;
+
+    /// <summary>Why the audit coverage check is off for this host, or <see langword="null"/> while it is on.</summary>
+    internal string? AuditCoverageSkipped { get; set; }
 
     /// <summary>A new random master key: base64 of 32 random bytes, as <c>openssl rand -base64 32</c> prints it.</summary>
     public static string NewMasterKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
@@ -87,6 +95,13 @@ public sealed class OrvanoAppFactory(
             Assert.Fail($"The database did not become ready.{Environment.NewLine}{errors}");
         }
 
+        // The audit coverage snapshot is taken once the database is ready; wait for it, so nothing the test writes next
+        // can land in it by a race.
+        if (_watch?.Snapshot is { } snapshot)
+        {
+            await snapshot.WaitAsync(cancellationToken);
+        }
+
         return this;
     }
 
@@ -129,6 +144,49 @@ public sealed class OrvanoAppFactory(
         var stopping = _watch?.Stopping ?? throw new InvalidOperationException("The host has not been built yet.");
         await Task.Delay(ReadyWithin, stopping).ContinueWith(_ => { }, cancellationToken, TaskContinuationOptions.None, TaskScheduler.Default);
         Assert.True(stopping.IsCancellationRequested, "The host did not stop.");
+    }
+
+    /// <summary>
+    /// Runs the audit coverage check, then disposes the host as before. A missing audit row throws after the host is
+    /// gone, which fails the test; <c>Dispose</c> runs this same path.
+    /// </summary>
+    public override async ValueTask DisposeAsync()
+    {
+        List<string>? missing = null;
+        if (!_coverageChecked)
+        {
+            _coverageChecked = true;
+            missing = await CheckAuditCoverageAsync();
+        }
+
+        await base.DisposeAsync();
+        if (missing is { Count: > 0 })
+        {
+            throw new InvalidOperationException(
+                $"These events were written with no audit row of the same action and time (spec 0014, AC-10): {string.Join(", ", missing)}. " +
+                "Write the audit row in the event's transaction, or call AuditCoverage.Skip with a reason.");
+        }
+    }
+
+    private async Task<List<string>?> CheckAuditCoverageAsync()
+    {
+        // A host whose database never became ready wrote nothing, and its snapshot waits until the host stops, so it is
+        // never awaited here.
+        if (AuditCoverageSkipped is not null || _watch is not { Snapshot: { } snapshot, Readiness.IsReady: true } || string.IsNullOrEmpty(connectionString))
+        {
+            return null;
+        }
+
+        try
+        {
+            var ids = await snapshot.WaitAsync(TimeSpan.FromSeconds(30));
+            return await AuditCoverage.FindMissingAsync(connectionString, ids, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException or TimeoutException or NpgsqlException)
+        {
+            // The database went away during the test (a stopped container): nothing can be checked.
+            return null;
+        }
     }
 
     private static OptionsValidationException? FindValidation(Exception? exception)
@@ -174,7 +232,7 @@ public sealed class OrvanoAppFactory(
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureServices(services =>
         {
-            services.AddHostedService(provider => _watch = new HostWatch(provider));
+            services.AddHostedService(provider => _watch = new HostWatch(provider, connectionString));
             if (!withPipeline)
             {
                 foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(PipelineHost)).ToList())
@@ -191,13 +249,30 @@ public sealed class OrvanoAppFactory(
     /// Reads what a test needs after a fatal startup failure while the host creates its hosted services, which happens
     /// before any of them starts, so before the database startup steps can fail and the host can be disposed.
     /// </summary>
-    private sealed class HostWatch(IServiceProvider services) : IHostedService
+    private sealed class HostWatch(IServiceProvider services, string? ownerConnectionString) : IHostedService
     {
         public DatabaseReadiness Readiness { get; } = services.GetRequiredService<DatabaseReadiness>();
 
         public CancellationToken Stopping { get; } = services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
 
-        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        /// <summary>The audit coverage start snapshot: the events already there once the database is ready.</summary>
+        public Task<Guid[]>? Snapshot { get; private set; }
+
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            if (!string.IsNullOrEmpty(ownerConnectionString))
+            {
+                Snapshot = SnapshotAsync(ownerConnectionString);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        private async Task<Guid[]> SnapshotAsync(string owner)
+        {
+            await Readiness.WaitAsync(Stopping);
+            return await AuditCoverage.SnapshotAsync(owner, Stopping);
+        }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
