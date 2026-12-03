@@ -445,6 +445,15 @@ test.describe("audit log as an admin", () => {
     await expect(
       page.getByRole("columnheader", { name: "Action" }),
     ).toBeVisible();
+    // Every column fits on a phone: the table needs no sideways scroll.
+    expect(
+      await page
+        .getByRole("table", { name: /Audit events/ })
+        .evaluate((table) => {
+          const area = table.parentElement as HTMLElement;
+          return area.scrollWidth - area.clientWidth;
+        }),
+    ).toBeLessThanOrEqual(0);
   });
 
   for (const colorScheme of ["light", "dark"] as const) {

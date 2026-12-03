@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { RefObject } from "react";
+import { Fragment, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -17,11 +17,36 @@ import type { ProjectBody } from "@/lib/api/types";
 
 import { ActorLabel } from "./actor-label";
 import {
-  formatTime,
+  formatTimeParts,
   formatUtc,
   shortId,
   type AuditEvent,
 } from "./audit-events";
+
+/** The time with a break allowed only between the date and the clock. */
+function TimeParts({ iso }: { iso: string }) {
+  const [date, clock] = formatTimeParts(iso);
+  return (
+    <>
+      <span className="whitespace-nowrap">{date}</span>{" "}
+      <span className="whitespace-nowrap">{clock}</span>
+    </>
+  );
+}
+
+/**
+ * Text that may wrap after each dot or underscore on a narrow screen (`account.` / `sign_in_` / `failed`); the text
+ * itself is unchanged.
+ */
+function BreakAfterSeparators({ text }: { text: string }) {
+  const parts = text.split(/(?<=[._])/);
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      {i < parts.length - 1 && <wbr />}
+    </Fragment>
+  ));
+}
 
 /** The Project cell: the current name, the ID and "deleted" when the project is gone, or "Instance". */
 export function ProjectName({
@@ -83,9 +108,15 @@ export function AuditTable({
           </caption>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead scope="col">Time</TableHead>
-              <TableHead scope="col">Actor</TableHead>
-              <TableHead scope="col">Action</TableHead>
+              <TableHead scope="col" className="px-2 sm:px-3">
+                Time
+              </TableHead>
+              <TableHead scope="col" className="px-2 sm:px-3">
+                Actor
+              </TableHead>
+              <TableHead scope="col" className="px-2 sm:px-3">
+                Action
+              </TableHead>
               <TableHead scope="col" className="hidden sm:table-cell">
                 Target
               </TableHead>
@@ -102,18 +133,18 @@ export function AuditTable({
                 onClick={() => open(event.id)}
                 className="cursor-pointer data-[state=selected]:bg-brand-subtle"
               >
-                <TableCell className="whitespace-nowrap text-ink-muted tabular-nums">
+                <TableCell className="px-2 whitespace-normal text-ink-muted tabular-nums sm:px-3 sm:whitespace-nowrap">
                   <time
                     dateTime={event.occurred_at}
                     title={formatUtc(event.occurred_at)}
                   >
-                    {formatTime(event.occurred_at)}
+                    <TimeParts iso={event.occurred_at} />
                   </time>
                 </TableCell>
-                <TableCell className="max-w-64">
+                <TableCell className="max-w-32 px-2 whitespace-normal sm:max-w-64 sm:px-3 sm:whitespace-nowrap">
                   <ActorLabel actor={event.actor} />
                 </TableCell>
-                <TableCell>
+                <TableCell className="px-2 whitespace-normal [overflow-wrap:anywhere] sm:px-3 sm:whitespace-nowrap sm:[overflow-wrap:normal]">
                   <Link
                     href={hrefOf(event.id)}
                     scroll={false}
@@ -127,7 +158,7 @@ export function AuditTable({
                     onClick={(click) => click.stopPropagation()}
                     className="rounded-sm font-mono text-mono-small text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   >
-                    {event.action}
+                    <BreakAfterSeparators text={event.action} />
                   </Link>
                 </TableCell>
                 <TableCell className="hidden text-ink-muted sm:table-cell">

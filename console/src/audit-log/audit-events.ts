@@ -94,6 +94,18 @@ export function formatTime(iso: string): string {
   return timeFormat.format(new Date(iso));
 }
 
+/**
+ * The same time as two parts, the date and the clock ("Dec 2, 2026," and "9:41:07 AM"), so a narrow cell breaks only
+ * between them.
+ */
+export function formatTimeParts(iso: string): [string, string] {
+  const parts = timeFormat.formatToParts(new Date(iso));
+  const hour = parts.findIndex((part) => part.type === "hour");
+  const join = (list: Intl.DateTimeFormatPart[]) =>
+    list.map((part) => part.value).join("");
+  return [join(parts.slice(0, hour)).trim(), join(parts.slice(hour)).trim()];
+}
+
 /** The same time in UTC, for titles: "2026-12-02 08:41:07 UTC". */
 export function formatUtc(iso: string): string {
   return `${new Date(iso).toISOString().slice(0, 19).replace("T", " ")} UTC`;

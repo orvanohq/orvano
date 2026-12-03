@@ -28,13 +28,13 @@ export const actorTypeLabels: Record<
 export function ActorLabel({ actor }: { actor: AuditEvent["actor"] }) {
   const { label, icon: Icon } = actorTypeLabels[actor.type];
   return (
-    <span className="flex min-w-0 items-center gap-2">
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-nowrap">
       <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface-subtle px-1.5 py-0.5 text-caption text-ink">
         <Icon aria-hidden="true" className="size-3.5" />
         {label}
       </span>
       {actor.name && (
-        <span className="truncate text-ink" title={actor.name}>
+        <span className="max-w-full truncate text-ink" title={actor.name}>
           {actor.name}
         </span>
       )}
