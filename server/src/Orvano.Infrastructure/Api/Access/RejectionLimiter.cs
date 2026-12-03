@@ -1,0 +1,65 @@
+using System.Collections.Concurrent;
+using System.Net;
+using Orvano.Infrastructure.Api.RateLimiting;
+
+namespace Orvano.Infrastructure.Api.Access;
+
+/// <summary>
+/// Bounds the database reads that refused credentials cost (spec 0010's review, moved and shared by spec 0013).
+/// <c>Identify</c> runs before the rate limit, so without this a caller sending random cookies or keys would cost one
+/// lookup per request with nothing counting it. Each client address (an IPv6 address counted by its <c>/64</c>, like
+/// the rate limit) may have <see cref="MaxRejectedPerWindow"/> refused lookups per <see cref="Window"/>; past that its
+/// credentials are not looked up until the window ends. Registered as two keyed singletons, <see cref="Cookies"/> and
+/// <see cref="ApiKeys"/>, each with its own counts.
+/// </summary>
+public sealed class RejectionLimiter(TimeProvider time)
+{
+    /// <summary>The key of the session cookie limiter.</summary>
+    public const string Cookies = "cookies";
+
+    /// <summary>The key of the API key limiter.</summary>
+    public const string ApiKeys = "api_keys";
+
+    /// <summary>Refused lookups allowed per address per window.</summary>
+    public const int MaxRejectedPerWindow = 60;
+
+    /// <summary>The window, aligned to whole minutes of the clock.</summary>
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+
+    private const int PruneAbove = 10_000;
+
+    private readonly ConcurrentDictionary<string, Counter> _counters = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a credential from this address may be looked up now.</summary>
+    public bool Allows(IPAddress? address) =>
+        !_counters.TryGetValue(CallerKeys.ForAddress(address), out var counter) || counter.WindowStart != CurrentWindow() || counter.Count < MaxRejectedPerWindow;
+
+    /// <summary>Counts one refused lookup from this address.</summary>
+    public void Rejected(IPAddress? address)
+    {
+        var window = CurrentWindow();
+        _counters.AddOrUpdate(CallerKeys.ForAddress(address), _ => new Counter(window, 1), (_, old) => old.WindowStart == window ? old with { Count = old.Count + 1 } : new Counter(window, 1));
+        if (_counters.Count > PruneAbove)
+        {
+            foreach (var (key, counter) in _counters)
+            {
+                if (counter.WindowStart != window)
+                {
+                    _counters.TryRemove(key, out _);
+                }
+            }
+        }
+    }
+
+    /// <summary>Whole seconds until the current window ends, at least 1: the <c>Retry-After</c> of a limited answer.</summary>
+    public int SecondsToWindowEnd()
+    {
+        var now = time.GetUtcNow().UtcTicks;
+        var end = ((now / Window.Ticks) + 1) * Window.Ticks;
+        return Math.Max(1, (int)Math.Ceiling((end - now) / (double)TimeSpan.TicksPerSecond));
+    }
+
+    private long CurrentWindow() => time.GetUtcNow().UtcTicks / Window.Ticks;
+
+    private sealed record Counter(long WindowStart, int Count);
+}

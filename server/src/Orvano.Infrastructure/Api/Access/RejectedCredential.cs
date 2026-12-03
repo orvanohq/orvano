@@ -1,0 +1,58 @@
+using Orvano.Wire.Errors;
+
+namespace Orvano.Infrastructure.Api.Access;
+
+/// <summary>
+/// "A credential was sent and refused", left on <c>HttpContext.Features</c> by a stage in <c>Identify</c> (spec 0013).
+/// The stage sets no caller and answers nothing itself: Auth's <c>Authorize</c> answers this error, after the rate limit
+/// has counted the request, on any endpoint that needs a caller.
+/// </summary>
+/// <param name="Error">The error to answer.</param>
+/// <param name="Detail">The <c>detail</c> of the answer.</param>
+/// <param name="Headers">Extra headers, such as <c>Retry-After</c>, or <see langword="null"/>.</param>
+public sealed record RejectedCredential(ErrorDefinition Error, string Detail, IReadOnlyDictionary<string, string>? Headers = null);
+
+/// <summary>
+/// The credential errors of spec 0013. They live here, beside the marks that declare them; the Projects module, which
+/// sets them, registers them.
+/// </summary>
+public static class CredentialErrors
+{
+    private const string Docs = "/docs/start/api-keys/";
+
+    /// <summary><c>api_key.invalid</c>: the secret has the wrong form, or no key has it.</summary>
+    public static readonly ErrorDefinition ApiKeyInvalid = new("api_key.invalid", 401, "API key not valid",
+        "The `Authorization` header holds a key that does not have the form of an Orvano server key, or that no key of this server has. A deleted project's keys answer this too.",
+        "Check that the whole key was copied and that it belongs to this server. Create a new key if it is lost.",
+        Docs);
+
+    /// <summary><c>api_key.revoked</c>: the key was revoked.</summary>
+    public static readonly ErrorDefinition ApiKeyRevoked = new("api_key.revoked", 401, "API key revoked",
+        "The key exists, but someone revoked it. A revoked key never works again.",
+        "Someone revoked this key. Create a new one in the project's settings.",
+        Docs);
+
+    /// <summary><c>api_key.expired</c>: the key passed its expiry, or the grace period of a roll ended.</summary>
+    public static readonly ErrorDefinition ApiKeyExpired = new("api_key.expired", 401, "API key expired",
+        "The key passed its expiry, or the grace period after it was rolled ended. The `detail` says when it expired.",
+        "Create a new key, or roll keys before they expire.",
+        Docs);
+
+    /// <summary><c>api_key.lookups_limited</c>: this address sent too many keys that do not exist.</summary>
+    public static readonly ErrorDefinition ApiKeyLookupsLimited = new("api_key.lookups_limited", 429, "Too many unknown keys",
+        "This client address (an IPv6 address counted by its /64) sent 60 keys in one minute that no key of this server has, so no key from it is checked until the minute ends. Revoked and expired keys do not count.",
+        "This address sent many keys that do not exist. Fix the key your code sends, then wait Retry-After seconds.",
+        Docs);
+
+    /// <summary><c>project.mismatch</c>: the credential belongs to another project than the one in <c>Orvano-Project</c>.</summary>
+    public static readonly ErrorDefinition ProjectMismatch = new("project.mismatch", 403, "Wrong project for this credential",
+        "The credential belongs to one project, and the `Orvano-Project` header names another. A key works only in its own project.",
+        "Remove the Orvano-Project header, or use a key of that project.",
+        Docs);
+
+    /// <summary>The four answers to a refused key, declared on every operation that needs a caller.</summary>
+    public static IReadOnlyList<ErrorDefinition> KeyRefusals { get; } = [ApiKeyInvalid, ApiKeyRevoked, ApiKeyExpired, ApiKeyLookupsLimited];
+
+    /// <summary>Every code here, for registration.</summary>
+    public static IReadOnlyList<ErrorDefinition> All { get; } = [.. KeyRefusals, ProjectMismatch];
+}

@@ -161,6 +161,111 @@ events:
         - "account_id"
         - "fields"
       additionalProperties: false
+  - type: "api_key.created"
+    summary: "An API key was created"
+    description: "Sent when a developer or admin creates a server key, and for the new key of a roll. It never carries the secret."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        api_key_id:
+          type: "string"
+          pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        scopes:
+          type: "array"
+          items:
+            type: "string"
+        expires_at:
+          type:
+            - "string"
+            - "null"
+          format: "date-time"
+        rolled_from_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "api_key_id"
+        - "project_id"
+        - "name"
+        - "scopes"
+        - "expires_at"
+        - "rolled_from_id"
+      additionalProperties: false
+  - type: "api_key.renamed"
+    summary: "An API key was renamed"
+    description: "Sent when a developer or admin gives a key a new name. The name is the only thing about a key that can change."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        api_key_id:
+          type: "string"
+          pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        previous_name:
+          type: "string"
+      required:
+        - "api_key_id"
+        - "project_id"
+        - "name"
+        - "previous_name"
+      additionalProperties: false
+  - type: "api_key.revoked"
+    summary: "An API key was revoked"
+    description: "Sent when a developer or admin revokes a key. The very next request with it is refused, in every process."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        api_key_id:
+          type: "string"
+          pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+      required:
+        - "api_key_id"
+        - "project_id"
+        - "name"
+      additionalProperties: false
+  - type: "api_key.rolled"
+    summary: "An API key was rolled"
+    description: "Sent when a developer or admin replaces a key with a new one. The old key keeps working until `expires_at`. An `api_key.created` for the new key is sent in the same change."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        api_key_id:
+          type: "string"
+          pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        rolled_to_id:
+          type: "string"
+          pattern: "^key_[0-9a-hjkmnp-tv-z]{26}$"
+        expires_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "api_key_id"
+        - "project_id"
+        - "rolled_to_id"
+        - "expires_at"
+      additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"
     description: "Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it."

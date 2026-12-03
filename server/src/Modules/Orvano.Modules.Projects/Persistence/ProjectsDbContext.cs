@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Orvano.Infrastructure.Database;
+using Orvano.Modules.Projects.ApiKeys;
 using Orvano.Modules.Projects.Domain;
 using Orvano.Modules.Projects.Members;
 using Orvano.Modules.Projects.Platforms;
@@ -28,7 +29,18 @@ internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> opti
     /// <summary>The <c>SECURITY DEFINER</c> function CORS reads every web origin through (spec 0012). Granted to the app login.</summary>
     public const string ListWebOrigins = "list_web_origins";
 
+    /// <summary>
+    /// The <c>SECURITY DEFINER</c> function the key stage finds a key by the hash of its secret through (spec 0013): the
+    /// one read of keys across projects. Granted to the app login; only <c>ApiKeys/Identify/</c> names it.
+    /// </summary>
+    public const string FindApiKey = "find_api_key";
+
+    /// <summary>The unique index on a key's secret hash, which the lookup reads.</summary>
+    public const string SecretHashIndex = "ix_api_keys_secret_hash";
+
     public DbSet<Member> Members => Set<Member>();
+
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
     public DbSet<Platform> Platforms => Set<Platform>();
 
@@ -75,6 +87,27 @@ internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> opti
             entity.Property(p => p.Type).HasConversion(type => type.ToName(), name => PlatformTypes.FromName(name)).IsRequired();
             entity.Property(p => p.Name).IsRequired();
             entity.Property(p => p.Identifier).IsRequired();
+        });
+
+        // Spec 0013. The foreign keys (to projects, delete restricted; to the successor key, checked at the end of the
+        // statement) are hand written in the migration, like the platforms' one: the (project_id, id) index serves both
+        // the list and the project wall.
+        modelBuilder.Entity<ApiKey>(entity =>
+        {
+            entity.ToTable("api_keys", table =>
+            {
+                table.HasCheckConstraint("ck_api_keys_secret_hash", "octet_length(secret_hash) = 32");
+                table.HasCheckConstraint("ck_api_keys_secret_hint", "char_length(secret_hint) = 4");
+                table.HasCheckConstraint("ck_api_keys_scopes", "cardinality(scopes) >= 1");
+            });
+            entity.HasKey(k => k.Id);
+            entity.Property(k => k.Id).ValueGeneratedNever();
+            entity.Property(k => k.Name).IsRequired();
+            entity.Property(k => k.SecretHash).IsRequired();
+            entity.Property(k => k.SecretHint).IsRequired();
+            entity.Property(k => k.Scopes).IsRequired();
+            entity.HasIndex(k => k.SecretHash).IsUnique().HasDatabaseName(SecretHashIndex);
+            entity.HasIndex(k => new { k.ProjectId, k.Id }).HasDatabaseName("ix_api_keys_project_id_id");
         });
     }
 }

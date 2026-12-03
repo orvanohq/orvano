@@ -1,8 +1,9 @@
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Projects;
 
-/// <summary>The Projects module's error codes (spec 0011 and spec 0012, "Errors").</summary>
+/// <summary>The Projects module's error codes (specs 0011, 0012 and 0013, "Errors").</summary>
 internal static class ProjectsErrors
 {
     public static readonly ErrorDefinition MemberNotFound = new("member.not_found", 404, "Member not found",
@@ -52,6 +53,40 @@ internal static class ProjectsErrors
         "Remove a platform you no longer use.",
         ProjectsDocs);
 
+    private const string KeysDocs = "/docs/start/api-keys/";
+
+    public static readonly ErrorDefinition ApiKeyNotFound = new("api_key.not_found", 404, "API key not found",
+        "The project in `Orvano-Project` has no key with this ID.",
+        "List the project's keys to find the right ID. A key ID starts with key_, never ork_.",
+        KeysDocs);
+
+    public static readonly ErrorDefinition ApiKeyLimitReached = new("api_key.limit_reached", 409, "Too many API keys",
+        "The project holds as many live keys as the instance allows (`Projects:MaxApiKeysPerProject`). Revoked and expired keys do not count. The `detail` names the limit.",
+        "Revoke a key you no longer use.",
+        KeysDocs);
+
+    public static readonly ErrorDefinition ApiKeyNotLive = new("api_key.not_live", 409, "This key is revoked or expired",
+        "A revoked or expired key cannot be renamed or rolled.",
+        "Create a new key instead.",
+        KeysDocs);
+
+    public static readonly ErrorDefinition ApiKeyAlreadyRolled = new("api_key.already_rolled", 409, "This key was already rolled",
+        "A key is rolled at most once. Its `rolled_to_id` names the key that replaced it.",
+        "Roll the key that replaced it; rolled_to_id names it.",
+        KeysDocs);
+
+    // Set by the key stage and declared by the marks in Infrastructure; registered here (spec 0013).
+    public static readonly ErrorDefinition ApiKeyInvalid = CredentialErrors.ApiKeyInvalid;
+
+    public static readonly ErrorDefinition ApiKeyRevoked = CredentialErrors.ApiKeyRevoked;
+
+    public static readonly ErrorDefinition ApiKeyExpired = CredentialErrors.ApiKeyExpired;
+
+    public static readonly ErrorDefinition ApiKeyLookupsLimited = CredentialErrors.ApiKeyLookupsLimited;
+
+    public static readonly ErrorDefinition ProjectMismatch = CredentialErrors.ProjectMismatch;
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [MemberNotFound, LastAdmin, ProjectNotFound, ProjectNameTaken, ProjectRequired, ProjectBusy, PlatformNotFound, PlatformIdentifierTaken, PlatformLimitReached];
+        [MemberNotFound, LastAdmin, ProjectNotFound, ProjectNameTaken, ProjectRequired, ProjectBusy, PlatformNotFound, PlatformIdentifierTaken, PlatformLimitReached,
+            ApiKeyNotFound, ApiKeyLimitReached, ApiKeyNotLive, ApiKeyAlreadyRolled, ApiKeyInvalid, ApiKeyRevoked, ApiKeyExpired, ApiKeyLookupsLimited, ProjectMismatch];
 }

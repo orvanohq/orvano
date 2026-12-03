@@ -68,6 +68,12 @@ public static class AccessErrors
     public static readonly ErrorDefinition CsrfFailed = new("auth.csrf_failed", 403, "Request not from the console",
         "A change made with a console session must come from the console itself: it needs the `Orvano-Csrf` header from the session, and its `Origin` must be this server's own.",
         "Send the request from the console. Behind a proxy, check that Api:TrustedProxies lets Orvano see the real scheme and host.");
+
+    /// <summary><c>auth.scope_required</c>: the key does not hold the endpoint's scope (spec 0013, AC-13).</summary>
+    public static readonly ErrorDefinition ScopeRequired = new("auth.scope_required", 403, "This key lacks a scope",
+        "The caller is a valid key of the project, but it does not hold the scope this call needs. The `detail` names the scope. `write` does not include `read`.",
+        "Create a key that holds the scope named in detail. Scopes cannot be added to a key.",
+        "/docs/start/api-keys/");
 }
 
 /// <summary>The lowest role that may call the endpoint (spec 0011, AC-1).</summary>

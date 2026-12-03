@@ -42,6 +42,8 @@ internal static class AuthErrors
 
     public static readonly ErrorDefinition RoleRequired = Orvano.Infrastructure.Api.Access.AccessErrors.RoleRequired;
 
+    public static readonly ErrorDefinition ScopeRequired = Orvano.Infrastructure.Api.Access.AccessErrors.ScopeRequired;
+
     public static readonly ErrorDefinition InvitationNotFound = new("invitation.not_found", 404, "Invitation not found",
         "No invitation has this ID. It may have been accepted, revoked or replaced by a new one, or it never existed.",
         "List the invitations to find the right ID.",
@@ -63,5 +65,5 @@ internal static class AuthErrors
         "/docs/start/members-and-roles/");
 
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [RoleRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
+        [RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
 }

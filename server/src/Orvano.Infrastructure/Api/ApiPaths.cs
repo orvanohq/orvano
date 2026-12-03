@@ -20,6 +20,29 @@ public static class ApiPaths
     /// <summary>The path is <c>/console</c> or starts with <c>/console/</c>, in any case, like <see cref="IsV1"/>.</summary>
     public static bool IsConsole(PathString path) => path.StartsWithSegments(Console, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The endpoint the request matched, when it is a real <c>/v1</c> endpoint: one whose route pattern or request path
+    /// is under <c>/v1</c>, in any case. Routing's own 405 endpoint (no route, no surface) is none, so spec 0006's answer
+    /// stays. Shared by every stage in <c>Identify</c> and <c>Authorize</c> (specs 0010 and 0013).
+    /// </summary>
+    public static Endpoint? MatchedV1Endpoint(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.GetEndpoint() is not { } endpoint)
+        {
+            return null;
+        }
+
+        var surface = endpoint.Metadata.GetMetadata<Conventions.SurfaceMetadata>()?.Surface;
+        var routed = endpoint is Microsoft.AspNetCore.Routing.RouteEndpoint route && IsV1("/" + (route.RoutePattern.RawText ?? "").TrimStart('/'));
+        if (surface is null && !routed)
+        {
+            return null;
+        }
+
+        return routed || IsV1(context.Request.Path) ? endpoint : null;
+    }
+
     /// <summary>A changing method: <c>POST</c>, <c>PATCH</c> or <c>DELETE</c>.</summary>
     public static bool IsMutating(string method) =>
         HttpMethods.IsPost(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);

@@ -58,6 +58,8 @@ public static class ApiServiceCollectionExtensions
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ApiMetrics>();
+        services.AddKeyedSingleton(Access.RejectionLimiter.Cookies, (provider, _) => new Access.RejectionLimiter(provider.GetRequiredService<TimeProvider>()));
+        services.AddKeyedSingleton(Access.RejectionLimiter.ApiKeys, (provider, _) => new Access.RejectionLimiter(provider.GetRequiredService<TimeProvider>()));
         services.AddErrors([.. PlatformErrors.All]);
         services.AddSingleton(provider => new ErrorCatalog(provider.GetServices<ErrorRegistration>()));
         services.AddSingleton<ProblemWriter>();

@@ -120,6 +120,16 @@ public sealed class ApiStartupTests
             ["platform.not_found"] = 404,
             ["platform.identifier_taken"] = 409,
             ["platform.limit_reached"] = 409,
+            ["auth.scope_required"] = 403,
+            ["api_key.not_found"] = 404,
+            ["api_key.limit_reached"] = 409,
+            ["api_key.not_live"] = 409,
+            ["api_key.already_rolled"] = 409,
+            ["api_key.invalid"] = 401,
+            ["api_key.revoked"] = 401,
+            ["api_key.expired"] = 401,
+            ["api_key.lookups_limited"] = 429,
+            ["project.mismatch"] = 403,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

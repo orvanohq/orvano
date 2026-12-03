@@ -34,6 +34,9 @@ internal abstract record ProjectResolution
 
     /// <summary>The project exists in the caller's organization, and the tenant context names it.</summary>
     public sealed record Found(ProjectId ProjectId) : ProjectResolution;
+
+    /// <summary>The caller already names a project (a key), and the header names another one (spec 0013).</summary>
+    public sealed record Mismatch(ProjectId ProjectId) : ProjectResolution;
 }
 
 /// <summary>
@@ -63,7 +66,8 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
         var raw = context.Request.Headers[ApiHeaders.Project] is { Count: > 0 } values ? values[0] : null;
         if (string.IsNullOrEmpty(raw))
         {
-            return new ProjectResolution.Missing();
+            // Spec 0013: a caller that already names a project (a key) runs in it when the header is left out.
+            return tenant.IsSet && tenant.ProjectId is { } own ? new ProjectResolution.Found(own) : new ProjectResolution.Missing();
         }
 
         if (!OrvanoId.TryParse<ProjectId>(raw, out var projectId, out var error))
@@ -77,10 +81,10 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
             return new ProjectResolution.NotFound(projectId);
         }
 
-        // A caller that already names a project (a test stage, later a key) keeps it; a different header is not found.
+        // A caller that already names a project (a key, or the test stage) keeps it; another project is a mismatch.
         if (tenant.ProjectId is { } already)
         {
-            return already == projectId ? new ProjectResolution.Found(projectId) : new ProjectResolution.NotFound(projectId);
+            return already == projectId ? new ProjectResolution.Found(projectId) : new ProjectResolution.Mismatch(projectId);
         }
 
         Guid? owner;
@@ -113,7 +117,8 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
 /// <summary>
 /// Stage 8, order 200, after Auth's (spec 0012): on an endpoint marked <c>RequiresProject</c>, refuses a missing
 /// (<c>project.required</c>), malformed (<c>id.invalid</c>, <c>id.wrong_type</c>) or unknown
-/// (<c>project.not_found</c>) project.
+/// (<c>project.not_found</c>) project, and a header that names another project than the caller's own
+/// (<c>project.mismatch</c>, spec 0013).
 /// </summary>
 internal sealed class ProjectAuthorizeStage(RequestDelegate next)
 {
@@ -136,6 +141,10 @@ internal sealed class ProjectAuthorizeStage(RequestDelegate next)
                 return;
             case ProjectResolution.Malformed malformed:
                 await writer.WriteAsync(context, IdProblems.For(malformed.Error.Expected, ApiHeaders.Project, malformed.Error)).ConfigureAwait(false);
+                return;
+            case ProjectResolution.Mismatch:
+                await writer.WriteAsync(context, ProjectsErrors.ProjectMismatch,
+                    $"This credential belongs to another project than the one in the {ApiHeaders.Project} header.").ConfigureAwait(false);
                 return;
             case ProjectResolution.NotFound notFound:
                 await writer.WriteAsync(context, ProjectsErrors.ProjectNotFound,

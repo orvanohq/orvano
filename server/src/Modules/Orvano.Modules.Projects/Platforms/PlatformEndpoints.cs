@@ -266,7 +266,7 @@ internal static partial class PlatformEndpoints
         var projectId = ProjectOf(tenant);
         var now = time.GetUtcNow();
         Platform platform;
-        IReadOnlyList<(string Name, object Value)> before;
+        IReadOnlyList<(string Name, object? Value)> before;
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -374,7 +374,7 @@ internal static partial class PlatformEndpoints
     public static (NpgsqlConnection Connection, NpgsqlTransaction Transaction) Raw(ProjectsDbContext db, IDbContextTransaction transaction) =>
         ((NpgsqlConnection)db.Database.GetDbConnection(), (NpgsqlTransaction)transaction.GetDbTransaction());
 
-    public static IReadOnlyList<(string Name, object Value)> Fields(Platform platform) =>
+    public static IReadOnlyList<(string Name, object? Value)> Fields(Platform platform) =>
         [("type", platform.Type.ToName()), ("name", platform.Name), ("identifier", platform.Identifier)];
 
     public static bool IsIdentifierTaken(DbUpdateException exception) =>

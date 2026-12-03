@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -47,24 +48,16 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
     /// <summary>The lowest role the endpoint allows, or <see langword="null"/> when it carries no role mark.</summary>
     public ApiRole? RequiredRole => Endpoint.Metadata.GetMetadata<RequiresRoleMetadata>()?.Role;
 
-    public static V1Endpoint? Of(HttpContext context)
-    {
-        if (context.GetEndpoint() is not { } endpoint)
-        {
-            return null;
-        }
+    /// <summary>The scope mark, when the endpoint carries one (spec 0013).</summary>
+    public RequiresScopeMetadata? RequiredScope => Endpoint.Metadata.GetMetadata<RequiresScopeMetadata>();
 
-        var surface = endpoint.Metadata.GetMetadata<SurfaceMetadata>()?.Surface;
-        var routed = endpoint is RouteEndpoint route && ApiPaths.IsV1("/" + (route.RoutePattern.RawText ?? "").TrimStart('/'));
+    public bool NoScope => Endpoint.Metadata.GetMetadata<NoScopeMetadata>() is not null;
 
-        // Routing's own 405 endpoint is no RouteEndpoint and carries no surface: it passes, so spec 0006's answer stays.
-        if (surface is null && !routed)
-        {
-            return null;
-        }
-
-        return routed || ApiPaths.IsV1(context.Request.Path) ? new V1Endpoint(endpoint, surface) : null;
-    }
+    // Routing's own 405 endpoint is no RouteEndpoint and carries no surface: it passes, so spec 0006's answer stays.
+    public static V1Endpoint? Of(HttpContext context) =>
+        ApiPaths.MatchedV1Endpoint(context) is { } endpoint
+            ? new V1Endpoint(endpoint, endpoint.Metadata.GetMetadata<SurfaceMetadata>()?.Surface)
+            : null;
 }
 
 /// <summary>
@@ -72,7 +65,7 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
 /// stage), the claim and sign in, and an anonymous <c>GET</c>; a failed lookup on an anonymous endpoint counts as no
 /// caller, so the contract and the setup status keep answering while the database is down.
 /// </summary>
-internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens tokens, IMembershipDirectory members, RejectedCookieLimiter rejectedCookies, TimeProvider time, ILogger<IdentifyStage> logger)
+internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens tokens, IMembershipDirectory members, [FromKeyedServices(RejectionLimiter.Cookies)] RejectionLimiter rejectedCookies, TimeProvider time, ILogger<IdentifyStage> logger)
 {
     public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
     {
@@ -246,7 +239,37 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
 
         if (!tenant.IsSet)
         {
+            // Spec 0013: a credential sent and refused in Identify answers its own error, not auth.required.
+            if (context.Features.Get<RejectedCredential>() is { } rejected)
+            {
+                var headers = new Dictionary<string, string>(rejected.Headers ?? new Dictionary<string, string>());
+                if (rejected.Error.Status == StatusCodes.Status401Unauthorized)
+                {
+                    headers["WWW-Authenticate"] = "Bearer error=\"invalid_token\"";
+                }
+
+                await writer.WriteAsync(context, rejected.Error, rejected.Detail, headers: headers).ConfigureAwait(false);
+                return;
+            }
+
             await writer.WriteAsync(context, PlatformErrors.AuthRequired, "This call needs a signed in caller.", headers: Challenge).ConfigureAwait(false);
+            return;
+        }
+
+        var actorType = tenant.Actor.Type;
+        if (actorType == ActorType.ApiKey && endpoint.Surface is not (ApiSurface.Client or ApiSurface.Server))
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden,
+                "An API key may call only client and server endpoints. Management calls need a console session.").ConfigureAwait(false);
+            return;
+        }
+
+        var scopes = context.CallerScopesOf();
+        if (actorType == ActorType.ApiKey && scopes is null)
+        {
+            // The key stage always sets the scopes; without them the check fails closed, never open.
+            LogKeyWithoutScopes(logger, request.Path.Value ?? "");
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "This key carries no scope list, so it may call nothing.").ConfigureAwait(false);
             return;
         }
 
@@ -292,6 +315,29 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             }
         }
 
+        // Spec 0013: last, the scope of a caller limited to scopes, on client and server endpoints.
+        if (scopes is not null && endpoint.Surface is (ApiSurface.Client or ApiSurface.Server))
+        {
+            if (endpoint.RequiredScope is { } required)
+            {
+                if (!scopes.Contains(required.Scope))
+                {
+                    metrics.ScopeDenied(required.Scope);
+                    LogScopeDenied(logger, request.Path.Value ?? "", required.Scope);
+                    await writer.WriteAsync(context, AuthErrors.ScopeRequired,
+                        $"This call needs the scope {required.Scope}, and this key does not hold it.").ConfigureAwait(false);
+                    return;
+                }
+            }
+            else if (!endpoint.NoScope)
+            {
+                // ScopeCoverageTests stops a build with an unmarked client or server endpoint; this is the runtime backstop.
+                LogUnscoped(logger, (endpoint.Endpoint as RouteEndpoint)?.RoutePattern.RawText ?? request.Path.Value ?? "");
+                await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "This endpoint declares no scope, so no key may call it.").ConfigureAwait(false);
+                return;
+            }
+        }
+
         await next(context).ConfigureAwait(false);
     }
 
@@ -315,4 +361,13 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The management endpoint {Route} carries no access mark (AllowAnonymous, RequiresSession or RequiresRole); refused")]
     private static partial void LogUnmarked(ILogger logger, string route);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refused {Path}: it needs the scope {Scope} and the key does not hold it")]
+    private static partial void LogScopeDenied(ILogger logger, string path, string scope);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The endpoint {Route} carries no scope mark (RequiresScope or RequiresNoScope); refused a key")]
+    private static partial void LogUnscoped(ILogger logger, string route);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "An API key caller reached Authorize on {Path} with no scope list; refused")]
+    private static partial void LogKeyWithoutScopes(ILogger logger, string path);
 }
