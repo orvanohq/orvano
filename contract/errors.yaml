@@ -117,6 +117,20 @@ errors:
     default_hint: "Someone revoked this key. Create a new one in the project's settings."
     docs_path: "/docs/start/api-keys/"
     type: "https://orvano.dev/errors/api_key.revoked"
+  - code: "audit_event.not_found"
+    status: 404
+    title: "Audit event not found"
+    description: "No audit event has this ID."
+    default_hint: "Check the ID. An old event may have been trimmed if a retention time is set."
+    docs_path: "/docs/start/audit-log/"
+    type: "https://orvano.dev/errors/audit_event.not_found"
+  - code: "audit_event.query_timeout"
+    status: 503
+    title: "The audit query took too long"
+    description: "The audit query took too long and was stopped."
+    default_hint: "Add `occurred_from` and `occurred_until`, or another filter, and try again."
+    docs_path: "/docs/start/audit-log/"
+    type: "https://orvano.dev/errors/audit_event.query_timeout"
   - code: "auth.busy"
     status: 503
     title: "Too many sign ins at once"

@@ -202,6 +202,40 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
             }
         }
 
+        // Spec 0014: a parameter that binds itself from several query parameters is replaced by the ones it reads.
+        if (metadata.OfType<QueryParametersMetadata>().LastOrDefault() is { } query)
+        {
+            var bound = description.ParameterDescriptions.Where(p => p.Type == query.BoundBy).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+            operation.Parameters ??= [];
+            foreach (var parameter in operation.Parameters.Where(p => p.Name is not null && bound.Contains(p.Name)).ToList())
+            {
+                operation.Parameters.Remove(parameter);
+            }
+
+            foreach (var parameter in query.Parameters)
+            {
+                var schema = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String,
+                    Pattern = parameter.Pattern,
+                    Format = parameter.Format,
+                    MaxLength = parameter.MaxLength,
+                };
+                if (parameter.Values is { } values)
+                {
+                    schema.Enum = [.. values.Select(v => (JsonNode)JsonValue.Create(v))];
+                }
+
+                operation.Parameters.Add(new OpenApiParameter
+                {
+                    Name = parameter.Name,
+                    In = ParameterLocation.Query,
+                    Description = parameter.Description,
+                    Schema = schema,
+                });
+            }
+        }
+
         var name = metadata.OfType<IEndpointNameMetadata>().LastOrDefault()?.EndpointName;
         if (!OperationIds.IsValid(name))
         {
@@ -281,7 +315,9 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
 
         if (OrvanoId.FindByType(info.Type) is { } kind)
         {
-            schema.Type = Nullable.GetUnderlyingType(info.Type) is null ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+            // Always a plain string: an ID is a shared component, and a nullable property already wraps its reference in
+            // a oneOf with null (spec 0014 brought the first nullable IDs into an answer).
+            schema.Type = JsonSchemaType.String;
             schema.Format = null;
             schema.Pattern = WireSchemaRules.IdPattern(kind.Prefix);
             return;

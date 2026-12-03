@@ -266,6 +266,22 @@ events:
         - "rolled_to_id"
         - "expires_at"
       additionalProperties: false
+  - type: "audit_log.trimmed"
+    summary: "Old audit events were removed"
+    description: "Written each time the retention trim removes audit events older than the configured retention."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        removed:
+          type: "integer"
+        cutoff:
+          type: "string"
+          format: "date-time"
+      required:
+        - "removed"
+        - "cutoff"
+      additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"
     description: "Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it."

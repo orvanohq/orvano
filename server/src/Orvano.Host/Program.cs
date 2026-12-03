@@ -5,6 +5,7 @@ using Orvano.Host.ConsoleFiles;
 using Orvano.Host.Contract;
 using Orvano.Host.Executor;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Secrets;
@@ -48,6 +49,9 @@ builder.Services.AddOptions<HostOptions>().Configure<IOptions<JobsOptions>>((hos
 
 // Secrets encryption (spec 0009): the master key from Secrets:MasterKey or Secrets:MasterKeyFile, checked at startup.
 builder.Services.AddOrvanoSecrets(builder.Configuration);
+
+// The audit log (spec 0014): the admin read endpoints and the optional retention trim under Audit:.
+builder.Services.AddOrvanoAudit();
 
 builder.Services.AddProjectsModule();
 
