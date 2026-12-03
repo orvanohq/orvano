@@ -121,6 +121,7 @@ export class ApiMock {
       [{ status: 200, body: sampleProject }],
     ],
     ["GET /v1/platforms", [{ status: 200, body: page([]) }]],
+    ["GET /v1/api_keys", [{ status: 200, body: page([]) }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {
