@@ -3,6 +3,8 @@
 **Date**: 2026-12-02
 **Status**: Accepted
 
+> Updated 2026-12-03 to match the build: `actor_name` holds the actor's name at write time (a person's account name, a key's name), not an email. Besides the removed member row, every diff that held only one side gained the other as `null`: the invitation created, accepted and revoked rows (`InvitationEndpoints.Diff`, `InvitationRevoker`) and the deleted account row (`DeleteAccountJob`). The signing key and data key diffs already held both sides.
+
 ## Summary
 
 Every change in Orvano already writes an audit row (who did what, to what, from where and when). This spec makes those rows trustworthy and readable: the database itself refuses to edit or remove them, an admin can list and filter them through the API and on the Audit log page, and a self hoster may switch on a retention time after which old rows are trimmed (never anything younger than 90 days). A check in every test host fails the build when a feature writes an event without its audit row. For building, this means triggers, a check, seven indexes and two functions (a guard and a trim) on the existing table, a small `Audit/` folder in `Orvano.Infrastructure` with two read endpoints and one job, and the console page.
@@ -134,7 +136,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `project_id` | `uuid` | yes | No foreign key |
 | `actor_type` | `text` | no | `system`, `account`, `user`, `api_key`, `agent` or `anonymous` |
 | `actor_id` | `uuid` | yes | `null` only for `system` and `anonymous` (`ck_audit_events_actor`) |
-| `actor_name` | `text` | yes | The name at write time: an email, a key's name |
+| `actor_name` | `text` | yes | The actor's name at write time: a person's account name, a key's name |
 | `action` | `text` | no | The event type, 2 or 3 parts |
 | `target_type` | `text` | no | Such as `project`, `api_key` |
 | `target_id` | `text` | yes | A prefixed ID or a name |
@@ -216,7 +218,7 @@ The floor uses the database clock (`now()`, fixed for the whole transaction, so 
 - `JsonElement Of(IReadOnlyList<(string Name, object? Value)>? before, IReadOnlyList<(string Name, object? Value)>? after)` builds `{"before": {...} | null, "after": {...} | null}`, always with both keys.
 - Values: `null`, `string`, `int`, `long`, `bool`, `DateTimeOffset` (UTC, six fraction digits, `Z`), `IEnumerable<string>` (an array) and `JsonNode` (written as it is); any other type throws `ArgumentException`.
 
-Every write site that builds a diff today switches to it: Projects (the users of `Domain/AuditDiff.cs`, `Setup/SetupOrganization.cs`, `Provisioning/ProjectProvisioner.cs`, `Members/AddMemberJob.cs`, whose removed member diff today has no `after` key and must gain `"after": null`), Auth (`Sessions/SessionIssuer.NameDiff`, `Invitations/InvitationEndpoints.Diff`, `Invitations/InvitationRevoker`, `Accounts/DeleteAccountJob`, `SigningKeys/SigningKeyJobs.Diff`) and Secrets (`SecretAudit` in `SecretProtector.cs`). The stored shape of each row does not change, except that the removed member row gains `"after": null`.
+Every write site that builds a diff today switches to it: Projects (the users of `Domain/AuditDiff.cs`, `Setup/SetupOrganization.cs`, `Provisioning/ProjectProvisioner.cs`, `Members/AddMemberJob.cs`, whose removed member diff today has no `after` key and must gain `"after": null`), Auth (`Sessions/SessionIssuer.NameDiff`, `Invitations/InvitationEndpoints.Diff`, `Invitations/InvitationRevoker`, `Accounts/DeleteAccountJob`, `SigningKeys/SigningKeyJobs.Diff`) and Secrets (`SecretAudit` in `SecretProtector.cs`). The stored values do not change. Every diff that held only one side gains the other as `null`: the removed member row, the invitation created, accepted and revoked rows (`InvitationEndpoints.Diff`, `InvitationRevoker`) and the deleted account row (`DeleteAccountJob`). The signing key and data key diffs already held both sides.
 
 **Grants**: `core.audit_events` gets `SELECT, INSERT` for the app login (the new append only set). `core.outbox_events` stays insert only. The app login gets `EXECUTE` on `core.trim_audit_events` through `AppFunctions`.
 
@@ -388,7 +390,7 @@ Design source: the design system in `docs/design/design-system/` and the existin
 ### Security model
 
 - **Who reads**: an admin with a console session, on both endpoints. Developers, viewers, keys and anonymous callers are refused (AC-7). The page hides itself from other roles, and the server refuses them anyway.
-- **What is in a row**: names, emails (in actor names and in some diffs, spec 0011), IP addresses and request IDs. That is why reading is admin only. Diffs never hold a secret (specs 0005, 0009, 0013); this feature adds no new writer.
+- **What is in a row**: names (in actor names and some diffs), emails (in some diffs, spec 0011), IP addresses and request IDs. That is why reading is admin only. Diffs never hold a secret (specs 0005, 0009, 0013); this feature adds no new writer.
 - **What "cannot be changed" promises**: no code path in Orvano and no ordinary SQL statement edits a row or removes one younger than 90 days, whichever login runs it; a stolen app login can at most trim rows older than 90 days. It promises nothing about rows added: a stolen app login can insert forged or backdated rows, so the log proves what was not removed, not that every row is genuine. It does not protect against a person who holds the owner password or superuser rights: they can drop the triggers. A self hoster who needs that ships the rows elsewhere; a stronger proof (hashed checkpoints) is a follow up. The docs page says all of this.
 - **No project wall**: the table is exempt because admins read across projects. The allow list test keeps every other folder from naming it, so no later feature can leak rows by accident.
 - **Injection**: filters are validated against fixed grammars and always sent as parameters; the action family bounds are built from text that already passed the grammar.
@@ -450,7 +452,7 @@ Design source: the design system in `docs/design/design-system/` and the existin
 Tracer Bullet: first one thin thread from the table to the page, then each strand thickened.
 
 1. The thread: regenerate `InitialCore` with the append only grant set and the default index; `AuditEvent` and its wire types with the actor mapping; `AddOrvanoAudit` with `audit_events.list` (order, cursor, no filters) under the admin mark; the table on the allow list and the wall exempt list; the console page with the five column table, its states, "Load more" and the admin only message; the contract export, satisfies **AC-3**, **AC-7**, **AC-8**, **AC-9**, **AC-15**, **AC-16**
-2. Immutability and the diff shape: the guard function and three triggers, `ck_audit_events_diff`, `AuditDiff` moved to Infrastructure with every write site in *Diff builder* switched to it (the removed member diff gains `"after": null`), the `DatabaseStartupTests` grant line, and the tests for both, satisfies **AC-1**, **AC-2**
+2. Immutability and the diff shape: the guard function and three triggers, `ck_audit_events_diff`, `AuditDiff` moved to Infrastructure with every write site in *Diff builder* switched to it (every diff that held one side gains the other as `null`), the `DatabaseStartupTests` grant line, and the tests for both, satisfies **AC-1**, **AC-2**
 3. Filters and the single read: `AuditFilters` and `AuditQuery` with the six other indexes, the bad filter answers, the timeout and `AuditOptions`, `audit_events.get` and `AuditErrors`, satisfies **AC-4**, **AC-5**, **AC-6**, **AC-14**, **AC-15**
 4. The console filters and sheet: `useAllProjects`, the filter bar and "More filters", filters in the address with the fixed relative range, the sheet with `?event=`, the "Filter by" actions, Refresh and the focus rule, keyboard and axe, satisfies **AC-17**, **AC-18**, **AC-19**, **AC-20**
 5. Coverage: `AuditCoverage`, the start snapshot and dispose hook in `OrvanoAppFactory`, `Skip`, the probe list, and whatever the check finds in the existing suite fixed or marked with a reason, satisfies **AC-10**
