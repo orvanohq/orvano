@@ -120,9 +120,11 @@ test.describe("project guard", () => {
 });
 
 test.describe("stub pages and titles", () => {
-  // Members (spec 0011) and Projects (spec 0012) are real pages; their own spec files cover them.
+  // Members (spec 0011), Projects (spec 0012) and the Audit log (spec 0014) are real pages; their own spec files
+  // cover them.
   for (const item of instanceNav.filter(
-    (i) => i.route !== "/members/" && i.route !== "/",
+    (i) =>
+      i.route !== "/members/" && i.route !== "/" && i.route !== "/audit-log/",
   )) {
     test(`${item.title} (instance)`, async ({ page }) => {
       await page.goto(path(item.route));
