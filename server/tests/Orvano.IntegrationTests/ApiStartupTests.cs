@@ -130,6 +130,8 @@ public sealed class ApiStartupTests
             ["api_key.expired"] = 401,
             ["api_key.lookups_limited"] = 429,
             ["project.mismatch"] = 403,
+            ["audit_event.not_found"] = 404,
+            ["audit_event.query_timeout"] = 503,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

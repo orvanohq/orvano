@@ -214,7 +214,8 @@ public sealed class RoleMatrixTests(PostgresFixture postgres) : IClassFixture<Po
                     .Replace("{invitation_id}", "inv_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
                     .Replace("{project_id}", "prj_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
                     .Replace("{platform_id}", "plt_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
-                    .Replace("{api_key_id}", "key_01jf8k2m4q0000000000000000", StringComparison.Ordinal);
+                    .Replace("{api_key_id}", "key_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
+                    .Replace("{audit_event_id}", "aud_01jf8k2m4q0000000000000000", StringComparison.Ordinal);
                 using var request = ApiTestHost.Request(new HttpMethod(method), url, json: mutating ? "{}" : null, actor: ApiTestHost.NewAccount(), role: role);
                 using var response = await client.SendAsync(ContractCheck.Skip(request), Cancel);
                 var body = await response.Content.ReadAsStringAsync(Cancel);
@@ -230,5 +231,11 @@ public sealed class RoleMatrixTests(PostgresFixture postgres) : IClassFixture<Po
 
         Assert.Empty(failures);
         Assert.Contains(operations, o => o.Operation["x-orvano-role"]?.GetValue<string>() == "admin" && o.Method == "DELETE");
+
+        // Spec 0014, AC-7: both audit reads are in the matrix, for admins only.
+        foreach (var audit in new[] { "audit_events.list", "audit_events.get" })
+        {
+            Assert.Contains(operations, o => o.Operation["operationId"]?.GetValue<string>() == audit && o.Operation["x-orvano-role"]?.GetValue<string>() == "admin");
+        }
     }
 }

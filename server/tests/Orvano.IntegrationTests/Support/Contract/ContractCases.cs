@@ -153,6 +153,17 @@ public static class ContractCases
                 var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "developer", ct);
                 return await c.Client.SendAsync(Accept(invitation.Token), ct);
             },
+
+            // Spec 0014: the claim and the organization setup already wrote audit events.
+            ["audit_events.list"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/audit_events?limit=2&action=instance.*", await c.AdminAsync(ct)), ct),
+            ["audit_events.get"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                using var list = await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/audit_events?limit=1", admin), ct);
+                var page = await list.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(ct);
+                var id = page.GetProperty("data")[0].GetProperty("id").GetString();
+                return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/audit_events/{id}", admin), ct);
+            },
         };
 
     private static async Task<HttpResponseMessage> ApiKeyCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct)

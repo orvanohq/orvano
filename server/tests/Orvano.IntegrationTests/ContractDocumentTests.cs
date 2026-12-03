@@ -35,7 +35,7 @@ public sealed class ContractDocumentTests
         var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
         Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
         Assert.Equal(
-            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/api_key", "/v1/api_keys", "/v1/api_keys/{api_key_id}", "/v1/api_keys/{api_key_id}/roll", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations", "/v1/invitations/{invitation_id}", "/v1/members", "/v1/members/{member_id}", "/v1/platforms", "/v1/platforms/{platform_id}", "/v1/projects", "/v1/projects/{project_id}", "/v1/setup", "/v1/setup/claim"],
+            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/api_key", "/v1/api_keys", "/v1/api_keys/{api_key_id}", "/v1/api_keys/{api_key_id}/roll", "/v1/audit_events", "/v1/audit_events/{audit_event_id}", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations", "/v1/invitations/{invitation_id}", "/v1/members", "/v1/members/{member_id}", "/v1/platforms", "/v1/platforms/{platform_id}", "/v1/projects", "/v1/projects/{project_id}", "/v1/setup", "/v1/setup/claim"],
             paths);
         Assert.DoesNotContain(paths, p => p.Contains("healthz", StringComparison.Ordinal) || p.Contains("readyz", StringComparison.Ordinal) || p.Contains("console", StringComparison.Ordinal));
         foreach (var shared in ContractDocument.SharedSchemas)

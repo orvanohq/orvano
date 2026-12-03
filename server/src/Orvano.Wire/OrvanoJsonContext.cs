@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Orvano.Wire.Api;
+using Orvano.Wire.Audit;
 using Orvano.Wire.Contract;
 using Orvano.Wire.DryRun;
 using Orvano.Wire.Errors;
@@ -46,6 +47,9 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(InvitationRevoked))]
 [JsonSerializable(typeof(InvitationAccepted))]
 [JsonSerializable(typeof(AccountDeleted))]
+[JsonSerializable(typeof(AuditLogTrimmed))]
+[JsonSerializable(typeof(AuditEvent))]
+[JsonSerializable(typeof(AuditActorType))]
 [JsonSerializable(typeof(EventEnvelope))]
 [JsonSerializable(typeof(ErrorCatalogDocument))]
 [JsonSerializable(typeof(EventCatalogDocument))]
