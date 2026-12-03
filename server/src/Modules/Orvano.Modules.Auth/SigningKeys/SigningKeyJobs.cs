@@ -7,6 +7,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
@@ -63,30 +64,8 @@ internal static class SigningKeyJobs
 
     public static JsonElement Diff(string side, string algorithm, SigningKeyId kid)
     {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            foreach (var name in new[] { "before", "after" })
-            {
-                if (name == side)
-                {
-                    writer.WriteStartObject(name);
-                    writer.WriteString("algorithm", algorithm);
-                    writer.WriteString("kid", kid.ToString());
-                    writer.WriteEndObject();
-                }
-                else
-                {
-                    writer.WriteNull(name);
-                }
-            }
-
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
+        IReadOnlyList<(string Name, object? Value)> fields = [("algorithm", algorithm), ("kid", kid.ToString())];
+        return side == "before" ? AuditDiff.Of(fields, null) : AuditDiff.Of(null, fields);
     }
 }
 

@@ -17,6 +17,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Modules.Projects.Cors;
 using Orvano.Modules.Projects.Domain;

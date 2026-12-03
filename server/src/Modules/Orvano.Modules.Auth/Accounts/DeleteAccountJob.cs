@@ -5,6 +5,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Auth.SignIn;
@@ -116,22 +117,7 @@ internal sealed partial class DeleteAccountJob(
 
     private static NpgsqlParameter Uuid(Guid value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Uuid };
 
-    private static JsonElement Before(string email, string name)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteStartObject("before");
-            writer.WriteString("email", email);
-            writer.WriteString("name", name);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
-    }
+    private static JsonElement Before(string email, string name) => AuditDiff.Of([("email", email), ("name", name)], null);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted the account {AccountId} of a removed member")]
     private static partial void LogDeleted(ILogger logger, AccountId accountId);

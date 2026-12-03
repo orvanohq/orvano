@@ -1,10 +1,10 @@
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Secrets;
@@ -128,7 +128,7 @@ internal sealed partial class ProjectProvisioner(
             await outbox.WriteAsync(connection, transaction, ProjectCreated.Definition, organizationId, project.Id, resource: null,
                 new ProjectCreated(project.Id, organizationId, project.Name.Value), project.CreatedAt, cancellationToken).ConfigureAwait(false);
             await audit.WriteAsync(connection, transaction,
-                new AuditEntry(ProjectCreated.Type, "project", project.Id.ToString(), CreatedDiff(project.Name.Value), organizationId, project.Id, project.CreatedAt), cancellationToken).ConfigureAwait(false);
+                new AuditEntry(ProjectCreated.Type, "project", project.Id.ToString(), AuditDiff.Of(null, [("name", project.Name.Value)]), organizationId, project.Id, project.CreatedAt), cancellationToken).ConfigureAwait(false);
 
             await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         }
@@ -402,23 +402,6 @@ internal sealed partial class ProjectProvisioner(
     }
 
     private static NpgsqlParameter Uuid(Guid value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Uuid };
-
-    private static JsonElement CreatedDiff(string name)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteNull("before");
-            writer.WriteStartObject("after");
-            writer.WriteString("name", name);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
-    }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken, params string[] statements)
     {

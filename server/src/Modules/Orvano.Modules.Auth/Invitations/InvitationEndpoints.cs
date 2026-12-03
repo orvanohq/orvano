@@ -16,6 +16,7 @@ using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Paging;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Modules.Auth.Domain;
 using Orvano.Modules.Auth.Persistence;
@@ -317,23 +318,12 @@ internal static partial class InvitationEndpoints
             new AuditEntry(action, "invitation", invitation.Id.ToString(), Diff(invitation, side), tenant.OrganizationId, null, now), cancellationToken);
     }
 
-    /// <summary><c>{"&lt;side&gt;": {"email": ..., "role": ...}}</c>.</summary>
+    /// <summary>The email and role under <paramref name="side"/> (<c>before</c> or <c>after</c>), the other side <c>null</c>.</summary>
     public static JsonElement Diff(Invitation invitation, string side)
     {
         ArgumentNullException.ThrowIfNull(invitation);
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteStartObject(side);
-            writer.WriteString("email", invitation.Email);
-            writer.WriteString("role", invitation.Role.ToName());
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
+        IReadOnlyList<(string Name, object? Value)> fields = [("email", invitation.Email), ("role", invitation.Role.ToName())];
+        return side == "before" ? AuditDiff.Of(fields, null) : AuditDiff.Of(null, fields);
     }
 
     private static InvitationBody BodyOf(Invitation invitation, InvitationInviter? inviter, DateTimeOffset now) =>

@@ -5,6 +5,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
@@ -127,11 +128,7 @@ internal sealed partial class SetupOrganizationJob(
             await outbox.WriteAsync(connection, transaction, OrganizationCreated.Definition, organization.Id, null, null,
                 new OrganizationCreated(organization.Id, organization.Name, organization.Slug), now, cancellationToken).ConfigureAwait(false);
             await audit.WriteAsync(connection, transaction, new AuditEntry(OrganizationCreated.Type, "organization", organization.Id.ToString(),
-                Diff(writer =>
-                {
-                    writer.WriteString("name", organization.Name);
-                    writer.WriteString("slug", organization.Slug);
-                }), organization.Id, null, now), cancellationToken).ConfigureAwait(false);
+                AuditDiff.Of(null, [("name", organization.Name), ("slug", organization.Slug)]), organization.Id, null, now), cancellationToken).ConfigureAwait(false);
         }
 
         var member = Member.Create(organizationId, claim.AccountId, MemberRole.Admin, now);
@@ -148,11 +145,7 @@ internal sealed partial class SetupOrganizationJob(
         await outbox.WriteAsync(connection, transaction, MemberAdded.Definition, organizationId, null, null,
             new MemberAdded(member.Id, organizationId, member.AccountId, member.Role.ToName()), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, transaction, new AuditEntry(MemberAdded.Type, "member", member.Id.ToString(),
-            Diff(writer =>
-            {
-                writer.WriteString("account_id", member.AccountId.ToString());
-                writer.WriteString("role", member.Role.ToName());
-            }), organizationId, null, now), cancellationToken).ConfigureAwait(false);
+            AuditDiff.Of(null, [("account_id", member.AccountId.ToString()), ("role", member.Role.ToName())]), organizationId, null, now), cancellationToken).ConfigureAwait(false);
 
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         LogSetUp(logger, organizationId, member.AccountId);
@@ -168,24 +161,6 @@ internal sealed partial class SetupOrganizationJob(
     {
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    // {"before": null, "after": {...}}: a created row.
-    private static JsonElement Diff(Action<Utf8JsonWriter> after)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteNull("before");
-            writer.WriteStartObject("after");
-            after(writer);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Set up the organization {OrganizationId} with the admin account {AccountId}")]

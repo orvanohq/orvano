@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
@@ -108,7 +108,7 @@ internal sealed partial class RewrapDataKeysJob(
                         await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                     }
 
-                    var diff = SecretAudit.Diff(new JsonObject { ["master_key_id"] = row.MasterKeyId }, new JsonObject { ["master_key_id"] = current });
+                    var diff = AuditDiff.Of([("master_key_id", row.MasterKeyId)], [("master_key_id", current)]);
                     await audit.WriteAsync(connection, transaction, new AuditEntry(SecretAudit.Rewrapped, SecretAudit.TargetType, row.Id.ToString("D"), diff, null, scope.ProjectId, now), cancellationToken).ConfigureAwait(false);
                     batchRewrapped++;
                 }

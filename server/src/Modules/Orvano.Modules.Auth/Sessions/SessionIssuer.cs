@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Auth.Domain;
@@ -90,22 +91,5 @@ internal sealed class SessionIssuer(AuthDbContext db, IOptions<AuthOptions> opti
     private NpgsqlConnection Connection => (NpgsqlConnection)db.Database.GetDbConnection();
 
     /// <summary><c>{"before": {"name": ...}, "after": {"name": ...}}</c>.</summary>
-    public static JsonElement NameDiff(string before, string after)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteStartObject("before");
-            writer.WriteString("name", before);
-            writer.WriteEndObject();
-            writer.WriteStartObject("after");
-            writer.WriteString("name", after);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
-    }
+    public static JsonElement NameDiff(string before, string after) => AuditDiff.Of([("name", before)], [("name", after)]);
 }

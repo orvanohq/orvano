@@ -361,11 +361,12 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
 
     [Theory]
     [InlineData("SELECT * FROM core.outbox_events")]
-    [InlineData("SELECT * FROM core.audit_events")]
     [InlineData("UPDATE core.outbox_events SET type = 'x.y'")]
+    [InlineData("UPDATE core.audit_events SET action = 'x.y'")]
     [InlineData("DELETE FROM core.audit_events")]
     [InlineData("TRUNCATE core.outbox_events")]
-    public async Task The_app_login_can_only_insert_into_the_outbox_and_audit_log(string sql) =>
+    [InlineData("TRUNCATE core.audit_events")]
+    public async Task The_app_login_can_only_insert_into_the_outbox_and_only_insert_into_and_read_the_audit_log(string sql) =>
         await AssertPostgresErrorAsync(PostgresErrorCodes.InsufficientPrivilege, () => ExecuteAsync(AppLogin, sql, Cancel));
 
     [Fact]

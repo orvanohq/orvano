@@ -5,6 +5,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
@@ -203,50 +204,15 @@ internal sealed partial class AddMemberJob(
     private static partial void LogAdded(ILogger logger, MemberId memberId, string role);
 }
 
-/// <summary>The audit diffs of member changes.</summary>
+/// <summary>The audit diffs of member changes, built by the shared <see cref="AuditDiff"/>.</summary>
 internal static class MemberDiffs
 {
-    /// <summary><c>{"before": null, "after": {"account_id": ..., "role": ...}}</c>.</summary>
-    public static JsonElement After(AccountId accountId, string role) => Write(writer =>
-    {
-        writer.WriteNull("before");
-        writer.WriteStartObject("after");
-        writer.WriteString("account_id", accountId.ToString());
-        writer.WriteString("role", role);
-        writer.WriteEndObject();
-    });
+    /// <summary><c>{"before": null, "after": {"account_id": ..., "role": ...}}</c>: an added member.</summary>
+    public static JsonElement After(AccountId accountId, string role) => AuditDiff.Of(null, [("account_id", accountId.ToString()), ("role", role)]);
 
-    /// <summary><c>{"before": {"account_id": ..., "role": ...}}</c>: a removed member.</summary>
-    public static JsonElement Before(AccountId accountId, string role) => Write(writer =>
-    {
-        writer.WriteStartObject("before");
-        writer.WriteString("account_id", accountId.ToString());
-        writer.WriteString("role", role);
-        writer.WriteEndObject();
-    });
+    /// <summary><c>{"before": {"account_id": ..., "role": ...}, "after": null}</c>: a removed member.</summary>
+    public static JsonElement Before(AccountId accountId, string role) => AuditDiff.Of([("account_id", accountId.ToString()), ("role", role)], null);
 
     /// <summary><c>{"before": {"role": ...}, "after": {"role": ...}}</c>.</summary>
-    public static JsonElement RoleChange(string from, string to) => Write(writer =>
-    {
-        writer.WriteStartObject("before");
-        writer.WriteString("role", from);
-        writer.WriteEndObject();
-        writer.WriteStartObject("after");
-        writer.WriteString("role", to);
-        writer.WriteEndObject();
-    });
-
-    private static JsonElement Write(Action<Utf8JsonWriter> body)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            body(writer);
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(buffer.ToArray());
-        return document.RootElement.Clone();
-    }
+    public static JsonElement RoleChange(string from, string to) => AuditDiff.Of([("role", from)], [("role", to)]);
 }

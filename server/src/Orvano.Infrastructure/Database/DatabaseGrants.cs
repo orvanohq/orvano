@@ -11,6 +11,7 @@ internal static class DatabaseGrants
 {
     public const string FullRights = "SELECT, INSERT, UPDATE, DELETE";
     public const string InsertOnly = "INSERT";
+    public const string AppendOnly = "SELECT, INSERT";
     public const string ReadOnly = "SELECT";
 
     public static async Task HardenAsync(NpgsqlConnection connection, DatabaseLogins logins, CancellationToken cancellationToken)
@@ -43,6 +44,7 @@ internal static class DatabaseGrants
             {
                 var target = $"{schema}.{ProjectWall.QuoteIdentifier(table)}";
                 var rights = registration.InsertOnlyTables.Contains(table) ? InsertOnly
+                    : registration.AppendOnlyTables.Contains(table) ? AppendOnly
                     : registration.ReadOnlyTables.Contains(table) ? ReadOnly
                     : FullRights;
                 await ExecuteAsync(connection, transaction, $"REVOKE ALL ON TABLE {target} FROM {app}", cancellationToken).ConfigureAwait(false);

@@ -68,6 +68,7 @@ namespace Orvano.Infrastructure.Core.Migrations
                 {
                     table.PrimaryKey("pk_audit_events", x => x.id);
                     table.CheckConstraint("ck_audit_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_audit_events_diff", "diff IS NULL OR (jsonb_typeof(diff) = 'object' AND diff ? 'before' AND diff ? 'after' AND diff - 'before' - 'after' = '{}'::jsonb AND jsonb_typeof(diff -> 'before') IN ('object', 'null') AND jsonb_typeof(diff -> 'after') IN ('object', 'null'))");
                 });
 
             migrationBuilder.CreateTable(
@@ -277,6 +278,49 @@ namespace Orvano.Infrastructure.Core.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_audit_events_actor_id_occurred_at_id",
+                schema: "core",
+                table: "audit_events",
+                columns: new[] { "actor_id", "occurred_at", "id" },
+                descending: new[] { false, true, true },
+                filter: "actor_id IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_audit_events_actor_type_occurred_at_id",
+                schema: "core",
+                table: "audit_events",
+                columns: new[] { "actor_type", "occurred_at", "id" },
+                descending: new[] { false, true, true });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_audit_events_occurred_at_id",
+                schema: "core",
+                table: "audit_events",
+                columns: new[] { "occurred_at", "id" },
+                descending: new bool[0]);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_audit_events_project_id_occurred_at_id",
+                schema: "core",
+                table: "audit_events",
+                columns: new[] { "project_id", "occurred_at", "id" },
+                descending: new[] { false, true, true });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_audit_events_request_id",
+                schema: "core",
+                table: "audit_events",
+                column: "request_id",
+                filter: "request_id IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_audit_events_target_occurred_at_id",
+                schema: "core",
+                table: "audit_events",
+                columns: new[] { "target_type", "target_id", "occurred_at", "id" },
+                descending: new[] { false, false, true, true });
+
+            migrationBuilder.CreateIndex(
                 name: "ix_data_keys_master_key_id",
                 schema: "core",
                 table: "data_keys",
@@ -460,6 +504,58 @@ namespace Orvano.Infrastructure.Core.Migrations
                   WHEN (current_setting('orvano.dry_run', true) = 'on')
                   EXECUTE FUNCTION core.refuse_dry_run_commit();
                 """);
+
+            // Spec 0014: the audit log is append only. The guard refuses every update and truncate, and every delete except
+            // one made with the trim gate on a row older than 90 days (the floor uses the database clock, which now() fixes
+            // for the whole transaction). The action index uses the "C" collation so an action family is a range scan.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION core.guard_audit_events() RETURNS trigger
+                  LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+                BEGIN
+                  IF TG_OP = 'DELETE' THEN
+                    IF current_setting('orvano.audit_trim', true) = 'on'
+                       AND OLD.occurred_at < now() - interval '90 days' THEN
+                      RETURN OLD;
+                    END IF;
+                  END IF;
+                  RAISE EXCEPTION 'core.audit_events is append only'
+                    USING ERRCODE = '23001',
+                          HINT = 'Audit rows are never changed. Old rows leave only through core.trim_audit_events.';
+                END $$;
+
+                CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON core.audit_events
+                  FOR EACH ROW EXECUTE FUNCTION core.guard_audit_events();
+                CREATE TRIGGER audit_events_guard_delete BEFORE DELETE ON core.audit_events
+                  FOR EACH ROW EXECUTE FUNCTION core.guard_audit_events();
+                CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON core.audit_events
+                  FOR EACH STATEMENT EXECUTE FUNCTION core.guard_audit_events();
+
+                CREATE INDEX ix_audit_events_action_occurred_at_id
+                  ON core.audit_events (action COLLATE "C", occurred_at DESC, id DESC);
+                """);
+
+            // Spec 0014, retention: the only way rows leave. The gate is local to the transaction and only this function
+            // turns it on; LEAST keeps the 90 day floor whatever cutoff the caller passes.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION core.trim_audit_events(p_before timestamptz, p_limit integer) RETURNS integer
+                  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                DECLARE removed integer;
+                BEGIN
+                  PERFORM set_config('orvano.audit_trim', 'on', true);
+                  WITH expired AS (
+                    SELECT id FROM core.audit_events
+                    WHERE occurred_at < LEAST(p_before, now() - interval '90 days')
+                    ORDER BY occurred_at, id
+                    LIMIT p_limit
+                  ), gone AS (
+                    DELETE FROM core.audit_events a USING expired e WHERE a.id = e.id RETURNING 1
+                  )
+                  SELECT count(*)::integer INTO removed FROM gone;
+                  PERFORM set_config('orvano.audit_trim', 'off', true);
+                  RETURN removed;
+                END $$;
+                REVOKE ALL ON FUNCTION core.trim_audit_events(timestamptz, integer) FROM PUBLIC;
+                """);
         }
 
         /// <inheritdoc />
@@ -506,6 +602,8 @@ namespace Orvano.Infrastructure.Core.Migrations
                 schema: "core");
 
             migrationBuilder.Sql("""
+                DROP FUNCTION core.trim_audit_events(timestamptz, integer);
+                DROP FUNCTION core.guard_audit_events();
                 DROP FUNCTION core.trim_events(timestamptz, text[], integer);
                 DROP FUNCTION core.relay_outbox(integer, timestamptz);
                 DROP FUNCTION core.refuse_dry_run_commit();

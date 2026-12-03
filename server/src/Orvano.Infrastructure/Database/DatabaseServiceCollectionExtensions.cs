@@ -93,7 +93,8 @@ public static class DatabaseServiceCollectionExtensions
             CoreDbContext.InsertOnlyTables,
             startupTask: (provider, cancellationToken) => provider.GetRequiredService<SecretsStartup>().RunAsync(cancellationToken),
             readOnlyTables: CoreDbContext.ReadOnlyTables,
-            functions: CoreDbContext.AppFunctions);
+            functions: CoreDbContext.AppFunctions,
+            appendOnlyTables: CoreDbContext.AppendOnlyTables);
 
         return services;
     }
@@ -101,7 +102,8 @@ public static class DatabaseServiceCollectionExtensions
     /// <summary>
     /// Registers a module's DbContext against the app login and records its schema for the startup steps, in
     /// registration order: migrated in step 4, granted in step 5 (<paramref name="insertOnlyTables"/> get
-    /// <c>INSERT</c> only, <paramref name="readOnlyTables"/> <c>SELECT</c> only, and the schema's
+    /// <c>INSERT</c> only, <paramref name="readOnlyTables"/> <c>SELECT</c> only, <paramref name="appendOnlyTables"/>
+    /// <c>SELECT</c> and <c>INSERT</c>, and the schema's
     /// <paramref name="functions"/> <c>EXECUTE</c>), and <paramref name="startupTask"/> run in step 6 with its own owner
     /// connection. DbContext pooling is not allowed: the project wall interceptor reads the scoped
     /// <see cref="ITenantContext"/>.
@@ -112,7 +114,8 @@ public static class DatabaseServiceCollectionExtensions
         IReadOnlyList<string>? insertOnlyTables = null,
         Func<IServiceProvider, CancellationToken, Task>? startupTask = null,
         IReadOnlyList<string>? readOnlyTables = null,
-        IReadOnlyList<string>? functions = null)
+        IReadOnlyList<string>? functions = null,
+        IReadOnlyList<string>? appendOnlyTables = null)
         where TContext : OrvanoDbContext
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -129,7 +132,8 @@ public static class DatabaseServiceCollectionExtensions
                 provider, OrvanoDbContextOptions.ForMigration<TContext>(connection, schema, provider.GetService<ILoggerFactory>())),
             startupTask,
             readOnlyTables ?? [],
-            functions ?? []));
+            functions ?? [],
+            appendOnlyTables ?? []));
 
         services.AddDbContext<TContext>((provider, options) =>
             options.UseOrvano(provider.GetRequiredService<NpgsqlDataSource>(), schema, provider.GetRequiredService<ITenantContext>(), provider.GetRequiredService<CommitSignals>(), provider.GetRequiredService<IDryRunContext>()));
