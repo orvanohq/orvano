@@ -16,7 +16,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts, `useRole()` and `hasRole()` (`roles.ts`), `RoleChangeNotice` |
 | `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
 | `src/projects/` | The Projects page (spec 0012): project cards, the New project dialog, and the project queries and changes (`useProjectsQuery`, `useProject`, `createProject`, `renameProject`, `deleteProject`, `nameSchema`) |
-| `src/project-settings/` | The project Settings page (spec 0012): General (rename), Platforms (the list, the platform dialog, `platforms.ts`), Members (read only) and Delete project (typed name) |
+| `src/project-settings/` | The project Settings page (spec 0012): General (rename), Platforms (the list, the platform dialog, `platforms.ts`), Members (read only) and Delete project (typed name); spec 0013 adds API keys (`api-keys.ts` with the scope list that mirrors `ApiScopes`, the create and roll dialogs and the secret view) between Platforms and Members |
 | `src/app/globals.css` | Tailwind entry: imports the tokens, the dark variant, the shadcn mapping onto tokens, the reduced motion rule |
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
 | `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone, and an optional `minRole` that hides it from lower roles); rails, drawer, stubs and titles read it |
@@ -26,7 +26,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/app/(console)/kit/` | `/console/kit/`, every base component and state; not linked from the rails |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/serve-export.mjs` | Serves `out/` at `/console` with the host's rules, for Playwright and for looking at a build |
-| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin), `/v1/members`, `/v1/projects` and `/v1/projects/{id}` (one `sampleProject`) and `/v1/platforms` (empty), signed in by default |
+| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin), `/v1/members`, `/v1/projects` and `/v1/projects/{id}` (one `sampleProject`) and `/v1/platforms` and `/v1/api_keys` (empty), signed in by default |
 
 ## Commands
 
@@ -50,6 +50,8 @@ pnpm --filter @orvano/console test:e2e  # Playwright and axe against console/out
 - A new page exports `metadata.title` from its `nav.ts` entry; a page that replaces a stub changes its own `nav.ts` entry only.
 - After `shadcn add`, adjust the component to the tokens (36px and 32px heights, `radius-md`, the 2px brand focus ring with offset, `shadow-popover` only on floating parts, `bg-overlay` for scrims), then check it on `/console/kit/` in both themes.
 - Every sheet and dialog has a title and a description (visually hidden where the design shows none). A sheet opened without a `SheetTrigger` returns focus itself through `onCloseAutoFocus`.
+- A dialog opened from state, not a `DialogTrigger`, gives focus back to the control that opened it through `onCloseAutoFocus` (WCAG 2.4.3), or to a nearby control when that one is gone; `ConfirmDialog` takes `onCloseAutoFocus` for this.
+- A secret shown once (a new API key) lives in the dialog's state only: its mutation uses `gcTime: 0`, nothing writes it to the query cache or browser storage, and while it shows only "Done" closes the dialog.
 - Every page needs a session except the `(entry)` pages (spec 0010); `/console/invite/` is reached signed in or out and the gate never redirects it (spec 0011). A new signed in page goes under `src/app/(console)/`; the root layout no longer holds the top bar or the rail. Call the API only through `apiFetch`, never a bare `fetch`.
 - Show or hide controls by role with `hasRole(useRole(), minimum)`; the server checks every call anyway, and a `403` `auth.role_required` or `auth.forbidden` makes `apiFetch` read the session again (spec 0011).
 - Playwright tests import `test` and `expect` from `tests/fixtures.ts`, not `@playwright/test`, so `/v1/setup` and `/v1/account/session` are mocked and the page stays signed in; set other answers through the `api` fixture.
@@ -84,6 +86,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0010 Instance admin and console sign in](../docs/specs/0010-instance-admin-console-sign-in/index.md)
 - [0011 Members and roles](../docs/specs/0011-members-roles/index.md)
 - [0012 Projects and platforms](../docs/specs/0012-projects-platforms/index.md)
+- [0013 API keys](../docs/specs/0013-api-keys/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 
