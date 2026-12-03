@@ -126,10 +126,18 @@ Spec [0013](../specs/0013-api-keys/index.md) · code in `server/src/Modules/Orva
 - [x] Verify it: `/check verify api keys`
 - [x] Test it: `/test api keys`
 
-### 16. Audit log · needs a decision
+### 16. Audit log · in-progress
 An immutable record of who changed what, for people, keys and agents alike.
 **Done when:** every change records actor (user, key or agent), action, target, diff, IP and time; events cannot be edited or deleted; the instance audit log page lists and filters them; the API can query them.
-- [ ] Design it (spec): `/architect audit log`
+Spec [0014](../specs/0014-audit-log/index.md)
+- [x] Design it (spec): `/architect audit log`
+- [ ] Build it: `/develop audit log`
+  - [ ] The thread: the append only grant, the list endpoint for admins with its cursor, the wire types and actor mapping, the allow list and wall exemption, the console table with its states (AC-3, AC-7, AC-8, AC-9, AC-15, AC-16)
+  - [ ] Immutability and the diff shape: the guard triggers, the diff check, one shared `AuditDiff` at every write site (AC-1, AC-2)
+  - [ ] Filters, the single read and coverage: `AuditFilters` and the six other indexes, the timeout, `audit_events.get`, the `AuditCoverage` check in `OrvanoAppFactory` (AC-4, AC-5, AC-6, AC-10, AC-14)
+  - [ ] Console filters and sheet: every filter in the address, the side sheet with `?event=`, Refresh, keyboard and axe (AC-17 to AC-20)
+  - [ ] Retention, docs and close: the trim function and job, the floor, metrics, the contract, the docs page, the smoke test, the amendments to earlier documents (AC-11 to AC-13, AC-21 to AC-23)
+- [ ] Verify it: `/check verify audit log`
 
 ## M3 (Phase 1: Foundation)
 
