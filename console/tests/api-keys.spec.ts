@@ -535,6 +535,7 @@ test.describe("project settings, api keys by keyboard", () => {
     await tabTo(page, shown.getByRole("button", { name: "Done" }));
     await page.keyboard.press("Enter");
     await expect(shown).toHaveCount(0);
+    await expect(trigger).toBeFocused();
 
     expect(api.sent("POST /v1/api_keys")[0].body).toEqual({
       name: "Backend",
@@ -565,10 +566,6 @@ test.describe("project settings, api keys by keyboard", () => {
   test("closing the create dialog gives focus back to Create API key", async ({
     page,
   }) => {
-    // Known bug: ApiKeyDialog is opened by state, not a DialogTrigger, and sets no
-    // onCloseAutoFocus, so Radix drops focus on the body when it closes. Remove this
-    // mark when the dialog returns focus; Playwright then reports the test as passing.
-    test.fail();
     await page.goto(settings);
     await hydrated(page);
     const trigger = section(page).getByRole("button", {

@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -71,6 +71,7 @@ export function ApiKeysSection({ project }: { project: string }) {
   const keys = useApiKeysQuery(project, filter);
   const client = useQueryClient();
   const [creating, setCreating] = useState(false);
+  const createButton = useRef<HTMLButtonElement>(null);
   const [renaming, setRenaming] = useState<ApiKeyBody | null>(null);
   const [rolling, setRolling] = useState<ApiKeyBody | null>(null);
   const [revoking, setRevoking] = useState<ApiKeyBody | null>(null);
@@ -94,7 +95,11 @@ export function ApiKeysSection({ project }: { project: string }) {
       description="Server keys for your backend. A key skips permission rules, so give it only the scopes it needs."
       actions={
         canChange && (
-          <Button variant="secondary" onClick={() => setCreating(true)}>
+          <Button
+            ref={createButton}
+            variant="secondary"
+            onClick={() => setCreating(true)}
+          >
             <Plus aria-hidden="true" />
             Create API key
           </Button>
@@ -178,6 +183,10 @@ export function ApiKeysSection({ project }: { project: string }) {
             project={project}
             open={creating}
             onOpenChange={setCreating}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              createButton.current?.focus();
+            }}
           />
           <RenameKeyDialog
             key={renaming?.id ?? "none"}
