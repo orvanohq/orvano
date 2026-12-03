@@ -137,7 +137,7 @@ Spec [0014](../specs/0014-audit-log/index.md) · code in `server/src/Orvano.Infr
   - [x] Filters, the single read and coverage: `AuditFilters` and the six other indexes, the timeout, `audit_events.get`, the `AuditCoverage` check in `OrvanoAppFactory` (AC-4, AC-5, AC-6, AC-10, AC-14)
   - [x] Console filters and sheet: every filter in the address, the side sheet with `?event=`, Refresh, keyboard and axe (AC-17 to AC-20)
   - [x] Retention, docs and close: the trim function and job, the floor, metrics, the contract, the docs page, the smoke test, the amendments to earlier documents (AC-11 to AC-13, AC-21 to AC-23)
-- [ ] Verify it: `/check verify audit log`
+- [x] Verify it: `/check verify audit log`
 
 ## M3 (Phase 1: Foundation)
 
