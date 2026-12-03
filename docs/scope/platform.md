@@ -126,7 +126,7 @@ Spec [0013](../specs/0013-api-keys/index.md) · code in `server/src/Modules/Orva
 - [x] Verify it: `/check verify api keys`
 - [x] Test it: `/test api keys`
 
-### 16. Audit log · in-progress
+### 16. Audit log · done
 An immutable record of who changed what, for people, keys and agents alike.
 **Done when:** every change records actor (user, key or agent), action, target, diff, IP and time; events cannot be edited or deleted; the instance audit log page lists and filters them; the API can query them.
 Spec [0014](../specs/0014-audit-log/index.md) · code in `server/src/Orvano.Infrastructure/Audit/`, `console/src/audit-log/`

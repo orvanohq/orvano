@@ -36,7 +36,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 13 | Members & roles | M1 | done |
 | 14 | Projects & platforms | M1 | done |
 | 15 | API keys | M1 | done |
-| 16 | Audit log | M1 | in-progress |
+| 16 | Audit log | M1 | done |
 | 17 | SDK generator | M2 | planned |
 | 18 | Sessions & tokens | M2 | planned |
 | 19 | SMTP & auth emails | M2 | planned |
