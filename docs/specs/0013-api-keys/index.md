@@ -1,7 +1,7 @@
 # 0013. API keys: a secret shown once, sixteen fixed scopes, one scope mark per endpoint and a roll with a grace period
 
 **Date**: 2026-12-02
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
