@@ -894,3 +894,228 @@ public sealed class ApiKeyLeakTests(PostgresFixture postgres) : IClassFixture<Po
         }
     }
 }
+
+/// <summary>
+/// Where each value of a key comes from (spec 0013, verify.md "Value sourcing"): the ID and secret, the stored hint,
+/// the copied name and scopes, the default grace, one time per change, the actor, paging, the expiry boundary and the
+/// rate limit partition.
+/// </summary>
+public sealed class ApiKeyValueSourcingTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    // Whole seconds, so a time stored in Postgres (microseconds) reads back exactly.
+    private static ManualClock WholeSecondClock() => new(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+
+    [Fact]
+    public async Task Two_creates_get_their_own_ids_and_secrets_and_the_row_keeps_the_last_four_characters()
+    {
+        // covers: AC-1
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        var (one, oneSecret) = await client.CreateKeyAsync(admin, project, Cancel, name: "One");
+        var (two, twoSecret) = await client.CreateKeyAsync(admin, project, Cancel, name: "Two");
+
+        var ids = new[] { one.GetProperty("id").GetString()!, two.GetProperty("id").GetString()! };
+        Assert.All(ids, id => Assert.StartsWith("key_", id, StringComparison.Ordinal));
+        Assert.NotEqual(ids[0], ids[1]);
+        Assert.NotEqual(oneSecret, twoSecret);
+        Assert.Equal([oneSecret[^4..], twoSecret[^4..]], await ColumnAsync(owner, "SELECT secret_hint FROM projects.api_keys ORDER BY name", Cancel));
+    }
+
+    [Fact]
+    public async Task A_roll_copies_the_name_the_old_key_has_now_not_the_one_it_was_created_with()
+    {
+        // covers: AC-7
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (key, _) = await client.CreateKeyAsync(admin, project, Cancel, name: "First", scopes: ["storage.write", "auth.read"]);
+        var path = $"/v1/api_keys/{key.GetProperty("id").GetString()}";
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InProject(HttpMethod.Patch, path, admin, project, new { name = "Renamed" }), Cancel)).StatusCode);
+
+        var successor = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"{path}/roll", admin, project, new { }), Cancel), HttpStatusCode.Created, Cancel);
+
+        Assert.Equal("Renamed", successor.GetProperty("name").GetString());
+        Assert.Equal(["auth.read", "storage.write"], successor.GetProperty("scopes").EnumerateArray().Select(s => s.GetString()));
+    }
+
+    [Fact]
+    public async Task A_roll_with_no_grace_in_the_body_uses_the_default_grace_setting()
+    {
+        // covers: AC-7
+        var clock = WholeSecondClock();
+        var (host, _, admin) = await StartWithProbesAsync(postgres, Cancel, new Dictionary<string, string> { ["Projects:ApiKeys:DefaultRollGrace"] = "01:00:00" }, clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (key, secret) = await client.CreateKeyAsync(admin, project, Cancel);
+        var path = $"/v1/api_keys/{key.GetProperty("id").GetString()}";
+
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"{path}/roll", admin, project, new { }), Cancel), HttpStatusCode.Created, Cancel);
+
+        var old = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, path, admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(clock.GetUtcNow().AddHours(1), old.GetProperty("expires_at").GetDateTimeOffset());
+        clock.Advance(TimeSpan.FromMinutes(59));
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", secret), Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Every_row_event_and_audit_row_of_one_change_carries_the_same_time_and_the_sessions_account()
+    {
+        // covers: AC-1, AC-7
+        var clock = WholeSecondClock();
+        var (host, owner, admin) = await StartWithProbesAsync(postgres, Cancel, clock: clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var created = clock.GetUtcNow();
+        var (key, _) = await client.CreateKeyAsync(admin, project, Cancel);
+        var oldId = Orvano.Wire.Ids.ApiKeyId.Parse(key.GetProperty("id").GetString()!, null).Value;
+
+        Assert.Equal([created], await TimesAsync(owner, """
+            SELECT created_at FROM projects.api_keys
+            UNION ALL SELECT updated_at FROM projects.api_keys
+            UNION ALL SELECT occurred_at FROM core.outbox_events WHERE type LIKE 'api_key.%'
+            UNION ALL SELECT occurred_at FROM core.audit_events WHERE action LIKE 'api_key.%'
+            """));
+        Assert.Equal([$"account:{admin.AccountId}"], await ColumnAsync(owner, """
+            SELECT DISTINCT actor_type || ':' || core.typeid('acc', actor_id) FROM (
+                SELECT actor_type, actor_id FROM core.outbox_events WHERE type = 'api_key.created'
+                UNION ALL SELECT actor_type, actor_id FROM core.audit_events WHERE action = 'api_key.created') a
+            """, Cancel));
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var rolled = clock.GetUtcNow();
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/api_keys/{key.GetProperty("id").GetString()}/roll", admin, project, new { grace_period_seconds = 600 }), Cancel), HttpStatusCode.Created, Cancel);
+
+        Assert.Equal([rolled], await TimesAsync(owner, $"""
+            SELECT created_at FROM projects.api_keys WHERE id <> '{oldId}'
+            UNION ALL SELECT updated_at FROM projects.api_keys
+            UNION ALL SELECT occurred_at FROM core.outbox_events WHERE type LIKE 'api_key.%' AND occurred_at > $1
+            UNION ALL SELECT occurred_at FROM core.audit_events WHERE action LIKE 'api_key.%' AND occurred_at > $1
+            """, created));
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE occurred_at = $1", Cancel, rolled));
+    }
+
+    [Fact]
+    public async Task A_key_expiring_exactly_now_is_refused_and_the_detail_names_its_expiry()
+    {
+        // covers: AC-9
+        var clock = WholeSecondClock();
+        var (host, _, admin) = await StartWithProbesAsync(postgres, Cancel, clock: clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var expiresAt = clock.GetUtcNow().AddHours(1);
+        var (_, secret) = await client.CreateKeyAsync(admin, project, Cancel, expiresAt: expiresAt);
+
+        clock.Advance(TimeSpan.FromHours(1) - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", secret), Cancel)).StatusCode);
+
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        var refused = await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", secret), Cancel), HttpStatusCode.Unauthorized, "api_key.expired");
+        Assert.Contains(expiresAt.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture), refused.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Each_key_reads_itself_and_not_another_key_of_its_project()
+    {
+        // covers: AC-14
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (one, oneSecret) = await client.CreateKeyAsync(admin, project, Cancel, name: "One");
+        var (two, twoSecret) = await client.CreateKeyAsync(admin, project, Cancel, name: "Two");
+
+        var readOne = await JsonAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", oneSecret), Cancel), HttpStatusCode.OK, Cancel);
+        var readTwo = await JsonAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", twoSecret), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal(one.GetProperty("id").GetString(), readOne.GetProperty("id").GetString());
+        Assert.Equal(two.GetProperty("id").GetString(), readTwo.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task Paging_through_more_than_a_page_of_keys_gives_each_once_newest_first_and_a_cursor_keeps_its_filter()
+    {
+        // covers: AC-4
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var created = new List<string>();
+        for (var i = 0; i < 53; i++)
+        {
+            var (key, _) = await client.CreateKeyAsync(admin, project, Cancel, name: $"Key {i}");
+            created.Add(key.GetProperty("id").GetString()!);
+        }
+
+        var first = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/api_keys", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var cursor = first.GetProperty("next_cursor").GetString()!;
+        var second = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/api_keys?cursor={Uri.EscapeDataString(cursor)}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+
+        var firstIds = first.GetProperty("data").EnumerateArray().Select(k => k.GetProperty("id").GetString()!).ToList();
+        var secondIds = second.GetProperty("data").EnumerateArray().Select(k => k.GetProperty("id").GetString()!).ToList();
+        Assert.Equal(50, firstIds.Count);
+        Assert.Equal(3, secondIds.Count);
+        Assert.Equal(JsonValueKind.Null, second.GetProperty("next_cursor").ValueKind);
+        var all = firstIds.Concat(secondIds).ToList();
+        Assert.Equal(created.Order(StringComparer.Ordinal), all.Order(StringComparer.Ordinal));
+        Assert.Equal(all.OrderByDescending(id => id, StringComparer.Ordinal), all);
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/api_keys?status=all&cursor={Uri.EscapeDataString(cursor)}", admin, project), Cancel), HttpStatusCode.BadRequest, "pagination.cursor_invalid");
+    }
+
+    [Fact]
+    public async Task Each_key_is_rate_limited_on_its_own_in_the_server_tier_not_by_its_address()
+    {
+        // covers: AC-8
+        var clock = WholeSecondClock();
+        var (host, _, admin) = await StartWithProbesAsync(postgres, Cancel, new Dictionary<string, string> { ["Api:RateLimits:Server"] = "3" }, clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, spent) = await client.CreateKeyAsync(admin, project, Cancel, name: "Spent");
+        var (_, fresh) = await client.CreateKeyAsync(admin, project, Cancel, name: "Fresh");
+        const string Peer = "203.0.113.80";
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/test/keys/read", spent, peer: Peer), Cancel)).StatusCode);
+        }
+
+        using var limited = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/test/keys/read", spent, peer: Peer), Cancel);
+        await ApiTestHost.ProblemAsync(limited, HttpStatusCode.TooManyRequests, "rate_limit.exceeded");
+        Assert.Equal("3", limited.Headers.GetValues("RateLimit-Limit").Single());
+
+        using var other = await client.SendAsync(WithKey(HttpMethod.Get, "/v1/test/keys/read", fresh, peer: Peer), Cancel);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        Assert.Equal("2", other.Headers.GetValues("RateLimit-Remaining").Single());
+    }
+
+    private static async Task<List<DateTimeOffset>> TimesAsync(string owner, string sql, params object[] parameters)
+    {
+        var times = new List<DateTimeOffset>();
+        await using var connection = new Npgsql.NpgsqlConnection(owner);
+        await connection.OpenAsync(Cancel);
+        await using var command = new Npgsql.NpgsqlCommand($"SELECT DISTINCT t FROM ({sql}) AS times(t)", connection);
+        foreach (var parameter in parameters)
+        {
+            command.Parameters.Add(new Npgsql.NpgsqlParameter { Value = parameter });
+        }
+
+        await using var reader = await command.ExecuteReaderAsync(Cancel);
+        while (await reader.ReadAsync(Cancel))
+        {
+            times.Add(reader.GetFieldValue<DateTimeOffset>(0));
+        }
+
+        return times;
+    }
+}

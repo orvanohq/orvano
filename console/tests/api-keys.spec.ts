@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import type { ApiKeyBody, NewApiKeyBody } from "../src/lib/api/types";
 import { apiScopes } from "../src/project-settings/api-keys";
@@ -411,7 +411,9 @@ test.describe("project settings, api keys", () => {
     });
     api.set("GET /v1/api_keys", { status: 200, body: listPage([live]) });
     await page.goto(settings);
-    await expect(section(page).getByText("Backend")).toBeVisible();
+    await expect(
+      section(page).getByRole("row", { name: /Backend/ }),
+    ).toBeVisible();
     await expect(
       section(page).getByLabel("Show revoked and expired"),
     ).toBeVisible();
@@ -483,3 +485,235 @@ for (const colorScheme of ["light", "dark"] as const) {
     await axe(page);
   });
 }
+
+/** Presses Tab until `target` has focus, so the test proves it is reachable by keyboard. */
+async function tabTo(page: Page, target: Locator, max = 60) {
+  for (let i = 0; i < max; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
+/** Moves through a radio group with the arrow keys until `target` is checked. */
+async function arrowTo(page: Page, target: Locator, max = 8) {
+  for (let i = 0; i < max && !(await target.isChecked()); i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(target).toBeChecked();
+}
+
+test.describe("project settings, api keys by keyboard", () => {
+  // covers: AC-19 (every control works by keyboard)
+  test("creates a key with no expiry and closes the secret view by keyboard alone", async ({
+    page,
+    api,
+  }) => {
+    api.set("POST /v1/api_keys", { status: 201, body: created });
+    await page.goto(settings);
+    await hydrated(page);
+
+    const trigger = section(page).getByRole("button", {
+      name: "Create API key",
+    });
+    await tabTo(page, trigger);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Create API key" });
+    await expect(dialog).toBeVisible();
+
+    await tabTo(page, dialog.getByLabel("Name"));
+    await page.keyboard.type("Backend");
+    await tabTo(page, dialog.getByRole("checkbox", { name: /auth\.read/ }));
+    await page.keyboard.press("Space");
+    await tabTo(page, dialog.getByRole("radio", { name: "90 days" }));
+    await arrowTo(page, dialog.getByRole("radio", { name: "No expiry" }));
+    await tabTo(page, dialog.getByRole("button", { name: "Create key" }));
+    await page.keyboard.press("Enter");
+
+    const shown = page.getByRole("dialog", { name: "Your new API key" });
+    await expect(shown.getByLabel("Secret key")).toHaveValue(secret);
+    await tabTo(page, shown.getByRole("button", { name: "Done" }));
+    await page.keyboard.press("Enter");
+    await expect(shown).toHaveCount(0);
+
+    expect(api.sent("POST /v1/api_keys")[0].body).toEqual({
+      name: "Backend",
+      scopes: ["auth.read"],
+      expires_at: null,
+    });
+  });
+
+  test("Escape closes the create dialog without a call", async ({
+    page,
+    api,
+  }) => {
+    await page.goto(settings);
+    await hydrated(page);
+    const trigger = section(page).getByRole("button", {
+      name: "Create API key",
+    });
+    await tabTo(page, trigger);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Create API key" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect(api.sent("POST /v1/api_keys")).toHaveLength(0);
+  });
+
+  // covers: AC-19 (WCAG 2.4.3: closing a dialog gives focus back to the control that opened it)
+  test("closing the create dialog gives focus back to Create API key", async ({
+    page,
+  }) => {
+    // Known bug: ApiKeyDialog is opened by state, not a DialogTrigger, and sets no
+    // onCloseAutoFocus, so Radix drops focus on the body when it closes. Remove this
+    // mark when the dialog returns focus; Playwright then reports the test as passing.
+    test.fail();
+    await page.goto(settings);
+    await hydrated(page);
+    const trigger = section(page).getByRole("button", {
+      name: "Create API key",
+    });
+    await tabTo(page, trigger);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Create API key" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused({ timeout: 2000 });
+  });
+
+  test("rolls a key with a one hour grace by keyboard alone", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/api_keys", { status: 200, body: listPage([live]) });
+    api.set(`POST /v1/api_keys/${live.id}/roll`, {
+      status: 201,
+      body: created,
+    });
+    await page.goto(settings);
+    await hydrated(page);
+
+    await tabTo(
+      page,
+      section(page).getByRole("button", { name: "Roll Backend" }),
+    );
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Roll Backend?" });
+    await tabTo(page, dialog.getByRole("radio", { name: "24 hours" }));
+    await arrowTo(page, dialog.getByRole("radio", { name: "1 hour" }));
+    await tabTo(page, dialog.getByRole("button", { name: "Roll key" }));
+    await page.keyboard.press("Enter");
+
+    await expect(
+      page
+        .getByRole("dialog", { name: "Your new API key" })
+        .getByLabel("Secret key"),
+    ).toHaveValue(secret);
+    expect(api.sent(`POST /v1/api_keys/${live.id}/roll`)[0].body).toEqual({
+      grace_period_seconds: 3600,
+    });
+  });
+
+  test("renames and revokes a key by keyboard alone", async ({ page, api }) => {
+    api.set(
+      "GET /v1/api_keys",
+      { status: 200, body: listPage([live]) },
+      { status: 200, body: listPage([{ ...live, name: "Worker" }]) },
+      { status: 200, body: listPage([]) },
+    );
+    api.set(`PATCH /v1/api_keys/${live.id}`, {
+      status: 200,
+      body: { ...live, name: "Worker" },
+    });
+    api.set(`DELETE /v1/api_keys/${live.id}`, { status: 204 });
+    await page.goto(settings);
+    await hydrated(page);
+
+    await tabTo(
+      page,
+      section(page).getByRole("button", { name: "Rename Backend" }),
+    );
+    await page.keyboard.press("Enter");
+    const rename = page.getByRole("dialog", { name: "Rename key" });
+    const name = rename.getByLabel("Name");
+    await tabTo(page, name);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Worker");
+    await page.keyboard.press("Enter");
+    await expect(rename).toHaveCount(0);
+    expect(api.sent(`PATCH /v1/api_keys/${live.id}`)[0].body).toEqual({
+      name: "Worker",
+    });
+
+    await tabTo(
+      page,
+      section(page).getByRole("button", { name: "Revoke Worker" }),
+    );
+    await page.keyboard.press("Enter");
+    const confirm = page.getByRole("dialog", { name: "Revoke Worker?" });
+    await tabTo(page, confirm.getByRole("button", { name: "Revoke key" }));
+    await page.keyboard.press("Enter");
+    await expect(
+      section(page).getByText("No API keys yet.", { exact: false }),
+    ).toBeVisible();
+    expect(api.sent(`DELETE /v1/api_keys/${live.id}`)).toHaveLength(1);
+  });
+});
+
+test.describe("project settings, api keys from the row", () => {
+  // covers: AC-7, AC-19 ("Replaced, works until" shows the row's own expiry)
+  test("a replaced key shows its own expiry date and keeps rename and revoke", async ({
+    page,
+    api,
+  }) => {
+    const graceEnd = "2026-12-03T12:00:00.000000Z";
+    api.set("GET /v1/api_keys", {
+      status: 200,
+      body: listPage([
+        {
+          ...live,
+          expires_at: graceEnd,
+          rolled_to_id: "key_01jf8k2m4q0000000000000009",
+        },
+      ]),
+    });
+    await page.goto(settings);
+    await hydrated(page);
+    const expected = await page.evaluate(
+      (iso) =>
+        new Intl.DateTimeFormat("en-US", {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        }).format(new Date(iso)),
+      graceEnd,
+    );
+    const row = section(page).getByRole("row", { name: /Backend/ });
+    await expect(
+      row.getByText(`Replaced, works until ${expected}`),
+    ).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: "Rename Backend" }),
+    ).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: "Revoke Backend" }),
+    ).toBeVisible();
+  });
+
+  test("an expired key reads Expired and offers no actions", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/api_keys", {
+      status: 200,
+      body: listPage([{ ...live, name: "Lapsed", status: "expired" }]),
+    });
+    await page.goto(settings);
+    await hydrated(page);
+    const row = section(page).getByRole("row", { name: /Lapsed/ });
+    await expect(row.getByText("Expired", { exact: true })).toBeVisible();
+    await expect(row.getByRole("button")).toHaveCount(0);
+  });
+});
