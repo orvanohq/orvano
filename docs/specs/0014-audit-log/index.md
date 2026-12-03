@@ -1,7 +1,7 @@
 # 0014. Audit log: rows the database refuses to change, an optional trim, a filtered list for admins and one console page
 
 **Date**: 2026-12-02
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
