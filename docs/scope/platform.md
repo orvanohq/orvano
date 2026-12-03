@@ -112,7 +112,7 @@ Spec [0012](../specs/0012-projects-platforms/index.md) · code in `server/src/Mo
   - [x] Hardening, docs and close: role matrix rows, metrics, contract cases, the smoke test, the docs page and sample, the amendments to earlier documents (AC-13, AC-18, AC-19, AC-20)
 - [x] Verify it: `/check verify projects & platforms`
 
-### 15. API keys · in-progress · Beta
+### 15. API keys · done · Beta
 Server keys for backends and functions. They bypass permission rules, so they get the stricter tier.
 **Done when:** a server key (`ork_…`) with scopes and an expiry can be created and revoked from the API and the console; it is shown once and stored only as a hash; it is bound to one project; an expired, revoked or under scoped key is refused with a clear error.
 Spec [0013](../specs/0013-api-keys/index.md) · code in `server/src/Modules/Orvano.Modules.Projects/ApiKeys/`, `console/src/project-settings/`
