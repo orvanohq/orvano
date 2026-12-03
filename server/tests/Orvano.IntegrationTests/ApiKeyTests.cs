@@ -560,6 +560,66 @@ public sealed class ApiKeyIdentifyTests(PostgresFixture postgres) : IClassFixtur
     }
 }
 
+/// <summary>The key instruments (spec 0013, AC-21) and a touch that fails (AC-15).</summary>
+public sealed class ApiKeyMetricsTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Creates_rolls_revokes_refusals_and_scope_denials_are_counted()
+    {
+        var measured = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name.StartsWith("orvano.api_keys.", StringComparison.Ordinal) || instrument.Name == "orvano.auth.scope_denied")
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+            measured.Add(instrument.Name + string.Concat(tags.ToArray().Select(t => $" {t.Key}={t.Value}"))));
+        listener.Start();
+
+        var (host, _, admin) = await StartWithProbesAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Metrics project", Cancel);
+        var (key, secret) = await client.CreateKeyAsync(admin, project, Cancel, scopes: ["auth.read"]);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/api_keys/{key.GetProperty("id").GetString()}/roll", admin, project, new { grace_period_seconds = 0 }), Cancel), HttpStatusCode.Created, Cancel);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", secret), Cancel), HttpStatusCode.Unauthorized, "api_key.expired");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", "ork_bad"), Cancel), HttpStatusCode.Unauthorized, "api_key.invalid");
+        var (other, otherSecret) = await client.CreateKeyAsync(admin, project, Cancel, scopes: ["auth.read"], name: "Other");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/test/keys/read", otherSecret), Cancel), HttpStatusCode.Forbidden, "auth.scope_required");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/api_keys/{other.GetProperty("id").GetString()}", admin, project), Cancel)).StatusCode);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", otherSecret), Cancel), HttpStatusCode.Unauthorized, "api_key.revoked");
+
+        // The listener hears every host in the process, so the checks ask only that each measurement was made.
+        Assert.Contains("orvano.api_keys.created rolled=false", measured);
+        Assert.Contains("orvano.api_keys.created rolled=true", measured);
+        Assert.Contains("orvano.api_keys.revoked", measured);
+        Assert.Contains("orvano.api_keys.rejected reason=expired", measured);
+        Assert.Contains("orvano.api_keys.rejected reason=invalid", measured);
+        Assert.Contains("orvano.api_keys.rejected reason=revoked", measured);
+        Assert.Contains("orvano.auth.scope_denied scope=database.read", measured);
+    }
+
+    [Fact]
+    public async Task A_touch_that_fails_logs_a_warning_and_the_call_still_answers()
+    {
+        var (host, owner, admin) = await StartWithProbesAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, secret) = await client.CreateKeyAsync(admin, project, Cancel);
+        var app = host.Services.GetRequiredService<Orvano.Infrastructure.Database.DatabaseLogins>().AppUser;
+        await ExecuteAsync(owner, $"REVOKE UPDATE ON projects.api_keys FROM \"{app}\"", Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", secret), Cancel)).StatusCode);
+        Assert.Contains("An API key's last use could not be recorded", host.Logs.AllText, StringComparison.Ordinal);
+    }
+}
+
 /// <summary>Where a key may go: surfaces, the project binding and scopes (spec 0013, AC-11 to AC-13).</summary>
 public sealed class ApiKeyAccessTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
