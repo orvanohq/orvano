@@ -5,6 +5,8 @@
 
 > Amended 2026-12-02 by [spec 0012](../0012-projects-platforms/index.md): the role matrix adds the ten operations of spec 0012: the project and platform reads need `viewer`, creating and renaming a project and every platform change need `developer`, and deleting a project needs `admin`.
 
+> Amended 2026-12-02 by [spec 0013](../0013-api-keys/index.md): `client` and `server` endpoints take no role mark; they take exactly one scope mark instead. The role matrix adds the six `/v1/api_keys` operations: reads `viewer`, changes `developer`.
+
 ## Summary
 
 This spec decides how more people join an Orvano instance and how the three roles (Admin, Developer, Viewer) are enforced. An admin invites someone by email and role, and the console shows a one time link to copy and share (email delivery arrives with feature 19). The person opens the link, picks a name and a password, and joins with that role. Every console endpoint now declares the role it needs, and the server checks it on every request, so hiding a button is never the only guard. For building, this means a new `auth.invitations` table, nine endpoints, a role check in the `Authorize` stage with a test that fails when an endpoint forgets its role, a last admin guard, account deletion when a member is removed, and a real Members page plus an invite page in the console.

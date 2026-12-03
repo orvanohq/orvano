@@ -1,0 +1,91 @@
+---
+title: API keys
+description: Give your backend a server key with only the scopes it needs, roll it without downtime, and revoke it when it leaks.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A server key lets your backend call Orvano without a person signed in. It belongs to one project, holds a list of scopes, and may expire. **A key skips permission rules**, so its scopes are the only limit on what it can do. Give each backend its own key with only the scopes it needs.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## Where a key belongs
+
+A server key belongs on a server: your backend, a worker, a scheduled job. **Never put one in an app or a web page.** Anyone who opens the page or unpacks the app can read it. Apps and pages sign in their users instead.
+
+Call your server's public HTTPS address from anywhere outside your private network. Orvano accepts a key over plain HTTP, so a backend on the same private network as Orvano can call it directly, but a key sent over the internet without HTTPS can be read on the way.
+
+## Create a key
+
+On the project's **Settings** page, a developer or admin chooses **Create API key**, names it, picks its scopes and an expiry. The console shows the key once, with a **Copy** button:
+
+```text
+ork_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef
+```
+
+**Store it right away.** Orvano keeps only a hash of it, so nobody can show it again. If you lose it, create a new key and revoke the old one. The table shows each key as `ork_…` and its last four characters, so you can tell them apart.
+
+A project holds up to 100 live keys. Revoked and expired keys do not count.
+
+A create retried with the same `Idempotency-Key` answers `409` `idempotency.response_unavailable` instead of showing the secret again. If your first answer was lost, the key exists but nobody holds its secret: find it in the list and revoke it.
+
+## Scopes
+
+Each service has a `read` and a `write` scope. **`write` does not include `read`**: a backend that reads and writes rows needs both `database.read` and `database.write`.
+
+| Scope                               | What a key may do with it                                           |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `auth.read`, `auth.write`           | Read users, labels and sessions; create, change and delete users    |
+| `database.read`, `database.write`   | Read rows; insert, change and delete rows, run server transactions  |
+| `email.read`, `email.write`         | Read the delivery log and topics; send email, change subscriptions  |
+| `functions.read`, `functions.write` | Read functions, runs and logs; call a function                      |
+| `realtime.read`, `realtime.write`   | Subscribe to channels; broadcast and set presence                   |
+| `sites.read`, `sites.write`         | Read sites and deployments; deploy and promote                      |
+| `storage.read`, `storage.write`     | List and download files, make signed links; upload and delete files |
+| `webhooks.read`, `webhooks.write`   | Read webhooks and deliveries; change webhooks, replay a delivery    |
+
+Scopes cannot be added to a key later. To widen a key, create a new one and deploy it. A key never reaches project settings, members or other keys: those stay with people in the console.
+
+## Call Orvano with a key
+
+Send the key in the `Authorization` header:
+
+```http
+GET /v1/api_key HTTP/1.1
+Host: orvano.example.com
+Authorization: Bearer ork_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef
+```
+
+A key always acts in its own project. You may leave out the `Orvano-Project` header; if you send it, it must name the key's own project, or the call answers `403` `project.mismatch`.
+
+`GET /v1/api_key` answers the calling key itself: its name, scopes, project and expiry. This sample checks a key from your server:
+
+<Sample file="typescript/check-api-key.ts" />
+
+## Expiry
+
+The console offers 30 days, 90 days (chosen first), 1 year, a custom date, or no expiry. A custom date ends at the end of that day in your time zone. An expiry is at most 10 years ahead. After it passes, calls answer `401` `api_key.expired`.
+
+## Roll a key
+
+Rolling replaces a key without downtime. Choose **Roll** on the key and a grace period: now, 1 hour, 24 hours (chosen first) or 7 days. Orvano makes a new key with the same name and scopes, shows its secret once, and keeps the old key working until the grace period ends. Deploy the new key, and the old one stops by itself.
+
+The new key lives as long as the old one did: a 90 day key rolls to a new 90 day key, and a key with no expiry rolls to one with none. A key rolls once; to rotate again, roll the key that replaced it.
+
+## Revoke a key
+
+Choose **Revoke** on the key. The very next call with it is refused, on every Orvano process, because Orvano checks the key on every request and keeps no copy. A revoked key stays in the list (switch on **Show revoked and expired**) so the audit log can still name it.
+
+## When a key is refused
+
+| Status | Code                      | What to do                                                                           |
+| ------ | ------------------------- | ------------------------------------------------------------------------------------ |
+| 401    | `api_key.invalid`         | Check that the whole key was copied and belongs to this server, or create a new key  |
+| 401    | `api_key.revoked`         | Someone revoked the key. Create a new one                                            |
+| 401    | `api_key.expired`         | Create a new key, or roll keys before they expire. The `detail` says when it expired |
+| 403    | `auth.scope_required`     | The key lacks the scope named in `detail`. Create a key that holds it                |
+| 403    | `auth.forbidden`          | A key may call only client and server endpoints, never management ones               |
+| 403    | `project.mismatch`        | Remove the `Orvano-Project` header, or use a key of that project                     |
+| 429    | `api_key.lookups_limited` | This address sent 60 unknown keys in a minute. Fix the key, then wait `Retry-After`  |
+
+A refused key counts against your address's anonymous rate limit. A revoked or expired key never counts toward the unknown key limit, so a backend still holding an old key cannot lock out its neighbours.

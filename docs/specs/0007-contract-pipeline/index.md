@@ -11,6 +11,8 @@
 
 > Amended 2026-12-02 by [spec 0012](../0012-projects-platforms/index.md): every operation marked `.RequiresProject()` lists a required `Orvano-Project` header parameter (`#/components/parameters/Project`, a project ID pattern).
 
+> Amended 2026-12-02 by [spec 0013](../0013-api-keys/index.md): the contract adds the `bearer` security scheme on every `client` and `server` operation that needs a caller (`session` stays on `management` ones, which alone carry the CSRF header), `x-orvano-scope` on each of them, the parameter `ProjectOptional` (an optional `Orvano-Project`) on `server` operations marked `.RequiresProject()`, the four key refusals on every operation that needs a caller, and the scope list as the enum of `scopes` in the key create request.
+
 ## Summary
 
 This spec builds the pipeline that turns the server's own code into one machine readable contract: `contract/openapi.json` (every `/v1` endpoint), `contract/events.yaml` (every event) and `contract/errors.yaml` (every error code). One command in the `orvano` host writes the three files, CI fails when they are out of date, and a running instance serves the same data under `/v1/contract`. Every response in the integration tests is checked against the contract, so the files cannot quietly drift away from what the server really does. The SDKs, the CLI, the MCP tools and the docs are all generated from these files later, so this is the one place where "what the API is" gets written down.

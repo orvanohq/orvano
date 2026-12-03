@@ -3,6 +3,8 @@
 **Date**: 2026-12-01
 **Status**: Accepted
 
+> Amended 2026-12-02 by [spec 0013](../0013-api-keys/index.md): `ProjectIdentifyStage` finds a caller's own project when the header is left out (a key), and answers a header that names another project than the caller's with `403` `project.mismatch` (no longer `404` `project.not_found`). `SetProject` is not widened: the key stage passes the project to `TenantContextHolder.Set`. `DeleteAsync` also deletes the project's keys in step 4, and the `project.deleted` audit row's `before` gains `api_keys: <count>`. The Settings page has five sections: General, Platforms, API keys, Members, Delete project.
+
 ## Summary
 
 This spec turns the project provisioner of spec 0005 into a real product surface: members create, list, open, rename and delete projects from the API and the console, and register the client apps (platforms) that may call each project. Deleting a project is final and happens in one database transaction, because that is the simplest thing that is always correct and the backup is the safety net. A project scoped request names its project in the `Orvano-Project` header, web platforms are exact origins (with any port allowed on `localhost`) that drive CORS (the browser rule for which sites may read an API's answers), and the Auth module makes each project's signing key when it hears `project.created`. For building, this means five project endpoints, five platform endpoints, two new tables, one new pipeline stage, and the first two real console pages after Members.
