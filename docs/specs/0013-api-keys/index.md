@@ -3,6 +3,8 @@
 **Date**: 2026-12-02
 **Status**: Accepted
 
+> Updated 2026-12-02 to match the build: the key lookup function may be named in `ApiKeys/Identify/` (its one caller) and in `Persistence/` (the migration that creates it and the constant that grants it), like `list_web_origins()` in spec 0012; and the five credential refusal codes live in `Orvano.Infrastructure` as `CredentialErrors`, beside the marks that declare them, while the Projects module registers them.
+
 ## Summary
 
 This spec gives a project server keys: long random secrets (`ork_…`) that a backend sends as a bearer token (a secret in the `Authorization` header) to call Orvano without a person signed in. A key is shown once, stored only as a hash, bound to one project, limited to an explicit list of scopes (named permissions such as `database.read`), and can expire, be revoked, or be rolled (replaced by a new key while the old one keeps working for a grace period). Keys skip permission rules, so the scope list is the only limit on them; that is why every `client` and `server` endpoint must name the one scope it needs, and a test fails the build when one does not. For building, this means one table, one narrow database function, one new pipeline stage, three new steps in the existing `Authorize` stage, seven endpoints and an API keys section on the console Settings page.
@@ -34,7 +36,7 @@ This spec gives a project server keys: long random secrets (`ork_…`) that a ba
 - **AC-15**: A key that passes its lookup (live) sets `last_used_at` to now when it is empty or older than `Projects:ApiKeys:LastUsedInterval`, and otherwise writes nothing. This happens even when a later step refuses the request (a missing scope, a `management` endpoint, `project.mismatch`, the rate limit), because the key was still used. The write changes no other column, writes no event, and never waits on a lock held by another change of that key. When it fails, a warning is logged and the request still runs. A key refused by its lookup (`api_key.invalid`, `api_key.revoked`, `api_key.expired`, `api_key.lookups_limited`) never writes it.
 - **AC-16**: The six `/v1/api_keys` operations are tagged `management`, carry `.RequiresProject()` and one role mark: reads `viewer`, changes `developer`. A viewer who sends a change gets `403` `auth.role_required`. `RoleCoverageTests` passes and `RoleMatrixTests` covers each operation. Every `POST`, `PATCH` and `DELETE` honors `Idempotency-Key` and `Orvano-Dry-Run`, and the create and the roll carry `.WithSecretResponse()`.
 - **AC-17**: Deleting a project removes its keys in the delete's own transaction, the `project.deleted` audit row counts them, and afterwards a secret of that project answers `401` `api_key.invalid`.
-- **AC-18**: `projects.api_keys` sits behind the project wall: with project A set, no statement of the app login sees or changes a key of project B. The one read across projects is the function `projects.find_api_key(bytea)`, which is revoked from `PUBLIC` and named only inside `Modules/Orvano.Modules.Projects/ApiKeys/Identify/` (a source scan test).
+- **AC-18**: `projects.api_keys` sits behind the project wall: with project A set, no statement of the app login sees or changes a key of project B. The one read across projects is the function `projects.find_api_key(bytea)`, which is revoked from `PUBLIC` and named only inside `Modules/Orvano.Modules.Projects/ApiKeys/Identify/`, its one caller, and `Modules/Orvano.Modules.Projects/Persistence/`, which creates and grants it (a source scan test).
 - **AC-19**: `/console/project/settings/?project=<id>` gains an "API keys" section between Platforms and Members: a table of the keys, a switch that also shows revoked and expired keys, and, for a developer or admin, create, rename, roll and revoke. The create dialog offers the sixteen scopes grouped by service with "Select all", and an expiry choice with 90 days chosen first and "No expiry" as its own choice. After a create or roll the secret is shown once with a copy button and a warning, is held in the dialog's state only, and cannot be shown again. A viewer sees the table and no controls. Every control works by keyboard and the section passes the axe checks.
 - **AC-20**: `contract/` is regenerated: the seven operations, a `bearer` security scheme on every `client` and `server` operation that needs a caller, `x-orvano-scope` on each of them, `Orvano-Project` as an optional header on `server` operations marked `.RequiresProject()`, the scope list as the enum of `scopes` in the create request (the key body's `scopes` stays a plain string array), the key refusal codes declared on every operation that needs a caller, the four events and the new error codes. `contract export --check` passes and each new endpoint has a contract test case.
 - **AC-21**: `orvano.api_keys.created`, `orvano.api_keys.revoked`, `orvano.api_keys.rejected` and `orvano.auth.scope_denied` are recorded as *Observability* says.
@@ -119,7 +121,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `server/src/Orvano.Wire/Api/ApiScopes.cs` | The sixteen scope names, `All` in list order, `IsKnown` |
 | `server/src/Orvano.Wire/Events/` | `ApiKeyCreated`, `ApiKeyRenamed`, `ApiKeyRevoked`, `ApiKeyRolled` |
 | `server/src/Orvano.Infrastructure/Api/Access/ScopeMarks.cs` | `RequiresScopeMetadata`, `NoScopeMetadata`, `.RequiresScope()`, `.RequiresNoScope()`, `CallerScopes`, `ScopeCoverage`, `AccessErrors.ScopeRequired` |
-| `server/src/Orvano.Infrastructure/Api/Access/RejectedCredential.cs` | The value a stage in `Identify` leaves for `Authorize` when it refused a credential |
+| `server/src/Orvano.Infrastructure/Api/Access/RejectedCredential.cs` | The value a stage in `Identify` leaves for `Authorize` when it refused a credential, and `CredentialErrors`: `api_key.invalid`, `api_key.revoked`, `api_key.expired`, `api_key.lookups_limited` and `project.mismatch`, declared by the marks in this folder |
 | `server/src/Orvano.Infrastructure/Api/Access/RejectionLimiter.cs` | Moved from `Orvano.Modules.Auth/Sessions/RejectedCookieLimiter.cs`; keyed by `CallerKeys.ForAddress`; adds `SecondsToWindowEnd()` (whole seconds, at least 1, from the window aligned to `UtcTicks / Window.Ticks`); registered as keyed singletons `"cookies"` and `"api_keys"`. Auth's `IdentifyStage` takes the `"cookies"` one with `[FromKeyedServices]` |
 | `server/src/Orvano.Infrastructure/Api/ApiPaths.cs` | `MatchedV1Endpoint(HttpContext)`: the "a real `/v1` endpoint" test of `V1Endpoint.Of`, shared by both modules |
 | `server/src/Orvano.Infrastructure/Api/Contract/` | The `bearer` scheme, `x-orvano-scope`, the optional project header parameter |
@@ -129,9 +131,9 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `server/src/Modules/Orvano.Modules.Projects/ApiKeys/Identify/` | `ApiKeyIdentifyStage`, `ApiKeyLookup` (the only caller of `projects.find_api_key`), `ApiKeyTouch` |
 | `server/src/Modules/Orvano.Modules.Projects/Resolution/ProjectStages.cs` | `ProjectResolution.Mismatch` and the two changed branches |
 | `server/src/Modules/Orvano.Modules.Projects/Provisioning/ProjectProvisioner.cs` | `DeleteAsync` deletes and counts the keys |
-| `server/src/Modules/Orvano.Modules.Projects/` | `ProjectsOptions`, `ProjectsMetrics`, `ProjectsErrors`, `ProjectsModule` (stage, events, endpoints), `InitialProjects` regenerated |
+| `server/src/Modules/Orvano.Modules.Projects/` | `ProjectsOptions`, `ProjectsMetrics`, `ProjectsErrors` (its own key codes, plus aliases of `CredentialErrors` so the module registers them), `ProjectsModule` (stage, events, endpoints), `InitialProjects` regenerated |
 | `server/tests/` | The classes in *Critical test scenarios*; probe endpoints under `/v1/test/` for a `server` endpoint with a scope, one with `.RequiresProject()`, and one `client` endpoint |
-| `server/tests/Orvano.ArchitectureTests/FindApiKeyAllowListTests.cs` | The source scan of AC-18 |
+| `server/tests/Orvano.ArchitectureTests/FindApiKeyAllowListTests.cs` | The source scan of AC-18: only `ApiKeys/Identify/` and `Persistence/` may name `find_api_key` |
 | `console/src/project-settings/` | `api-keys-section.tsx`, `api-key-dialog.tsx`, `api-key-secret.tsx`, `roll-key-dialog.tsx`, `api-keys.ts` (types and the scope list) |
 | `console/tests/` | Route mocks, Playwright and axe tests for the section; the scope list check |
 | `contract/` | Regenerated |
@@ -327,7 +329,7 @@ Every `/api_keys` operation can also answer `400` `project.required`, `400` `id.
 
 **Key body**: `id`, `project_id`, `name`, `scopes`, `secret_hint`, `status`, `expires_at`, `revoked_at`, `last_used_at`, `rolled_to_id`, `created_at`, `updated_at`. The create and the roll answer the same body plus `secret` (`null` in a dry run). No body ever holds the hash.
 
-**Errors** (new; in `ProjectsErrors` unless noted, each with a docs link to `/docs/start/api-keys/`):
+**Errors** (new, each with a docs link to `/docs/start/api-keys/`). `api_key.not_found`, `api_key.limit_reached`, `api_key.not_live` and `api_key.already_rolled` are in `ProjectsErrors`. `api_key.invalid`, `api_key.revoked`, `api_key.expired`, `api_key.lookups_limited` and `project.mismatch` are `CredentialErrors` in `Orvano.Infrastructure/Api/Access/`, because the scope marks and `.RequiresProject()` there declare them and the contract post pass adds them; `ProjectsErrors` aliases them and the Projects module registers them. `auth.scope_required` is noted below:
 
 | Code | Status | Title | Hint |
 |---|---|---|---|
@@ -410,14 +412,14 @@ Every row carries the organization and the project. The actor is the session's a
 - Every `client` and `server` endpoint carries exactly one scope mark, and a caller with `CallerScopes` passes only when the mark allows it.
 - A caller is set once per request. When a session set it, a key on the same request is not read.
 - An anonymous endpoint never reads a key, so the contract and setup status keep answering whatever the header holds.
-- Only `ApiKeys/Identify/` names `projects.find_api_key`.
+- Only `ApiKeys/Identify/` calls `projects.find_api_key`; only it and `Persistence/` (the migration and the grant) name it.
 - Lock order is always project row first, key row second, which is also the project delete's order.
 
 ### Security model
 
 - **Who may do what**: any member of the organization reads a project's keys (never a secret). A developer or admin creates, renames, rolls and revokes. Roles are organization wide (spec 0011).
 - **What a key may do**: call `client` and `server` endpoints of its one project, each only when the key holds the endpoint's scope. Permission rules do not apply to a key (design spec; feature 29 builds that), so the scope list is the whole limit. That is why scopes cannot be added after creation and why the build fails on an endpoint without a mark.
-- **Tenancy**: key rows sit behind the project wall. The lookup function is the one read across projects; it needs the hash of a real secret to return anything, is revoked from `PUBLIC`, and a scan test keeps it inside one folder.
+- **Tenancy**: key rows sit behind the project wall. The lookup function is the one read across projects; it needs the hash of a real secret to return anything, is revoked from `PUBLIC`, and a scan test keeps its name inside two folders: the one that calls it and the one that creates and grants it.
 - **The secret**: 240 random bits, so guessing is not a threat and a plain SHA-256 is enough; the lookup is an index read on the hash, which an attacker cannot steer toward a prefix, so its timing tells nothing. A leaked database dump does not let anyone call the API.
 - **Guessing and load**: a refused key counts against the address's anonymous rate limit, and 60 lookups a minute per address (IPv6 by `/64`) that find no key cap the database reads that garbage keys can cause. Revoked and expired keys are left out of that count: sending one needs a real secret, so it is not guessing, and counting it would let one stale backend lock out its neighbours during a roll.
 - **Fails closed**: a key caller with no scope list, or on an endpoint with no surface tag, is refused. A key is never judged by "no check applies".
