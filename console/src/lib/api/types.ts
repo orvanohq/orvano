@@ -131,3 +131,25 @@ export type PlatformBody = {
   created_at: string;
   updated_at: string;
 };
+
+/** Whether a key may be used now (spec 0013). */
+export type ApiKeyStatus = "live" | "expired" | "revoked";
+
+/** A server key of `GET /v1/api_keys` (spec 0013). Never its secret. */
+export type ApiKeyBody = {
+  id: string;
+  project_id: string;
+  name: string;
+  scopes: string[];
+  secret_hint: string;
+  status: ApiKeyStatus;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  rolled_to_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** The answer of a create or a roll: the key and its secret, shown this once. */
+export type NewApiKeyBody = ApiKeyBody & { secret: string | null };

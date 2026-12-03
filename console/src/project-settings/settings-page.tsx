@@ -6,6 +6,7 @@ import { useProject } from "@/projects/projects";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
+import { ApiKeysSection } from "./api-keys-section";
 import { DeleteSection } from "./delete-section";
 import { GeneralSection } from "./general-section";
 import { MembersSection } from "./members-section";
@@ -14,8 +15,8 @@ import { PlatformsSection } from "./platforms-section";
 const item = serviceNav.settings;
 
 /**
- * `/console/project/settings/` (spec 0012, AC-17): General, Platforms, Members (read only) and, for an admin,
- * Delete project. The guard has already loaded the project.
+ * `/console/project/settings/` (spec 0012, AC-17): General, Platforms, API keys (spec 0013), Members (read only)
+ * and, for an admin, Delete project. The guard has already loaded the project.
  */
 export function SettingsPage() {
   const id = useGuardedProjectId();
@@ -30,6 +31,7 @@ export function SettingsPage() {
       <PageHeader title={item.title} description={item.description} />
       <GeneralSection project={project.data} />
       <PlatformsSection project={id} />
+      <ApiKeysSection project={id} />
       <MembersSection />
       {isAdmin && <DeleteSection project={project.data} />}
     </div>
