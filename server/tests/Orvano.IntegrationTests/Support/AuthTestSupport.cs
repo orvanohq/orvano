@@ -49,11 +49,18 @@ public static class AuthTestSupport
     public static HttpClient Client(this OrvanoAppFactory factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
 
-    /// <summary>Waits until the announcer has checked the database at this start.</summary>
+    /// <summary>
+    /// Waits until the announcer has checked the database at this start and, when it found the instance unclaimed, has
+    /// written its token line too: it sets the holder's state before it logs, so a test that read the log as soon as the
+    /// state changed could miss the line.
+    /// </summary>
     public static async Task WaitForSetupAsync(this OrvanoAppFactory factory)
     {
         var holder = factory.Services.GetRequiredService<SetupTokenHolder>();
-        await PipelineTestHost.WaitUntilAsync(() => holder.State != SetupTokenState.Unknown, TimeSpan.FromSeconds(15), "the setup announcer");
+        await PipelineTestHost.WaitUntilAsync(
+            () => holder.State == SetupTokenState.Claimed
+                || (holder.State == SetupTokenState.Token && factory.Logs.Entries.Any(e => e.Message.Contains("setup token", StringComparison.Ordinal))),
+            TimeSpan.FromSeconds(15), "the setup announcer");
     }
 
     public static object ClaimBody(string? token = SetupToken, string email = Email, string password = Password, string name = Name, string organization = Organization) =>
