@@ -49,7 +49,7 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Equal(
             ["core.__ef_migrations_history", "core.audit_events", "core.data_keys", "core.dead_events", "core.event_cursors", "core.event_log_state",
              "core.events", "core.idempotency_keys", "core.jobs", "core.outbox_events", "core.schedules",
-             "projects.__ef_migrations_history", "projects.members", "projects.organizations", "projects.platforms", "projects.projects"],
+             "projects.__ef_migrations_history", "projects.api_keys", "projects.members", "projects.organizations", "projects.platforms", "projects.projects"],
             tables);
 
         var badNames = await ColumnAsync(Owner, """

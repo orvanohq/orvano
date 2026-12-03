@@ -50,7 +50,7 @@ internal abstract record DeleteProjectResult
     }
 
     /// <summary>
-    /// The project, its platforms, schema, roles and data key are gone, with the event and audit row (or, in a dry
+    /// The project, its platforms, API keys, schema, roles and data key are gone, with the event and audit row (or, in a dry
     /// run, would have been).
     /// </summary>
     public sealed record Deleted(string Name, long Platforms) : DeleteProjectResult;
@@ -188,9 +188,23 @@ internal sealed partial class ProjectProvisioner(
                 platforms = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
             }
 
+            long apiKeys;
+            await using (var count = new NpgsqlCommand("SELECT count(*) FROM projects.api_keys WHERE project_id = $1", connection, transaction))
+            {
+                count.Parameters.Add(Uuid(projectId.Value));
+                apiKeys = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+            }
+
             if (!dryRun.Active)
             {
                 await using (var delete = new NpgsqlCommand("DELETE FROM projects.platforms WHERE project_id = $1", connection, transaction))
+                {
+                    delete.Parameters.Add(Uuid(projectId.Value));
+                    await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                // Spec 0013: one statement, so a whole roll chain goes at once (the successor key is checked at its end).
+                await using (var delete = new NpgsqlCommand("DELETE FROM projects.api_keys WHERE project_id = $1", connection, transaction))
                 {
                     delete.Parameters.Add(Uuid(projectId.Value));
                     await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -227,7 +241,7 @@ internal sealed partial class ProjectProvisioner(
             await outbox.WriteAsync(connection, transaction, ProjectDeleted.Definition, organizationId, projectId, resource: null,
                 new ProjectDeleted(projectId, organizationId, name), now, cancellationToken).ConfigureAwait(false);
             await audit.WriteAsync(connection, transaction, new AuditEntry(ProjectDeleted.Type, "project", projectId.ToString(),
-                AuditDiff.Of([("name", name), ("platforms", platforms)], null), organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+                AuditDiff.Of([("name", name), ("platforms", platforms), ("api_keys", apiKeys)], null), organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
             await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
 
             if (!dryRun.Active)

@@ -123,13 +123,19 @@ internal static partial class ContractPostPass
         headers[ApiHeaders.RetryAfter] = Header("Whole seconds to wait before trying again.", "integer");
         headers[ApiHeaders.IdempotencyReplayed] = Header("true when the answer is replayed from an earlier request with the same Idempotency-Key.", "boolean");
 
-        // Spec 0010: the console session. API keys and tokens add their own schemes later.
+        // Spec 0010: the console session, on management operations. Spec 0013: a server key, on client and server ones.
         Child(components, "securitySchemes")[SessionScheme] = new JsonObject
         {
             ["type"] = "apiKey",
             ["in"] = "cookie",
             ["name"] = ApiHeaders.SessionCookie,
             ["description"] = "A console session, set by signing in to the console. Every change made with it also needs the Orvano-Csrf header.",
+        };
+        Child(components, "securitySchemes")[BearerScheme] = new JsonObject
+        {
+            ["type"] = "http",
+            ["scheme"] = "bearer",
+            ["description"] = "A server key (ork_...) of the project, sent as Authorization: Bearer <key>. It may call only client and server operations, each only with the scope in x-orvano-scope.",
         };
 
         var parameters = Child(components, "parameters");
@@ -146,6 +152,14 @@ internal static partial class ContractPostPass
             ["in"] = "header",
             ["required"] = true,
             ["description"] = "The ID of the project the call acts in (prj_...).",
+            ["schema"] = new JsonObject { ["type"] = "string", ["pattern"] = WireSchemaRules.IdPattern(Orvano.Wire.Ids.ProjectId.Prefix) },
+        };
+        parameters["ProjectOptional"] = new JsonObject
+        {
+            ["name"] = ApiHeaders.Project,
+            ["in"] = "header",
+            ["required"] = false,
+            ["description"] = "The ID of the project the call acts in (prj_...). A key always acts in its own project, so leave it out, or send the key's own project; any other answers project.mismatch.",
             ["schema"] = new JsonObject { ["type"] = "string", ["pattern"] = WireSchemaRules.IdPattern(Orvano.Wire.Ids.ProjectId.Prefix) },
         };
         parameters["IdempotencyKey"] = new JsonObject
@@ -200,13 +214,17 @@ internal static partial class ContractPostPass
 
     private const string SessionScheme = "session";
 
-    // Spec 0010: an anonymous operation needs no credentials (security: []); any other needs a caller, which is a
-    // console session today, and a change made with one carries the CSRF header.
+    private const string BearerScheme = "bearer";
+
+    // Spec 0010: an anonymous operation needs no credentials (security: []); any other needs a caller: a console session
+    // on management operations, where a change carries the CSRF header, and a server key on client and server ones
+    // (spec 0013).
     private static void Secure(string method, JsonObject operation)
     {
         var anonymous = operation[ContractOperationTransformer.AnonymousExtension] is not null;
-        operation["security"] = anonymous ? new JsonArray() : new JsonArray(new JsonObject { [SessionScheme] = new JsonArray() });
-        if (!anonymous && ApiPaths.IsMutating(method.ToUpperInvariant()))
+        var keyed = IsKeySurface(operation);
+        operation["security"] = anonymous ? new JsonArray() : new JsonArray(new JsonObject { [keyed ? BearerScheme : SessionScheme] = new JsonArray() });
+        if (!anonymous && !keyed && ApiPaths.IsMutating(method.ToUpperInvariant()))
         {
             var parameters = operation["parameters"] as JsonArray ?? [];
             parameters.Add(new JsonObject { ["$ref"] = "#/components/parameters/Csrf" });
@@ -214,12 +232,16 @@ internal static partial class ContractPostPass
         }
     }
 
+    private static bool IsKeySurface(JsonObject operation) =>
+        operation["x-orvano-sdk"]?["surface"]?.GetValue<string>() is "client" or "server";
+
     private static void AddParameters(string method, JsonObject operation)
     {
         var added = new List<string>();
         if (operation[ContractOperationTransformer.ProjectExtension] is not null)
         {
-            added.Add("Project");
+            // Spec 0013: a server operation runs in the key's own project, so the header is optional there.
+            added.Add(operation["x-orvano-sdk"]?["surface"]?.GetValue<string>() == "server" ? "ProjectOptional" : "Project");
         }
 
         if (ApiPaths.IsMutating(method.ToUpperInvariant()))

@@ -95,7 +95,7 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(1, errors["version"]!.GetValue<int>());
         Assert.Equal(ErrorDefinition.TypeBase, errors["type_base"]!.GetValue<string>());
-        Assert.Equal(45, entries.Count);
+        Assert.Equal(55, entries.Count);
         Assert.Equal(codes.Order(StringComparer.Ordinal), codes);
         Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Projects.ProjectsErrors.All.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
         Assert.All(entries, e =>
@@ -117,7 +117,8 @@ public sealed class ContractCatalogTests
         var events = FromYaml(await File.ReadAllTextAsync(Path.Combine(ContractCases.RepoRoot, "contract", "events.yaml"), Cancel))!;
         var all = events["events"]!.AsArray();
         Assert.Equal(
-            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated", "instance.claimed",
+            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated",
+             "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "member.added", "member.removed", "member.role_changed", "organization.created", "platform.created", "platform.deleted", "platform.updated",
              "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted"],
             all.Select(e => e!["type"]!.GetValue<string>()));
@@ -144,7 +145,8 @@ public sealed class ContractCatalogTests
         var errors = JsonNode.Parse(await client.GetStringAsync("/v1/contract/errors", Cancel))!;
 
         Assert.Equal(
-            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated", "instance.claimed",
+            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated",
+             "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "member.added", "member.removed", "member.role_changed", "organization.created", "platform.created", "platform.deleted", "platform.updated",
              "probe.created", "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted"],
             events["events"]!.AsArray().Select(e => e!["type"]!.GetValue<string>()));

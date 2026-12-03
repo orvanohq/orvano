@@ -508,7 +508,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         await using var factory = await Host(owner);
         using var client = factory.Client();
         var cleared = 0;
-        for (var i = 0; i < Orvano.Modules.Auth.Sessions.RejectedCookieLimiter.MaxRejectedPerWindow + 5; i++)
+        for (var i = 0; i < Orvano.Infrastructure.Api.Access.RejectionLimiter.MaxRejectedPerWindow + 5; i++)
         {
             var cookie = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
             using var request = ApiTestHost.Request(HttpMethod.Get, "/v1/secured/management", peer: "203.0.113.9");
@@ -518,7 +518,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
             cleared += SetCookie(response) is null ? 0 : 1;
         }
 
-        Assert.Equal(Orvano.Modules.Auth.Sessions.RejectedCookieLimiter.MaxRejectedPerWindow, cleared);
+        Assert.Equal(Orvano.Infrastructure.Api.Access.RejectionLimiter.MaxRejectedPerWindow, cleared);
     }
 
     [Fact]

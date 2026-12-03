@@ -130,12 +130,39 @@ public static class ContractCases
             ["platform.get"] = async (c, ct) => await PlatformCaseAsync(c, HttpMethod.Get, null, ct),
             ["platform.update"] = async (c, ct) => await PlatformCaseAsync(c, HttpMethod.Patch, new { name = "Shop" }, ct),
             ["platform.delete"] = async (c, ct) => await PlatformCaseAsync(c, HttpMethod.Delete, null, ct),
+            ["api_key.create"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/api_keys", admin, project, new { name = "Backend", scopes = new[] { "database.read" }, expires_at = DateTimeOffset.UtcNow.AddDays(90) }), ct);
+            },
+            ["api_key.list"] = async (c, ct) => await ApiKeyCaseAsync(c, HttpMethod.Get, "", null, ct),
+            ["api_key.get"] = async (c, ct) => await ApiKeyCaseAsync(c, HttpMethod.Get, "/{id}", null, ct),
+            ["api_key.update"] = async (c, ct) => await ApiKeyCaseAsync(c, HttpMethod.Patch, "/{id}", new { name = "Worker" }, ct),
+            ["api_key.revoke"] = async (c, ct) => await ApiKeyCaseAsync(c, HttpMethod.Delete, "/{id}", null, ct),
+            ["api_key.roll"] = async (c, ct) => await ApiKeyCaseAsync(c, HttpMethod.Post, "/{id}/roll", new { grace_period_seconds = 3600 }, ct),
+            ["api_key.get_current"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                var (_, secret) = await c.Client.CreateKeyAsync(admin, project, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Get, "/v1/api_key", secret), ct);
+            },
             ["invitation.accept"] = async (c, ct) =>
             {
                 var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "developer", ct);
                 return await c.Client.SendAsync(Accept(invitation.Token), ct);
             },
         };
+
+    private static async Task<HttpResponseMessage> ApiKeyCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        var (key, _) = await c.Client.CreateKeyAsync(admin, project, ct);
+        var id = key.GetProperty("id").GetString()!;
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/api_keys" + path.Replace("{id}", id, StringComparison.Ordinal), admin, project, json), ct);
+    }
 
     private static async Task<HttpResponseMessage> PlatformCaseAsync(ContractCaseContext c, HttpMethod method, object? json, CancellationToken ct)
     {

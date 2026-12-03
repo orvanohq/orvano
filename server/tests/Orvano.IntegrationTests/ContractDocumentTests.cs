@@ -35,7 +35,7 @@ public sealed class ContractDocumentTests
         var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
         Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
         Assert.Equal(
-            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations", "/v1/invitations/{invitation_id}", "/v1/members", "/v1/members/{member_id}", "/v1/platforms", "/v1/platforms/{platform_id}", "/v1/projects", "/v1/projects/{project_id}", "/v1/setup", "/v1/setup/claim"],
+            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/api_key", "/v1/api_keys", "/v1/api_keys/{api_key_id}", "/v1/api_keys/{api_key_id}/roll", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations", "/v1/invitations/{invitation_id}", "/v1/members", "/v1/members/{member_id}", "/v1/platforms", "/v1/platforms/{platform_id}", "/v1/projects", "/v1/projects/{project_id}", "/v1/setup", "/v1/setup/claim"],
             paths);
         Assert.DoesNotContain(paths, p => p.Contains("healthz", StringComparison.Ordinal) || p.Contains("readyz", StringComparison.Ordinal) || p.Contains("console", StringComparison.Ordinal));
         foreach (var shared in ContractDocument.SharedSchemas)
@@ -44,8 +44,8 @@ public sealed class ContractDocumentTests
         }
     }
 
-    // Spec 0010, AC-11: anonymous operations say security: []; the rest need the session cookie, and a change made
-    // with it names the Orvano-Csrf header.
+    // Spec 0010, AC-11: anonymous operations say security: []; management ones need the session cookie, and a change
+    // made with it names the Orvano-Csrf header. Spec 0013: client and server ones need a bearer key and no CSRF header.
     [Fact]
     public async Task Anonymous_operations_need_no_credentials_and_secured_changes_carry_the_csrf_header()
     {
@@ -54,7 +54,9 @@ public sealed class ContractDocumentTests
 
         var scheme = document["components"]!["securitySchemes"]!["session"]!;
         Assert.Equal(("apiKey", "cookie", "__Host-orvano_session"), (scheme["type"]!.GetValue<string>(), scheme["in"]!.GetValue<string>(), scheme["name"]!.GetValue<string>()));
-        Assert.Single(document["components"]!["securitySchemes"]!.AsObject());
+        Assert.Equal(["bearer", "session"], document["components"]!["securitySchemes"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
+        var bearer = document["components"]!["securitySchemes"]!["bearer"]!;
+        Assert.Equal(("http", "bearer"), (bearer["type"]!.GetValue<string>(), bearer["scheme"]!.GetValue<string>()));
         var csrf = document["components"]!["parameters"]!["Csrf"]!;
         Assert.Equal(("Orvano-Csrf", "header"), (csrf["name"]!.GetValue<string>(), csrf["in"]!.GetValue<string>()));
 
@@ -70,16 +72,17 @@ public sealed class ContractDocumentTests
         {
             var security = operation["security"]!.AsArray();
             var parameters = (operation["parameters"] as JsonArray ?? []).Select(p => p!["$ref"]?.GetValue<string>()).ToList();
-            var expectCsrf = !anonymous.Contains(id) && method is "post" or "patch" or "delete";
+            var keyed = operation["x-orvano-sdk"]!["surface"]!.GetValue<string>() is "client" or "server";
+            var expectCsrf = !anonymous.Contains(id) && !keyed && method is "post" or "patch" or "delete";
             if (!anonymous.Contains(id))
             {
-                Assert.Equal("""[{"session":[]}]""", security.ToJsonString());
+                Assert.Equal(keyed ? """[{"bearer":[]}]""" : """[{"session":[]}]""", security.ToJsonString());
             }
 
             Assert.True(expectCsrf == parameters.Contains("#/components/parameters/Csrf"), $"{id}: Orvano-Csrf expected {expectCsrf}");
         }
 
-        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update", "invitation.create", "invitation.revoke", "member.remove", "member.update",
+        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update", "api_key.create", "api_key.revoke", "api_key.roll", "api_key.update", "invitation.create", "invitation.revoke", "member.remove", "member.update",
             "platform.create", "platform.delete", "platform.update", "project.create", "project.delete", "project.update"], operations.Values.Where(o => (o.Operation["parameters"] as JsonArray ?? []).Any(p => p!["$ref"]?.GetValue<string>() == "#/components/parameters/Csrf")).Select(o => o.Id).Order(StringComparer.Ordinal));
     }
 
@@ -192,7 +195,7 @@ public sealed class ContractDocumentTests
         Assert.DoesNotContain("errors", schemas["Problem"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()));
         Assert.Equal("#/components/schemas/FieldError", schemas["Problem"]!["properties"]!["errors"]!["items"]!["$ref"]!.GetValue<string>());
         Assert.Equal("#/components/schemas/RequestId", schemas["Problem"]!["properties"]!["request_id"]!["$ref"]!.GetValue<string>());
-        Assert.DoesNotContain("x-orvano", (await BuildAsync(host)).ToJsonString().Replace("x-orvano-sdk", "", StringComparison.Ordinal).Replace("x-orvano-errors", "", StringComparison.Ordinal).Replace("x-orvano-role", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.DoesNotContain("x-orvano", (await BuildAsync(host)).ToJsonString().Replace("x-orvano-sdk", "", StringComparison.Ordinal).Replace("x-orvano-errors", "", StringComparison.Ordinal).Replace("x-orvano-role", "", StringComparison.Ordinal).Replace("x-orvano-scope", "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
     [Fact]

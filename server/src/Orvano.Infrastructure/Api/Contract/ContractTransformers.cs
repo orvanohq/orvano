@@ -128,6 +128,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>A temporary extension: the endpoint is marked <c>RequiresProject</c>. <see cref="ContractPostPass"/> turns it into the required <c>Orvano-Project</c> header.</summary>
     internal const string ProjectExtension = "x-orvano-project";
 
+    /// <summary>The scope a key needs to call the operation, or <c>none</c> (spec 0013). Kept in the contract.</summary>
+    internal const string ScopeExtension = "x-orvano-scope";
+
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         var description = context.Description;
@@ -154,7 +157,27 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
             operation.Extensions[ProjectExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }
 
-        var errors = metadata.OfType<DeclaredErrorsMetadata>().SelectMany(m => m.Errors)
+        // Spec 0013: a refused key answers its own code on any operation that needs a caller, and a key's project on a
+        // client or server operation that acts in a project can mismatch the header.
+        var declared = metadata.OfType<DeclaredErrorsMetadata>().SelectMany(m => m.Errors).ToList();
+        var anonymous = metadata.OfType<Microsoft.AspNetCore.Authorization.IAllowAnonymous>().Any();
+        var keySurface = metadata.OfType<SurfaceMetadata>().LastOrDefault()?.Surface is Orvano.Wire.Api.ApiSurface.Client or Orvano.Wire.Api.ApiSurface.Server;
+        if (!anonymous)
+        {
+            declared.AddRange(Access.CredentialErrors.KeyRefusals);
+            if (keySurface && metadata.OfType<Access.RequiresProjectMetadata>().Any())
+            {
+                declared.Add(Access.CredentialErrors.ProjectMismatch);
+            }
+        }
+
+        // Spec 0013: the one scope a key needs, or none (any live key).
+        if (!anonymous && keySurface && Access.ScopeConventions.ContractValueOf([.. metadata]) is { } scope)
+        {
+            operation.Extensions[ScopeExtension] = new JsonNodeExtension(JsonValue.Create(scope));
+        }
+
+        var errors = declared
             .GroupBy(e => e.Code, StringComparer.Ordinal).Select(g => g.First())
             .OrderBy(e => e.Code, StringComparer.Ordinal).ToList();
         if (errors.Count > 0)
@@ -230,6 +253,17 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
                 schema.Type = type | JsonSchemaType.Null;
             }
 
+            return;
+        }
+
+        // Spec 0013: the scope list as the enum of a request's scopes (the create of a key). Answers keep a plain string array.
+        if (context.JsonPropertyInfo?.AttributeProvider is PropertyInfo scoped && scoped.GetCustomAttribute<Access.ScopeListAttribute>() is not null)
+        {
+            schema.Items = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String,
+                Enum = [.. Orvano.Wire.Api.ApiScopes.All.Select(s => (System.Text.Json.Nodes.JsonNode)JsonValue.Create(s)!)],
+            };
             return;
         }
 

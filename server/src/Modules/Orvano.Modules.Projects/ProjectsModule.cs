@@ -11,6 +11,8 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Projects.ApiKeys;
+using Orvano.Modules.Projects.ApiKeys.Identify;
 using Orvano.Modules.Projects.Cors;
 using Orvano.Modules.Projects.Members;
 using Orvano.Modules.Projects.Persistence;
@@ -36,7 +38,8 @@ public static class ProjectsModule
     /// <c>projects.add_member</c> job), and the startup task that repairs every project's schema and roles and queues
     /// the setup and member jobs again when they never finished. Spec 0012 adds the project and platform endpoints'
     /// services, <c>IProjectDirectory</c>, the two Projects stages (order 200 in <c>Identify</c> and <c>Authorize</c>),
-    /// and CORS for <c>client</c> endpoints (stage 5a, the policy provider and the origin copy with its refresh). Call it
+    /// and CORS for <c>client</c> endpoints (stage 5a, the policy provider and the origin copy with its refresh). Spec 0013
+    /// adds the key events and errors, and the key stage at order 150 in <c>Identify</c>, between Auth's and the project stage. Call it
     /// after <c>AddOrvanoDatabase</c> and <c>AddOrvanoPipeline</c>.
     /// </summary>
     public static IServiceCollection AddProjectsModule(this IServiceCollection services)
@@ -45,7 +48,7 @@ public static class ProjectsModule
         services.AddSingleton<IValidateOptions<ProjectsOptions>, ProjectsOptionsValidator>();
         services.AddOrvanoDbContext<ProjectsDbContext>(
             ProjectsDbContext.Schema,
-            functions: [ProjectsDbContext.ListWebOrigins],
+            functions: [ProjectsDbContext.ListWebOrigins, ProjectsDbContext.FindApiKey],
             startupTask: async (provider, cancellationToken) =>
             {
                 await provider.GetRequiredService<ProjectProvisioner>().RepairAllAsync(cancellationToken).ConfigureAwait(false);
@@ -67,7 +70,11 @@ public static class ProjectsModule
             app.UseCors();
         });
         services.AddEvents(ProjectCreated.Definition, OrganizationCreated.Definition, MemberAdded.Definition, MemberRoleChanged.Definition, MemberRemoved.Definition,
-            ProjectRenamed.Definition, ProjectDeleted.Definition, PlatformCreated.Definition, PlatformUpdated.Definition, PlatformDeleted.Definition);
+            ProjectRenamed.Definition, ProjectDeleted.Definition, PlatformCreated.Definition, PlatformUpdated.Definition, PlatformDeleted.Definition,
+            ApiKeyCreated.Definition, ApiKeyRenamed.Definition, ApiKeyRevoked.Definition, ApiKeyRolled.Definition);
+        services.AddSingleton<ApiKeyLookup>();
+        services.AddSingleton<ApiKeyTouch>();
+        services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ApiKeyIdentifyStage>(), order: 150);
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ProjectIdentifyStage>(), order: 200);
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<ProjectAuthorizeStage>(), order: 200);
         services.AddErrors([.. ProjectsErrors.All]);
@@ -79,9 +86,10 @@ public static class ProjectsModule
     }
 
     /// <summary>
-    /// Maps <c>/v1/members</c> (spec 0011), <c>/v1/projects</c> and <c>/v1/platforms</c> (spec 0012) into the
-    /// <c>/v1</c> group, tagged <c>management</c>: console, CLI and MCP only, in no SDK. Every platform endpoint acts in
-    /// the project the <c>Orvano-Project</c> header names.
+    /// Maps <c>/v1/members</c> (spec 0011), <c>/v1/projects</c> and <c>/v1/platforms</c> (spec 0012) and
+    /// <c>/v1/api_keys</c> (spec 0013) into the <c>/v1</c> group, tagged <c>management</c>: console, CLI and MCP only, in
+    /// no SDK. Every platform and key endpoint acts in the project the <c>Orvano-Project</c> header names. Also maps
+    /// <c>GET /v1/api_key</c>, tagged <c>server</c>: the calling key itself.
     /// </summary>
     public static IEndpointRouteBuilder MapProjectsEndpoints(this RouteGroupBuilder v1)
     {
@@ -91,6 +99,8 @@ public static class ProjectsModule
         ManageMembersEndpoints.Map(members);
         ProjectEndpoints.Map(v1.MapGroup("/projects").WithSurface(ApiSurface.Management));
         PlatformEndpoints.Map(v1.MapGroup("/platforms").WithSurface(ApiSurface.Management).RequiresProject());
+        ApiKeyEndpoints.Map(v1.MapGroup("/api_keys").WithSurface(ApiSurface.Management).RequiresProject());
+        CurrentApiKeyEndpoint.Map(v1);
         return v1;
     }
 }
