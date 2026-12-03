@@ -108,6 +108,8 @@ export class ApiMock {
   readonly requests: {
     method: string;
     path: string;
+    /** The query string, with its `?`, or "". */
+    search: string;
     headers: Record<string, string>;
     body: unknown;
   }[] = [];
@@ -122,6 +124,7 @@ export class ApiMock {
     ],
     ["GET /v1/platforms", [{ status: 200, body: page([]) }]],
     ["GET /v1/api_keys", [{ status: 200, body: page([]) }]],
+    ["GET /v1/audit_events", [{ status: 200, body: page([]) }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {
@@ -155,6 +158,7 @@ export class ApiMock {
     this.requests.push({
       method: request.method(),
       path: url.pathname,
+      search: url.search,
       headers: request.headers(),
       body,
     });

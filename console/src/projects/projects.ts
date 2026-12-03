@@ -30,6 +30,32 @@ export function useProjectsQuery() {
   });
 }
 
+/**
+ * Every project, walking every page of `GET /v1/projects` (spec 0014): the audit log names a row's project from it,
+ * and a project not in it is shown as deleted. Its key sits under `projectsKey`, so a project change refreshes it.
+ */
+export function useAllProjects() {
+  return useQuery({
+    queryKey: [...projectsKey, "all"],
+    queryFn: async ({ signal }) => {
+      const all: ProjectBody[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Page<ProjectBody> = await apiFetch<Page<ProjectBody>>(
+          cursor
+            ? `/projects?limit=200&cursor=${encodeURIComponent(cursor)}`
+            : "/projects?limit=200",
+          { signal },
+        );
+        all.push(...page.data);
+        cursor = page.next_cursor;
+      } while (cursor);
+      return all;
+    },
+    retry: false,
+  });
+}
+
 /** `GET /v1/projects/{id}`: one project, for the guard, the top bar and Settings. */
 export function useProject(id: string) {
   return useQuery({
