@@ -16,6 +16,13 @@ public static class Extensions
 {
     private static readonly string[] HealthPaths = ["/healthz", "/readyz"];
 
+    /// <summary>
+    /// Every meter Orvano's own code creates, all exported with the metrics. Each is the <c>MeterName</c> of a metrics
+    /// class; <c>TelemetryMeterTests</c> fails when a <c>MeterName</c> is missing here or a name here has no class.
+    /// </summary>
+    public static IReadOnlyList<string> OrvanoMeters { get; } =
+        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects"];
+
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
         builder.ConfigureJsonConsoleLogging();
@@ -58,11 +65,7 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics =>
             {
-                metrics.AddMeter("Orvano.Api")
-                    .AddMeter("Orvano.Pipeline")
-                    .AddMeter("Orvano.Secrets")
-                    .AddMeter("Orvano.Auth")
-                    .AddMeter("Orvano.Projects")
+                metrics.AddMeter([.. OrvanoMeters])
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation();
