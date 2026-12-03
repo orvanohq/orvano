@@ -112,10 +112,19 @@ Spec [0012](../specs/0012-projects-platforms/index.md) · code in `server/src/Mo
   - [x] Hardening, docs and close: role matrix rows, metrics, contract cases, the smoke test, the docs page and sample, the amendments to earlier documents (AC-13, AC-18, AC-19, AC-20)
 - [x] Verify it: `/check verify projects & platforms`
 
-### 15. API keys · needs a decision · Beta
+### 15. API keys · in-progress · Beta
 Server keys for backends and functions. They bypass permission rules, so they get the stricter tier.
 **Done when:** a server key (`ork_…`) with scopes and an expiry can be created and revoked from the API and the console; it is shown once and stored only as a hash; it is bound to one project; an expired, revoked or under scoped key is refused with a clear error.
-- [ ] Design it (spec): `/architect api keys`
+Spec [0013](../specs/0013-api-keys/index.md)
+- [x] Design it (spec): `/architect api keys`
+- [ ] Build it: `/develop api keys`
+  - [ ] The thread: `ApiScopes`, `projects.api_keys` behind the wall with `find_api_key`, create and list, sign in by key, the key on management refusal, `GET /v1/api_key`, the `bearer` scheme, the Settings section with the create dialog and the secret view (AC-1, AC-8, AC-11, AC-14, AC-18)
+  - [ ] Refusals and binding: the four key errors through `Authorize`, the shared `/64` limiter, the outage answer, `project.mismatch`, the declared errors and the optional header in the contract (AC-9, AC-10, AC-12)
+  - [ ] Scopes: `.RequiresScope()` and `.RequiresNoScope()`, the fail closed scope step, `auth.scope_required`, `ScopeCoverageTests`, `x-orvano-scope` (AC-13)
+  - [ ] The key's life, roll and delete: validation and the limit, get, rename, revoke, `status`, the last used touch, the leak test, roll with its grace period, keys removed by the project delete, the console's rename, roll, revoke and switch (AC-2 to AC-7, AC-15, AC-17)
+  - [ ] Hardening, docs and close: role matrix rows, metrics, contract cases, the smoke test, the docs page and sample, the amendments to earlier documents, the axe passes (AC-16, AC-19 to AC-22)
+- [ ] Verify it: `/check verify api keys`
+- [ ] Test it: `/test api keys`
 
 ### 16. Audit log · needs a decision
 An immutable record of who changed what, for people, keys and agents alike.
