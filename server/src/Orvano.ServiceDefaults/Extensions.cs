@@ -62,6 +62,7 @@ public static class Extensions
                     .AddMeter("Orvano.Pipeline")
                     .AddMeter("Orvano.Secrets")
                     .AddMeter("Orvano.Auth")
+                    .AddMeter("Orvano.Projects")
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation();

@@ -123,7 +123,7 @@ Spec [0013](../specs/0013-api-keys/index.md) · code in `server/src/Modules/Orva
   - [x] Scopes: `.RequiresScope()` and `.RequiresNoScope()`, the fail closed scope step, `auth.scope_required`, `ScopeCoverageTests`, `x-orvano-scope` (AC-13)
   - [x] The key's life, roll and delete: validation and the limit, get, rename, revoke, `status`, the last used touch, the leak test, roll with its grace period, keys removed by the project delete, the console's rename, roll, revoke and switch (AC-2 to AC-7, AC-15, AC-17)
   - [x] Hardening, docs and close: role matrix rows, metrics, contract cases, the smoke test, the docs page and sample, the amendments to earlier documents, the axe passes (AC-16, AC-19 to AC-22)
-- [ ] Verify it: `/check verify api keys`
+- [x] Verify it: `/check verify api keys`
 - [ ] Test it: `/test api keys`
 
 ### 16. Audit log · needs a decision

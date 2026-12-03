@@ -605,6 +605,39 @@ public sealed class ApiKeyMetricsTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task A_key_refused_by_the_lookup_limiter_is_counted_as_limited()
+    {
+        var measured = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "orvano.api_keys.rejected")
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+            measured.Add(instrument.Name + string.Concat(tags.ToArray().Select(t => $" {t.Key}={t.Value}"))));
+        listener.Start();
+
+        // A fixed clock keeps the 61 lookups inside one limiter window.
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 2, 12, 0, 10, TimeSpan.Zero));
+        var (host, _, _) = await StartWithProbesAsync(postgres, Cancel, clock: clock);
+        await using var _h = host;
+        using var client = host.Client();
+
+        const string Peer = "2001:db8:5:6::10";
+        for (var i = 0; i < 60; i++)
+        {
+            await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", "ork_" + new string('1', 48), peer: Peer), Cancel), HttpStatusCode.Unauthorized, "api_key.invalid");
+        }
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/api_key", "ork_" + new string('1', 48), peer: Peer), Cancel), HttpStatusCode.TooManyRequests, "api_key.lookups_limited");
+
+        Assert.Contains("orvano.api_keys.rejected reason=limited", measured);
+    }
+
+    [Fact]
     public async Task A_touch_that_fails_logs_a_warning_and_the_call_still_answers()
     {
         var (host, owner, admin) = await StartWithProbesAsync(postgres, Cancel);
