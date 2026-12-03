@@ -489,4 +489,4 @@ Tracer Bullet: first one thin thread from the table to the page, then each stran
 - [ ] Consider hashed checkpoints with a verify command if a self hoster needs proof against the database owner.
 - [ ] Consider a way to offer known actions in the Action filter (from the events catalog in the contract) once the page is in use.
 - [ ] Spec 0013's follow up on trimming dead key rows is unblocked: audit rows carry the key's name.
-- [ ] `/sync`: record the audit coverage rule and the audit table allow list in `AGENTS.md` and `server/AGENTS.md`.
+- [x] `/sync`: record the audit coverage rule and the audit table allow list in `AGENTS.md` and `server/AGENTS.md`.
