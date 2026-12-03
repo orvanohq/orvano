@@ -36,7 +36,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 13 | Members & roles | M1 | done |
 | 14 | Projects & platforms | M1 | done |
 | 15 | API keys | M1 | done |
-| 16 | Audit log | M1 | planned |
+| 16 | Audit log | M1 | in-progress |
 | 17 | SDK generator | M2 | planned |
 | 18 | Sessions & tokens | M2 | planned |
 | 19 | SMTP & auth emails | M2 | planned |
@@ -179,6 +179,7 @@ Out of scope for v1, kept so the plan stays honest. Each area file lists its own
 - **GraphQL**: a second API style
 - **Import tools**: moving a project over from Firebase or Supabase
 - **Full marketing site**: more than the one landing page
+- **Audit log proof against the database owner**: hashed checkpoints copied off the server, with a verify command (from spec 0014)
 - **SDK and CLI mirror repos**: read only copies per package
 
 ## Legend
