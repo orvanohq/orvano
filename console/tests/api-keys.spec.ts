@@ -495,6 +495,17 @@ async function tabTo(page: Page, target: Locator, max = 60) {
   await expect(target).toBeFocused();
 }
 
+/**
+ * Closes `dialog` with Escape. Radix ignores an Escape that lands in the first moments after a dialog opens, before
+ * its dismiss layer registers (no person types that fast), so the press repeats until the dialog is gone.
+ */
+async function escapeClose(page: Page, dialog: Locator) {
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 5000 });
+}
+
 /** Moves through a radio group with the arrow keys until `target` is checked. */
 async function arrowTo(page: Page, target: Locator, max = 8) {
   for (let i = 0; i < max && !(await target.isChecked()); i++) {
@@ -557,8 +568,7 @@ test.describe("project settings, api keys by keyboard", () => {
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Create API key" });
     await expect(dialog).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    await escapeClose(page, dialog);
     expect(api.sent("POST /v1/api_keys")).toHaveLength(0);
   });
 
@@ -575,8 +585,7 @@ test.describe("project settings, api keys by keyboard", () => {
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Create API key" });
     await expect(dialog).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    await escapeClose(page, dialog);
     await expect(trigger).toBeFocused({ timeout: 2000 });
   });
 
@@ -655,6 +664,124 @@ test.describe("project settings, api keys by keyboard", () => {
     await expect(
       section(page).getByText("No API keys yet.", { exact: false }),
     ).toBeVisible();
+    expect(api.sent(`DELETE /v1/api_keys/${live.id}`)).toHaveLength(1);
+  });
+});
+
+test.describe("project settings, api keys focus after a row dialog", () => {
+  // covers: AC-19 (WCAG 2.4.3: closing a dialog gives focus back to the control that opened it)
+  test("rename gives focus back to its row button after Escape and after Save", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "GET /v1/api_keys",
+      { status: 200, body: listPage([live]) },
+      { status: 200, body: listPage([{ ...live, name: "Worker" }]) },
+    );
+    api.set(`PATCH /v1/api_keys/${live.id}`, {
+      status: 200,
+      body: { ...live, name: "Worker" },
+    });
+    await page.goto(settings);
+    await hydrated(page);
+    const rename = section(page).getByRole("button", {
+      name: "Rename Backend",
+    });
+    const dialog = page.getByRole("dialog", { name: "Rename key" });
+
+    await tabTo(page, rename);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await escapeClose(page, dialog);
+    await expect(rename).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await tabTo(page, dialog.getByLabel("Name"));
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Worker");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      section(page).getByRole("button", { name: "Rename Worker" }),
+    ).toBeFocused();
+  });
+
+  test("roll gives focus back to its row button after Escape, and to Create API key once Roll is gone", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "GET /v1/api_keys",
+      { status: 200, body: listPage([live]) },
+      {
+        status: 200,
+        body: listPage([
+          { ...live, rolled_to_id: "key_01jf8k2m4q0000000000000009" },
+        ]),
+      },
+    );
+    api.set(`POST /v1/api_keys/${live.id}/roll`, {
+      status: 201,
+      body: created,
+    });
+    await page.goto(settings);
+    await hydrated(page);
+    const roll = section(page).getByRole("button", { name: "Roll Backend" });
+    const dialog = page.getByRole("dialog", { name: "Roll Backend?" });
+
+    await tabTo(page, roll);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await escapeClose(page, dialog);
+    await expect(roll).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await tabTo(page, dialog.getByRole("button", { name: "Roll key" }));
+    await page.keyboard.press("Enter");
+    const shown = page.getByRole("dialog", { name: "Your new API key" });
+    await tabTo(page, shown.getByRole("button", { name: "Done" }));
+    await page.keyboard.press("Enter");
+    await expect(shown).toHaveCount(0);
+    await expect(roll).toHaveCount(0);
+    await expect(
+      section(page).getByRole("button", { name: "Create API key" }),
+    ).toBeFocused();
+  });
+
+  test("revoke gives focus back to its row button after Cancel, and to Create API key once the row is gone", async ({
+    page,
+    api,
+  }) => {
+    api.set(
+      "GET /v1/api_keys",
+      { status: 200, body: listPage([live]) },
+      { status: 200, body: listPage([]) },
+    );
+    api.set(`DELETE /v1/api_keys/${live.id}`, { status: 204 });
+    await page.goto(settings);
+    await hydrated(page);
+    const revoke = section(page).getByRole("button", {
+      name: "Revoke Backend",
+    });
+    const dialog = page.getByRole("dialog", { name: "Revoke Backend?" });
+
+    await tabTo(page, revoke);
+    await page.keyboard.press("Enter");
+    await tabTo(page, dialog.getByRole("button", { name: "Cancel" }));
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(revoke).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await tabTo(page, dialog.getByRole("button", { name: "Revoke key" }));
+    await page.keyboard.press("Enter");
+    await expect(
+      section(page).getByText("No API keys yet.", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      section(page).getByRole("button", { name: "Create API key" }),
+    ).toBeFocused();
     expect(api.sent(`DELETE /v1/api_keys/${live.id}`)).toHaveLength(1);
   });
 });

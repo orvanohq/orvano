@@ -72,6 +72,8 @@ export function ApiKeysSection({ project }: { project: string }) {
   const client = useQueryClient();
   const [creating, setCreating] = useState(false);
   const createButton = useRef<HTMLButtonElement>(null);
+  // The row button that opened the rename, roll or revoke dialog.
+  const opener = useRef<HTMLElement | null>(null);
   const [renaming, setRenaming] = useState<ApiKeyBody | null>(null);
   const [rolling, setRolling] = useState<ApiKeyBody | null>(null);
   const [revoking, setRevoking] = useState<ApiKeyBody | null>(null);
@@ -85,6 +87,22 @@ export function ApiKeysSection({ project }: { project: string }) {
     } catch (error) {
       setProblem(problemOf(error));
     }
+  };
+
+  const openFrom =
+    (set: (key: ApiKeyBody) => void, key: ApiKeyBody) =>
+    (button: HTMLElement) => {
+      opener.current = button;
+      set(key);
+    };
+
+  // Radix only refocuses a DialogTrigger, and these dialogs open from state. Focus goes back to the row button, or,
+  // when the change took it away (a revoke, or a roll that hides Roll), to "Create API key" (WCAG 2.4.3).
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    const button = opener.current;
+    opener.current = null;
+    (button?.isConnected ? button : createButton.current)?.focus();
   };
 
   const rows = keys.data?.pages.flatMap((page) => page.data) ?? [];
@@ -153,9 +171,9 @@ export function ApiKeysSection({ project }: { project: string }) {
                     key={key.id}
                     apiKey={key}
                     canChange={canChange}
-                    onRename={() => setRenaming(key)}
-                    onRoll={() => setRolling(key)}
-                    onRevoke={() => setRevoking(key)}
+                    onRename={openFrom(setRenaming, key)}
+                    onRoll={openFrom(setRolling, key)}
+                    onRevoke={openFrom(setRevoking, key)}
                   />
                 ))}
               </TableBody>
@@ -193,11 +211,13 @@ export function ApiKeysSection({ project }: { project: string }) {
             project={project}
             apiKey={renaming}
             onClose={() => setRenaming(null)}
+            onCloseAutoFocus={returnFocus}
           />
           <RollKeyDialog
             project={project}
             apiKey={rolling}
             onClose={() => setRolling(null)}
+            onCloseAutoFocus={returnFocus}
           />
           <ConfirmDialog
             open={revoking !== null}
@@ -206,6 +226,7 @@ export function ApiKeysSection({ project }: { project: string }) {
             description="Every call made with this key fails at once. This cannot be undone."
             action="Revoke key"
             destructive
+            onCloseAutoFocus={returnFocus}
             onConfirm={async () => {
               if (revoking) {
                 await revoke(revoking);
@@ -227,9 +248,9 @@ function KeyRow({
 }: {
   apiKey: ApiKeyBody;
   canChange: boolean;
-  onRename: () => void;
-  onRoll: () => void;
-  onRevoke: () => void;
+  onRename: (button: HTMLElement) => void;
+  onRoll: (button: HTMLElement) => void;
+  onRevoke: (button: HTMLElement) => void;
 }) {
   const live = apiKey.status === "live";
   const shown = apiKey.scopes.slice(0, 2);
@@ -294,7 +315,7 @@ function KeyRow({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Rename ${apiKey.name}`}
-                onClick={onRename}
+                onClick={(event) => onRename(event.currentTarget)}
               >
                 <Pencil aria-hidden="true" />
               </Button>
@@ -303,7 +324,7 @@ function KeyRow({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Roll ${apiKey.name}`}
-                  onClick={onRoll}
+                  onClick={(event) => onRoll(event.currentTarget)}
                 >
                   <RefreshCw aria-hidden="true" />
                 </Button>
@@ -312,7 +333,7 @@ function KeyRow({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Revoke ${apiKey.name}`}
-                onClick={onRevoke}
+                onClick={(event) => onRevoke(event.currentTarget)}
               >
                 <Trash2 aria-hidden="true" />
               </Button>
@@ -331,10 +352,12 @@ function RenameKeyDialog({
   project,
   apiKey,
   onClose,
+  onCloseAutoFocus,
 }: {
   project: string;
   apiKey: ApiKeyBody | null;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const id = useId();
   const client = useQueryClient();
@@ -364,7 +387,7 @@ function RenameKeyDialog({
       open={apiKey !== null}
       onOpenChange={(open) => !open && !isSubmitting && onClose()}
     >
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Rename key</DialogTitle>
           <DialogDescription>
