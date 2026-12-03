@@ -31,10 +31,13 @@ export function RollKeyDialog({
   project,
   apiKey,
   onClose,
+  onCloseAutoFocus,
 }: {
   project: string;
   apiKey: ApiKeyBody | null;
   onClose: () => void;
+  /** Gives focus back to the control that opened the dialog, which is not a `DialogTrigger`. */
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const id = useId();
   const client = useQueryClient();
@@ -81,6 +84,7 @@ export function RollKeyDialog({
         showCloseButton={secret === null}
         onEscapeKeyDown={(event) => secret !== null && event.preventDefault()}
         onInteractOutside={(event) => secret !== null && event.preventDefault()}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
           <DialogTitle>

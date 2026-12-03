@@ -15,7 +15,8 @@ import {
 
 /**
  * A yes or no question before a change (spec 0011, "Console role changes"): a title, what happens, Cancel and the
- * action. The action runs `onConfirm`; the dialog closes when it settles.
+ * action. The action runs `onConfirm`; the dialog closes when it settles. Opened from state rather than a
+ * `DialogTrigger`, a caller passes `onCloseAutoFocus` to give focus back to the control that opened it.
  */
 export function ConfirmDialog({
   open,
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   action,
   destructive = false,
   onConfirm,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -33,6 +35,7 @@ export function ConfirmDialog({
   action: string;
   destructive?: boolean;
   onConfirm: () => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -47,7 +50,7 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
