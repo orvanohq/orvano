@@ -14,7 +14,11 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY console/package.json console/
 COPY website/package.json website/
+COPY sdks/ts/orvano/package.json sdks/ts/orvano/
+COPY sdks/ts/management/package.json sdks/ts/management/
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @orvano/console...
+# The console imports the generated management SDK from its source (spec 0015, "Console").
+COPY sdks/ts ./sdks/ts
 COPY console ./console
 RUN pnpm --filter @orvano/console build
 

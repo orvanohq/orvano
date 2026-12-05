@@ -81,10 +81,11 @@ type ApiInit = {
 };
 
 /**
- * Calls `/v1{path}` on the same origin with the session cookie. A change carries the CSRF header and a fresh
- * `Idempotency-Key` per user action; nothing is retried here, so `idempotency.response_unavailable` only reaches the
- * user as an ordinary problem. A problem answer throws {@link ApiProblem}, a failed request {@link ApiUnreachable}.
- * Answers `undefined` for `204`.
+ * Calls `/v1{path}` on the same origin with the session cookie. A change carries the CSRF header and an
+ * `Idempotency-Key`: the one in `init.headers` when given, else a fresh one per user action, and none on a dry run
+ * (`Orvano-Dry-Run: true`). Nothing is retried here, so `idempotency.response_unavailable` only reaches the user as an
+ * ordinary problem. A problem answer throws {@link ApiProblem}, a failed request {@link ApiUnreachable}. Answers
+ * `undefined` for `204`.
  */
 export async function apiFetch<T>(
   path: string,
@@ -103,7 +104,11 @@ export async function apiFetch<T>(
   }
 
   if (method !== "GET") {
-    headers["Idempotency-Key"] = crypto.randomUUID();
+    if (headers["Orvano-Dry-Run"] === "true") {
+      delete headers["Idempotency-Key"];
+    } else {
+      headers["Idempotency-Key"] ??= crypto.randomUUID();
+    }
     if (csrfToken) {
       headers["Orvano-Csrf"] = csrfToken;
     }

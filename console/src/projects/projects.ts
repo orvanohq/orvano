@@ -3,8 +3,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
+import type { Project } from "@orvano/management";
+
 import { apiFetch } from "@/lib/api/client";
-import type { Page, ProjectBody } from "@/lib/api/types";
+import { management } from "@/lib/api/transport";
+import type { ProjectBody } from "@/lib/api/types";
 
 export const projectsKey = ["projects"] as const;
 
@@ -18,12 +21,7 @@ export function useProjectsQuery() {
   return useInfiniteQuery({
     queryKey: projectsKey,
     queryFn: ({ pageParam, signal }) =>
-      apiFetch<Page<ProjectBody>>(
-        pageParam
-          ? `/projects?cursor=${encodeURIComponent(pageParam)}`
-          : "/projects",
-        { signal },
-      ),
+      management.project.list({ cursor: pageParam ?? undefined }, { signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     retry: false,
@@ -38,18 +36,13 @@ export function useAllProjects() {
   return useQuery({
     queryKey: [...projectsKey, "all"],
     queryFn: async ({ signal }) => {
-      const all: ProjectBody[] = [];
-      let cursor: string | null = null;
-      do {
-        const page: Page<ProjectBody> = await apiFetch<Page<ProjectBody>>(
-          cursor
-            ? `/projects?limit=200&cursor=${encodeURIComponent(cursor)}`
-            : "/projects?limit=200",
-          { signal },
-        );
-        all.push(...page.data);
-        cursor = page.next_cursor;
-      } while (cursor);
+      const all: Project[] = [];
+      for await (const project of management.project.listAll(
+        { limit: 200 },
+        { signal },
+      )) {
+        all.push(project);
+      }
       return all;
     },
     retry: false,
@@ -68,10 +61,7 @@ export function useProject(id: string) {
 
 /** `POST /v1/projects`. */
 export function createProject(name: string) {
-  return apiFetch<ProjectBody>("/projects", {
-    method: "POST",
-    body: { name },
-  });
+  return management.project.create({ name });
 }
 
 /** `PATCH /v1/projects/{id}` with a new name. */
