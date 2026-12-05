@@ -203,7 +203,9 @@ internal sealed class DartTarget
             imports.Add(["import '../client/models.dart';"]);
         }
 
-        return TemplateRenderer.Render("dart/models", new ModelsView(imports, declarations));
+        // An optional field left null is not sent (spec 0015, AC-7), so toJson can hold a plain null check.
+        var nullChecks = declarations.Where(d => d.ToJson).SelectMany(d => d.Fields).Any(f => IsPlainNullCheck(f.Entry));
+        return TemplateRenderer.Render("dart/models", new ModelsView(imports, nullChecks, declarations));
     }
 
     private DeclarationView ModelClass(string schemaName, ObjectSchema schema, UsedNames used)
@@ -225,6 +227,7 @@ internal sealed class DartTarget
             var type = property.Required ? property.Type : AsNullable(property.Type);
             var wire = CodeText.DartString(property.WireName);
             var isResult = dryRunResult && property.WireName == "result";
+            var write = Write(type, field, 0);
             fields.Add(new FieldView(
                 CodeText.DartDoc(CodeText.Lines(property.Description)),
                 field,
@@ -232,7 +235,7 @@ internal sealed class DartTarget
                 property.Required,
                 isResult ? $"readResult(json[{wire}])" : Read(type, $"json[{wire}]", schemaName, property.WireName, used, 0),
                 wire,
-                Write(type, field, 0)));
+                property.Required ? $"{wire}: {write}" : $"if ({field} != null) {wire}: {write}"));
         }
 
         return new DeclarationView(
@@ -838,7 +841,7 @@ internal sealed class DartTarget
 
     internal sealed record EnumMemberView(string Name, string Literal);
 
-    internal sealed record FieldView(IReadOnlyList<string> Doc, string Name, string Type, bool Required, string Read, string Wire, string Write);
+    internal sealed record FieldView(IReadOnlyList<string> Doc, string Name, string Type, bool Required, string Read, string Wire, string Entry);
 
     internal sealed record DeclarationView(
         string Name,
@@ -852,7 +855,7 @@ internal sealed class DartTarget
         bool ToJson,
         IReadOnlyList<EnumMemberView> Members);
 
-    internal sealed record ModelsView(IReadOnlyList<IReadOnlyList<string>> ImportBlocks, IReadOnlyList<DeclarationView> Declarations);
+    internal sealed record ModelsView(IReadOnlyList<IReadOnlyList<string>> ImportBlocks, bool IgnoreNullAware, IReadOnlyList<DeclarationView> Declarations);
 
     internal sealed record CodeView(IReadOnlyList<string> Doc, string Name, string Literal);
 

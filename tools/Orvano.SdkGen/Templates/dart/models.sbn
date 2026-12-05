@@ -1,4 +1,8 @@
 {{ Header }}
+{{~ if IgnoreNullAware ~}}
+// Generated code keeps to Dart 3.0 syntax, so it checks for null with an if, not with the 3.8 marker '?'.
+// ignore_for_file: use_null_aware_elements
+{{~ end ~}}
 {{~ for block in ImportBlocks ~}}
 
 {{~ for line in block ~}}
@@ -67,7 +71,7 @@ final class {{ d.Name }}{{ d.Generic }} {
   /// The JSON object the API takes.
   Map<String, Object?> toJson() => <String, Object?>{
 {{~ for f in d.Fields ~}}
-        {{ f.Wire }}: {{ f.Write }},
+        {{ f.Entry }},
 {{~ end ~}}
       };
 {{~ end ~}}
