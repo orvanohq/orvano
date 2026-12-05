@@ -1,5 +1,5 @@
 {
-  "name": "orvano",
+  "name": "orvano-repo",
   "private": true,
   "packageManager": "pnpm@12.23.0",
   "engines": {
@@ -9,8 +9,8 @@
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
-    "format": "prettier --write console website && dotnet format Orvano.slnx",
-    "format:check": "prettier --check console website && dotnet format Orvano.slnx --verify-no-changes",
+    "format": "prettier --write console website sdks/ts && dotnet format Orvano.slnx",
+    "format:check": "prettier --check console website sdks/ts && dotnet format Orvano.slnx --verify-no-changes",
     "prepare": "simple-git-hooks"
   },
   "devDependencies": {

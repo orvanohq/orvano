@@ -12,7 +12,7 @@ const eslintIn = (pkg) => (files) =>
   `pnpm --filter ${pkg} exec eslint --fix --max-warnings 0 --no-warn-ignored ${quote(files)}`;
 
 export default {
-  "{console,website}/**/*.{js,mjs,cjs,ts,tsx,jsx,astro,json,css,md,mdx,yml,yaml}":
+  "{console,website,sdks/ts}/**/*.{js,mjs,cjs,ts,tsx,jsx,astro,json,css,md,mdx,yml,yaml}":
     "prettier --write --ignore-unknown",
   "console/**/*.{js,mjs,ts,tsx,jsx}": eslintIn("@orvano/console"),
   "website/**/*.{js,mjs,ts,astro}": eslintIn("@orvano/website"),

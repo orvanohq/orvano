@@ -1,4 +1,4 @@
-# Prettier formats the console and the docs site only (AGENTS.md, Tooling).
+# Prettier formats the console, the docs site and the hand written TypeScript SDK files (AGENTS.md, Tooling).
 # Generated output and lockfiles are never formatted.
 node_modules/
 .next/
@@ -17,3 +17,7 @@ console/src/styles/tokens.css
 
 # Generated from docs/design/design-system/tokens.json by website/scripts/tokens.mjs.
 website/src/styles/tokens.css
+
+# Written by Orvano.SdkGen (spec 0015); the templates own their layout.
+sdks/ts/*/src/generated/
+sdks/ts/*/test/fixture/

@@ -1,0 +1,51 @@
+# The fixture error catalog of the SDK generator (spec 0015, "Fixture coverage"). Hand written.
+version: 1
+type_base: "https://fixture.example.com/errors/"
+problem:
+  type: "object"
+  properties:
+    code:
+      type: "string"
+  required:
+    - "code"
+  additionalProperties: false
+errors:
+  - code: "auth.required"
+    status: 401
+    title: "Sign in required"
+    description: "The call needs a credential."
+    default_hint: "Send a key."
+    docs_path: "/docs/errors/#auth.required"
+    type: "https://fixture.example.com/errors/auth.required"
+  - code: "gadget.locked"
+    status: 409
+    title: "The gadget is locked"
+    docs_path: "/docs/errors/#gadget.locked"
+  - code: "gizmo.limit_reached"
+    status: 409
+    title: "Too many gizmos"
+    docs_path: "/docs/errors/#gizmo.limit_reached"
+  - code: "gizmo.not_found"
+    status: 404
+    title: "Gizmo not found"
+    docs_path: "/docs/errors/#gizmo.not_found"
+  - code: "internal.error"
+    status: 500
+    title: "Something went wrong"
+    docs_path: "/docs/errors/#internal.error"
+  - code: "request.validation_failed"
+    status: 400
+    title: "A field is not valid"
+    docs_path: "/docs/errors/#request.validation_failed"
+  - code: "widget.locked"
+    status: 409
+    title: "The widget is locked"
+    docs_path: "/docs/errors/#widget.locked"
+  - code: "widget.name_taken"
+    status: 409
+    title: "A widget has this name"
+    docs_path: "/docs/errors/#widget.name_taken"
+  - code: "widget.not_found"
+    status: 404
+    title: "Widget not found"
+    docs_path: "/docs/errors/#widget.not_found"

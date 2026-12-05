@@ -1,0 +1,30 @@
+{{ Header }}
+{{~ for block in ImportBlocks ~}}
+
+{{~ for line in block ~}}
+{{ line }}
+{{~ end ~}}
+{{~ end ~}}
+
+{{~ for line in Exports ~}}
+{{ line }}
+{{~ end ~}}
+
+/// The {{ Surface }} services, one per group.
+final class {{ TypeName }} {
+  /// Builds every {{ Surface }} service on one transport.
+{{~ if Empty ~}}
+  {{ TypeName }}(Transport transport);
+{{~ else if Single ~}}
+  {{ TypeName }}(Transport transport) : {{ First.Name }} = {{ First.Type }}(transport);
+{{~ else ~}}
+  {{ TypeName }}(Transport transport)
+{{~ for m in Members ~}}
+      {{ if for.first }}: {{ else }}  {{ end }}{{ m.Name }} = {{ m.Type }}(transport){{ if for.last }};{{ else }},{{ end }}
+{{~ end ~}}
+{{~ end ~}}
+{{~ for m in Members ~}}
+
+  final {{ m.Type }} {{ m.Name }};
+{{~ end ~}}
+}

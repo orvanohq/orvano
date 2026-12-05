@@ -1,0 +1,86 @@
+{{ Header }}
+{{~ for block in ImportBlocks ~}}
+
+{{~ for line in block ~}}
+{{ line }}
+{{~ end ~}}
+{{~ end ~}}
+{{~ for p in ParamsTypes ~}}
+
+{{~ for line in p.Doc ~}}
+{{ line }}
+{{~ end ~}}
+export type {{ p.Name }} = {
+{{~ for f in p.Fields ~}}
+{{~ for line in f.Doc ~}}
+  {{ line }}
+{{~ end ~}}
+  {{ f.Name }}{{ f.Mark }}:{{ f.Type }};
+{{~ end ~}}
+};
+{{~ end ~}}
+{{~ for c in Classes ~}}
+
+{{~ for line in c.Doc ~}}
+{{ line }}
+{{~ end ~}}
+export class {{ c.Name }}{{ c.Extends }} {
+  readonly #transport: Transport;
+{{~ if c.HasDryRun ~}}
+  readonly #dryRun: {{ c.DryRunType }};
+{{~ end ~}}
+
+  constructor(transport: Transport) {
+{{~ if c.Super ~}}
+    super(transport);
+{{~ end ~}}
+    this.#transport = transport;
+{{~ if c.HasDryRun ~}}
+    this.#dryRun = new {{ c.DryRunType }}(transport);
+{{~ end ~}}
+  }
+{{~ if c.HasDryRun ~}}
+
+  /** The same changes as a dry run: nothing is changed, each answers a `DryRunResult`. */
+  {{ c.DryRunOverride }}get dryRun(): {{ c.DryRunType }} {
+    return this.#dryRun;
+  }
+{{~ end ~}}
+{{~ for m in c.Methods ~}}
+
+{{~ for line in m.Doc ~}}
+  {{ line }}
+{{~ end ~}}
+{{~ if m.OneParam ~}}
+  {{ m.Name }}({{ m.FirstParam }}): {{ m.Returns }} {
+{{~ else ~}}
+  {{ m.Name }}(
+{{~ for p in m.Params ~}}
+    {{ p }},
+{{~ end ~}}
+  ): {{ m.Returns }} {
+{{~ end ~}}
+{{~ if m.IsWalker ~}}
+    return walkPages((cursor) => {{ m.WalkCall }});
+{{~ else ~}}
+    return this.#transport.request<{{ m.Answer }}>(
+      {
+{{~ for f in m.Call ~}}
+{{~ if f.HasEntries ~}}
+        {{ f.Name }}: {
+{{~ for e in f.Entries ~}}
+          {{ e }},
+{{~ end ~}}
+        },
+{{~ else ~}}
+        {{ f.Text }},
+{{~ end ~}}
+{{~ end ~}}
+      },
+      options,
+    );
+{{~ end ~}}
+  }
+{{~ end ~}}
+}
+{{~ end ~}}

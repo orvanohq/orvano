@@ -1,0 +1,19 @@
+{{ Header }}
+
+/// The error codes of an Orvano problem answer: every code the calls of this package declare, and every platform
+/// code. A newer server may answer others, so a code stays a [String].
+{{~ if Empty ~}}
+abstract final class OrvanoErrorCodes {}
+{{~ else ~}}
+abstract final class OrvanoErrorCodes {
+{{~ for c in Codes ~}}
+{{~ if !for.first ~}}
+
+{{~ end ~}}
+{{~ for line in c.Doc ~}}
+  {{ line }}
+{{~ end ~}}
+  static const String {{ c.Name }} = {{ c.Literal }};
+{{~ end ~}}
+}
+{{~ end ~}}

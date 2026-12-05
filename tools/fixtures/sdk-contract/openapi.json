@@ -1,0 +1,1380 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Fixture API",
+    "description": "A small invented API that covers every case of the SDK generator (spec 0015, Fixture coverage).",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://fixture.example.com"
+    }
+  ],
+  "paths": {
+    "/v1/widgets": {
+      "get": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "List widgets, newest first.",
+        "description": "Filters combine.\n\nA filter left out matches every widget.",
+        "operationId": "widget.list",
+        "parameters": [
+          {
+            "name": "color",
+            "in": "query",
+            "description": "Only widgets of this color.",
+            "schema": {
+              "enum": [
+                "red",
+                "light_blue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "created_after",
+            "in": "query",
+            "description": "Only widgets made after this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ActorId"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetBodyPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.read",
+        "x-orvano-errors": [
+          "auth.required"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "list",
+          "surface": "client",
+          "pagination": "cursor",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Make a widget. A comment ends with */ and stays a comment.",
+        "operationId": "widget.create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWidgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.write",
+        "x-orvano-errors": [
+          "auth.required",
+          "widget.name_taken"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "create",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/widgets/{widget_id}": {
+      "get": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Get one widget.",
+        "operationId": "widget.get",
+        "parameters": [
+          {
+            "name": "widget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WidgetId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.read",
+        "x-orvano-errors": [
+          "auth.required",
+          "widget.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "get",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Change a widget.",
+        "operationId": "widget.update",
+        "parameters": [
+          {
+            "name": "widget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WidgetId"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWidgetRequest"
+              }
+            },
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWidgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.write",
+        "x-orvano-errors": [
+          "auth.required",
+          "widget.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "update",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Delete a widget for good.",
+        "operationId": "widget.delete",
+        "parameters": [
+          {
+            "name": "widget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WidgetId"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.write",
+        "x-orvano-errors": [
+          "auth.required",
+          "widget.locked",
+          "widget.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "delete",
+          "surface": "server",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/widgets/{widget_id}/parts/{part_id}": {
+      "get": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Get one part of a widget.",
+        "operationId": "widget.get_part",
+        "parameters": [
+          {
+            "name": "widget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WidgetId"
+            }
+          },
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "description": "The part, by its own ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Part"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.read",
+        "x-orvano-errors": [
+          "widget.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "get_part",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/gauge": {
+      "get": {
+        "tags": [
+          "gauge"
+        ],
+        "summary": "Read the gauge. Anyone may.",
+        "operationId": "gauge.read",
+        "parameters": [
+          {
+            "name": "Orvano-Gauge-Token",
+            "in": "header",
+            "required": true,
+            "description": "The token printed on the gauge.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Trace",
+            "in": "header",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-sdk": {
+          "group": "gauge",
+          "method": "read",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": []
+      }
+    },
+    "/v1/gadgets/{gadget_id}": {
+      "get": {
+        "tags": [
+          "gadget"
+        ],
+        "summary": "Get one gadget and its sprocket.",
+        "operationId": "gadget.get",
+        "parameters": [
+          {
+            "name": "gadget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProjectOptional"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SprocketBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "none",
+        "x-orvano-errors": [
+          "gadget.locked"
+        ],
+        "x-orvano-sdk": {
+          "group": "gadget",
+          "method": "get",
+          "surface": "server",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/gadgets/{gadget_id}/reveal": {
+      "post": {
+        "tags": [
+          "gadget"
+        ],
+        "summary": "Show the gadget's secret, once.",
+        "operationId": "gadget.reveal",
+        "parameters": [
+          {
+            "name": "gadget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GadgetSecret"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "gadgets.write",
+        "x-orvano-errors": [
+          "gadget.locked"
+        ],
+        "x-orvano-sdk": {
+          "group": "gadget",
+          "method": "reveal",
+          "surface": "server",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": false,
+          "secret_response": true
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/gizmos": {
+      "get": {
+        "tags": [
+          "gizmo"
+        ],
+        "summary": "List the gizmos of a project.",
+        "operationId": "gizmo.list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GizmoBodyPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-errors": [
+          "auth.required"
+        ],
+        "x-orvano-sdk": {
+          "group": "gizmo",
+          "method": "list",
+          "surface": "management",
+          "pagination": "cursor",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "gizmo"
+        ],
+        "summary": "Make a gizmo.",
+        "operationId": "gizmo.create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGizmoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GizmoBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-errors": [
+          "auth.required",
+          "gizmo.limit_reached"
+        ],
+        "x-orvano-sdk": {
+          "group": "gizmo",
+          "method": "create",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": true
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/gizmos/{gizmo_id}/sprocket": {
+      "get": {
+        "tags": [
+          "gizmo"
+        ],
+        "summary": "Get the sprocket of a gizmo.",
+        "operationId": "gizmo.get_sprocket",
+        "parameters": [
+          {
+            "name": "gizmo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GizmoId"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProjectOptional"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SprocketBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-errors": [
+          "gizmo.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "gizmo",
+          "method": "get_sprocket",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActorId": {
+        "type": "string",
+        "pattern": "^(acc|usr)_[0-9a-hjkmnp-tv-z]{26}$",
+        "description": "An account or a user."
+      },
+      "CreateGizmoRequest": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "label"
+        ]
+      },
+      "CreateWidgetRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The widget's name.\nAt most 63 characters."
+          },
+          "size": {
+            "enum": [
+              "small",
+              "large"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "fresh",
+                "sale",
+                "gift",
+                "rare"
+              ],
+              "type": "string"
+            }
+          },
+          "dimensions": {
+            "$ref": "#/components/schemas/Dimensions"
+          },
+          "expires_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "dimensions"
+        ]
+      },
+      "Dimensions": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "in": {
+            "type": "string",
+            "description": "The unit."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "width",
+          "height"
+        ],
+        "description": "A size in a unit."
+      },
+      "DryRunEffects": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DryRunEvent"
+            }
+          },
+          "sql": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "events",
+          "sql"
+        ]
+      },
+      "DryRunEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "payload": {}
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "payload"
+        ]
+      },
+      "DryRunResult": {
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "result": {},
+          "effects": {
+            "$ref": "#/components/schemas/DryRunEffects"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "dry_run",
+          "status",
+          "result",
+          "effects"
+        ],
+        "description": "What a dry run would have done."
+      },
+      "GadgetSecret": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "writeOnly": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "secret"
+        ]
+      },
+      "GizmoBody": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/GizmoId"
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "project_id",
+          "label"
+        ]
+      },
+      "GizmoBodyPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GizmoBody"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "GizmoId": {
+        "type": "string",
+        "pattern": "^gzm_[0-9a-hjkmnp-tv-z]{26}$"
+      },
+      "Label": {
+        "type": "string",
+        "maxLength": 40,
+        "description": "A short label."
+      },
+      "Owner": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ActorId"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "Part": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "widget_id": {
+            "$ref": "#/components/schemas/WidgetId"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "widget_id",
+          "count"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ]
+      },
+      "ProjectId": {
+        "type": "string",
+        "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+      },
+      "SprocketBody": {
+        "type": "object",
+        "properties": {
+          "teeth": {
+            "type": "integer"
+          },
+          "made_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "teeth",
+          "made_at"
+        ],
+        "description": "A sprocket, which a gadget and a gizmo both have."
+      },
+      "UpdateWidgetRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "weight": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "WidgetBody": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/WidgetId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WidgetStatus"
+          },
+          "shape": {
+            "enum": [
+              "round",
+              "square"
+            ],
+            "type": "string",
+            "description": "The outline."
+          },
+          "weight": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Owner"
+              }
+            ]
+          },
+          "part_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "metadata": {},
+          "note": {
+            "type": "string",
+            "description": "Only set when someone wrote one."
+          },
+          "dimensions": {
+            "$ref": "#/components/schemas/Dimensions"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "status",
+          "shape",
+          "weight",
+          "count",
+          "archived",
+          "created_at",
+          "expires_at",
+          "owner",
+          "part_ids",
+          "label",
+          "metadata",
+          "dimensions"
+        ],
+        "description": "A widget."
+      },
+      "WidgetBodyPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WidgetBody"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "WidgetId": {
+        "type": "string",
+        "pattern": "^wdg_[0-9a-hjkmnp-tv-z]{26}$"
+      },
+      "WidgetStatus": {
+        "enum": [
+          "active",
+          "on.hold",
+          "retired"
+        ],
+        "type": "string"
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "An error.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Csrf": {
+        "name": "Orvano-Csrf",
+        "in": "header",
+        "description": "The csrf_token of the console session.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "The next_cursor of the previous page. Leave it out for the first page.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "DryRun": {
+        "name": "Orvano-Dry-Run",
+        "in": "header",
+        "description": "true runs the call without changing anything.",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "description": "A label that makes a retry harmless.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "How many items the page holds at most.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        }
+      },
+      "Project": {
+        "name": "Orvano-Project",
+        "in": "header",
+        "required": true,
+        "description": "The project the call acts in.",
+        "schema": {
+          "type": "string",
+          "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        }
+      },
+      "ProjectOptional": {
+        "name": "Orvano-Project",
+        "in": "header",
+        "required": false,
+        "description": "The project the call acts in, if not the key's own.",
+        "schema": {
+          "type": "string",
+          "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-orvano_session"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "gadget"
+    },
+    {
+      "name": "gauge"
+    },
+    {
+      "name": "gizmo"
+    },
+    {
+      "name": "widget"
+    }
+  ]
+}

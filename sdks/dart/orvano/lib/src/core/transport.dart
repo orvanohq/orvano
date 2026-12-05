@@ -1,0 +1,67 @@
+// The seam between generated code and the hand written core (spec 0015, "The seam"). Every generated method
+// describes its call as one ApiCall and hands it to Transport.request. Generated code uses nothing else from the
+// core. Change this file only through an amendment to spec 0015: three cores and every template depend on it.
+
+/// Whether `Orvano-Project` applies to a call.
+enum ProjectScope { none, optional, required }
+
+/// One call, as a generated method describes it.
+final class ApiCall {
+  /// Describes one call.
+  const ApiCall({
+    required this.operation,
+    required this.method,
+    required this.path,
+    this.query = const {},
+    this.headers = const {},
+    this.body,
+    this.authenticated = true,
+    this.projectScope = ProjectScope.none,
+    this.idempotent = false,
+    this.idempotencyKey,
+    this.dryRun = false,
+    this.secretResponse = false,
+  });
+
+  /// The operation ID, such as `project.create`.
+  final String operation;
+
+  /// `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
+  final String method;
+
+  /// The path, such as `/v1/projects/prj_...`, with its IDs already encoded.
+  final String path;
+
+  /// Query parameters by wire name. A parameter left out is not in the map.
+  final Map<String, String> query;
+
+  /// Operation header parameters only, by their exact header name.
+  final Map<String, String> headers;
+
+  /// The JSON body, or null for none.
+  final Object? body;
+
+  /// False means the call must work with no credential.
+  final bool authenticated;
+
+  /// Whether `Orvano-Project` applies.
+  final ProjectScope projectScope;
+
+  /// The call accepts `Idempotency-Key`: the transport sends [idempotencyKey] or makes one.
+  final bool idempotent;
+
+  /// The caller's idempotency key, or null to let the transport make one.
+  final String? idempotencyKey;
+
+  /// Send `Orvano-Dry-Run: true` and no idempotency key.
+  final bool dryRun;
+
+  /// The answer holds a secret: do not log or cache it.
+  final bool secretResponse;
+}
+
+/// Sends calls. The hand written core implements it (feature 22).
+abstract interface class Transport {
+  /// Answers the decoded JSON body, or null for 204.
+  Future<Object?> request(ApiCall call);
+}

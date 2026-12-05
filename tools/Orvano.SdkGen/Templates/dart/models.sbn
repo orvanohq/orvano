@@ -1,0 +1,88 @@
+{{ Header }}
+{{~ for block in ImportBlocks ~}}
+
+{{~ for line in block ~}}
+{{ line }}
+{{~ end ~}}
+{{~ end ~}}
+{{~ for d in Declarations ~}}
+
+{{~ for line in d.Doc ~}}
+{{ line }}
+{{~ end ~}}
+{{~ if d.IsEnum ~}}
+enum {{ d.Name }} {
+{{~ for m in d.Members ~}}
+  {{ m.Name }}({{ m.Literal }}),
+{{~ end ~}}
+
+  /// A value this version of the SDK does not know. It cannot be sent.
+  unknown('');
+
+  const {{ d.Name }}(this._value);
+
+  /// Reads a wire value. A value this version of the SDK does not know reads as [unknown].
+  factory {{ d.Name }}.fromJson(String value) {
+    for (final member in values) {
+      if (member != unknown && member._value == value) {
+        return member;
+      }
+    }
+    return unknown;
+  }
+
+  final String _value;
+
+  /// The wire value. Throws [StateError] for [unknown], which cannot be sent.
+  String get value {
+    if (this == unknown) {
+      throw StateError('{{ d.Name }}.unknown cannot be sent.');
+    }
+    return _value;
+  }
+}
+{{~ else if d.HasFields ~}}
+final class {{ d.Name }}{{ d.Generic }} {
+  const {{ d.Name }}({
+{{~ for f in d.Fields ~}}
+    {{ if f.Required }}required {{ end }}this.{{ f.Name }},
+{{~ end ~}}
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory {{ d.Name }}.fromJson({{ d.FromJsonParams }}) => {{ d.Name }}{{ d.Generic }}(
+{{~ for f in d.Fields ~}}
+        {{ f.Name }}: {{ f.Read }},
+{{~ end ~}}
+      );
+{{~ for f in d.Fields ~}}
+
+{{~ for line in f.Doc ~}}
+  {{ line }}
+{{~ end ~}}
+  final {{ f.Type }} {{ f.Name }};
+{{~ end ~}}
+{{~ if d.ToJson ~}}
+
+  /// The JSON object the API takes.
+  Map<String, Object?> toJson() => <String, Object?>{
+{{~ for f in d.Fields ~}}
+        {{ f.Wire }}: {{ f.Write }},
+{{~ end ~}}
+      };
+{{~ end ~}}
+}
+{{~ else ~}}
+final class {{ d.Name }}{{ d.Generic }} {
+  const {{ d.Name }}();
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory {{ d.Name }}.fromJson({{ d.FromJsonParams }}) => const {{ d.Name }}();
+{{~ if d.ToJson ~}}
+
+  /// The JSON object the API takes.
+  Map<String, Object?> toJson() => const <String, Object?>{};
+{{~ end ~}}
+}
+{{~ end ~}}
+{{~ end ~}}

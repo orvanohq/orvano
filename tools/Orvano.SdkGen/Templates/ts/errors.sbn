@@ -1,0 +1,18 @@
+{{ Header }}
+
+/**
+ * An error code of an Orvano problem answer: every code the calls of this package declare, and every platform code.
+ * A newer server may answer others, so any string is allowed too.
+ */
+{{~ if Empty ~}}
+export type OrvanoErrorCode = string & {};
+{{~ else ~}}
+export type OrvanoErrorCode =
+{{~ for c in Codes ~}}
+{{~ for line in c.Doc ~}}
+  {{ line }}
+{{~ end ~}}
+  | {{ c.Literal }}
+{{~ end ~}}
+  | (string & {});
+{{~ end ~}}
