@@ -5,6 +5,8 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 // It talks to Orvano only through the public API (a small typed client now, the TypeScript SDK at feature 21).
 const shared: NextConfig = {
   basePath: "/console",
+  // The SDK packages export their TypeScript source (spec 0015, "Console").
+  transpilePackages: ["orvano", "@orvano/management"],
   // Every page exports as <route>/index.html, so the host's static file rules serve it (spec 0003).
   trailingSlash: true,
   images: { unoptimized: true },
