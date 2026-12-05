@@ -58,6 +58,7 @@ dotnet run --project server/src/Orvano.AppHost   # or: aspire start --apphost se
 dotnet test --solution Orvano.slnx               # run from the repo root
 dotnet tool restore                              # dotnet-ef, pinned in .config/dotnet-tools.json
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # from the repo root: regenerate contract/ (add --check to compare only)
+dotnet run --project tools/Orvano.SdkGen -- generate   # after every contract export: regenerate the SDKs (tools/AGENTS.md)
 # Until v1.0 a schema change regenerates that schema's one baseline: delete Initial<Schema> and its snapshot first
 dotnet ef migrations add Initial<Module> --project server/src/Modules/Orvano.Modules.<Module> --output-dir Persistence/Migrations
 dotnet ef migrations add InitialCore --project server/src/Orvano.Infrastructure --context CoreDbContext --output-dir Core/Migrations --namespace Orvano.Infrastructure.Core.Migrations   # core; then make the class internal like the others
@@ -66,7 +67,7 @@ dotnet run --project server/src/Orvano.Host --no-launch-profile -- account list 
 
 ## Conventions
 
-- Reference rules (spec 0001) are enforced by `Orvano.ArchitectureTests`: Wire references no repo project and no ASP.NET Core, EF Core or Npgsql; Contracts only Wire; Infrastructure only Wire and Contracts; a module only Wire, Contracts and Infrastructure; the Executor only Wire and ServiceDefaults; only the Host wires modules. A new kind of project needs a spec row and a matching case in `ReferenceRules.cs`.
+- Reference rules (spec 0001) are enforced by `Orvano.ArchitectureTests`: Wire references no repo project and no ASP.NET Core, EF Core or Npgsql; Contracts only Wire; Infrastructure only Wire and Contracts; a module only Wire, Contracts and Infrastructure; the Executor only Wire and ServiceDefaults; only the Host wires modules; `tools/Orvano.SdkGen` references no repo project and only its tests reference it (spec 0015). A new kind of project needs a spec row and a matching case in `ReferenceRules.cs`.
 - A module is `src/Modules/Orvano.Modules.<Name>/` and exposes exactly two public entry points: one that registers services, one that maps endpoints. Everything else is `internal`.
 - One schema, one `DbContext` and its own migrations per module. The Host migrates under a Postgres advisory lock: Infrastructure first, then modules in registration order, then hosted services start.
 - Until the first public release (v1.0, feature 101) each schema keeps exactly one baseline migration, `Initial<Schema>`. A schema change deletes the baseline and its snapshot and generates them again, carries the hand written SQL (RLS walls, expression indexes, functions, revokes) into the new file, and recreates dev and test databases instead of upgrading them. Never add a second migration to a schema before v1.0 (spec 0010).

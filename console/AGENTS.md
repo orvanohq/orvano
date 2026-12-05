@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 static export with React 19 and Tailwind 4, served by `orvano` at `/console`. It talks to Orvano only through the public API, via the TypeScript SDK (feature 21; `apiFetch` in `src/lib/api/` until then). shadcn/ui (Radix, `radix-nova`), TanStack Query, next-themes, React Hook Form and Zod came with the console shell (feature 5, spec 0003).
+The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 static export with React 19 and Tailwind 4, served by `orvano` at `/console`. It talks to Orvano only through the public API, via the TypeScript SDK (feature 21; until then the generated `@orvano/management` services on `consoleTransport`, and `apiFetch` for calls not moved yet, both in `src/lib/api/`). shadcn/ui (Radix, `radix-nova`), TanStack Query, next-themes, React Hook Form and Zod came with the console shell (feature 5, spec 0003).
 
 ## Key files
 
@@ -12,7 +12,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/app/layout.tsx` | Root layout: fonts, providers, `%s · Orvano` title template, skip link, `SessionGate` |
 | `src/app/(console)/layout.tsx` | The signed in frame (`ConsoleShell`): top bar with the account menu, rail slot, `main#main` |
 | `src/app/(entry)/` | `/console/setup/`, `/console/sign-in/` and `/console/invite/` (spec 0011) under their own layout (no rail, no drawer); not rail destinations, so they set their own title |
-| `src/lib/api/` | `apiFetch<T>` (same origin `/v1`, `Orvano-Csrf` and a fresh `Idempotency-Key` on unsafe calls, `Orvano-Project` from its `project` option, `ApiProblem` from problem+json, drops the session on `401`) and hand written types until the SDK replaces them |
+| `src/lib/api/` | `apiFetch<T>` (same origin `/v1`, `Orvano-Csrf` and a fresh `Idempotency-Key` on unsafe calls, `Orvano-Project` from its `project` option, `ApiProblem` from problem+json, drops the session on `401`) and hand written types until the SDK replaces them; `transport.ts` holds `consoleTransport` and `management`, the generated services (`createManagementServices`) sent through `apiFetch` (spec 0015) |
 | `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts, `useRole()` and `hasRole()` (`roles.ts`), `RoleChangeNotice` |
 | `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
 | `src/projects/` | The Projects page (spec 0012): project cards, the New project dialog, and the project queries and changes (`useProjectsQuery`, `useProject`, `createProject`, `renameProject`, `deleteProject`, `nameSchema`) |

@@ -24,6 +24,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 - `deploy/.env` only fills Compose's own `${...}` variables; it never reaches a container. An `orvano` setting such as `Api__RateLimits__User`, `Api__TrustedProxies__0` or `Audit__Retention` goes under the service's `environment:`, for a self hoster in a `compose.override.yaml`.
 - Orvano trusts `X-Forwarded-For` only from loopback and private ranges, one hop back (`Api:TrustedProxies`, `Api:ForwardLimit`, spec 0006). That is safe only while Caddy alone can reach port 8080; publishing that port needs a narrower list.
 - The `orvano` image restores from project files alone, so every new module the Host references needs its `.csproj` copied into the restore layer of `orvano.Dockerfile`; otherwise publish fails with NETSDK1004.
+- The console stage installs from `package.json` files alone too, so a workspace package the console imports (today `sdks/ts/orvano` and `sdks/ts/management`, spec 0015) needs its `package.json` copied into the install layer and its source copied before the console build.
 
 ## Agent skills
 
