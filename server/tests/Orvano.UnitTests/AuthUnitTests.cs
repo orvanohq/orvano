@@ -228,21 +228,59 @@ public sealed partial class AuthUnitTests
         var holder = new SetupTokenHolder();
         const string Token = "7QK2-M4XR-9D0B-ZT6W-3HNP-8VGS-1CJE-5FYA";
         Assert.Equal(SetupTokenState.Unknown, holder.State);
-        Assert.False(holder.Matches(Token));
+        Assert.Equal(SetupTokenCheck.NotReady, holder.Check(Token));
 
         holder.SetToken(SetupTokenFormat.Normalize(Token));
 
         Assert.Equal(SetupTokenState.Token, holder.State);
-        Assert.True(holder.Matches("7qk2 m4xr 9dob zt6w 3hnp 8vgs icje 5fya"));
-        Assert.False(holder.Matches("7QK2-M4XR-9D0B-ZT6W-3HNP-8VGS-1CJE-5FYB"));
-        Assert.False(holder.Matches(""));
-        Assert.False(holder.Matches(null));
+        Assert.Equal(SetupTokenCheck.Right, holder.Check("7qk2 m4xr 9dob zt6w 3hnp 8vgs icje 5fya"));
+        Assert.Equal(SetupTokenCheck.Wrong, holder.Check("7QK2-M4XR-9D0B-ZT6W-3HNP-8VGS-1CJE-5FYB"));
+        Assert.Equal(SetupTokenCheck.Wrong, holder.Check(""));
+        Assert.Equal(SetupTokenCheck.Wrong, holder.Check(null));
 
         holder.SetClaimed();
         holder.SetToken(SetupTokenFormat.Normalize(Token));
 
         Assert.Equal(SetupTokenState.Claimed, holder.State);
-        Assert.False(holder.Matches(Token));
+        Assert.Equal(SetupTokenCheck.Claimed, holder.Check(Token));
+        Assert.Equal(SetupTokenCheck.Claimed, holder.Check("7QK2-M4XR-9D0B-ZT6W-3HNP-8VGS-1CJE-5FYB"));
+    }
+
+    // Regression: a claim reading the state and the token apart could see "token held" and then no token, because
+    // another claim committed in between, and answer 403 setup.token_invalid instead of 409 (spec 0010, AC-3).
+    [Fact]
+    public async Task A_right_token_checked_while_the_claim_commits_is_never_wrong()
+    {
+        const string Token = "7QK2-M4XR-9D0B-ZT6W-3HNP-8VGS-1CJE-5FYA";
+        for (var round = 0; round < 200; round++)
+        {
+            var holder = new SetupTokenHolder();
+            holder.SetToken(SetupTokenFormat.Normalize(Token));
+            using var start = new Barrier(5);
+
+            var checks = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+            {
+                start.SignalAndWait(TestContext.Current.CancellationToken);
+                var answers = new List<SetupTokenCheck>();
+                for (var i = 0; i < 50; i++)
+                {
+                    answers.Add(holder.Check(Token));
+                }
+
+                return answers;
+            }, TestContext.Current.CancellationToken)).ToArray();
+            var claim = Task.Run(() =>
+            {
+                start.SignalAndWait(TestContext.Current.CancellationToken);
+                holder.SetClaimed();
+            }, TestContext.Current.CancellationToken);
+
+            await claim;
+            foreach (var answers in await Task.WhenAll(checks))
+            {
+                Assert.All(answers, a => Assert.Contains(a, new[] { SetupTokenCheck.Right, SetupTokenCheck.Claimed }));
+            }
+        }
     }
 
     [GeneratedRegex("^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){7}$")]

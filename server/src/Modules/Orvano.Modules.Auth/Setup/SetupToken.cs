@@ -123,17 +123,45 @@ internal sealed class SetupTokenHolder
         }
     }
 
-    /// <summary>Whether typed text matches the held token. A wrong character, including one outside the alphabet, never matches.</summary>
-    public bool Matches(string? typed)
+    /// <summary>
+    /// Checks typed text against the held token. The state and the token are read together, so a claim that commits
+    /// meanwhile makes this answer <see cref="SetupTokenCheck.Claimed"/>, never <see cref="SetupTokenCheck.Wrong"/>.
+    /// A wrong character, including one outside the alphabet, never matches.
+    /// </summary>
+    public SetupTokenCheck Check(string? typed)
     {
         var normalized = SetupTokenFormat.Normalize(typed);
         var given = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        SetupTokenState state;
         byte[]? expected;
         lock (_lock)
         {
+            state = State;
             expected = _hash;
         }
 
-        return expected is not null && CryptographicOperations.FixedTimeEquals(given, expected) && SetupTokenFormat.IsInAlphabet(normalized);
+        return state switch
+        {
+            SetupTokenState.Unknown => SetupTokenCheck.NotReady,
+            SetupTokenState.Claimed => SetupTokenCheck.Claimed,
+            _ when expected is not null && CryptographicOperations.FixedTimeEquals(given, expected) && SetupTokenFormat.IsInAlphabet(normalized) => SetupTokenCheck.Right,
+            _ => SetupTokenCheck.Wrong,
+        };
     }
+}
+
+/// <summary>What <see cref="SetupTokenHolder.Check"/> found: one answer from one read of the holder.</summary>
+internal enum SetupTokenCheck
+{
+    /// <summary>The announcer has not checked the database yet: a claim answers <c>503</c>.</summary>
+    NotReady,
+
+    /// <summary>The instance is claimed: a claim answers <c>409</c>, whatever token it sent.</summary>
+    Claimed,
+
+    /// <summary>A token is held and the typed text does not match it: a claim answers <c>403</c>.</summary>
+    Wrong,
+
+    /// <summary>A token is held and the typed text matches it.</summary>
+    Right,
 }

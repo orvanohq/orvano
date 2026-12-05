@@ -140,14 +140,16 @@ internal static partial class SetupEndpoints
         }
 
         var logger = loggers.CreateLogger(typeof(SetupEndpoints));
-        switch (holder.State)
+        // One read of the holder: reading the state and then the token apart let a claim that committed in between
+        // turn a right token into a wrong one (403 instead of 409).
+        switch (holder.Check(request.SetupToken.Reveal()))
         {
-            case SetupTokenState.Unknown:
+            case SetupTokenCheck.NotReady:
                 return PlatformErrors.ServiceUnavailable.Problem("Orvano is still starting. Try again in a few seconds.").WithHeader("Retry-After", "5");
-            case SetupTokenState.Claimed:
+            case SetupTokenCheck.Claimed:
                 CountClaim(metrics, dryRun, "already_claimed");
                 return AuthErrors.SetupAlreadyClaimed.Problem("This instance already has its admin account.");
-            case SetupTokenState.Token when !holder.Matches(request.SetupToken.Reveal()):
+            case SetupTokenCheck.Wrong:
                 LogWrongToken(logger, tenant.ClientIp?.ToString() ?? "unknown");
                 CountClaim(metrics, dryRun, "token_invalid");
                 return AuthErrors.SetupTokenInvalid.Problem("The setup token does not match.");
