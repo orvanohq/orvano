@@ -36,11 +36,16 @@ jobs:
       # Fails when an endpoint, event or error code changed without running the export command (spec 0007, AC-15).
       - name: Check the contract is current
         run: dotnet run --project server/src/Orvano.Host --no-build --no-launch-profile -c Release -- contract export --check
+      # Fails when the contract changed without regenerating the SDKs, or the fixture output is stale (spec 0015, AC-3).
+      - name: Check the SDKs are current
+        run: dotnet run --project tools/Orvano.SdkGen --no-build -c Release -- generate --check
+      - name: Check the SDK fixture output is current
+        run: dotnet run --project tools/Orvano.SdkGen --no-build -c Release -- generate --check --fixture
       - name: Test
         run: dotnet test --solution Orvano.slnx --no-build -c Release
 
   web:
-    name: Console and docs lint, typecheck and build
+    name: Console, docs and TypeScript SDK lint, typecheck and build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -53,7 +58,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Check formatting
-        run: pnpm exec prettier --check console website
+        run: pnpm exec prettier --check console website sdks/ts
       # The console and website lints also check tokens.css against tokens.json and fail on raw colours
       # (spec 0003, AC-5; spec 0004, AC-2). The website lint also enforces the sample rules (AC-10).
       - name: Lint
@@ -61,11 +66,34 @@ jobs:
       # The website typecheck also compiles every sample under website/samples/ (spec 0004, AC-8).
       - name: Typecheck
         run: pnpm typecheck
-      # The website's node:test suites for its check scripts (spec 0004, AC-14).
+      # The website's node:test suites for its check scripts (spec 0004, AC-14), and the TypeScript SDK packages'
+      # tests on the fixture output (spec 0015, AC-18).
       - name: Test
         run: pnpm -r test
       - name: Build
         run: pnpm build
+
+  dart:
+    name: Dart SDK analyze and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdks/dart/orvano
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: "3.13"
+      - name: Install
+        run: dart pub get
+      # Hand written files only: the generated folders keep the templates' layout (spec 0015, AC-20).
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib/orvano.dart lib/server.dart lib/src/core test/client_test.dart test/fake_transport.dart test/server_test.dart
+      - name: Analyze
+        run: dart analyze --fatal-infos
+      - name: Test
+        run: dart test
 
   console-e2e:
     name: Console Playwright and axe tests
