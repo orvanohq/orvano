@@ -1,7 +1,7 @@
 # 0015. SDK generator: service classes for TypeScript and Dart written from the contract, behind one small seam to the hand written core
 
 **Date**: 2026-12-04
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
