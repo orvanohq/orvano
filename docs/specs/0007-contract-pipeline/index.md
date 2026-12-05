@@ -13,6 +13,8 @@
 
 > Amended 2026-12-02 by [spec 0013](../0013-api-keys/index.md): the contract adds the `bearer` security scheme on every `client` and `server` operation that needs a caller (`session` stays on `management` ones, which alone carry the CSRF header), `x-orvano-scope` on each of them, the parameter `ProjectOptional` (an optional `Orvano-Project`) on `server` operations marked `.RequiresProject()`, the four key refusals on every operation that needs a caller, and the scope list as the enum of `scopes` in the key create request.
 
+> Amended 2026-12-05 by [spec 0015](../0015-sdk-generator/index.md): the SDK generator adds no field to `x-orvano-sdk` and reads all three files. It owns the drift check as `generate --check`, which CI runs right after `contract export --check`.
+
 ## Summary
 
 This spec builds the pipeline that turns the server's own code into one machine readable contract: `contract/openapi.json` (every `/v1` endpoint), `contract/events.yaml` (every event) and `contract/errors.yaml` (every error code). One command in the `orvano` host writes the three files, CI fails when they are out of date, and a running instance serves the same data under `/v1/contract`. Every response in the integration tests is checked against the contract, so the files cannot quietly drift away from what the server really does. The SDKs, the CLI, the MCP tools and the docs are all generated from these files later, so this is the one place where "what the API is" gets written down.
@@ -245,7 +247,7 @@ All of them join `OrvanoJsonContext`. None uses reflection, so `Orvano.Wire` sta
 | `dry_run` | boolean | With `Orvano-Dry-Run: true` the call answers `200` with `DryRunResult`, whose `result` is the normal success body |
 | `secret_response` | boolean | The answer holds a secret shown once. Do not log or cache it |
 
-Feature 17 may add fields. It does not rename these.
+Feature 17 adds no field and renames none ([spec 0015](../0015-sdk-generator/index.md)).
 
 ### Endpoint rules and the lint
 
@@ -454,7 +456,7 @@ No new meter, log line or trace. The three endpoints are counted by the `Orvano.
 | 10. Event pipeline | How the actor appears in a delivered event, added to `EventEnvelope`. May add fields to `EventDefinition`. Every event it adds goes through `AddEvents`. Settled by spec 0008: `actor` and `resource` in the envelope, a `resource` noun on the definition |
 | 12, 15, 18. Sign in, keys, sessions | Add `securitySchemes` and per operation `security` with `Configure<OpenApiOptions>(ContractDocument.Name, ...)`, derived from the surface tag. Keep the three contract endpoints open to callers with no credentials. A code every endpoint can answer belongs in `PlatformErrors` |
 | 14. Projects & platforms | The `Orvano-Project` header parameter on project scoped operations. The first product operations, each with a contract case |
-| 17. SDK generator | Reads the three files (it needs a YAML reader). May add fields to `x-orvano-sdk`. Owns the check that SDKs are regenerated when the contract changes |
+| 17. SDK generator | Reads the three files (it needs a YAML reader). Adds no field to `x-orvano-sdk`. Owns the check that SDKs are regenerated when the contract changes, as `generate --check` ([spec 0015](../0015-sdk-generator/index.md)) |
 | CLI and MCP features | The generated command tree; the `x-mcp` tag and its descriptions for models |
 | 40. Release pipeline | Nothing to do: the contract does not hold the product version |
 | 90. Docs site complete | The API reference generated from `openapi.json` |

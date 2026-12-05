@@ -7,6 +7,8 @@
 
 > Amended 2026-12-01 by [spec 0010](../0010-instance-admin-console-sign-in/index.md): no ASP.NET Core Data Protection in v1. Console sessions are opaque tokens whose SHA-256 is stored, and their CSRF token is an HMAC of the session token, so nothing needs a Data Protection key ring, and `core` gets no keys table. Passwords use Argon2id through NSec. A later feature that needs Data Protection decides where its keys live.
 
+> Amended 2026-12-05 by [spec 0015](../0015-sdk-generator/index.md): the SDK generator has arrived. `pnpm-workspace.yaml` lists `sdks/ts/*`, the repo gains `sdks/ts/orvano/`, `sdks/ts/management/`, `sdks/dart/orvano/`, `tools/Orvano.SdkGen/`, `tools/Orvano.SdkGen.Tests/` and `tools/fixtures/sdk-contract/`, and the reference rules gain a row for the tool.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.
@@ -86,7 +88,7 @@ orvano/
   Directory.Packages.props     # central NuGet package versions
   NuGet.config                 # nuget.org only, with package source mapping
   package.json                 # private root, pins pnpm in "packageManager", Node in "engines"
-  pnpm-workspace.yaml          # console, website, later sdks/ts/* and cli/npm
+  pnpm-workspace.yaml          # console, website, sdks/ts/*, later cli/npm
   .nvmrc                       # the Node.js version used to build the console and docs
   .config/dotnet-tools.json    # later: dotnet-ef, with the first DbContext
   contract/                    # openapi.json, events.yaml, errors.yaml (feature 9 fills it)
@@ -112,8 +114,8 @@ orvano/
     npm/                       # later: the @orvano/cli wrapper (feature 73)
   website/                     # Astro Starlight, npm name @orvano/website (private)
   deploy/                      # Compose file, Caddyfile, Dockerfiles (feature 4 fills it)
-  sdks/                        # later: ts/orvano, dart/orvano, dart/orvano_flutter, dotnet/Orvano.Sdk
-  tools/                       # later: Orvano.SdkGen (feature 17)
+  sdks/                        # ts/orvano, ts/management, dart/orvano (spec 0015); later dart/orvano_flutter, dotnet/Orvano.Sdk
+  tools/                       # Orvano.SdkGen, Orvano.SdkGen.Tests, fixtures/sdk-contract (spec 0015)
   runtimes/                    # later: function base images (feature 55)
   .github/workflows/
 ```
@@ -135,7 +137,8 @@ These rules are the architecture. "May reference" is an allow list of repo proje
 | `Orvano.Executor` | `Orvano.Wire`, `Orvano.ServiceDefaults` | `Orvano.Contracts`, `Orvano.Infrastructure`, any module (feature 54 may widen this) |
 | `Orvano.Cli` | `Orvano.Wire` | Anything else under `server/` |
 | `Orvano.AppHost` | `Orvano.Host`, `Orvano.Executor` as Aspire resources | |
-| Test projects | Library projects they test. Never an executable project, with one exception: `Orvano.IntegrationTests` and `Orvano.ContractTests` may reference `Orvano.Host`, to start the real app in memory (added by [spec 0002](../0002-compose-stack-skeleton/index.md)) | |
+| `Orvano.SdkGen` | No repo project. It reads the committed contract files only ([spec 0015](../0015-sdk-generator/index.md)) | Anything under `server/` or `cli/`. No project but `Orvano.SdkGen.Tests` references it |
+| Test projects | Library projects they test. Never an executable project, with two exceptions: `Orvano.IntegrationTests` and `Orvano.ContractTests` may reference `Orvano.Host`, to start the real app in memory (added by [spec 0002](../0002-compose-stack-skeleton/index.md)), and `Orvano.SdkGen.Tests` references `Orvano.SdkGen` (added by [spec 0015](../0015-sdk-generator/index.md)) | |
 | Any project not listed | Nothing under `server/src/` until a spec adds its row | |
 
 `Orvano.Wire` sets `IsAotCompatible` to `true`, because the Native AOT CLI compiles it. Feature 3 gives `server/src/Orvano.Wire/` its own MIT `LICENSE` file.

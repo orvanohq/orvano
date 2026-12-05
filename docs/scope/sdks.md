@@ -10,22 +10,24 @@ Orvano's own generator, so SDK code reads like hand written code and every surfa
 **From spec 0007:** this feature owns the CI check that the SDKs are regenerated whenever `contract/` changes. It reads `openapi.json`, `events.yaml` and `errors.yaml` (so it needs a YAML reader) and may add fields to `x-orvano-sdk`, but never renames the existing ones.
 Spec [0015](../specs/0015-sdk-generator/index.md) · code in `tools/Orvano.SdkGen/`, `sdks/`
 - [x] Design it (spec): `/architect sdk generator`
-- [ ] Build it: `/develop sdk generator`
-  - [ ] The thread: the tool, the TypeScript seam and packages, the management target, `generate --check` in CI, the console projects page on generated calls (AC-1, AC-3, AC-13, AC-19, AC-21)
-  - [ ] The strict reader and both catalogs (AC-14, AC-15)
-  - [ ] Names, types, enums, error codes and doc comments; TypeScript client and server targets with paging and dry run (AC-4 to AC-6, AC-8 to AC-12)
-  - [ ] Dart: the seam, the package and both targets (AC-7, and the Dart half of AC-4, AC-8 to AC-12)
-  - [ ] Ownership, the fixture, CI, formatting and docs (AC-2, AC-16 to AC-18, AC-20, AC-22, AC-23)
+- [x] Build it: `/develop sdk generator`
+  - [x] The thread: the tool, the TypeScript seam and packages, the management target, `generate --check` in CI, the console projects page on generated calls (AC-1, AC-3, AC-13, AC-19, AC-21)
+  - [x] The strict reader and both catalogs (AC-14, AC-15)
+  - [x] Names, types, enums, error codes and doc comments; TypeScript client and server targets with paging and dry run (AC-4 to AC-6, AC-8 to AC-12)
+  - [x] Dart: the seam, the package and both targets (AC-7, and the Dart half of AC-4, AC-8 to AC-12)
+  - [x] Ownership, the fixture, CI, formatting and docs (AC-2, AC-16 to AC-18, AC-20, AC-22, AC-23)
 - [ ] Verify it: `/check verify sdk generator`
 
 ### 21. TypeScript SDK core · needs a decision
 The `orvano` npm package: one package for browser, React Native, Node, Bun and Deno. The console is built on it.
 **Done when:** the package signs in, keeps and refreshes a session, retries safely and calls generated services with nothing beyond `fetch` and `WebSocket`; `orvano/server` exposes the server key surface and throws in a browser; integration tests run against a real Orvano.
+**From spec 0015:** the core implements the `Transport` seam in `sdks/ts/orvano/src/core/` (credential, project, idempotency keys and retries, CSRF for a session, problem answers as the error class typed with `OrvanoErrorCode`, any `304` from its own cache) and builds the client from `createClientServices` and `createServerServices`. It also makes `orvano/server` throw in a browser, owns the package build and publishing fields, adds ESLint, moves every remaining console call to `@orvano/management` and deletes the hand written console types.
 - [ ] Design it (spec): `/architect typescript sdk core`
 
 ### 22. Dart SDK core · needs a decision
 The pure Dart `orvano` package, for Dart servers and as the base of the Flutter SDK.
 **Done when:** the package works in client mode and server key mode, covers auth sessions and generated services, and passes integration tests against a real Orvano.
+**From spec 0015:** the core implements the `Transport` seam in `sdks/dart/orvano/lib/src/core/` and builds the client from `ClientServices` and `ServerServices`. It decides cancellation, value equality on models and the lowest Dart SDK.
 - [ ] Design it (spec): `/architect dart sdk core`
 
 ### 25. Next.js helpers · needs a decision
