@@ -5,6 +5,8 @@
 
 > Amended 2026-12-01 by [spec 0009](../0009-secrets-encryption/index.md): there are two secrets, `POSTGRES_PASSWORD` and `ORVANO_MASTER_KEY`. Compose passes `ORVANO_MASTER_KEY`, `ORVANO_MASTER_KEY_FILE` and `ORVANO_PREVIOUS_MASTER_KEYS` to `orvano` only, with `${NAME:-}` and not `:?`, because the key may come from a mounted file; `orvano` itself refuses to start without a key and names the setting. The smoke test makes a key and proves a stack with no key never becomes healthy.
 
+> Amended 2026-12-05 (CI path filters, no spec): CI builds both images and runs the smoke job on every push to main and on every pull request that changes what the images copy or the stack uses (`server/src`, `console`, `sdks/ts`, `deploy`, `contract`, the root build and workspace files, `.dockerignore`, or the CI itself). A pull request that changes none of them skips both jobs, and a skipped job counts as passed. `.github/scripts/ci-changes.sh` holds the path lists. AC-10 and "every change" below read with this in mind.
+
 ## Summary
 
 This spec designs the first real thread through an Orvano deployment. Caddy answers HTTPS in front, `orvano` serves a liveness check (`/healthz`, "is the process up") and a readiness check (`/readyz`, "can it reach Postgres"), Postgres 17 sits behind it, and an executor placeholder answers its own health check beside it. The self hoster file names images only, a second file adds the build steps, and CI starts the whole stack on every change. For building, this means two Dockerfiles, two Compose files, one Caddyfile, a small amount of shared health and logging code, and the first integration test project.

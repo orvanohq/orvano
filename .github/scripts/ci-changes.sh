@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Picks the CI jobs a change needs (.github/workflows/ci.yml, job "changes").
+# Reads changed paths, one per line, on stdin and writes one name=true|false line per job.
+# A pull request runs only the jobs whose inputs changed; a change to the CI itself runs them all.
+# With --all it reads nothing and turns every job on (a push to main, a manual run, a very large pull request).
+# The workflow also runs every job when this script fails.
+#
+# Try it locally: git diff --name-only origin/main... | .github/scripts/ci-changes.sh
+set -euo pipefail
+
+dotnet=false web=false dart=false console_e2e=false docs_e2e=false images=false
+
+if [[ "${1:-}" == --all ]]; then
+  dotnet=true web=true dart=true console_e2e=true docs_e2e=true images=true
+  printf 'dotnet=%s\nweb=%s\ndart=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
+    "$dotnet" "$web" "$dart" "$console_e2e" "$docs_e2e" "$images"
+  exit 0
+fi
+
+# Shared inputs of the Node jobs: the workspace, its lockfile and the Node version.
+node_root() {
+  case "$1" in
+    package.json | pnpm-lock.yaml | pnpm-workspace.yaml | .nvmrc) return 0 ;;
+  esac
+  return 1
+}
+
+# Shared inputs of every .NET build, also copied into the images.
+dotnet_root() {
+  case "$1" in
+    Orvano.slnx | Directory.Build.props | Directory.Packages.props | global.json | NuGet.config | .editorconfig | .config/*) return 0 ;;
+  esac
+  return 1
+}
+
+while IFS= read -r path; do
+  [[ -z "$path" ]] && continue
+  case "$path" in
+    # The CI itself: run everything.
+    .github/workflows/* | .github/scripts/ci-changes.sh | .gitattributes)
+      dotnet=true web=true dart=true console_e2e=true docs_e2e=true images=true
+      continue
+      ;;
+  esac
+
+  # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/).
+  case "$path" in
+    server/* | cli/* | tools/* | contract/* | sdks/*) dotnet=true ;;
+  esac
+  if dotnet_root "$path"; then dotnet=true; fi
+
+  # Console, docs and TypeScript SDK lint, typecheck and build. The docs site reads contract/errors.yaml,
+  # both sites read the design tokens, and Prettier reads .editorconfig.
+  case "$path" in
+    console/* | website/* | sdks/ts/* | contract/* | docs/design/design-system/* | .prettierrc* | .prettierignore | .editorconfig) web=true ;;
+  esac
+  if node_root "$path"; then web=true; fi
+
+  # Dart SDK analyze and test.
+  case "$path" in
+    sdks/dart/*) dart=true ;;
+  esac
+
+  # Console Playwright and axe tests. The console imports the TypeScript SDK packages.
+  case "$path" in
+    console/* | sdks/ts/* | docs/design/design-system/*) console_e2e=true ;;
+  esac
+  if node_root "$path"; then console_e2e=true; fi
+
+  # Docs Playwright and axe tests.
+  case "$path" in
+    website/* | contract/* | docs/design/design-system/*) docs_e2e=true ;;
+  esac
+  if node_root "$path"; then docs_e2e=true; fi
+
+  # Both images and the Compose smoke test: what the Dockerfiles copy, and the stack itself. The smoke test
+  # compares the served contract with contract/.
+  case "$path" in
+    server/src/* | console/* | sdks/ts/* | deploy/* | contract/* | .dockerignore) images=true ;;
+  esac
+  if dotnet_root "$path" || node_root "$path"; then images=true; fi
+done
+
+printf 'dotnet=%s\nweb=%s\ndart=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
+  "$dotnet" "$web" "$dart" "$console_e2e" "$docs_e2e" "$images"
