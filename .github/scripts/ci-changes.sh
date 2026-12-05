@@ -43,6 +43,18 @@ while IFS= read -r path; do
       ;;
   esac
 
+  # Markdown (AGENTS.md, READMEs, docs pages): only Prettier checks it, in console, website and sdks/ts, and only
+  # the docs site builds and scans it. No other job reads a .md file.
+  if [[ "$path" == *.md || "$path" == *.mdx ]]; then
+    case "$path" in
+      console/* | website/* | sdks/ts/*) web=true ;;
+    esac
+    case "$path" in
+      website/*) docs_e2e=true ;;
+    esac
+    continue
+  fi
+
   # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/).
   case "$path" in
     server/* | cli/* | tools/* | contract/* | sdks/*) dotnet=true ;;
