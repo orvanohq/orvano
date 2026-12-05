@@ -1,0 +1,29 @@
+{{ Header }}
+{{~ for block in ImportBlocks ~}}
+
+{{~ for line in block ~}}
+{{ line }}
+{{~ end ~}}
+{{~ end ~}}
+{{~ if Empty ~}}
+
+export {};
+{{~ end ~}}
+{{~ for d in Declarations ~}}
+
+{{~ for line in d.Doc ~}}
+{{ line }}
+{{~ end ~}}
+{{~ if d.IsObject ~}}
+export type {{ d.Name }}{{ d.Generic }} = {
+{{~ for f in d.Fields ~}}
+{{~ for line in f.Doc ~}}
+  {{ line }}
+{{~ end ~}}
+  {{ f.Name }}{{ f.Mark }}:{{ f.Type }};
+{{~ end ~}}
+};
+{{~ else ~}}
+export type {{ d.Name }} ={{ d.Type }};
+{{~ end ~}}
+{{~ end ~}}

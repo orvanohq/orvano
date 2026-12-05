@@ -18,6 +18,8 @@ public static class ReferenceRules
     private const string AppHost = "Orvano.AppHost";
     private const string Cli = "Orvano.Cli";
     private const string IntegrationTests = "Orvano.IntegrationTests";
+    private const string SdkGen = "Orvano.SdkGen";
+    private const string SdkGenTests = "Orvano.SdkGen.Tests";
     private const string ModulePrefix = "Orvano.Modules.";
 
     /// <summary>Package families. A package belongs to one when its id equals the prefix or starts with the prefix and a dot.</summary>
@@ -83,8 +85,18 @@ public static class ReferenceRules
             }
         }
 
+        // Spec 0015, AC-21: the SDK generator reads only the committed contract, so nothing but its own tests may reference it.
+        if (name is not SdkGen and not SdkGenTests && project.AllProjects.Contains(SdkGen))
+        {
+            violations.Add($"{name} pulls in {SdkGen}, which only {SdkGenTests} may reference.");
+        }
+
         switch (name)
         {
+            case SdkGen:
+                AllowOnly(_ => false, "no repo project (it reads the contract files, never server or CLI code)");
+                break;
+
             case Wire:
                 AllowOnly(_ => false, "no repo project");
                 NeverFamilies(Family.AspNetCore, Family.EfCore, Family.Npgsql);
@@ -140,6 +152,12 @@ public static class ReferenceRules
                         // The one exception (spec 0002, AC-13): the integration tests start the host in memory.
                         // Spec 0001 also names Orvano.ContractTests; add it here when feature 9 creates that project.
                         if (name == IntegrationTests && reference == Host)
+                        {
+                            continue;
+                        }
+
+                        // Spec 0015, AC-21: the generator's own tests call the tool in process.
+                        if (name == SdkGenTests && reference == SdkGen)
                         {
                             continue;
                         }

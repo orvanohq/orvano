@@ -280,6 +280,28 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  sdks/ts/management:
+    dependencies:
+      orvano:
+        specifier: workspace:*
+        version: link:../orvano
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  sdks/ts/orvano:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   website:
     dependencies:
       '@astrojs/starlight':

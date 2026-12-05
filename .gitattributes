@@ -1,2 +1,10 @@
 # The generated contract files are LF on every platform, so the export gives the same bytes everywhere (spec 0007).
 contract/* text eol=lf
+
+# The SDK generator's input and output are LF on every platform, so generate --check gives the same answer everywhere (spec 0015, AC-20).
+tools/fixtures/sdk-contract/* text eol=lf
+tools/Orvano.SdkGen/Templates/** text eol=lf
+sdks/ts/*/src/generated/** text eol=lf
+sdks/ts/*/test/fixture/generated/** text eol=lf
+sdks/dart/orvano/lib/src/generated/** text eol=lf
+sdks/dart/orvano/test/fixture/generated/** text eol=lf

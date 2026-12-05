@@ -204,9 +204,49 @@ public sealed class ReferenceRuleCheckerTests
     public void Unlisted_project_referencing_server_src_is_caught()
     {
         var violations = CheckFirst(
-            Project("Orvano.SdkGen", path: "tools/Orvano.SdkGen/Orvano.SdkGen.csproj", direct: ["Orvano.Wire"]),
+            Project("Orvano.Docgen", path: "tools/Orvano.Docgen/Orvano.Docgen.csproj", direct: ["Orvano.Wire"]),
             Project("Orvano.Wire"));
 
         Assert.NotEmpty(violations);
+    }
+
+    [Fact]
+    public void SdkGen_referencing_wire_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.SdkGen", path: "tools/Orvano.SdkGen/Orvano.SdkGen.csproj", direct: ["Orvano.Wire"], outputType: "Exe"),
+            Project("Orvano.Wire"));
+
+        Assert.Contains(violations, v => v.Contains("Orvano.SdkGen references Orvano.Wire"));
+    }
+
+    [Fact]
+    public void SdkGen_referencing_the_cli_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.SdkGen", path: "tools/Orvano.SdkGen/Orvano.SdkGen.csproj", direct: ["Orvano.Cli"], outputType: "Exe"),
+            Project("Orvano.Cli", path: "cli/Orvano.Cli/Orvano.Cli.csproj", outputType: "Exe"));
+
+        Assert.NotEmpty(violations);
+    }
+
+    [Fact]
+    public void SdkGen_tests_referencing_the_tool_passes()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.SdkGen.Tests", path: "tools/Orvano.SdkGen.Tests/Orvano.SdkGen.Tests.csproj", direct: ["Orvano.SdkGen"], test: true, outputType: "Exe"),
+            Project("Orvano.SdkGen", path: "tools/Orvano.SdkGen/Orvano.SdkGen.csproj", outputType: "Exe"));
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Another_project_referencing_SdkGen_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.Host", sdk: "Microsoft.NET.Sdk.Web", direct: ["Orvano.SdkGen"]),
+            Project("Orvano.SdkGen", path: "tools/Orvano.SdkGen/Orvano.SdkGen.csproj", outputType: "Exe"));
+
+        Assert.Contains(violations, v => v.Contains("only Orvano.SdkGen.Tests may reference"));
     }
 }

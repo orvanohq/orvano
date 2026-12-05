@@ -1,0 +1,46 @@
+# The fixture event catalog of the SDK generator (spec 0015, "Fixture coverage"). Hand written.
+version: 1
+envelope:
+  type: "object"
+  properties:
+    id:
+      type: "string"
+    type:
+      type: "string"
+    payload: {}
+  required:
+    - "id"
+    - "type"
+    - "payload"
+  additionalProperties: false
+events:
+  - type: "widget.created"
+    summary: "A widget was made"
+    description: "Sent when a widget is made."
+    resource: "widget"
+    payload:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          pattern: "^wdg_[0-9a-hjkmnp-tv-z]{26}$"
+        type:
+          enum:
+            - "plain"
+            - "fancy"
+      required:
+        - "id"
+        - "type"
+      additionalProperties: false
+  - type: "widget.deleted"
+    summary: "A widget was deleted"
+    description: "Sent when a widget is deleted for good."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+      required:
+        - "id"
+      additionalProperties: false

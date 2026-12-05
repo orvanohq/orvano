@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The SDK generator (spec 0015): reads contract/ and writes the service classes of the TypeScript and Dart SDKs.
+       It references no project under server/ or cli/, and none of them references it (AC-21). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>Orvano.SdkGen</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Scriban" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <!-- The templates ship inside the tool, so it runs from any build output. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Templates/**/*.sbn" LogicalName="Templates/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.SdkGen.Tests" />
+  </ItemGroup>
+
+</Project>

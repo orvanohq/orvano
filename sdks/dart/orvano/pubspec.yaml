@@ -1,0 +1,11 @@
+name: orvano
+description: The Orvano Dart SDK. Not published yet.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dev_dependencies:
+  lints: 6.1.0
+  test: 1.33.0

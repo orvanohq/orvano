@@ -1,0 +1,36 @@
+{{ Header }}
+{{~ for block in ImportBlocks ~}}
+
+{{~ for line in block ~}}
+{{ line }}
+{{~ end ~}}
+{{~ end ~}}
+
+{{~ for line in Exports ~}}
+{{ line }}
+{{~ end ~}}
+
+/** The {{ Surface }} services, one per group. */
+{{~ if Empty ~}}
+export type {{ TypeName }} = Record<string, never>;
+{{~ else ~}}
+export type {{ TypeName }} = {
+{{~ for m in Members ~}}
+  readonly {{ m.Name }}: {{ m.Type }};
+{{~ end ~}}
+};
+{{~ end ~}}
+
+/** Builds every {{ Surface }} service on one transport. */
+export function {{ FunctionName }}(transport: Transport): {{ TypeName }} {
+{{~ if Empty ~}}
+  void transport;
+  return {};
+{{~ else ~}}
+  return {
+{{~ for m in Members ~}}
+    {{ m.Name }}: new {{ m.Type }}(transport),
+{{~ end ~}}
+  };
+{{~ end ~}}
+}
