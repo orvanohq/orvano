@@ -4,7 +4,7 @@ The generator and the packages for TypeScript, Next.js, Dart, Flutter and C#. Ea
 
 ## M2 (Phase 1: Foundation)
 
-### 17. SDK generator · in-progress
+### 17. SDK generator · done
 Orvano's own generator, so SDK code reads like hand written code and every surface stays in sync with the contract.
 **Done when:** `tools/Orvano.SdkGen` reads the contract and the event catalog and writes service classes for TypeScript and Dart; method names, grouping and the client or server surface come from the `x-orvano-sdk` hints; CI regenerates and fails on drift.
 **From spec 0007:** this feature owns the CI check that the SDKs are regenerated whenever `contract/` changes. It reads `openapi.json`, `events.yaml` and `errors.yaml` (so it needs a YAML reader) and may add fields to `x-orvano-sdk`, but never renames the existing ones.
