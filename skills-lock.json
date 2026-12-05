@@ -16,6 +16,30 @@
       "computedHash": "f4bf85e8c145e2f3dad4dcf1cc15f1b9f71e25062b134c9da7a98cca73f8b633",
       "installMode": "copy"
     },
+    "dart-add-unit-test": {
+      "source": "dart-lang/skills",
+      "commit": "20cd17cd8ffb1e4502dbc9facd5bc91f5800aac4",
+      "sourceType": "github",
+      "skillPath": "skills/dart-add-unit-test/SKILL.md",
+      "computedHash": "3679f62a634142d81a9f5754eae20356d5fc471e5957e35e18239801bf7a471c",
+      "installMode": "copy"
+    },
+    "dart-run-static-analysis": {
+      "source": "dart-lang/skills",
+      "commit": "20cd17cd8ffb1e4502dbc9facd5bc91f5800aac4",
+      "sourceType": "github",
+      "skillPath": "skills/dart-run-static-analysis/SKILL.md",
+      "computedHash": "fa93216b2e985fe86cffbc7f9734361205cbe6c7c8d46b21a87beea19bea2066",
+      "installMode": "copy"
+    },
+    "dart-write-documentation": {
+      "source": "dart-lang/skills",
+      "commit": "20cd17cd8ffb1e4502dbc9facd5bc91f5800aac4",
+      "sourceType": "github",
+      "skillPath": "skills/dart-write-documentation/SKILL.md",
+      "computedHash": "672d8e9e5dc290c11eaf58da617a1d07349d0b728f0440cfcf22bf644a50dba6",
+      "installMode": "copy"
+    },
     "docker-compose-patterns": {
       "source": "docker/skills",
       "commit": "19943770ff36bcc38582d7df221e9c3679072705",

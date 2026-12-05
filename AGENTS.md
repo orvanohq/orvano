@@ -24,6 +24,7 @@ pnpm --filter @orvano/console test:e2e           # console Playwright and axe te
 pnpm --filter @orvano/website test:e2e           # docs Playwright and axe tests (build the docs site first)
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # regenerate contract/ (add --check to compare only)
+dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs from contract/ (add --check to compare only)
 ```
 
 ## Specs
@@ -75,5 +76,7 @@ Candidates found by `/architect`, not installed (read before trusting): `aaronon
 - [console/AGENTS.md](console/AGENTS.md): Next.js static export dashboard, design system and mockups
 - [website/AGENTS.md](website/AGENTS.md): Astro Starlight docs site
 - [deploy/AGENTS.md](deploy/AGENTS.md): Compose, Caddy and Dockerfiles for self hosters
+- [tools/AGENTS.md](tools/AGENTS.md): the SDK generator (`Orvano.SdkGen`), its templates and fixture contract
+- [sdks/AGENTS.md](sdks/AGENTS.md): the TypeScript and Dart SDK packages, hand written seam plus generated folders
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

@@ -128,7 +128,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 Each area has its own file with the feature sections. Numbers are the build order from the table above.
 
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
-- [Platform core](platform.md): features 7 to 16, 29, 59 · 0 of 12 done
+- [Platform core](platform.md): features 7 to 16, 29, 59 · 10 of 12 done
 - [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 0 of 6 done
 - [Database](database.md): features 30 to 35, 37 · 0 of 7 done
 - [Storage](storage.md): features 42 to 48 · 0 of 7 done
@@ -138,10 +138,10 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Sites](sites.md): features 81 to 85 · 0 of 5 done
 - [Email](email.md): features 19, 64, 65 · 0 of 3 done
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 0 of 11 done
-- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 0 of 6 done
+- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 1 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 0 of 6 done
 - [Console](console.md): features 5, 86 to 89 · 1 of 5 done
-- [Docs](docs.md): features 6, 90, 91, 92 · 0 of 4 done
+- [Docs](docs.md): features 6, 90, 91, 92 · 1 of 4 done
 - [Operations & release](operations.md): features 40, 41, 93 to 101 · 0 of 11 done
 
 ## Planning notes
