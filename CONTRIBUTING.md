@@ -39,6 +39,14 @@ dotnet run --project server/src/Orvano.AppHost
    - `pnpm install` sets up a pre commit hook that formats and lints only the files you staged. `pnpm format` formats everything, and `pnpm lint` and `pnpm typecheck` check the console and docs site.
    - C# warnings are errors, and the style rules in `.editorconfig` fail the build. CI runs the same checks plus the full build and tests on every push and pull request.
 3. Add or update tests. Integration tests run against a real Postgres through Testcontainers.
+   - When you add or change an endpoint, an event or an error code, regenerate the contract and then the SDKs, and commit both:
+
+     ```bash
+     dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export
+     dotnet run --project tools/Orvano.SdkGen -- generate
+     ```
+
+     CI fails when either is out of date. The generated SDK folders are never edited by hand ([`tools/Orvano.SdkGen/README.md`](tools/Orvano.SdkGen/README.md)).
 4. Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/) style, for example `feat(auth): add sign in with email`.
 5. Sign off every commit (see below), push, and open a pull request against `main`.
 

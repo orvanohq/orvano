@@ -6,6 +6,8 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-01 by [spec 0011](../specs/0011-members-roles/index.md): Dashboard roles: developers may create projects; deleting a project and reading the instance audit log are admin only. New members join through an invite link an admin shares; removing a member deletes their account.
 
+> Amended 2026-12-05 by [spec 0015](../specs/0015-sdk-generator/index.md): `management` operations are in no published SDK; the private package `@orvano/management` holds them for the console, which calls the API through `orvano` and `@orvano/management`, both generated from the contract. The generator also reads `errors.yaml` and adds no hint field. The repo gains `sdks/ts/management/`, `tools/Orvano.SdkGen.Tests/` and `tools/fixtures/sdk-contract/`.
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.
@@ -260,7 +262,7 @@ REST + JSON over HTTPS, versioned in the path (`/v1`), described by a single Ope
 
 - **Rate limits:** `RateLimit-*` headers (IETF draft) and 429 with `Retry-After`, counted per caller (by default 120 a minute without sign in, 600 for a user, 3000 for a key or agent).
 - **Events:** one catalog (`events.yaml`) names every event (`db.row.created`, `storage.file.deleted`, …) and its payload schema. Realtime, webhooks, function triggers and docs all use it.
-- **Admin vs client surface:** endpoints are tagged `client` (callable with a user JWT), `server` (needs an API key) or `management` (console, CLI and MCP only, in no SDK). SDK generators split on this tag, so a Flutter app never ships admin methods.
+- **Admin vs client surface:** endpoints are tagged `client` (callable with a user JWT), `server` (needs an API key) or `management` (console, CLI and MCP only, in no published SDK; the private `@orvano/management` package holds them for the console, spec 0015). SDK generators split on this tag, so a Flutter app never ships admin methods.
 
 The exact rules (every code, header, limit and setting) live in [spec 0006](../specs/0006-api-conventions/index.md).
 
@@ -328,8 +330,8 @@ Status: **locked** for v1. Every SDK covers only v1 features: auth (five methods
 
 ### Generator
 
-- `tools/Orvano.SdkGen` (a .NET console app) reads `openapi.json` and `events.yaml` and renders Scriban templates per language. Generic OpenAPI generators produce code that feels foreign, and agents copy whatever idiom they see, so the output must read like hand-written code.
-- Each operation carries `x-orvano-sdk` hints: `group`, `method`, `surface` (`client`, `server` or `management`), `pagination` (`cursor` or `none`), `idempotency_key`, `dry_run` and `secret_response`. The generator may add fields but never renames these (spec 0007).
+- `tools/Orvano.SdkGen` (a .NET console app) reads `openapi.json`, `events.yaml` and `errors.yaml` and renders Scriban templates per language (spec 0015). Generic OpenAPI generators produce code that feels foreign, and agents copy whatever idiom they see, so the output must read like hand-written code.
+- Each operation carries `x-orvano-sdk` hints: `group`, `method`, `surface` (`client`, `server` or `management`), `pagination` (`cursor` or `none`), `idempotency_key`, `dry_run` and `secret_response`. Nobody renames these (spec 0007), and the generator adds none (spec 0015).
 - The same generator emits the CLI command tree and MCP tool definitions, so all surfaces stay in sync.
 - CI: regenerate → compile → run SDK integration tests against a Testcontainers Orvano → publish with npm provenance and pub.dev verified publisher.
 
@@ -387,7 +389,7 @@ Rules for every command: `--json` output for scripts and agents; `--dry-run` on 
 
 ## Dashboard (Orvano Console)
 
-Status: **locked** for v1. The dashboard is a static Next.js export served by the `orvano` container at `orvano.example.com/console`, with v1 pages only. It has no private powers: it uses only the public API through the `orvano` TypeScript SDK, so anything a human can click, an agent or the CLI can also do. Layout: a slim left rail of services, a top bar with instance → project switcher and an approvals badge, and a command palette (`⌘K`) that can open any page or run any action. Light and dark themes follow the OS with a toggle.
+Status: **locked** for v1. The dashboard is a static Next.js export served by the `orvano` container at `orvano.example.com/console`, with v1 pages only. It has no private powers: it uses only the public API through the `orvano` TypeScript SDK and the private `@orvano/management` package, both generated from the same contract (spec 0015), so anything a human can click, an agent or the CLI can also do. Layout: a slim left rail of services, a top bar with instance → project switcher and an approvals badge, and a command palette (`⌘K`) that can open any page or run any action. Light and dark themes follow the OS with a toggle.
 
 **Roles:** Admin (everything, including instance settings and members), Developer (build, deploy and manage project data, and create projects; no instance settings, member management, project deletion or audit log), Viewer (read-only).
 
@@ -507,8 +509,10 @@ orvano/
   sdks/
     dart/orvano/  dart/orvano_flutter/
     ts/orvano/              # one package: root, /server, /next
+    ts/management/          # @orvano/management: the management operations, for the console only (private)
     dotnet/Orvano.Sdk/
   tools/Orvano.SdkGen/      # generator: SDKs, CLI commands, MCP tool defs
+  tools/Orvano.SdkGen.Tests/  tools/fixtures/sdk-contract/   # its tests and fixture contract (spec 0015)
   website/                  # docs site (Astro Starlight), llms.txt build; kept out of docs/ so the skills' docs/scope and docs/specs stay internal
   deploy/                   # docker-compose.yml, Caddyfile, Dockerfiles, install.sh
   .github/workflows/

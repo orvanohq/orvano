@@ -20,4 +20,12 @@ dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract expo
 
 It needs no database, no setting and no network. Add `--check` to compare without writing; CI runs it that way and fails when a file is out of date. `--output <dir>` writes somewhere else.
 
+Then bring the SDKs up to date, and commit what this writes too:
+
+```bash
+dotnet run --project tools/Orvano.SdkGen -- generate
+```
+
+CI runs it with `--check` right after the contract check, so a change to `contract/` without the regenerated SDKs fails. See [`tools/Orvano.SdkGen/README.md`](../tools/Orvano.SdkGen/README.md).
+
 A running instance serves the same data at `GET /v1/contract/openapi`, `/v1/contract/events` and `/v1/contract/errors`. Every integration test response is checked against the contract, so an endpoint that does not match it fails its test. The docs page is [Contract](https://orvano.dev/docs/api/contract/).
