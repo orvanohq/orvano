@@ -16,7 +16,7 @@ Spec [0015](../specs/0015-sdk-generator/index.md) · code in `tools/Orvano.SdkGe
   - [x] Names, types, enums, error codes and doc comments; TypeScript client and server targets with paging and dry run (AC-4 to AC-6, AC-8 to AC-12)
   - [x] Dart: the seam, the package and both targets (AC-7, and the Dart half of AC-4, AC-8 to AC-12)
   - [x] Ownership, the fixture, CI, formatting and docs (AC-2, AC-16 to AC-18, AC-20, AC-22, AC-23)
-- [ ] Verify it: `/check verify sdk generator`
+- [x] Verify it: `/check verify sdk generator`
 
 ### 21. TypeScript SDK core · needs a decision
 The `orvano` npm package: one package for browser, React Native, Node, Bun and Deno. The console is built on it.
