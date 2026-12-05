@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End to end check of the Compose stack (spec 0002). CI runs it on every change; /check verify runs it too.
+# End to end check of the Compose stack (spec 0002). CI runs it on every change to the stack; /check verify runs it too.
 # Needs Docker with Compose v2, bash, curl, jq and openssl. Run from anywhere: deploy/smoke-test.sh
 #
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack

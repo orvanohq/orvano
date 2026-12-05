@@ -3,6 +3,8 @@
 **Date**: 2026-11-27
 **Status**: Accepted
 
+> Amended 2026-12-05 (CI path filters, no spec): the `docs-e2e` job runs on every push to main and on every pull request that changes `website`, `contract`, `docs/design/design-system`, the root workspace files or the CI itself. A pull request that changes none of them skips it, and a skipped job counts as passed. `.github/scripts/ci-changes.sh` holds the path lists. AC-13 reads with this in mind.
+
 ## Summary
 
 This spec designs the thin docs site that every later feature adds its page to. Docs pages live under `/docs/` so the address of a page never moves, and the site takes its colours and fonts from the design tokens (the named colours, sizes and fonts in `docs/design/design-system/`). Program code on a page is never typed into the page: it lives in a real file under `website/samples/`, CI type checks that file, and the page shows the file itself. For building, this means a small `<Sample>` component and a site title component, three small check scripts with their tests, a theme file, two pages, and a Playwright and axe scan (an automated accessibility check) in its own CI job.
