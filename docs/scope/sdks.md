@@ -4,11 +4,19 @@ The generator and the packages for TypeScript, Next.js, Dart, Flutter and C#. Ea
 
 ## M2 (Phase 1: Foundation)
 
-### 17. SDK generator · needs a decision
+### 17. SDK generator · in-progress
 Orvano's own generator, so SDK code reads like hand written code and every surface stays in sync with the contract.
 **Done when:** `tools/Orvano.SdkGen` reads the contract and the event catalog and writes service classes for TypeScript and Dart; method names, grouping and the client or server surface come from the `x-orvano-sdk` hints; CI regenerates and fails on drift.
 **From spec 0007:** this feature owns the CI check that the SDKs are regenerated whenever `contract/` changes. It reads `openapi.json`, `events.yaml` and `errors.yaml` (so it needs a YAML reader) and may add fields to `x-orvano-sdk`, but never renames the existing ones.
-- [ ] Design it (spec): `/architect sdk generator`
+Spec [0015](../specs/0015-sdk-generator/index.md) · code in `tools/Orvano.SdkGen/`, `sdks/`
+- [x] Design it (spec): `/architect sdk generator`
+- [ ] Build it: `/develop sdk generator`
+  - [ ] The thread: the tool, the TypeScript seam and packages, the management target, `generate --check` in CI, the console projects page on generated calls (AC-1, AC-3, AC-13, AC-19, AC-21)
+  - [ ] The strict reader and both catalogs (AC-14, AC-15)
+  - [ ] Names, types, enums, error codes and doc comments; TypeScript client and server targets with paging and dry run (AC-4 to AC-6, AC-8 to AC-12)
+  - [ ] Dart: the seam, the package and both targets (AC-7, and the Dart half of AC-4, AC-8 to AC-12)
+  - [ ] Ownership, the fixture, CI, formatting and docs (AC-2, AC-16 to AC-18, AC-20, AC-22, AC-23)
+- [ ] Verify it: `/check verify sdk generator`
 
 ### 21. TypeScript SDK core · needs a decision
 The `orvano` npm package: one package for browser, React Native, Node, Bun and Deno. The console is built on it.
@@ -39,3 +47,5 @@ The `orvano_flutter` package, with the native pieces a mobile app needs.
 
 ## Deferred
 - **Per SDK mirror repos**: read only copies, if SDK users ask for them
+- **Only truly clearable fields nullable on `PATCH`** (from spec 0015): so Dart offers no `clear<Field>` flag the server would refuse
+- **A lint that every enum is a named schema** (from spec 0015): so Dart enum names read well
