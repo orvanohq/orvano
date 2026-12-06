@@ -31,7 +31,7 @@ Spec [0018](../specs/0018-email-password-sign-in/index.md)
   - [x] Email verification and password reset through links back to the app (AC-8 to AC-13, AC-15)
   - [x] Close: leaks, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-16, AC-17, AC-19, AC-20)
 - [ ] Verify it: `/check verify email + password sign in`
-- [ ] Test it: `/test email + password sign in`
+- [x] Test it: `/test email + password sign in`
 
 ### 23. Magic link & email passcode · needs a decision · Beta
 Sign in without a password, from an emailed link or a one time passcode.
