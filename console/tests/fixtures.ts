@@ -1,5 +1,7 @@
 import { test as base, type Page, type Route } from "@playwright/test";
 
+import type { SmtpSettings } from "@orvano/management";
+
 import type {
   MemberBody,
   Page as ApiPage,
@@ -64,6 +66,19 @@ export function page<T>(
   return { data, next_cursor };
 }
 
+/** `GET /v1/email/smtp` before any save (spec 0017, AC-1). */
+export const noSmtpSettings: SmtpSettings = {
+  configured: false,
+  host: null,
+  port: null,
+  security: null,
+  username: null,
+  has_password: false,
+  from_address: null,
+  from_name: null,
+  updated_at: null,
+};
+
 /** A canned answer: a JSON body with a status and headers, a network failure, or a problem. */
 export type Answer =
   | { status: number; body?: unknown; headers?: Record<string, string> }
@@ -126,6 +141,7 @@ export class ApiMock {
     ["GET /v1/api_keys", [{ status: 200, body: page([]) }]],
     ["GET /v1/signing_keys", [{ status: 200, body: page([]) }]],
     ["GET /v1/audit_events", [{ status: 200, body: page([]) }]],
+    ["GET /v1/email/smtp", [{ status: 200, body: noSmtpSettings }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {

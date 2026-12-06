@@ -78,5 +78,10 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(InvitationId))]
 [JsonSerializable(typeof(SigningKeyId))]
 [JsonSerializable(typeof(UserSessionId))]
+[JsonSerializable(typeof(EmailId))]
+[JsonSerializable(typeof(SmtpSettingsUpdated))]
+[JsonSerializable(typeof(SmtpSettingsDeleted))]
+[JsonSerializable(typeof(AuthTemplateUpdated))]
+[JsonSerializable(typeof(AuthTemplateReset))]
 [JsonSerializable(typeof(EventActor))]
 public sealed partial class OrvanoJsonContext : JsonSerializerContext;

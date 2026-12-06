@@ -215,7 +215,39 @@ public static class ContractCases
                 var id = page.GetProperty("data")[0].GetProperty("id").GetString();
                 return await c.Client.SendAsync(Request(HttpMethod.Get, $"/v1/audit_events/{id}", admin), ct);
             },
+
+            // Spec 0017. The test send runs as a dry run, so no SMTP server is needed.
+            ["smtp_settings.get"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Get, "", null, ct),
+            ["smtp_settings.update"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Patch, "", new { from_name = "Acme Mail" }, ct),
+            ["smtp_settings.delete"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Delete, "", null, ct),
+            ["smtp_settings.test"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Post, "/test", new { to = "grace@orvano.example.com" }, ct, dryRun: true),
         };
+
+    private static async Task<HttpResponseMessage> SmtpCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct, bool dryRun = false)
+    {
+        var admin = await c.AdminAsync(ct);
+        using (var saved = await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/email/smtp", admin, new
+        {
+            host = "smtp.example.com",
+            port = 587,
+            security = "starttls",
+            username = "mailer",
+            password = "smtp-password",
+            from_address = "auth@example.com",
+            from_name = "Acme",
+        }), ct))
+        {
+            saved.EnsureSuccessStatusCode();
+        }
+
+        var request = Request(method, $"/v1/email/smtp{path}", admin, json);
+        if (dryRun)
+        {
+            request.Headers.Add("Orvano-Dry-Run", "true");
+        }
+
+        return await c.Client.SendAsync(request, ct);
+    }
 
     private static async Task<HttpResponseMessage> ApiKeyCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct)
     {

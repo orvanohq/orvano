@@ -1,0 +1,188 @@
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Text;
+using MailKit;
+using MailKit.Net.Smtp;
+using MailKit.Security;
+using Microsoft.Extensions.Options;
+using MimeKit;
+using Orvano.Infrastructure.Secrets;
+
+namespace Orvano.Modules.Email.Smtp;
+
+/// <summary>Where and how to send: the saved settings with the password opened, for one send.</summary>
+internal sealed record SmtpEndpoint(string Host, int Port, SmtpSecurity Security, string? Username, SecretValue? Password);
+
+/// <summary>The step of the SMTP conversation a failure happened in.</summary>
+internal enum SmtpStep
+{
+    Connect,
+    Authenticate,
+    Send,
+}
+
+/// <summary>
+/// Why a send failed (spec 0017, "Failure classification"): the text an admin or developer reads, whether resending
+/// can help, and for a refused reply its status code.
+/// </summary>
+internal sealed record SmtpFailure(string Text, bool Permanent, SmtpStep Step, int? StatusCode)
+{
+    public const int MaxLength = 1000;
+
+    /// <summary>Removes control characters and cuts the text to 1,000 characters.</summary>
+    public static string Clean(string text)
+    {
+        var builder = new StringBuilder(Math.Min(text.Length, MaxLength));
+        var space = false;
+        foreach (var c in text)
+        {
+            if (char.IsControl(c) || char.IsWhiteSpace(c))
+            {
+                space = builder.Length > 0;
+                continue;
+            }
+
+            if (space)
+            {
+                builder.Append(' ');
+                space = false;
+            }
+
+            builder.Append(c);
+            if (builder.Length >= MaxLength)
+            {
+                break;
+            }
+        }
+
+        return builder.Length > MaxLength ? builder.ToString(0, MaxLength) : builder.ToString();
+    }
+}
+
+/// <summary>
+/// An extra certificate check for the SMTP connection. Empty in the product, where the system's trust store decides
+/// alone (spec 0017, "TLS"); the tests set it to trust their Mailpit's self signed certificate.
+/// </summary>
+internal sealed class SmtpCertificateTrust
+{
+    public RemoteCertificateValidationCallback? Callback { get; init; }
+}
+
+/// <summary>
+/// One SMTP conversation per email through MailKit: connect, authenticate when a username is saved, send, quit (spec
+/// 0017, "The SMTP conversation"). The whole send runs under <c>Email:Smtp:Timeout</c>. Every failure comes back as an
+/// <see cref="SmtpFailure"/>; a cancellation by the caller's own token is thrown.
+/// </summary>
+internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificateTrust trust)
+{
+    public async Task<SmtpFailure?> SendAsync(SmtpEndpoint endpoint, MimeMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(message);
+        var timeout = options.Value.Smtp.Timeout;
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timer.CancelAfter(timeout);
+        using var client = new SmtpClient
+        {
+            CheckCertificateRevocation = false,
+            Timeout = (int)timeout.TotalMilliseconds,
+        };
+        if (trust.Callback is { } callback)
+        {
+            client.ServerCertificateValidationCallback = callback;
+        }
+
+        var where = $"{endpoint.Host}:{endpoint.Port}";
+        var step = SmtpStep.Connect;
+        try
+        {
+            await client.ConnectAsync(endpoint.Host, endpoint.Port, SocketOptions(endpoint.Security), timer.Token).ConfigureAwait(false);
+            if (endpoint.Username is { } username)
+            {
+                step = SmtpStep.Authenticate;
+                await client.AuthenticateAsync(username, endpoint.Password?.Reveal() ?? "", timer.Token).ConfigureAwait(false);
+            }
+
+            step = SmtpStep.Send;
+            await client.SendAsync(message, timer.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
+        {
+            return Temporary(step, $"Timed out at {where} while {Words(step)}.");
+        }
+        catch (Exception exception)
+        {
+            return Classify(exception, step, where);
+        }
+
+        // The server accepted the message; a failed goodbye changes nothing.
+        try
+        {
+            await client.DisconnectAsync(true, timer.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Ignored on purpose.
+        }
+
+        return null;
+    }
+
+    /// <summary>Sorts a failure into permanent (resending changes nothing) or temporary (an admin can fix it, or it passes).</summary>
+    public static SmtpFailure Classify(Exception exception, SmtpStep step, string where)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        switch (exception)
+        {
+            case SmtpCommandException command:
+                var status = (int)command.StatusCode;
+                var permanent = status is >= 500 and < 600 && command.ErrorCode is SmtpErrorCode.RecipientNotAccepted or SmtpErrorCode.MessageNotAccepted;
+                return new SmtpFailure(SmtpFailure.Clean($"{status} {command.Message}"), permanent, step, status);
+
+            case AuthenticationException: // ServiceNotAuthenticatedException and SaslException are both one
+                return Temporary(step, $"The SMTP server at {where} refused the username or password: {exception.Message}");
+
+            case SslHandshakeException:
+                return Temporary(step, $"The TLS handshake with {where} failed: the certificate was not trusted, or the server does not speak TLS on this port. {exception.Message}");
+
+            case NotSupportedException when step == SmtpStep.Connect:
+                return Temporary(step, $"The SMTP server at {where} does not offer STARTTLS. Choose tls or none, or another port.");
+
+            case NotSupportedException when step == SmtpStep.Authenticate:
+                return Temporary(step, $"The SMTP server at {where} does not offer authentication. Remove the username and password.");
+
+            case SmtpProtocolException:
+                return Temporary(step, $"The SMTP server at {where} broke the protocol while {Words(step)}: {exception.Message}");
+
+            case SocketException socket:
+                return Temporary(step, $"Could not connect to {where}: {socket.Message}");
+
+            case IOException:
+                return Temporary(step, $"The connection to {where} failed while {Words(step)}: {exception.Message}");
+
+            default:
+                return Temporary(step, $"Sending through {where} failed while {Words(step)}: {exception.Message}");
+        }
+    }
+
+    private static SmtpFailure Temporary(SmtpStep step, string text) => new(SmtpFailure.Clean(text), false, step, null);
+
+    private static string Words(SmtpStep step) => step switch
+    {
+        SmtpStep.Connect => "connecting",
+        SmtpStep.Authenticate => "signing in",
+        _ => "sending the email",
+    };
+
+    private static SecureSocketOptions SocketOptions(SmtpSecurity security) => security switch
+    {
+        SmtpSecurity.None => SecureSocketOptions.None,
+        SmtpSecurity.StartTls => SecureSocketOptions.StartTls,
+        SmtpSecurity.Tls => SecureSocketOptions.SslOnConnect,
+        _ => throw new ArgumentOutOfRangeException(nameof(security)),
+    };
+}

@@ -11,6 +11,7 @@ import { PlatformService } from "./services/platform.ts";
 import { ProjectService } from "./services/project.ts";
 import { SetupService } from "./services/setup.ts";
 import { SigningKeyService } from "./services/signing-key.ts";
+import { SmtpSettingsService } from "./services/smtp-settings.ts";
 
 export * from "./services/account.ts";
 export * from "./services/api-key.ts";
@@ -21,6 +22,7 @@ export * from "./services/platform.ts";
 export * from "./services/project.ts";
 export * from "./services/setup.ts";
 export * from "./services/signing-key.ts";
+export * from "./services/smtp-settings.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
 
@@ -29,6 +31,7 @@ export type ManagementServices = {
   readonly account: AccountService;
   readonly apiKey: ApiKeyService;
   readonly auditEvents: AuditEventsService;
+  readonly smtpSettings: SmtpSettingsService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
   readonly platform: PlatformService;
@@ -43,6 +46,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     account: new AccountService(transport),
     apiKey: new ApiKeyService(transport),
     auditEvents: new AuditEventsService(transport),
+    smtpSettings: new SmtpSettingsService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),
     platform: new PlatformService(transport),

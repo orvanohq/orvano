@@ -21,7 +21,7 @@ public static class Extensions
     /// class; <c>TelemetryMeterTests</c> fails when a <c>MeterName</c> is missing here or a name here has no class.
     /// </summary>
     public static IReadOnlyList<string> OrvanoMeters { get; } =
-        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit"];
+        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email"];
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {

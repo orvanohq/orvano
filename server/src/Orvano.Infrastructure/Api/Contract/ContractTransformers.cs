@@ -288,6 +288,18 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
     {
         if (context.JsonPropertyInfo is { } property && Optional.InnerType(property.PropertyType) is { } inner)
         {
+            // Spec 0017: a secret that null removes (the SMTP password) is a nullable write only password string, inline,
+            // since a shared reference cannot carry null.
+            if (inner == typeof(SecretValue) && property.AttributeProvider is PropertyInfo secret
+                && Nullability.Create(secret).GenericTypeArguments is [{ ReadState: NullabilityState.Nullable }])
+            {
+                schema.Type = JsonSchemaType.String | JsonSchemaType.Null;
+                schema.Format = "password";
+                schema.WriteOnly = true;
+                schema.Metadata?.Remove("x-schema-id");
+                return;
+            }
+
             var created = await context.GetOrCreateSchemaAsync(inner, null, cancellationToken).ConfigureAwait(false);
             WireSchemaRules.CopyInto(created, schema);
             if (!inner.IsValueType && property.AttributeProvider is PropertyInfo member && schema.Type is { } type

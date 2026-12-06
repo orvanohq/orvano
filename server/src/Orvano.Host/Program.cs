@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Auth;
+using Orvano.Modules.Email;
 using Orvano.Modules.Projects;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
@@ -58,6 +59,10 @@ builder.Services.AddProjectsModule();
 // Console accounts, the instance claim and sessions (spec 0010). After Projects, whose membership directory it reads.
 builder.Services.AddAuthModule(builder.Configuration);
 
+// SMTP settings, the auth email templates and the queued auth emails (spec 0017). After Projects and Auth, whose
+// directories it reads.
+builder.Services.AddEmailModule();
+
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseBootstrapCheck>(DatabaseBootstrapCheck.Name, tags: [ReadinessTag.Ready])
     .AddCheck<PostgresReadinessCheck>(PostgresReadinessCheck.Name, tags: [ReadinessTag.Ready]);
@@ -89,6 +94,7 @@ app.MapConsoleFiles();
 var v1 = app.MapV1();
 v1.MapProjectsEndpoints();
 v1.MapAuthEndpoints();
+v1.MapEmailEndpoints();
 
 if (contract.Options is { } export)
 {

@@ -143,6 +143,9 @@ public sealed class ApiStartupTests
             ["signing_key.not_found"] = 404,
             ["signing_key.current"] = 409,
             ["signing_key.limit_reached"] = 409,
+            ["email.smtp_not_configured"] = 409,
+            ["email.send_failed"] = 502,
+            ["email.template_not_found"] = 404,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

@@ -75,7 +75,8 @@ export const instanceSettingsItem = {
   title: "Instance settings",
   icon: Settings,
   route: "/settings/",
-  description: "Email, domains, GitHub, backups and updates for this instance.",
+  description:
+    "Email settings for this instance. Domains, GitHub, backups and updates come later.",
   milestone: "M2",
   minRole: "admin",
 } as const satisfies NavItem;
