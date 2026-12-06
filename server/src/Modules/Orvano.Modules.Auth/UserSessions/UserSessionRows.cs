@@ -143,6 +143,37 @@ internal static class UserSessionRows
         return ids;
     }
 
+    /// <summary>Deletes every session of the user but <paramref name="keep"/>, answering the IDs it deleted.</summary>
+    public static async Task<List<UserSessionId>> DeleteAllButAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserId userId, UserSessionId keep, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("DELETE FROM auth.user_sessions WHERE user_id = $1 AND id <> $2 RETURNING id", connection, transaction);
+        command.Parameters.Add(Uuid(userId.Value));
+        command.Parameters.Add(Uuid(keep.Value));
+        var ids = new List<UserSessionId>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            ids.Add(UserSessionId.From(reader.GetGuid(0)));
+        }
+
+        return ids;
+    }
+
+    /// <summary>Stores the user's new password hash, its time, and the email verified time the aggregate holds.</summary>
+    public static async Task UpdatePasswordAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, User user, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await using var command = new NpgsqlCommand(
+            "UPDATE auth.users SET password_hash = $2, password_changed_at = $3, email_verified_at = $4, updated_at = $5 WHERE id = $1",
+            connection, transaction);
+        command.Parameters.Add(Uuid(user.Id.Value));
+        command.Parameters.Add(NullableText(user.PasswordHash));
+        command.Parameters.Add(NullableTime(user.PasswordChangedAt));
+        command.Parameters.Add(NullableTime(user.EmailVerifiedAt));
+        command.Parameters.Add(Time(user.UpdatedAt));
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Writes <c>user_session.ended</c> and its audit row for one session.</summary>
     public static async Task WriteEndedAsync(IOutboxWriter outbox, IAuditWriter audit, NpgsqlConnection connection, NpgsqlTransaction transaction,
         OrganizationId organizationId, ProjectId projectId, UserSessionId sessionId, UserId userId, string reason, DateTimeOffset now, CancellationToken cancellationToken)

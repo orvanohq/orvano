@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.Sessions;
+using Orvano.Modules.Auth.SignIn;
 using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Modules.Auth.Users;
 using Orvano.Modules.Auth.UserSessions;
@@ -20,8 +21,9 @@ namespace Orvano.Modules.Auth.PasswordSignIn;
 /// <summary>
 /// <c>auth.sign_in_with_password</c> (spec 0018, "Sign in"): one Argon2id verify for every attempt (the dummy hash
 /// when there is no user or no password), the same <c>401</c> for every failure, and no event or audit row for a
-/// failure. After the user lock it checks the stored hash is still the one it verified, so a reset that won a race is
-/// never undone.
+/// failure. Every attempt is counted first in the project's failure lock (<see cref="UserSignInThrottle"/>), so a
+/// locked email is never hashed. After the user lock it checks the stored hash is still the one it verified, so a reset
+/// that won a race is never undone.
 /// </summary>
 internal static partial class SignInEndpoint
 {
@@ -34,6 +36,7 @@ internal static partial class SignInEndpoint
         NpgsqlDataSource database,
         IProjectDirectory projects,
         PasswordHashGate hashes,
+        UserSignInThrottle throttle,
         SessionStarter starter,
         ChangeCommitter committer,
         IDryRunContext dryRun,
@@ -48,11 +51,23 @@ internal static partial class SignInEndpoint
         }
 
         var ip = tenant.ClientIp?.ToString() ?? "unknown";
+        var emailKey = UserSignInThrottle.KeyFor(request.Email);
+        var reservation = await throttle.ReserveAsync(project.ProjectId, emailKey, cancellationToken).ConfigureAwait(false);
+        if (reservation is Reservation.Locked locked)
+        {
+            Count(metrics, dryRun, "throttled");
+            return SessionEndpoints.Throttled(locked.RetryAfter);
+        }
 
         // Anything that is not an email is no user: no lookup, the same dummy hash and the same answer.
         var user = UserEmail.TryCreate(request.Email, out var email, out _)
             ? await FindAsync(database, project.ProjectId, email.Normalized, cancellationToken).ConfigureAwait(false)
             : null;
+
+        if (reservation is Reservation.Counted { LockedNow: true })
+        {
+            LogLocked(logger, user?.Id.ToString() ?? "unknown", ip);
+        }
 
         var stored = user?.PasswordHash;
         PasswordCheck check;
@@ -109,8 +124,8 @@ internal static partial class SignInEndpoint
             return SessionStarter.ProjectGone(project.ProjectId);
         }
 
-        var locked = await UserSessionRows.ReadUserAsync(connection, transaction, user.Id, forUpdate: true, cancellationToken).ConfigureAwait(false);
-        if (locked is null || locked.PasswordHash != stored)
+        var current = await UserSessionRows.ReadUserAsync(connection, transaction, user.Id, forUpdate: true, cancellationToken).ConfigureAwait(false);
+        if (current is null || current.PasswordHash != stored)
         {
             // A reset or a change committed between the verify and the lock: the verified password is no longer the user's.
             return Invalid(logger, metrics, dryRun, user.Id, ip);
@@ -126,13 +141,15 @@ internal static partial class SignInEndpoint
             await upgrade.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var started = await starter.StartInAsync(connection, transaction, project.OrganizationId, locked, UserSession.PasswordMethod,
+        var started = await starter.StartInAsync(connection, transaction, project.OrganizationId, current, UserSession.PasswordMethod,
             tenant.ClientIp, PasswordFlow.UserAgent(context), now, cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
 
+        // As spec 0010's sign in: a proven password clears the count, also in a dry run.
+        await throttle.ClearAsync(project.ProjectId, emailKey, cancellationToken).ConfigureAwait(false);
         starter.Completed(started);
         Count(metrics, dryRun, "success");
-        return ApiResults.Created("/v1/auth/session", starter.Body(started, locked));
+        return ApiResults.Created("/v1/auth/session", starter.Body(started, current));
     }
 
     /// <summary>The project's user with this normalized email, read under the project's wall, or <see langword="null"/>.</summary>
@@ -172,6 +189,9 @@ internal static partial class SignInEndpoint
 
     [LoggerMessage(Level = LogLevel.Information, Message = "A password sign in failed for the user {UserId} from {Ip}")]
     private static partial void LogFailed(ILogger logger, UserId userId, string ip);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Too many password sign ins failed for the user {User} from {Ip}: the email is locked for one window")]
+    private static partial void LogLocked(ILogger logger, string user, string ip);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "A password sign in failed for an unknown user from {Ip}")]
     private static partial void LogFailedUnknown(ILogger logger, string ip);

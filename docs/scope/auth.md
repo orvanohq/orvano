@@ -27,7 +27,7 @@ Spec [0018](../specs/0018-email-password-sign-in/index.md)
 - [ ] Build it: `/develop email + password sign in`
   - [x] The thread: password users, sign up and sign in ending in a session (AC-1, AC-2, AC-5, AC-6)
   - [x] The breached password check for end user and console passwords (AC-3, AC-4, AC-19)
-  - [ ] The failure lock and change password (AC-7, AC-14, AC-18)
+  - [x] The failure lock and change password (AC-7, AC-14, AC-18)
   - [ ] Email verification and password reset through links back to the app (AC-8 to AC-13, AC-15)
   - [ ] Close: leaks, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-16, AC-17, AC-19, AC-20)
 - [ ] Verify it: `/check verify email + password sign in`

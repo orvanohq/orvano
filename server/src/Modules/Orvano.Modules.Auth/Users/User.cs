@@ -90,6 +90,13 @@ internal sealed class User
     /// <summary>Sets a new password hash (a reset or a change).</summary>
     public void SetPassword(string hash, DateTimeOffset now)
     {
+        ArgumentException.ThrowIfNullOrEmpty(hash);
+        if (Email is null)
+        {
+            // ck_users_password_email: a password needs an email to sign in with.
+            throw new InvalidOperationException("A user with no email cannot have a password.");
+        }
+
         PasswordHash = hash;
         PasswordChangedAt = now;
         UpdatedAt = now;

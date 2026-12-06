@@ -101,7 +101,40 @@ internal static class AuthErrors
         "Wait until a retiring key retires, or rotate with `revoke_previous`.",
         SessionDocs);
 
+    private const string PasswordDocs = "/docs/start/password-sign-in/";
+
+    public static readonly ErrorDefinition EmailTokenInvalid = new("auth.email_token_invalid", 400, "Link not valid",
+        "The token from the emailed link is not one this project issued, or it was used, replaced by a newer link, or expired.",
+        "The link was used, replaced by a newer one, or expired. Ask for a new email.",
+        PasswordDocs);
+
+    public static readonly ErrorDefinition EmailNotConfigured = new("auth.email_not_configured", 409, "Email is not set up",
+        "This instance has no SMTP settings, so it cannot send the email this operation needs.",
+        "This instance cannot send email yet. An admin sets up SMTP in Instance settings, Email.",
+        PasswordDocs);
+
+    public static readonly ErrorDefinition EmailAlreadyVerified = new("auth.email_already_verified", 409, "Email already verified",
+        "The user's email is already verified, so there is no link to send.",
+        "Nothing to do; the user's email is verified.",
+        PasswordDocs);
+
+    public static readonly ErrorDefinition UserCurrentPasswordWrong = new("auth.current_password_wrong", 403, "Current password is wrong",
+        "A password change needs the user's current password, and the one sent is wrong. Wrong guesses count toward the user's sign in lock.",
+        "Check the current password. Repeated failures lock the email for a while.",
+        PasswordDocs);
+
+    public static readonly ErrorDefinition PasswordNotSet = new("auth.password_not_set", 409, "No password yet",
+        "The user has no password to change: a server key made the user, or they sign in another way.",
+        "This user has no password. Send a password reset email to set one.",
+        PasswordDocs);
+
+    public static readonly ErrorDefinition UserEmailMissing = new("user.email_missing", 409, "User has no email",
+        "The user has no email, so there is nothing to verify.",
+        "Only a user with an email can verify it.",
+        PasswordDocs);
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
+        [EmailTokenInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
+        RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
         RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
 }

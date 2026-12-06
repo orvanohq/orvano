@@ -14,7 +14,7 @@ namespace Orvano.Modules.Auth.PasswordSignIn;
 
 /// <summary>
 /// The email and password operations (spec 0018, "API surface"), tagged <c>client</c> and acting in the project in
-/// <c>Orvano-Project</c>: sign up and sign in, anonymous, each ending in a session.
+/// <c>Orvano-Project</c>: sign up and sign in, anonymous, each ending in a session; change, for the signed in user.
 /// </summary>
 internal static class PasswordEndpoints
 {
@@ -34,7 +34,15 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_in_with_password")
             .WithSummary("Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.InvalidCredentials, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.InvalidCredentials, AuthErrors.SignInThrottled, AuthErrors.Busy);
+
+        auth.MapPost("/password/change", ChangePasswordEndpoint.HandleAsync)
+            .RequiresNoScope()
+            .RequiresProject()
+            .WithName("auth.change_password")
+            .WithSummary("Change the signed in user's password. Every other session of the user ends; this one keeps working.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserCurrentPasswordWrong, AuthErrors.PasswordNotSet,
+                AuthErrors.SignInThrottled, AuthErrors.Busy);
     }
 }
 
