@@ -19,10 +19,19 @@ Spec [0016](../specs/0016-sessions-tokens/index.md) · code in `server/src/Modul
 - [x] Verify it: `/check verify sessions & tokens`
 - [x] Test it: `/test sessions & tokens`
 
-### 20. Email + password sign in · needs a decision · Beta
+### 20. Email + password sign in · Beta · in-progress
 The first real sign in method, and the thinnest thread through auth: sign up, verify, sign in, reset.
 **Done when:** a user can sign up, verify their email, sign in and reset a password; passwords need at least 8 characters, are hashed with Argon2id and are checked against breached passwords by default.
-- [ ] Design it (spec): `/architect email + password sign in`
+Spec [0018](../specs/0018-email-password-sign-in/index.md)
+- [x] Design it (spec): `/architect email + password sign in`
+- [ ] Build it: `/develop email + password sign in`
+  - [ ] The thread: password users, sign up and sign in ending in a session (AC-1, AC-2, AC-5, AC-6)
+  - [ ] The breached password check for end user and console passwords (AC-3, AC-4, AC-19)
+  - [ ] The failure lock and change password (AC-7, AC-14, AC-18)
+  - [ ] Email verification and password reset through links back to the app (AC-8 to AC-13, AC-15)
+  - [ ] Close: leaks, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-16, AC-17, AC-19, AC-20)
+- [ ] Verify it: `/check verify email + password sign in`
+- [ ] Test it: `/test email + password sign in`
 
 ### 23. Magic link & email passcode · needs a decision · Beta
 Sign in without a password, from an emailed link or a one time passcode.
