@@ -61,6 +61,14 @@
       "skillPath": "plugins/dotnet-aspnetcore/skills/dotnet-webapi/SKILL.md",
       "computedHash": "2aedc615b14b3027800a556a4bf0c28f28f21b09ffc7a546c3865f08a26b79b0"
     },
+    "mailpit-integration": {
+      "source": "Aaronontheweb/dotnet-skills",
+      "commit": "a84071d34632f713ee74f9826c0312475fe83e07",
+      "sourceType": "github",
+      "skillPath": "skills/aspire-mailpit-integration/SKILL.md",
+      "computedHash": "f3af425330729c06cc1ad22c760809cf37dace3dc9d3fa838605b55528b49fe1",
+      "installMode": "copy"
+    },
     "nextjs-app-router-patterns": {
       "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
