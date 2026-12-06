@@ -15,6 +15,8 @@
 
 > Amended 2026-12-05 by [spec 0015](../0015-sdk-generator/index.md): the SDK generator adds no field to `x-orvano-sdk` and reads all three files. It owns the drift check as `generate --check`, which CI runs right after `contract export --check`.
 
+> Amended 2026-12-05 by [spec 0016](../0016-sessions-tokens/index.md): the `bearer` scheme describes both server keys and end user access tokens (ES256 JWTs), and `x-orvano-sdk` sets `idempotency_key` to false on an operation marked `.IgnoresIdempotencyKey()`.
+
 ## Summary
 
 This spec builds the pipeline that turns the server's own code into one machine readable contract: `contract/openapi.json` (every `/v1` endpoint), `contract/events.yaml` (every event) and `contract/errors.yaml` (every error code). One command in the `orvano` host writes the three files, CI fails when they are out of date, and a running instance serves the same data under `/v1/contract`. Every response in the integration tests is checked against the contract, so the files cannot quietly drift away from what the server really does. The SDKs, the CLI, the MCP tools and the docs are all generated from these files later, so this is the one place where "what the API is" gets written down.

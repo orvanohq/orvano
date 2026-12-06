@@ -336,8 +336,8 @@ test.describe("AC-6: the docs home", () => {
   // Spec 0004 shipped one group; spec 0005 adds Concepts after it; spec 0006 adds API last; spec 0007 adds Contract to API;
   // spec 0008 adds Events to Concepts; spec 0009 adds Secrets encryption to Concepts; spec 0010 adds First run;
   // spec 0011 adds Members and roles; spec 0012 adds Projects and platforms; spec 0013 adds API keys; spec 0014
-  // adds Audit log.
-  test("the sidebar starts with Start here, holding Overview, Check your server, First run, Members and roles, Projects and platforms, API keys and Audit log, then Concepts, then API", async ({
+  // adds Audit log; spec 0016 adds Sessions and tokens after API keys.
+  test("the sidebar starts with Start here, holding Overview, Check your server, First run, Members and roles, Projects and platforms, API keys, Sessions and tokens and Audit log, then Concepts, then API", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -354,6 +354,7 @@ test.describe("AC-6: the docs home", () => {
       "Members and roles",
       "Projects and platforms",
       "API keys",
+      "Sessions and tokens",
       "Audit log",
       "IDs",
       "Project isolation",

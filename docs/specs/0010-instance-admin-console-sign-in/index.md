@@ -11,6 +11,8 @@
 
 > Amended 2026-12-02 by [spec 0014](../0014-audit-log/index.md): the handoff is done: reading maps the literal actor type `anonymous` through `AuditActorType` in `Orvano.Wire`, which lists it; `ActorType` is unchanged.
 
+> Amended 2026-12-05 by [spec 0016](../0016-sessions-tokens/index.md): `Authorize` gains a user surface step after the key surface step: a `user` caller (an access token) on an endpoint whose surface is not `client` gets `403` `auth.forbidden`. `CredentialErrors` adds the four token codes, and `RejectionLimiter` adds the keyed singleton `"user_tokens"`.
+
 ## Summary
 
 This spec decides how a fresh Orvano instance gets its first admin and how people sign in to the console. While nobody has claimed the instance, `orvano` logs a one time setup token. The person who enters it on `/console/setup/` becomes the instance admin, and a stranger who finds the server first cannot. Console sessions are random tokens in a host only cookie, stored in the database only as a hash, so they can be ended at once. Every change also needs a CSRF header (a check that the request came from the console itself, not from another site). For building, this means a new `Auth` module, a members table pulled forward from feature 13, the `Identify` and `Authorize` stages of the `/v1` pipeline (every endpoint now needs a signed in caller unless it is marked anonymous), two console screens, an account menu, a host command that resets a lost password, and one new package (NSec, for Argon2id password hashing).

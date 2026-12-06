@@ -340,6 +340,31 @@ key_secret="$(jq -r .secret "$WORK/api.body")"
   || fail "the revoked key was not refused as api_key.revoked: $(cat "$WORK/api.body")"
 pass "POST /v1/api_keys -> 201, GET /v1/api_key with the key -> 200, DELETE the key, then 401 api_key.revoked"
 
+# Spec 0016, AC-24: with a key holding auth.read and auth.write, create a user and start a session; read it with the
+# access token, refresh, sign out, and see the access token refused as auth.session_ended, all through Caddy.
+[[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke auth","scopes":["auth.read","auth.write"]}')" == 201 ]] \
+  || fail "the auth key create did not answer 201: $(cat "$WORK/api.body")"
+auth_key="$(jq -r .secret "$WORK/api.body")"
+[[ "$(api POST /v1/users -H "Authorization: Bearer $auth_key" -H 'Content-Type: application/json' -d '{"email":"user@orvano.example.com"}')" == 201 ]] \
+  || fail "the user create did not answer 201: $(cat "$WORK/api.body")"
+user_id="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST "/v1/users/$user_id/sessions" -H "Authorization: Bearer $auth_key" -H 'Content-Type: application/json' -d '{}')" == 201 ]] \
+  || fail "the session start did not answer 201: $(cat "$WORK/api.body")"
+access_token="$(jq -r .access_token "$WORK/api.body")"
+refresh_token="$(jq -r .refresh_token "$WORK/api.body")"
+[[ "$refresh_token" =~ ^orr_[0-9a-hjkmnp-tv-z]{48}$ ]] || fail "the refresh token has the wrong form"
+[[ "$(api GET /v1/auth/session -H "Authorization: Bearer $access_token" -H "Orvano-Project: $project_id")" == 200 \
+  && "$(jq -r .user.id "$WORK/api.body")" == "$user_id" ]] || fail "the access token could not read its session: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/auth/sessions/refresh -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg t "$refresh_token" '{refresh_token: $t}')")" == 200 ]] || fail "the refresh did not answer 200: $(cat "$WORK/api.body")"
+access_token="$(jq -r .access_token "$WORK/api.body")"
+[[ "$(api DELETE /v1/auth/session -H "Authorization: Bearer $access_token" -H "Orvano-Project: $project_id")" == 204 ]] \
+  || fail "the sign out did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/auth/session -H "Authorization: Bearer $access_token" -H "Orvano-Project: $project_id")" == 401 \
+  && "$(jq -r .code "$WORK/api.body")" == auth.session_ended ]] || fail "the signed out token was not refused as auth.session_ended: $(cat "$WORK/api.body")"
+pass "POST /v1/users and /v1/users/{id}/sessions -> 201, GET /v1/auth/session -> 200, refresh -> 200, sign out, then 401 auth.session_ended"
+
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
 pass "DELETE the project -> 204 and then 404"

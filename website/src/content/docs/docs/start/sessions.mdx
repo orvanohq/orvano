@@ -1,0 +1,104 @@
+---
+title: Sessions and tokens
+description: How a user's session works, how to start one from your backend, refresh it, sign out, and check access tokens in your own API.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every way a user signs in to your app ends in the same session. A session gives your app two tokens:
+
+| Token         | What it is                                                                                                   | Lives for                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Access token  | A signed JSON Web Token (JWT) that says who the user is. Your app sends it on every call.                    | 15 minutes                                                          |
+| Refresh token | A random secret, `orr_` and 48 characters. Your app swaps it for a new pair before the access token expires. | Until the session ends: 30 days without a refresh, one year at most |
+
+Orvano checks the session behind every access token on every request, so signing out works at once.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## Start a session from your backend
+
+Sign in methods (email and password, magic links, Google and Apple) arrive in later releases and each ends in this same session. Today, and for good if you bring your own sign in, your backend starts the session itself with a [server key](/docs/start/api-keys/) that holds `auth.read` and `auth.write`:
+
+1. `POST /v1/users` creates the user, with an optional `email`. An email is unique within the project; a second user with the same email answers `409` `user.email_taken`.
+2. `POST /v1/users/{user_id}/sessions` starts a session and answers both tokens. You may pass the user's `ip` and `user_agent` as your backend saw them.
+
+The answer holds the tokens this once. Hand them to your app over your own secure channel.
+
+<Sample file="typescript/server-sign-in.ts" />
+
+A project keeps up to 50 sessions per user. Starting one more ends the session refreshed longest ago.
+
+## Call Orvano with the access token
+
+Send the access token in the `Authorization` header, with the project in `Orvano-Project`:
+
+```http
+GET /v1/auth/session HTTP/1.1
+Host: orvano.example.com
+Authorization: Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6InNna18...
+Orvano-Project: prj_01jf8k2m4q0000000000000000
+```
+
+An access token reaches only `client` endpoints, the ones your app calls. Server and console endpoints answer `403` `auth.forbidden`. `GET /v1/auth/session` answers the session and the user.
+
+## Refresh the session
+
+`POST /v1/auth/sessions/refresh` with the refresh token in the body and the project in `Orvano-Project` answers a new access token and a new refresh token. It needs no other credential.
+
+**A refresh token works once.** Store the new one before you use it, and drop the old one. If the old one comes back later, Orvano assumes it was stolen: it ends the whole session and answers `401` `auth.refresh_token_reused`, so both the thief and the user must sign in again.
+
+Two browser tabs that refresh at the same moment would trip that alarm, so Orvano gives a **10 second grace**: the old token sent again within 10 seconds of its swap answers the same new refresh token and a fresh access token, and changes nothing. Refresh ignores `Idempotency-Key`; the grace is its retry safety. After the grace, a retried refresh ends the session, so keep the newest token even when an answer arrives late.
+
+A session ends after 30 days without a refresh, and one year after it began however often it refreshes. Refreshing a session past either limit answers `401` `auth.session_ended`.
+
+## Sign out
+
+- `DELETE /v1/auth/session` with the access token ends this session.
+- `DELETE /v1/auth/sessions` ends every session of the user in this project (sign out everywhere).
+- `DELETE /v1/users/{user_id}/sessions` with a server key does the same from your backend.
+
+The next request with any of those access tokens answers `401` `auth.session_ended`, and their refresh tokens answer `401` `auth.refresh_token_invalid`.
+
+## Check access tokens in your own API
+
+Your own backend can check an access token without calling Orvano. Each project publishes its public keys (a JWKS) at:
+
+```text
+https://orvano.example.com/v1/auth/projects/prj_01jf8k2m4q0000000000000000/jwks
+```
+
+The token's header names its key in `kid` and its algorithm, always `ES256`. Its claims are `iss` (`orvano`), `aud` (the project ID), `sub` (the user ID), `sid` (the session ID), `iat` and `exp`. When you check one:
+
+- Accept only `ES256`, and check that `aud` equals your project's ID, so a token of another project is refused.
+- Fetch the JWKS again when a token names a `kid` you have not seen: a rotated key appears there first.
+- Cache the JWKS for up to 5 minutes; Orvano sends `Cache-Control: public, max-age=300`.
+
+**A token checked offline stays valid until its `exp`**, even after the user signs out, because your API does not ask Orvano. That is at most 15 minutes. Where a sign out must take effect at once, call Orvano instead.
+
+## Rotate the signing key
+
+Each project signs its tokens with its own key. A developer or admin can rotate it on the project's **Settings** page, under **Signing keys**:
+
+- **Rotate key** makes a new key that signs new tokens at once. The old key keeps verifying tokens for 20 minutes (the access token lifetime plus 5 minutes), then retires. Nobody notices.
+- **Revoke the previous key now** deletes every other key at once. Use it when a key leaked. Every signed in user's access token stops working until their app refreshes it; refresh tokens keep working, so users stay signed in.
+
+A retiring key can also be revoked on its own. A project holds at most 5 keys that are current or retiring; a rotation past that answers `409` `signing_key.limit_reached`.
+
+## Error codes
+
+| Code                         | Status | What to do                                                                                                                    |
+| ---------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `auth.token_invalid`         | 401    | The token is malformed, forged, or signed by a retired key. Sign in again; if you check tokens yourself, fetch the JWKS again |
+| `auth.token_expired`         | 401    | Refresh the session, then retry                                                                                               |
+| `auth.session_ended`         | 401    | The user signed out, was signed out, or the session expired. Sign in again                                                    |
+| `auth.token_lookups_limited` | 429    | This address sent many tokens that do not exist. Fix the token your code sends, then wait `Retry-After` seconds               |
+| `auth.refresh_token_invalid` | 401    | Sign in again. A refresh token works once; keep the newest one                                                                |
+| `auth.refresh_token_reused`  | 401    | An old refresh token came back, so the session was ended. Sign in again, and store only the newest token                      |
+| `user.not_found`             | 404    | Check the user ID; it starts with `usr_`                                                                                      |
+| `user.email_taken`           | 409    | A user of this project already has this email. Get that user instead                                                          |
+| `signing_key.not_found`      | 404    | List the project's signing keys; a retired key is gone                                                                        |
+| `signing_key.current`        | 409    | Rotate first; to drop the current key at once, rotate with `revoke_previous`                                                  |
+| `signing_key.limit_reached`  | 409    | Wait until a retiring key retires, or rotate with `revoke_previous`                                                           |
+
+Sixty failed token lookups from one address within a minute lock that address out for the rest of the minute. A token whose key Orvano has already seen skips that limit, so users behind a shared office or carrier address keep working.
