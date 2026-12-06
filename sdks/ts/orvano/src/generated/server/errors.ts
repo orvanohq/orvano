@@ -15,10 +15,22 @@ export type OrvanoErrorCode =
   | "api_key.revoked"
   /** Not allowed */
   | "auth.forbidden"
+  /** Refresh token not valid */
+  | "auth.refresh_token_invalid"
+  /** Refresh token used twice */
+  | "auth.refresh_token_reused"
   /** Sign in required */
   | "auth.required"
   /** This key lacks a scope */
   | "auth.scope_required"
+  /** Session ended */
+  | "auth.session_ended"
+  /** Access token expired */
+  | "auth.token_expired"
+  /** Access token not valid */
+  | "auth.token_invalid"
+  /** Too many unknown tokens */
+  | "auth.token_lookups_limited"
   /** Console not built */
   | "console.not_built"
   /** Invalid dry run header */
@@ -43,6 +55,10 @@ export type OrvanoErrorCode =
   | "pagination.limit_invalid"
   /** Wrong project for this credential */
   | "project.mismatch"
+  /** Project not found */
+  | "project.not_found"
+  /** This call needs a project */
+  | "project.required"
   /** Too many requests */
   | "rate_limit.exceeded"
   /** Invalid request */
@@ -63,4 +79,8 @@ export type OrvanoErrorCode =
   | "route.not_found"
   /** Service unavailable */
   | "service.unavailable"
+  /** Email already in use */
+  | "user.email_taken"
+  /** User not found */
+  | "user.not_found"
   | (string & {});

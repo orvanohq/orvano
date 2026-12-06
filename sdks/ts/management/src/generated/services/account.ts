@@ -22,7 +22,7 @@ export class AccountService {
   /**
    * Change the signed in account's name or password.
    *
-   * Errors: `account.current_password_wrong`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.csrf_failed`, `auth.sign_in_throttled`.
+   * Errors: `account.current_password_wrong`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.csrf_failed`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   update(
     body: UpdateAccountRequest = {},
@@ -48,7 +48,7 @@ export class AccountService {
    * Get the signed in account, its organization and the CSRF token for changes.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   getSession(options?: CallOptions): Promise<Session> {
     return this.#transport.request<Session>(
@@ -69,7 +69,7 @@ export class AccountService {
   /**
    * Sign out of this session.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deleteSession(options?: WriteOptions): Promise<void> {
     return this.#transport.request<void>(
@@ -116,7 +116,7 @@ export class AccountService {
   /**
    * Sign out of every session of the signed in account, this one included.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deleteSessions(options?: WriteOptions): Promise<void> {
     return this.#transport.request<void>(
@@ -146,7 +146,7 @@ export class AccountDryRun {
   /**
    * Change the signed in account's name or password.
    *
-   * Errors: `account.current_password_wrong`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.csrf_failed`, `auth.sign_in_throttled`.
+   * Errors: `account.current_password_wrong`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.csrf_failed`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   update(
     body: UpdateAccountRequest = {},
@@ -171,7 +171,7 @@ export class AccountDryRun {
   /**
    * Sign out of this session.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deleteSession(options?: CallOptions): Promise<DryRunResult<null>> {
     return this.#transport.request<DryRunResult<null>>(
@@ -218,7 +218,7 @@ export class AccountDryRun {
   /**
    * Sign out of every session of the signed in account, this one included.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deleteSessions(options?: CallOptions): Promise<DryRunResult<null>> {
     return this.#transport.request<DryRunResult<null>>(

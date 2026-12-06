@@ -49,7 +49,7 @@ export class AuditEventsService {
    * List the instance's audit events, newest first, narrowed by project, actor, action, target, time or request.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.query_timeout`, `auth.role_required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.query_timeout`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   list(
     params: AuditEventsListParams = {},
@@ -95,7 +95,7 @@ export class AuditEventsService {
    * Get one audit event with every field and its diff.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.not_found`, `audit_event.query_timeout`, `auth.role_required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.not_found`, `audit_event.query_timeout`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   get(
     auditEventId: AuditEventId,

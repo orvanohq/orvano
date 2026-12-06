@@ -3,14 +3,41 @@
 /// The error codes of an Orvano problem answer: every code the calls of this package declare, and every platform
 /// code. A newer server may answer others, so a code stays a [String].
 abstract final class OrvanoErrorCodes {
+  /// API key expired
+  static const String apiKeyExpired = 'api_key.expired';
+
+  /// API key not valid
+  static const String apiKeyInvalid = 'api_key.invalid';
+
+  /// Too many unknown keys
+  static const String apiKeyLookupsLimited = 'api_key.lookups_limited';
+
+  /// API key revoked
+  static const String apiKeyRevoked = 'api_key.revoked';
+
   /// Not allowed
   static const String authForbidden = 'auth.forbidden';
+
+  /// Refresh token not valid
+  static const String authRefreshTokenInvalid = 'auth.refresh_token_invalid';
+
+  /// Refresh token used twice
+  static const String authRefreshTokenReused = 'auth.refresh_token_reused';
 
   /// Sign in required
   static const String authRequired = 'auth.required';
 
-  /// This key lacks a scope
-  static const String authScopeRequired = 'auth.scope_required';
+  /// Session ended
+  static const String authSessionEnded = 'auth.session_ended';
+
+  /// Access token expired
+  static const String authTokenExpired = 'auth.token_expired';
+
+  /// Access token not valid
+  static const String authTokenInvalid = 'auth.token_invalid';
+
+  /// Too many unknown tokens
+  static const String authTokenLookupsLimited = 'auth.token_lookups_limited';
 
   /// Console not built
   static const String consoleNotBuilt = 'console.not_built';
@@ -44,6 +71,15 @@ abstract final class OrvanoErrorCodes {
 
   /// Invalid limit
   static const String paginationLimitInvalid = 'pagination.limit_invalid';
+
+  /// Wrong project for this credential
+  static const String projectMismatch = 'project.mismatch';
+
+  /// Project not found
+  static const String projectNotFound = 'project.not_found';
+
+  /// This call needs a project
+  static const String projectRequired = 'project.required';
 
   /// Too many requests
   static const String rateLimitExceeded = 'rate_limit.exceeded';

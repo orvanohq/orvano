@@ -2,16 +2,22 @@
 
 import 'package:orvano/src/core/core.dart';
 
+import 'services/auth.dart';
 import 'services/contract.dart';
 
 export 'errors.dart';
 export 'models.dart';
+export 'services/auth.dart';
 export 'services/contract.dart';
 
 /// The client services, one per group.
 final class ClientServices {
   /// Builds every client service on one transport.
-  ClientServices(Transport transport) : contract = ContractService(transport);
+  ClientServices(Transport transport)
+      : auth = AuthService(transport),
+        contract = ContractService(transport);
+
+  final AuthService auth;
 
   final ContractService contract;
 }

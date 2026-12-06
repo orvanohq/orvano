@@ -41,10 +41,16 @@ export type OrvanoErrorCode =
   | "auth.required"
   /** Your role can't do this */
   | "auth.role_required"
-  /** This key lacks a scope */
-  | "auth.scope_required"
+  /** Session ended */
+  | "auth.session_ended"
   /** Too many failed sign ins */
   | "auth.sign_in_throttled"
+  /** Access token expired */
+  | "auth.token_expired"
+  /** Access token not valid */
+  | "auth.token_invalid"
+  /** Too many unknown tokens */
+  | "auth.token_lookups_limited"
   /** Console not built */
   | "console.not_built"
   /** Invalid dry run header */
@@ -117,4 +123,10 @@ export type OrvanoErrorCode =
   | "setup.already_claimed"
   /** Setup token is wrong */
   | "setup.token_invalid"
+  /** This is the current key */
+  | "signing_key.current"
+  /** Too many signing keys */
+  | "signing_key.limit_reached"
+  /** Signing key not found */
+  | "signing_key.not_found"
   | (string & {});
