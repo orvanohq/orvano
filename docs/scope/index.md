@@ -39,7 +39,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 16 | Audit log | M1 | done |
 | 17 | SDK generator | M2 | done |
 | 18 | Sessions & tokens | M2 | done |
-| 19 | SMTP & auth emails | M2 | planned |
+| 19 | SMTP & auth emails | M2 | in-progress |
 | 20 | Email + password sign in | M2 | planned |
 | 21 | TypeScript SDK core | M2 | planned |
 | 22 | Dart SDK core | M2 | planned |
@@ -122,6 +122,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 99 | Security review & threat model | M10 | planned |
 | 100 | Public beta | M11 | planned |
 | 101 | Gate: v1.0 release | M11 | planned |
+| 102 | Console account emails | M2 | planned |
 
 ## Areas
 
@@ -136,7 +137,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Functions](functions.md): features 54 to 58, 60, 61 · 0 of 7 done
 - [Webhooks](webhooks.md): features 62, 63 · 0 of 2 done
 - [Sites](sites.md): features 81 to 85 · 0 of 5 done
-- [Email](email.md): features 19, 64, 65 · 0 of 3 done
+- [Email](email.md): features 19, 64, 65, 102 · 0 of 4 done
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 0 of 11 done
 - [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 1 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 0 of 6 done
