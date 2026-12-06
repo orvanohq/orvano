@@ -743,7 +743,7 @@ events:
       additionalProperties: false
   - type: "user.created"
     summary: "A user was created"
-    description: "Sent when a server key creates an end user of a project. Its audit row records only whether an email was set, never the email."
+    description: "Sent when an end user is created: by a server key, or by signing up with an email and a password. Its audit row records only whether an email and a password were set, never the email."
     resource: null
     payload:
       type: "object"
@@ -762,6 +762,99 @@ events:
         - "user_id"
         - "project_id"
         - "email"
+      additionalProperties: false
+  - type: "user.email_verified"
+    summary: "A user verified their email"
+    description: "Sent when a user proves their email, from a verification link or by completing a password reset. It proves the inbox, not who set the password."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        via:
+          type: "string"
+      required:
+        - "user_id"
+        - "project_id"
+        - "via"
+      additionalProperties: false
+  - type: "user.password_changed"
+    summary: "A user's password changed"
+    description: "Sent when a user sets a new password, by a reset (which ends every session of the user) or a change (which ends every other session)."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type: "string"
+        sessions_ended:
+          type: "integer"
+      required:
+        - "user_id"
+        - "project_id"
+        - "reason"
+        - "sessions_ended"
+      additionalProperties: false
+  - type: "user.password_reset_requested"
+    summary: "A password reset email was queued"
+    description: "Sent when someone asks for a password reset for an email a user of the project has. An email no user has sends nothing. A newer link replaces the older one."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        email_id:
+          type: "string"
+          pattern: "^eml_[0-9a-hjkmnp-tv-z]{26}$"
+        expires_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "user_id"
+        - "project_id"
+        - "email_id"
+        - "expires_at"
+      additionalProperties: false
+  - type: "user.verification_requested"
+    summary: "A verification email was queued"
+    description: "Sent when a sign up with a `redirect_url`, or a user asking again, queues an email whose link proves the user's email. A newer link replaces the older one."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        email_id:
+          type: "string"
+          pattern: "^eml_[0-9a-hjkmnp-tv-z]{26}$"
+        expires_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "user_id"
+        - "project_id"
+        - "email_id"
+        - "expires_at"
       additionalProperties: false
   - type: "user_session.created"
     summary: "A user signed in"
@@ -789,7 +882,7 @@ events:
       additionalProperties: false
   - type: "user_session.ended"
     summary: "A user session ended"
-    description: "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, or the oldest session evicted at the cap. Its access tokens are refused from the next request."
+    description: "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, or a password reset or change. Its access tokens are refused from the next request."
     resource: null
     payload:
       type: "object"

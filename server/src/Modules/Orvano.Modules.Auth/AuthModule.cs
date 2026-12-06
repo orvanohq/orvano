@@ -69,6 +69,7 @@ public static class AuthModule
         services.AddHostedService<SetupAnnouncer>();
         services.AddSingleton<SessionTokens>();
         services.AddSingleton<SignInThrottle>();
+        services.AddSingleton<UserSignInThrottle>();
         services.AddScoped<SessionIssuer>();
         services.AddSingleton<IInstanceClaim, InstanceClaimReader>();
         services.AddSingleton<IAccountDirectory, AccountDirectory>();
@@ -100,7 +101,11 @@ public static class AuthModule
             SigningKeyRevoked.Definition,
             UserCreated.Definition,
             UserSessionCreated.Definition,
-            UserSessionEnded.Definition);
+            UserSessionEnded.Definition,
+            UserVerificationRequested.Definition,
+            UserEmailVerified.Definition,
+            UserPasswordResetRequested.Definition,
+            UserPasswordChanged.Definition);
 
         services.AddEventConsumer<AuthMembersConsumer>();
         services.AddEventConsumer<AuthProjectsConsumer>();

@@ -145,6 +145,34 @@ errors:
     default_hint: "Send the request from the console. Behind a proxy, check that Api:TrustedProxies lets Orvano see the real scheme and host."
     docs_path: "/docs/api/errors/#auth.csrf_failed"
     type: "https://orvano.dev/errors/auth.csrf_failed"
+  - code: "auth.current_password_wrong"
+    status: 403
+    title: "Current password is wrong"
+    description: "A password change needs the user's current password, and the one sent is wrong. Wrong guesses count toward the user's sign in lock."
+    default_hint: "Check the current password. Repeated failures lock the email for a while."
+    docs_path: "/docs/start/password-sign-in/"
+    type: "https://orvano.dev/errors/auth.current_password_wrong"
+  - code: "auth.email_already_verified"
+    status: 409
+    title: "Email already verified"
+    description: "The user's email is already verified, so there is no link to send."
+    default_hint: "Nothing to do; the user's email is verified."
+    docs_path: "/docs/start/password-sign-in/"
+    type: "https://orvano.dev/errors/auth.email_already_verified"
+  - code: "auth.email_not_configured"
+    status: 409
+    title: "Email is not set up"
+    description: "This instance has no SMTP settings, so it cannot send the email this operation needs."
+    default_hint: "This instance cannot send email yet. An admin sets up SMTP in Instance settings, Email."
+    docs_path: "/docs/start/password-sign-in/"
+    type: "https://orvano.dev/errors/auth.email_not_configured"
+  - code: "auth.email_token_invalid"
+    status: 400
+    title: "Link not valid"
+    description: "The token from the emailed link is not one this project issued, or it was used, replaced by a newer link, or expired."
+    default_hint: "The link was used, replaced by a newer one, or expired. Ask for a new email."
+    docs_path: "/docs/start/password-sign-in/"
+    type: "https://orvano.dev/errors/auth.email_token_invalid"
   - code: "auth.forbidden"
     status: 403
     title: "Not allowed"
@@ -166,6 +194,13 @@ errors:
     default_hint: "Check the email and the password. A lost password is reset on the server with the account reset-password command."
     docs_path: "/docs/start/first-run/"
     type: "https://orvano.dev/errors/auth.invalid_credentials"
+  - code: "auth.password_not_set"
+    status: 409
+    title: "No password yet"
+    description: "The user has no password to change: a server key made the user, or they sign in another way."
+    default_hint: "This user has no password. Send a password reset email to set one."
+    docs_path: "/docs/start/password-sign-in/"
+    type: "https://orvano.dev/errors/auth.password_not_set"
   - code: "auth.refresh_token_invalid"
     status: 401
     title: "Refresh token not valid"
@@ -537,6 +572,13 @@ errors:
     default_hint: "List the project's signing keys; a retired key is gone."
     docs_path: "/docs/start/sessions/"
     type: "https://orvano.dev/errors/signing_key.not_found"
+  - code: "user.email_missing"
+    status: 409
+    title: "User has no email"
+    description: "The user has no email, so there is nothing to verify."
+    default_hint: "Only a user with an email can verify it."
+    docs_path: "/docs/start/password-sign-in/"
+    type: "https://orvano.dev/errors/user.email_missing"
   - code: "user.email_taken"
     status: 409
     title: "Email already in use"

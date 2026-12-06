@@ -32,3 +32,15 @@ internal sealed class PasswordSignInRequest
     [Required]
     public required SecretValue Password { get; init; }
 }
+
+/// <summary>A signed in user changing their own password.</summary>
+internal sealed class ChangePasswordRequest
+{
+    /// <summary>The user's current password. A wrong one counts toward the email's sign in lock.</summary>
+    [Required]
+    public required SecretValue CurrentPassword { get; init; }
+
+    /// <summary>The new password, under the same rules as at sign up. It may equal the current one.</summary>
+    [Required]
+    public required SecretValue NewPassword { get; init; }
+}

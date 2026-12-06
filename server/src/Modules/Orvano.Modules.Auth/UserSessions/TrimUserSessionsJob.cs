@@ -7,6 +7,7 @@ using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.SigningKeys;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.UserSessions;
 
@@ -26,7 +27,8 @@ internal static class UserSessionJobs
 
 /// <summary>
 /// <c>auth.user_sessions.trim</c> (spec 0016, AC-19): deletes sessions past their idle or absolute limit, project by
-/// project under each wall, in batches of 10,000. Bookkeeping: no event (a named exception).
+/// project under each wall, in batches of 10,000. Spec 0018 adds the end user sign in failure counts whose window ended
+/// more than a day ago and that hold no lock. Bookkeeping: no event (a named exception).
 /// </summary>
 internal sealed partial class TrimUserSessionsJob(
     NpgsqlDataSource database,
@@ -42,37 +44,55 @@ internal sealed partial class TrimUserSessionsJob(
           SELECT id FROM auth.user_sessions WHERE project_id = $1 AND (expires_at <= $2 OR last_refreshed_at <= $2 - $3) LIMIT $4)
         """;
 
+    // Spec 0018, AC-18: a failure count whose window ended more than a day ago and that holds no lock.
+    private const string TrimFailures = """
+        DELETE FROM auth.user_sign_in_failures WHERE (project_id, email_key) IN (
+          SELECT project_id, email_key FROM auth.user_sign_in_failures
+          WHERE project_id = $1 AND window_started_at <= $2 - $3 - interval '1 day' AND (locked_until IS NULL OR locked_until <= $2) LIMIT $4)
+        """;
+
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().ToUniversalTime();
         var idle = options.Value.UserSessions.IdleTimeout;
+        var window = options.Value.SignIn.FailureWindow;
         var trimmed = 0;
+        var failures = 0;
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
-            int deleted;
-            do
-            {
-                await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-                await SigningKeyJobs.UseProjectAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
-                await using (var command = new NpgsqlCommand(Trim, connection, transaction))
-                {
-                    command.Parameters.Add(SigningKeyJobs.Uuid(project.Id.Value));
-                    command.Parameters.Add(new NpgsqlParameter { Value = now, NpgsqlDbType = NpgsqlDbType.TimestampTz });
-                    command.Parameters.Add(new NpgsqlParameter { Value = idle, NpgsqlDbType = NpgsqlDbType.Interval });
-                    command.Parameters.Add(new NpgsqlParameter { Value = BatchSize, NpgsqlDbType = NpgsqlDbType.Integer });
-                    deleted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                trimmed += deleted;
-            }
-            while (deleted == BatchSize);
+            trimmed += await TrimAsync(connection, Trim, project.Id, now, idle, cancellationToken).ConfigureAwait(false);
+            failures += await TrimAsync(connection, TrimFailures, project.Id, now, window, cancellationToken).ConfigureAwait(false);
         }
 
-        LogTrimmed(logger, trimmed);
+        LogTrimmed(logger, trimmed, failures);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Count} expired user sessions")]
-    private static partial void LogTrimmed(ILogger logger, int count);
+    // Runs one trim statement in batches, each in its own transaction under the project's wall.
+    private static async Task<int> TrimAsync(NpgsqlConnection connection, string statement, ProjectId projectId, DateTimeOffset now, TimeSpan span, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        int deleted;
+        do
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+            await using (var command = new NpgsqlCommand(statement, connection, transaction))
+            {
+                command.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));
+                command.Parameters.Add(new NpgsqlParameter { Value = now, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                command.Parameters.Add(new NpgsqlParameter { Value = span, NpgsqlDbType = NpgsqlDbType.Interval });
+                command.Parameters.Add(new NpgsqlParameter { Value = BatchSize, NpgsqlDbType = NpgsqlDbType.Integer });
+                deleted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            total += deleted;
+        }
+        while (deleted == BatchSize);
+        return total;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Count} expired user sessions and {Failures} old sign in failure counts")]
+    private static partial void LogTrimmed(ILogger logger, int count, int failures);
 }
