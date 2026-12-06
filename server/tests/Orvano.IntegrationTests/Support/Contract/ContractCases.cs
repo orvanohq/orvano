@@ -221,6 +221,11 @@ public static class ContractCases
             ["smtp_settings.update"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Patch, "", new { from_name = "Acme Mail" }, ct),
             ["smtp_settings.delete"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Delete, "", null, ct),
             ["smtp_settings.test"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Post, "/test", new { to = "grace@orvano.example.com" }, ct, dryRun: true),
+            ["auth_template.list"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Get, "", null, ct),
+            ["auth_template.get"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Get, "/magic_link", null, ct),
+            ["auth_template.update"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Patch, "/magic_link", new { subject = "Sign in to {{app_name}}" }, ct),
+            ["auth_template.reset"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Delete, "/magic_link", null, ct, customize: true),
+            ["auth_template.test"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Post, "/magic_link/test", null, ct, dryRun: true),
         };
 
     private static async Task<HttpResponseMessage> SmtpCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct, bool dryRun = false)
@@ -241,6 +246,36 @@ public static class ContractCases
         }
 
         var request = Request(method, $"/v1/email/smtp{path}", admin, json);
+        if (dryRun)
+        {
+            request.Headers.Add("Orvano-Dry-Run", "true");
+        }
+
+        return await c.Client.SendAsync(request, ct);
+    }
+
+    private static async Task<HttpResponseMessage> TemplateCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct, bool customize = false, bool dryRun = false)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        using (var saved = await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/email/smtp", admin, new
+        {
+            host = "smtp.example.com",
+            port = 587,
+            security = "starttls",
+            from_address = "auth@example.com",
+        }), ct))
+        {
+            saved.EnsureSuccessStatusCode();
+        }
+
+        if (customize)
+        {
+            using var edited = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/email/auth_templates/magic_link", admin, project, new { subject = "Sign in" }), ct);
+            edited.EnsureSuccessStatusCode();
+        }
+
+        var request = ProjectTestSupport.InProject(method, "/v1/email/auth_templates" + path, admin, project, json);
         if (dryRun)
         {
             request.Headers.Add("Orvano-Dry-Run", "true");

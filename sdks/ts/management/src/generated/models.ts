@@ -75,6 +75,21 @@ export type AuditTarget = {
   id: string | null;
 };
 
+export type AuthTemplate = {
+  kind: string;
+  subject: string;
+  html: string;
+  text: string;
+  customized: boolean;
+  updated_at: string | null;
+  variables: TemplateVariable[];
+};
+
+export type AuthTemplateList = {
+  templates: AuthTemplate[];
+  smtp_configured: boolean;
+};
+
 export type ClaimRequest = {
   setup_token: SecretValue;
   email: string;
@@ -329,6 +344,11 @@ export type SmtpSettings = {
   updated_at: string | null;
 };
 
+export type TemplateVariable = {
+  name: string;
+  required: boolean;
+};
+
 export type TestEmail = {
   to: string;
   sent_at: string | null;
@@ -342,6 +362,12 @@ export type UpdateAccountRequest = {
 
 export type UpdateApiKeyRequest = {
   name?: string | null;
+};
+
+export type UpdateAuthTemplateRequest = {
+  subject?: string;
+  html?: string;
+  text?: string;
 };
 
 export type UpdateMemberRequest = {

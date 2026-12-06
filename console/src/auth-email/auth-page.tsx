@@ -1,0 +1,23 @@
+"use client";
+
+import { PageHeader } from "@/components/page-header";
+import { serviceNav } from "@/shell/nav";
+import { useGuardedProjectId } from "@/shell/project-guard";
+
+import { EmailTemplatesSection } from "./email-templates-section";
+
+const item = serviceNav.auth;
+
+/**
+ * `/console/project/auth/` (spec 0017, AC-20): today the auth emails. Users and sign in methods join it in later
+ * features. The guard has already loaded the project.
+ */
+export function AuthPage() {
+  const project = useGuardedProjectId();
+  return (
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <PageHeader title={item.title} description={item.description} />
+      <EmailTemplatesSection project={project} />
+    </div>
+  );
+}
