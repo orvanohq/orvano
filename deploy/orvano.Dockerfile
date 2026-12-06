@@ -35,6 +35,7 @@ COPY server/src/Orvano.Contracts/Orvano.Contracts.csproj server/src/Orvano.Contr
 COPY server/src/Orvano.Infrastructure/Orvano.Infrastructure.csproj server/src/Orvano.Infrastructure/
 COPY server/src/Orvano.ServiceDefaults/Orvano.ServiceDefaults.csproj server/src/Orvano.ServiceDefaults/
 # Every module the Host references needs its project file here too, or publish finds no restore output for it.
+COPY server/src/Modules/Orvano.Modules.Email/Orvano.Modules.Email.csproj server/src/Modules/Orvano.Modules.Email/
 COPY server/src/Modules/Orvano.Modules.Auth/Orvano.Modules.Auth.csproj server/src/Modules/Orvano.Modules.Auth/
 COPY server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj server/src/Modules/Orvano.Modules.Projects/
 COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
