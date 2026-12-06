@@ -13,8 +13,22 @@ export type OrvanoErrorCode =
   | "api_key.lookups_limited"
   /** API key revoked */
   | "api_key.revoked"
+  /** Too many sign ins at once */
+  | "auth.busy"
+  /** Current password is wrong */
+  | "auth.current_password_wrong"
+  /** Email already verified */
+  | "auth.email_already_verified"
+  /** Email is not set up */
+  | "auth.email_not_configured"
+  /** Link not valid */
+  | "auth.email_token_invalid"
   /** Not allowed */
   | "auth.forbidden"
+  /** Email or password is wrong */
+  | "auth.invalid_credentials"
+  /** No password yet */
+  | "auth.password_not_set"
   /** Refresh token not valid */
   | "auth.refresh_token_invalid"
   /** Refresh token used twice */
@@ -25,6 +39,8 @@ export type OrvanoErrorCode =
   | "auth.scope_required"
   /** Session ended */
   | "auth.session_ended"
+  /** Too many failed sign ins */
+  | "auth.sign_in_throttled"
   /** Access token expired */
   | "auth.token_expired"
   /** Access token not valid */
@@ -79,6 +95,8 @@ export type OrvanoErrorCode =
   | "route.not_found"
   /** Service unavailable */
   | "service.unavailable"
+  /** User has no email */
+  | "user.email_missing"
   /** Email already in use */
   | "user.email_taken"
   /** User not found */

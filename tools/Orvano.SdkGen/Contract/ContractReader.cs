@@ -801,7 +801,7 @@ internal sealed partial class ContractReader
                 continue;
             }
 
-            if (code is not ("200" or "201" or "204"))
+            if (code is not ("200" or "201" or "202" or "204"))
             {
                 Problem(_openApi, codePointer, $"A {code} answer is not supported.");
                 continue;
@@ -817,18 +817,19 @@ internal sealed partial class ContractReader
         if (successes.Count != 1)
         {
             Problem(_openApi, pointer, successes.Count == 0
-                ? "An operation needs one success answer: 200, 201 or 204."
+                ? "An operation needs one success answer: 200, 201, 202 or 204."
                 : "Two success answers are not supported.");
             return null;
         }
 
         var (successCode, success, successPointer) = successes[0];
         CheckKeys(_openApi, success, successPointer, ResponseKeys, "a response");
-        if (successCode == "204")
+        if (successCode is "202" or "204")
         {
+            // A 202 says the work was accepted and carries no body, so the SDKs read it like a 204 (spec 0018).
             if (success["content"] is not null)
             {
-                Problem(_openApi, successPointer + "/content", "A 204 answer has no content.");
+                Problem(_openApi, successPointer + "/content", $"A {successCode} answer has no content.");
                 return null;
             }
 

@@ -135,7 +135,7 @@ Status: **locked** for v1.
 - **Sessions:** short-lived access JWT (15 min, ES256, per-project signing key with rotation and a JWKS endpoint) plus a rotating refresh token stored hashed. Sign out and sign out of all devices. Web uses httpOnly cookies through the Next.js SDK; mobile stores tokens in secure storage.
 - **Account linking:** an OAuth sign-in whose verified email matches an existing account joins that account instead of creating a duplicate.
 - **User labels:** simple tags (`admin`, `pro`) set by server keys or the console, usable in permissions as `label:<label>`.
-- **Passwords:** Argon2id hashing, minimum length 8, breached-password check (k-anonymity) on by default. Console accounts need 12 characters (spec 0010).
+- **Passwords:** Argon2id hashing, minimum length 8, breached-password check (k-anonymity) on by default; it fails open when the range API cannot be reached, and can point at a mirror (spec 0018). Console accounts need 12 characters (spec 0010). Sign in does not wait for email verification; the user carries `email_verified` (spec 0018).
 - **Rate limits:** per IP and per email on sign-in, sign-up, magic link and passcode sends.
 - **Email:** auth emails need SMTP; setup asks for SMTP settings and offers a "send test email" button. Templates (verification, magic link, passcode, reset) are editable in the console.
 - **Console:** user list with search, user detail, block/unblock, delete, revoke sessions.
