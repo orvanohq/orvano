@@ -5,6 +5,7 @@ import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { EmailTemplatesSection } from "./email-templates-section";
+import { RecentEmailsSection } from "./recent-emails-section";
 
 const item = serviceNav.auth;
 
@@ -18,6 +19,7 @@ export function AuthPage() {
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
       <PageHeader title={item.title} description={item.description} />
       <EmailTemplatesSection project={project} />
+      <RecentEmailsSection project={project} />
     </div>
   );
 }

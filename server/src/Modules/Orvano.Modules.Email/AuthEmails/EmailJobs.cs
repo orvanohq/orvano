@@ -1,0 +1,78 @@
+using System.Text.Json.Serialization;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Modules.Email.AuthEmails;
+
+/// <summary>
+/// The payload of <c>email.send_auth</c> (spec 0017, "Contracts seam"). The link or code is only in
+/// <see cref="Sealed"/>: <c>ISecretProtector</c> output under the project's data key, base64, which only the project's
+/// key opens. The sanctioned exception to "a job payload is never a secret".
+/// </summary>
+/// <param name="EmailId">The email's ID, made by the seam; also the sealed value's context.</param>
+/// <param name="ProjectId">The project.</param>
+/// <param name="Kind">The wire name of the kind.</param>
+/// <param name="To">The recipient.</param>
+/// <param name="UserId">The end user, when the caller named one.</param>
+/// <param name="RequestedAt">When the caller queued it; the row's <c>created_at</c>.</param>
+/// <param name="ExpiresAt">When the link or code stops working; retries stop then.</param>
+/// <param name="Sealed">The protected <c>{"link": …, "code": …}</c>, base64.</param>
+internal sealed record SendAuthEmailPayload(EmailId EmailId, ProjectId ProjectId, string Kind, string To, UserId? UserId, DateTimeOffset RequestedAt, DateTimeOffset ExpiresAt, string Sealed);
+
+/// <summary>The link or code of one auth email, before it is sealed and after it is opened.</summary>
+/// <param name="Link">The link, for every kind but the passcode.</param>
+/// <param name="Code">The code, for the passcode only.</param>
+internal sealed record SealedVariables(string? Link, string? Code);
+
+/// <summary>The payload of <c>email.forget_project</c>.</summary>
+/// <param name="ProjectId">The deleted project.</param>
+internal sealed record EmailProjectRef(ProjectId ProjectId);
+
+/// <summary>The JSON metadata of the Email module's job payloads.</summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSerializable(typeof(SendAuthEmailPayload))]
+[JsonSerializable(typeof(SealedVariables))]
+[JsonSerializable(typeof(EmailProjectRef))]
+[JsonSerializable(typeof(NoPayload))]
+internal sealed partial class EmailJsonContext : JsonSerializerContext;
+
+/// <summary>The Email module's job kinds (spec 0017).</summary>
+internal static class EmailJobs
+{
+    /// <summary>The <c>ISecretProtector</c> purpose of the sealed link or code.</summary>
+    public const string VariablesPurpose = "email.auth.variables";
+
+    /// <summary>Daily at 03:50 UTC.</summary>
+    public const string TrimCron = "50 3 * * *";
+
+    /// <summary>
+    /// <c>email.send_auth</c>: 100 tries, so <c>Email:Send:MaxAttempts</c> and the expiry, not the queue, decide when to
+    /// stop; the five minute timeout covers one SMTP conversation and two short transactions.
+    /// </summary>
+    public static readonly JobDefinition<SendAuthEmailPayload> SendAuth =
+        new("email.send_auth", EmailJsonContext.Default.SendAuthEmailPayload, new JobOptions { MaxAttempts = 100, Timeout = TimeSpan.FromMinutes(5) });
+
+    public static readonly JobDefinition<EmailProjectRef> ForgetProject =
+        new("email.forget_project", EmailJsonContext.Default.EmailProjectRef, new JobOptions());
+
+    public static readonly JobDefinition<NoPayload> TrimMessages =
+        new("email.messages.trim", EmailJsonContext.Default.NoPayload, new JobOptions { MaxConcurrency = 1 });
+}
+
+/// <summary>
+/// The waits between SMTP attempts of one auth email (spec 0017, AC-14): 15 seconds, 1, 2, 5, then every 10 minutes,
+/// by the number of attempts already made.
+/// </summary>
+internal static class RetryPlan
+{
+    private static readonly TimeSpan[] Steps =
+        [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10)];
+
+    /// <summary>The wait after the <paramref name="attempts"/>th failed attempt (1 for the first).</summary>
+    public static TimeSpan After(int attempts)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(attempts, 1);
+        return Steps[Math.Min(attempts, Steps.Length) - 1];
+    }
+}

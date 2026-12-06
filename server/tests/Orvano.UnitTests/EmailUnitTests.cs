@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Orvano.Contracts;
+using Orvano.Modules.Email.AuthEmails;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Smtp;
 using Orvano.Modules.Email.Templates;
@@ -185,5 +186,56 @@ public sealed class SmtpFailureTests
     {
         Assert.Equal("a b c", SmtpFailure.Clean("a\r\nb\u0007\tc"));
         Assert.Equal(1000, SmtpFailure.Clean(new string('x', 5000)).Length);
+    }
+}
+
+/// <summary>The waits between attempts and the rules of a queued auth email (spec 0017, AC-12, AC-14).</summary>
+public sealed class AuthEmailRuleTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData(1, 15)]
+    [InlineData(2, 60)]
+    [InlineData(3, 120)]
+    [InlineData(4, 300)]
+    [InlineData(5, 600)]
+    [InlineData(20, 600)]
+    public void The_retry_plan_waits_15_seconds_then_1_2_5_and_10_minutes(int attempts, int seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), RetryPlan.After(attempts));
+
+    [Fact]
+    public void The_request_text_leaves_out_the_link_and_the_code()
+    {
+        var request = new AuthEmailRequest(ProjectId.New(), AuthEmailKind.MagicLink, "ada@example.com", null, "https://app.example.com/?t=secret", null, Now.AddMinutes(5));
+        Assert.DoesNotContain("secret", request.ToString(), StringComparison.Ordinal);
+    }
+
+    public static TheoryData<AuthEmailKind, string, string?, string?, int> Broken => new()
+    {
+        { AuthEmailKind.Verification, "not an email", "https://a.example.com", null, 10 },
+        { AuthEmailKind.Verification, "a@example.com", null, null, 10 },
+        { AuthEmailKind.Verification, "a@example.com", "https://a.example.com", "123456", 10 },
+        { AuthEmailKind.MagicLink, "a@example.com", "/relative", null, 10 },
+        { AuthEmailKind.MagicLink, "a@example.com", "javascript:alert(1)", null, 10 },
+        { AuthEmailKind.MagicLink, "a@example.com", "https://a.example.com/" + new string('x', 2048), null, 10 },
+        { AuthEmailKind.Passcode, "a@example.com", null, "12", 10 },
+        { AuthEmailKind.Passcode, "a@example.com", null, "abc123", 10 },
+        { AuthEmailKind.Passcode, "a@example.com", "https://a.example.com", "123456", 10 },
+        { AuthEmailKind.PasswordReset, "a@example.com", "https://a.example.com", null, 0 },
+        { AuthEmailKind.PasswordReset, "a@example.com", "https://a.example.com", null, 7 * 24 * 60 + 1 },
+        { (AuthEmailKind)42, "a@example.com", "https://a.example.com", null, 10 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Broken))]
+    public void A_request_that_breaks_a_rule_throws(AuthEmailKind kind, string to, string? link, string? code, int minutes) =>
+        Assert.Throws<ArgumentException>(() => AuthEmails.Check(new AuthEmailRequest(ProjectId.New(), kind, to, null, link, code, Now.AddMinutes(minutes)), Now));
+
+    [Fact]
+    public void A_good_request_answers_the_checked_recipient()
+    {
+        Assert.Equal("ada@example.com", AuthEmails.Check(new AuthEmailRequest(ProjectId.New(), AuthEmailKind.Passcode, "ada@example.com", null, null, "K7Q2XP", Now.AddDays(7)), Now));
+        Assert.Equal("ada@example.com", AuthEmails.Check(new AuthEmailRequest(ProjectId.New(), AuthEmailKind.Verification, "ada@example.com", null, "http://localhost:3000/verify?t=1", null, Now.AddMinutes(1)), Now));
     }
 }

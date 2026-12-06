@@ -159,6 +159,21 @@ export type DryRunResult<T> = {
   effects: DryRunEffects;
 };
 
+export type EmailId = `eml_${string}`;
+
+export type EmailMessage = {
+  id: EmailId;
+  kind: string;
+  to: string;
+  user_id: UserId | null;
+  status: string;
+  attempts: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  sent_at: string | null;
+};
+
 export type Invitation = {
   id: InvitationId;
   email: string;
@@ -392,3 +407,5 @@ export type UpdateSmtpSettingsRequest = {
   from_address?: string | null;
   from_name?: string | null;
 };
+
+export type UserId = `usr_${string}`;

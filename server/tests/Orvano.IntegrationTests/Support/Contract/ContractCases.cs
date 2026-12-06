@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using static Orvano.IntegrationTests.AuthTestSupport;
 
 namespace Orvano.IntegrationTests;
@@ -226,7 +227,35 @@ public static class ContractCases
             ["auth_template.update"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Patch, "/magic_link", new { subject = "Sign in to {{app_name}}" }, ct),
             ["auth_template.reset"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Delete, "/magic_link", null, ct, customize: true),
             ["auth_template.test"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Post, "/magic_link/test", null, ct, dryRun: true),
+            ["email_message.list"] = EmailMessageCaseAsync,
         };
+
+    /// <summary>Lists one failed email row, added as the app login under the project's wall, so every field is checked.</summary>
+    private static async Task<HttpResponseMessage> EmailMessageCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = Wire.Ids.ProjectId.Parse(await c.Client.CreateProjectIdAsync(admin, "Store", ct), null);
+        await using (var connection = await c.Factory.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().OpenConnectionAsync(ct))
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            await using (var wall = new Npgsql.NpgsqlCommand("SELECT set_config('orvano.project_id', $1, true)", connection, transaction))
+            {
+                wall.Parameters.AddWithValue(project.Value.ToString());
+                await wall.ExecuteNonQueryAsync(ct);
+            }
+
+            await using var insert = new Npgsql.NpgsqlCommand(
+                "INSERT INTO email.messages (id, project_id, kind, to_address, user_id, status, attempts, error, created_at, updated_at) " +
+                "VALUES ($1, $2, 'magic_link', 'ada@example.com', $3, 'failed', 1, '550 5.1.1 No such user', now(), now())", connection, transaction);
+            insert.Parameters.AddWithValue(Wire.Ids.EmailId.New().Value);
+            insert.Parameters.AddWithValue(project.Value);
+            insert.Parameters.AddWithValue(Wire.Ids.UserId.New().Value);
+            await insert.ExecuteNonQueryAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/messages", admin, project.ToString()), ct);
+    }
 
     private static async Task<HttpResponseMessage> SmtpCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct, bool dryRun = false)
     {
