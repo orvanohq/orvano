@@ -4,9 +4,9 @@
 **Steps**: `docs/specs/0016-sessions-tokens/verify.md` (7 UI, 26 Commands, 6 Value sourcing)
 **Build approach**: Tracer Bullet (root `AGENTS.md`; the scope row sets no override). So every strand had to be real: a server key, a real session, real ES256 tokens, real Postgres, the real console.
 
-## /check verify sessions and tokens · PASS (one step owed to CI)
+## /check verify sessions and tokens · PASS
 
-**38 of 39 steps met with evidence. All 24 acceptance criteria met, and every specced surface is built.** One failure was found and fixed during the run (below). The Compose smoke step could not run on this machine, because Docker Hub did not answer (`docker pull docker/dockerfile:1` hung). CI runs it on the pull request, and that result will close the step.
+**39 of 39 steps met with evidence. All 24 acceptance criteria met, and every specced surface is built.** One failure was found and fixed during the run (below). The Compose smoke step could not run on this machine, because Docker Hub did not answer (`docker pull docker/dockerfile:1` hung). CI ran it on [orvanohq/orvano#37](https://github.com/orvanohq/orvano/pull/37) (run 47623757468): "Compose smoke test" passed, which closed the step.
 
 Next: feature 18 is `Beta`, so `/test` comes after this.
 

@@ -183,7 +183,7 @@ public sealed class UserSessionTests(PostgresFixture postgres) : IClassFixture<P
     [Fact]
     public async Task A_start_past_the_cap_evicts_the_session_refreshed_longest_ago_and_parallel_starts_never_exceed_it()
     {
-        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); // whole milliseconds: Postgres keeps microseconds
         var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel, new Dictionary<string, string> { ["Auth:UserSessions:MaxPerUser"] = "3" }, clock);
         await using var _h = host;
         using var client = host.Client();
