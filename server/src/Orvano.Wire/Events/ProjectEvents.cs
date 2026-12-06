@@ -108,13 +108,13 @@ public sealed record SigningKeyCreated(SigningKeyId SigningKeyId, ProjectId Proj
     public static EventDefinition<SigningKeyCreated> Definition { get; } = new(
         Type,
         "A project's signing key was made",
-        "Sent once per project, a moment after `project.created`, when the Auth module has made the project's ES256 key for signing tokens.",
+        "Sent when a project gets a new ES256 key for signing tokens: a moment after `project.created`, on each rotation, and when a session start finds the project without a current key.",
         OrvanoJsonContext.Default.SigningKeyCreated);
 }
 
 /// <summary>The payload of the <c>signing_key.deleted</c> event.</summary>
 /// <param name="SigningKeyId">The key, now gone.</param>
-/// <param name="ProjectId">The deleted project it signed for.</param>
+/// <param name="ProjectId">The project it signed for.</param>
 public sealed record SigningKeyDeleted(SigningKeyId SigningKeyId, ProjectId ProjectId)
 {
     /// <summary>The event type and audit action: <c>signing_key.deleted</c>.</summary>
@@ -124,6 +124,6 @@ public sealed record SigningKeyDeleted(SigningKeyId SigningKeyId, ProjectId Proj
     public static EventDefinition<SigningKeyDeleted> Definition { get; } = new(
         Type,
         "A project's signing key was removed",
-        "Sent after a project is deleted, when the Auth module has removed the project's signing key.",
+        "Sent when a retired key is removed by the hourly trim (spec 0016), and after a project is deleted, when the Auth module has removed the project's signing keys.",
         OrvanoJsonContext.Default.SigningKeyDeleted);
 }

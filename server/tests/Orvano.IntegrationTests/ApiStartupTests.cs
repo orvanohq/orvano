@@ -132,6 +132,17 @@ public sealed class ApiStartupTests
             ["project.mismatch"] = 403,
             ["audit_event.not_found"] = 404,
             ["audit_event.query_timeout"] = 503,
+            ["auth.token_invalid"] = 401,
+            ["auth.token_expired"] = 401,
+            ["auth.session_ended"] = 401,
+            ["auth.token_lookups_limited"] = 429,
+            ["auth.refresh_token_invalid"] = 401,
+            ["auth.refresh_token_reused"] = 401,
+            ["user.not_found"] = 404,
+            ["user.email_taken"] = 409,
+            ["signing_key.not_found"] = 404,
+            ["signing_key.current"] = 409,
+            ["signing_key.limit_reached"] = 409,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

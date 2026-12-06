@@ -13,12 +13,14 @@ namespace Orvano.Infrastructure.Api.Access;
 public sealed record RejectedCredential(ErrorDefinition Error, string Detail, IReadOnlyDictionary<string, string>? Headers = null);
 
 /// <summary>
-/// The credential errors of spec 0013. They live here, beside the marks that declare them; the Projects module, which
-/// sets them, registers them.
+/// The credential errors of spec 0013 and the access token errors of spec 0016. They live here, beside the marks that
+/// declare them; the module that sets them registers them (<see cref="All"/> the Projects module,
+/// <see cref="TokenRefusals"/> the Auth module).
 /// </summary>
 public static class CredentialErrors
 {
     private const string Docs = "/docs/start/api-keys/";
+    private const string SessionDocs = "/docs/start/sessions/";
 
     /// <summary><c>api_key.invalid</c>: the secret has the wrong form, or no key has it.</summary>
     public static readonly ErrorDefinition ApiKeyInvalid = new("api_key.invalid", 401, "API key not valid",
@@ -50,8 +52,38 @@ public static class CredentialErrors
         "Remove the Orvano-Project header, or use a key of that project.",
         Docs);
 
+    /// <summary><c>auth.token_invalid</c>: the bearer token is not a well formed access token, names no live key, or fails its signature.</summary>
+    public static readonly ErrorDefinition TokenInvalid = new("auth.token_invalid", 401, "Access token not valid",
+        "The `Authorization` header holds a bearer token that is not an Orvano access token of this server: its form, header or claims are wrong, the signing key it names is unknown or retired, or its signature does not verify.",
+        "Sign in again. If you verify tokens yourself, fetch the project's JWKS again.",
+        SessionDocs);
+
+    /// <summary><c>auth.token_expired</c>: the access token is well formed and its <c>exp</c> has passed.</summary>
+    public static readonly ErrorDefinition TokenExpired = new("auth.token_expired", 401, "Access token expired",
+        "The access token's `exp` is not later than now. Access tokens live 15 minutes unless the instance changed it; the `detail` says when this one expired.",
+        "Refresh the session with POST /v1/auth/sessions/refresh, then retry.",
+        SessionDocs);
+
+    /// <summary><c>auth.session_ended</c>: the access token is genuine, and its session is gone or expired.</summary>
+    public static readonly ErrorDefinition SessionEnded = new("auth.session_ended", 401, "Session ended",
+        "The access token is genuine, but its session no longer works: the user signed out or was signed out, the session passed its idle or absolute limit, or the project was deleted.",
+        "The user signed out, was signed out, or the session expired. Sign in again.",
+        SessionDocs);
+
+    /// <summary><c>auth.token_lookups_limited</c>: this address sent too many tokens that do not exist.</summary>
+    public static readonly ErrorDefinition TokenLookupsLimited = new("auth.token_lookups_limited", 429, "Too many unknown tokens",
+        "This client address (an IPv6 address counted by its /64) sent 60 tokens in one minute that named no live signing key, failed their signature, or matched no refresh token, so no such token from it is looked up until the minute ends. Expired tokens and ended sessions do not count.",
+        "This address sent many tokens that do not exist. Fix the token your code sends, then wait Retry-After seconds.",
+        SessionDocs);
+
     /// <summary>The four answers to a refused key, declared on every operation that needs a caller.</summary>
     public static IReadOnlyList<ErrorDefinition> KeyRefusals { get; } = [ApiKeyInvalid, ApiKeyRevoked, ApiKeyExpired, ApiKeyLookupsLimited];
+
+    /// <summary>The four answers to a refused access token (spec 0016), declared on every operation that needs a caller.</summary>
+    public static IReadOnlyList<ErrorDefinition> TokenRefusals { get; } = [TokenInvalid, TokenExpired, SessionEnded, TokenLookupsLimited];
+
+    /// <summary>Every answer to a refused credential: the key refusals and the token refusals.</summary>
+    public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals];
 
     /// <summary>Every code here, for registration.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } = [.. KeyRefusals, ProjectMismatch];

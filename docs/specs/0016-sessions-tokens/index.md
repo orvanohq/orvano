@@ -1,7 +1,7 @@
 # 0016. Sessions and tokens: a 15 minute ES256 access token checked against its session, a rotating refresh token with reuse detection, and signing keys that rotate with an overlap
 
 **Date**: 2026-12-05
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

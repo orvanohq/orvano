@@ -148,6 +148,57 @@ public static class ContractCases
                 var (_, secret) = await c.Client.CreateKeyAsync(admin, project, ct);
                 return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Get, "/v1/api_key", secret), ct);
             },
+            // Spec 0016: users, end user sessions and signing keys.
+            ["user.create"] = async (c, ct) =>
+            {
+                var (project, key) = await c.Client.ProjectWithKeyAsync(await c.AdminAsync(ct), ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Post, "/v1/users", key, project, new { email = "ada@example.com" }), ct);
+            },
+            ["user.get"] = async (c, ct) =>
+            {
+                var (project, key, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Get, $"/v1/users/{user.UserId}", key, project), ct);
+            },
+            ["user.create_session"] = async (c, ct) =>
+            {
+                var (project, key) = await c.Client.ProjectWithKeyAsync(await c.AdminAsync(ct), ct);
+                var user = await c.Client.CreateUserIdAsync(key, project, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Post, $"/v1/users/{user}/sessions", key, project, new { ip = "203.0.113.7", user_agent = "Probe/1.0" }), ct);
+            },
+            ["user.end_sessions"] = async (c, ct) =>
+            {
+                var (project, key, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/users/{user.UserId}/sessions", key, project), ct);
+            },
+            ["auth.get_session"] = async (c, ct) =>
+            {
+                var (project, _, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(UserTestSupport.WithUser(HttpMethod.Get, "/v1/auth/session", user.AccessToken, project), ct);
+            },
+            ["auth.end_session"] = async (c, ct) =>
+            {
+                var (project, _, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(UserTestSupport.WithUser(HttpMethod.Delete, "/v1/auth/session", user.AccessToken, project), ct);
+            },
+            ["auth.end_sessions"] = async (c, ct) =>
+            {
+                var (project, _, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(UserTestSupport.WithUser(HttpMethod.Delete, "/v1/auth/sessions", user.AccessToken, project), ct);
+            },
+            ["auth.refresh_session"] = async (c, ct) =>
+            {
+                var (project, _, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(UserTestSupport.Refresh(project, user.RefreshToken), ct);
+            },
+            ["auth.get_jwks"] = async (c, ct) =>
+            {
+                var (project, _, _) = await SignedInCaseAsync(c, ct);
+                return await c.Client.GetAsync($"/v1/auth/projects/{project}/jwks", ct);
+            },
+            ["signing_key.list"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "", null, ct),
+            ["signing_key.rotate"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Post, "", new { revoke_previous = false }, ct),
+            ["signing_key.get"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "/{id}", null, ct),
+            ["signing_key.revoke"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Delete, "/{retiring}", null, ct),
             ["invitation.accept"] = async (c, ct) =>
             {
                 var invitation = await c.Client.InviteAsync(await c.AdminAsync(ct), "grace@orvano.example.com", "developer", ct);
@@ -173,6 +224,30 @@ public static class ContractCases
         var (key, _) = await c.Client.CreateKeyAsync(admin, project, ct);
         var id = key.GetProperty("id").GetString()!;
         return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/api_keys" + path.Replace("{id}", id, StringComparison.Ordinal), admin, project, json), ct);
+    }
+
+    private static async Task<(string Project, string Key, TestUser User)> SignedInCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var (project, key) = await c.Client.ProjectWithKeyAsync(await c.AdminAsync(ct), ct);
+        return (project, key, await c.Client.SignedInUserAsync(key, project, ct));
+    }
+
+    private static async Task<HttpResponseMessage> SigningKeyCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, key) = await c.Client.ProjectWithKeyAsync(admin, ct);
+        await c.Client.SignedInUserAsync(key, project, ct);
+        string Current(System.Text.Json.JsonElement page) =>
+            page.GetProperty("data").EnumerateArray().Single(k => k.GetProperty("status").GetString() == "current").GetProperty("id").GetString()!;
+        using var listed = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/signing_keys", admin, project), ct);
+        var current = Current(await listed.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(ct));
+        if (path.Contains("{retiring}", StringComparison.Ordinal))
+        {
+            using var rotated = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/signing_keys", admin, project, new { }), ct);
+            path = path.Replace("{retiring}", current, StringComparison.Ordinal);
+        }
+
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/signing_keys" + path.Replace("{id}", current, StringComparison.Ordinal), admin, project, json), ct);
     }
 
     private static async Task<HttpResponseMessage> PlatformCaseAsync(ContractCaseContext c, HttpMethod method, object? json, CancellationToken ct)

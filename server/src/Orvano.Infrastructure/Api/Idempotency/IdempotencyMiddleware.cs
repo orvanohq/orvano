@@ -21,7 +21,7 @@ namespace Orvano.Infrastructure.Api.Idempotency;
 /// <summary>
 /// Stage 11 (spec 0006, "Idempotency"): for a <c>POST</c>, <c>PATCH</c> or <c>DELETE</c> under <c>/v1</c> with
 /// <c>Idempotency-Key</c>, outside a dry run, claims the key, replays a saved answer, or refuses; after the endpoint
-/// runs, saves a <c>2xx</c> or frees the key.
+/// runs, saves a <c>2xx</c> or frees the key. An endpoint marked <c>IgnoresIdempotencyKey</c> skips all of it (spec 0016).
 /// </summary>
 internal sealed partial class IdempotencyMiddleware(
     RequestDelegate next,
@@ -42,7 +42,8 @@ internal sealed partial class IdempotencyMiddleware(
     {
         var request = context.Request;
         if (!ApiPaths.IsV1(request.Path) || !ApiPaths.IsMutating(request.Method) || dryRun.Active
-            || !request.Headers.TryGetValue(ApiHeaders.IdempotencyKey, out var values))
+            || !request.Headers.TryGetValue(ApiHeaders.IdempotencyKey, out var values)
+            || context.GetEndpoint()?.Metadata.GetMetadata<IgnoresIdempotencyKeyMetadata>() is not null)
         {
             await next(context).ConfigureAwait(false);
             return;

@@ -32,6 +32,7 @@ public abstract class OrvanoDbContext : DbContext
         configurationBuilder.Properties<RequestId>().HaveConversion<OrvanoIdValueConverter<RequestId>>();
         configurationBuilder.Properties<InvitationId>().HaveConversion<OrvanoIdValueConverter<InvitationId>>();
         configurationBuilder.Properties<SigningKeyId>().HaveConversion<OrvanoIdValueConverter<SigningKeyId>>();
+        configurationBuilder.Properties<UserSessionId>().HaveConversion<OrvanoIdValueConverter<UserSessionId>>();
         configurationBuilder.Properties<ActorType>().HaveConversion<ActorTypeValueConverter>();
     }
 }

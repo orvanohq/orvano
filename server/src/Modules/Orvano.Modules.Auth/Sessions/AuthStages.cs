@@ -174,8 +174,8 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
 
 /// <summary>
 /// Stage 8 (spec 0010, "Authorize"): the <c>Origin</c> and CSRF checks for session callers and the sign in endpoints,
-/// then deny by default: a non anonymous endpoint needs a caller, a session caller reaches only <c>management</c>
-/// endpoints, and <c>/v1/account</c> endpoints need a session caller. Then the role steps of spec 0011: a role marked
+/// then deny by default: a non anonymous endpoint needs a caller, a key reaches only <c>client</c> and <c>server</c>
+/// endpoints, a user token only <c>client</c> ones (spec 0016), a session caller only <c>management</c> endpoints, and <c>/v1/account</c> endpoints need a session caller. Then the role steps of spec 0011: a role marked
 /// <c>management</c> endpoint needs a <see cref="CallerRole"/> at or above its mark (and never a viewer on a change),
 /// and a <c>management</c> endpoint with no access mark at all is refused.
 /// </summary>
@@ -261,6 +261,14 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
         {
             await writer.WriteAsync(context, PlatformErrors.AuthForbidden,
                 "An API key may call only client and server endpoints. Management calls need a console session.").ConfigureAwait(false);
+            return;
+        }
+
+        // Spec 0016: an end user's access token reaches only client endpoints.
+        if (actorType == ActorType.User && endpoint.Surface != ApiSurface.Client)
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden,
+                "A user token may call only client endpoints. Server endpoints need an API key, management endpoints a console session.").ConfigureAwait(false);
             return;
         }
 

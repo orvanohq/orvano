@@ -41,6 +41,7 @@ internal static partial class ContractPostPass
         RemoveExtension(document, ContractOperationTransformer.ErrorStatusesExtension);
         RemoveExtension(document, ContractOperationTransformer.AnonymousExtension);
         RemoveExtension(document, ContractOperationTransformer.ProjectExtension);
+        RemoveExtension(document, ContractOperationTransformer.IgnoresIdempotencyExtension);
         Order(document);
     }
 
@@ -135,7 +136,7 @@ internal static partial class ContractPostPass
         {
             ["type"] = "http",
             ["scheme"] = "bearer",
-            ["description"] = "A server key (ork_...) of the project, sent as Authorization: Bearer <key>. It may call only client and server operations, each only with the scope in x-orvano-scope.",
+            ["description"] = "A server key (ork_...) of the project, or an end user's access token (an ES256 JWT from a session), sent as Authorization: Bearer <token>. A key may call client and server operations, each only with the scope in x-orvano-scope; an access token may call only client operations.",
         };
 
         var parameters = Child(components, "parameters");
@@ -246,7 +247,7 @@ internal static partial class ContractPostPass
 
         if (ApiPaths.IsMutating(method.ToUpperInvariant()))
         {
-            added.AddRange(["IdempotencyKey", "DryRun"]);
+            added.AddRange(operation[ContractOperationTransformer.IgnoresIdempotencyExtension] is null ? ["IdempotencyKey", "DryRun"] : ["DryRun"]);
         }
 
         if (operation["x-orvano-sdk"]?["pagination"]?.GetValue<string>() == "cursor")
@@ -285,7 +286,7 @@ internal static partial class ContractPostPass
                 names.Add(ApiHeaders.Location);
             }
 
-            if (mutating && status.StartsWith('2'))
+            if (mutating && status.StartsWith('2') && operation[ContractOperationTransformer.IgnoresIdempotencyExtension] is null)
             {
                 names.Add(ApiHeaders.IdempotencyReplayed);
             }

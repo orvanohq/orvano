@@ -12,7 +12,6 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
-using Orvano.Infrastructure.Secrets;
 using Orvano.Wire;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
@@ -104,29 +103,17 @@ internal sealed class AuthProjectsConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>
-/// <c>auth.create_signing_key</c> (spec 0012), one transaction on the app login: hold the project (gone: nothing),
-/// stop when it has a key, else make an ES256 key, protect the private half under the project's data key with the
-/// key's ID as context, insert the row, and write <c>signing_key.created</c> with its audit row. Safe to run twice:
-/// a lost race on the unique project index finishes quietly.
+/// <c>auth.create_signing_key</c> (spec 0012, changed by spec 0016), one transaction on the app login: hold the project
+/// (gone: nothing), then <see cref="SigningKeyStore.EnsureCurrentAsync"/>, which makes a key only when the project has
+/// no current one, under the project's signing key lock. Safe to run twice.
 /// </summary>
-internal sealed partial class CreateSigningKeyJob(
+internal sealed class CreateSigningKeyJob(
     NpgsqlDataSource database,
     IProjectDirectory projects,
-    ISecretProtector protector,
-    IOutboxWriter outbox,
-    IAuditWriter audit,
+    SigningKeyStore store,
     ChangeCommitter committer,
-    AuthMetrics metrics,
-    TimeProvider time,
-    ILogger<CreateSigningKeyJob> logger) : IJobHandler<ProjectRef>
+    TimeProvider time) : IJobHandler<ProjectRef>
 {
-    private const string Exists = "SELECT 1 FROM auth.signing_keys WHERE project_id = $1";
-
-    private const string Insert = """
-        INSERT INTO auth.signing_keys (id, project_id, algorithm, public_jwk, private_key, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6)
-        """;
-
     public async Task HandleAsync(JobContext<ProjectRef> job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -141,61 +128,8 @@ internal sealed partial class CreateSigningKeyJob(
             return;
         }
 
-        await using (var exists = new NpgsqlCommand(Exists, connection, transaction))
-        {
-            exists.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));
-            if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null)
-            {
-                return;
-            }
-        }
-
-        var id = SigningKeyId.New();
-        string jwk;
-        byte[] protectedKey;
-        using (var key = ECDsa.Create(ECCurve.NamedCurves.nistP256))
-        {
-            jwk = PublicJwk(key.ExportParameters(includePrivateParameters: false), id);
-            var pkcs8 = key.ExportPkcs8PrivateKey();
-            try
-            {
-                // The project's data key, made here on first use, commits on its own (spec 0009); its project's delete removes it.
-                protectedKey = await protector.ProtectAsync(SecretScope.ForProject(projectId), SigningKeyJobs.Purpose,
-                    new SecretValue(Convert.ToBase64String(pkcs8)), id.ToString(), cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(pkcs8);
-            }
-        }
-
-        var now = time.GetUtcNow();
-        try
-        {
-            await using (var insert = new NpgsqlCommand(Insert, connection, transaction))
-            {
-                insert.Parameters.Add(SigningKeyJobs.Uuid(id.Value));
-                insert.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));
-                insert.Parameters.Add(new NpgsqlParameter { Value = SigningKey.Es256, NpgsqlDbType = NpgsqlDbType.Text });
-                insert.Parameters.Add(new NpgsqlParameter { Value = jwk, NpgsqlDbType = NpgsqlDbType.Jsonb });
-                insert.Parameters.Add(new NpgsqlParameter { Value = protectedKey, NpgsqlDbType = NpgsqlDbType.Bytea });
-                insert.Parameters.Add(new NpgsqlParameter { Value = now.ToUniversalTime(), NpgsqlDbType = NpgsqlDbType.TimestampTz });
-                await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            // Another run made the project's key first.
-            return;
-        }
-
-        await outbox.WriteAsync(connection, transaction, SigningKeyCreated.Definition, organizationId, projectId, null,
-            new SigningKeyCreated(id, projectId, SigningKey.Es256), now, cancellationToken).ConfigureAwait(false);
-        await audit.WriteAsync(connection, transaction, new AuditEntry(SigningKeyCreated.Type, "signing_key", id.ToString(),
-            SigningKeyJobs.Diff("after", SigningKey.Es256, id), organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+        await store.EnsureCurrentAsync(connection, transaction, projectId, organizationId, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
-        metrics.SigningKeyCreated();
-        LogCreated(logger, id, projectId);
     }
 
     /// <summary>The public key as a JWK: P-256 coordinates as base64url, the key's ID as <c>kid</c>.</summary>
@@ -218,16 +152,25 @@ internal sealed partial class CreateSigningKeyJob(
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Created the signing key {SigningKeyId} for the project {ProjectId}")]
-    private static partial void LogCreated(ILogger logger, SigningKeyId signingKeyId, ProjectId projectId);
 }
 
 /// <summary>
-/// <c>auth.forget_project</c> (spec 0012): removes a deleted project's Auth rows (today its signing key) and writes
-/// <c>signing_key.deleted</c> with an audit row for each. Later Auth features add their own project rows here.
+/// <c>auth.forget_project</c> (spec 0012, widened by spec 0016): removes a deleted project's Auth rows. Its user sessions
+/// and users go with no events of their own (<c>project.deleted</c> is the event); each signing key writes
+/// <c>signing_key.deleted</c> with an audit row. Later Auth features add their own project rows here.
 /// </summary>
-internal sealed class ForgetProjectJob(NpgsqlDataSource database, IOutboxWriter outbox, IAuditWriter audit, ChangeCommitter committer, TimeProvider time) : IJobHandler<ProjectRef>
+internal sealed class ForgetProjectJob(
+    NpgsqlDataSource database,
+    IOutboxWriter outbox,
+    IAuditWriter audit,
+    ChangeCommitter committer,
+    Orvano.Modules.Auth.UserSessions.Tokens.PublicKeyCache publicKeys,
+    SigningKeySigner signer,
+    TimeProvider time) : IJobHandler<ProjectRef>
 {
+    private const string DeleteSessions = "DELETE FROM auth.user_sessions WHERE project_id = $1";
+    private const string DeleteUsers = "DELETE FROM auth.users WHERE project_id = $1";
+
     private const string Delete = "DELETE FROM auth.signing_keys WHERE project_id = $1 RETURNING id, algorithm";
 
     public async Task HandleAsync(JobContext<ProjectRef> job, CancellationToken cancellationToken)
@@ -238,6 +181,13 @@ internal sealed class ForgetProjectJob(NpgsqlDataSource database, IOutboxWriter 
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+
+        foreach (var statement in new[] { DeleteSessions, DeleteUsers })
+        {
+            await using var command = new NpgsqlCommand(statement, connection, transaction);
+            command.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         var removed = new List<(SigningKeyId Id, string Algorithm)>();
         await using (var delete = new NpgsqlCommand(Delete, connection, transaction))
@@ -259,12 +209,14 @@ internal sealed class ForgetProjectJob(NpgsqlDataSource database, IOutboxWriter 
         }
 
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
+        publicKeys.Forget(projectId);
+        signer.Forget(projectId);
     }
 }
 
 /// <summary>
 /// <c>auth.repair_signing_keys</c> (spec 0012): for every project, in a short transaction under that project's wall,
-/// queues <c>auth.create_signing_key</c> (its usual dedupe key) when the project has no key.
+/// queues <c>auth.create_signing_key</c> (its usual dedupe key) when the project has no current key (spec 0016).
 /// </summary>
 internal sealed partial class RepairSigningKeysJob(
     NpgsqlDataSource database,
@@ -281,7 +233,7 @@ internal sealed partial class RepairSigningKeysJob(
         {
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await SigningKeyJobs.UseProjectAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
-            await using (var exists = new NpgsqlCommand("SELECT 1 FROM auth.signing_keys WHERE project_id = $1", connection, transaction))
+            await using (var exists = new NpgsqlCommand("SELECT 1 FROM auth.signing_keys WHERE project_id = $1 AND retires_at IS NULL", connection, transaction))
             {
                 exists.Parameters.Add(SigningKeyJobs.Uuid(project.Id.Value));
                 if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null

@@ -33,7 +33,7 @@ public static class ScopeConventions
 {
     /// <summary>
     /// Only a key that holds <paramref name="scope"/> may call the endpoint. Declares <c>auth.scope_required</c> and the
-    /// key refusals. Throws when the scope is not one of <see cref="ApiScopes.All"/>, so a typo stops the host at startup.
+    /// key and token refusals. Throws when the scope is not one of <see cref="ApiScopes.All"/>, so a typo stops the host at startup.
     /// </summary>
     public static TBuilder RequiresScope<TBuilder>(this TBuilder builder, string scope)
         where TBuilder : IEndpointConventionBuilder
@@ -45,15 +45,15 @@ public static class ScopeConventions
         }
 
         return builder.WithMetadata(new RequiresScopeMetadata(scope),
-            new DeclaredErrorsMetadata([AccessErrors.ScopeRequired, .. CredentialErrors.KeyRefusals]));
+            new DeclaredErrorsMetadata([AccessErrors.ScopeRequired, .. CredentialErrors.Refusals]));
     }
 
-    /// <summary>Any live key may call the endpoint. Declares the key refusals.</summary>
+    /// <summary>Any live key (or a user token, on a <c>client</c> endpoint) may call the endpoint. Declares the key and token refusals.</summary>
     public static TBuilder RequiresNoScope<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return builder.WithMetadata(NoScopeMetadata.Instance, new DeclaredErrorsMetadata([.. CredentialErrors.KeyRefusals]));
+        return builder.WithMetadata(NoScopeMetadata.Instance, new DeclaredErrorsMetadata([.. CredentialErrors.Refusals]));
     }
 
     /// <summary>The scope marks on an endpoint: <c>scope:&lt;name&gt;</c> once per distinct scope, and <c>none</c>.</summary>

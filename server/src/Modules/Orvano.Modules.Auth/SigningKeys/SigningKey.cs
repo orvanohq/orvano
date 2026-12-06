@@ -5,7 +5,9 @@ namespace Orvano.Modules.Auth.SigningKeys;
 /// <summary>
 /// A row of <c>auth.signing_keys</c> (spec 0012): a project's ES256 key for signing tokens. The public half is a JWK;
 /// the private half is stored only as <c>ISecretProtector</c> output under the project's data key, with the key's ID as
-/// context. One key per project until feature 18 designs rotation.
+/// context. Its state comes from <see cref="RetiresAt"/> (spec 0016): empty is <c>current</c>, later than now is
+/// <c>retiring</c>, not later than now is retired (refused, out of the JWKS, trimmed hourly). A project has at most one
+/// current key.
 /// </summary>
 internal sealed class SigningKey
 {
@@ -25,4 +27,17 @@ internal sealed class SigningKey
     public byte[] PrivateKey { get; set; } = [];
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When a rotation set the key to retire, or <see langword="null"/> while it is current.</summary>
+    public DateTimeOffset? RetiresAt { get; set; }
+
+    /// <summary>At most this many keys current or retiring per project.</summary>
+    public const int MaxLiveKeys = 5;
+
+    /// <summary>The extra time a superseded key keeps verifying, past the access token lifetime.</summary>
+    public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
+
+    /// <summary><c>current</c>, <c>retiring</c>, or <see langword="null"/> once retired.</summary>
+    public static string? StatusOf(DateTimeOffset? retiresAt, DateTimeOffset now) =>
+        retiresAt is null ? "current" : retiresAt > now ? "retiring" : null;
 }

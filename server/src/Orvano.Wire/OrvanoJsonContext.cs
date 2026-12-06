@@ -33,6 +33,11 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(ApiKeyRolled))]
 [JsonSerializable(typeof(SigningKeyCreated))]
 [JsonSerializable(typeof(SigningKeyDeleted))]
+[JsonSerializable(typeof(SigningKeySuperseded))]
+[JsonSerializable(typeof(SigningKeyRevoked))]
+[JsonSerializable(typeof(UserCreated))]
+[JsonSerializable(typeof(UserSessionCreated))]
+[JsonSerializable(typeof(UserSessionEnded))]
 [JsonSerializable(typeof(InstanceClaimed))]
 [JsonSerializable(typeof(AccountSignedIn))]
 [JsonSerializable(typeof(AccountSignedOut))]
@@ -72,5 +77,6 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(ScheduleId))]
 [JsonSerializable(typeof(InvitationId))]
 [JsonSerializable(typeof(SigningKeyId))]
+[JsonSerializable(typeof(UserSessionId))]
 [JsonSerializable(typeof(EventActor))]
 public sealed partial class OrvanoJsonContext : JsonSerializerContext;

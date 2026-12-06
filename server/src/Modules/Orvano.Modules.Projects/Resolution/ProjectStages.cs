@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -41,7 +42,8 @@ internal abstract record ProjectResolution
 
 /// <summary>
 /// Stage 6, order 200, after Auth's (spec 0012): on an endpoint marked <c>RequiresProject</c>, reads
-/// <c>Orvano-Project</c> and, for a caller with an organization, sets the tenant context's project. It refuses nothing
+/// <c>Orvano-Project</c> and, for a caller with an organization, sets the tenant context's project; on an anonymous
+/// endpoint with no caller it leaves an <see cref="AnonymousProject"/> instead (spec 0016). It refuses nothing
 /// itself; <see cref="ProjectAuthorizeStage"/> does, after Auth's checks, so a caller with no session never learns
 /// whether a project exists.
 /// </summary>
@@ -75,6 +77,20 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
             return new ProjectResolution.Malformed(error);
         }
 
+        // Spec 0016: an anonymous endpoint with no caller (the session refresh) reads the project by ID, in any
+        // organization, and leaves it for the handler without setting a caller.
+        if (!tenant.IsSet && context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        {
+            var found = await ReadOwnerAsync(context, projectId).ConfigureAwait(false);
+            if (found is not { } anyOrganization)
+            {
+                return new ProjectResolution.NotFound(projectId);
+            }
+
+            context.Features.Set(new AnonymousProject(projectId, OrganizationId.From(anyOrganization)));
+            return new ProjectResolution.Found(projectId);
+        }
+
         // No caller, or no organization: read nothing. Auth's Authorize answers 401 or 403 before ours runs.
         if (!tenant.IsSet || tenant.OrganizationId is not { } organizationId)
         {
@@ -87,20 +103,7 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
             return already == projectId ? new ProjectResolution.Found(projectId) : new ProjectResolution.Mismatch(projectId);
         }
 
-        Guid? owner;
-        try
-        {
-            await using var command = database.CreateCommand(Sql);
-            command.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
-            owner = await command.ExecuteScalarAsync(context.RequestAborted).ConfigureAwait(false) as Guid?;
-        }
-        catch (Exception exception) when (exception is NpgsqlException or SocketException or TimeoutException or DatabaseNotReadyException)
-        {
-            LogLookupFailed(logger, exception);
-            throw new ApiException(PlatformErrors.ServiceUnavailable, "The project could not be checked.",
-                headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
-        }
-
+        var owner = await ReadOwnerAsync(context, projectId).ConfigureAwait(false);
         if (owner != organizationId.Value)
         {
             return new ProjectResolution.NotFound(projectId);
@@ -108,6 +111,23 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
 
         tenant.SetProject(projectId);
         return new ProjectResolution.Found(projectId);
+    }
+
+    /// <summary>The project's organization, or <see langword="null"/> when no project has the ID.</summary>
+    private async Task<Guid?> ReadOwnerAsync(HttpContext context, ProjectId projectId)
+    {
+        try
+        {
+            await using var command = database.CreateCommand(Sql);
+            command.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            return await command.ExecuteScalarAsync(context.RequestAborted).ConfigureAwait(false) as Guid?;
+        }
+        catch (Exception exception) when (exception is NpgsqlException or SocketException or TimeoutException or DatabaseNotReadyException)
+        {
+            LogLookupFailed(logger, exception);
+            throw new ApiException(PlatformErrors.ServiceUnavailable, "The project could not be checked.",
+                headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A project could not be checked; answering service.unavailable")]
