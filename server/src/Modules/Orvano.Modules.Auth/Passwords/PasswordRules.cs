@@ -3,13 +3,19 @@ using Orvano.Infrastructure.Secrets;
 
 namespace Orvano.Modules.Auth.Passwords;
 
+/// <summary>Why a new password is refused: the field error code (<c>too_short</c>, <c>too_long</c>, <c>invalid</c> or <c>breached</c>) and a reason that never repeats the password.</summary>
+internal sealed record PasswordRefusal(string Code, string Reason);
+
 /// <summary>
-/// The rules for a new console password (spec 0010, AC-5): 12 to 256 characters after Unicode NFKC normalization, and
-/// not equal to the account's email, ignoring case. No outside call: the breach check waits for feature 20.
+/// The rules for every new password (spec 0010 AC-5, spec 0018 AC-2): <c>minLength</c> to 256 Unicode scalars (code
+/// points) after NFKC normalization, never trimmed or cut; not only white space; no control character; and not equal
+/// to the email, both trimmed, ignoring case. Console accounts need 12, end users 8. No outside call: the breach check
+/// runs in <see cref="PasswordPolicy"/>.
 /// </summary>
 internal static class PasswordRules
 {
-    public const int MinLength = 12;
+    public const int ConsoleMinLength = 12;
+    public const int EndUserMinLength = 8;
     public const int MaxLength = 256;
 
     /// <summary>
@@ -32,41 +38,50 @@ internal static class PasswordRules
         return password.Reveal().Normalize(NormalizationForm.FormKC);
     }
 
-    /// <summary>Why the password breaks a rule, or <see langword="null"/> when it keeps them all. Never repeats the password.</summary>
-    public static string? Check(SecretValue password, string email)
+    /// <summary>Why the password breaks a rule, or <see langword="null"/> when it keeps them all.</summary>
+    /// <param name="password">The new password as typed.</param>
+    /// <param name="email">The email it must not equal, or <see langword="null"/> when there is none to compare.</param>
+    /// <param name="minLength"><see cref="ConsoleMinLength"/> or <see cref="EndUserMinLength"/>.</param>
+    public static PasswordRefusal? Evaluate(SecretValue password, string? email, int minLength)
     {
-        ArgumentNullException.ThrowIfNull(email);
         if (IsOversized(password))
         {
-            return $"A password is at most {MaxLength} characters.";
+            return TooLong();
         }
 
         var normalized = Normalize(password);
-        var length = normalized.EnumerateRunes().Count();
-        if (length < MinLength)
+        var length = 0;
+        var blank = true;
+        foreach (var rune in normalized.EnumerateRunes())
         {
-            return $"A password is at least {MinLength} characters.";
+            length++;
+            if (Rune.IsControl(rune))
+            {
+                return new PasswordRefusal("invalid", "A password must not hold a control character, such as a tab or a line break.");
+            }
+
+            blank &= Rune.IsWhiteSpace(rune);
+        }
+
+        if (length < minLength)
+        {
+            return new PasswordRefusal("too_short", $"A password is at least {minLength} characters.");
         }
 
         if (length > MaxLength)
         {
-            return $"A password is at most {MaxLength} characters.";
+            return TooLong();
         }
 
-        return string.Equals(normalized.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase)
-            ? "A password must not be the account's email."
+        if (blank)
+        {
+            return new PasswordRefusal("invalid", "A password must not be only spaces.");
+        }
+
+        return email is not null && string.Equals(normalized.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? new PasswordRefusal("invalid", "A password must not be the account's email.")
             : null;
     }
 
-    /// <summary>The field error code for <see cref="Check"/>'s reason.</summary>
-    public static string CodeFor(SecretValue password)
-    {
-        if (IsOversized(password))
-        {
-            return "too_long";
-        }
-
-        var length = Normalize(password).EnumerateRunes().Count();
-        return length < MinLength ? "too_short" : length > MaxLength ? "too_long" : "invalid";
-    }
+    private static PasswordRefusal TooLong() => new("too_long", $"A password is at most {MaxLength} characters.");
 }

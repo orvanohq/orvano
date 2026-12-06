@@ -52,6 +52,7 @@ internal static class UpdateAccountEndpoint
         HttpContext http,
         SessionIssuer sessions,
         SignInThrottle throttle,
+        PasswordPolicy policy,
         PasswordHashGate hashes,
         IAuditWriter audit,
         IDryRunContext dryRun,
@@ -73,9 +74,9 @@ internal static class UpdateAccountEndpoint
         var changePassword = request.NewPassword is { HasValue: true, Value: not null };
         if (changePassword)
         {
-            if (PasswordRules.Check(request.NewPassword.Value!, account.Email) is { } reason)
+            if (await policy.CheckAsync(request.NewPassword.Value!, account.Email, PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
             {
-                errors.Add(new FieldError("body", "new_password", PasswordRules.CodeFor(request.NewPassword.Value!), reason));
+                errors.Add(new FieldError("body", "new_password", refusal.Code, refusal.Reason));
             }
 
             if (request.CurrentPassword is not { HasValue: true, Value: not null })

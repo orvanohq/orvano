@@ -24,8 +24,8 @@ internal sealed record UserEmail(string Value, string Normalized)
 }
 
 /// <summary>
-/// A row of <c>auth.users</c> (spec 0016): an end user of one project. Listing, blocking, deleting and labels are
-/// feature 28; this feature only creates and reads users.
+/// A row of <c>auth.users</c> (spec 0016): an end user of one project. Spec 0018 adds the password hash and the
+/// verified email. Listing, blocking, deleting and labels are feature 28.
 /// </summary>
 internal sealed class User
 {
@@ -45,29 +45,60 @@ internal sealed class User
     /// <summary>Always empty in this feature (feature 28 sets labels).</summary>
     public List<string> Labels { get; private set; } = [];
 
+    /// <summary>The Argon2id PHC string of the user's password (spec 0018), or <see langword="null"/> when the user has none.</summary>
+    public string? PasswordHash { get; private set; }
+
+    /// <summary>When the password was last set; <see langword="null"/> exactly when <see cref="PasswordHash"/> is.</summary>
+    public DateTimeOffset? PasswordChangedAt { get; private set; }
+
+    /// <summary>When the email was proven by a link or a reset (spec 0018), or <see langword="null"/>.</summary>
+    public DateTimeOffset? EmailVerifiedAt { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
     /// <summary>Rebuilds a stored user.</summary>
-    public static User FromRow(UserId id, ProjectId projectId, string? email, string? emailNormalized, List<string> labels, DateTimeOffset createdAt, DateTimeOffset updatedAt) => new()
-    {
-        Id = id,
-        ProjectId = projectId,
-        Email = email,
-        EmailNormalized = emailNormalized,
-        Labels = labels,
-        CreatedAt = createdAt,
-        UpdatedAt = updatedAt,
-    };
+    public static User FromRow(UserId id, ProjectId projectId, string? email, string? emailNormalized, List<string> labels, string? passwordHash,
+        DateTimeOffset? passwordChangedAt, DateTimeOffset? emailVerifiedAt, DateTimeOffset createdAt, DateTimeOffset updatedAt) => new()
+        {
+            Id = id,
+            ProjectId = projectId,
+            Email = email,
+            EmailNormalized = emailNormalized,
+            Labels = labels,
+            PasswordHash = passwordHash,
+            PasswordChangedAt = passwordChangedAt,
+            EmailVerifiedAt = emailVerifiedAt,
+            CreatedAt = createdAt,
+            UpdatedAt = updatedAt,
+        };
 
-    public static User Create(ProjectId projectId, UserEmail? email, DateTimeOffset now) => new()
+    /// <summary>A new user. <paramref name="id"/> is given when the caller needs it first (sign up sets the actor to it).</summary>
+    public static User Create(ProjectId projectId, UserEmail? email, DateTimeOffset now, UserId? id = null, string? passwordHash = null) => new()
     {
-        Id = UserId.New(),
+        Id = id ?? UserId.New(),
         ProjectId = projectId,
         Email = email?.Value,
         EmailNormalized = email?.Normalized,
+        PasswordHash = passwordHash,
+        PasswordChangedAt = passwordHash is null ? null : now,
         CreatedAt = now,
         UpdatedAt = now,
     };
+
+    /// <summary>Sets a new password hash (a reset or a change).</summary>
+    public void SetPassword(string hash, DateTimeOffset now)
+    {
+        PasswordHash = hash;
+        PasswordChangedAt = now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Marks the email proven, once.</summary>
+    public void MarkEmailVerified(DateTimeOffset now)
+    {
+        EmailVerifiedAt ??= now;
+        UpdatedAt = now;
+    }
 }

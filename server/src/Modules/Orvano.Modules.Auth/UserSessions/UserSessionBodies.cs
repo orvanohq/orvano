@@ -24,7 +24,7 @@ internal sealed class RefreshSessionRequest
 /// <summary>An end user's session: one signed in device. Never its tokens.</summary>
 /// <param name="Id">The session; starts with <c>uss_</c>. Its access tokens carry it as <c>sid</c>.</param>
 /// <param name="UserId">The user it signs in.</param>
-/// <param name="SignInMethod">How the user signed in: today always <c>server</c> (a server key started it).</param>
+/// <param name="SignInMethod">How the user signed in: <c>server</c> (a server key started it) or <c>password</c>.</param>
 /// <param name="Ip">The IP address given when it started, or <see langword="null"/>.</param>
 /// <param name="UserAgent">The user agent given when it started, or <see langword="null"/>.</param>
 /// <param name="CreatedAt">When it started.</param>

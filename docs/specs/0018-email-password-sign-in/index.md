@@ -1,7 +1,7 @@
 # 0018. Email and password sign in: sign up and sign in at once, verification and reset links that return to the app, a fail open breached password check, and the console's failure lock per project
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

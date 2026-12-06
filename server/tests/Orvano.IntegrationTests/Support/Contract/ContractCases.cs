@@ -196,6 +196,20 @@ public static class ContractCases
                 var (project, _, _) = await SignedInCaseAsync(c, ct);
                 return await c.Client.GetAsync($"/v1/auth/projects/{project}/jwks", ct);
             },
+            // Spec 0018: email and password.
+            ["auth.sign_up_with_password"] = async (c, ct) =>
+            {
+                var (project, _) = await c.Client.ProjectWithKeyAsync(await c.AdminAsync(ct), ct);
+                return await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/password/sign_up", project,
+                    new { email = "ada@example.com", password = UserTestSupport.UserPassword }), ct);
+            },
+            ["auth.sign_in_with_password"] = async (c, ct) =>
+            {
+                var (project, _) = await c.Client.ProjectWithKeyAsync(await c.AdminAsync(ct), ct);
+                await c.Client.SignUpAsync(project, "ada@example.com", ct);
+                return await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/password/sign_in", project,
+                    new { email = "ada@example.com", password = UserTestSupport.UserPassword }), ct);
+            },
             ["signing_key.list"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "", null, ct),
             ["signing_key.rotate"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Post, "", new { revoke_previous = false }, ct),
             ["signing_key.get"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "/{id}", null, ct),

@@ -224,6 +224,12 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Secrets:MasterKey", NewMasterKey());
         }
 
+        // Spec 0018: tests never reach Pwned Passwords. A breach test turns the check on and installs a fake handler.
+        if (!given.ContainsKey("Auth:BreachedPasswords:Enabled"))
+        {
+            builder.UseSetting("Auth:BreachedPasswords:Enabled", "false");
+        }
+
         foreach (var (key, value) in given)
         {
             builder.UseSetting(key, value);

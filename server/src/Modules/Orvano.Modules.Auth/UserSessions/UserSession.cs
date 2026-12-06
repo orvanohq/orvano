@@ -10,8 +10,11 @@ namespace Orvano.Modules.Auth.UserSessions;
 /// </summary>
 internal sealed class UserSession
 {
-    /// <summary>The one sign in method of this feature: a server key started the session.</summary>
+    /// <summary>A server key started the session (spec 0016).</summary>
     public const string ServerMethod = "server";
+
+    /// <summary>The user signed up, signed in or reset with an email and a password (spec 0018).</summary>
+    public const string PasswordMethod = "password";
 
     /// <summary>The longest user agent kept; a longer one is cut.</summary>
     public const int MaxUserAgentLength = 512;

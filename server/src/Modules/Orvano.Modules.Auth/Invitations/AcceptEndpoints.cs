@@ -107,6 +107,7 @@ internal static partial class AcceptEndpoints
         HttpContext http,
         SessionIssuer sessions,
         SessionTokens tokens,
+        PasswordPolicy policy,
         PasswordHashGate hashes,
         NpgsqlDataSource database,
         IOrganizationDirectory organizations,
@@ -136,9 +137,9 @@ internal static partial class AcceptEndpoints
             return refused;
         }
 
-        if (PasswordRules.Check(request.Password, found!.Email) is { } passwordReason)
+        if (await policy.CheckAsync(request.Password, found!.Email, PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
-            return PlatformErrors.ValidationFailed.Problem([new FieldError("body", "password", PasswordRules.CodeFor(request.Password), passwordReason)]);
+            return PlatformErrors.ValidationFailed.Problem([new FieldError("body", "password", refusal.Code, refusal.Reason)]);
         }
 
         var replaced = await SetupEndpoints.RejectStaleCookieAsync(http, tokens, time, cancellationToken).ConfigureAwait(false);
