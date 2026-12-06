@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using static Orvano.IntegrationTests.AuthTestSupport;
 
 namespace Orvano.IntegrationTests;
@@ -217,6 +218,46 @@ public static class ContractCases
                 return await c.Client.SendAsync(UserTestSupport.WithUser(HttpMethod.Post, "/v1/auth/password/change", user.AccessToken, project,
                     new { current_password = UserTestSupport.UserPassword, new_password = "quiet harbor compass 17" }), ct);
             },
+            ["auth.send_password_reset"] = async (c, ct) =>
+            {
+                var project = await LinkCaseAsync(c, ct);
+                await c.Client.SignUpAsync(project, "ada@example.com", ct);
+                return await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/password/recovery", project,
+                    new { email = "ada@example.com", redirect_url = EmailLinkTestSupport.AppUrl }), ct);
+            },
+            ["auth.reset_password"] = async (c, ct) =>
+            {
+                var project = await LinkCaseAsync(c, ct);
+                await c.Client.SignUpAsync(project, "ada@example.com", ct);
+                using (var recovered = await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/password/recovery", project,
+                    new { email = "ada@example.com", redirect_url = EmailLinkTestSupport.AppUrl }), ct))
+                {
+                    recovered.EnsureSuccessStatusCode();
+                }
+
+                var token = await KnownLinkTokenAsync(c, project, "password_reset", ct);
+                return await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/password/reset", project,
+                    new { token, password = "quiet harbor compass 17" }), ct);
+            },
+            ["auth.send_email_verification"] = async (c, ct) =>
+            {
+                var project = await LinkCaseAsync(c, ct);
+                var user = UserTestSupport.UserOf(await c.Client.SignUpAsync(project, "ada@example.com", ct));
+                return await c.Client.SendAsync(UserTestSupport.WithUser(HttpMethod.Post, "/v1/auth/email/verification", user.AccessToken, project,
+                    new { redirect_url = EmailLinkTestSupport.AppUrl }), ct);
+            },
+            ["auth.verify_email"] = async (c, ct) =>
+            {
+                var project = await LinkCaseAsync(c, ct);
+                using (var signedUp = await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/password/sign_up", project,
+                    new { email = "ada@example.com", password = UserTestSupport.UserPassword, redirect_url = EmailLinkTestSupport.AppUrl }), ct))
+                {
+                    signedUp.EnsureSuccessStatusCode();
+                }
+
+                var token = await KnownLinkTokenAsync(c, project, "verification", ct);
+                return await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/email/verify", project, new { token }), ct);
+            },
             ["signing_key.list"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "", null, ct),
             ["signing_key.rotate"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Post, "", new { revoke_previous = false }, ct),
             ["signing_key.get"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "/{id}", null, ct),
@@ -341,6 +382,51 @@ public static class ContractCases
         var (key, _) = await c.Client.CreateKeyAsync(admin, project, ct);
         var id = key.GetProperty("id").GetString()!;
         return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/api_keys" + path.Replace("{id}", id, StringComparison.Ordinal), admin, project, json), ct);
+    }
+
+    // A project with the web platform of EmailLinkTestSupport.AppUrl and SMTP settings (never used: nothing sends).
+    private static async Task<string> LinkCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, _) = await c.Client.LinkProjectAsync(admin, null, ct);
+        using (var saved = await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/email/smtp", admin, new
+        {
+            host = "smtp.example.com",
+            port = 587,
+            security = "starttls",
+            username = "mailer",
+            password = "smtp-password",
+            from_address = "auth@example.com",
+            from_name = "Acme",
+        }), ct))
+        {
+            saved.EnsureSuccessStatusCode();
+        }
+
+        return project;
+    }
+
+    // Only a token's hash is stored, so the case gives the project's one token of this kind a text it knows.
+    private static async Task<string> KnownLinkTokenAsync(ContractCaseContext c, string project, string kind, CancellationToken ct)
+    {
+        var token = "ore_" + new string('7', 48);
+        await using var connection = await c.Factory.Services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var wall = new NpgsqlCommand("SELECT set_config('orvano.project_id', $1, true)", connection, transaction))
+        {
+            wall.Parameters.AddWithValue(Wire.Ids.ProjectId.Parse(project, null).Value.ToString());
+            await wall.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var update = new NpgsqlCommand("UPDATE auth.email_tokens SET token_hash = $1 WHERE kind = $2", connection, transaction))
+        {
+            update.Parameters.AddWithValue(UserTestSupport.Sha256(token));
+            update.Parameters.AddWithValue(kind);
+            Assert.Equal(1, await update.ExecuteNonQueryAsync(ct));
+        }
+
+        await transaction.CommitAsync(ct);
+        return token;
     }
 
     private static async Task<(string Project, string Key, TestUser User)> SignedInCaseAsync(ContractCaseContext c, CancellationToken ct)

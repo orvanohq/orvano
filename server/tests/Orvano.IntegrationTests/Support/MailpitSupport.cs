@@ -129,6 +129,25 @@ public sealed class MailpitClient(Uri baseAddress) : IDisposable
         throw new Xunit.Sdk.XunitException($"Mailpit caught no message to {to}.");
     }
 
+    /// <summary>The newest message to <paramref name="to"/> in full, once at least <paramref name="count"/> went there.</summary>
+    public async Task<JsonElement> NewestToAsync(string to, int count, CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var found = (await MessagesAsync(cancellationToken))
+                .Where(m => m.GetProperty("To").EnumerateArray().Any(a => string.Equals(a.GetProperty("Address").GetString(), to, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            if (found.Count >= count)
+            {
+                return await MessageAsync(found[0].GetProperty("ID").GetString()!, cancellationToken);
+            }
+
+            await Task.Delay(100, cancellationToken);
+        }
+
+        throw new Xunit.Sdk.XunitException($"Mailpit caught fewer than {count} messages to {to}.");
+    }
+
     /// <summary>How many messages went to <paramref name="to"/>.</summary>
     public async Task<int> CountToAsync(string to, CancellationToken cancellationToken) =>
         (await MessagesAsync(cancellationToken)).Count(m => m.GetProperty("To").EnumerateArray().Any(a => string.Equals(a.GetProperty("Address").GetString(), to, StringComparison.OrdinalIgnoreCase)));

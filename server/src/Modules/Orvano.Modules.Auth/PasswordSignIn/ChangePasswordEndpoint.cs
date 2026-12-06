@@ -114,7 +114,7 @@ internal static partial class ChangePasswordEndpoint
         }
 
         current.SetPassword(hash, now);
-        await UserSessionRows.UpdatePasswordAsync(connection, transaction, current, cancellationToken).ConfigureAwait(false);
+        await UserSessionRows.UpdateCredentialsAsync(connection, transaction, current, cancellationToken).ConfigureAwait(false);
         var ended = await UserSessionRows.DeleteAllButAsync(connection, transaction, current.Id, caller.SessionId, cancellationToken).ConfigureAwait(false);
         foreach (var sessionId in ended)
         {

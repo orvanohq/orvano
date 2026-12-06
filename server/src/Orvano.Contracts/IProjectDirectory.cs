@@ -28,6 +28,16 @@ public interface IProjectDirectory
     /// <param name="projectId">The project.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<bool> HoldAsync(DbConnection connection, DbTransaction transaction, ProjectId projectId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether <paramref name="origin"/> (<c>scheme://host[:port]</c>) matches one of the project's <c>web</c> platforms
+    /// by spec 0012's rule: the exact origin, the host compared in its punycode form, and any port on a loopback host
+    /// whose platform names none. Answered from this process's copy of the origins, so a platform added on another
+    /// instance is seen within <c>Projects:OriginsRefreshInterval</c> (spec 0018, "Origin check").
+    /// </summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="origin">The origin to check.</param>
+    bool IsRegisteredWebOrigin(ProjectId projectId, string origin);
 }
 
 /// <summary>A project, as other modules see it.</summary>
