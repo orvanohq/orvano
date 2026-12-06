@@ -1,0 +1,151 @@
+using System.Net;
+using System.Text.Json;
+using Npgsql;
+using NpgsqlTypes;
+using Orvano.Infrastructure.Audit;
+using Orvano.Infrastructure.Core;
+using Orvano.Modules.Auth.Users;
+using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Modules.Auth.UserSessions;
+
+/// <summary>
+/// The raw statements on <c>auth.users</c> and <c>auth.user_sessions</c> the session flows share (spec 0016). Every one
+/// runs in the caller's transaction, with the project wall already set to the session's project.
+/// </summary>
+internal static class UserSessionRows
+{
+    private const string SessionColumns = """
+        id, project_id, user_id, refresh_token_hash, previous_token_hash, rotated_at, grace_token, sign_in_method, ip, user_agent,
+        created_at, last_refreshed_at, expires_at
+        """;
+
+    private const string InsertSession = """
+        INSERT INTO auth.user_sessions (id, project_id, user_id, refresh_token_hash, sign_in_method, ip, user_agent, created_at, last_refreshed_at, expires_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)
+        """;
+
+    /// <summary>The user, optionally locked <c>FOR UPDATE</c> (starts for one user take turns), or <see langword="null"/>.</summary>
+    public static async Task<User?> ReadUserAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserId userId, bool forUpdate, CancellationToken cancellationToken)
+    {
+        var sql = "SELECT id, project_id, email, email_normalized, labels, created_at, updated_at FROM auth.users WHERE id = $1" + (forUpdate ? " FOR UPDATE" : "");
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.Add(Uuid(userId.Value));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return User.FromRow(UserId.From(reader.GetGuid(0)), ProjectId.From(reader.GetGuid(1)),
+            reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
+            [.. reader.GetFieldValue<string[]>(4)], reader.GetFieldValue<DateTimeOffset>(5), reader.GetFieldValue<DateTimeOffset>(6));
+    }
+
+    /// <summary>The session, optionally locked <c>FOR UPDATE</c>, or <see langword="null"/>.</summary>
+    public static async Task<UserSession?> ReadSessionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserSessionId sessionId, bool forUpdate, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"SELECT {SessionColumns} FROM auth.user_sessions WHERE id = $1" + (forUpdate ? " FOR UPDATE" : ""), connection, transaction);
+        command.Parameters.Add(Uuid(sessionId.Value));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
+    }
+
+    /// <summary>The user's sessions in the project, oldest <c>last_refreshed_at</c> first, locked <c>FOR UPDATE</c>.</summary>
+    public static async Task<List<UserSession>> LockUserSessionsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserId userId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"SELECT {SessionColumns} FROM auth.user_sessions WHERE user_id = $1 ORDER BY last_refreshed_at, id FOR UPDATE", connection, transaction);
+        command.Parameters.Add(Uuid(userId.Value));
+        var sessions = new List<UserSession>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            sessions.Add(Read(reader));
+        }
+
+        return sessions;
+    }
+
+    public static async Task InsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserSession session, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        await using var command = new NpgsqlCommand(InsertSession, connection, transaction);
+        command.Parameters.Add(Uuid(session.Id.Value));
+        command.Parameters.Add(Uuid(session.ProjectId.Value));
+        command.Parameters.Add(Uuid(session.UserId.Value));
+        command.Parameters.Add(new NpgsqlParameter { Value = session.RefreshTokenHash, NpgsqlDbType = NpgsqlDbType.Bytea });
+        command.Parameters.Add(new NpgsqlParameter { Value = session.SignInMethod, NpgsqlDbType = NpgsqlDbType.Text });
+        command.Parameters.Add(new NpgsqlParameter { Value = (object?)session.Ip ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Inet });
+        command.Parameters.Add(new NpgsqlParameter { Value = (object?)session.UserAgent ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        command.Parameters.Add(Time(session.CreatedAt));
+        command.Parameters.Add(Time(session.ExpiresAt));
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes one session; answers whether it was there.</summary>
+    public static async Task<bool> DeleteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserSessionId sessionId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("DELETE FROM auth.user_sessions WHERE id = $1", connection, transaction);
+        command.Parameters.Add(Uuid(sessionId.Value));
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+    }
+
+    /// <summary>Deletes every session of the user in the project; answers the IDs it deleted.</summary>
+    public static async Task<List<UserSessionId>> DeleteAllAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserId userId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("DELETE FROM auth.user_sessions WHERE user_id = $1 RETURNING id", connection, transaction);
+        command.Parameters.Add(Uuid(userId.Value));
+        var ids = new List<UserSessionId>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            ids.Add(UserSessionId.From(reader.GetGuid(0)));
+        }
+
+        return ids;
+    }
+
+    /// <summary>Writes <c>user_session.ended</c> and its audit row for one session.</summary>
+    public static async Task WriteEndedAsync(IOutboxWriter outbox, IAuditWriter audit, NpgsqlConnection connection, NpgsqlTransaction transaction,
+        OrganizationId organizationId, ProjectId projectId, UserSessionId sessionId, UserId userId, string reason, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await outbox.WriteAsync(connection, transaction, UserSessionEnded.Definition, organizationId, projectId, null,
+            new UserSessionEnded(sessionId, userId, projectId, reason), now, cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync(connection, transaction, new AuditEntry(UserSessionEnded.Type, "user_session", sessionId.ToString(),
+            AuditDiff.Of([("user_id", userId.ToString())], [("reason", reason)]), organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Writes <c>user_session.created</c> and its audit row.</summary>
+    public static async Task WriteCreatedAsync(IOutboxWriter outbox, IAuditWriter audit, NpgsqlConnection connection, NpgsqlTransaction transaction,
+        OrganizationId organizationId, UserSession session, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        await outbox.WriteAsync(connection, transaction, UserSessionCreated.Definition, organizationId, session.ProjectId, null,
+            new UserSessionCreated(session.Id, session.UserId, session.ProjectId, session.SignInMethod), session.CreatedAt, cancellationToken).ConfigureAwait(false);
+        JsonElement diff = AuditDiff.Of(null, [("user_id", session.UserId.ToString()), ("sign_in_method", session.SignInMethod), ("expires_at", session.ExpiresAt)]);
+        await audit.WriteAsync(connection, transaction, new AuditEntry(UserSessionCreated.Type, "user_session", session.Id.ToString(),
+            diff, organizationId, session.ProjectId, session.CreatedAt), cancellationToken).ConfigureAwait(false);
+    }
+
+    public static NpgsqlParameter Uuid(Guid value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Uuid };
+
+    public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value.ToUniversalTime(), NpgsqlDbType = NpgsqlDbType.TimestampTz };
+
+    private static UserSession Read(NpgsqlDataReader reader) => new()
+    {
+        Id = UserSessionId.From(reader.GetGuid(0)),
+        ProjectId = ProjectId.From(reader.GetGuid(1)),
+        UserId = UserId.From(reader.GetGuid(2)),
+        RefreshTokenHash = (byte[])reader.GetValue(3),
+        PreviousTokenHash = reader.IsDBNull(4) ? null : (byte[])reader.GetValue(4),
+        RotatedAt = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5),
+        GraceToken = reader.IsDBNull(6) ? null : (byte[])reader.GetValue(6),
+        SignInMethod = reader.GetString(7),
+        Ip = reader.IsDBNull(8) ? null : reader.GetFieldValue<IPAddress>(8),
+        UserAgent = reader.IsDBNull(9) ? null : reader.GetString(9),
+        CreatedAt = reader.GetFieldValue<DateTimeOffset>(10),
+        LastRefreshedAt = reader.GetFieldValue<DateTimeOffset>(11),
+        ExpiresAt = reader.GetFieldValue<DateTimeOffset>(12),
+    };
+}

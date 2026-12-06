@@ -44,13 +44,14 @@ public static class OrvanoId
         Describe<ScheduleId>(),
         Describe<InvitationId>(),
         Describe<SigningKeyId>(),
+        Describe<UserSessionId>(),
     ];
 
     /// <summary>
-    /// Prefixes of secrets (<c>ork</c> for an API key secret, <c>ora</c> for an agent token secret). Never used for an
+    /// Prefixes of secrets (<c>ork</c> for an API key secret, <c>ora</c> for an agent token secret, <c>orr</c> for a refresh token). Never used for an
     /// ID, and a value that starts with one is never echoed back in an error.
     /// </summary>
-    public static IReadOnlyList<string> SecretPrefixes { get; } = ["ork", "ora"];
+    public static IReadOnlyList<string> SecretPrefixes { get; } = ["ork", "ora", "orr"];
 
     /// <summary>Finds the registry entry for a prefix, or <see langword="null"/> when no ID type uses it.</summary>
     public static IdKind? FindByPrefix(ReadOnlySpan<char> prefix)

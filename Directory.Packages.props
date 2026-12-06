@@ -42,6 +42,8 @@
   <ItemGroup Label="ASP.NET Core">
     <!-- The contract builder (spec 0007). The same 10.0 servicing version as Microsoft.AspNetCore.Mvc.Testing. -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <!-- Signs and checks end user access tokens, ES256 (spec 0016). -->
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
   </ItemGroup>
   <ItemGroup Label="CLI">
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />

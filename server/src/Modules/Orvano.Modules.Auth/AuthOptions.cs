@@ -22,6 +22,9 @@ internal sealed class AuthOptions
 
     public InvitationSettings Invitations { get; set; } = new();
 
+    /// <summary>End user sessions and their tokens (spec 0016): <c>Auth:UserSessions:</c>.</summary>
+    public UserSessionSettings UserSessions { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -35,6 +38,24 @@ internal sealed class AuthOptions
         public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(30);
 
         public int MaxPerAccount { get; set; } = 50;
+    }
+
+    internal sealed class UserSessionSettings
+    {
+        /// <summary>How long an access token works: 1 minute to 1 hour, 15 minutes by default.</summary>
+        public TimeSpan AccessTokenLifetime { get; set; } = TimeSpan.FromMinutes(15);
+
+        /// <summary>A session not refreshed for this long ends: 1 hour to 365 days, 30 days by default.</summary>
+        public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromDays(30);
+
+        /// <summary>A session ends this long after it began, however often it refreshes: at least the idle timeout, at most 400 days.</summary>
+        public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(365);
+
+        /// <summary>Sessions one user may hold in one project; the oldest is evicted past it. 1 to 1000.</summary>
+        public int MaxPerUser { get; set; } = 50;
+
+        /// <summary>How long the previous refresh token still gets the same new token back: 0 to 60 seconds, 0 meaning no grace.</summary>
+        public TimeSpan RefreshReuseGrace { get; set; } = TimeSpan.FromSeconds(10);
     }
 
     internal sealed class SignInSettings
@@ -83,6 +104,32 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (sessions.MaxPerAccount is < 1 or > 1_000)
         {
             errors.Add("The setting Auth:Sessions:MaxPerAccount must be between 1 and 1000.");
+        }
+
+        var users = options.UserSessions;
+        if (users.AccessTokenLifetime < TimeSpan.FromMinutes(1) || users.AccessTokenLifetime > TimeSpan.FromHours(1))
+        {
+            errors.Add("The setting Auth:UserSessions:AccessTokenLifetime must be between 00:01:00 and 01:00:00.");
+        }
+
+        if (users.IdleTimeout < TimeSpan.FromHours(1) || users.IdleTimeout > TimeSpan.FromDays(365))
+        {
+            errors.Add("The setting Auth:UserSessions:IdleTimeout must be between 01:00:00 and 365.00:00:00.");
+        }
+
+        if (users.Lifetime < users.IdleTimeout || users.Lifetime > TimeSpan.FromDays(400))
+        {
+            errors.Add("The setting Auth:UserSessions:Lifetime must be at least Auth:UserSessions:IdleTimeout and at most 400.00:00:00.");
+        }
+
+        if (users.MaxPerUser is < 1 or > 1_000)
+        {
+            errors.Add("The setting Auth:UserSessions:MaxPerUser must be between 1 and 1000.");
+        }
+
+        if (users.RefreshReuseGrace < TimeSpan.Zero || users.RefreshReuseGrace > TimeSpan.FromSeconds(60))
+        {
+            errors.Add("The setting Auth:UserSessions:RefreshReuseGrace must be between 00:00:00 and 00:01:00.");
         }
 
         if (options.Invitations.Lifetime < TimeSpan.FromHours(1) || options.Invitations.Lifetime > TimeSpan.FromDays(30))

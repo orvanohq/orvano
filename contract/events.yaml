@@ -587,7 +587,7 @@ events:
       additionalProperties: false
   - type: "signing_key.created"
     summary: "A project's signing key was made"
-    description: "Sent once per project, a moment after `project.created`, when the Auth module has made the project's ES256 key for signing tokens."
+    description: "Sent when a project gets a new ES256 key for signing tokens: a moment after `project.created`, on each rotation, and when a session start finds the project without a current key."
     resource: null
     payload:
       type: "object"
@@ -607,7 +607,7 @@ events:
       additionalProperties: false
   - type: "signing_key.deleted"
     summary: "A project's signing key was removed"
-    description: "Sent after a project is deleted, when the Auth module has removed the project's signing key."
+    description: "Sent when a retired key is removed by the hourly trim (spec 0016), and after a project is deleted, when the Auth module has removed the project's signing keys."
     resource: null
     payload:
       type: "object"
@@ -621,4 +621,112 @@ events:
       required:
         - "signing_key_id"
         - "project_id"
+      additionalProperties: false
+  - type: "signing_key.revoked"
+    summary: "A signing key was revoked"
+    description: "Sent when a key is deleted before it retires, by a revoke or by a rotation with `revoke_previous`. Access tokens it signed are refused from the next request."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        signing_key_id:
+          type: "string"
+          pattern: "^sgk_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "signing_key_id"
+        - "project_id"
+      additionalProperties: false
+  - type: "signing_key.superseded"
+    summary: "A signing key was replaced"
+    description: "Sent when a rotation makes a new current key. The old key keeps verifying tokens until `retires_at`, then leaves the JWKS."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        signing_key_id:
+          type: "string"
+          pattern: "^sgk_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        retires_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "signing_key_id"
+        - "project_id"
+        - "retires_at"
+      additionalProperties: false
+  - type: "user.created"
+    summary: "A user was created"
+    description: "Sent when a server key creates an end user of a project. Its audit row records only whether an email was set, never the email."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        email:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "user_id"
+        - "project_id"
+        - "email"
+      additionalProperties: false
+  - type: "user_session.created"
+    summary: "A user signed in"
+    description: "Sent when a session starts for an end user, by any sign in method. A refresh sends nothing."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        session_id:
+          type: "string"
+          pattern: "^uss_[0-9a-hjkmnp-tv-z]{26}$"
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        sign_in_method:
+          type: "string"
+      required:
+        - "session_id"
+        - "user_id"
+        - "project_id"
+        - "sign_in_method"
+      additionalProperties: false
+  - type: "user_session.ended"
+    summary: "A user session ended"
+    description: "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, or the oldest session evicted at the cap. Its access tokens are refused from the next request."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        session_id:
+          type: "string"
+          pattern: "^uss_[0-9a-hjkmnp-tv-z]{26}$"
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type: "string"
+      required:
+        - "session_id"
+        - "user_id"
+        - "project_id"
+        - "reason"
       additionalProperties: false

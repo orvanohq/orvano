@@ -18,20 +18,14 @@ internal static class ProjectsErrors
 
     private const string ProjectsDocs = "/docs/start/projects-and-platforms/";
 
-    public static readonly ErrorDefinition ProjectNotFound = new("project.not_found", 404, "Project not found",
-        "No project of your organization has this ID. It may have been deleted.",
-        "List the projects to find the right ID.",
-        ProjectsDocs);
+    public static readonly ErrorDefinition ProjectNotFound = Orvano.Infrastructure.Api.Access.ProjectErrors.ProjectNotFound;
 
     public static readonly ErrorDefinition ProjectNameTaken = new("project.name_taken", 409, "A project already has this name",
         "Another project of the organization already has this name, ignoring case, so nothing was changed.",
         "Pick another name. Names are compared ignoring case.",
         ProjectsDocs);
 
-    public static readonly ErrorDefinition ProjectRequired = new("project.required", 400, "This call needs a project",
-        "The call acts in one project, and the request named none.",
-        "Send the project's ID in the `Orvano-Project` header.",
-        ProjectsDocs);
+    public static readonly ErrorDefinition ProjectRequired = Orvano.Infrastructure.Api.Access.ProjectErrors.ProjectRequired;
 
     public static readonly ErrorDefinition ProjectBusy = new("project.busy", 409, "The project is in use",
         "The project could not be deleted, because other work held it longer than the server waits. Nothing was changed.",

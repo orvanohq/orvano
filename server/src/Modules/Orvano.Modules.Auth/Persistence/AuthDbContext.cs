@@ -5,13 +5,30 @@ using Orvano.Infrastructure.Database;
 using Orvano.Modules.Auth.Domain;
 using Orvano.Modules.Auth.Invitations;
 using Orvano.Modules.Auth.SigningKeys;
+using Orvano.Modules.Auth.Users;
+using Orvano.Modules.Auth.UserSessions;
 
 namespace Orvano.Modules.Auth.Persistence;
 
-/// <summary>The <c>auth</c> schema. Only <c>signing_keys</c> has a <c>project_id</c>, and it takes the project wall (spec 0012).</summary>
+/// <summary>
+/// The <c>auth</c> schema. <c>signing_keys</c> (spec 0012), <c>users</c> and <c>user_sessions</c> (spec 0016) have a
+/// <c>project_id</c>, and each takes the project wall.
+/// </summary>
 internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : OrvanoDbContext(options)
 {
     public const string Schema = "auth";
+
+    /// <summary>
+    /// The <c>SECURITY DEFINER</c> function refresh finds a session by the hash of its refresh token through (spec
+    /// 0016): the one read of sessions across projects. Granted to the app login; only <c>UserSessions/</c> names it.
+    /// </summary>
+    public const string FindUserSession = "find_user_session";
+
+    /// <summary>The unique index that allows one current signing key per project.</summary>
+    public const string CurrentSigningKeyIndex = "ix_signing_keys_project_id_current";
+
+    /// <summary>The unique index on a user's normalized email within a project.</summary>
+    public const string UserEmailIndex = "ix_users_project_id_email_normalized";
 
     public DbSet<Account> Accounts => Set<Account>();
 
@@ -24,6 +41,10 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
     public DbSet<Invitation> Invitations => Set<Invitation>();
 
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
+
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -95,7 +116,43 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
             entity.Property(k => k.Algorithm).IsRequired();
             entity.Property(k => k.PublicJwk).HasColumnType("jsonb").IsRequired();
             entity.Property(k => k.PrivateKey).IsRequired();
-            entity.HasIndex(k => k.ProjectId).IsUnique();
+            // Spec 0016: one current key per project; retiring keys sit beside it until they retire.
+            entity.HasIndex(k => k.ProjectId, CurrentSigningKeyIndex).IsUnique().HasFilter("retires_at IS NULL").HasDatabaseName(CurrentSigningKeyIndex);
+            entity.HasIndex(k => k.ProjectId, "ix_signing_keys_project_id").HasDatabaseName("ix_signing_keys_project_id");
+        });
+
+        // Spec 0016: an end user of one project. The project lives in the Projects module, so no foreign key.
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.ToTable("users", table => table.HasCheckConstraint("ck_users_email_normalized", "(email IS NULL) = (email_normalized IS NULL)"));
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.Id).ValueGeneratedNever();
+            entity.Property(u => u.Labels).HasDefaultValueSql("'{}'").IsRequired();
+            entity.HasIndex(u => new { u.ProjectId, u.EmailNormalized }, UserEmailIndex).IsUnique().HasFilter("email_normalized IS NOT NULL").HasDatabaseName(UserEmailIndex);
+            entity.HasIndex(u => u.ProjectId);
+        });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.ToTable("user_sessions", table =>
+            {
+                table.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server')");
+                table.HasCheckConstraint("ck_user_sessions_refresh_token_hash", "octet_length(refresh_token_hash) = 32");
+                table.HasCheckConstraint("ck_user_sessions_previous_token_hash", "previous_token_hash IS NULL OR octet_length(previous_token_hash) = 32");
+                table.HasCheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
+            });
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).ValueGeneratedNever();
+            entity.Property(s => s.RefreshTokenHash).IsRequired();
+            entity.Property(s => s.SignInMethod).IsRequired();
+            entity.Property(s => s.Ip).HasColumnType("inet");
+            entity.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => s.RefreshTokenHash).IsUnique();
+            entity.HasIndex(s => s.PreviousTokenHash).IsUnique().HasFilter("previous_token_hash IS NOT NULL");
+            entity.HasIndex(s => new { s.ProjectId, s.UserId });
+            entity.HasIndex(s => s.UserId);
+            entity.HasIndex(s => s.LastRefreshedAt);
+            entity.HasIndex(s => s.ExpiresAt);
         });
     }
 

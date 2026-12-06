@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
@@ -18,6 +19,10 @@ using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.Setup;
 using Orvano.Modules.Auth.SignIn;
 using Orvano.Modules.Auth.SigningKeys;
+using Orvano.Modules.Auth.Users;
+using Orvano.Modules.Auth.UserSessions;
+using Orvano.Modules.Auth.UserSessions.Identify;
+using Orvano.Modules.Auth.UserSessions.Tokens;
 using Orvano.Wire.Events;
 
 namespace Orvano.Modules.Auth;
@@ -43,6 +48,7 @@ public static class AuthModule
 
         services.AddOrvanoDbContext<AuthDbContext>(
             AuthDbContext.Schema,
+            functions: [AuthDbContext.FindUserSession],
             startupTask: (provider, cancellationToken) => provider.GetRequiredService<SigningKeyRepair>().RunAsync(cancellationToken));
         services.AddScoped<SigningKeyRepair>();
         services.AddMetrics();
@@ -58,7 +64,16 @@ public static class AuthModule
         services.AddSingleton<IInstanceClaim, InstanceClaimReader>();
         services.AddSingleton<IAccountDirectory, AccountDirectory>();
 
-        services.AddErrors([.. AuthErrors.All]);
+        // Spec 0016: end users, their sessions and tokens, and the project signing keys behind them.
+        services.AddSingleton<PublicKeyCache>();
+        services.AddSingleton<SigningKeySigner>();
+        services.AddSingleton<UserSessionLookup>();
+        services.AddScoped<SigningKeyStore>();
+        services.AddScoped<SessionStarter>();
+        services.AddScoped<SessionRefresher>();
+        services.AddScoped<SessionEnder>();
+
+        services.AddErrors([.. AuthErrors.All, .. CredentialErrors.TokenRefusals]);
         services.AddEvents(
             InstanceClaimed.Definition,
             AccountSignedIn.Definition,
@@ -71,7 +86,12 @@ public static class AuthModule
             InvitationAccepted.Definition,
             AccountDeleted.Definition,
             SigningKeyCreated.Definition,
-            SigningKeyDeleted.Definition);
+            SigningKeyDeleted.Definition,
+            SigningKeySuperseded.Definition,
+            SigningKeyRevoked.Definition,
+            UserCreated.Definition,
+            UserSessionCreated.Definition,
+            UserSessionEnded.Definition);
 
         services.AddEventConsumer<AuthMembersConsumer>();
         services.AddEventConsumer<AuthProjectsConsumer>();
@@ -81,16 +101,23 @@ public static class AuthModule
         services.AddJob<DeleteAccountPayload, DeleteAccountJob>(AccountJobs.DeleteAccount);
         services.AddJob<Orvano.Infrastructure.Pipeline.NoPayload, TrimSessionsJob>(AuthJobs.TrimSessions);
         services.AddSchedule(AuthJobs.TrimSessions.Kind, AuthJobs.TrimCron, AuthJobs.TrimSessions, Orvano.Infrastructure.Pipeline.NoPayload.Value);
+        services.AddJob<Orvano.Infrastructure.Pipeline.NoPayload, TrimUserSessionsJob>(UserSessionJobs.TrimUserSessions);
+        services.AddSchedule(UserSessionJobs.TrimUserSessions.Kind, UserSessionJobs.TrimUserSessionsCron, UserSessionJobs.TrimUserSessions, Orvano.Infrastructure.Pipeline.NoPayload.Value);
+        services.AddJob<Orvano.Infrastructure.Pipeline.NoPayload, TrimSigningKeysJob>(UserSessionJobs.TrimSigningKeys);
+        services.AddSchedule(UserSessionJobs.TrimSigningKeys.Kind, UserSessionJobs.TrimSigningKeysCron, UserSessionJobs.TrimSigningKeys, Orvano.Infrastructure.Pipeline.NoPayload.Value);
 
         // After any test stage (order 0), so a caller a test already set is kept (spec 0010, "Identify", step 1).
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<IdentifyStage>(), order: 100);
+        // Spec 0016: after the cookie stage, before the key stage (150) and the project stage (200).
+        services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<UserTokenIdentifyStage>(), order: 120);
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<AuthorizeStage>(), order: 100);
         return services;
     }
 
     /// <summary>
-    /// Maps <c>/v1/setup</c>, <c>/v1/account</c>, <c>/v1/invitations</c> and <c>/v1/invitation</c> into the <c>/v1</c> group. Every one is tagged <c>management</c>:
-    /// console only, in no SDK.
+    /// Maps <c>/v1/setup</c>, <c>/v1/account</c>, <c>/v1/invitations</c> and <c>/v1/invitation</c> (tagged
+    /// <c>management</c>: console only, in no SDK), and spec 0016's <c>/v1/users</c> (<c>server</c>), <c>/v1/auth</c>
+    /// (<c>client</c>) and <c>/v1/signing_keys</c> (<c>management</c>).
     /// </summary>
     public static IEndpointRouteBuilder MapAuthEndpoints(this RouteGroupBuilder v1)
     {
@@ -101,6 +128,9 @@ public static class AuthModule
         UpdateAccountEndpoint.Map(account);
         InvitationEndpoints.Map(v1.MapGroup("/invitations").WithSurface(Wire.Api.ApiSurface.Management));
         AcceptEndpoints.Map(v1.MapGroup("/invitation").WithSurface(Wire.Api.ApiSurface.Management));
+        UserEndpoints.Map(v1.MapGroup("/users").WithSurface(Wire.Api.ApiSurface.Server).RequiresProject());
+        UserSessionEndpoints.Map(v1.MapGroup("/auth").WithSurface(Wire.Api.ApiSurface.Client));
+        SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         return v1;
     }
 }

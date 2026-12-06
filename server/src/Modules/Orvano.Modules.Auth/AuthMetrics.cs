@@ -16,6 +16,11 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _invitations;
     private readonly Counter<long> _signingKeys;
     private readonly Counter<long> _scopeDenied;
+    private readonly Counter<long> _userSessionsStarted;
+    private readonly Counter<long> _userSessionsRefreshed;
+    private readonly Counter<long> _userSessionsEnded;
+    private readonly Counter<long> _userTokensRejected;
+    private readonly Counter<long> _signingKeysRotated;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -30,9 +35,31 @@ internal sealed class AuthMetrics
         _roleDenied = meter.CreateCounter<long>("orvano.auth.role_denied", description: "Calls refused because the caller's role is too low, by the role needed.");
         _signingKeys = meter.CreateCounter<long>("orvano.auth.signing_keys.created", description: "Project signing keys made (spec 0012).");
         _scopeDenied = meter.CreateCounter<long>("orvano.auth.scope_denied", description: "Key calls refused because the key lacks the endpoint's scope, by scope (spec 0013).");
+        _userSessionsStarted = meter.CreateCounter<long>("orvano.auth.user_sessions.started", description: "End user sessions started, by sign in method (spec 0016).");
+        _userSessionsRefreshed = meter.CreateCounter<long>("orvano.auth.user_sessions.refreshed", description: "End user session refreshes, by whether the grace answered (spec 0016).");
+        _userSessionsEnded = meter.CreateCounter<long>("orvano.auth.user_sessions.ended", description: "End user sessions ended before they expired, by reason (spec 0016).");
+        _userTokensRejected = meter.CreateCounter<long>("orvano.auth.user_tokens.rejected", description: "Access and refresh tokens refused, by reason (spec 0016).");
+        _signingKeysRotated = meter.CreateCounter<long>("orvano.auth.signing_keys.rotated", description: "Signing key rotations, by whether the previous keys were revoked (spec 0016).");
     }
 
     public void SigningKeyCreated() => _signingKeys.Add(1);
+
+    public void UserSessionStarted(string method) => _userSessionsStarted.Add(1, new KeyValuePair<string, object?>("method", method));
+
+    public void UserSessionRefreshed(bool grace) => _userSessionsRefreshed.Add(1, new KeyValuePair<string, object?>("grace", grace ? "true" : "false"));
+
+    public void UserSessionsEnded(string reason, int count)
+    {
+        if (count > 0)
+        {
+            _userSessionsEnded.Add(count, new KeyValuePair<string, object?>("reason", reason));
+        }
+    }
+
+    public void UserTokenRejected(string reason) => _userTokensRejected.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    public void SigningKeyRotated(bool revokePrevious) =>
+        _signingKeysRotated.Add(1, new KeyValuePair<string, object?>("revoke_previous", revokePrevious ? "true" : "false"));
 
     public void ScopeDenied(string scope) => _scopeDenied.Add(1, new KeyValuePair<string, object?>("scope", scope));
 

@@ -128,6 +128,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>A temporary extension: the endpoint is marked <c>RequiresProject</c>. <see cref="ContractPostPass"/> turns it into the required <c>Orvano-Project</c> header.</summary>
     internal const string ProjectExtension = "x-orvano-project";
 
+    /// <summary>A temporary extension: the endpoint ignores <c>Idempotency-Key</c> (spec 0016). <see cref="ContractPostPass"/> then lists no such header.</summary>
+    internal const string IgnoresIdempotencyExtension = "x-orvano-ignores-idempotency";
+
     /// <summary>The scope a key needs to call the operation, or <c>none</c> (spec 0013). Kept in the contract.</summary>
     internal const string ScopeExtension = "x-orvano-scope";
 
@@ -157,14 +160,20 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
             operation.Extensions[ProjectExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }
 
-        // Spec 0013: a refused key answers its own code on any operation that needs a caller, and a key's project on a
-        // client or server operation that acts in a project can mismatch the header.
+        // Spec 0016: refresh accepts and ignores Idempotency-Key, so the contract does not offer it.
+        if (metadata.OfType<Conventions.IgnoresIdempotencyKeyMetadata>().Any())
+        {
+            operation.Extensions[IgnoresIdempotencyExtension] = new JsonNodeExtension(JsonValue.Create(true));
+        }
+
+        // Spec 0013 and 0016: a refused key or access token answers its own code on any operation that needs a caller,
+        // and a key's or token's project on a client or server operation that acts in a project can mismatch the header.
         var declared = metadata.OfType<DeclaredErrorsMetadata>().SelectMany(m => m.Errors).ToList();
         var anonymous = metadata.OfType<Microsoft.AspNetCore.Authorization.IAllowAnonymous>().Any();
         var keySurface = metadata.OfType<SurfaceMetadata>().LastOrDefault()?.Surface is Orvano.Wire.Api.ApiSurface.Client or Orvano.Wire.Api.ApiSurface.Server;
         if (!anonymous)
         {
-            declared.AddRange(Access.CredentialErrors.KeyRefusals);
+            declared.AddRange(Access.CredentialErrors.Refusals);
             if (keySurface && metadata.OfType<Access.RequiresProjectMetadata>().Any())
             {
                 declared.Add(Access.CredentialErrors.ProjectMismatch);
@@ -253,7 +262,7 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
             ["method"] = sdkMethod,
             ["surface"] = surface?.ToString().ToLowerInvariant(),
             ["pagination"] = paged.Count > 0 || HasPageRequest(metadata) ? "cursor" : "none",
-            ["idempotency_key"] = mutating,
+            ["idempotency_key"] = mutating && !metadata.OfType<Conventions.IgnoresIdempotencyKeyMetadata>().Any(),
             ["dry_run"] = mutating,
             ["secret_response"] = metadata.OfType<SecretResponseMetadata>().Any(),
         });

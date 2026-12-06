@@ -37,6 +37,19 @@ public sealed class SecretResponseMetadata
     }
 }
 
+/// <summary>
+/// Marks a <c>POST</c>, <c>PATCH</c> or <c>DELETE</c> whose <c>Idempotency-Key</c> is accepted and ignored (spec 0016:
+/// today only the session refresh, whose grace is its retry safety). A named exception to spec 0006.
+/// </summary>
+public sealed class IgnoresIdempotencyKeyMetadata
+{
+    internal static readonly IgnoresIdempotencyKeyMetadata Instance = new();
+
+    private IgnoresIdempotencyKeyMetadata()
+    {
+    }
+}
+
 /// <summary>The error codes an endpoint can answer, besides the platform codes. The contract lists them (spec 0007).</summary>
 public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Errors);
 
@@ -63,6 +76,17 @@ public static class EndpointConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(SecretResponseMetadata.Instance);
+    }
+
+    /// <summary>
+    /// The endpoint accepts <c>Idempotency-Key</c> and ignores it: nothing is claimed, saved or replayed. Only for an
+    /// endpoint a spec names (spec 0016: the session refresh).
+    /// </summary>
+    public static TBuilder IgnoresIdempotencyKey<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(IgnoresIdempotencyKeyMetadata.Instance);
     }
 
     /// <summary>Lists the error codes the endpoint can answer. The platform codes are implied.</summary>

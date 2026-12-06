@@ -64,6 +64,44 @@ internal static class AuthErrors
         "They can sign in. If they were just removed, try again in a minute.",
         "/docs/start/members-and-roles/");
 
+    private const string SessionDocs = "/docs/start/sessions/";
+
+    public static readonly ErrorDefinition RefreshTokenInvalid = new("auth.refresh_token_invalid", 401, "Refresh token not valid",
+        "The refresh token does not have the form of an Orvano refresh token, matches no session, or belongs to another project than the one in `Orvano-Project`. A refresh token stops working once it was swapped for a new one.",
+        "Sign in again. A refresh token works once; keep the newest one.",
+        SessionDocs);
+
+    public static readonly ErrorDefinition RefreshTokenReused = new("auth.refresh_token_reused", 401, "Refresh token used twice",
+        "A refresh token that was already swapped for a new one came back after the grace period, which is what a stolen token looks like. The session was ended, so its tokens no longer work.",
+        "The session was ended because an old refresh token came back. Sign in again, and store only the newest token.",
+        SessionDocs);
+
+    public static readonly ErrorDefinition UserNotFound = new("user.not_found", 404, "User not found",
+        "The project has no user with this ID.",
+        "Check the user ID; it starts with `usr_`.",
+        SessionDocs);
+
+    public static readonly ErrorDefinition UserEmailTaken = new("user.email_taken", 409, "Email already in use",
+        "A user of this project already has this email, ignoring case. Emails are unique within a project.",
+        "A user of this project already has this email. Get that user instead.",
+        SessionDocs);
+
+    public static readonly ErrorDefinition SigningKeyNotFound = new("signing_key.not_found", 404, "Signing key not found",
+        "The project has no current or retiring signing key with this ID. A key that retired or was revoked is gone.",
+        "List the project's signing keys; a retired key is gone.",
+        SessionDocs);
+
+    public static readonly ErrorDefinition SigningKeyCurrent = new("signing_key.current", 409, "This is the current key",
+        "The key signs the project's new tokens, so it cannot be revoked on its own.",
+        "Rotate first; to drop the current key at once, rotate with `revoke_previous`.",
+        SessionDocs);
+
+    public static readonly ErrorDefinition SigningKeyLimitReached = new("signing_key.limit_reached", 409, "Too many signing keys",
+        "The project already holds 5 signing keys that are current or retiring, the most a project may hold.",
+        "Wait until a retiring key retires, or rotate with `revoke_previous`.",
+        SessionDocs);
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
+        [RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
+        RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
 }

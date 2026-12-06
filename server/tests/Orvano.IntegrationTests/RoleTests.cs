@@ -215,6 +215,7 @@ public sealed class RoleMatrixTests(PostgresFixture postgres) : IClassFixture<Po
                     .Replace("{project_id}", "prj_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
                     .Replace("{platform_id}", "plt_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
                     .Replace("{api_key_id}", "key_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
+                    .Replace("{signing_key_id}", "sgk_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
                     .Replace("{audit_event_id}", "aud_01jf8k2m4q0000000000000000", StringComparison.Ordinal);
                 using var request = ApiTestHost.Request(new HttpMethod(method), url, json: mutating ? "{}" : null, actor: ApiTestHost.NewAccount(), role: role);
                 using var response = await client.SendAsync(ContractCheck.Skip(request), Cancel);
@@ -231,6 +232,12 @@ public sealed class RoleMatrixTests(PostgresFixture postgres) : IClassFixture<Po
 
         Assert.Empty(failures);
         Assert.Contains(operations, o => o.Operation["x-orvano-role"]?.GetValue<string>() == "admin" && o.Method == "DELETE");
+
+        // Spec 0016, AC-20: the signing key reads are for viewers, the changes for developers.
+        foreach (var (id, role) in new[] { ("signing_key.list", "viewer"), ("signing_key.get", "viewer"), ("signing_key.rotate", "developer"), ("signing_key.revoke", "developer") })
+        {
+            Assert.Contains(operations, o => o.Operation["operationId"]?.GetValue<string>() == id && o.Operation["x-orvano-role"]?.GetValue<string>() == role);
+        }
 
         // Spec 0014, AC-7: both audit reads are in the matrix, for admins only.
         foreach (var audit in new[] { "audit_events.list", "audit_events.get" })
