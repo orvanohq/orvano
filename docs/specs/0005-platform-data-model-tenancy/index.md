@@ -23,6 +23,8 @@
 
 > Amended 2026-12-05 by [spec 0016](../0016-sessions-tokens/index.md): `auth.users` has a nullable `email` and adds `email_normalized` (null exactly when `email` is), `created_at` and `updated_at`, with a unique index per project on the normalized email where it is not null. The table `auth.user_sessions` and the function `auth.find_user_session(bytea)` (the one read of user sessions across projects) join it behind the project wall.
 
+> Amended 2026-12-06 by [spec 0017](../0017-smtp-auth-emails/index.md): the prefix registry adds `eml` (`EmailId`, kind "email", "an email", owner Email). The `email` schema holds `smtp_settings` (instance data, no project wall), and `auth_templates` and `messages` behind the project wall.
+
 ## Summary
 
 This spec fixes the shape every later feature stores data in. Every record gets a prefixed, time ordered ID (`prj_01jf...`), each module keeps its tables in its own schema, and each project gets its own schema plus two database roles, so one project can never read another's data. The app stops using the all powerful database login for requests: it logs in as a plain second login, which is what makes row level security (the database itself filters rows per caller) a real second wall. For building, this means the ID types in `Orvano.Wire`, the first EF Core setup and startup migrator, the first module (`Projects`) with a project provisioner, a tenant transaction helper, and the outbox and audit writers.
@@ -125,6 +127,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `agt` | `AgentTokenId` | agent token | an agent token | Auth |
 | `usr` | `UserId` | user | a user | Auth |
 | `aud` | `AuditEventId` | audit event | an audit event | Infrastructure |
+| `eml` | `EmailId` | email | an email | Email (spec 0017) |
 | `evt` | `EventId` | event | an event | Infrastructure |
 | `req` | `RequestId` | request | a request | feature 8 |
 | `job` | `JobId` | job | a job | Infrastructure (spec 0008) |

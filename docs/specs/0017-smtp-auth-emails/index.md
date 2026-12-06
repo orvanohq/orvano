@@ -103,12 +103,11 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 | Path | What |
 |---|---|
-| `server/src/Modules/Orvano.Modules.Email/` | New module: `EmailModule` (`AddOrvanoEmail`, `MapEmailEndpoints`), `EmailOptions`, `EmailErrors`, `EmailMetrics`, `Persistence/` (`EmailDbContext`, `InitialEmail`) |
+| `server/src/Modules/Orvano.Modules.Email/` | New module: `EmailModule` (`AddEmailModule`, `MapEmailEndpoints`), `EmailOptions`, `EmailErrors`, `EmailMetrics`, `Persistence/` (`EmailDbContext`, `InitialEmail`, `EmailSql` with `UseProjectAsync`, the wall for every transaction) |
 | `…/Smtp/` | `SmtpSettings` (aggregate), `SmtpHost`, `SmtpSecurity`, `SmtpSettingsEndpoints` (get, update, delete, test), `SmtpSender` (MailKit: connect, authenticate, send; turns every failure into an `SmtpFailure` with its text and whether it is temporary), `SmtpSettingsReader` (the settings with the unprotected password, for one send) |
-| `…/Templates/` | `AuthEmailKind` mapping, `BuiltInTemplates` (the four defaults), `TemplateRules` (variables per kind, required ones, validation), `TemplateRenderer`, `AuthTemplate` (the project's version), `AuthTemplateEndpoints` (list, get, update, reset, test), `SampleValues` |
-| `…/Messages/` | `EmailMessage` (the record and its status changes), `MessageBuilder` (MimeKit message from a rendered template), `EmailMessageEndpoints` (list), `TrimMessagesJob` (`email.messages.trim`) |
-| `…/AuthEmails/` | `AuthEmails` (implements `IAuthEmails`), `SendAuthEmailJob` and its payload, `RetryPlan` |
-| `…/Projects/` | The `email_projects` consumer and the `email.forget_project` job on `project.deleted`, and `EmailWall.UseProjectAsync` |
+| `…/Templates/` | `AuthEmailKind` mapping, `BuiltInTemplates` (the four defaults), `TemplateRules` (variables per kind, required ones, validation), `TemplateRenderer`, `AuthTemplateStore` (the project's version), `AuthTemplateEndpoints` (list, get, update, reset, test), `SampleValues` |
+| `…/Messages/` | `EmailMessageStore` (the email rows and their status changes), `MessageBuilder` (MimeKit message from a rendered template), `EmailMessageEndpoints` (list) |
+| `…/AuthEmails/` | `AuthEmails` (implements `IAuthEmails`), `EmailJobs` (the payloads, the three job kinds and `RetryPlan`), `SendAuthEmailJob`, and `EmailCleanup.cs`: the `email_projects` consumer and the `email.forget_project` job on `project.deleted`, and `TrimMessagesJob` (`email.messages.trim`) |
 | `server/src/Orvano.Contracts/IAuthEmails.cs` | `IAuthEmails`, `AuthEmailRequest`, `AuthEmailKind` |
 | `server/src/Orvano.Wire/Ids/EmailId.cs` | The `eml` ID |
 | `server/src/Orvano.Wire/Events/EmailEvents.cs` | `SmtpSettingsUpdated`, `SmtpSettingsDeleted`, `AuthTemplateUpdated`, `AuthTemplateReset` |
@@ -119,8 +118,8 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `server/tests/Orvano.IntegrationTests/` | `MailpitContainer` (Testcontainers) and `MailpitClient` (its HTTP API), the probe that calls the seam, the classes in *Critical test scenarios*, `ContractCases`, `ProjectWallTests`, the `{kind}` placeholder in `RoleTests.cs` |
 | `server/tests/Orvano.UnitTests/` or the module's tests | `TemplateRenderer`, `TemplateRules`, `SmtpHost`, `RetryPlan`, failure classification |
 | `Directory.Packages.props`, Email `.csproj` | `MailKit` |
-| `console/src/instance-settings/` | `email-section.tsx`, `smtp.ts` (queries, changes, the Zod form schema), `send-test-dialog.tsx` or inline test form |
-| `console/src/auth-emails/` | `templates-section.tsx`, `template-editor.tsx`, `template-preview.tsx`, `render.ts` (the browser renderer and sample values), `recent-emails.tsx`, `auth-emails.ts` |
+| `console/src/instance-settings/` | `instance-settings-page.tsx`, `email-section.tsx` (with the inline test form), `smtp.ts` (queries, changes, the Zod form schema) |
+| `console/src/auth-email/` | `auth-page.tsx`, `email-templates-section.tsx` (tabs, editor and preview), `templates.ts`, `render.ts` (the browser renderer and sample values), `recent-emails-section.tsx`, `emails.ts` |
 | `console/src/app/(console)/(instance)/settings/page.tsx`, `console/src/app/(console)/project/auth/page.tsx`, `console/src/shell/nav.ts` | The two pages; their nav descriptions |
 | `console/tests/` | Route mocks for the six paths, Playwright and axe tests |
 | `contract/`, `sdks/*/generated/` | Regenerated |
@@ -250,7 +249,7 @@ Every change reads `TimeProvider` once and uses that time for its row, event and
 
 **Queue an auth email** (`IAuthEmails.QueueAsync`, in the caller's transaction): validate; protect; enqueue. No `email` table is touched.
 
-**Send an auth email** (`email.send_auth` job, at least once, declared with `JobOptions { MaxAttempts = 100, Timeout = 5 minutes }` so `Email:Send:MaxAttempts` and the expiry, not the job queue, decide when to stop). Every transaction of the job and of `email.forget_project` first sets the project's wall (`set_config('orvano.project_id', …, true)`, through a module private `EmailWall.UseProjectAsync`), then holds the project:
+**Send an auth email** (`email.send_auth` job, at least once, declared with `JobOptions { MaxAttempts = 100, Timeout = 5 minutes }` so `Email:Send:MaxAttempts` and the expiry, not the job queue, decide when to stop). Every transaction of the job first sets the project's wall (`set_config('orvano.project_id', …, true)`, through the module private `EmailSql.UseProjectAsync`), then holds the project (`email.forget_project` sets the wall only, since its project is already gone):
 1. Transaction A: set the wall; `IProjectDirectory.HoldAsync` (false: end the job, nothing written); `INSERT … ON CONFLICT (id) DO NOTHING` the row `queued` with `attempts` 0 and `created_at` = `requested_at`, then read it `FOR UPDATE`. Status `sent` or `failed`: end the job. Read the SMTP settings (none: mark `failed` with "SMTP is not configured on this instance.", commit, end). `now >= expires_at`: mark `failed` with "The email expired before it could be sent." plus the last error when there is one, commit, end. Read the project's template or the default and the project's name. Commit.
 2. Outside any transaction: unprotect the sealed variables (a failure means the project's key is gone, so the project is being deleted: end the job, writing nothing) and the password (a failure is a temporary failure, "The saved SMTP password can no longer be read. Save it again."), render, build the message, send with `SmtpSender`.
 3. Transaction B: set the wall; hold the project again (false: end); lock the row; success sets `sent`, `sent_at`, `attempts + 1` and clears `error`; a failure sets `attempts + 1` and `error`, then `failed` when the failure is permanent, `attempts` reached `Email:Send:MaxAttempts`, the next wait would pass `expires_at`, or `job.Attempt` is the definition's `MaxAttempts` (the queue's last try), else stays `queued`. Commit, then throw `JobRetryException` with the next wait when it stays queued. A cancellation by the job's own token (shutdown, lost lease) is rethrown before step 3 and counts no attempt; any other unexpected exception takes the queue's default backoff.

@@ -5,7 +5,7 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013 and AC-22 of spec 0014. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016 and AC-22 of spec 0017. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -21,6 +21,7 @@ NOKEY_PROJECT=orvano-smoke-nokey
 VERSION=0.1.0-dev
 ORVANO_SERVICES=(orvano orvano-executor)
 ALL_SERVICES=(caddy orvano orvano-executor postgres)
+MAILPIT="${PROJECT}-mailpit"
 
 WORK="$(mktemp -d)"
 ENV_FILE="$WORK/smoke.env"
@@ -59,6 +60,7 @@ cleanup() {
     printf '\n==> Container logs (the smoke test failed)\n' >&2
     compose logs --no-color >&2 || true
   fi
+  docker rm -f "$MAILPIT" >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   [[ -f "$WORK/nokey.env" ]] && nokey down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -364,6 +366,30 @@ access_token="$(jq -r .access_token "$WORK/api.body")"
 [[ "$(api GET /v1/auth/session -H "Authorization: Bearer $access_token" -H "Orvano-Project: $project_id")" == 401 \
   && "$(jq -r .code "$WORK/api.body")" == auth.session_ended ]] || fail "the signed out token was not refused as auth.session_ended: $(cat "$WORK/api.body")"
 pass "POST /v1/users and /v1/users/{id}/sessions -> 201, GET /v1/auth/session -> 200, refresh -> 200, sign out, then 401 auth.session_ended"
+
+# Spec 0017, AC-22: save SMTP settings pointing at a Mailpit on the stack's edge network, send a test email through
+# Caddy, and find it in Mailpit. The tag matches the AppHost's and the tests' MailpitContainer.
+MAILPIT_IMAGE=axllent/mailpit:v1.34.1
+docker run -d --rm --name "$MAILPIT" --network "${PROJECT}_edge" --network-alias mailpit "$MAILPIT_IMAGE" >/dev/null \
+  || fail "Mailpit did not start"
+mailpit_api() { # path; prints the body
+  docker run --rm --network "${PROJECT}_edge" --entrypoint wget \
+    "$(compose config --images | grep -E '^caddy(:|$)' | head -n1)" -qO- "http://mailpit:8025$1"
+}
+mailpit_up() { mailpit_api /livez >/dev/null 2>&1; }
+poll_until 60000 "Mailpit answering" mailpit_up
+[[ "$(api PATCH /v1/email/smtp "${session_headers[@]}" -H 'Content-Type: application/json' \
+  -d '{"host":"mailpit","port":1025,"security":"none","from_address":"auth@orvano.example.com","from_name":"Orvano smoke"}')" == 200 ]] \
+  || fail "the SMTP settings save did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.configured' "$WORK/api.body")" == true ]] || fail "the saved settings are not configured: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/email/smtp/test "${session_headers[@]}" -H 'Content-Type: application/json' -d '{"to":"smoke@orvano.example.com"}')" == 200 ]] \
+  || fail "the test email did not answer 200: $(cat "$WORK/api.body")"
+arrived() {
+  [[ "$(mailpit_api /api/v1/messages 2>/dev/null | jq -r '[.messages[] | select(.To[].Address == "smoke@orvano.example.com") | .From.Address] | first // ""')" \
+    == auth@orvano.example.com ]]
+}
+poll_until 15000 "the test email in Mailpit" arrived
+pass "PATCH /v1/email/smtp -> 200, POST /v1/email/smtp/test -> 200, and the email arrived in Mailpit"
 
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
