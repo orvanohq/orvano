@@ -17,7 +17,7 @@ Spec [0016](../specs/0016-sessions-tokens/index.md) · code in `server/src/Modul
   - [x] Signing keys: JWKS, rotate, revoke, trim, console section (AC-14 to AC-16, AC-21)
   - [x] Close: marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-20, AC-22 to AC-24)
 - [x] Verify it: `/check verify sessions & tokens`
-- [ ] Test it: `/test sessions & tokens`
+- [x] Test it: `/test sessions & tokens`
 
 ### 20. Email + password sign in · needs a decision · Beta
 The first real sign in method, and the thinnest thread through auth: sign up, verify, sign in, reset.
