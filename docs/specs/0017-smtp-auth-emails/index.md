@@ -1,7 +1,7 @@
 # 0017. SMTP and auth emails: one instance SMTP setting, four built in templates each project can edit, and a queued send that sign in methods call
 
 **Date**: 2026-12-06
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -449,6 +449,6 @@ Tracer Bullet: step 1 runs one thin thread from the console's Instance settings 
 
 ## Follow-up
 
-- [ ] Enroll feature 102, Console account emails (M2, Beta, needs a decision), and repoint the handoffs of specs 0010 and 0011 to it.
-- [ ] Record in `server/AGENTS.md`: the `mailpit-integration` skill, and as declined the MailKit skill (none exists) and the Mailpit MCP servers (community, unvetted). For `/sync`.
+- [x] Enroll feature 102, Console account emails (M2, Beta, needs a decision), and repoint the handoffs of specs 0010 and 0011 to it.
+- [x] Record in `server/AGENTS.md`: the `mailpit-integration` skill, and as declined the MailKit skill (none exists) and the Mailpit MCP servers (community, unvetted). For `/sync`.
 - [ ] A "skip certificate check" option for self signed relays, if self hosters ask for it.

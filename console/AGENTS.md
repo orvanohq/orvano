@@ -18,6 +18,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/projects/` | The Projects page (spec 0012): project cards, the New project dialog, and the project queries and changes (`useProjectsQuery`, `useProject`, `createProject`, `renameProject`, `deleteProject`, `nameSchema`) |
 | `src/project-settings/` | The project Settings page (spec 0012): General (rename), Platforms (the list, the platform dialog, `platforms.ts`), Members (read only) and Delete project (typed name); spec 0013 adds API keys (`api-keys.ts` with the scope list that mirrors `ApiScopes`, the create and roll dialogs and the secret view) between Platforms and Members; spec 0016 adds Signing keys (`signing-keys.ts`, `signing-keys-section.tsx`, `rotate-key-dialog.tsx`, with the revoke dialog) between API keys and Members |
 | `src/audit-log/` | The Audit log page (spec 0014): every filter in the page address (`filters.ts`, Zod, the API's parameter names plus `range`), the TanStack infinite list that fixes a relative range to one `occurred_from`, the five column table, the filter bar with "More filters", and the side sheet opened by `?event=aud_…`; project names come from `useAllProjects()` in `src/projects/projects.ts`, which walks every page of projects |
+| `src/instance-settings/`, `src/auth-email/` | Spec 0017: the Instance settings page and its Email section (`smtp.ts`, save, the test email with the SMTP server's answer, remove); the project Auth page with Email templates (the four tabs, live preview from `render.ts`, save, reset, test) and Recent emails (`emails.ts`, the infinite list with "Load more") |
 | `src/app/globals.css` | Tailwind entry: imports the tokens, the dark variant, the shadcn mapping onto tokens, the reduced motion rule |
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
 | `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone, and an optional `minRole` that hides it from lower roles); rails, drawer, stubs and titles read it |
@@ -90,6 +91,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0013 API keys](../docs/specs/0013-api-keys/index.md)
 - [0014 Audit log](../docs/specs/0014-audit-log/index.md)
 - [0016 Sessions and tokens](../docs/specs/0016-sessions-tokens/index.md)
+- [0017 SMTP and auth emails](../docs/specs/0017-smtp-auth-emails/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 

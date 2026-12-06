@@ -47,5 +47,6 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0013 API keys](../docs/specs/0013-api-keys/index.md)
 - [0014 Audit log](../docs/specs/0014-audit-log/index.md)
 - [0016 Sessions and tokens](../docs/specs/0016-sessions-tokens/index.md)
+- [0017 SMTP and auth emails](../docs/specs/0017-smtp-auth-emails/index.md): the smoke test saves SMTP settings for a Mailpit on the edge network and finds the test email there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
