@@ -27,7 +27,7 @@ Set up once: run the stack (`dotnet run --project server/src/Orvano.AppHost`, or
 - [x] Start with `Auth:BreachedPasswords:RangeUrl=https://x/range` (no slash), `Timeout=00:00:11`, `UserEmails:VerificationLifetime=7.00:00:00` or `PasswordResetLifetime=00:04:00` → startup stops naming the setting; `deploy/compose.yaml` passes `ORVANO_BREACHED_PASSWORD_CHECK` and `ORVANO_BREACHED_PASSWORD_RANGE_URL`; `PasswordSettingsTests` sees every metric → AC-19
 - [x] `contract export --check` and `generate --check` → both current; `ReaderTests` counts 68 operations; the reader accepts a `202` with no content → AC-20
 - [x] `pnpm --filter @orvano/website lint && pnpm --filter @orvano/website typecheck && pnpm --filter @orvano/website build && pnpm --filter @orvano/website test:e2e` → `/docs/start/password-sign-in/` builds, sits in the sidebar after Sessions and tokens, and `password-sign-in.ts` compiles → AC-20
-- [ ] `deploy/smoke-test.sh` → the spec 0018 step signs up, signs in, asks for a reset, reads the link from Mailpit, resets, and signs in with the new password (the old one gets `401`), all through Caddy → AC-20
+- [x] `deploy/smoke-test.sh` → the spec 0018 step signs up, signs in, asks for a reset, reads the link from Mailpit, resets, and signs in with the new password (the old one gets `401`), all through Caddy; passed in CI on pull request 39 → AC-20
 - [x] Specs 0010, 0012, 0015 and 0016 and the design spec's Passwords line each carry the spec 0018 change → AC-20
 
 ## Value sourcing

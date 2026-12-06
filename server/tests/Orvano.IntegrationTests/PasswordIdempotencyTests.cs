@@ -55,11 +55,13 @@ public sealed class PasswordIdempotencyTests(PostgresFixture postgres, MailpitFi
         Assert.Equal("true", recovery.Headers.GetValues("Idempotency-Replayed").Single());
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'user.password_reset_requested'", Cancel));
 
+        // Send the reset email in its own job pass, so the verification email below is surely the newest in Mailpit.
+        await host.LinkToAsync(mailpit.Mailpit, email, Cancel);
+
         var send = await TwiceAsync(client, () => WithUser(HttpMethod.Post, "/v1/auth/email/verification", me.AccessToken, project, new { redirect_url = AppUrl }), HttpStatusCode.Accepted);
         Assert.Equal("true", send.Headers.GetValues("Idempotency-Replayed").Single());
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'user.verification_requested'", Cancel));
 
-        // Two emails went out (reset, then verification): read the newest, the verification link.
         var token = TokenOf(await host.LinkToAsync(mailpit.Mailpit, email, Cancel, count: 2));
         var verify = await TwiceAsync(client, () => Anonymous(HttpMethod.Post, "/v1/auth/email/verify", project, new { token }), HttpStatusCode.OK);
         Assert.Equal("true", verify.Headers.GetValues("Idempotency-Replayed").Single());
