@@ -10,6 +10,7 @@ import { MemberService } from "./services/member.ts";
 import { PlatformService } from "./services/platform.ts";
 import { ProjectService } from "./services/project.ts";
 import { SetupService } from "./services/setup.ts";
+import { SigningKeyService } from "./services/signing-key.ts";
 
 export * from "./services/account.ts";
 export * from "./services/api-key.ts";
@@ -19,6 +20,7 @@ export * from "./services/member.ts";
 export * from "./services/platform.ts";
 export * from "./services/project.ts";
 export * from "./services/setup.ts";
+export * from "./services/signing-key.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
 
@@ -32,6 +34,7 @@ export type ManagementServices = {
   readonly platform: PlatformService;
   readonly project: ProjectService;
   readonly setup: SetupService;
+  readonly signingKey: SigningKeyService;
 };
 
 /** Builds every management service on one transport. */
@@ -45,5 +48,6 @@ export function createManagementServices(transport: Transport): ManagementServic
     platform: new PlatformService(transport),
     project: new ProjectService(transport),
     setup: new SetupService(transport),
+    signingKey: new SigningKeyService(transport),
   };
 }

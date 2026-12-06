@@ -2,20 +2,24 @@
 
 import type { Transport } from "../../core/index.ts";
 
+import { AuthService } from "./services/auth.ts";
 import { ContractService } from "./services/contract.ts";
 
+export * from "./services/auth.ts";
 export * from "./services/contract.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
 
 /** The client services, one per group. */
 export type ClientServices = {
+  readonly auth: AuthService;
   readonly contract: ContractService;
 };
 
 /** Builds every client service on one transport. */
 export function createClientServices(transport: Transport): ClientServices {
   return {
+    auth: new AuthService(transport),
     contract: new ContractService(transport),
   };
 }

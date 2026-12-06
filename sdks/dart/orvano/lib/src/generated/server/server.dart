@@ -2,23 +2,33 @@
 
 import 'package:orvano/src/core/core.dart';
 
+import '../client/services/auth.dart';
 import '../client/services/contract.dart';
 import 'services/api_key.dart';
+import 'services/user.dart';
 
 export '../client/models.dart';
+export '../client/services/auth.dart';
 export '../client/services/contract.dart';
 export 'errors.dart';
 export 'models.dart';
 export 'services/api_key.dart';
+export 'services/user.dart';
 
 /// The server services, one per group.
 final class ServerServices {
   /// Builds every server service on one transport.
   ServerServices(Transport transport)
       : apiKey = ApiKeyServerService(transport),
-        contract = ContractService(transport);
+        auth = AuthService(transport),
+        contract = ContractService(transport),
+        user = UserServerService(transport);
 
   final ApiKeyServerService apiKey;
 
+  final AuthService auth;
+
   final ContractService contract;
+
+  final UserServerService user;
 }

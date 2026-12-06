@@ -12,7 +12,7 @@ class ApiKeyServerService {
 
   /// Get the API key this request is signed with: its name, scopes, project and expiry. Never its secret.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `project.mismatch`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`.
   Future<ApiKey> getCurrent() async {
     final json = await _transport.request(
       ApiCall(

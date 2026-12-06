@@ -18,11 +18,29 @@ abstract final class OrvanoErrorCodes {
   /// Not allowed
   static const String authForbidden = 'auth.forbidden';
 
+  /// Refresh token not valid
+  static const String authRefreshTokenInvalid = 'auth.refresh_token_invalid';
+
+  /// Refresh token used twice
+  static const String authRefreshTokenReused = 'auth.refresh_token_reused';
+
   /// Sign in required
   static const String authRequired = 'auth.required';
 
   /// This key lacks a scope
   static const String authScopeRequired = 'auth.scope_required';
+
+  /// Session ended
+  static const String authSessionEnded = 'auth.session_ended';
+
+  /// Access token expired
+  static const String authTokenExpired = 'auth.token_expired';
+
+  /// Access token not valid
+  static const String authTokenInvalid = 'auth.token_invalid';
+
+  /// Too many unknown tokens
+  static const String authTokenLookupsLimited = 'auth.token_lookups_limited';
 
   /// Console not built
   static const String consoleNotBuilt = 'console.not_built';
@@ -60,6 +78,12 @@ abstract final class OrvanoErrorCodes {
   /// Wrong project for this credential
   static const String projectMismatch = 'project.mismatch';
 
+  /// Project not found
+  static const String projectNotFound = 'project.not_found';
+
+  /// This call needs a project
+  static const String projectRequired = 'project.required';
+
   /// Too many requests
   static const String rateLimitExceeded = 'rate_limit.exceeded';
 
@@ -89,4 +113,10 @@ abstract final class OrvanoErrorCodes {
 
   /// Service unavailable
   static const String serviceUnavailable = 'service.unavailable';
+
+  /// Email already in use
+  static const String userEmailTaken = 'user.email_taken';
+
+  /// User not found
+  static const String userNotFound = 'user.not_found';
 }

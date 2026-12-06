@@ -2,11 +2,15 @@
 
 import type { Transport } from "../../core/index.ts";
 
+import { AuthService } from "../client/services/auth.ts";
 import { ContractService } from "../client/services/contract.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
+import { UserServerService } from "./services/user.ts";
 
+export * from "../client/services/auth.ts";
 export * from "../client/services/contract.ts";
 export * from "./services/api-key.ts";
+export * from "./services/user.ts";
 export type * from "../client/models.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
@@ -14,13 +18,17 @@ export type * from "./models.ts";
 /** The server services, one per group. */
 export type ServerServices = {
   readonly apiKey: ApiKeyServerService;
+  readonly auth: AuthService;
   readonly contract: ContractService;
+  readonly user: UserServerService;
 };
 
 /** Builds every server service on one transport. */
 export function createServerServices(transport: Transport): ServerServices {
   return {
     apiKey: new ApiKeyServerService(transport),
+    auth: new AuthService(transport),
     contract: new ContractService(transport),
+    user: new UserServerService(transport),
   };
 }

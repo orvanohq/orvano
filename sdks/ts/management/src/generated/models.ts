@@ -241,10 +241,24 @@ export type Project = {
 
 export type ProjectId = `prj_${string}`;
 
+export type PublicJwk = {
+  kty: string;
+  crv: string;
+  x: string;
+  y: string;
+  kid: string;
+  alg: string;
+  use: string;
+};
+
 export type RequestId = `req_${string}`;
 
 export type RollApiKeyRequest = {
   grace_period_seconds?: number | null;
+};
+
+export type RotateSigningKeyRequest = {
+  revoke_previous?: boolean;
 };
 
 export type SecretValue = string;
@@ -287,6 +301,17 @@ export type SignInRequest = {
   email: string;
   password: SecretValue;
 };
+
+export type SigningKey = {
+  id: SigningKeyId;
+  algorithm: string;
+  status: string;
+  public_jwk: PublicJwk;
+  created_at: string;
+  retires_at: string | null;
+};
+
+export type SigningKeyId = `sgk_${string}`;
 
 export type UpdateAccountRequest = {
   name?: string;

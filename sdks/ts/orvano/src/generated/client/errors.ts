@@ -5,12 +5,30 @@
  * A newer server may answer others, so any string is allowed too.
  */
 export type OrvanoErrorCode =
+  /** API key expired */
+  | "api_key.expired"
+  /** API key not valid */
+  | "api_key.invalid"
+  /** Too many unknown keys */
+  | "api_key.lookups_limited"
+  /** API key revoked */
+  | "api_key.revoked"
   /** Not allowed */
   | "auth.forbidden"
+  /** Refresh token not valid */
+  | "auth.refresh_token_invalid"
+  /** Refresh token used twice */
+  | "auth.refresh_token_reused"
   /** Sign in required */
   | "auth.required"
-  /** This key lacks a scope */
-  | "auth.scope_required"
+  /** Session ended */
+  | "auth.session_ended"
+  /** Access token expired */
+  | "auth.token_expired"
+  /** Access token not valid */
+  | "auth.token_invalid"
+  /** Too many unknown tokens */
+  | "auth.token_lookups_limited"
   /** Console not built */
   | "console.not_built"
   /** Invalid dry run header */
@@ -33,6 +51,12 @@ export type OrvanoErrorCode =
   | "pagination.cursor_invalid"
   /** Invalid limit */
   | "pagination.limit_invalid"
+  /** Wrong project for this credential */
+  | "project.mismatch"
+  /** Project not found */
+  | "project.not_found"
+  /** This call needs a project */
+  | "project.required"
   /** Too many requests */
   | "rate_limit.exceeded"
   /** Invalid request */
