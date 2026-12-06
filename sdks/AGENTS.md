@@ -23,6 +23,7 @@ cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
 
 - Never edit a `generated/` folder (`src/generated/`, `lib/src/generated/`, `test/fixture/generated/`): change the contract or a template in `tools/Orvano.SdkGen/Templates/`, then regenerate. CI fails on drift (`generate --check`) and a run refuses a file without the generated header.
 - Hand written code lives in `ts/orvano/src/core/`, `dart/orvano/lib/src/core/`, the entry files and `test/`. Every generated method calls the one seam there (`Transport`, `ApiCall`, `Page<T>`, `walkPages`); it knows nothing about HTTP, sign in or retries.
+- The `Transport` seam answers `undefined` (TypeScript) or `null` (Dart) for a `204` or a `202`; the real cores must treat both as no body.
 - The tests run the fixture output (`test/fixture/generated/`, from `tools/fixtures/sdk-contract/`) through a fake transport, so they need no server.
 - Formatting: Prettier covers the hand written TypeScript only (`.prettierignore` skips the generated folders); `dart format` checks the hand written Dart files CI names, since the generated files keep the templates' layout. Generated Dart keeps to Dart 3.0 syntax.
 - `ts/*/src/generated/` and the Dart generated folders stay LF (`.gitattributes`), so `generate --check` agrees on every platform.

@@ -1,7 +1,7 @@
 # 0018. Email and password sign in: sign up and sign in at once, verification and reset links that return to the app, a fail open breached password check, and the console's failure lock per project
 
 **Date**: 2026-12-06
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -383,6 +383,6 @@ Tracer Bullet: step 1 runs one thin thread from an anonymous sign up through a h
 
 ## Follow-up
 
-- [ ] Apply the amendments under *Where this spec changes earlier documents* (build step 6); the design spec's Auth line and spec 0010's AC-5 get their notes.
+- [x] Apply the amendments under *Where this spec changes earlier documents* (build step 6); the design spec's Auth line and spec 0010's AC-5 get their notes.
 - [ ] Redirect rules for custom URL schemes (iOS and Android platforms), with feature 26 or when a mobile app needs links without a web domain.
 - [ ] Revisit fail closed or a later recheck of passwords set during a breach service outage, if self hosters ask.
