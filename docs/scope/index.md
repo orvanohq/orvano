@@ -40,7 +40,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 17 | SDK generator | M2 | done |
 | 18 | Sessions & tokens | M2 | done |
 | 19 | SMTP & auth emails | M2 | done |
-| 20 | Email + password sign in | M2 | planned |
+| 20 | Email + password sign in | M2 | in-progress |
 | 21 | TypeScript SDK core | M2 | planned |
 | 22 | Dart SDK core | M2 | planned |
 | 23 | Magic link & email passcode | M2 | planned |
