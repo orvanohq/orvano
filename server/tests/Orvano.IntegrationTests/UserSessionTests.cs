@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.KeyTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 using static Orvano.IntegrationTests.UserTestSupport;
 
@@ -205,5 +208,124 @@ public sealed class UserSessionTests(PostgresFixture postgres) : IClassFixture<P
 
         await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => client.StartSessionAsync(key, project, user, Cancel)));
         Assert.Equal(3L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.user_sessions", Cancel));
+    }
+}
+
+/// <summary>Where each value of a session comes from (spec 0016, verify.md "Value sourcing"), and the grace token that cannot be opened.</summary>
+public sealed class UserSessionValueSourcingTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private static JsonElement Claims(string accessToken) =>
+        JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(accessToken.Split('.')[1])).RootElement.Clone();
+
+    private static Guid SessionUuid(string id) => OrvanoId.Parse<UserSessionId>(id).Value;
+
+    private static Guid KeyUuid(string id) => OrvanoId.Parse<SigningKeyId>(id).Value;
+
+    // covers: AC-2, AC-3 (lifetimes come from the settings; one clock reading per change)
+    [Fact]
+    public async Task The_lifetimes_come_from_the_settings_and_every_row_of_a_start_carries_one_time()
+    {
+        var start = DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var clock = new ManualClock(start);
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel, new Dictionary<string, string>
+        {
+            ["Auth:UserSessions:AccessTokenLifetime"] = "00:05:00",
+            ["Auth:UserSessions:Lifetime"] = "200.00:00:00",
+        }, clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.ProjectWithKeyAsync(admin, Cancel);
+        var user = await client.CreateUserIdAsync(key, project, Cancel);
+        clock.Advance(TimeSpan.FromSeconds(7.5));
+        var now = clock.GetUtcNow();
+
+        var body = await client.StartSessionAsync(key, project, user, Cancel);
+        var sessionId = body.GetProperty("session").GetProperty("id").GetString()!;
+        var claims = Claims(body.GetProperty("access_token").GetString()!);
+
+        Assert.Equal(300, body.GetProperty("expires_in").GetInt32());
+        Assert.Equal(now.ToUnixTimeSeconds(), claims.GetProperty("iat").GetInt64());
+        Assert.Equal(now.ToUnixTimeSeconds() + 300, claims.GetProperty("exp").GetInt64());
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds() + 300), body.GetProperty("access_token_expires_at").GetDateTimeOffset());
+        var uuid = SessionUuid(sessionId);
+        Assert.Equal((now).UtcDateTime, await ScalarAsync<DateTime>(owner, "SELECT created_at FROM auth.user_sessions WHERE id = $1", Cancel, uuid));
+        Assert.Equal((now.AddDays(200)).UtcDateTime, await ScalarAsync<DateTime>(owner, "SELECT expires_at FROM auth.user_sessions WHERE id = $1", Cancel, uuid));
+        Assert.Equal(now.AddDays(200), body.GetProperty("session").GetProperty("expires_at").GetDateTimeOffset());
+        Assert.Equal((now).UtcDateTime, await ScalarAsync<DateTime>(owner, "SELECT occurred_at FROM core.outbox_events WHERE type = 'user_session.created' AND payload->>'session_id' = $1", Cancel, sessionId));
+        Assert.Equal((now).UtcDateTime, await ScalarAsync<DateTime>(owner, "SELECT occurred_at FROM core.audit_events WHERE action = 'user_session.created'", Cancel));
+    }
+
+    // covers: AC-2, AC-3 (aud, sub and sid name the header's project, the path's user and the new session)
+    [Fact]
+    public async Task Each_start_makes_a_new_session_and_tokens_and_the_claims_name_its_project_user_and_session()
+    {
+        var (host, _, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.ProjectWithKeyAsync(admin, Cancel);
+        var first = await client.CreateUserIdAsync(key, project, Cancel);
+        var second = await client.CreateUserIdAsync(key, project, Cancel);
+        Assert.NotEqual(first, second);
+
+        var a = await client.StartSessionAsync(key, project, first, Cancel);
+        var b = await client.StartSessionAsync(key, project, first, Cancel);
+        var c = await client.StartSessionAsync(key, project, second, Cancel);
+        var sessions = new[] { a, b, c }.Select(s => s.GetProperty("session").GetProperty("id").GetString()).ToList();
+        var refreshes = new[] { a, b, c }.Select(s => s.GetProperty("refresh_token").GetString()).ToList();
+        Assert.Equal(3, sessions.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(3, refreshes.Distinct(StringComparer.Ordinal).Count());
+
+        var claims = Claims(c.GetProperty("access_token").GetString()!);
+        Assert.Equal(project, claims.GetProperty("aud").GetString());
+        Assert.Equal(second, claims.GetProperty("sub").GetString());
+        Assert.Equal(sessions[2], claims.GetProperty("sid").GetString());
+    }
+
+    // covers: AC-15 (retires_at is now plus the access token lifetime plus 5 minutes; new tokens carry the new kid)
+    [Fact]
+    public async Task A_rotation_retires_the_old_key_after_the_configured_token_lifetime_plus_five_minutes()
+    {
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel, new Dictionary<string, string> { ["Auth:UserSessions:AccessTokenLifetime"] = "00:02:00" }, clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.ProjectWithKeyAsync(admin, Cancel);
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        clock.Advance(TimeSpan.FromMinutes(3));
+        var now = clock.GetUtcNow();
+
+        using var rotate = InProject(HttpMethod.Post, "/v1/signing_keys", admin, project, new { });
+        using var rotated = await client.SendAsync(rotate, Cancel);
+        Assert.Equal(HttpStatusCode.Created, rotated.StatusCode);
+        var newKid = (await rotated.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetString()!;
+
+        Assert.Equal((now.AddMinutes(7)).UtcDateTime, await ScalarAsync<DateTime>(owner, "SELECT retires_at FROM auth.signing_keys WHERE retires_at IS NOT NULL", Cancel));
+        Assert.Equal((now).UtcDateTime, await ScalarAsync<DateTime>(owner, "SELECT created_at FROM auth.signing_keys WHERE id = $1", Cancel, KeyUuid(newKid)));
+        var next = await client.StartSessionAsync(key, project, user.UserId, Cancel);
+        var header = JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(next.GetProperty("access_token").GetString()!.Split('.')[0])).RootElement;
+        Assert.Equal(newKid, header.GetProperty("kid").GetString());
+    }
+
+    // covers: AC-9 (a grace answer needs the protected token; one that cannot be opened is refused and changes nothing)
+    [Fact]
+    public async Task A_grace_token_that_cannot_be_opened_refuses_the_previous_token_without_ending_the_session()
+    {
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.ProjectWithKeyAsync(admin, Cancel);
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        using (var refreshed = await client.SendAsync(Refresh(project, user.RefreshToken), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        }
+
+        await ExecuteAsync(postgres.SuperuserFor(owner), "UPDATE auth.user_sessions SET grace_token = '\\x00010203'::bytea", Cancel);
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Refresh(project, user.RefreshToken), Cancel), HttpStatusCode.Unauthorized, "auth.refresh_token_invalid");
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.user_sessions", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'user_session.ended'", Cancel));
     }
 }
