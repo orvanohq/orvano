@@ -1,7 +1,7 @@
 # 0016. Sessions and tokens: a 15 minute ES256 access token checked against its session, a rotating refresh token with reuse detection, and signing keys that rotate with an overlap
 
 **Date**: 2026-12-05
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -493,8 +493,8 @@ Tracer Bullet: step 1 runs one thin thread from a server key through a minted se
 
 ## Follow-up
 
-- [ ] Apply the amendments under *Where this spec changes earlier documents* (build step 6); `/sync` adds the two named exceptions to the root `AGENTS.md`.
-- [ ] Move "web sessions use `httpOnly` cookies" from feature 18's done when to feature 25's in `docs/scope/` (done with this spec's acceptance).
+- [x] Apply the amendments under *Where this spec changes earlier documents* (build step 6); `/sync` adds the two named exceptions to the root `AGENTS.md`.
+- [x] Move "web sessions use `httpOnly` cookies" from feature 18's done when to feature 25's in `docs/scope/` (done with this spec's acceptance).
 - [ ] Revisit a table of rotated refresh hashes if reuse detection beyond one generation is ever needed.
 - [ ] Revisit an automatic key rotation schedule once self hosters ask for it.
 - [ ] Declined a skill for `Microsoft.IdentityModel.JsonWebTokens` (a small, well documented library; nothing to gain).

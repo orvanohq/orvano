@@ -4,7 +4,7 @@ Sign in for the end users of apps built on Orvano. Every feature here is Beta, b
 
 ## M2 (Phase 1: Foundation)
 
-### 18. Sessions & tokens · Beta · in-progress
+### 18. Sessions & tokens · Beta · done
 The session model every sign in method ends in: a short lived access token plus a rotating refresh token.
 **Done when:** sign in returns a 15 minute access JWT signed with a per project key (with rotation and a JWKS endpoint) and a rotating refresh token stored hashed; a reused refresh token is refused; sign out and sign out of all devices work. (The `httpOnly` cookie clause moved to feature 25 by spec 0016.)
 **From spec 0012:** each project's ES256 key and `auth.signing_keys` exist from feature 14 (made by the Auth module from `project.created`, `kid` is the `sgk_…` ID, one key per project). This feature adds rotation (replacing the one per project index), the JWKS endpoint and signing, and handles a project whose key the job has not made yet.
