@@ -70,7 +70,7 @@ public sealed class SigningKeyRotationTests(PostgresFixture postgres) : IClassFi
     [Fact]
     public async Task After_a_rotation_both_keys_verify_until_the_old_one_retires_and_the_trim_then_deletes_it()
     {
-        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); // whole milliseconds: Postgres keeps microseconds
         var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel, clock: clock);
         await using var _h = host;
         using var client = host.Client();

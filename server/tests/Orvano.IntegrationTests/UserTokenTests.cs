@@ -275,7 +275,7 @@ public sealed class UserSessionLeakTests(PostgresFixture postgres) : IClassFixtu
             measured.Add(instrument.Name + string.Concat(tags.ToArray().Select(t => $" {t.Key}={t.Value}"))));
         listener.Start();
 
-        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); // whole milliseconds: Postgres keeps microseconds
         var (host, _, admin) = await StartWithUsersAsync(postgres, Cancel, clock: clock);
         await using var _h = host;
         using var client = host.Client();

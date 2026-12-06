@@ -39,7 +39,7 @@ _Steps derived from spec 0016 acceptance criteria. `/check verify` runs these; `
 - [x] `dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export --check` and `dotnet run --project tools/Orvano.SdkGen -- generate --check` → both current; `ContractCaseTests` has a case for each of the thirteen operations → AC-22
 - [x] A meter listener sees the metrics under *Observability* → AC-23
 - [x] `pnpm --filter @orvano/website lint && pnpm --filter @orvano/website typecheck && pnpm --filter @orvano/website build` → `/docs/start/sessions/` builds and `server-sign-in.ts` compiles → AC-24
-- [ ] `deploy/smoke-test.sh` → the spec 0016 step creates a user and a session, reads the session, refreshes, signs out and sees `401` `auth.session_ended` → AC-24
+- [x] `deploy/smoke-test.sh` → the spec 0016 step creates a user and a session, reads the session, refreshes, signs out and sees `401` `auth.session_ended` → AC-24
 
 ## Value sourcing
 
