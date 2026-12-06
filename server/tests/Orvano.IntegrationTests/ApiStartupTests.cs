@@ -146,6 +146,12 @@ public sealed class ApiStartupTests
             ["email.smtp_not_configured"] = 409,
             ["email.send_failed"] = 502,
             ["email.template_not_found"] = 404,
+            ["auth.email_token_invalid"] = 400,
+            ["auth.email_not_configured"] = 409,
+            ["auth.email_already_verified"] = 409,
+            ["auth.current_password_wrong"] = 403,
+            ["auth.password_not_set"] = 409,
+            ["user.email_missing"] = 409,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

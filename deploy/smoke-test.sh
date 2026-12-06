@@ -5,7 +5,7 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016 and AC-22 of spec 0017. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017 and AC-20 of spec 0018. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -390,6 +390,34 @@ arrived() {
 }
 poll_until 15000 "the test email in Mailpit" arrived
 pass "PATCH /v1/email/smtp -> 200, POST /v1/email/smtp/test -> 200, and the email arrived in Mailpit"
+
+# Spec 0018, AC-20: sign up and sign in with a password, ask for a reset, read the link from Mailpit, reset, and sign in
+# with the new password, all through Caddy. The project's web platform (https://app.example.com) makes the link valid.
+user_email="password-smoke@users.example.com"
+first_password="smoke $(openssl rand -hex 12)"
+second_password="smoke $(openssl rand -hex 12)"
+user_headers=(-H "Orvano-Project: $project_id" -H 'Content-Type: application/json')
+[[ "$(api POST /v1/auth/password/sign_up "${user_headers[@]}" -d "$(jq -nc --arg e "$user_email" --arg p "$first_password" '{email:$e,password:$p}')")" == 201 ]] \
+  || fail "the password sign up did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.user.has_password' "$WORK/api.body")" == true ]] || fail "the signed up user has no password: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/auth/password/sign_in "${user_headers[@]}" -d "$(jq -nc --arg e "$user_email" --arg p "$first_password" '{email:$e,password:$p}')")" == 201 ]] \
+  || fail "the password sign in did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/auth/password/recovery "${user_headers[@]}" -d "$(jq -nc --arg e "$user_email" '{email:$e,redirect_url:"https://app.example.com/reset"}')")" == 202 ]] \
+  || fail "the password recovery did not answer 202: $(cat "$WORK/api.body")"
+reset_mail_id() {
+  mailpit_api /api/v1/messages 2>/dev/null | jq -r --arg e "$user_email" '[.messages[] | select(.To[].Address == $e) | .ID] | first // ""'
+}
+reset_arrived() { [[ -n "$(reset_mail_id)" ]]; }
+poll_until 15000 "the reset email in Mailpit" reset_arrived
+reset_token="$(mailpit_api "/api/v1/message/$(reset_mail_id)" | jq -r .Text | grep -oE 'orvano_token=ore_[0-9a-z]{48}' | head -n1 | cut -d= -f2)"
+[[ "$reset_token" =~ ^ore_[0-9a-z]{48}$ ]] || fail "the reset email holds no link with a token"
+[[ "$(api POST /v1/auth/password/reset "${user_headers[@]}" -d "$(jq -nc --arg t "$reset_token" --arg p "$second_password" '{token:$t,password:$p}')")" == 201 ]] \
+  || fail "the password reset did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/auth/password/sign_in "${user_headers[@]}" -d "$(jq -nc --arg e "$user_email" --arg p "$first_password" '{email:$e,password:$p}')")" == 401 ]] \
+  || fail "the old password still signs in: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/auth/password/sign_in "${user_headers[@]}" -d "$(jq -nc --arg e "$user_email" --arg p "$second_password" '{email:$e,password:$p}')")" == 201 ]] \
+  || fail "the new password did not sign in: $(cat "$WORK/api.body")"
+pass "password sign up and sign in -> 201, recovery -> 202, the link from Mailpit, reset -> 201, the new password signs in and the old one gets 401"
 
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"

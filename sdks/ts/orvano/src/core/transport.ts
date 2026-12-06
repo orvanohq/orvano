@@ -40,7 +40,7 @@ export type CallOptions = { readonly signal?: AbortSignal };
 export type WriteOptions = CallOptions & { readonly idempotencyKey?: string };
 
 /**
- * Sends one call and answers its decoded JSON body, or `undefined` for a `204`. A problem answer becomes the core's
+ * Sends one call and answers its decoded JSON body, or `undefined` for a `204` or a `202`. A problem answer becomes the core's
  * error; generated code never sees it.
  */
 export interface Transport {

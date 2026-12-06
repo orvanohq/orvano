@@ -96,7 +96,7 @@ internal enum ResponseKind
     /// <summary>The empty schema <c>{}</c>.</summary>
     Unknown,
 
-    /// <summary><c>204</c> with no content.</summary>
+    /// <summary><c>204</c> or <c>202</c> with no content.</summary>
     NoContent,
 }
 

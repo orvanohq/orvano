@@ -18,6 +18,214 @@ class AuthService {
   /// The same changes as a dry run: nothing is changed, each answers a `DryRunResult`.
   AuthDryRun get dryRun => _dryRun;
 
+  /// Email the signed in user a link that verifies their email. A newer link replaces the older one; within a minute of the last one nothing is sent and Retry-After says when to ask again.
+  ///
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_already_verified`, `auth.email_not_configured`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_missing`.
+  Future<void> sendEmailVerification({
+    required String redirectUrl,
+    String? idempotencyKey,
+  }) async {
+    await _transport.request(
+      ApiCall(
+        operation: 'auth.send_email_verification',
+        method: 'POST',
+        path: '/v1/auth/email/verification',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'redirect_url': redirectUrl,
+        },
+        authenticated: true,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+      ),
+    );
+  }
+
+  /// Verify a user's email with the token from a verification link. It answers the user and starts no session.
+  ///
+  /// Errors: `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<User> verifyEmail({
+    required String token,
+    String? idempotencyKey,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.verify_email',
+        method: 'POST',
+        path: '/v1/auth/email/verify',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'token': token,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+      ),
+    );
+    return User.fromJson(json as Map<String, Object?>);
+  }
+
+  /// Change the signed in user's password. Every other session of the user ends; this one keeps working.
+  ///
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.current_password_wrong`, `auth.password_not_set`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? idempotencyKey,
+  }) async {
+    await _transport.request(
+      ApiCall(
+        operation: 'auth.change_password',
+        method: 'POST',
+        path: '/v1/auth/password/change',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+        authenticated: true,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+      ),
+    );
+  }
+
+  /// Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.
+  ///
+  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  Future<void> sendPasswordReset({
+    required String email,
+    required String redirectUrl,
+    String? idempotencyKey,
+  }) async {
+    await _transport.request(
+      ApiCall(
+        operation: 'auth.send_password_reset',
+        method: 'POST',
+        path: '/v1/auth/password/recovery',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'redirect_url': redirectUrl,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+      ),
+    );
+  }
+
+  /// Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<UserTokens> resetPassword({
+    required String token,
+    required String password,
+    String? idempotencyKey,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.reset_password',
+        method: 'POST',
+        path: '/v1/auth/password/reset',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'token': token,
+          'password': password,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+      ),
+    );
+    return UserTokens.fromJson(json as Map<String, Object?>);
+  }
+
+  /// Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.invalid_credentials`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
+  Future<UserTokens> signInWithPassword({
+    required String email,
+    required String password,
+    String? idempotencyKey,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_password',
+        method: 'POST',
+        path: '/v1/auth/password/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'password': password,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+      ),
+    );
+    return UserTokens.fromJson(json as Map<String, Object?>);
+  }
+
+  /// Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.email_not_configured`, `project.not_found`, `project.required`, `user.email_taken`.
+  Future<UserTokens> signUpWithPassword({
+    required String email,
+    required String password,
+    String? redirectUrl,
+    String? idempotencyKey,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_up_with_password',
+        method: 'POST',
+        path: '/v1/auth/password/sign_up',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'password': password,
+          if (redirectUrl != null) 'redirect_url': redirectUrl,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+      ),
+    );
+    return UserTokens.fromJson(json as Map<String, Object?>);
+  }
+
   /// Get the project's public signing keys as a JWKS, to verify its access tokens in your own backend. Cache it for 5 minutes and fetch it again on an unknown kid.
   ///
   /// Errors: `project.not_found`.
@@ -140,6 +348,206 @@ class AuthDryRun {
   AuthDryRun(Transport transport) : _transport = transport;
 
   final Transport _transport;
+
+  /// Email the signed in user a link that verifies their email. A newer link replaces the older one; within a minute of the last one nothing is sent and Retry-After says when to ask again.
+  ///
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_already_verified`, `auth.email_not_configured`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_missing`.
+  Future<DryRunResult<void>> sendEmailVerification({required String redirectUrl}) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.send_email_verification',
+        method: 'POST',
+        path: '/v1/auth/email/verification',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'redirect_url': redirectUrl,
+        },
+        authenticated: true,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
+  }
+
+  /// Verify a user's email with the token from a verification link. It answers the user and starts no session.
+  ///
+  /// Errors: `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<DryRunResult<User>> verifyEmail({required String token}) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.verify_email',
+        method: 'POST',
+        path: '/v1/auth/email/verify',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'token': token,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Change the signed in user's password. Every other session of the user ends; this one keeps working.
+  ///
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.current_password_wrong`, `auth.password_not_set`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  Future<DryRunResult<void>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.change_password',
+        method: 'POST',
+        path: '/v1/auth/password/change',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+        authenticated: true,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
+  }
+
+  /// Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.
+  ///
+  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  Future<DryRunResult<void>> sendPasswordReset({
+    required String email,
+    required String redirectUrl,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.send_password_reset',
+        method: 'POST',
+        path: '/v1/auth/password/recovery',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'redirect_url': redirectUrl,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
+  }
+
+  /// Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<DryRunResult<UserTokens>> resetPassword({
+    required String token,
+    required String password,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.reset_password',
+        method: 'POST',
+        path: '/v1/auth/password/reset',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'token': token,
+          'password': password,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.invalid_credentials`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
+  Future<DryRunResult<UserTokens>> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_password',
+        method: 'POST',
+        path: '/v1/auth/password/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'password': password,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.email_not_configured`, `project.not_found`, `project.required`, `user.email_taken`.
+  Future<DryRunResult<UserTokens>> signUpWithPassword({
+    required String email,
+    required String password,
+    String? redirectUrl,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_up_with_password',
+        method: 'POST',
+        path: '/v1/auth/password/sign_up',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'password': password,
+          if (redirectUrl != null) 'redirect_url': redirectUrl,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
+  }
 
   /// Sign out on this device: ends the session of this access token. Its access and refresh tokens stop working at once.
   ///

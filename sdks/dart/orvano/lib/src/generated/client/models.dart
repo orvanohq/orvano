@@ -264,6 +264,9 @@ final class User {
     required this.id,
     required this.projectId,
     required this.email,
+    required this.emailVerified,
+    required this.emailVerifiedAt,
+    required this.hasPassword,
     required this.labels,
     required this.createdAt,
     required this.updatedAt,
@@ -274,6 +277,9 @@ final class User {
         id: json['id'] as String,
         projectId: json['project_id'] as String,
         email: json['email'] as String?,
+        emailVerified: json['email_verified'] as bool,
+        emailVerifiedAt: json['email_verified_at'] == null ? null : DateTime.parse(json['email_verified_at'] as String),
+        hasPassword: json['has_password'] as bool,
         labels: (json['labels'] as List<Object?>).map((e) => e as String).toList(),
         createdAt: DateTime.parse(json['created_at'] as String),
         updatedAt: DateTime.parse(json['updated_at'] as String),
@@ -284,6 +290,12 @@ final class User {
   final String projectId;
 
   final String? email;
+
+  final bool emailVerified;
+
+  final DateTime? emailVerifiedAt;
+
+  final bool hasPassword;
 
   final List<String> labels;
 

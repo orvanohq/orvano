@@ -17,7 +17,7 @@ public sealed class ReaderTests
     {
         var contract = ReadReal();
 
-        Assert.Equal(61, contract.Operations.Count);
+        Assert.Equal(68, contract.Operations.Count);
         Assert.All(contract.Operations, o => Assert.Equal($"{o.Group}.{o.Method}", o.Id));
     }
 
@@ -207,6 +207,32 @@ public sealed class ReaderTests
         });
 
         HasProblem(problems, CreatePointer + "/responses", "Two success answers are not supported");
+    }
+
+    [Fact]
+    public void A_202_with_no_content_reads_like_a_204()
+    {
+        var problems = ReadChanged(d =>
+        {
+            var responses = Operation(d, Widget, "delete")["responses"]!.AsObject();
+            responses["202"] = responses["204"]!.DeepClone();
+            responses.Remove("204");
+        });
+
+        Assert.Empty(problems);
+    }
+
+    [Fact]
+    public void A_202_with_content_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+        {
+            var responses = Operation(d, Widgets, "post")["responses"]!.AsObject();
+            responses["202"] = responses["201"]!.DeepClone();
+            responses.Remove("201");
+        });
+
+        HasProblem(problems, CreatePointer + "/responses/202/content", "A 202 answer has no content");
     }
 
     [Fact]

@@ -15,8 +15,29 @@ abstract final class OrvanoErrorCodes {
   /// API key revoked
   static const String apiKeyRevoked = 'api_key.revoked';
 
+  /// Too many sign ins at once
+  static const String authBusy = 'auth.busy';
+
+  /// Current password is wrong
+  static const String authCurrentPasswordWrong = 'auth.current_password_wrong';
+
+  /// Email already verified
+  static const String authEmailAlreadyVerified = 'auth.email_already_verified';
+
+  /// Email is not set up
+  static const String authEmailNotConfigured = 'auth.email_not_configured';
+
+  /// Link not valid
+  static const String authEmailTokenInvalid = 'auth.email_token_invalid';
+
   /// Not allowed
   static const String authForbidden = 'auth.forbidden';
+
+  /// Email or password is wrong
+  static const String authInvalidCredentials = 'auth.invalid_credentials';
+
+  /// No password yet
+  static const String authPasswordNotSet = 'auth.password_not_set';
 
   /// Refresh token not valid
   static const String authRefreshTokenInvalid = 'auth.refresh_token_invalid';
@@ -29,6 +50,9 @@ abstract final class OrvanoErrorCodes {
 
   /// Session ended
   static const String authSessionEnded = 'auth.session_ended';
+
+  /// Too many failed sign ins
+  static const String authSignInThrottled = 'auth.sign_in_throttled';
 
   /// Access token expired
   static const String authTokenExpired = 'auth.token_expired';
@@ -110,4 +134,10 @@ abstract final class OrvanoErrorCodes {
 
   /// Service unavailable
   static const String serviceUnavailable = 'service.unavailable';
+
+  /// User has no email
+  static const String userEmailMissing = 'user.email_missing';
+
+  /// Email already in use
+  static const String userEmailTaken = 'user.email_taken';
 }

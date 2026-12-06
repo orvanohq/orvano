@@ -62,6 +62,6 @@ final class ApiCall {
 
 /// Sends calls. The hand written core implements it (feature 22).
 abstract interface class Transport {
-  /// Answers the decoded JSON body, or null for 204.
+  /// Answers the decoded JSON body, or null for 204 and 202.
   Future<Object?> request(ApiCall call);
 }
