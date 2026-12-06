@@ -4,10 +4,23 @@ Email over SMTP: first the thin strand auth needs, then templates, topics, sched
 
 ## M2 (Phase 1: Foundation)
 
-### 19. SMTP & auth emails · needs a decision
+### 19. SMTP & auth emails · in-progress
 The thin email strand sign in depends on: one SMTP config for the instance and the four built in auth emails.
 **Done when:** the instance SMTP settings can be saved and checked with a send test email button; verification, magic link, passcode and reset emails send through it from built in templates that can be edited in the console; a failed send shows the SMTP error.
-- [ ] Design it (spec): `/architect smtp & auth emails`
+**From spec 0017:** features 20 and 23 send their emails through `IAuthEmails.QueueAsync` (in `Orvano.Contracts`) inside their own transaction; the console account emails that specs 0010 and 0011 handed here moved to feature 102.
+Spec [0017](../specs/0017-smtp-auth-emails/index.md) · code in `server/src/Modules/Orvano.Modules.Email/`
+- [x] Design it (spec): `/architect smtp & auth emails`
+- [ ] Build it: `/develop smtp & auth emails`
+  - [ ] The thread: the Email module, encrypted SMTP settings, the test email through MailKit with the SMTP error, Mailpit, the console Email section (AC-1 to AC-6, AC-19)
+  - [ ] Templates: built in defaults, rules, renderer, the template endpoints and the console editor with preview (AC-7 to AC-11, AC-20)
+  - [ ] The seam: `IAuthEmails`, the send job with retries, email records, the list, trim and project cleanup, Recent emails (AC-12 to AC-16, AC-20)
+  - [ ] Close: leak test, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-17, AC-18, AC-21, AC-22)
+- [ ] Verify it: `/check verify smtp & auth emails`
+
+### 102. Console account emails · needs a decision · Beta
+Emails for the people who run the instance, on top of the SMTP strand of feature 19 (from spec 0017).
+**Done when:** an invitation emails its link to the invitee (the link can still be copied); a console account can reset its password from a link emailed from the sign in page; the links use a canonical public URL setting instead of the request's host.
+- [ ] Design it (spec): `/architect console account emails`
 
 ## M5 (Phase 2: Core services)
 
