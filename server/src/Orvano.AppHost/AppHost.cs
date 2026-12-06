@@ -1,5 +1,5 @@
-// Contributor orchestration: Postgres 17, the orvano host, the executor (spec 0002, "Contributor AppHost")
-// and the console dev server (spec 0003, "Contributor dev server").
+// Contributor orchestration: Postgres 17, the orvano host, the executor (spec 0002, "Contributor AppHost"),
+// the console dev server (spec 0003, "Contributor dev server") and Mailpit (spec 0017).
 // No Caddy here: the Compose smoke test exercises the Caddyfile.
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -38,6 +38,13 @@ var console = builder.AddJavaScriptApp("console", "../../../console", "dev")
     });
 
 orvano.WithEnvironment("Auth__AllowedOrigins__0", console.GetEndpoint("http"));
+
+// Mailpit catches every email orvano sends (spec 0017); its web UI shows them. It is not wired into orvano: SMTP lives
+// in the database, so save host localhost, port 1025, security none in the console's Instance settings, Email. The tag
+// matches the tests' MailpitContainer.
+builder.AddContainer("mailpit", "axllent/mailpit", "v1.34.1")
+    .WithHttpEndpoint(port: 8025, targetPort: 8025, name: "ui")
+    .WithEndpoint(port: 1025, targetPort: 1025, name: "smtp");
 
 builder.Build().Run();
 

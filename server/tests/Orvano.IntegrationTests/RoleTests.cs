@@ -216,7 +216,8 @@ public sealed class RoleMatrixTests(PostgresFixture postgres) : IClassFixture<Po
                     .Replace("{platform_id}", "plt_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
                     .Replace("{api_key_id}", "key_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
                     .Replace("{signing_key_id}", "sgk_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
-                    .Replace("{audit_event_id}", "aud_01jf8k2m4q0000000000000000", StringComparison.Ordinal);
+                    .Replace("{audit_event_id}", "aud_01jf8k2m4q0000000000000000", StringComparison.Ordinal)
+                    .Replace("{kind}", "verification", StringComparison.Ordinal);
                 using var request = ApiTestHost.Request(new HttpMethod(method), url, json: mutating ? "{}" : null, actor: ApiTestHost.NewAccount(), role: role);
                 using var response = await client.SendAsync(ContractCheck.Skip(request), Cancel);
                 var body = await response.Content.ReadAsStringAsync(Cancel);

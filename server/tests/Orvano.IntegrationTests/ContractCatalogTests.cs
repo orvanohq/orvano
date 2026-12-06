@@ -95,9 +95,9 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(1, errors["version"]!.GetValue<int>());
         Assert.Equal(ErrorDefinition.TypeBase, errors["type_base"]!.GetValue<string>());
-        Assert.Equal(68, entries.Count);
+        Assert.Equal(71, entries.Count);
         Assert.Equal(codes.Order(StringComparer.Ordinal), codes);
-        Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Projects.ProjectsErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Audit.AuditErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Api.Access.CredentialErrors.TokenRefusals.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
+        Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Projects.ProjectsErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Audit.AuditErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Api.Access.CredentialErrors.TokenRefusals.Select(d => d.Code)).Concat(Orvano.Modules.Email.EmailErrors.All.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
         Assert.All(entries, e =>
         {
             Assert.Equal(["code", "status", "title", "description", "default_hint", "docs_path", "type"], e!.AsObject().Select(p => p.Key));
@@ -118,9 +118,9 @@ public sealed class ContractCatalogTests
         var all = events["events"]!.AsArray();
         Assert.Equal(
             ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated",
-             "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "instance.claimed",
+             "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "member.added", "member.removed", "member.role_changed", "organization.created", "platform.created", "platform.deleted", "platform.updated",
-             "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded",
+             "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
              "user.created", "user_session.created", "user_session.ended"],
             all.Select(e => e!["type"]!.GetValue<string>()));
         var entry = all.Single(e => e!["type"]!.GetValue<string>() == "project.created")!;
@@ -147,9 +147,9 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(
             ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated",
-             "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "instance.claimed",
+             "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "member.added", "member.removed", "member.role_changed", "organization.created", "platform.created", "platform.deleted", "platform.updated",
-             "probe.created", "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded",
+             "probe.created", "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
              "user.created", "user_session.created", "user_session.ended"],
             events["events"]!.AsArray().Select(e => e!["type"]!.GetValue<string>()));
         Assert.Contains("probe.name_taken", errors["errors"]!.AsArray().Select(e => e!["code"]!.GetValue<string>()));

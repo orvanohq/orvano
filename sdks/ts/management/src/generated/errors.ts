@@ -55,6 +55,12 @@ export type OrvanoErrorCode =
   | "console.not_built"
   /** Invalid dry run header */
   | "dry_run.invalid"
+  /** The email could not be sent */
+  | "email.send_failed"
+  /** SMTP is not set up */
+  | "email.smtp_not_configured"
+  /** No such email template */
+  | "email.template_not_found"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

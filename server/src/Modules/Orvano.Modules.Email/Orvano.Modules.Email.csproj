@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Email module (schema email): the instance SMTP settings, each project's auth email templates and the queued
+       auth emails (spec 0017). Exposes exactly two public entry points in EmailModule.cs; everything else is internal. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
+    <ProjectReference Include="..\..\Orvano.Contracts\Orvano.Contracts.csproj" />
+    <ProjectReference Include="..\..\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="MailKit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.UnitTests" />
+    <InternalsVisibleTo Include="Orvano.IntegrationTests" />
+    <InternalsVisibleTo Include="Orvano.Host" />
+  </ItemGroup>
+
+</Project>

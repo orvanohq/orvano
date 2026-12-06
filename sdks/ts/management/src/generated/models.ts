@@ -263,6 +263,10 @@ export type RotateSigningKeyRequest = {
 
 export type SecretValue = string;
 
+export type SendTestEmailRequest = {
+  to: string;
+};
+
 export type Session = {
   session: SessionTimes;
   account: SessionAccount;
@@ -313,6 +317,23 @@ export type SigningKey = {
 
 export type SigningKeyId = `sgk_${string}`;
 
+export type SmtpSettings = {
+  configured: boolean;
+  host: string | null;
+  port: number | null;
+  security: string | null;
+  username: string | null;
+  has_password: boolean;
+  from_address: string | null;
+  from_name: string | null;
+  updated_at: string | null;
+};
+
+export type TestEmail = {
+  to: string;
+  sent_at: string | null;
+};
+
 export type UpdateAccountRequest = {
   name?: string;
   new_password?: SecretValue;
@@ -334,4 +355,14 @@ export type UpdatePlatformRequest = {
 
 export type UpdateProjectRequest = {
   name?: string | null;
+};
+
+export type UpdateSmtpSettingsRequest = {
+  host?: string | null;
+  port?: number | null;
+  security?: string | null;
+  username?: string | null;
+  password?: string | null;
+  from_address?: string | null;
+  from_name?: string | null;
 };

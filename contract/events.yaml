@@ -282,6 +282,43 @@ events:
         - "removed"
         - "cutoff"
       additionalProperties: false
+  - type: "auth_template.reset"
+    summary: "An auth email template was reset"
+    description: "Sent when a developer or admin removes the project's own version of an auth email, so the built in default is used again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+      required:
+        - "project_id"
+        - "kind"
+      additionalProperties: false
+  - type: "auth_template.updated"
+    summary: "An auth email template was edited"
+    description: "Sent when a developer or admin saves the project's own version of one of the four auth emails. Emails sent from then on use it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "kind"
+        - "changed"
+      additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"
     description: "Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it."
@@ -659,6 +696,50 @@ events:
         - "signing_key_id"
         - "project_id"
         - "retires_at"
+      additionalProperties: false
+  - type: "smtp_settings.deleted"
+    summary: "The SMTP settings were removed"
+    description: "Sent when an admin removes the instance's SMTP settings and their saved password. Auth emails cannot be sent until settings are saved again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        host:
+          type: "string"
+        from_address:
+          type: "string"
+      required:
+        - "host"
+        - "from_address"
+      additionalProperties: false
+  - type: "smtp_settings.updated"
+    summary: "The SMTP settings were saved"
+    description: "Sent when an admin saves the instance's SMTP settings, the first time or as a change. The password is never in the payload; has_password says whether one is saved."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        host:
+          type: "string"
+        port:
+          type: "integer"
+        security:
+          type: "string"
+        from_address:
+          type: "string"
+        has_password:
+          type: "boolean"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "host"
+        - "port"
+        - "security"
+        - "from_address"
+        - "has_password"
+        - "changed"
       additionalProperties: false
   - type: "user.created"
     summary: "A user was created"

@@ -48,6 +48,9 @@ abstract final class OrvanoErrorCodes {
   /// Invalid dry run header
   static const String dryRunInvalid = 'dry_run.invalid';
 
+  /// No such email template
+  static const String emailTemplateNotFound = 'email.template_not_found';
+
   /// Invalid ID
   static const String idInvalid = 'id.invalid';
 

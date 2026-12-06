@@ -250,6 +250,27 @@ errors:
     default_hint: "Send Orvano-Dry-Run: true for a dry run, or leave the header out."
     docs_path: "/docs/api/errors/#dry_run.invalid"
     type: "https://orvano.dev/errors/dry_run.invalid"
+  - code: "email.send_failed"
+    status: 502
+    title: "The email could not be sent"
+    description: "The SMTP server refused the email or could not be reached. The detail is the server's own error."
+    default_hint: "Check the host, port, security and credentials in Instance settings, Email, then send a test again."
+    docs_path: "/docs/start/email/"
+    type: "https://orvano.dev/errors/email.send_failed"
+  - code: "email.smtp_not_configured"
+    status: 409
+    title: "SMTP is not set up"
+    description: "No SMTP settings are saved on this instance, so no email can be sent."
+    default_hint: "An admin saves the SMTP settings in the console, under Instance settings, Email."
+    docs_path: "/docs/start/email/"
+    type: "https://orvano.dev/errors/email.smtp_not_configured"
+  - code: "email.template_not_found"
+    status: 404
+    title: "No such email template"
+    description: "The kind is not one of the four auth emails."
+    default_hint: "Use verification, magic_link, passcode or password_reset."
+    docs_path: "/docs/start/email/"
+    type: "https://orvano.dev/errors/email.template_not_found"
   - code: "id.invalid"
     status: 400
     title: "Invalid ID"
