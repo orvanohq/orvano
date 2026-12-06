@@ -40,6 +40,7 @@ export default defineConfig({
             { slug: "docs/start/members-and-roles" },
             { slug: "docs/start/projects-and-platforms" },
             { slug: "docs/start/api-keys" },
+            { slug: "docs/start/sessions" },
             { slug: "docs/start/audit-log" },
           ],
         },
