@@ -62,7 +62,9 @@ function section(page: Page) {
 }
 
 test.describe("project settings, api keys", () => {
-  test("the section sits between Platforms and Members", async ({ page }) => {
+  test("the section sits between Platforms and Signing keys", async ({
+    page,
+  }) => {
     await page.goto(settings);
     await expect(section(page)).toBeVisible();
     const titles = await page
@@ -70,7 +72,7 @@ test.describe("project settings, api keys", () => {
       .allTextContents();
     const at = titles.indexOf("API keys");
     expect(titles[at - 1]).toBe("Platforms");
-    expect(titles[at + 1]).toBe("Members");
+    expect(titles[at + 1]).toBe("Signing keys");
   });
 
   test("lists keys with the project header, the masked key, two scopes and the rest", async ({
