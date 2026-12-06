@@ -10,13 +10,13 @@ The session model every sign in method ends in: a short lived access token plus 
 **From spec 0012:** each project's ES256 key and `auth.signing_keys` exist from feature 14 (made by the Auth module from `project.created`, `kid` is the `sgk_…` ID, one key per project). This feature adds rotation (replacing the one per project index), the JWKS endpoint and signing, and handles a project whose key the job has not made yet.
 Spec [0016](../specs/0016-sessions-tokens/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/`
 - [x] Design it (spec): `/architect sessions & tokens`
-- [ ] Build it: `/develop sessions & tokens`
-  - [ ] The thread: users, a server minted session, the access token and the user caller on a real `client` endpoint (AC-1 to AC-4, AC-7, AC-13)
-  - [ ] Refusals and refresh: token codes, the limiter, rotation, grace and reuse (AC-5, AC-6, AC-8 to AC-10, AC-17)
-  - [ ] Ending sessions: sign out, everywhere, server end, cap, trim, project delete (AC-11, AC-12, AC-18, AC-19)
-  - [ ] Signing keys: JWKS, rotate, revoke, trim, console section (AC-14 to AC-16, AC-21)
-  - [ ] Close: marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-20, AC-22 to AC-24)
-- [ ] Verify it: `/check verify sessions & tokens`
+- [x] Build it: `/develop sessions & tokens`
+  - [x] The thread: users, a server minted session, the access token and the user caller on a real `client` endpoint (AC-1 to AC-4, AC-7, AC-13)
+  - [x] Refusals and refresh: token codes, the limiter, rotation, grace and reuse (AC-5, AC-6, AC-8 to AC-10, AC-17)
+  - [x] Ending sessions: sign out, everywhere, server end, cap, trim, project delete (AC-11, AC-12, AC-18, AC-19)
+  - [x] Signing keys: JWKS, rotate, revoke, trim, console section (AC-14 to AC-16, AC-21)
+  - [x] Close: marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-20, AC-22 to AC-24)
+- [x] Verify it: `/check verify sessions & tokens`
 - [ ] Test it: `/test sessions & tokens`
 
 ### 20. Email + password sign in · needs a decision · Beta
