@@ -11,6 +11,7 @@ import { DeleteSection } from "./delete-section";
 import { GeneralSection } from "./general-section";
 import { MembersSection } from "./members-section";
 import { PlatformsSection } from "./platforms-section";
+import { SigningKeysSection } from "./signing-keys-section";
 
 const item = serviceNav.settings;
 
@@ -32,6 +33,7 @@ export function SettingsPage() {
       <GeneralSection project={project.data} />
       <PlatformsSection project={id} />
       <ApiKeysSection project={id} />
+      <SigningKeysSection project={id} />
       <MembersSection />
       {isAdmin && <DeleteSection project={project.data} />}
     </div>
