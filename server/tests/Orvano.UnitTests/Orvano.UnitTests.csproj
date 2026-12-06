@@ -16,6 +16,7 @@
     <ProjectReference Include="..\..\src\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Auth\Orvano.Modules.Auth.csproj" />
     <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Projects\Orvano.Modules.Projects.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Email\Orvano.Modules.Email.csproj" />
   </ItemGroup>
 
   <ItemGroup>

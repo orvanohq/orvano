@@ -35,7 +35,7 @@ public sealed class ContractDocumentTests
         var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
         Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
         Assert.Equal(
-            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/api_key", "/v1/api_keys", "/v1/api_keys/{api_key_id}", "/v1/api_keys/{api_key_id}/roll", "/v1/audit_events", "/v1/audit_events/{audit_event_id}", "/v1/auth/projects/{project_id}/jwks", "/v1/auth/session", "/v1/auth/sessions", "/v1/auth/sessions/refresh", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/email/smtp", "/v1/email/smtp/test", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations", "/v1/invitations/{invitation_id}", "/v1/members", "/v1/members/{member_id}", "/v1/platforms", "/v1/platforms/{platform_id}", "/v1/projects", "/v1/projects/{project_id}", "/v1/setup", "/v1/setup/claim", "/v1/signing_keys", "/v1/signing_keys/{signing_key_id}", "/v1/users", "/v1/users/{user_id}", "/v1/users/{user_id}/sessions"],
+            ["/v1/account", "/v1/account/session", "/v1/account/sessions", "/v1/api_key", "/v1/api_keys", "/v1/api_keys/{api_key_id}", "/v1/api_keys/{api_key_id}/roll", "/v1/audit_events", "/v1/audit_events/{audit_event_id}", "/v1/auth/projects/{project_id}/jwks", "/v1/auth/session", "/v1/auth/sessions", "/v1/auth/sessions/refresh", "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/email/auth_templates", "/v1/email/auth_templates/{kind}", "/v1/email/auth_templates/{kind}/test", "/v1/email/smtp", "/v1/email/smtp/test", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations", "/v1/invitations/{invitation_id}", "/v1/members", "/v1/members/{member_id}", "/v1/platforms", "/v1/platforms/{platform_id}", "/v1/projects", "/v1/projects/{project_id}", "/v1/setup", "/v1/setup/claim", "/v1/signing_keys", "/v1/signing_keys/{signing_key_id}", "/v1/users", "/v1/users/{user_id}", "/v1/users/{user_id}/sessions"],
             paths);
         Assert.DoesNotContain(paths, p => p.Contains("healthz", StringComparison.Ordinal) || p.Contains("readyz", StringComparison.Ordinal) || p.Contains("console", StringComparison.Ordinal));
         foreach (var shared in ContractDocument.SharedSchemas)
@@ -82,7 +82,7 @@ public sealed class ContractDocumentTests
             Assert.True(expectCsrf == parameters.Contains("#/components/parameters/Csrf"), $"{id}: Orvano-Csrf expected {expectCsrf}");
         }
 
-        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update", "api_key.create", "api_key.revoke", "api_key.roll", "api_key.update", "invitation.create", "invitation.revoke", "member.remove", "member.update",
+        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update", "api_key.create", "api_key.revoke", "api_key.roll", "api_key.update", "auth_template.reset", "auth_template.test", "auth_template.update", "invitation.create", "invitation.revoke", "member.remove", "member.update",
             "platform.create", "platform.delete", "platform.update", "project.create", "project.delete", "project.update", "signing_key.revoke", "signing_key.rotate", "smtp_settings.delete", "smtp_settings.test", "smtp_settings.update"], operations.Values.Where(o => (o.Operation["parameters"] as JsonArray ?? []).Any(p => p!["$ref"]?.GetValue<string>() == "#/components/parameters/Csrf")).Select(o => o.Id).Order(StringComparer.Ordinal));
     }
 

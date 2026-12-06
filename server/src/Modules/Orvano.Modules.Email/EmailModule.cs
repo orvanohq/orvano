@@ -4,11 +4,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Email.Persistence;
 using Orvano.Modules.Email.Smtp;
+using Orvano.Modules.Email.Templates;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
 
@@ -43,12 +45,16 @@ public static class EmailModule
         return services;
     }
 
-    /// <summary>Maps <c>/v1/email/smtp</c> (admins only), tagged <c>management</c>: console only, in no SDK.</summary>
+    /// <summary>
+    /// Maps <c>/v1/email/smtp</c> (admins only) and <c>/v1/email/auth_templates</c> (in the project), tagged
+    /// <c>management</c>.
+    /// </summary>
     public static IEndpointRouteBuilder MapEmailEndpoints(this RouteGroupBuilder v1)
     {
         ArgumentNullException.ThrowIfNull(v1);
         var email = v1.MapGroup("/email");
         SmtpSettingsEndpoints.Map(email.MapGroup("/smtp").WithSurface(ApiSurface.Management));
+        AuthTemplateEndpoints.Map(email.MapGroup("/auth_templates").WithSurface(ApiSurface.Management).RequiresProject());
         return v1;
     }
 }

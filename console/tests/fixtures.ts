@@ -1,6 +1,10 @@
 import { test as base, type Page, type Route } from "@playwright/test";
 
-import type { SmtpSettings } from "@orvano/management";
+import type {
+  AuthTemplate,
+  AuthTemplateList,
+  SmtpSettings,
+} from "@orvano/management";
 
 import type {
   MemberBody,
@@ -79,6 +83,39 @@ export const noSmtpSettings: SmtpSettings = {
   updated_at: null,
 };
 
+function template(
+  kind: string,
+  required: "link" | "code",
+  subject: string,
+): AuthTemplate {
+  return {
+    kind,
+    subject,
+    html: `<p>Hello {{email}}, use {{${required}}} within {{expires_in}}.</p>`,
+    text: `Hello {{email}}, use {{${required}}} within {{expires_in}}.`,
+    customized: false,
+    updated_at: null,
+    variables: [
+      { name: required, required: true },
+      { name: "app_name", required: false },
+      { name: "email", required: false },
+      { name: "expires_in", required: false },
+      { name: "expires_in_minutes", required: false },
+    ],
+  };
+}
+
+/** `GET /v1/email/auth_templates` with the four defaults and SMTP set up (spec 0017, AC-7). */
+export const sampleTemplates: AuthTemplateList = {
+  templates: [
+    template("verification", "link", "Confirm your email for {{app_name}}"),
+    template("magic_link", "link", "Your sign in link for {{app_name}}"),
+    template("passcode", "code", "Your {{app_name}} code: {{code}}"),
+    template("password_reset", "link", "Reset your {{app_name}} password"),
+  ],
+  smtp_configured: true,
+};
+
 /** A canned answer: a JSON body with a status and headers, a network failure, or a problem. */
 export type Answer =
   | { status: number; body?: unknown; headers?: Record<string, string> }
@@ -142,6 +179,7 @@ export class ApiMock {
     ["GET /v1/signing_keys", [{ status: 200, body: page([]) }]],
     ["GET /v1/audit_events", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/smtp", [{ status: 200, body: noSmtpSettings }]],
+    ["GET /v1/email/auth_templates", [{ status: 200, body: sampleTemplates }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {
