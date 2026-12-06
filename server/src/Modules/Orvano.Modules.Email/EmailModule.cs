@@ -3,11 +3,15 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Email.AuthEmails;
+using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Persistence;
 using Orvano.Modules.Email.Smtp;
 using Orvano.Modules.Email.Templates;
@@ -21,7 +25,8 @@ public static class EmailModule
 {
     /// <summary>
     /// Registers the module: the <c>Email</c> settings (checked at startup), its DbContext on the <c>email</c> schema,
-    /// the SMTP sender, its events, errors and meter.
+    /// the SMTP sender, the auth email seam (<see cref="IAuthEmails"/>) with its jobs, consumer and daily trim, its
+    /// events, errors and meter.
     /// </summary>
     public static IServiceCollection AddEmailModule(this IServiceCollection services)
     {
@@ -35,6 +40,12 @@ public static class EmailModule
         services.TryAddSingleton(new SmtpCertificateTrust());
         services.AddSingleton<SmtpSender>();
         services.AddScoped<SmtpSettingsReader>();
+        services.AddScoped<IAuthEmails, AuthEmails.AuthEmails>();
+        services.AddJob<SendAuthEmailPayload, SendAuthEmailJob>(EmailJobs.SendAuth);
+        services.AddEventConsumer<EmailProjectsConsumer>();
+        services.AddJob<EmailProjectRef, ForgetProjectJob>(EmailJobs.ForgetProject);
+        services.AddJob<NoPayload, TrimMessagesJob>(EmailJobs.TrimMessages);
+        services.AddSchedule(EmailJobs.TrimMessages.Kind, EmailJobs.TrimCron, EmailJobs.TrimMessages, NoPayload.Value);
 
         services.AddErrors([.. EmailErrors.All]);
         services.AddEvents(
@@ -46,7 +57,7 @@ public static class EmailModule
     }
 
     /// <summary>
-    /// Maps <c>/v1/email/smtp</c> (admins only) and <c>/v1/email/auth_templates</c> (in the project), tagged
+    /// Maps <c>/v1/email/smtp</c> (admins only) and <c>/v1/email/auth_templates</c> and <c>/v1/email/messages</c> (in the project), tagged
     /// <c>management</c>.
     /// </summary>
     public static IEndpointRouteBuilder MapEmailEndpoints(this RouteGroupBuilder v1)
@@ -55,6 +66,7 @@ public static class EmailModule
         var email = v1.MapGroup("/email");
         SmtpSettingsEndpoints.Map(email.MapGroup("/smtp").WithSurface(ApiSurface.Management));
         AuthTemplateEndpoints.Map(email.MapGroup("/auth_templates").WithSurface(ApiSurface.Management).RequiresProject());
+        EmailMessageEndpoints.Map(email.MapGroup("/messages").WithSurface(ApiSurface.Management).RequiresProject());
         return v1;
     }
 }

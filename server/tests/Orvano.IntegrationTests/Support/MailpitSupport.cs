@@ -1,10 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Api.DryRun;
+using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Email.Smtp;
+using Orvano.Wire;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
 
 namespace Orvano.IntegrationTests;
@@ -159,4 +166,47 @@ public static class EmailTestSupport
     /// <summary>Sends the SMTP test email as <paramref name="admin"/>.</summary>
     public static Task<HttpResponseMessage> TestSmtpAsync(this HttpClient client, TestSession admin, string to, CancellationToken cancellationToken) =>
         client.SendAsync(Request(HttpMethod.Post, "/v1/email/smtp/test", admin, new { to }), cancellationToken);
+
+    /// <summary>
+    /// Queues one auth email through <see cref="IAuthEmails"/> in a transaction of its own, then commits it (through
+    /// <see cref="ChangeCommitter"/>, as a caller would) or rolls it back.
+    /// </summary>
+    public static async Task<EmailId> QueueAuthEmailAsync(this OrvanoAppFactory host, AuthEmailRequest request, CancellationToken cancellationToken, bool commit = true)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+        await using var connection = await scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var id = await scope.ServiceProvider.GetRequiredService<IAuthEmails>().QueueAsync(connection, transaction, request, cancellationToken);
+        if (commit)
+        {
+            await scope.ServiceProvider.GetRequiredService<ChangeCommitter>().CommitAsync(transaction, cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        return id;
+    }
+
+    /// <summary>A link request of <paramref name="kind"/> (any kind but the passcode).</summary>
+    public static AuthEmailRequest LinkEmail(string project, AuthEmailKind kind, string to, string link, DateTimeOffset expiresAt, string? user = null) =>
+        new(ProjectId.Parse(project, null), kind, to, user is null ? null : UserId.Parse(user, null), link, null, expiresAt);
+
+    /// <summary>A passcode request.</summary>
+    public static AuthEmailRequest CodeEmail(string project, string to, string code, DateTimeOffset expiresAt) =>
+        new(ProjectId.Parse(project, null), AuthEmailKind.Passcode, to, null, null, code, expiresAt);
+
+    /// <summary>A loopback port nothing listens on.</summary>
+    public static int ClosedPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    /// <summary>Lists the project's email records as <paramref name="session"/>.</summary>
+    public static async Task<JsonElement> ListEmailsAsync(this HttpClient client, TestSession session, string project, CancellationToken cancellationToken, string query = "") =>
+        await JsonAsync(await client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/messages" + query, session, project), cancellationToken), HttpStatusCode.OK, cancellationToken);
 }

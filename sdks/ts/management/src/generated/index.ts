@@ -6,6 +6,7 @@ import { AccountService } from "./services/account.ts";
 import { ApiKeyService } from "./services/api-key.ts";
 import { AuditEventsService } from "./services/audit-events.ts";
 import { AuthTemplateService } from "./services/auth-template.ts";
+import { EmailMessageService } from "./services/email-message.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { MemberService } from "./services/member.ts";
 import { PlatformService } from "./services/platform.ts";
@@ -18,6 +19,7 @@ export * from "./services/account.ts";
 export * from "./services/api-key.ts";
 export * from "./services/audit-events.ts";
 export * from "./services/auth-template.ts";
+export * from "./services/email-message.ts";
 export * from "./services/invitation.ts";
 export * from "./services/member.ts";
 export * from "./services/platform.ts";
@@ -34,6 +36,7 @@ export type ManagementServices = {
   readonly apiKey: ApiKeyService;
   readonly auditEvents: AuditEventsService;
   readonly authTemplate: AuthTemplateService;
+  readonly emailMessage: EmailMessageService;
   readonly smtpSettings: SmtpSettingsService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
@@ -50,6 +53,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     apiKey: new ApiKeyService(transport),
     auditEvents: new AuditEventsService(transport),
     authTemplate: new AuthTemplateService(transport),
+    emailMessage: new EmailMessageService(transport),
     smtpSettings: new SmtpSettingsService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),
