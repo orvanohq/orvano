@@ -15,7 +15,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 - The Orvano images are chiseled (no shell), run as `$APP_UID`, and get `read_only`, a `/tmp` tmpfs and `cap_drop: [ALL]`. Their final Dockerfile stage has no `RUN` step, which keeps the arm64 build free of emulation.
 - The `orvano` image builds the console in a `console` stage on the builder's own platform and copies `console/out` to `/app/console`. Keep its Node image in step with `.nvmrc` and its pnpm with the root `packageManager`; `--ignore-scripts` is needed because the root `prepare` script installs git hooks.
 - The master key settings (`ORVANO_MASTER_KEY`, `ORVANO_MASTER_KEY_FILE`, `ORVANO_PREVIOUS_MASTER_KEYS`) go to `orvano` only, never to the executor, and `.env.example` lists them with no value. A stack with no key never becomes healthy; the smoke test checks both (spec 0009).
-- `ORVANO_SETUP_TOKEN` (`Auth__SetupToken`, optional) goes to `orvano` only, and `.env.example` lists it commented out with no value; unset, `orvano` logs a new setup token at each start until the instance is claimed. The smoke test checks both, then claims the instance through Caddy over HTTPS with the token from the logs, reads the session, creates an invitation and reads it back (spec 0011), creates a project, registers a web platform on it with `Orvano-Project` creates an API key, calls `GET /v1/api_key` with it, revokes it and sees `401` `api_key.revoked` (spec 0013), deletes the project (spec 0012), reads `GET /v1/audit_events?limit=1` as the admin (spec 0014), and signs out (spec 0010).
+- `ORVANO_SETUP_TOKEN` (`Auth__SetupToken`, optional) goes to `orvano` only, and `.env.example` lists it commented out with no value; unset, `orvano` logs a new setup token at each start until the instance is claimed. The smoke test checks both, then claims the instance through Caddy over HTTPS with the token from the logs, reads the session, creates an invitation and reads it back (spec 0011), creates a project, registers a web platform on it with `Orvano-Project` creates an API key, calls `GET /v1/api_key` with it, revokes it and sees `401` `api_key.revoked` (spec 0013), starts a user session with an `auth.read,auth.write` key, reads it, refreshes it and signs out (spec 0016), deletes the project (spec 0012), reads `GET /v1/audit_events?limit=1` as the admin (spec 0014), and signs out (spec 0010).
 - After any change here, run `deploy/smoke-test.sh` (needs Docker, bash, curl, jq, openssl; publishes ports 80 and 443). CI runs it on every push to main and on every pull request that touches the stack (`.github/scripts/ci-changes.sh`). Its contract step compares `/v1/contract/openapi` through Caddy with the committed `contract/openapi.json`, so build the images from the same commit as the files.
 
 ## Gotchas
@@ -44,5 +44,8 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0010 Instance admin and console sign in](../docs/specs/0010-instance-admin-console-sign-in/index.md)
 - [0011 Members and roles](../docs/specs/0011-members-roles/index.md)
 - [0012 Projects and platforms](../docs/specs/0012-projects-platforms/index.md)
+- [0013 API keys](../docs/specs/0013-api-keys/index.md)
+- [0014 Audit log](../docs/specs/0014-audit-log/index.md)
+- [0016 Sessions and tokens](../docs/specs/0016-sessions-tokens/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
