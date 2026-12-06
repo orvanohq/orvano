@@ -11,6 +11,8 @@
 
 > Amended 2026-12-02 by [spec 0012](../0012-projects-platforms/index.md): `useProjectId` checks the real `ProjectId` format, `^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$`, and the project guard also reads `GET /v1/projects/{id}`: a project that does not exist replaces the address with `/console/` like a bad ID, and another failure shows the shared error block. The top bar shows the project's name, with the ID as its title text, and the ID alone while the name loads. `/console/` is the real Projects page, and project Settings ships General, Platforms, Members (read only) and Delete project; API keys come with feature 15 and the export with its own feature. `apiFetch` takes a `project` option that sends `Orvano-Project`.
 
+> Amended 2026-12-06 by [spec 0017](../0017-smtp-auth-emails/index.md): `/settings/` and `/project/auth/` are real pages. Instance settings holds the Email section (its description becomes "Email settings for this instance. Domains, GitHub, backups and updates come later."); Auth holds Email templates and Recent emails (feature 28 adds Users and Sign in methods).
+
 ## Summary
 
 This spec designs the empty dashboard that every later console page plugs into. The `orvano` host serves the console's static files at `/console`. The design tokens (the named colours, sizes and fonts in `docs/design/design-system/`) are generated into the console's CSS and mapped onto shadcn/ui. The app shell (left rail, top bar, theme menu) works in light and dark, and six base components are built and checked for keyboard use and contrast. Nothing here calls the API yet. Each service page is a stub that a later feature replaces.

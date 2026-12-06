@@ -9,6 +9,8 @@
 
 > Amended 2026-12-05 by [spec 0015](../0015-sdk-generator/index.md): the SDK generator has arrived. `pnpm-workspace.yaml` lists `sdks/ts/*`, the repo gains `sdks/ts/orvano/`, `sdks/ts/management/`, `sdks/dart/orvano/`, `tools/Orvano.SdkGen/`, `tools/Orvano.SdkGen.Tests/` and `tools/fixtures/sdk-contract/`, and the reference rules gain a row for the tool.
 
+> Amended 2026-12-06 by [spec 0017](../0017-smtp-auth-emails/index.md): `Orvano.Modules.Email` is built (`AddEmailModule`, `MapEmailEndpoints`), and `MailKit` joins `Directory.Packages.props`.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.

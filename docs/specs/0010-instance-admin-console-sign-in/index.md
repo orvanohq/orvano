@@ -13,6 +13,8 @@
 
 > Amended 2026-12-05 by [spec 0016](../0016-sessions-tokens/index.md): `Authorize` gains a user surface step after the key surface step: a `user` caller (an access token) on an endpoint whose surface is not `client` gets `403` `auth.forbidden`. `CredentialErrors` adds the four token codes, and `RejectionLimiter` adds the keyed singleton `"user_tokens"`.
 
+> Amended 2026-12-06 by [spec 0017](../0017-smtp-auth-emails/index.md): the feature 19 row in *Handed to later specs* moves to feature 102, Console account emails: password reset by email for console accounts is not part of the auth emails for end users.
+
 ## Summary
 
 This spec decides how a fresh Orvano instance gets its first admin and how people sign in to the console. While nobody has claimed the instance, `orvano` logs a one time setup token. The person who enters it on `/console/setup/` becomes the instance admin, and a stranger who finds the server first cannot. Console sessions are random tokens in a host only cookie, stored in the database only as a hash, so they can be ended at once. Every change also needs a CSRF header (a check that the request came from the console itself, not from another site). For building, this means a new `Auth` module, a members table pulled forward from feature 13, the `Identify` and `Authorize` stages of the `/v1` pipeline (every endpoint now needs a signed in caller unless it is marked anonymous), two console screens, an account menu, a host command that resets a lost password, and one new package (NSec, for Argon2id password hashing).
@@ -422,7 +424,7 @@ Integration tests on real Postgres through `OrvanoAppFactory` unless marked.
 | 16. Audit log | Reading the literal actor type `anonymous` (failed sign ins), which `ActorType` does not list |
 | 15. API keys, 38. Agent tokens | Their own branch in `Identify`, their own credential kind for the surface rule, and no CSRF (no cookie) |
 | 18. Sessions & tokens | End user sessions under `/v1/auth`, with their own ID prefix. Nothing here is shared with them except the password hasher |
-| 19. SMTP & auth emails | Password reset by email for console accounts can reuse `PasswordRules` and the session ending code |
+| 102. Console account emails (was 19, moved by spec 0017) | Password reset by email for console accounts can reuse `PasswordRules` and the session ending code |
 | 20. Email + password sign in | The breach check, which console accounts may adopt then |
 | 27. Auth abuse protection | May fold `auth.sign_in_failures` into its own throttle |
 | 36. CLI core | A CLI login is a `management` caller with no cookie, so it needs its own credential kind |

@@ -14,7 +14,7 @@ Spec [0017](../specs/0017-smtp-auth-emails/index.md) · code in `server/src/Modu
   - [x] The thread: the Email module, encrypted SMTP settings, the test email through MailKit with the SMTP error, Mailpit, the console Email section (AC-1 to AC-6, AC-19)
   - [x] Templates: built in defaults, rules, renderer, the template endpoints and the console editor with preview (AC-7 to AC-11, AC-20)
   - [x] The seam: `IAuthEmails`, the send job with retries, email records, the list, trim and project cleanup, Recent emails (AC-12 to AC-16, AC-20)
-  - [ ] Close: leak test, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-17, AC-18, AC-21, AC-22)
+  - [x] Close: leak test, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-17, AC-18, AC-21, AC-22)
 - [ ] Verify it: `/check verify smtp & auth emails`
 
 ### 102. Console account emails · needs a decision · Beta

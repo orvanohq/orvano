@@ -7,6 +7,8 @@
 
 > Amended 2026-12-02 by [spec 0012](../0012-projects-platforms/index.md): under *Delete*, the connection may also be the project provisioner's owner connection, which deletes a project in one owner transaction. It is still never a tenant transaction.
 
+> Amended 2026-12-06 by [spec 0017](../0017-smtp-auth-emails/index.md): the feature 19 handoff is done: the SMTP password is protected in the instance scope (purpose `email.smtp.password`), its request type takes it as a `SecretValue`, and no response returns it. The project scope adds the purpose `email.auth.variables` for the sealed link or code in an `email.send_auth` job payload.
+
 ## Summary
 
 This spec builds the one building block that keeps stored secrets unreadable in the database: SMTP passwords, sign in provider credentials and, later, function secrets. Each project gets its own data key (the key that encrypts its values), the instance gets one too, and every data key is itself encrypted ("wrapped") by a master key that lives only in the server's settings, never in Postgres. For building, this means one new table, a small service in `Orvano.Infrastructure`, a `SecretValue` type that prints as `[redacted]`, a background job that rotates the master key, and three new settings for self hosters. It ships no `/v1` endpoint: the features that own secrets (12, 19, 24, 56) call it.
@@ -475,7 +477,7 @@ Integration tests on real Postgres unless marked.
 |---|---|
 | 12. Instance admin & console sign in | Nothing to encrypt: spec 0010 uses no Data Protection key ring. It still sets the actor that `data_key.created` records, through the `Identify` stage |
 | 14. Projects & platforms | Calls `DeleteProjectKeyAsync` in the transaction that deletes a project, after every module has dropped that project's secrets. Nothing may protect for that project afterwards, or a new key appears |
-| 19. SMTP & auth emails | Instance scope. Its request type takes the password as a `SecretValue` and no response returns it |
+| 19. SMTP & auth emails | Done by spec 0017: instance scope, a `SecretValue` request field, never returned; plus the project scope purpose `email.auth.variables` |
 | 24. Google & Apple sign in | Project scope, one purpose per credential kind |
 | 56. Function deployments & secrets | The project secrets table and endpoints, and how plaintext reaches the executor for one run |
 | Webhooks | Signing secrets under the project scope |

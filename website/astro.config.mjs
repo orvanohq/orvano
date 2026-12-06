@@ -42,6 +42,7 @@ export default defineConfig({
             { slug: "docs/start/api-keys" },
             { slug: "docs/start/sessions" },
             { slug: "docs/start/audit-log" },
+            { slug: "docs/start/email" },
           ],
         },
         {

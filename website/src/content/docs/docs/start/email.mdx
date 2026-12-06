@@ -1,0 +1,87 @@
+---
+title: Email
+description: Connect Orvano to your SMTP server, test it, and edit the emails your users get when they sign up, sign in or reset a password.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Orvano sends the emails your users need to sign up, sign in and reset a password. It sends them through an SMTP server you already have: your mail provider, a relay such as Amazon SES, Postmark or Mailgun, or a relay on your own network. Until you set one up, no auth email can be sent.
+
+## Set up SMTP
+
+An admin saves the settings in the console under **Instance settings**, **Email**. They hold for every project on the instance.
+
+| Setting      | What to put there                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| Host         | Your SMTP server's name or address, such as `smtp.postmarkapp.com`                                        |
+| Port         | Usually `587` for STARTTLS, `465` for TLS                                                                 |
+| Security     | `starttls`, `tls` or `none` (below)                                                                       |
+| Username     | Your SMTP username, if the server asks for one                                                            |
+| Password     | Your SMTP password. Orvano stores it encrypted and never shows it again; leave the field blank to keep it |
+| From address | The address your emails come from, such as `auth@your-app.com`. Your provider must allow it               |
+| From name    | Optional. The SMTP test uses it; auth emails come from your project's name                                |
+
+The three security modes:
+
+- **STARTTLS** (`starttls`, port 587): the connection starts plain and switches to TLS before anything is sent. If the server does not offer STARTTLS, the send fails rather than going on without encryption.
+- **TLS** (`tls`, port 465): TLS from the first byte.
+- **None** (`none`): no encryption. Use it only for a relay on your own machine or network, such as a local Postfix or a mail catcher. A server with security `none` takes no username or password, so a password never travels in the clear.
+
+Orvano checks the server's certificate against the system's trusted certificates and the host name you saved.
+
+The host can be any address your server reaches, including one on your own network. Only admins can change it.
+
+## Test the settings
+
+**Send test email** in the same section sends a short test message to an address you choose, through the saved settings. When it fails, the console shows the SMTP server's own answer, such as `535 5.7.8 Authentication failed` or `Could not connect to smtp.example.com:587`. Fix the setting it points at and send again.
+
+You can send the test from code too, with your console session:
+
+<Sample file="typescript/send-test-email.ts" />
+
+## The four auth emails
+
+| Email          | Sent when                                | Must contain |
+| -------------- | ---------------------------------------- | ------------ |
+| Verification   | A user signs up and confirms their email | `{{link}}`   |
+| Magic link     | A user signs in with a link              | `{{link}}`   |
+| Passcode       | A user signs in with a one time code     | `{{code}}`   |
+| Password reset | A user asks to reset their password      | `{{link}}`   |
+
+Each one also may use these variables, in the subject, the HTML and the text:
+
+| Variable                 | Becomes                                                 |
+| ------------------------ | ------------------------------------------------------- |
+| `{{app_name}}`           | Your project's name                                     |
+| `{{email}}`              | The user's email address                                |
+| `{{expires_in}}`         | How long the link or code works, in words: "15 minutes" |
+| `{{expires_in_minutes}}` | The same as a number of minutes: `15`                   |
+
+Write a variable as two braces around its name; spaces inside the braces are fine (`{{ link }}`). Values are HTML encoded in the HTML part. There is no logic, no filters and no other syntax.
+
+## Edit a template
+
+Open your project's **Auth** page. Under **Email templates**, pick an email, change its subject, HTML or text, and **Save**. The preview beside the editor shows the email with sample values as you type. Orvano refuses a template that uses an unknown variable or leaves out the required one, and a subject longer than one line.
+
+**Reset to default** goes back to Orvano's built in version. **Send test email** sends your saved version, with sample values, to your own account's email address.
+
+A template edit applies to every email sent from then on, including ones already queued.
+
+Developers and admins can edit templates; viewers can read them.
+
+## Recent emails
+
+The **Recent emails** list on the Auth page shows every auth email of the last 30 days: when it was queued, which email, the recipient, and its status.
+
+- **Queued**: waiting for its first try, usually under a second.
+- **Sent**: your SMTP server accepted it. Whether it reached the inbox is up to the server and the recipient's provider.
+- **Retrying**: a send failed and Orvano tries again, after 15 seconds, then 1, 2, 5 and every 10 minutes, up to 8 tries, and never after the link or code has expired. The last error shows under the row.
+- **Failed**: Orvano stopped trying. The error shows why: the server refused the address (a `5xx` answer such as `550 No such user`), every try failed, the link or code expired first, or SMTP was not set up.
+
+Records are deleted after 30 days, and with their project.
+
+Sending is at least once: if Orvano stops right after your server accepted an email and before it records that, it sends the email again when it starts. Both copies carry the same `Message-ID`, so many mail servers keep only one.
+
+## Run it locally
+
+A contributor's AppHost starts [Mailpit](https://mailpit.axllent.org/), a mail catcher, beside Orvano. Save host `localhost`, the port of Mailpit's SMTP endpoint, security `none` and no password, then open Mailpit's web page to read what Orvano sent.
