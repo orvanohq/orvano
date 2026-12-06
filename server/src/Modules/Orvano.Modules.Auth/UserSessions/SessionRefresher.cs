@@ -12,10 +12,12 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Tenancy;
+using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Modules.Auth.UserSessions.Tokens;
 using Orvano.Wire;
 using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.UserSessions;
@@ -59,6 +61,21 @@ internal sealed partial class SessionRefresher(
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(tenant);
+        try
+        {
+            return await RotateAsync(project, text, tenant, clientIp, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IdentifyStage.IsDatabaseFailure(exception))
+        {
+            // Like the access token stage (AC-6): a database that cannot be reached answers 503, never 500.
+            LogRefreshFailed(logger, exception);
+            return new SessionRefresh(null, PlatformErrors.ServiceUnavailable.Problem("The refresh token could not be checked.")
+                .WithHeader(ApiHeaders.RetryAfter, "5"));
+        }
+    }
+
+    private async Task<SessionRefresh> RotateAsync(AnonymousProject project, string? text, TenantContextHolder tenant, IPAddress? clientIp, CancellationToken cancellationToken)
+    {
         if (!RefreshToken.TryParse(text, out var token))
         {
             // A wrong form costs no database read, and the limiter neither checks nor counts it.
@@ -208,6 +225,9 @@ internal sealed partial class SessionRefresher(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A refresh token of the session {SessionId} (user {UserId}, project {ProjectId}) came back after the grace; ended the session")]
     private static partial void LogReused(ILogger logger, UserSessionId sessionId, UserId userId, ProjectId projectId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A refresh token could not be checked; answering service.unavailable")]
+    private static partial void LogRefreshFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The grace token of the session {SessionId} could not be opened ({Reason})")]
     private static partial void LogGraceUnreadable(ILogger logger, UserSessionId sessionId, string reason);

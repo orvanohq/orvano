@@ -82,6 +82,22 @@ public sealed class UserTokenIdentifyTests(PostgresFixture postgres) : IClassFix
         await ApiTestHost.ProblemAsync(response, HttpStatusCode.ServiceUnavailable, "service.unavailable");
         Assert.Equal("5", response.Headers.GetValues("Retry-After").Single());
     }
+
+    [Fact]
+    public async Task The_database_failing_during_a_refresh_token_lookup_answers_service_unavailable()
+    {
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.ProjectWithKeyAsync(admin, Cancel);
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        var app = host.Services.GetRequiredService<DatabaseLogins>().AppUser;
+        await ExecuteAsync(postgres.SuperuserFor(owner), $"REVOKE EXECUTE ON FUNCTION auth.find_user_session(bytea) FROM \"{app}\"", Cancel);
+
+        using var response = await client.SendAsync(Refresh(project, user.RefreshToken), Cancel);
+        await ApiTestHost.ProblemAsync(response, HttpStatusCode.ServiceUnavailable, "service.unavailable");
+        Assert.Equal("5", response.Headers.GetValues("Retry-After").Single());
+    }
 }
 
 /// <summary>Which surfaces a user token reaches, and who reaches the user only operations (spec 0016, AC-4, AC-7).</summary>
