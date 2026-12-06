@@ -46,6 +46,10 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
 
     public DbSet<UserSession> UserSessions => Set<UserSession>();
 
+    public DbSet<EmailTokenRow> EmailTokens => Set<EmailTokenRow>();
+
+    public DbSet<UserSignInFailureRow> UserSignInFailures => Set<UserSignInFailureRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -124,7 +128,13 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
         // Spec 0016: an end user of one project. The project lives in the Projects module, so no foreign key.
         modelBuilder.Entity<User>(entity =>
         {
-            entity.ToTable("users", table => table.HasCheckConstraint("ck_users_email_normalized", "(email IS NULL) = (email_normalized IS NULL)"));
+            entity.ToTable("users", table =>
+            {
+                table.HasCheckConstraint("ck_users_email_normalized", "(email IS NULL) = (email_normalized IS NULL)");
+                // Spec 0018: a password needs an email, and its change time is set exactly when it is.
+                table.HasCheckConstraint("ck_users_password_email", "password_hash IS NULL OR email IS NOT NULL");
+                table.HasCheckConstraint("ck_users_password_changed_at", "(password_hash IS NULL) = (password_changed_at IS NULL)");
+            });
             entity.HasKey(u => u.Id);
             entity.Property(u => u.Id).ValueGeneratedNever();
             entity.Property(u => u.Labels).HasDefaultValueSql("'{}'").IsRequired();
@@ -136,7 +146,7 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
         {
             entity.ToTable("user_sessions", table =>
             {
-                table.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server')");
+                table.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password')");
                 table.HasCheckConstraint("ck_user_sessions_refresh_token_hash", "octet_length(refresh_token_hash) = 32");
                 table.HasCheckConstraint("ck_user_sessions_previous_token_hash", "previous_token_hash IS NULL OR octet_length(previous_token_hash) = 32");
                 table.HasCheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
@@ -154,10 +164,68 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
             entity.HasIndex(s => s.LastRefreshedAt);
             entity.HasIndex(s => s.ExpiresAt);
         });
+
+        // Spec 0018: the current verification and reset token of each user, held only as its SHA-256.
+        modelBuilder.Entity<EmailTokenRow>(entity =>
+        {
+            entity.ToTable("email_tokens", table =>
+            {
+                table.HasCheckConstraint("ck_email_tokens_kind", "kind IN ('verification', 'password_reset')");
+                table.HasCheckConstraint("ck_email_tokens_token_hash", "octet_length(token_hash) = 32");
+            });
+            entity.HasKey(t => new { t.UserId, t.Kind });
+            entity.Property(t => t.Kind).IsRequired();
+            entity.Property(t => t.TokenHash).IsRequired();
+            entity.Property(t => t.EmailNormalized).IsRequired();
+            entity.HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(t => t.TokenHash).IsUnique();
+            entity.HasIndex(t => t.ProjectId);
+        });
+
+        // Spec 0018: the end user sign in throttle, per project and email (spec 0010's counter, behind the wall).
+        modelBuilder.Entity<UserSignInFailureRow>(entity =>
+        {
+            entity.ToTable("user_sign_in_failures");
+            entity.HasKey(f => new { f.ProjectId, f.EmailKey });
+            entity.Property(f => f.EmailKey).IsRequired();
+            entity.HasIndex(f => f.WindowStartedAt);
+        });
     }
 
     private static ApiRole RoleFromName(string name) =>
         ApiRoles.TryParse(name, out var role) ? role : throw new InvalidOperationException($"The stored role '{name}' is not a role.");
+}
+
+/// <summary>A row of <c>auth.email_tokens</c> (spec 0018). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class EmailTokenRow
+{
+    public Orvano.Wire.Ids.UserId UserId { get; set; }
+
+    public required string Kind { get; set; }
+
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public required byte[] TokenHash { get; set; }
+
+    public required string EmailNormalized { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>A row of <c>auth.user_sign_in_failures</c> (spec 0018). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class UserSignInFailureRow
+{
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public required string EmailKey { get; set; }
+
+    public int Failures { get; set; }
+
+    public DateTimeOffset WindowStartedAt { get; set; }
+
+    public DateTimeOffset? LockedUntil { get; set; }
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>

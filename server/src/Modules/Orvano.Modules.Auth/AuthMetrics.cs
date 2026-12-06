@@ -21,6 +21,12 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _userSessionsEnded;
     private readonly Counter<long> _userTokensRejected;
     private readonly Counter<long> _signingKeysRotated;
+    private readonly Counter<long> _userSignIns;
+    private readonly Counter<long> _userSignUps;
+    private readonly Counter<long> _breachChecks;
+    private readonly Counter<long> _emailTokensIssued;
+    private readonly Counter<long> _emailTokensUsed;
+    private readonly Counter<long> _userPasswordChanges;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -40,6 +46,12 @@ internal sealed class AuthMetrics
         _userSessionsEnded = meter.CreateCounter<long>("orvano.auth.user_sessions.ended", description: "End user sessions ended before they expired, by reason (spec 0016).");
         _userTokensRejected = meter.CreateCounter<long>("orvano.auth.user_tokens.rejected", description: "Access and refresh tokens refused, by reason (spec 0016).");
         _signingKeysRotated = meter.CreateCounter<long>("orvano.auth.signing_keys.rotated", description: "Signing key rotations, by whether the previous keys were revoked (spec 0016).");
+        _userSignIns = meter.CreateCounter<long>("orvano.auth.user_sign_ins", description: "End user password sign ins, by outcome (spec 0018).");
+        _userSignUps = meter.CreateCounter<long>("orvano.auth.user_sign_ups", description: "End user password sign ups, by whether a verification email was sent (spec 0018).");
+        _breachChecks = meter.CreateCounter<long>("orvano.auth.breach_checks", description: "Breached password checks, by result (spec 0018).");
+        _emailTokensIssued = meter.CreateCounter<long>("orvano.auth.email_tokens.issued", description: "Verification and reset links sent, by kind (spec 0018).");
+        _emailTokensUsed = meter.CreateCounter<long>("orvano.auth.email_tokens.used", description: "Verification and reset links used or refused, by kind and result (spec 0018).");
+        _userPasswordChanges = meter.CreateCounter<long>("orvano.auth.user_password_changes", description: "End user passwords changed or reset, by reason (spec 0018).");
     }
 
     public void SigningKeyCreated() => _signingKeys.Add(1);
@@ -60,6 +72,19 @@ internal sealed class AuthMetrics
 
     public void SigningKeyRotated(bool revokePrevious) =>
         _signingKeysRotated.Add(1, new KeyValuePair<string, object?>("revoke_previous", revokePrevious ? "true" : "false"));
+
+    public void UserSignIn(string outcome) => _userSignIns.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void UserSignUp(bool verification) => _userSignUps.Add(1, new KeyValuePair<string, object?>("verification", verification ? "true" : "false"));
+
+    public void BreachCheck(string result) => _breachChecks.Add(1, new KeyValuePair<string, object?>("result", result));
+
+    public void EmailTokenIssued(string kind) => _emailTokensIssued.Add(1, new KeyValuePair<string, object?>("kind", kind));
+
+    public void EmailTokenUsed(string kind, string result) =>
+        _emailTokensUsed.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("result", result));
+
+    public void UserPasswordChanged(string reason) => _userPasswordChanges.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     public void ScopeDenied(string scope) => _scopeDenied.Add(1, new KeyValuePair<string, object?>("scope", scope));
 

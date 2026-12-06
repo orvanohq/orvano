@@ -73,6 +73,22 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "user_sign_in_failures",
+                schema: "auth",
+                columns: table => new
+                {
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    email_key = table.Column<string>(type: "text", nullable: false),
+                    failures = table.Column<int>(type: "integer", nullable: false),
+                    window_started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    locked_until = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_user_sign_in_failures", x => new { x.project_id, x.email_key });
+                });
+
+            migrationBuilder.CreateTable(
                 name: "users",
                 schema: "auth",
                 columns: table => new
@@ -82,6 +98,9 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     email = table.Column<string>(type: "text", nullable: true),
                     email_normalized = table.Column<string>(type: "text", nullable: true),
                     labels = table.Column<List<string>>(type: "text[]", nullable: false, defaultValueSql: "'{}'"),
+                    password_hash = table.Column<string>(type: "text", nullable: true),
+                    password_changed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    email_verified_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
@@ -89,6 +108,8 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_users", x => x.id);
                     table.CheckConstraint("ck_users_email_normalized", "(email IS NULL) = (email_normalized IS NULL)");
+                    table.CheckConstraint("ck_users_password_changed_at", "(password_hash IS NULL) = (password_changed_at IS NULL)");
+                    table.CheckConstraint("ck_users_password_email", "password_hash IS NULL OR email IS NOT NULL");
                 });
 
             migrationBuilder.CreateTable(
@@ -169,6 +190,33 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "email_tokens",
+                schema: "auth",
+                columns: table => new
+                {
+                    user_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    kind = table.Column<string>(type: "text", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    token_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    email_normalized = table.Column<string>(type: "text", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_email_tokens", x => new { x.user_id, x.kind });
+                    table.CheckConstraint("ck_email_tokens_kind", "kind IN ('verification', 'password_reset')");
+                    table.CheckConstraint("ck_email_tokens_token_hash", "octet_length(token_hash) = 32");
+                    table.ForeignKey(
+                        name: "fk_email_tokens_users_user_id",
+                        column: x => x.user_id,
+                        principalSchema: "auth",
+                        principalTable: "users",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "user_sessions",
                 schema: "auth",
                 columns: table => new
@@ -193,7 +241,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     table.CheckConstraint("ck_user_sessions_previous_token_hash", "previous_token_hash IS NULL OR octet_length(previous_token_hash) = 32");
                     table.CheckConstraint("ck_user_sessions_refresh_token_hash", "octet_length(refresh_token_hash) = 32");
                     table.CheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
-                    table.CheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server')");
+                    table.CheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password')");
                     table.ForeignKey(
                         name: "fk_user_sessions_users_user_id",
                         column: x => x.user_id,
@@ -229,6 +277,19 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 table: "accounts",
                 column: "pending_role",
                 filter: "pending_role IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_email_tokens_project_id",
+                schema: "auth",
+                table: "email_tokens",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_email_tokens_token_hash",
+                schema: "auth",
+                table: "email_tokens",
+                column: "token_hash",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_instance_account_id",
@@ -316,6 +377,12 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 column: "user_id");
 
             migrationBuilder.CreateIndex(
+                name: "ix_user_sign_in_failures_window_started_at",
+                schema: "auth",
+                table: "user_sign_in_failures",
+                column: "window_started_at");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_users_project_id",
                 schema: "auth",
                 table: "users",
@@ -329,11 +396,13 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true,
                 filter: "email_normalized IS NOT NULL");
 
-            // Spec 0012 and 0016: a signing key, a user and a session belong to one project, so each table takes the
-            // project wall. Each has an index that leads with project_id.
+            // Spec 0012, 0016 and 0018: a signing key, a user, a session, an email token and a throttle row belong to one
+            // project, so each table takes the project wall. Each has an index that leads with project_id.
             migrationBuilder.EnableProjectWall("auth", "signing_keys");
             migrationBuilder.EnableProjectWall("auth", "users");
             migrationBuilder.EnableProjectWall("auth", "user_sessions");
+            migrationBuilder.EnableProjectWall("auth", "email_tokens");
+            migrationBuilder.EnableProjectWall("auth", "user_sign_in_failures");
 
             // Spec 0016: the one read of sessions across projects, by the hash of a real refresh token only. Runs as its
             // owner, which passes the wall, and answers only IDs and which hash matched.
@@ -359,6 +428,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 schema: "auth");
 
             migrationBuilder.DropTable(
+                name: "email_tokens",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
                 name: "instance",
                 schema: "auth");
 
@@ -376,6 +449,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "user_sessions",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "user_sign_in_failures",
                 schema: "auth");
 
             migrationBuilder.DropTable(

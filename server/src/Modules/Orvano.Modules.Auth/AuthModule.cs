@@ -14,6 +14,7 @@ using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Auth.Accounts;
 using Orvano.Modules.Auth.Invitations;
 using Orvano.Modules.Auth.Passwords;
+using Orvano.Modules.Auth.PasswordSignIn;
 using Orvano.Modules.Auth.Persistence;
 using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.Setup;
@@ -56,6 +57,14 @@ public static class AuthModule
         services.AddSingleton<AuthMetrics>();
         services.TryAddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
         services.AddSingleton<PasswordHashGate>();
+
+        // Spec 0018: the breached password check behind every new password. No loggers, no redirects, no trace
+        // propagation, so neither a log line nor a span holds the range request's path.
+        services.AddSingleton<IBreachedPasswordCheck, BreachedPasswordCheck>();
+        services.AddSingleton<PasswordPolicy>();
+        services.AddHttpClient(BreachedPasswordCheck.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, ActivityHeadersPropagator = null, UseProxy = true })
+            .RemoveAllLoggers();
         services.AddSingleton<SetupTokenHolder>();
         services.AddHostedService<SetupAnnouncer>();
         services.AddSingleton<SessionTokens>();
@@ -129,7 +138,9 @@ public static class AuthModule
         InvitationEndpoints.Map(v1.MapGroup("/invitations").WithSurface(Wire.Api.ApiSurface.Management));
         AcceptEndpoints.Map(v1.MapGroup("/invitation").WithSurface(Wire.Api.ApiSurface.Management));
         UserEndpoints.Map(v1.MapGroup("/users").WithSurface(Wire.Api.ApiSurface.Server).RequiresProject());
-        UserSessionEndpoints.Map(v1.MapGroup("/auth").WithSurface(Wire.Api.ApiSurface.Client));
+        var auth = v1.MapGroup("/auth").WithSurface(Wire.Api.ApiSurface.Client);
+        UserSessionEndpoints.Map(auth);
+        PasswordEndpoints.Map(auth);
         SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         return v1;
     }

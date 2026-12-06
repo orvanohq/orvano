@@ -25,6 +25,12 @@ internal sealed class AuthOptions
     /// <summary>End user sessions and their tokens (spec 0016): <c>Auth:UserSessions:</c>.</summary>
     public UserSessionSettings UserSessions { get; set; } = new();
 
+    /// <summary>The breached password check (spec 0018): <c>Auth:BreachedPasswords:</c>.</summary>
+    public BreachedPasswordSettings BreachedPasswords { get; set; } = new();
+
+    /// <summary>The verification and password reset links (spec 0018): <c>Auth:UserEmails:</c>.</summary>
+    public UserEmailSettings UserEmails { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -69,6 +75,27 @@ internal sealed class AuthOptions
     {
         /// <summary>How long an invite link works (spec 0011): 1 hour to 30 days.</summary>
         public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(7);
+    }
+
+    internal sealed class BreachedPasswordSettings
+    {
+        /// <summary>Whether new passwords are checked against Pwned Passwords. Compose: <c>ORVANO_BREACHED_PASSWORD_CHECK</c>.</summary>
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>The range API, or a mirror of it: an absolute http or https URL ending in <c>/</c>. Compose: <c>ORVANO_BREACHED_PASSWORD_RANGE_URL</c>.</summary>
+        public string RangeUrl { get; set; } = "https://api.pwnedpasswords.com/range/";
+
+        /// <summary>How long one range request may take before the password is accepted unchecked: 500 milliseconds to 10 seconds.</summary>
+        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(2);
+    }
+
+    internal sealed class UserEmailSettings
+    {
+        /// <summary>How long a verification link works: 1 hour to 6 days (spec 0017 refuses an email that expires 7 days out).</summary>
+        public TimeSpan VerificationLifetime { get; set; } = TimeSpan.FromDays(1);
+
+        /// <summary>How long a password reset link works: 5 minutes to 24 hours.</summary>
+        public TimeSpan PasswordResetLifetime { get; set; } = TimeSpan.FromHours(1);
     }
 
     internal sealed class PasswordSettings
@@ -150,6 +177,29 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (options.Password.MaxConcurrentHashes is < 1 or > 64)
         {
             errors.Add("The setting Auth:Password:MaxConcurrentHashes must be between 1 and 64.");
+        }
+
+        var breached = options.BreachedPasswords;
+        if (!Uri.TryCreate(breached.RangeUrl, UriKind.Absolute, out var rangeUrl) || (rangeUrl.Scheme != Uri.UriSchemeHttp && rangeUrl.Scheme != Uri.UriSchemeHttps)
+            || !breached.RangeUrl.EndsWith('/') || !string.IsNullOrEmpty(rangeUrl.Query) || !string.IsNullOrEmpty(rangeUrl.Fragment) || !string.IsNullOrEmpty(rangeUrl.UserInfo))
+        {
+            errors.Add("The setting Auth:BreachedPasswords:RangeUrl must be an absolute http or https URL ending in /, with no query, such as https://api.pwnedpasswords.com/range/.");
+        }
+
+        if (breached.Timeout < TimeSpan.FromMilliseconds(500) || breached.Timeout > TimeSpan.FromSeconds(10))
+        {
+            errors.Add("The setting Auth:BreachedPasswords:Timeout must be between 00:00:00.5 and 00:00:10.");
+        }
+
+        var emails = options.UserEmails;
+        if (emails.VerificationLifetime < TimeSpan.FromHours(1) || emails.VerificationLifetime > TimeSpan.FromDays(6))
+        {
+            errors.Add("The setting Auth:UserEmails:VerificationLifetime must be between 01:00:00 and 6.00:00:00.");
+        }
+
+        if (emails.PasswordResetLifetime < TimeSpan.FromMinutes(5) || emails.PasswordResetLifetime > TimeSpan.FromHours(24))
+        {
+            errors.Add("The setting Auth:UserEmails:PasswordResetLifetime must be between 00:05:00 and 1.00:00:00.");
         }
 
         for (var i = 0; i < options.AllowedOrigins.Count; i++)

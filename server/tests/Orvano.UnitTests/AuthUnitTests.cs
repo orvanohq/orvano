@@ -23,34 +23,54 @@ public sealed partial class AuthUnitTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    // ---- AC-5: password rules ------------------------------------------------------------------------------------
+    // ---- AC-5: password rules (spec 0010), and the end user minimum of spec 0018 ------------------------------------
+
+    private static PasswordRefusal? Console(SecretValue password, string email = "ada@orvano.example.com") =>
+        PasswordRules.Evaluate(password, email, PasswordRules.ConsoleMinLength);
 
     [Theory]
     [InlineData(11, "too_short")]
     [InlineData(12, null)]
     [InlineData(256, null)]
     [InlineData(257, "too_long")]
-    public void A_password_is_12_to_256_characters(int length, string? code)
+    public void A_console_password_is_12_to_256_characters(int length, string? code)
     {
         var password = new SecretValue(new string('p', length));
 
-        var reason = PasswordRules.Check(password, "ada@orvano.example.com");
+        var refusal = Console(password);
 
-        Assert.Equal(code is null, reason is null);
-        if (code is not null)
+        Assert.Equal(code, refusal?.Code);
+        if (refusal is not null)
         {
-            Assert.Equal(code, PasswordRules.CodeFor(password));
-            Assert.DoesNotContain(password.Reveal(), reason!, StringComparison.Ordinal);
+            Assert.DoesNotContain(password.Reveal(), refusal.Reason, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(7, "too_short")]
+    [InlineData(8, null)]
+    [InlineData(256, null)]
+    [InlineData(257, "too_long")]
+    public void An_end_user_password_is_8_to_256_characters(int length, string? code)
+    {
+        var refusal = PasswordRules.Evaluate(new SecretValue(new string('p', length)), "ada@orvano.example.com", PasswordRules.EndUserMinLength);
+
+        Assert.Equal(code, refusal?.Code);
+    }
+
+    [Fact]
+    public void An_oversized_password_is_too_long_without_being_normalized()
+    {
+        Assert.Equal("too_long", Console(new SecretValue(new string('p', PasswordRules.MaxTypedLength + 1)))?.Code);
     }
 
     [Fact]
     public void The_length_is_counted_after_nfkc_so_a_ligature_counts_as_its_letters()
     {
         // U+FB03 is the "ffi" ligature: 4 characters as typed, 12 after NFKC.
-        var password = new SecretValue(new string('ﬃ', 4));
+        var password = new SecretValue(new string('\uFB03', 4));
 
-        Assert.Null(PasswordRules.Check(password, "ada@orvano.example.com"));
+        Assert.Null(Console(password));
         Assert.Equal("ffiffiffiffi", PasswordRules.Normalize(password));
     }
 
@@ -58,10 +78,9 @@ public sealed partial class AuthUnitTests
     public void The_length_is_counted_after_nfkc_so_combining_marks_fold_into_their_letter()
     {
         // "e" plus a combining acute accent, six times: 12 UTF-16 units as typed, 6 letters after NFKC.
-        var password = new SecretValue(string.Concat(Enumerable.Repeat("é", 6)));
+        var password = new SecretValue(string.Concat(Enumerable.Repeat("e\u0301", 6)));
 
-        Assert.NotNull(PasswordRules.Check(password, "ada@orvano.example.com"));
-        Assert.Equal("too_short", PasswordRules.CodeFor(password));
+        Assert.Equal("too_short", Console(password)?.Code);
     }
 
     [Fact]
@@ -70,9 +89,8 @@ public sealed partial class AuthUnitTests
         var eleven = new SecretValue(string.Concat(Enumerable.Repeat("\U0001F511", 11)));
         var twelve = new SecretValue(string.Concat(Enumerable.Repeat("\U0001F511", 12)));
 
-        Assert.Equal("too_short", PasswordRules.CodeFor(eleven));
-        Assert.NotNull(PasswordRules.Check(eleven, "ada@orvano.example.com"));
-        Assert.Null(PasswordRules.Check(twelve, "ada@orvano.example.com"));
+        Assert.Equal("too_short", Console(eleven)?.Code);
+        Assert.Null(Console(twelve));
     }
 
     [Theory]
@@ -81,16 +99,38 @@ public sealed partial class AuthUnitTests
     [InlineData("  ada.admin@orvano.example.com  ")]
     public void A_password_equal_to_the_email_ignoring_case_is_refused(string password)
     {
-        var reason = PasswordRules.Check(new SecretValue(password), "ada.admin@orvano.example.com");
+        var refusal = Console(new SecretValue(password), "ada.admin@orvano.example.com");
 
-        Assert.Equal("A password must not be the account's email.", reason);
-        Assert.Equal("invalid", PasswordRules.CodeFor(new SecretValue(password)));
+        Assert.Equal(new PasswordRefusal("invalid", "A password must not be the account's email."), refusal);
     }
 
     [Fact]
     public void A_password_that_only_contains_the_email_is_allowed()
     {
-        Assert.Null(PasswordRules.Check(new SecretValue("ada.admin@orvano.example.com!"), "ada.admin@orvano.example.com"));
+        Assert.Null(Console(new SecretValue("ada.admin@orvano.example.com!"), "ada.admin@orvano.example.com"));
+    }
+
+    [Theory]
+    [InlineData("            ")]
+    [InlineData("\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000\u3000")]
+    public void A_password_of_only_white_space_is_refused(string password)
+    {
+        Assert.Equal("invalid", Console(new SecretValue(password))?.Code);
+    }
+
+    [Theory]
+    [InlineData("correct horse\tbattery")]
+    [InlineData("correct horse\nbattery")]
+    [InlineData("correct horse\u0000battery")]
+    public void A_password_with_a_control_character_is_refused(string password)
+    {
+        Assert.Equal("invalid", Console(new SecretValue(password))?.Code);
+    }
+
+    [Fact]
+    public void Spaces_inside_a_password_are_kept_and_counted()
+    {
+        Assert.Null(PasswordRules.Evaluate(new SecretValue(" a b c d "), null, PasswordRules.EndUserMinLength));
     }
 
     // ---- AC-5: the PHC string ------------------------------------------------------------------------------------

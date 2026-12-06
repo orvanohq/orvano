@@ -26,12 +26,45 @@ internal static class UserSessionRows
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)
         """;
 
+    private const string UserColumns = "id, project_id, email, email_normalized, labels, password_hash, password_changed_at, email_verified_at, created_at, updated_at";
+
     /// <summary>The user, optionally locked <c>FOR UPDATE</c> (starts for one user take turns), or <see langword="null"/>.</summary>
     public static async Task<User?> ReadUserAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserId userId, bool forUpdate, CancellationToken cancellationToken)
     {
-        var sql = "SELECT id, project_id, email, email_normalized, labels, created_at, updated_at FROM auth.users WHERE id = $1" + (forUpdate ? " FOR UPDATE" : "");
-        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        await using var command = new NpgsqlCommand($"SELECT {UserColumns} FROM auth.users WHERE id = $1" + (forUpdate ? " FOR UPDATE" : ""), connection, transaction);
         command.Parameters.Add(Uuid(userId.Value));
+        return await ReadOneUserAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The project's user with this normalized email (the wall picks the project), optionally locked, or <see langword="null"/>.</summary>
+    public static async Task<User?> ReadUserByEmailAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string emailNormalized, bool forUpdate, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"SELECT {UserColumns} FROM auth.users WHERE email_normalized = $1" + (forUpdate ? " FOR UPDATE" : ""), connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = emailNormalized, NpgsqlDbType = NpgsqlDbType.Text });
+        return await ReadOneUserAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Inserts a new user (spec 0016, and the password columns of spec 0018).</summary>
+    public static async Task InsertUserAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, User user, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO auth.users (id, project_id, email, email_normalized, labels, password_hash, password_changed_at, email_verified_at, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, '{}', $5, $6, $7, $8, $8)
+            """, connection, transaction);
+        insert.Parameters.Add(Uuid(user.Id.Value));
+        insert.Parameters.Add(Uuid(user.ProjectId.Value));
+        insert.Parameters.Add(NullableText(user.Email));
+        insert.Parameters.Add(NullableText(user.EmailNormalized));
+        insert.Parameters.Add(NullableText(user.PasswordHash));
+        insert.Parameters.Add(NullableTime(user.PasswordChangedAt));
+        insert.Parameters.Add(NullableTime(user.EmailVerifiedAt));
+        insert.Parameters.Add(Time(user.CreatedAt));
+        await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<User?> ReadOneUserAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -40,7 +73,11 @@ internal static class UserSessionRows
 
         return User.FromRow(UserId.From(reader.GetGuid(0)), ProjectId.From(reader.GetGuid(1)),
             reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
-            [.. reader.GetFieldValue<string[]>(4)], reader.GetFieldValue<DateTimeOffset>(5), reader.GetFieldValue<DateTimeOffset>(6));
+            [.. reader.GetFieldValue<string[]>(4)],
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6),
+            reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7),
+            reader.GetFieldValue<DateTimeOffset>(8), reader.GetFieldValue<DateTimeOffset>(9));
     }
 
     /// <summary>The session, optionally locked <c>FOR UPDATE</c>, or <see langword="null"/>.</summary>
@@ -131,6 +168,11 @@ internal static class UserSessionRows
     public static NpgsqlParameter Uuid(Guid value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Uuid };
 
     public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value.ToUniversalTime(), NpgsqlDbType = NpgsqlDbType.TimestampTz };
+
+    public static NpgsqlParameter NullableTime(DateTimeOffset? value) =>
+        new() { Value = value is { } v ? v.ToUniversalTime() : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
+
+    public static NpgsqlParameter NullableText(string? value) => new() { Value = (object?)value ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text };
 
     private static UserSession Read(NpgsqlDataReader reader) => new()
     {

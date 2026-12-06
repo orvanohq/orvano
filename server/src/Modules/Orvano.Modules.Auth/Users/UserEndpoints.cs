@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
@@ -82,27 +81,14 @@ internal static partial class UserEndpoints
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var insert = new NpgsqlCommand("""
-                INSERT INTO auth.users (id, project_id, email, email_normalized, labels, created_at, updated_at)
-                VALUES ($1, $2, $3, $4, '{}', $5, $5)
-                """, connection, transaction);
-            insert.Parameters.Add(UserSessionRows.Uuid(user.Id.Value));
-            insert.Parameters.Add(UserSessionRows.Uuid(projectId.Value));
-            insert.Parameters.Add(new NpgsqlParameter { Value = (object?)user.Email ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
-            insert.Parameters.Add(new NpgsqlParameter { Value = (object?)user.EmailNormalized ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
-            insert.Parameters.Add(UserSessionRows.Time(user.CreatedAt));
-            await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await UserSessionRows.InsertUserAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == Persistence.AuthDbContext.UserEmailIndex)
         {
             return AuthErrors.UserEmailTaken.Problem("A user of this project already has this email.");
         }
 
-        await outbox.WriteAsync(connection, transaction, UserCreated.Definition, organizationId, projectId, null,
-            new UserCreated(user.Id, projectId, user.Email), user.CreatedAt, cancellationToken).ConfigureAwait(false);
-        // Spec 0016: the audit row says only whether an email was set; the append only log never holds an end user's email.
-        await audit.WriteAsync(connection, transaction, new AuditEntry(UserCreated.Type, "user", user.Id.ToString(),
-            AuditDiff.Of(null, [("has_email", user.Email is not null)]), organizationId, projectId, user.CreatedAt), cancellationToken).ConfigureAwait(false);
+        await WriteCreatedAsync(outbox, audit, connection, transaction, organizationId, user, cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
@@ -153,6 +139,20 @@ internal static partial class UserEndpoints
         var (projectId, organizationId) = Tenant(tenant);
         var problem = await ender.EndAllAsync(projectId, organizationId, userId, EndReasons.EndedByServer, requireUser: true, cancellationToken).ConfigureAwait(false);
         return problem is null ? ApiResults.NoContent() : problem;
+    }
+
+    /// <summary>
+    /// Writes <c>user.created</c> and its audit row. Spec 0016 and 0018: the audit row says only whether an email and a
+    /// password were set; the append only log never holds an end user's email.
+    /// </summary>
+    internal static async Task WriteCreatedAsync(IOutboxWriter outbox, IAuditWriter audit, NpgsqlConnection connection, NpgsqlTransaction transaction,
+        OrganizationId organizationId, User user, CancellationToken cancellationToken)
+    {
+        await outbox.WriteAsync(connection, transaction, UserCreated.Definition, organizationId, user.ProjectId, null,
+            new UserCreated(user.Id, user.ProjectId, user.Email), user.CreatedAt, cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync(connection, transaction, new AuditEntry(UserCreated.Type, "user", user.Id.ToString(),
+            AuditDiff.Of(null, [("has_email", user.Email is not null), ("has_password", user.PasswordHash is not null)]), organizationId, user.ProjectId, user.CreatedAt),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The project and organization the endpoint acts in. <c>RequiresProject</c> guarantees both.</summary>

@@ -113,7 +113,11 @@ internal static class AccountCommands
         return RunAsync(args, configuration, new SystemCommandConsole(), cancellationToken);
     }
 
-    public static async Task<int> RunAsync(string[] args, IConfiguration configuration, ICommandConsole console, CancellationToken cancellationToken)
+    public static Task<int> RunAsync(string[] args, IConfiguration configuration, ICommandConsole console, CancellationToken cancellationToken) =>
+        RunAsync(args, configuration, console, configure: null, cancellationToken);
+
+    /// <summary>Runs the command; <paramref name="configure"/> lets a test replace a service (the breach check's HTTP handler).</summary>
+    internal static async Task<int> RunAsync(string[] args, IConfiguration configuration, ICommandConsole console, Action<IServiceCollection>? configure, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(console);
@@ -124,7 +128,7 @@ internal static class AccountCommands
             return BadInput;
         }
 
-        await using var provider = BuildServices(configuration);
+        await using var provider = BuildServices(configuration, configure);
         await using var scope = provider.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
 
@@ -147,13 +151,14 @@ internal static class AccountCommands
         }
     }
 
-    private static ServiceProvider BuildServices(IConfiguration configuration)
+    private static ServiceProvider BuildServices(IConfiguration configuration, Action<IServiceCollection>? configure)
     {
         var services = new ServiceCollection();
         services.AddSingleton(configuration);
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.None));
         services.AddOrvanoDatabase(configuration);
         services.AddAuthModule(configuration);
+        configure?.Invoke(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
@@ -262,9 +267,9 @@ internal static class AccountCommands
         }
 
         var password = new SecretValue(text);
-        if (PasswordRules.Check(password, email) is { } reason)
+        if (await services.GetRequiredService<PasswordPolicy>().CheckAsync(password, email, PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
-            await console.Error.WriteLineAsync($"{reason} Nothing was changed.").ConfigureAwait(false);
+            await console.Error.WriteLineAsync($"{refusal.Reason} Nothing was changed.").ConfigureAwait(false);
             return BadInput;
         }
 

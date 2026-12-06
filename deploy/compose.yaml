@@ -67,6 +67,10 @@ services:
       # The setup token for the first visit (spec 0010). Empty means a new token in the logs at each start, until the
       # instance is claimed. Only orvano gets it.
       Auth__SetupToken: ${ORVANO_SETUP_TOKEN:-}
+      # The breached password check for new passwords (spec 0018): only the first 5 characters of a password's SHA-1
+      # leave the server. Set the check to false on a server with no internet, or point the URL at your own mirror.
+      Auth__BreachedPasswords__Enabled: ${ORVANO_BREACHED_PASSWORD_CHECK:-true}
+      Auth__BreachedPasswords__RangeUrl: ${ORVANO_BREACHED_PASSWORD_RANGE_URL:-https://api.pwnedpasswords.com/range/}
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
     # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
     # secrets:

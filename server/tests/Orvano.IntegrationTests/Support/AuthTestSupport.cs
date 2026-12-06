@@ -240,11 +240,19 @@ public static class AuthTestSupport
     }
 
     /// <summary>Runs an <c>account</c> host command against the database, with <paramref name="stdin"/> as its redirected input.</summary>
-    public static async Task<(int Code, string Output, string Error)> RunAccountCommandAsync(string owner, string[] args, string? stdin)
+    /// <remarks>The breached password check is off unless <paramref name="settings"/> turns it on (spec 0018: tests never reach Pwned Passwords).</remarks>
+    public static async Task<(int Code, string Output, string Error)> RunAccountCommandAsync(string owner, string[] args, string? stdin,
+        IReadOnlyDictionary<string, string>? settings = null, Action<IServiceCollection>? configure = null)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:orvano"] = owner }).Build();
+        var values = new Dictionary<string, string?> { ["ConnectionStrings:orvano"] = owner, ["Auth:BreachedPasswords:Enabled"] = "false" };
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+        {
+            values[key] = value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         using var console = new FakeConsole(stdin);
-        var code = await AccountCommands.RunAsync(args, configuration, console, TestContext.Current.CancellationToken);
+        var code = await AccountCommands.RunAsync(args, configuration, console, configure, TestContext.Current.CancellationToken);
         return (code, console.Out.ToString()!, console.Error.ToString()!);
     }
 

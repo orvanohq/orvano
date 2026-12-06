@@ -20,6 +20,12 @@ public static class Extensions
     /// Every meter Orvano's own code creates, all exported with the metrics. Each is the <c>MeterName</c> of a metrics
     /// class; <c>TelemetryMeterTests</c> fails when a <c>MeterName</c> is missing here or a name here has no class.
     /// </summary>
+    /// <summary>
+    /// The request option that keeps an outgoing request out of traces. The Auth module sets an option of the same name
+    /// (<c>BreachedPasswordCheck.Untraced</c>); keep the two names equal.
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<bool> UntracedRequest = new("Orvano.Untraced");
+
     public static IReadOnlyList<string> OrvanoMeters { get; } =
         ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email"];
 
@@ -77,7 +83,11 @@ public static class Extensions
                         // Keep health probes out of traces.
                         options.Filter = context =>
                             !HealthPaths.Any(path => context.Request.Path.StartsWithSegments(path)))
-                    .AddHttpClientInstrumentation();
+                    // Spec 0018: a request marked untraced (the breached password check's range query, whose path
+                    // holds 5 characters of a password's hash) records no span.
+                    .AddHttpClientInstrumentation(options =>
+                        options.FilterHttpRequestMessage = request =>
+                            !request.Options.TryGetValue(UntracedRequest, out var untraced) || !untraced);
             });
 
         if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))

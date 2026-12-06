@@ -73,6 +73,26 @@ public static class UserTestSupport
     public static HttpRequestMessage Refresh(string project, string? refreshToken, string? peer = null) =>
         WithKey(HttpMethod.Post, "/v1/auth/sessions/refresh", null, project, new { refresh_token = refreshToken }, peer: peer);
 
+    /// <summary>The password the end user tests sign up with (spec 0018). Test hosts leave the breach check off.</summary>
+    public const string UserPassword = "plum orchard lantern 42";
+
+    /// <summary>A request with no credential, only the project header: an anonymous <c>client</c> call.</summary>
+    public static HttpRequestMessage Anonymous(HttpMethod method, string path, string? project, object? json = null, string? peer = null) =>
+        WithKey(method, path, null, project, json, peer: peer);
+
+    /// <summary>Signs up with an email and a password and answers the token body.</summary>
+    public static async Task<JsonElement> SignUpAsync(this HttpClient client, string project, string email, CancellationToken cancellationToken, string password = UserPassword) =>
+        await JsonAsync(await client.SendAsync(Anonymous(HttpMethod.Post, "/v1/auth/password/sign_up", project, new { email, password }), cancellationToken), HttpStatusCode.Created, cancellationToken);
+
+    /// <summary>Signs in with an email and a password and answers the token body.</summary>
+    public static async Task<JsonElement> SignInWithPasswordAsync(this HttpClient client, string project, string email, CancellationToken cancellationToken, string password = UserPassword) =>
+        await JsonAsync(await client.SendAsync(Anonymous(HttpMethod.Post, "/v1/auth/password/sign_in", project, new { email, password }), cancellationToken), HttpStatusCode.Created, cancellationToken);
+
+    /// <summary>The signed in user of a token body.</summary>
+    public static TestUser UserOf(JsonElement tokens) =>
+        new(tokens.GetProperty("user").GetProperty("id").GetString()!, tokens.GetProperty("session").GetProperty("id").GetString()!,
+            tokens.GetProperty("access_token").GetString()!, tokens.GetProperty("refresh_token").GetString()!);
+
     /// <summary>The SHA-256 of a text, as the session row stores a refresh token's hash.</summary>
     public static byte[] Sha256(string text) => System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text));
 }

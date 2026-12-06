@@ -95,6 +95,7 @@ internal static partial class SetupEndpoints
         ClaimRequest request,
         HttpContext http,
         SetupTokenHolder holder,
+        PasswordPolicy policy,
         PasswordHashGate hashes,
         SessionIssuer sessions,
         SessionTokens tokens,
@@ -123,9 +124,9 @@ internal static partial class SetupEndpoints
             errors.Add(new FieldError("body", "name", "invalid", nameReason));
         }
 
-        if (PasswordRules.Check(request.Password, request.Email ?? "") is { } passwordReason)
+        if (await policy.CheckAsync(request.Password, request.Email ?? "", PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
-            errors.Add(new FieldError("body", "password", PasswordRules.CodeFor(request.Password), passwordReason));
+            errors.Add(new FieldError("body", "password", refusal.Code, refusal.Reason));
         }
 
         var organizationName = (request.OrganizationName ?? "").Trim();
