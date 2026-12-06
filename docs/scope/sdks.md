@@ -32,7 +32,7 @@ The pure Dart `orvano` package, for Dart servers and as the base of the Flutter 
 
 ### 25. Next.js helpers · needs a decision
 The `orvano/next` entry point for server rendering with cookie sessions.
-**Done when:** `orvano/next` gives `createServerClient()` for Server Components, Server Actions and Route Handlers, cookie sessions, a middleware that refreshes tokens and `<OrvanoProvider>`; a sample app signs in and reads data on the server.
+**Done when:** `orvano/next` gives `createServerClient()` for Server Components, Server Actions and Route Handlers, cookie sessions (web sessions use `httpOnly` cookies on the app's own domain, to the cookie contract of spec 0016), a middleware that refreshes tokens and `<OrvanoProvider>`; a sample app signs in and reads data on the server.
 - [ ] Design it (spec): `/architect next.js helpers`
 
 ### 26. Flutter SDK · needs a decision

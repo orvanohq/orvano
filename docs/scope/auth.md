@@ -4,11 +4,20 @@ Sign in for the end users of apps built on Orvano. Every feature here is Beta, b
 
 ## M2 (Phase 1: Foundation)
 
-### 18. Sessions & tokens · needs a decision · Beta
+### 18. Sessions & tokens · Beta · in-progress
 The session model every sign in method ends in: a short lived access token plus a rotating refresh token.
-**Done when:** sign in returns a 15 minute access JWT signed with a per project key (with rotation and a JWKS endpoint) and a rotating refresh token stored hashed; a reused refresh token is refused; sign out and sign out of all devices work; web sessions use `httpOnly` cookies.
+**Done when:** sign in returns a 15 minute access JWT signed with a per project key (with rotation and a JWKS endpoint) and a rotating refresh token stored hashed; a reused refresh token is refused; sign out and sign out of all devices work. (The `httpOnly` cookie clause moved to feature 25 by spec 0016.)
 **From spec 0012:** each project's ES256 key and `auth.signing_keys` exist from feature 14 (made by the Auth module from `project.created`, `kid` is the `sgk_…` ID, one key per project). This feature adds rotation (replacing the one per project index), the JWKS endpoint and signing, and handles a project whose key the job has not made yet.
-- [ ] Design it (spec): `/architect sessions & tokens`
+Spec [0016](../specs/0016-sessions-tokens/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/`
+- [x] Design it (spec): `/architect sessions & tokens`
+- [ ] Build it: `/develop sessions & tokens`
+  - [ ] The thread: users, a server minted session, the access token and the user caller on a real `client` endpoint (AC-1 to AC-4, AC-7, AC-13)
+  - [ ] Refusals and refresh: token codes, the limiter, rotation, grace and reuse (AC-5, AC-6, AC-8 to AC-10, AC-17)
+  - [ ] Ending sessions: sign out, everywhere, server end, cap, trim, project delete (AC-11, AC-12, AC-18, AC-19)
+  - [ ] Signing keys: JWKS, rotate, revoke, trim, console section (AC-14 to AC-16, AC-21)
+  - [ ] Close: marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-20, AC-22 to AC-24)
+- [ ] Verify it: `/check verify sessions & tokens`
+- [ ] Test it: `/test sessions & tokens`
 
 ### 20. Email + password sign in · needs a decision · Beta
 The first real sign in method, and the thinnest thread through auth: sign up, verify, sign in, reset.
