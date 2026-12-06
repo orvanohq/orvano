@@ -279,7 +279,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
         Assert.Equal(
-            ["account.create_session", "auth.get_jwks", "auth.refresh_session", "auth.sign_in_with_password", "auth.sign_up_with_password", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "setup.claim", "setup.get_status"],
+            ["account.create_session", "auth.get_jwks", "auth.refresh_session", "auth.reset_password", "auth.send_password_reset", "auth.sign_in_with_password", "auth.sign_up_with_password", "auth.verify_email", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "setup.claim", "setup.get_status"],
             AnonymousOperations(host));
 
         // A planted anonymous endpoint is caught.

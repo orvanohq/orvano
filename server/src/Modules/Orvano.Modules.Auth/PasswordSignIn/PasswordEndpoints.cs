@@ -5,6 +5,7 @@ using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Tenancy;
+using Orvano.Modules.Auth.EmailLinks;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Wire;
 using Orvano.Wire.Errors;
@@ -14,7 +15,8 @@ namespace Orvano.Modules.Auth.PasswordSignIn;
 
 /// <summary>
 /// The email and password operations (spec 0018, "API surface"), tagged <c>client</c> and acting in the project in
-/// <c>Orvano-Project</c>: sign up and sign in, anonymous, each ending in a session; change, for the signed in user.
+/// <c>Orvano-Project</c>: sign up, sign in and reset, anonymous, each ending in a session; the reset email and the
+/// email verification link, anonymous; change and a new verification email, for the signed in user.
 /// </summary>
 internal static class PasswordEndpoints
 {
@@ -26,7 +28,7 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_up_with_password")
             .WithSummary("Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken, AuthErrors.EmailNotConfigured, AuthErrors.Busy);
 
         auth.MapPost("/password/sign_in", SignInEndpoint.HandleAsync)
             .AllowAnonymous()
@@ -43,6 +45,35 @@ internal static class PasswordEndpoints
             .WithSummary("Change the signed in user's password. Every other session of the user ends; this one keeps working.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserCurrentPasswordWrong, AuthErrors.PasswordNotSet,
                 AuthErrors.SignInThrottled, AuthErrors.Busy);
+
+        auth.MapPost("/password/recovery", PasswordResetEndpoints.RecoverAsync)
+            .AllowAnonymous()
+            .RequiresProject()
+            .WithName("auth.send_password_reset")
+            .WithSummary("Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured);
+
+        auth.MapPost("/password/reset", PasswordResetEndpoints.ResetAsync)
+            .AllowAnonymous()
+            .RequiresProject()
+            .WithSecretResponse()
+            .WithName("auth.reset_password")
+            .WithSummary("Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+
+        auth.MapPost("/email/verification", EmailVerificationEndpoints.SendAsync)
+            .RequiresNoScope()
+            .RequiresProject()
+            .WithName("auth.send_email_verification")
+            .WithSummary("Email the signed in user a link that verifies their email. A newer link replaces the older one; within a minute of the last one nothing is sent and Retry-After says when to ask again.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailAlreadyVerified, AuthErrors.UserEmailMissing, AuthErrors.EmailNotConfigured);
+
+        auth.MapPost("/email/verify", EmailVerificationEndpoints.VerifyAsync)
+            .AllowAnonymous()
+            .RequiresProject()
+            .WithName("auth.verify_email")
+            .WithSummary("Verify a user's email with the token from a verification link. It answers the user and starts no session.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, CredentialErrors.TokenLookupsLimited);
     }
 }
 

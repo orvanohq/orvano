@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Conventions;
@@ -8,6 +9,7 @@ using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Tenancy;
+using Orvano.Modules.Auth.EmailLinks;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.SigningKeys;
@@ -20,8 +22,8 @@ namespace Orvano.Modules.Auth.PasswordSignIn;
 
 /// <summary>
 /// <c>auth.sign_up_with_password</c> (spec 0018, "Sign up"): checks the email and the password, hashes it, then in one
-/// transaction inserts the user, writes <c>user.created</c> and starts the session, so a new user never lacks the
-/// session the answer promises.
+/// transaction inserts the user, writes <c>user.created</c>, queues the verification email when a <c>redirect_url</c>
+/// is given, and starts the session, so a new user never lacks the session the answer promises.
 /// </summary>
 internal static partial class SignUpEndpoint
 {
@@ -33,6 +35,8 @@ internal static partial class SignUpEndpoint
         IProjectDirectory projects,
         PasswordPolicy policy,
         PasswordHashGate hashes,
+        IAuthEmails emails,
+        IOptions<AuthOptions> options,
         SessionStarter starter,
         IOutboxWriter outbox,
         IAuditWriter audit,
@@ -51,6 +55,28 @@ internal static partial class SignUpEndpoint
         if (!UserEmail.TryCreate(request.Email, out var email, out var emailReason))
         {
             return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "email", "invalid_format", emailReason));
+        }
+
+        // The rules that need no outside call first, then the link and SMTP, then the breach check (spec 0018, "Sign up").
+        if (PasswordRules.Evaluate(request.Password, email.Value, PasswordRules.EndUserMinLength) is { } weak)
+        {
+            return PasswordFlow.Refused("password", weak);
+        }
+
+        EmailToken? token = null;
+        string? link = null;
+        if (request.RedirectUrl is not null)
+        {
+            token = EmailToken.Generate();
+            if (!RedirectLink.TryBuild(request.RedirectUrl, projects, project.ProjectId, token, EmailTokenKinds.ActionOf(EmailTokenKinds.Verification), out link, out var linkRefusal))
+            {
+                return EmailLinkFlow.LinkRefused(linkRefusal);
+            }
+
+            if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return EmailLinkFlow.NotConfigured();
+            }
         }
 
         if (await policy.CheckAsync(request.Password, email.Value, PasswordRules.EndUserMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
@@ -96,6 +122,16 @@ internal static partial class SignUpEndpoint
         }
 
         await UserEndpoints.WriteCreatedAsync(outbox, audit, connection, transaction, project.OrganizationId, user, cancellationToken).ConfigureAwait(false);
+        if (token is not null && link is not null)
+        {
+            // The email is queued in this transaction, so a refused sign up (a taken email) sends nothing.
+            var expiresAt = now + options.Value.UserEmails.VerificationLifetime;
+            await EmailTokenStore.ReplaceAsync(connection, transaction, project.ProjectId, user.Id, EmailTokenKinds.Verification, token, user.EmailNormalized!, now, expiresAt, cancellationToken).ConfigureAwait(false);
+            var emailId = await emails.QueueAsync(connection, transaction,
+                new AuthEmailRequest(project.ProjectId, AuthEmailKind.Verification, user.Email!, user.Id, link, null, expiresAt), cancellationToken).ConfigureAwait(false);
+            await UserChanges.VerificationRequestedAsync(outbox, audit, connection, transaction, project.OrganizationId, user, emailId, expiresAt, now, cancellationToken).ConfigureAwait(false);
+        }
+
         var started = await starter.StartInAsync(connection, transaction, project.OrganizationId, user, UserSession.PasswordMethod,
             tenant.ClientIp, PasswordFlow.UserAgent(context), now, cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
@@ -103,7 +139,12 @@ internal static partial class SignUpEndpoint
         starter.Completed(started);
         if (!dryRun.Active)
         {
-            metrics.UserSignUp(verification: false);
+            metrics.UserSignUp(verification: token is not null);
+            if (token is not null)
+            {
+                metrics.EmailTokenIssued(EmailTokenKinds.Verification);
+            }
+
             LogSignedUp(logger, user.Id, project.ProjectId);
         }
 

@@ -60,7 +60,7 @@ internal sealed class RefreshToken
     public override string ToString() => "orr_[redacted]";
 
     /// <summary>Crockford base32, five bits per character, most significant first, no padding.</summary>
-    private static string Encode(ReadOnlySpan<byte> bytes)
+    internal static string Encode(ReadOnlySpan<byte> bytes)
     {
         var builder = new StringBuilder((bytes.Length * 8 + 4) / 5);
         var buffer = 0;

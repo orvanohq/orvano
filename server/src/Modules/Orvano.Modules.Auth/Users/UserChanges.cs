@@ -68,7 +68,8 @@ internal static class UserChanges
         ArgumentNullException.ThrowIfNull(user);
         await outbox.WriteAsync(connection, transaction, UserPasswordResetRequested.Definition, organizationId, user.ProjectId, null,
             new UserPasswordResetRequested(user.Id, user.ProjectId, emailId, expiresAt), now, cancellationToken).ConfigureAwait(false);
+        // Spec 0018: whoever asked is unknown, so the audit row's actor is anonymous (the event row says system).
         await audit.WriteAsync(connection, transaction, new AuditEntry(UserPasswordResetRequested.Type, "user", user.Id.ToString(),
-            AuditDiff.Of(null, [("expires_at", expiresAt)]), organizationId, user.ProjectId, now), cancellationToken).ConfigureAwait(false);
+            AuditDiff.Of(null, [("expires_at", expiresAt)]), organizationId, user.ProjectId, now, Anonymous: true), cancellationToken).ConfigureAwait(false);
     }
 }

@@ -159,8 +159,8 @@ internal static class UserSessionRows
         return ids;
     }
 
-    /// <summary>Stores the user's new password hash, its time, and the email verified time the aggregate holds.</summary>
-    public static async Task UpdatePasswordAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, User user, CancellationToken cancellationToken)
+    /// <summary>Stores the user's password hash, its time, and the email verified time, as the aggregate holds them.</summary>
+    public static async Task UpdateCredentialsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, User user, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
         await using var command = new NpgsqlCommand(

@@ -2,13 +2,19 @@ using System.Data.Common;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Contracts;
+using Orvano.Modules.Projects.Cors;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Projects.Projects;
 
-/// <summary>Reads <c>projects.projects</c> for other modules on the app login (implements <see cref="IProjectDirectory"/>).</summary>
-internal sealed class ProjectDirectory(NpgsqlDataSource database) : IProjectDirectory
+/// <summary>
+/// Reads <c>projects.projects</c> for other modules on the app login (implements <see cref="IProjectDirectory"/>), and
+/// answers the web origin check from <see cref="WebOriginSnapshot"/> (spec 0018).
+/// </summary>
+internal sealed class ProjectDirectory(NpgsqlDataSource database, WebOriginSnapshot origins) : IProjectDirectory
 {
+    public bool IsRegisteredWebOrigin(ProjectId projectId, string origin) => origins.IsAllowed(projectId, origin);
+
     private const string Find = "SELECT id, organization_id, name FROM projects.projects WHERE id = $1";
     private const string List = "SELECT id, organization_id, name FROM projects.projects ORDER BY id";
     private const string Hold = "SELECT 1 FROM projects.projects WHERE id = $1 FOR KEY SHARE";
