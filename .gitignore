@@ -25,6 +25,8 @@ next-env.d.ts
 .env
 .env.*
 !.env.example
+# The sample app's placeholders (spec 0023): real values go in .env.local.
+!examples/next/.env
 
 # Playwright
 test-results/

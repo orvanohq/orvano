@@ -327,3 +327,24 @@ test("a token body reaching the browser client has its tokens nulled and stores 
   assert.equal(answer.refresh_token, null);
   assert.notEqual(await client.session.getAccessToken(), "a");
 });
+
+test("revalidate after an ask in flight asks again once it ends (AC-15)", async () => {
+  let release: () => void = () => undefined;
+  const { fake, handle } = setup(
+    async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return json(200, signedOutAnswer);
+    },
+    json(200, tokenAnswer()),
+  );
+
+  handle.revalidate();
+  handle.revalidate(true);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(fake.requests.length, 2);
+  assert.equal(handle.getSnapshot().status, "signed_in");
+});

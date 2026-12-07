@@ -43,11 +43,11 @@ while IFS= read -r path; do
       ;;
   esac
 
-  # Markdown (AGENTS.md, READMEs, docs pages): only Prettier checks it, in console, website and sdks/ts, and only
-  # the docs site builds and scans it. No other job reads a .md file.
+  # Markdown (AGENTS.md, READMEs, docs pages): only Prettier checks it, in console, website, sdks/ts and examples,
+  # and only the docs site builds and scans it. No other job reads a .md file.
   if [[ "$path" == *.md || "$path" == *.mdx ]]; then
     case "$path" in
-      console/* | website/* | sdks/ts/*) web=true ;;
+      console/* | website/* | sdks/ts/* | examples/*) web=true ;;
     esac
     case "$path" in
       website/*) docs_e2e=true ;;
@@ -61,10 +61,10 @@ while IFS= read -r path; do
   esac
   if dotnet_root "$path"; then dotnet=true; fi
 
-  # Console, docs and TypeScript SDK lint, typecheck and build. The docs site reads contract/errors.yaml,
+  # Console, docs, TypeScript SDK and sample app lint, typecheck and build. The docs site reads contract/errors.yaml,
   # both sites read the design tokens, and Prettier reads .editorconfig.
   case "$path" in
-    console/* | website/* | sdks/ts/* | contract/* | docs/design/design-system/* | .prettierrc* | .prettierignore | .editorconfig) web=true ;;
+    console/* | website/* | sdks/ts/* | examples/* | contract/* | docs/design/design-system/* | .prettierrc* | .prettierignore | .editorconfig) web=true ;;
   esac
   if node_root "$path"; then web=true; fi
 
@@ -73,9 +73,10 @@ while IFS= read -r path; do
     sdks/dart/* | website/samples/dart/*) dart=true ;;
   esac
 
-  # SDK integration tests (Dart and TypeScript): the SDKs, the server they talk to and the tool that starts it.
+  # SDK integration tests (Dart, TypeScript and the Next.js sample): the SDKs, the sample, the server they talk to
+  # and the tool that starts it.
   case "$path" in
-    sdks/dart/* | sdks/ts/* | server/* | contract/* | tools/Orvano.SdkTestServer/*) sdk_integration=true ;;
+    sdks/dart/* | sdks/ts/* | examples/* | server/* | contract/* | tools/Orvano.SdkTestServer/*) sdk_integration=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
 
@@ -94,7 +95,7 @@ while IFS= read -r path; do
   # Both images and the Compose smoke test: what the Dockerfiles copy, and the stack itself. The smoke test
   # compares the served contract with contract/.
   case "$path" in
-    server/src/* | console/* | sdks/ts/* | deploy/* | contract/* | .dockerignore) images=true ;;
+    server/src/* | console/* | sdks/ts/* | examples/next/package.json | deploy/* | contract/* | .dockerignore) images=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
 done

@@ -12,9 +12,10 @@ const eslintIn = (pkg) => (files) =>
   `pnpm --filter ${pkg} exec eslint --fix --max-warnings 0 --no-warn-ignored ${quote(files)}`;
 
 export default {
-  "{console,website,sdks/ts}/**/*.{js,mjs,cjs,ts,tsx,jsx,astro,json,css,md,mdx,yml,yaml}":
+  "{console,website,sdks/ts,examples}/**/*.{js,mjs,cjs,ts,tsx,jsx,astro,json,css,md,mdx,yml,yaml}":
     "prettier --write --ignore-unknown",
   "console/**/*.{js,mjs,ts,tsx,jsx}": eslintIn("@orvano/console"),
   "website/**/*.{js,mjs,ts,astro}": eslintIn("@orvano/website"),
+  "examples/next/**/*.{js,mjs,ts,tsx}": eslintIn("@orvano/example-next"),
   "**/*.cs": (files) => `dotnet format Orvano.slnx --include ${quote(relative(files))}`,
 };
