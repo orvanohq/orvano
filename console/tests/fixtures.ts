@@ -190,6 +190,7 @@ export class ApiMock {
     ["GET /v1/email/smtp", [{ status: 200, body: noSmtpSettings }]],
     ["GET /v1/email/auth_templates", [{ status: 200, body: sampleTemplates }]],
     ["GET /v1/email/messages", [{ status: 200, body: page([]) }]],
+    ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {

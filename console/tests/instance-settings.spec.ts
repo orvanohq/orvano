@@ -33,7 +33,7 @@ async function axe(page: Page) {
 }
 
 function section(page: Page) {
-  return page.getByRole("region", { name: "Email" });
+  return page.getByRole("region", { name: "Email", exact: true });
 }
 
 test.describe("instance settings, email", () => {

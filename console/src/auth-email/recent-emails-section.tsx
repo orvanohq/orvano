@@ -99,7 +99,7 @@ function EmailRows({ email }: { email: EmailMessage }) {
           {email.to}
         </TableCell>
         <TableCell>
-          <Status status={email.status} attempts={email.attempts} />
+          <SendStatus status={email.status} attempts={email.attempts} />
         </TableCell>
         <TableCell className="tabular-nums">{email.attempts}</TableCell>
       </TableRow>
@@ -119,7 +119,14 @@ function EmailRows({ email }: { email: EmailMessage }) {
   );
 }
 
-function Status({ status, attempts }: { status: string; attempts: number }) {
+/** An email's status in words with an icon: Sent, Failed, Queued or Retrying. */
+export function SendStatus({
+  status,
+  attempts,
+}: {
+  status: string;
+  attempts: number;
+}) {
   if (status === "sent") {
     return (
       <span className="inline-flex items-center gap-1.5 text-ink">
