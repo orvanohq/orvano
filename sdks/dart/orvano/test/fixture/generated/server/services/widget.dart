@@ -25,6 +25,7 @@ class WidgetServerService extends WidgetService {
   Future<void> delete(
     String widgetId, {
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     await _transport.request(
       ApiCall(
@@ -40,6 +41,7 @@ class WidgetServerService extends WidgetService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -55,7 +57,10 @@ class WidgetServerDryRun extends WidgetDryRun {
   ///
   /// Needs the scope widgets.write.
   /// Errors: `auth.required`, `widget.locked`, `widget.not_found`.
-  Future<DryRunResult<void>> delete(String widgetId) async {
+  Future<DryRunResult<void>> delete(
+    String widgetId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'widget.delete',
@@ -70,6 +75,7 @@ class WidgetServerDryRun extends WidgetDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});

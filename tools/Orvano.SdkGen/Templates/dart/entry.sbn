@@ -10,8 +10,8 @@
 {{ line }}
 {{~ end ~}}
 
-/// The {{ Surface }} services, one per group.
-final class {{ TypeName }} {
+/// The {{ Surface }} services, one per group. The hand written clients extend it.
+base class {{ TypeName }} {
   /// Builds every {{ Surface }} service on one transport.
 {{~ if Empty ~}}
   {{ TypeName }}(Transport transport);

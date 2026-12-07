@@ -2,6 +2,8 @@
 // Generated code keeps to Dart 3.0 syntax, so it checks for null with an if, not with the 3.8 marker '?'.
 // ignore_for_file: use_null_aware_elements
 
+import 'package:orvano/src/core/core.dart';
+
 /// The values of `size` in `CreateWidgetRequest`.
 enum CreateWidgetSize {
   small('small'),
@@ -94,6 +96,20 @@ final class Dimensions {
         'height': height,
         if (inValue != null) 'in': inValue,
       };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Dimensions &&
+      width == other.width &&
+      height == other.height &&
+      inValue == other.inValue;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        width,
+        height,
+        inValue,
+      ]);
 }
 
 final class DryRunEffects {
@@ -111,6 +127,18 @@ final class DryRunEffects {
   final List<DryRunEvent> events;
 
   final List<String> sql;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DryRunEffects &&
+      jsonEquals(events, other.events) &&
+      jsonEquals(sql, other.sql);
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        jsonHash(events),
+        jsonHash(sql),
+      ]);
 }
 
 final class DryRunEvent {
@@ -128,6 +156,18 @@ final class DryRunEvent {
   final String type;
 
   final Object? payload;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DryRunEvent &&
+      type == other.type &&
+      jsonEquals(payload, other.payload);
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        type,
+        jsonHash(payload),
+      ]);
 }
 
 /// What a dry run would have done.
@@ -154,6 +194,22 @@ final class DryRunResult<T> {
   final T result;
 
   final DryRunEffects effects;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DryRunResult<T> &&
+      dryRun == other.dryRun &&
+      status == other.status &&
+      jsonEquals(result, other.result) &&
+      effects == other.effects;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        dryRun,
+        status,
+        jsonHash(result),
+        effects,
+      ]);
 }
 
 final class Owner {
@@ -171,6 +227,18 @@ final class Owner {
   final String id;
 
   final String? name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Owner &&
+      id == other.id &&
+      name == other.name;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        name,
+      ]);
 }
 
 final class Part {
@@ -192,6 +260,20 @@ final class Part {
   final String widgetId;
 
   final int count;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Part &&
+      id == other.id &&
+      widgetId == other.widgetId &&
+      count == other.count;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        widgetId,
+        count,
+      ]);
 }
 
 /// A widget.
@@ -264,6 +346,44 @@ final class Widget {
   final String? note;
 
   final Dimensions dimensions;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Widget &&
+      id == other.id &&
+      name == other.name &&
+      status == other.status &&
+      shape == other.shape &&
+      weight == other.weight &&
+      count == other.count &&
+      archived == other.archived &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      expiresAt?.microsecondsSinceEpoch == other.expiresAt?.microsecondsSinceEpoch &&
+      owner == other.owner &&
+      jsonEquals(partIds, other.partIds) &&
+      label == other.label &&
+      jsonEquals(metadata, other.metadata) &&
+      note == other.note &&
+      dimensions == other.dimensions;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        name,
+        status,
+        shape,
+        weight,
+        count,
+        archived,
+        createdAt.microsecondsSinceEpoch,
+        expiresAt?.microsecondsSinceEpoch,
+        owner,
+        jsonHash(partIds),
+        label,
+        jsonHash(metadata),
+        note,
+        dimensions,
+      ]);
 }
 
 /// The values of `color` in `widget.list`.

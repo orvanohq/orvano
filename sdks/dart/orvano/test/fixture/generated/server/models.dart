@@ -11,6 +11,16 @@ final class GadgetSecret {
       );
 
   final String secret;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GadgetSecret &&
+      secret == other.secret;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        secret,
+      ]);
 }
 
 /// A sprocket, which a gadget and a gizmo both have.
@@ -29,4 +39,16 @@ final class Sprocket {
   final int teeth;
 
   final DateTime madeAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Sprocket &&
+      teeth == other.teeth &&
+      madeAt.microsecondsSinceEpoch == other.madeAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        teeth,
+        madeAt.microsecondsSinceEpoch,
+      ]);
 }

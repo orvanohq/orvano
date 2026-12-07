@@ -24,6 +24,7 @@ class AuthService {
   Future<void> sendEmailVerification({
     required String redirectUrl,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     await _transport.request(
       ApiCall(
@@ -41,6 +42,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -51,6 +53,7 @@ class AuthService {
   Future<User> verifyEmail({
     required String token,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -68,6 +71,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return User.fromJson(json as Map<String, Object?>);
@@ -80,6 +84,7 @@ class AuthService {
     required String currentPassword,
     required String newPassword,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     await _transport.request(
       ApiCall(
@@ -98,6 +103,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -109,6 +115,7 @@ class AuthService {
     required String email,
     required String redirectUrl,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     await _transport.request(
       ApiCall(
@@ -127,6 +134,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -139,6 +147,7 @@ class AuthService {
     required String token,
     required String password,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -157,6 +166,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return UserTokens.fromJson(json as Map<String, Object?>);
@@ -170,6 +180,7 @@ class AuthService {
     required String email,
     required String password,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -188,6 +199,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return UserTokens.fromJson(json as Map<String, Object?>);
@@ -202,6 +214,7 @@ class AuthService {
     required String password,
     String? redirectUrl,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -221,6 +234,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return UserTokens.fromJson(json as Map<String, Object?>);
@@ -229,7 +243,10 @@ class AuthService {
   /// Get the project's public signing keys as a JWKS, to verify its access tokens in your own backend. Cache it for 5 minutes and fetch it again on an unknown kid.
   ///
   /// Errors: `project.not_found`.
-  Future<Jwks> getJwks(String projectId) async {
+  Future<Jwks> getJwks(
+    String projectId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.get_jwks',
@@ -244,6 +261,7 @@ class AuthService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return Jwks.fromJson(json as Map<String, Object?>);
@@ -252,7 +270,7 @@ class AuthService {
   /// Get the signed in user's current session and the user. Needs the user's access token.
   ///
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
-  Future<CurrentUserSession> getSession() async {
+  Future<CurrentUserSession> getSession({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.get_session',
@@ -267,6 +285,7 @@ class AuthService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return CurrentUserSession.fromJson(json as Map<String, Object?>);
@@ -275,7 +294,10 @@ class AuthService {
   /// Sign out on this device: ends the session of this access token. Its access and refresh tokens stop working at once.
   ///
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
-  Future<void> endSession({String? idempotencyKey}) async {
+  Future<void> endSession({
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
     await _transport.request(
       ApiCall(
         operation: 'auth.end_session',
@@ -290,6 +312,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -297,7 +320,10 @@ class AuthService {
   /// Sign out everywhere: ends every session of the signed in user in this project.
   ///
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
-  Future<void> endSessions({String? idempotencyKey}) async {
+  Future<void> endSessions({
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
     await _transport.request(
       ApiCall(
         operation: 'auth.end_sessions',
@@ -312,6 +338,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -320,7 +347,10 @@ class AuthService {
   ///
   /// Shows a secret once. Do not log or store the answer.
   /// Errors: `auth.refresh_token_invalid`, `auth.refresh_token_reused`, `auth.session_ended`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
-  Future<UserTokens> refreshSession({String? refreshToken}) async {
+  Future<UserTokens> refreshSession({
+    String? refreshToken,
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.refresh_session',
@@ -337,6 +367,7 @@ class AuthService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return UserTokens.fromJson(json as Map<String, Object?>);
@@ -352,7 +383,10 @@ class AuthDryRun {
   /// Email the signed in user a link that verifies their email. A newer link replaces the older one; within a minute of the last one nothing is sent and Retry-After says when to ask again.
   ///
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_already_verified`, `auth.email_not_configured`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_missing`.
-  Future<DryRunResult<void>> sendEmailVerification({required String redirectUrl}) async {
+  Future<DryRunResult<void>> sendEmailVerification({
+    required String redirectUrl,
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.send_email_verification',
@@ -369,6 +403,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
@@ -377,7 +412,10 @@ class AuthDryRun {
   /// Verify a user's email with the token from a verification link. It answers the user and starts no session.
   ///
   /// Errors: `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
-  Future<DryRunResult<User>> verifyEmail({required String token}) async {
+  Future<DryRunResult<User>> verifyEmail({
+    required String token,
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.verify_email',
@@ -394,6 +432,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
@@ -405,6 +444,7 @@ class AuthDryRun {
   Future<DryRunResult<void>> changePassword({
     required String currentPassword,
     required String newPassword,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -423,6 +463,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
@@ -434,6 +475,7 @@ class AuthDryRun {
   Future<DryRunResult<void>> sendPasswordReset({
     required String email,
     required String redirectUrl,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -452,6 +494,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
@@ -464,6 +507,7 @@ class AuthDryRun {
   Future<DryRunResult<UserTokens>> resetPassword({
     required String token,
     required String password,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -482,6 +526,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
@@ -494,6 +539,7 @@ class AuthDryRun {
   Future<DryRunResult<UserTokens>> signInWithPassword({
     required String email,
     required String password,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -512,6 +558,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
@@ -525,6 +572,7 @@ class AuthDryRun {
     required String email,
     required String password,
     String? redirectUrl,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -544,6 +592,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
@@ -552,7 +601,7 @@ class AuthDryRun {
   /// Sign out on this device: ends the session of this access token. Its access and refresh tokens stop working at once.
   ///
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
-  Future<DryRunResult<void>> endSession() async {
+  Future<DryRunResult<void>> endSession({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.end_session',
@@ -567,6 +616,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
@@ -575,7 +625,7 @@ class AuthDryRun {
   /// Sign out everywhere: ends every session of the signed in user in this project.
   ///
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
-  Future<DryRunResult<void>> endSessions() async {
+  Future<DryRunResult<void>> endSessions({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.end_sessions',
@@ -590,6 +640,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
@@ -599,7 +650,10 @@ class AuthDryRun {
   ///
   /// Shows a secret once. Do not log or store the answer.
   /// Errors: `auth.refresh_token_invalid`, `auth.refresh_token_reused`, `auth.session_ended`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
-  Future<DryRunResult<UserTokens>> refreshSession({String? refreshToken}) async {
+  Future<DryRunResult<UserTokens>> refreshSession({
+    String? refreshToken,
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.refresh_session',
@@ -616,6 +670,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));

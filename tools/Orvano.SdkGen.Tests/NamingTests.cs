@@ -106,6 +106,57 @@ public sealed class NamingTests
         Assert.DoesNotContain(problems, p => p.Message.Contains("TypeScript", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("session", "session")]
+    [InlineData("close", "close")]
+    [InlineData("endpoint", "endpoint")]
+    [InlineData("project", "project")]
+    [InlineData("hash_code", "hashCode")]
+    [InlineData("to_string", "toString")]
+    public void A_group_named_like_a_member_of_the_Dart_client_stops_the_run(string group, string member)
+    {
+        var problems = ProduceChanged(d => Rename(d, GetPartPath, "get", group, "get_part"));
+
+        HasProblem(problems, GetPartPointer + "/x-orvano-sdk/group", $"gives the Dart member {member}, which the client class already has");
+        Assert.DoesNotContain(problems, p => p.Message.Contains("TypeScript", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_body_field_named_abortTrigger_stops_the_run()
+    {
+        var problems = ProduceChanged(d =>
+        {
+            var properties = d["components"]!["schemas"]!["CreateWidgetRequest"]!["properties"]!.AsObject();
+            properties["abort_trigger"] = new JsonObject { ["type"] = "string" };
+        });
+
+        HasProblem(problems, "/paths/~1v1~1widgets/post", "the abort trigger and the body field abort_trigger of widget.create are both named abortTrigger in Dart");
+    }
+
+    [Theory]
+    [InlineData("AuthStateBody", "AuthState")]
+    [InlineData("OrvanoException", "OrvanoException")]
+    [InlineData("SessionStorage", "SessionStorage")]
+    public void A_schema_named_like_a_hand_written_Dart_type_stops_the_run(string schema, string type)
+    {
+        var problems = ProduceChanged(d => RenameSchema(d, "Owner", schema));
+
+        HasProblem(problems, $"/components/schemas/{schema}", $"gives the Dart type {type}, which the hand written core owns");
+    }
+
+    [Fact]
+    public void Every_Dart_method_and_walker_takes_an_abort_trigger()
+    {
+        var files = Produce(ReadFixture(), fixture: true).SelectMany(s => s.Files).ToDictionary(f => f.Key, f => f.Value);
+        var widget = files["sdks/dart/orvano/test/fixture/generated/client/services/widget.dart"];
+
+        Assert.Contains("abortTrigger: abortTrigger, cursor: cursor)", widget, StringComparison.Ordinal);
+        Assert.Equal(
+            widget.Split("ApiCall(").Length - 1,
+            widget.Split("        abortTrigger: abortTrigger,").Length - 1);
+        Assert.Contains("base class ClientServices", files["sdks/dart/orvano/test/fixture/generated/client/client.dart"], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Two_groups_with_one_service_name_stop_the_run()
     {

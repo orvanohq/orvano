@@ -25,6 +25,7 @@ class UserServerService {
   Future<User> create({
     String? email,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -42,6 +43,7 @@ class UserServerService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return User.fromJson(json as Map<String, Object?>);
@@ -51,7 +53,10 @@ class UserServerService {
   ///
   /// Needs the scope auth.read.
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
-  Future<User> get(String userId) async {
+  Future<User> get(
+    String userId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'user.get',
@@ -66,6 +71,7 @@ class UserServerService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return User.fromJson(json as Map<String, Object?>);
@@ -81,6 +87,7 @@ class UserServerService {
     String? ip,
     String? userAgent,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -99,6 +106,7 @@ class UserServerService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return UserTokens.fromJson(json as Map<String, Object?>);
@@ -111,6 +119,7 @@ class UserServerService {
   Future<void> endSessions(
     String userId, {
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     await _transport.request(
       ApiCall(
@@ -126,6 +135,7 @@ class UserServerService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -141,7 +151,10 @@ class UserServerDryRun {
   ///
   /// Needs the scope auth.write.
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
-  Future<DryRunResult<User>> create({String? email}) async {
+  Future<DryRunResult<User>> create({
+    String? email,
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'user.create',
@@ -158,6 +171,7 @@ class UserServerDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
@@ -172,6 +186,7 @@ class UserServerDryRun {
     String userId, {
     String? ip,
     String? userAgent,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -190,6 +205,7 @@ class UserServerDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
@@ -199,7 +215,10 @@ class UserServerDryRun {
   ///
   /// Needs the scope auth.write.
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
-  Future<DryRunResult<void>> endSessions(String userId) async {
+  Future<DryRunResult<void>> endSessions(
+    String userId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'user.end_sessions',
@@ -214,6 +233,7 @@ class UserServerDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});

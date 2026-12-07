@@ -14,6 +14,7 @@ class GaugeService {
   Future<Object?> read({
     required String gaugeToken,
     int? xTrace,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -32,6 +33,7 @@ class GaugeService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return json;

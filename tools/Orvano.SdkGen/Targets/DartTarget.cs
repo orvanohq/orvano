@@ -28,6 +28,27 @@ internal sealed class DartTarget
         "unknown", "values", "index", "name", "value",
     };
 
+    /// <summary>
+    /// Type names the hand written Dart core owns (spec 0020, AC-19): a model or enum with one of these names would
+    /// clash with the package's own exports.
+    /// </summary>
+    public static readonly IReadOnlySet<string> HandWrittenTypeNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Orvano", "OrvanoServer", "HttpTransport", "OrvanoException", "OrvanoApiException", "OrvanoResponseException",
+        "OrvanoNetworkException", "OrvanoAbortedException", "OrvanoSessionStorageException", "OrvanoFieldError",
+        "AuthState", "AuthEvent", "AuthSession", "SessionStorage", "MemorySessionStorage", "OrvanoSession",
+        "AuthLinkResult", "AuthLinkAction",
+    };
+
+    /// <summary>Group names that would clash with a member of <c>Orvano</c> or of <c>Object</c> (spec 0020, AC-19).</summary>
+    public static readonly IReadOnlySet<string> ReservedGroups = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "session", "close", "endpoint", "project", "hashCode", "runtimeType", "toString", "noSuchMethod",
+    };
+
+    /// <summary>The named parameter every Dart method, dry run method and walker ends with (spec 0020, AC-8).</summary>
+    public const string AbortTrigger = "abortTrigger";
+
     private const string Map = "Map<String, Object?>";
 
     private readonly TargetModel _model;
@@ -60,6 +81,7 @@ internal sealed class DartTarget
 
     private FileSet RenderAll()
     {
+        CheckHandWrittenNames();
         CollectEnums();
         var files = new FileSet(_model.Spec.OwnedFolder(_fixture));
         files.Add("models.dart", RenderModels());
@@ -71,6 +93,30 @@ internal sealed class DartTarget
 
         files.Add($"{_model.Spec.Surface.ToString().ToLowerInvariant()}.dart", RenderEntry());
         return files;
+    }
+
+    /// <summary>Groups and models whose Dart names the hand written core owns (spec 0020, AC-19).</summary>
+    private void CheckHandWrittenNames()
+    {
+        foreach (var service in _model.Services)
+        {
+            var member = Naming.Camel(service.Group);
+            if (ReservedGroups.Contains(member))
+            {
+                Problem(service.Operations[0].Pointer + "/x-orvano-sdk/group",
+                    $"The group {service.Group} gives the Dart member {member}, which the client class already has.");
+            }
+        }
+
+        foreach (var schema in _model.Models)
+        {
+            var name = Naming.ModelName(schema);
+            if (HandWrittenTypeNames.Contains(name))
+            {
+                Problem(ContractReader.Pointer("/components/schemas", schema),
+                    $"The schema {schema} gives the Dart type {name}, which the hand written core owns.");
+            }
+        }
     }
 
     // ---- enums ----
@@ -127,7 +173,7 @@ internal sealed class DartTarget
 
     private void AddEnum(string name, IReadOnlyList<string> values, IReadOnlyList<string> doc, bool own, string pointer)
     {
-        if (SdkModelBuilder.ReservedTypeNames.Contains(name))
+        if (SdkModelBuilder.ReservedTypeNames.Contains(name) || HandWrittenTypeNames.Contains(name))
         {
             Problem(pointer, $"The enum {name} has a reserved name.");
             return;
@@ -198,6 +244,11 @@ internal sealed class DartTarget
 
         declarations.Sort((a, b) => string.CompareOrdinal(a.SortKey, b.SortKey));
         var imports = new List<IReadOnlyList<string>>();
+        if (declarations.SelectMany(d => d.Fields).Any(f => f.Equal.StartsWith("jsonEquals(", StringComparison.Ordinal)))
+        {
+            imports.Add([$"import '{_model.Spec.SeamPath}';"]);
+        }
+
         if (used.Base.Count > 0)
         {
             imports.Add(["import '../client/models.dart';"]);
@@ -228,6 +279,7 @@ internal sealed class DartTarget
             var wire = CodeText.DartString(property.WireName);
             var isResult = dryRunResult && property.WireName == "result";
             var write = Write(type, field, 0);
+            var (equal, hash) = Equality(type, field, isResult);
             fields.Add(new FieldView(
                 CodeText.DartDoc(CodeText.Lines(property.Description)),
                 field,
@@ -235,7 +287,9 @@ internal sealed class DartTarget
                 property.Required,
                 isResult ? $"readResult(json[{wire}])" : Read(type, $"json[{wire}]", schemaName, property.WireName, used, 0),
                 wire,
-                property.Required ? $"{wire}: {write}" : $"if ({field} != null) {wire}: {write}"));
+                property.Required ? $"{wire}: {write}" : $"if ({field} != null) {wire}: {write}",
+                equal,
+                hash));
         }
 
         return new DeclarationView(
@@ -250,6 +304,36 @@ internal sealed class DartTarget
             ToJson: _model.RequestNested.Contains(schemaName) && !dryRunResult,
             Members: []);
     }
+
+    /// <summary>
+    /// How a field takes part in <c>==</c> and <c>hashCode</c> (spec 0020, AC-18): a list, a free JSON value or the
+    /// generic dry run result deeply through the seam's <c>jsonEquals</c> and <c>jsonHash</c>, a date by its instant,
+    /// anything else by its own <c>==</c>.
+    /// </summary>
+    private (string Equal, string Hash) Equality(TypeRef type, string field, bool isResult)
+    {
+        var inner = type is NullableType nullable ? nullable.Inner : type;
+        var optional = type is NullableType ? "?" : "";
+        if (isResult || inner is ArrayType or UnknownType)
+        {
+            return ($"jsonEquals({field}, other.{field})", $"jsonHash({field})");
+        }
+
+        if (IsDateTime(inner))
+        {
+            return ($"{field}{optional}.microsecondsSinceEpoch == other.{field}{optional}.microsecondsSinceEpoch",
+                $"{field}{optional}.microsecondsSinceEpoch");
+        }
+
+        return ($"{field} == other.{field}", field);
+    }
+
+    private bool IsDateTime(TypeRef type) => type switch
+    {
+        ScalarType { Kind: ScalarKind.DateTime } => true,
+        NamedType named => _model.Schemas[named.SchemaName] is StringSchema { Kind: ScalarKind.DateTime },
+        _ => false,
+    };
 
     // ---- errors.dart ----
 
@@ -477,6 +561,7 @@ internal sealed class DartTarget
             Field("idempotencyKey", operation.IdempotencyKey && !dryRun ? "idempotencyKey" : "null"),
             Field("dryRun", Bool(dryRun)),
             Field("secretResponse", Bool(operation.SecretResponse)),
+            Field(AbortTrigger, AbortTrigger),
         };
 
         var (returns, answer) = Answer(operation, dryRun, used);
@@ -585,6 +670,8 @@ internal sealed class DartTarget
             result.Add(new NamedParameter("idempotencyKey", "String? idempotencyKey", null, "", null));
         }
 
+        Claim(taken, AbortTrigger, "the abort trigger", operation);
+        result.Add(new NamedParameter(AbortTrigger, $"Future<void>? {AbortTrigger}", null, "", null));
         return result;
     }
 
@@ -841,7 +928,16 @@ internal sealed class DartTarget
 
     internal sealed record EnumMemberView(string Name, string Literal);
 
-    internal sealed record FieldView(IReadOnlyList<string> Doc, string Name, string Type, bool Required, string Read, string Wire, string Entry);
+    internal sealed record FieldView(
+        IReadOnlyList<string> Doc,
+        string Name,
+        string Type,
+        bool Required,
+        string Read,
+        string Wire,
+        string Entry,
+        string Equal,
+        string Hash);
 
     internal sealed record DeclarationView(
         string Name,
