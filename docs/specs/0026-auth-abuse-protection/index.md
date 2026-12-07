@@ -1,7 +1,7 @@
 # 0026. Auth abuse protection
 
 **Date**: 2026-12-06
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -272,6 +272,6 @@ Not limited by this spec (accepted): email verify (`"user_tokens"` counts its mi
 
 ## Follow-up
 
-- [ ] When v1 scales beyond one process (spec 0001), move the counters to a shared store.
-- [ ] Revisit sliding windows if the boundary burst shows up in practice.
-- [ ] Cross check option not taken: ship forwarding first and the Security page as a second feature. Kept as one feature because the scope row names the page.
+- [x] When v1 scales beyond one process (spec 0001), move the counters to a shared store. Tracked in the scope under "Scale out across instances".
+- [x] Revisit sliding windows if the boundary burst shows up in practice. Tracked in the auth scope as "Sliding window auth limits".
+- [x] Cross check option not taken: ship forwarding first and the Security page as a second feature. Kept as one feature because the scope row names the page.

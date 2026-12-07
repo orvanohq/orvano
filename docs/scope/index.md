@@ -47,7 +47,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 24 | Google & Apple sign in | M2 | done |
 | 25 | Next.js helpers | M2 | done |
 | 26 | Flutter SDK | M2 | done |
-| 27 | Auth abuse protection | M2 | in-progress |
+| 27 | Auth abuse protection | M2 | done |
 | 28 | User management & labels | M2 | planned |
 | 29 | Permission engine & RLS | M3 | planned |
 | 30 | Tables & migrations | M3 | planned |
@@ -175,7 +175,7 @@ Out of scope for v1, kept so the plan stays honest. Each area file lists its own
 - **Billing and quotas per plan**: paid tiers and their limits
 - **Kubernetes and Helm**: a deployment target for larger teams
 - **Multi region**: more than one server location
-- **Scale out across instances**: several `orvano` processes sharing a cache and pub/sub backplane
+- **Scale out across instances**: several `orvano` processes sharing a cache and pub/sub backplane, and the auth limit counters in a shared store (from spec 0026)
 - **Built in environments**: dev and production inside one project
 - **GraphQL**: a second API style
 - **Import tools**: moving a project over from Firebase or Supabase
