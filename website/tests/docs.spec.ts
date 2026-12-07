@@ -95,6 +95,7 @@ test.describe("AC-1: addresses", () => {
         `<loc>https://orvano.dev/docs/api/${slug}/</loc>`,
       );
     }
+    expect(sitemap).toContain("<loc>https://orvano.dev/docs/sdks/dart/</loc>");
   });
 });
 
