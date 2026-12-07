@@ -38,12 +38,12 @@ The pure Dart `orvano` package, for Dart servers and as the base of the Flutter 
 **From spec 0015:** the core implements the `Transport` seam in `sdks/dart/orvano/lib/src/core/` and builds the client from `ClientServices` and `ServerServices`. It decides cancellation, value equality on models and the lowest Dart SDK.
 Spec [0020](../specs/0020-dart-sdk-core/index.md) · code in `sdks/dart/orvano/`, `tools/Orvano.SdkTestServer/`
 - [x] Design it (spec): `/architect dart sdk core`
-- [ ] Build it: `/develop dart sdk core`
-  - [ ] The thread: `Orvano` and `OrvanoServer` on a real transport, the shared test server tool and the first integration tests in CI (AC-1 to AC-3, AC-21, AC-22)
-  - [ ] Errors, idempotency keys, retries, timeouts and cancellation (AC-4 to AC-8, AC-17, part of AC-19)
-  - [ ] Sessions, refresh, sign out, auth state and links (AC-9 to AC-16, AC-22)
-  - [ ] Model equality, the generator changes and the Dart 3.8 floor in CI (AC-18 to AC-20)
-  - [ ] Docs page, samples and amendments (AC-23)
+- [x] Build it: `/develop dart sdk core`
+  - [x] The thread: `Orvano` and `OrvanoServer` on a real transport, the shared test server tool and the first integration tests in CI (AC-1 to AC-3, AC-21, AC-22)
+  - [x] Errors, idempotency keys, retries, timeouts and cancellation (AC-4 to AC-8, AC-17, part of AC-19)
+  - [x] Sessions, refresh, sign out, auth state and links (AC-9 to AC-16, AC-22)
+  - [x] Model equality, the generator changes and the Dart 3.8 floor in CI (AC-18 to AC-20)
+  - [x] Docs page, samples and amendments (AC-23)
 - [ ] Verify it: `/check verify dart sdk core`
 
 ### 25. Next.js helpers · needs a decision
@@ -54,6 +54,7 @@ The `orvano/next` entry point for server rendering with cookie sessions.
 ### 26. Flutter SDK · needs a decision
 The `orvano_flutter` package, with the native pieces a mobile app needs.
 **Done when:** the package wraps the Dart SDK with native Google and Apple sign in, secure token storage, deep link handling for magic links and `AuthStateBuilder`; a sample app signs in on iOS and Android.
+**From spec 0020:** builds on the Dart core's `SessionStorage` (secure storage implements it), `session.changes` (under `AuthStateBuilder`), `session.handleLink` (deep links; clearing the link is the app's) and the `httpClient` parameter (native HTTP clients).
 - [ ] Design it (spec): `/architect flutter sdk`
 
 ## M6 (Phase 2: Core services)

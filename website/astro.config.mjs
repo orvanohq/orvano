@@ -69,7 +69,7 @@ export default defineConfig({
         },
         {
           label: "SDKs",
-          items: [{ slug: "docs/sdks/typescript" }],
+          items: [{ slug: "docs/sdks/typescript" }, { slug: "docs/sdks/dart" }],
         },
       ],
     }),

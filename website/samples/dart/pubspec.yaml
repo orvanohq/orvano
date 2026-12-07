@@ -1,0 +1,14 @@
+# The Dart samples on the docs site (spec 0020, AC-23). CI analyzes them against the package in this repo.
+name: orvano_samples
+description: The Dart samples on the Orvano docs site.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  orvano:
+    path: ../../../sdks/dart/orvano
+
+dev_dependencies:
+  lints: 6.1.0

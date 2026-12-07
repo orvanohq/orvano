@@ -21,3 +21,6 @@ website/src/styles/tokens.css
 # Written by Orvano.SdkGen (spec 0015); the templates own their layout.
 sdks/ts/*/src/generated/
 sdks/ts/*/test/fixture/
+
+# Written by dart pub get (the Dart docs samples, spec 0020).
+.dart_tool/

@@ -1,16 +1,18 @@
 # orvano
 
-The pure Dart Orvano SDK, for Dart servers and as the base of the Flutter SDK. **Not published yet**: the core that sends requests and keeps sessions arrives with feature 22. Today the package holds the seam and the generated services.
+The pure Dart Orvano SDK, for Dart servers, Dart command line tools and as the base of the Flutter SDK. It runs on the Dart VM, in Flutter and on the web, with Dart 3.8 or later. **Not published yet**: depend on it by path from a checkout of this repo. How to use it: the [Dart SDK docs page](../../../website/src/content/docs/docs/sdks/dart.mdx) ([spec 0020](../../../docs/specs/0020-dart-sdk-core/index.md)).
+
+`package:orvano/orvano.dart` exports `Orvano`, the client for an app: it signs a user in, keeps and refreshes the session and sends the user's access token. `package:orvano/server.dart` exports `OrvanoServer`, which sends a server key and never adopts a session. Both export the seam, the generated services and the `OrvanoException` family.
 
 | Path | What it is |
 |---|---|
-| `lib/src/core/` | Hand written. The seam every generated method calls: `Transport`, `ApiCall`, `ProjectScope`, `Page<T>` and `walkPages` |
+| `lib/src/client/` | Hand written. The core: `HttpTransport` (requests, retries, timeouts, cancelling), the session (`SessionManager`, storage, refresh, `handleLink`), `Orvano`, `OrvanoServer` and the exceptions |
+| `lib/src/core/` | Hand written. The seam every generated method calls: `Transport`, `ApiCall`, `ProjectScope`, `Page<T>`, `walkPages`, and `jsonEquals` for the models' value equality |
 | `lib/src/generated/client/` | Generated. The `client` operations, from `ClientServices` |
 | `lib/src/generated/server/` | Generated. The `server` operations, which extend the client ones, from `ServerServices` |
-| `test/` | Hand written tests on the fixture output, through a fake transport |
+| `test/` | Hand written unit tests, through a fake HTTP client (`test/support/`) or a fake transport, with no server |
+| `test/integration/` | Hand written tests against a real Orvano, tagged `integration` and skipped by plain `dart test` |
 | `test/fixture/generated/` | Generated from the fixture contract in `tools/fixtures/sdk-contract/` |
-
-`package:orvano/orvano.dart` exports the seam and the client services; `package:orvano/server.dart` the seam and the server services.
 
 Never edit a generated folder. Change the contract or a template, then run `dotnet run --project tools/Orvano.SdkGen -- generate` from the repo root (see [`tools/Orvano.SdkGen/README.md`](../../../tools/Orvano.SdkGen/README.md)). The generated files keep the templates' layout, so `dart format` checks the hand written files only.
 
@@ -19,5 +21,7 @@ dart pub get
 dart analyze --fatal-infos
 dart test
 ```
+
+The integration tests need a running test server. From the repo root, start one with `dotnet run --project tools/Orvano.SdkTestServer` (it needs Docker; see [its README](../../../tools/Orvano.SdkTestServer/README.md)), then run `dart test -P integration` here.
 
 MIT licensed.

@@ -16,6 +16,7 @@ You need:
 - Node.js at the version in `.nvmrc`, and pnpm (`npm install -g pnpm`; it then switches to the version pinned in `package.json`)
 - for the native CLI build, your platform's C toolchain: clang on Linux, the Xcode command line tools on macOS, or the MSVC build tools on Windows
 - Docker, to run the stack and the integration tests
+- the Dart SDK (3.8 or later), for the Dart SDK package in `sdks/dart/orvano`
 
 Then, from the repo root:
 
@@ -47,6 +48,13 @@ dotnet run --project server/src/Orvano.AppHost
      ```
 
      CI fails when either is out of date. The generated SDK folders are never edited by hand ([`tools/Orvano.SdkGen/README.md`](tools/Orvano.SdkGen/README.md)).
+   - The SDK integration tests run against a real, provisioned Orvano. Start one with the test server (it needs Docker), then run the tests from the SDK's folder in a second terminal ([`tools/Orvano.SdkTestServer/README.md`](tools/Orvano.SdkTestServer/README.md)):
+
+     ```bash
+     dotnet run --project tools/Orvano.SdkTestServer
+     cd sdks/dart/orvano && dart test -P integration
+     ```
+
 4. Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/) style, for example `feat(auth): add sign in with email`.
 5. Sign off every commit (see below), push, and open a pull request against `main`.
 

@@ -1,0 +1,88 @@
+---
+title: Dart SDK
+description: Call Orvano from Dart and Flutter with the orvano package, as an app that signs users in or as a server that holds a key.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The `orvano` Dart package calls every `client` and `server` endpoint for you. It keeps the user's session, refreshes it before it runs out, retries a call only when that is safe, and turns every failure into one typed exception. It runs on the Dart VM, in Flutter and on the web, with Dart 3.8 or later.
+
+The package is not on pub.dev yet. Until it is, depend on it by path from a checkout of the Orvano repository:
+
+```yaml title="pubspec.yaml"
+dependencies:
+  orvano:
+    path: ../orvano/sdks/dart/orvano
+```
+
+The package has two entry points, and you pick one by what your code holds:
+
+| Import                       | Class          | Who uses it                                                                                       |
+| ---------------------------- | -------------- | ------------------------------------------------------------------------------------------------- |
+| `package:orvano/orvano.dart` | `Orvano`       | An app: it holds no key, signs a user in and sends their access token                             |
+| `package:orvano/server.dart` | `OrvanoServer` | Your own server: it sends a [server key](/docs/start/api-keys/) and never adopts a user's session |
+
+Both take your server's address (`https`; plain `http` only on `localhost`, `127.0.0.1` or `::1`, unless you pass `allowInsecureHttp: true`) and your project's ID. Call `close()` when you are done: it ends every call still running and closes the HTTP client the SDK made.
+
+## Sign a user in from an app
+
+<Sample file="dart/client_sign_in.dart" />
+
+Any answer that carries a session becomes the client's session: a password sign up or sign in, a password reset, `auth.refreshSession`, and every sign in method that comes later. From then on:
+
+- every call that needs a user sends the access token,
+- a token that has less than a minute left is refreshed before the call, and a call the server answers with `auth.token_expired` is refreshed and sent once more,
+- only one refresh runs at a time, however many calls need it,
+- when the server ends the session (`auth.session_ended`, `auth.refresh_token_invalid` or `auth.refresh_token_reused`), the client signs out and the call throws that error.
+
+`orvano.session.current` holds the session (`orvano.session.user` the user), and `orvano.session.changes` tells you about every change: a new listener first gets `initial`, then `signedIn`, `tokenRefreshed`, `userUpdated`, `signedOut` or `storageFailed`. A `signedOut` carries the server's code in `reason`, so you can tell a sign out the user asked for from a session the server ended. See [sessions](/docs/start/sessions/) for how long tokens live.
+
+`orvano.session.signOut()` ends the session on the server (`everywhere: true` ends all of the user's sessions) and always signs out locally, even when the server cannot be reached.
+
+### Keep the session between runs
+
+By default the session lives in memory, so it is gone when the app closes. Pass your own `sessionStorage` to `Orvano(…)` to keep it. The SDK stores one string, which holds the refresh token, so keep it somewhere only your app can read, such as the platform's secure storage in Flutter. `SessionStorage` has three methods, `read`, `write` and `delete`, each on one string. The client reads it once, before its first call; writes happen in order, before the call that changed the session returns. When the storage fails, the client keeps working in memory and emits `storageFailed`.
+
+### Handle the links in emails
+
+[Verification and reset emails](/docs/start/password-sign-in/) link to your app with `orvano_token` and `orvano_action`. Hand the link to `orvano.session.handleLink(link)`:
+
+- for `verify_email` it verifies the email at once and updates the user,
+- for `reset_password` it hands back the token: ask the user for a new password, then call `orvano.auth.resetPassword(token: …, password: …)`, which signs them in,
+- for any other link it answers `null` and calls nothing.
+
+The result's `cleanLink` is the link without the token, for your app's address bar or history.
+
+## Call Orvano from your server
+
+<Sample file="dart/server_key.dart" />
+
+`OrvanoServer` holds every `client` call too, but it always sends its key: a session it creates with `user.createSession` is handed back to you, never adopted. Hand those tokens to your app, which adopts them with `orvano.session.setSession(tokens)`. `OrvanoServer` refuses to start in a browser, where a key would be exposed.
+
+## Errors
+
+Every failure is a subclass of the sealed `OrvanoException`, so a `switch` can cover them all:
+
+| Exception                       | When                                                                                                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OrvanoApiException`            | The server answered with a [problem](/docs/api/errors/). It carries `status`, the stable `code`, `hint`, `requestId`, `fieldErrors` and `retryAfter` |
+| `OrvanoResponseException`       | The server answered with something that is not a problem, such as a proxy's error page                                                               |
+| `OrvanoNetworkException`        | The server could not be reached, or the call took longer than `timeout` (`isTimeout`)                                                                |
+| `OrvanoAbortedException`        | You cancelled the call, or closed the client                                                                                                         |
+| `OrvanoSessionStorageException` | Your session storage failed while a call needed it                                                                                                   |
+
+`OrvanoErrorCodes` lists every code the server can send, so you can compare with `OrvanoErrorCodes.authInvalidCredentials` instead of a string.
+
+## Retries and timeouts
+
+A call is retried, up to `maxAttempts` attempts in all (3 by default), only when sending it twice cannot do harm: a `GET`, a dry run, or a call with an [idempotency key](/docs/api/idempotency/). Every change the SDK sends gets its own key unless you pass `idempotencyKey`, so a lost answer is safe to retry. It retries a network failure, a timeout, a `503`, a `502` or `504` from a proxy, a `429` `rate_limit.exceeded` and a `409` `idempotency.in_progress`. It waits a little longer each time, or as long as the server's `Retry-After` asks when that is 10 seconds or less; a longer `Retry-After` is not retried, so your code decides. Each attempt may take `timeout` (30 seconds by default).
+
+## Cancel a call
+
+Every method takes an `abortTrigger`, a `Future<void>`. When it completes, the call stops at once with `OrvanoAbortedException`, whether it is sending, waiting to retry or walking pages. In Flutter, pass the future of a `Completer<void>` the screen owns, and complete it in `dispose()`, so a screen that goes away stops its calls.
+
+## Pages, dry runs and equality
+
+- A list call answers one `Page<T>` with `data` and `nextCursor`; its `<method>All` twin walks every page for you as a `Stream<T>`. See [pagination](/docs/api/pagination/).
+- `dryRun` holds a twin of every change that supports a [dry run](/docs/api/dry-runs/): `orvano.user.dryRun.create(…)` answers what would happen and changes nothing.
+- Every model has value equality, so two answers with the same fields are `==`, which suits Flutter's rebuild checks.
