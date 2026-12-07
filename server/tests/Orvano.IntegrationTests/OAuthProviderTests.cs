@@ -116,6 +116,8 @@ public sealed class OAuthProviderTests(PostgresFixture postgres, OidcStubFixture
     [InlineData("google", "{\"client_id\":\"x\",\"client_secret\":\"s\",\"apple_team_id\":\"ABCDEFGHIJ\"}", "apple_team_id")]
     [InlineData("apple", "{\"client_id\":\"com.example\",\"client_secret\":\"s\"}", "client_secret")]
     [InlineData("apple", "{\"client_id\":\"com.example\",\"apple_team_id\":\"short\",\"apple_key_id\":\"ABCDEFGHIJ\",\"apple_private_key\":\"x\"}", "apple_team_id")]
+    [InlineData("google", "{\"client_id\":\"x\",\"client_secret\":\"s\",\"enabled\":\"yes\"}", "enabled")]
+    [InlineData("google", "{\"client_id\":5,\"client_secret\":\"s\"}", "client_id")]
     public async Task A_bad_first_save_is_refused_by_field(string provider, string json, string field)
     {
         var stub = oidc.Reset();

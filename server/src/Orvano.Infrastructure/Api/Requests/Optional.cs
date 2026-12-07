@@ -104,8 +104,20 @@ public sealed class OptionalJsonConverterFactory : JsonConverterFactory
     {
         public override bool HandleNull => true;
 
-        public override Optional<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            new(JsonSerializer.Deserialize<T>(ref reader, options)!);
+        public override Optional<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            try
+            {
+                return new(JsonSerializer.Deserialize<T>(ref reader, options)!);
+            }
+            catch (JsonException exception) when (exception.Path is null or "$")
+            {
+                // The inner read stamps its own root path; a fresh exception with no path lets the outer read name
+                // the field (spec 0006, invalid_type on the field), as it does for a plain property. The message is
+                // dropped on purpose: it may quote the sent value.
+                throw new JsonException("This field has the wrong type or may not be null.");
+            }
+        }
 
         public override void Write(Utf8JsonWriter writer, Optional<T> value, JsonSerializerOptions options)
         {

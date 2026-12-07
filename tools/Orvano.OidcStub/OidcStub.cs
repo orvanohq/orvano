@@ -235,7 +235,9 @@ public sealed class OidcStub : IAsyncDisposable
             var callback = Authorize(provider, query, cancel: query.ContainsKey("stub_cancel"));
             if (callback.Method == HttpMethods.Get)
             {
-                return Results.Redirect(callback.Url);
+                // A 303, as the class comment says and the SDK suites expect (Results.Redirect would send a 302).
+                context.Response.Headers.Location = callback.Url;
+                return Results.StatusCode(StatusCodes.Status303SeeOther);
             }
 
             // Apple's form_post: a page that posts the fields to the callback at once.
