@@ -47,10 +47,19 @@ Spec [0021](../specs/0021-magic-link-passcode/index.md) · code in `server/src/M
 - [x] Verify it: `/check verify magic link & email passcode`
 - [x] Test it: `/test magic link & email passcode`
 
-### 24. Google & Apple sign in · needs a decision · Beta
+### 24. Google & Apple sign in · Beta · in-progress
 Sign in with Google or Apple, with account linking by verified email.
 **Done when:** a user can sign in with Google or Apple through OAuth with PKCE; redirects are limited to registered platforms; a sign in whose verified email matches an existing account joins that account instead of creating a duplicate; an unverified email never links.
-- [ ] Design it (spec): `/architect google & apple sign in`
+Spec [0022](../specs/0022-google-apple-sign-in/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/OAuth/`
+- [x] Design it (spec): `/architect google & apple sign in`
+- [ ] Build it: `/develop google & apple sign in`
+  - [ ] The thread: a saved Google provider, start, the stub's approval, the callback and a session for a new user (AC-1, AC-3, AC-5, AC-7)
+  - [ ] Providers in full and every refusal: Apple settings, list, delete, roles, start and callback failures, code checks (AC-2, AC-4, AC-6, AC-11)
+  - [ ] Apple and linking: form_post and the client secret JWT, existing identities, joining by verified email, refusals, races (AC-8 to AC-10, AC-12)
+  - [ ] SDKs: TypeScript and Dart `startOAuth` and link handling through the stub (AC-17)
+  - [ ] Close: cleanup, leaks, marks, settings and metrics, contract and SDKs, smoke test, docs, amendments (AC-13 to AC-16, AC-18)
+- [ ] Verify it: `/check verify google & apple sign in`
+- [ ] Test it: `/test google & apple sign in`
 
 ### 27. Auth abuse protection · needs a decision · Beta
 Rate limits on the endpoints attackers hammer, and the settings page that controls them.
