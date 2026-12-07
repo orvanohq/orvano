@@ -130,6 +130,39 @@ public sealed class AuthLimitTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task A_repeated_idempotency_key_never_reaches_the_endpoint_and_does_not_count()
+    {
+        var (host, _, admin) = await StartAsync(limits: true, more: new Dictionary<string, string> { ["Auth:Limits:Defaults:SignInPerIp:Max"] = "2" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.ProjectWithKeyAsync(admin, Cancel);
+        await client.SignUpAsync(project, "ada@example.com", Cancel);
+
+        HttpRequestMessage SignIn(string key)
+        {
+            var request = Anonymous(HttpMethod.Post, "/v1/auth/password/sign_in", project, new { email = "ada@example.com", password = UserPassword }, "10.0.0.20");
+            request.Headers.Add("Idempotency-Key", key);
+            return request;
+        }
+
+        // The first sign in counts and is stored; its body holds tokens, so the repeat answers without running it.
+        using (var first = await client.SendAsync(SignIn("once"), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        }
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(SignIn("once"), Cancel), HttpStatusCode.Conflict, "idempotency.response_unavailable");
+
+        // The repeat did not count: one more sign in passes, the next is refused.
+        using (var second = await client.SendAsync(SignIn("twice"), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        }
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(SignIn("thrice"), Cancel), HttpStatusCode.TooManyRequests, "auth.rate_limited");
+    }
+
+    [Fact]
     public async Task With_limits_off_nothing_is_refused()
     {
         var (host, _, admin) = await StartAsync(more: new Dictionary<string, string> { ["Auth:Limits:Defaults:SignInPerIp:Max"] = "1" });
