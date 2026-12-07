@@ -51,12 +51,12 @@ The `orvano/next` entry point for server rendering with cookie sessions.
 **Done when:** `orvano/next` gives `createServerClient()` for Server Components, Server Actions and Route Handlers, cookie sessions (web sessions use `httpOnly` cookies on the app's own domain, to the cookie contract of spec 0016), a middleware that refreshes tokens and `<OrvanoProvider>`; a sample app signs in and reads data on the server.
 Spec [0023](../specs/0023-nextjs-helpers/index.md) · code in `sdks/ts/orvano/src/next/`, `examples/next/`
 - [x] Design it (spec): `/architect next.js helpers`
-- [ ] Build it: `/develop next.js helpers`
-  - [ ] The thread: the server client, cookies and sign in in the sample (AC-1 to AC-5)
-  - [ ] The proxy and the two route handlers (AC-7 to AC-11)
-  - [ ] Client components: the provider, the browser client and its refusals, email links (AC-6, AC-12 to AC-15)
-  - [ ] The package, lint, the sample's Playwright suite in CI (AC-16 to AC-19)
-  - [ ] Docs, samples and amendments (AC-20)
+- [x] Build it: `/develop next.js helpers`
+  - [x] The thread: the server client, cookies and sign in in the sample (AC-1 to AC-5)
+  - [x] The proxy and the two route handlers (AC-7 to AC-11)
+  - [x] Client components: the provider, the browser client and its refusals, email links (AC-6, AC-12 to AC-15)
+  - [x] The package, lint, the sample's Playwright suite in CI (AC-16 to AC-19)
+  - [x] Docs, samples and amendments (AC-20)
 - [ ] Verify it: `/check verify next.js helpers`
 - [ ] Test it: `/test next.js helpers`
 

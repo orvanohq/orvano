@@ -36,6 +36,33 @@ const admin = createAdminClient({
 const user = await admin.user.create({ email: "ada@example.com" });
 ```
 
+## Next.js
+
+For a Next.js 16 App Router app, the session lives in two httpOnly cookies. Refresh them in `proxy.ts`, add the token route, wrap the app in the provider, and sign in in a Server Action:
+
+```ts
+// proxy.ts
+import { orvanoProxy } from "orvano/next/proxy";
+export const proxy = orvanoProxy;
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico|.*\\.[A-Za-z0-9]+$).*)",
+  ],
+};
+
+// app/api/orvano/[action]/route.ts
+import { createRouteHandlers } from "orvano/next";
+export const { GET, POST } = createRouteHandlers();
+
+// A Server Action, or a Server Component for reads
+import { createServerClient } from "orvano/next";
+const orvano = await createServerClient();
+await orvano.auth.signInWithPassword({ email, password }); // writes both cookies
+const current = await orvano.session.get();
+```
+
+Wrap the root layout in `<OrvanoProvider>` from `orvano/next`, and use `useOrvano()` and `useSession()` from `orvano/next/client` in client components. `next` and `react` are optional peer dependencies. The guide is [the Next.js page](https://orvano.dev/docs/sdks/nextjs/); `examples/next` is a working app.
+
 ## Layout
 
 | Path                      | What it is                                                                                                                                                                              |
@@ -43,8 +70,10 @@ const user = await admin.user.create({ email: "ada@example.com" });
 | `src/core/`               | Hand written. The seam (`Transport`, `ApiCall`, `Page<T>`, `walkPages`) and the core behind it: `createTransport`, the errors, the user session, `createClient` and `createAdminClient` |
 | `src/generated/client/`   | Generated. The `client` operations, from `createClientServices`                                                                                                                         |
 | `src/generated/server/`   | Generated. The `server` operations, which extend the client ones, from `createServerServices`                                                                                           |
+| `src/next/`               | Hand written. The Next.js helpers: the server client, the proxy, the route handlers and the provider; `src/next/client/` holds the browser client and the hooks                         |
 | `test/`                   | Hand written tests on the fixture output, through a fake transport                                                                                                                      |
 | `test/core/`              | Hand written tests of the core on a fake `fetch`                                                                                                                                        |
+| `test/next/`              | Hand written tests of the Next.js helpers on a fake `fetch` and fake cookie stores                                                                                                      |
 | `test/integration/`       | Hand written tests against a real Orvano from the shared SDK test server                                                                                                                |
 | `test/fixture/generated/` | Generated from the fixture contract in `tools/fixtures/sdk-contract/`                                                                                                                   |
 

@@ -10,7 +10,7 @@
     "astro": "astro",
     "tokens": "node scripts/tokens.mjs",
     "tokens:check": "node scripts/tokens.mjs --check",
-    "samples:check": "tsc --noEmit -p samples/typescript",
+    "samples:check": "tsc --noEmit -p samples/typescript && tsc --noEmit -p samples/next",
     "lint": "node scripts/tokens.mjs --check && node scripts/check-colours.mjs && node scripts/check-samples.mjs && eslint --max-warnings 0 .",
     "typecheck": "astro check && pnpm run samples:check",
     "test": "node --test scripts/",
@@ -30,10 +30,13 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65.1",
     "@types/node": "^26",
+    "@types/react": "^19",
     "eslint": "^10.15.0",
     "eslint-plugin-astro": "^3.2.2",
     "globals": "^17.14.0",
+    "next": "16.4.6",
     "orvano": "workspace:*",
+    "react": "19.3.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0"
   }

@@ -10,6 +10,8 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-06 by [spec 0019](../specs/0019-typescript-sdk-core/index.md): `orvano/server` throws in browsers and in React Native apps, both when it loads (the `browser` and `react-native` export conditions point at a module that throws) and when `createAdminClient` runs there; Node, Bun, Deno and edge workers load it normally.
 
+> Amended 2026-12-06 by [spec 0023](../specs/0023-nextjs-helpers/index.md): the `orvano` package still has no runtime dependency; its three Next.js entries, `orvano/next`, `orvano/next/proxy` and `orvano/next/client`, have `next` (16 and later) and `react` (19 and later) as optional peer dependencies. The repo gains `examples/next`, a sample app in the pnpm workspace.
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.
@@ -325,7 +327,7 @@ Status: **locked** for v1. Every SDK covers only v1 features: auth (five methods
 | --- | --- | --- | --- |
 | `orvano` | pub.dev | Pure Dart: Dart servers, Dart functions | Client and server (API key) modes, all v1 services, realtime |
 | `orvano_flutter` | pub.dev | Flutter apps | Wraps `orvano`; native Google and Apple sign-in, secure token storage, deep-link handling for magic links, `AuthStateBuilder`, realtime `Stream`s |
-| `orvano` | npm | Browser, React Native, Node, Bun, Deno | One package, one version. Root import = isomorphic client; `orvano/server` = server-key admin surface (throws in browsers); `orvano/next` = Next.js helpers. ESM, tree-shakable, no deps beyond `fetch`/`WebSocket` |
+| `orvano` | npm | Browser, React Native, Node, Bun, Deno | One package, one version. Root import = isomorphic client; `orvano/server` = server-key admin surface (throws in browsers); `orvano/next` = Next.js helpers (`orvano/next/proxy`, `orvano/next/client` beside it; `next` and `react` as optional peers). ESM, tree-shakable, no runtime deps beyond `fetch`/`WebSocket` |
 | `Orvano.Sdk` | NuGet | Server-side C# (.NET functions, .NET backends) | Server-key surface for all v1 services |
 
 `orvano/next` gives `createServerClient()` for Server Components, Server Actions and Route Handlers, cookie sessions, a middleware that refreshes tokens, and `<OrvanoProvider>` for client components.

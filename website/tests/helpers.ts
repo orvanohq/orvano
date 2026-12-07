@@ -39,6 +39,7 @@ export const pages = [
   ["Rate limits", "/docs/api/rate-limits/"],
   ["Contract", "/docs/api/contract/"],
   ["TypeScript SDK", "/docs/sdks/typescript/"],
+  ["Next.js", "/docs/sdks/nextjs/"],
   ["Dart SDK", "/docs/sdks/dart/"],
 ] as const;
 
