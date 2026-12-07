@@ -23,6 +23,7 @@ dotnet test --solution Orvano.slnx               # test (Microsoft.Testing.Platf
 pnpm --filter @orvano/console test:e2e           # console Playwright and axe tests (build the console first)
 pnpm --filter @orvano/website test:e2e           # docs Playwright and axe tests (build the docs site first)
 pnpm --filter @orvano/example-next test:e2e      # the Next.js sample against the shared SDK test server (start tools/Orvano.SdkTestServer first)
+cd sdks/dart/orvano_flutter && flutter analyze --fatal-infos && flutter test   # the Flutter package (Flutter 3.44 or newer)
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # regenerate contract/ (add --check to compare only)
 dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs from contract/ (add --check to compare only)
@@ -81,5 +82,6 @@ Candidates found by `/architect`, not installed (read before trusting): `aaronon
 - [tools/AGENTS.md](tools/AGENTS.md): the SDK generator (`Orvano.SdkGen`), its templates and fixture contract
 - [sdks/AGENTS.md](sdks/AGENTS.md): the TypeScript and Dart SDK packages, hand written seam plus generated folders
 - [examples/next/AGENTS.md](examples/next/AGENTS.md): the Next.js sample app for the `orvano/next` helpers, and its Playwright suite
+- [examples/flutter/AGENTS.md](examples/flutter/AGENTS.md): the Flutter sample app for `orvano_flutter` on iOS and Android
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

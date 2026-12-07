@@ -9,6 +9,7 @@ The Orvano SDK packages, MIT licensed, none published yet. Each package is a han
 | `orvano` (npm) | `ts/orvano/` | `orvano` exports the seam and the client services, `orvano/server` the seam and the server services; `orvano/next`, `orvano/next/proxy` and `orvano/next/client` are the Next.js helpers (spec 0023) |
 | `@orvano/management` (npm, private) | `ts/management/` | The `management` operations, for the console only; never published, so no app bundle holds admin methods. It imports the seam from `orvano` |
 | `orvano` (pub) | `dart/orvano/` | `package:orvano/orvano.dart` (seam and client services) and `package:orvano/server.dart` (seam and server services) |
+| `orvano_flutter` (pub) | `dart/orvano_flutter/` | `OrvanoFlutter` for iOS and Android on top of `orvano` (spec 0025): secure session storage, native Google and Apple sign in, the browser flow to an app scheme, links, `AuthStateBuilder` and `OrvanoProvider`; it re-exports `orvano.dart`, never `server.dart` |
 
 ## Commands
 
@@ -22,6 +23,7 @@ pnpm --filter @orvano/example-next test:e2e   # the Next.js sample (examples/nex
 pnpm --filter orvano test:integration   # against the shared SDK test server (spec 0020); skips without .sdk-test-server.json, fails in CI
 cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
 cd sdks/dart/orvano && dart test -P integration   # against the shared SDK test server (spec 0020); fails with the start command when .sdk-test-server.json is missing
+cd sdks/dart/orvano_flutter && flutter pub get && flutter analyze --fatal-infos && flutter test   # the Flutter package (spec 0025)
 ```
 
 ## Conventions
@@ -38,10 +40,13 @@ cd sdks/dart/orvano && dart test -P integration   # against the shared SDK test 
 - In `ts/orvano/src/core/`: `create-transport.ts` (requests, retries, timeouts, the `Credential` hook), `session.ts` (the user session: store, refresh, sign out, events), `store.ts`, `email-link.ts`, `oauth.ts` (`startOAuth` and its kept PKCE verifier, spec 0022), `create-client.ts` and `create-admin-client.ts` (the two entry points), `errors.ts`, `options.ts`, `runtime.ts`. The refresh margin, refresh budget and `Retry-After` cap are constants there, not options.
 - In `ts/orvano/src/next/` (spec 0023): `server.ts` (the `orvano/next` entry), `proxy.ts`, `client.ts` and `client/` (`"use client"` modules), `server-client.ts`, `route-handlers.ts`, `provider.ts`, `config.ts`, `cookies.ts`, `jwt.ts`, `refresh.ts`, `errors.ts`. Only `src/next/` may import `next` (`next/headers.js`, `next/server.js`, `next/navigation.js`, with the `.js` ending, since Next has no exports map) or `react`; `client/` imports only `react`, `next/navigation.js` and its own siblings, and `proxy.ts` and what it imports never import `react` or the client, server or route handler modules (ESLint fails each). `process.env` is read only for `ORVANO_URL`, `NEXT_PUBLIC_ORVANO_URL` and `NEXT_PUBLIC_ORVANO_PROJECT`; the browser never reads `ORVANO_URL`.
 - `next` and `react` are optional peers of `orvano`, never `dependencies`; `test:dist` checks that, the `"use client"` line in the built client modules, and a Next.js consumer of the three entries.
-- `examples/next/` is the Next.js sample (`@orvano/example-next`, a workspace package): its Playwright suite runs in the `sdk-integration` CI job, and `ci-changes.sh` maps `examples/*` to the `web` and `sdk_integration` jobs.
+- `examples/next/` is the Next.js sample (`@orvano/example-next`, a workspace package): its Playwright suite runs in the `sdk-integration` CI job, and `ci-changes.sh` maps `examples/*` to the `web` and `sdk_integration` jobs, except `examples/flutter/`, which only sets `flutter`.
 - In `dart/orvano/lib/src/client/`: `http_transport.dart` (requests, retries, timeouts, the abort race), `credentials.dart` (the internal key or session hook), `session.dart` (`SessionManager`: storage, adopt by answer shape, one refresh flight, sign out rules, `changes`), `auth_link.dart`, `pkce.dart` (the PKCE verifier and a small SHA-256, so the package keeps `http` as its only dependency; spec 0022), `errors.dart` (the sealed `OrvanoException` family), `orvano.dart` and `orvano_server.dart` (the two entry points), `validation.dart`, `seams.dart` (clock, random and delay for tests). The refresh margin, refresh window and `Retry-After` cap are constants there, not options.
 - The Dart package's floor is Dart 3.8 (`sdk: ^3.8.0`): hand written Dart uses nothing newer (no dot shorthands). CI runs it on the newest stable and on 3.8 with a `pubspec_overrides.yaml` for an older `test`. `orvanoSdkVersion` in `version.dart` must equal `pubspec.yaml`'s `version` (a test checks it).
 - Dart unit tests go through a fake `http.Client` (`test/support/`) or the fake transport; tests against a real server are tagged `integration` in `test/integration/`, which plain `dart test` skips (`dart_test.yaml`).
+- In `dart/orvano_flutter/lib/src/` (spec 0025): `orvano_flutter.dart` (`OrvanoFlutter.initialize`, the sign in methods, one sign in at a time), `secure_session_storage.dart` (key `orvano.session.<project>`), `nonce.dart` (the raw nonce goes to Orvano, its hex SHA-256 to the sheet), `link_results.dart`, `widgets.dart` (`AuthStateBuilder`, `OrvanoProvider`), `errors.dart` (`OrvanoSignInException`) and `seams.dart` (`PluginSeams`, the one place the plugins are called; tests replace it, the library never exports it).
+- `orvano_flutter`'s floor is Flutter 3.44 (`flutter: ">=3.44.0"`). CI runs the `flutter` job ("Flutter SDK analyze, test and build": format, analyze and test the package, analyze the sample and `website/samples/flutter/`, build the sample's debug APK) and the `flutter-floor` job ("Flutter SDK on Flutter 3.44"); `ci-changes.sh` sets `flutter` for `sdks/dart/`, `examples/flutter/` and `website/samples/flutter/`.
+- Flutter package tests run with no device: the fakes in `test/support/fakes.dart` (a fake server `http.Client`, secure storage, Google, Apple and the browser) stand in through `PluginSeams` and the platform interfaces.
 - The `orvano` image copies `sdks/ts` because the console imports `@orvano/management` (`deploy/orvano.Dockerfile`).
 
 ## Agent skills
@@ -59,5 +64,6 @@ Declined: the Dart MCP server (`dart mcp-server`)
 - [0020 Dart SDK core](../docs/specs/0020-dart-sdk-core/index.md)
 - [0022 Google and Apple sign in](../docs/specs/0022-google-apple-sign-in/index.md) (`startOAuth`, the oauth link)
 - [0023 Next.js helpers](../docs/specs/0023-nextjs-helpers/index.md)
+- [0025 Flutter SDK](../docs/specs/0025-flutter-sdk/index.md) (`orvano_flutter`, `signInWithIdToken`)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._

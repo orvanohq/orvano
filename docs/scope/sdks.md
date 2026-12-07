@@ -60,20 +60,20 @@ Spec [0023](../specs/0023-nextjs-helpers/index.md) · code in `sdks/ts/orvano/sr
 - [x] Verify it: `/check verify next.js helpers`
 - [x] Test it: `/test next.js helpers`
 
-### 26. Flutter SDK · Beta · in-progress
+### 26. Flutter SDK · Beta · done
 The `orvano_flutter` package, with the native pieces a mobile app needs.
 **Done when:** the package wraps the Dart SDK with native Google and Apple sign in, secure token storage, deep link handling for magic links and `AuthStateBuilder`; a sample app signs in on iOS and Android.
 **From spec 0020:** builds on the Dart core's `SessionStorage` (secure storage implements it), `session.changes` (under `AuthStateBuilder`), `session.handleLink` (deep links; clearing the link is the app's) and the `httpClient` parameter (native HTTP clients).
 Spec [0025](../specs/0025-flutter-sdk/index.md) · code in `sdks/dart/orvano_flutter/`, `examples/flutter/`, `server/src/Modules/Orvano.Modules.Auth/OAuth/`
 - [x] Design it (spec): `/architect flutter sdk`
-- [ ] Build it: `/develop flutter sdk`
-  - [ ] The thread: the ID token endpoint, `native_client_ids`, the package with secure storage and Apple, the `flutter` CI job (AC-1, AC-4, AC-7, AC-10 to AC-12, AC-14, AC-21)
-  - [ ] Token checks in full, single use, limits and no leaks (AC-2, AC-3, AC-8)
-  - [ ] App scheme redirects, the test server and stub, the Dart integration cases (AC-5, AC-6, AC-9)
-  - [ ] The package in full: Google, the browser flow, links, `AuthStateBuilder` (AC-13 to AC-19)
-  - [ ] The sample app, the APK build and the floor job, docs and amendments (AC-20 to AC-22)
-- [ ] Verify it: `/check verify flutter sdk`
-- [ ] Test it: `/test flutter sdk`
+- [x] Build it: `/develop flutter sdk`
+  - [x] The thread: the ID token endpoint, `native_client_ids`, the package with secure storage and Apple, the `flutter` CI job (AC-1, AC-4, AC-7, AC-10 to AC-12, AC-14, AC-21)
+  - [x] Token checks in full, single use, limits and no leaks (AC-2, AC-3, AC-8)
+  - [x] App scheme redirects, the test server and stub, the Dart integration cases (AC-5, AC-6, AC-9)
+  - [x] The package in full: Google, the browser flow, links, `AuthStateBuilder` (AC-13 to AC-19)
+  - [x] The sample app, the APK build and the floor job, docs and amendments (AC-20 to AC-22)
+- [x] Verify it: `/check verify flutter sdk`
+- [x] Test it: `/test flutter sdk`
 
 ## M6 (Phase 2: Core services)
 
