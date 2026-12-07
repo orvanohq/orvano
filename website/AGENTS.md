@@ -18,7 +18,7 @@ The Orvano documentation, npm package `@orvano/website` (private), built with As
 | `src/components/SiteTitle.astro` | The header mark and "Orvano" title |
 | `src/components/ErrorCode.astro` | One error code on `docs/api/errors.mdx`, a heading whose `id` is the code, so every problem's `docs_url` lands on it |
 | `src/components/ErrorList.astro` | The whole code list on `docs/api/errors.mdx`, grouped by area and rendered from the `errors` collection |
-| `samples/` | Code samples pages show; `samples/typescript/` compiles under its own strict `tsconfig.json` against the workspace `orvano` package (TypeScript samples call Orvano through the SDK, not a bare `fetch`) |
+| `samples/` | Code samples pages show; `samples/typescript/` compiles under its own strict `tsconfig.json` against the workspace `orvano` package (TypeScript samples call Orvano through the SDK, not a bare `fetch`); `samples/dart/` is a Dart package with a path dependency on `sdks/dart/orvano`, analyzed by the Dart CI job |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/check-samples.mjs` | Fails `lint` on code fences outside the inline allow list, direct `<Code>`, and samples no page shows |
 | `tests/` | Playwright and axe tests against the built site |
@@ -40,6 +40,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - Every service feature ships a docs page with a code sample that CI compiles.
 - Voice follows the design system: plain, second person, sentence case, no exclamation marks.
 - Code a reader might copy goes in a file under `samples/` and onto the page with `<Sample file="typescript/name.ts">`, never a `ts` fence or a direct `<Code>`. Only bash, sh, json, jsonc, yaml, toml, dotenv, http, text and diff may be written inline; a new language goes into `check-samples.mjs` on purpose.
+- `Sample.astro` picks a sample's language by its file ending (`.ts`, `.dart`); a new sample language adds its ending there. `check-samples.mjs` treats the setup files (`tsconfig.json`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `.gitignore`) and dot folders (`.dart_tool/`) as no samples.
 - The error code list on `docs/api/errors.mdx` is generated from `contract/errors.yaml` by `<ErrorList />`; never add a code by hand. A Playwright test fails when a code in the file has no anchor on the page (spec 0007).
 - Every page sits under `src/content/docs/docs/` and gets a sidebar entry in `astro.config.mjs`. Example addresses use `https://orvano.example.com`.
 - Colours only through the token names (`var(--brand)`, `var(--surface-subtle)`); `lint` rejects hex values and colour functions with literals.

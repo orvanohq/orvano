@@ -25,6 +25,7 @@ pnpm --filter @orvano/website test:e2e           # docs Playwright and axe tests
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # regenerate contract/ (add --check to compare only)
 dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs from contract/ (add --check to compare only)
+dotnet run --project tools/Orvano.SdkTestServer   # a real Orvano for the SDK integration tests (needs Docker); then `dart test -P integration` or `pnpm --filter orvano test:integration`
 ```
 
 ## Specs

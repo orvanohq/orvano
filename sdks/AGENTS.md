@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Orvano SDK packages, MIT licensed, none published yet. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The TypeScript core that sends requests and keeps sessions is in `ts/orvano/src/core/` (feature 21, spec 0019); the Dart core comes with feature 22. Each package's README maps its folders.
+The Orvano SDK packages, MIT licensed, none published yet. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The TypeScript core that sends requests and keeps sessions is in `ts/orvano/src/core/` (feature 21, spec 0019); the Dart core is in `dart/orvano/lib/src/client/` (feature 22, spec 0020). Each package's README maps its folders.
 
 | Package | Path | What it is |
 |---|---|---|
@@ -20,6 +20,7 @@ pnpm --filter orvano --filter @orvano/management lint   # typescript-eslint stri
 pnpm --filter orvano build && pnpm --filter orvano test:dist   # build dist/, pack it, check the exports and a consumer with no DOM lib
 pnpm --filter orvano test:integration   # against the shared SDK test server (spec 0020); skips without .sdk-test-server.json, fails in CI
 cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
+cd sdks/dart/orvano && dart test -P integration   # against the shared SDK test server (spec 0020); fails with the start command when .sdk-test-server.json is missing
 ```
 
 ## Conventions
@@ -34,6 +35,9 @@ cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
 - The TypeScript packages export their `.ts` sources directly (`exports` points at `src/`) inside the workspace; `orvano`'s `publishConfig` swaps in `dist/` (built by `tsconfig.build.json`) for publishing, with the server runtimes (`workerd`, `edge-light`, `worker`, `deno`, `bun`, `node`) before `browser` and `react-native`, which point `orvano/server` at the throwing `server-browser` module.
 - `ts/orvano/src/` runs on every runtime: no `node:` import, `process`, `Buffer`, `require`, `__dirname` or `console` (ESLint fails them); reach browser APIs only through `core/runtime.ts`.
 - In `ts/orvano/src/core/`: `create-transport.ts` (requests, retries, timeouts, the `Credential` hook), `session.ts` (the user session: store, refresh, sign out, events), `store.ts`, `email-link.ts`, `create-client.ts` and `create-admin-client.ts` (the two entry points), `errors.ts`, `options.ts`, `runtime.ts`. The refresh margin, refresh budget and `Retry-After` cap are constants there, not options.
+- In `dart/orvano/lib/src/client/`: `http_transport.dart` (requests, retries, timeouts, the abort race), `credentials.dart` (the internal key or session hook), `session.dart` (`SessionManager`: storage, adopt by answer shape, one refresh flight, sign out rules, `changes`), `auth_link.dart`, `errors.dart` (the sealed `OrvanoException` family), `orvano.dart` and `orvano_server.dart` (the two entry points), `validation.dart`, `seams.dart` (clock, random and delay for tests). The refresh margin, refresh window and `Retry-After` cap are constants there, not options.
+- The Dart package's floor is Dart 3.8 (`sdk: ^3.8.0`): hand written Dart uses nothing newer (no dot shorthands). CI runs it on the newest stable and on 3.8 with a `pubspec_overrides.yaml` for an older `test`. `orvanoSdkVersion` in `version.dart` must equal `pubspec.yaml`'s `version` (a test checks it).
+- Dart unit tests go through a fake `http.Client` (`test/support/`) or the fake transport; tests against a real server are tagged `integration` in `test/integration/`, which plain `dart test` skips (`dart_test.yaml`).
 - The `orvano` image copies `sdks/ts` because the console imports `@orvano/management` (`deploy/orvano.Dockerfile`).
 
 ## Agent skills
@@ -48,5 +52,6 @@ Declined: the Dart MCP server (`dart mcp-server`)
 
 - [0015 SDK generator](../docs/specs/0015-sdk-generator/index.md)
 - [0019 TypeScript SDK core](../docs/specs/0019-typescript-sdk-core/index.md)
+- [0020 Dart SDK core](../docs/specs/0020-dart-sdk-core/index.md)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._
