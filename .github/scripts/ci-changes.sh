@@ -8,12 +8,12 @@
 # Try it locally: git diff --name-only origin/main... | .github/scripts/ci-changes.sh
 set -euo pipefail
 
-dotnet=false web=false dart=false dart_integration=false console_e2e=false docs_e2e=false images=false
+dotnet=false web=false dart=false sdk_integration=false console_e2e=false docs_e2e=false images=false
 
 if [[ "${1:-}" == --all ]]; then
-  dotnet=true web=true dart=true dart_integration=true console_e2e=true docs_e2e=true images=true
-  printf 'dotnet=%s\nweb=%s\ndart=%s\ndart_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
-    "$dotnet" "$web" "$dart" "$dart_integration" "$console_e2e" "$docs_e2e" "$images"
+  dotnet=true web=true dart=true sdk_integration=true console_e2e=true docs_e2e=true images=true
+  printf 'dotnet=%s\nweb=%s\ndart=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
+    "$dotnet" "$web" "$dart" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
   exit 0
 fi
 
@@ -38,7 +38,7 @@ while IFS= read -r path; do
   case "$path" in
     # The CI itself: run everything.
     .github/workflows/* | .github/scripts/ci-changes.sh | .gitattributes)
-      dotnet=true web=true dart=true dart_integration=true console_e2e=true docs_e2e=true images=true
+      dotnet=true web=true dart=true sdk_integration=true console_e2e=true docs_e2e=true images=true
       continue
       ;;
   esac
@@ -73,11 +73,11 @@ while IFS= read -r path; do
     sdks/dart/* | website/samples/dart/*) dart=true ;;
   esac
 
-  # Dart SDK integration tests: the SDK, the server it talks to and the tool that starts it.
+  # SDK integration tests (Dart and TypeScript): the SDKs, the server they talk to and the tool that starts it.
   case "$path" in
-    sdks/dart/* | server/* | contract/* | tools/Orvano.SdkTestServer/*) dart_integration=true ;;
+    sdks/dart/* | sdks/ts/* | server/* | contract/* | tools/Orvano.SdkTestServer/*) sdk_integration=true ;;
   esac
-  if dotnet_root "$path"; then dart_integration=true; fi
+  if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
 
   # Console Playwright and axe tests. The console imports the TypeScript SDK packages.
   case "$path" in
@@ -99,5 +99,5 @@ while IFS= read -r path; do
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
 done
 
-printf 'dotnet=%s\nweb=%s\ndart=%s\ndart_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
-  "$dotnet" "$web" "$dart" "$dart_integration" "$console_e2e" "$docs_e2e" "$images"
+printf 'dotnet=%s\nweb=%s\ndart=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
+  "$dotnet" "$web" "$dart" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
