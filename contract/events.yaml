@@ -390,6 +390,36 @@ events:
         - "invitation_id"
         - "reason"
       additionalProperties: false
+  - type: "magic_link.requested"
+    summary: "A sign in link was emailed"
+    description: "Sent when someone asks for a magic link and Orvano queues the email. The user is null when no user has the email yet; using the link creates one when create_user is true. A newer link replaces the older one."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        user_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        email_id:
+          type: "string"
+          pattern: "^eml_[0-9a-hjkmnp-tv-z]{26}$"
+        expires_at:
+          type: "string"
+          format: "date-time"
+        create_user:
+          type: "boolean"
+      required:
+        - "project_id"
+        - "user_id"
+        - "email_id"
+        - "expires_at"
+        - "create_user"
+      additionalProperties: false
   - type: "member.added"
     summary: "A member was added to an organization"
     description: "Sent when an account joins an organization with a role. The account that claims the instance joins as `admin`."
@@ -483,6 +513,36 @@ events:
         - "organization_id"
         - "name"
         - "slug"
+      additionalProperties: false
+  - type: "passcode.requested"
+    summary: "A sign in code was emailed"
+    description: "Sent when someone asks for a one time passcode and Orvano queues the email. The user is null when no user has the email yet; using the code creates one when create_user is true. A newer code replaces the older one."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        user_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        email_id:
+          type: "string"
+          pattern: "^eml_[0-9a-hjkmnp-tv-z]{26}$"
+        expires_at:
+          type: "string"
+          format: "date-time"
+        create_user:
+          type: "boolean"
+      required:
+        - "project_id"
+        - "user_id"
+        - "email_id"
+        - "expires_at"
+        - "create_user"
       additionalProperties: false
   - type: "platform.created"
     summary: "A platform was registered"
@@ -743,7 +803,7 @@ events:
       additionalProperties: false
   - type: "user.created"
     summary: "A user was created"
-    description: "Sent when an end user is created: by a server key, or by signing up with an email and a password. Its audit row records only whether an email and a password were set, never the email."
+    description: "Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link or a passcode. Its audit row records only whether an email and a password were set, never the email."
     resource: null
     payload:
       type: "object"
@@ -765,7 +825,7 @@ events:
       additionalProperties: false
   - type: "user.email_verified"
     summary: "A user verified their email"
-    description: "Sent when a user proves their email, from a verification link or by completing a password reset. It proves the inbox, not who set the password."
+    description: "Sent when a user proves their email: from a verification link, by completing a password reset, or by signing in with a magic link or a passcode. It proves the inbox, not who set the password."
     resource: null
     payload:
       type: "object"
@@ -785,7 +845,7 @@ events:
       additionalProperties: false
   - type: "user.password_changed"
     summary: "A user's password changed"
-    description: "Sent when a user sets a new password, by a reset (which ends every session of the user) or a change (which ends every other session)."
+    description: "Sent when a user's password changes: a reset (which ends every session of the user), a change (which ends every other session), or a clear, when a passwordless sign in proves the inbox of a user whose password was set before the email was verified (which ends every older session)."
     resource: null
     payload:
       type: "object"
@@ -882,7 +942,7 @@ events:
       additionalProperties: false
   - type: "user_session.ended"
     summary: "A user session ended"
-    description: "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, or a password reset or change. Its access tokens are refused from the next request."
+    description: "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, or a passwordless sign in that cleared a password set before the email was verified. Its access tokens are refused from the next request."
     resource: null
     payload:
       type: "object"

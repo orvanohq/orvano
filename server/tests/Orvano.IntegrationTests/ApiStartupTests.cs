@@ -147,6 +147,7 @@ public sealed class ApiStartupTests
             ["email.send_failed"] = 502,
             ["email.template_not_found"] = 404,
             ["auth.email_token_invalid"] = 400,
+            ["auth.passcode_invalid"] = 400,
             ["auth.email_not_configured"] = 409,
             ["auth.email_already_verified"] = 409,
             ["auth.current_password_wrong"] = 403,

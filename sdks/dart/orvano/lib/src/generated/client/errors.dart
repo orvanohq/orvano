@@ -36,6 +36,9 @@ abstract final class OrvanoErrorCodes {
   /// Email or password is wrong
   static const String authInvalidCredentials = 'auth.invalid_credentials';
 
+  /// Code not valid
+  static const String authPasscodeInvalid = 'auth.passcode_invalid';
+
   /// No password yet
   static const String authPasswordNotSet = 'auth.password_not_set';
 

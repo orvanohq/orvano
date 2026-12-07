@@ -77,6 +77,126 @@ class AuthService {
     return User.fromJson(json as Map<String, Object?>);
   }
 
+  /// Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.
+  ///
+  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  Future<void> sendMagicLink({
+    required String email,
+    required String redirectUrl,
+    bool? createUser,
+    String? idempotencyKey,
+  }) async {
+    await _transport.request(
+      ApiCall(
+        operation: 'auth.send_magic_link',
+        method: 'POST',
+        path: '/v1/auth/magic_link',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'redirect_url': redirectUrl,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+      ),
+    );
+  }
+
+  /// Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<UserTokens> signInWithMagicLink({
+    required String token,
+    String? idempotencyKey,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_magic_link',
+        method: 'POST',
+        path: '/v1/auth/magic_link/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'token': token,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+      ),
+    );
+    return UserTokens.fromJson(json as Map<String, Object?>);
+  }
+
+  /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
+  ///
+  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  Future<void> sendPasscode({
+    required String email,
+    bool? createUser,
+    String? idempotencyKey,
+  }) async {
+    await _transport.request(
+      ApiCall(
+        operation: 'auth.send_passcode',
+        method: 'POST',
+        path: '/v1/auth/passcode',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+      ),
+    );
+  }
+
+  /// Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.passcode_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<UserTokens> signInWithPasscode({
+    required String email,
+    required String code,
+    String? idempotencyKey,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_passcode',
+        method: 'POST',
+        path: '/v1/auth/passcode/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'code': code,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+      ),
+    );
+    return UserTokens.fromJson(json as Map<String, Object?>);
+  }
+
   /// Change the signed in user's password. Every other session of the user ends; this one keeps working.
   ///
   /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.current_password_wrong`, `auth.password_not_set`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
@@ -436,6 +556,122 @@ class AuthDryRun {
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.
+  ///
+  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  Future<DryRunResult<void>> sendMagicLink({
+    required String email,
+    required String redirectUrl,
+    bool? createUser,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.send_magic_link',
+        method: 'POST',
+        path: '/v1/auth/magic_link',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'redirect_url': redirectUrl,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
+  }
+
+  /// Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<DryRunResult<UserTokens>> signInWithMagicLink({required String token}) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_magic_link',
+        method: 'POST',
+        path: '/v1/auth/magic_link/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'token': token,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
+  ///
+  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  Future<DryRunResult<void>> sendPasscode({
+    required String email,
+    bool? createUser,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.send_passcode',
+        method: 'POST',
+        path: '/v1/auth/passcode',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
+  }
+
+  /// Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.passcode_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<DryRunResult<UserTokens>> signInWithPasscode({
+    required String email,
+    required String code,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_passcode',
+        method: 'POST',
+        path: '/v1/auth/passcode/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'email': email,
+          'code': code,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Change the signed in user's password. Every other session of the user ends; this one keeps working.
