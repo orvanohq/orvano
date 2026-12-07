@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.Sessions;
 using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -23,9 +26,9 @@ public sealed partial class AccountResetTests(PostgresFixture postgres, MailpitF
 
     /// <summary>A host with a developer whose email is new, then SMTP to Mailpit (saved after the join, so no invite email goes to it).</summary>
     private async Task<(OrvanoAppFactory Host, string Owner, TestSession Admin, HttpClient Client, string Email, TestSession Member)> StartAsync(bool smtp = true,
-        IReadOnlyDictionary<string, string>? more = null)
+        IReadOnlyDictionary<string, string>? more = null, Action<IServiceCollection>? configure = null)
     {
-        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel, more);
+        var (host, owner, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel, more, configure);
         var client = host.Client();
         var email = NewEmail();
         var (_, member) = await host.JoinAsync(admin, "developer", Cancel, email);
@@ -326,5 +329,119 @@ public sealed partial class AccountResetTests(PostgresFixture postgres, MailpitF
         {
             answer.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task A_breached_password_answers_400_and_keeps_the_token()
+    {
+        // covers: AC-12 (the console password rules, with the breached check, apply to a reset)
+        var range = new FakeRangeHandler { Answer = (_, _) => Task.FromResult(FakeRangeHandler.Listing(NewPassword)) };
+        var (host, owner, _, client, email, _) = await StartAsync(more: BreachTestSupport.On(), configure: services => services.UseFakeRange(range));
+        await using var _h = host;
+        using var _c = client;
+        await client.SendAsync(Recover(email), Cancel);
+        var token = await TokenToAsync(host, email);
+
+        var problem = await ProblemAsync(await client.SendAsync(Reset(token), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
+        Assert.Equal("password", error.GetProperty("field").GetString());
+        Assert.Equal("breached", error.GetProperty("code").GetString());
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_password_resets", Cancel));
+
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Reset(token, "yet another passphrase"), Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_reset_clears_the_accounts_sign_in_lock()
+    {
+        // covers: AC-12 (after the commit the reset clears the sign in lock)
+        var (host, owner, _, client, email, _) = await StartAsync(more: new Dictionary<string, string> { ["Auth:SignIn:MaxFailures"] = "2" });
+        await using var _h = host;
+        using var _c = client;
+        for (var i = 0; i < 2; i++)
+        {
+            await ProblemAsync(await client.PostAsJsonAsync("/v1/account/sessions", new { email, password = "not the right passphrase" }, Cancel), HttpStatusCode.Unauthorized, "auth.invalid_credentials");
+        }
+
+        await ProblemAsync(await client.PostAsJsonAsync("/v1/account/sessions", new { email, password = MemberPassword }, Cancel), HttpStatusCode.TooManyRequests, "auth.sign_in_throttled");
+
+        await client.SendAsync(Recover(email), Cancel);
+        var token = await TokenToAsync(host, email);
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Reset(token), Cancel)).StatusCode);
+
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.sign_in_failures", Cancel));
+        await host.SignInAsync(Cancel, email, NewPassword);
+    }
+
+    [Fact]
+    public async Task Deleting_the_account_removes_its_reset_row()
+    {
+        // covers: AC-14 (cascade)
+        var (host, owner, _, client, email, _) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        await client.SendAsync(Recover(email), Cancel);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_password_resets", Cancel));
+
+        var account = Guid.Parse(await ScalarAsync<string>(owner, "SELECT id::text FROM auth.accounts WHERE email = $1", Cancel, email) ?? throw new InvalidOperationException("No account."));
+        await ExecuteAsync(owner, "DELETE FROM auth.accounts WHERE id = $1", Cancel, account);
+
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_password_resets", Cancel));
+    }
+
+    [Fact]
+    public async Task A_recovery_dry_run_answers_202_and_commits_nothing()
+    {
+        // covers: AC-10 (dry run: the envelope of spec 0006 with the real 202 inside)
+        var (host, owner, _, client, email, _) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        var events = await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events", Cancel);
+
+        using var dry = Recover(email);
+        dry.Headers.Add("Orvano-Dry-Run", "true");
+        using var response = await client.SendAsync(dry, Cancel);
+        var envelope = await JsonAsync(response, HttpStatusCode.OK, Cancel);
+        Assert.Equal(202, envelope.GetProperty("status").GetInt32());
+
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_password_resets", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'email.send_account'", Cancel));
+        Assert.Equal(events, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events", Cancel));
+
+        // The real request after it still sends a link.
+        Assert.Equal(HttpStatusCode.Accepted, (await client.SendAsync(Recover(email), Cancel)).StatusCode);
+        Assert.NotEmpty(await TokenToAsync(host, email));
+    }
+
+    [Fact]
+    public async Task A_sign_in_or_password_change_that_verified_the_old_password_while_a_reset_committed_is_refused()
+    {
+        // covers: AC-12 (the account row lock and the hash check)
+        using var hasher = new TestHasher();
+        var (host, owner, _, client, email, member) = await StartAsync(configure: services => services.Replace(ServiceDescriptor.Singleton<IPasswordHasher>(hasher)));
+        await using var _h = host;
+        using var _c = client;
+        var sessions = await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_sessions", Cancel);
+
+        hasher.Block();
+        var signIn = client.PostAsJsonAsync("/v1/account/sessions", new { email, password = MemberPassword }, Cancel);
+        await PipelineTestHost.WaitUntilAsync(() => hasher.Inside == 1, TimeSpan.FromSeconds(10), "the sign in to verify");
+        var replaced = Argon2idPasswordHasher.HashWith(NewPassword, 65_536, 3);
+        await ExecuteAsync(owner, "UPDATE auth.accounts SET password_hash = $1 WHERE email = $2", Cancel, replaced, email);
+        hasher.Release();
+
+        await ProblemAsync(await signIn, HttpStatusCode.Unauthorized, "auth.invalid_credentials");
+        Assert.Equal(sessions, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.account_sessions", Cancel));
+
+        // A change that verified the hash now replaced is refused too, and the newer hash stays.
+        hasher.Block();
+        var change = client.SendAsync(Request(HttpMethod.Patch, "/v1/account", member, new { current_password = NewPassword, new_password = "a change that lost the race" }), Cancel);
+        await PipelineTestHost.WaitUntilAsync(() => hasher.Inside == 1, TimeSpan.FromSeconds(10), "the change to verify");
+        var newer = Argon2idPasswordHasher.HashWith("the reset that won the race", 65_536, 3);
+        await ExecuteAsync(owner, "UPDATE auth.accounts SET password_hash = $1 WHERE email = $2", Cancel, newer, email);
+        hasher.Release();
+
+        await ProblemAsync(await change, HttpStatusCode.Forbidden, "account.current_password_wrong");
+        Assert.Equal(newer, await ScalarAsync<string>(owner, "SELECT password_hash FROM auth.accounts WHERE email = $1", Cancel, email));
     }
 }

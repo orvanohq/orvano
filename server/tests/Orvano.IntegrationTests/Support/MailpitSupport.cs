@@ -209,6 +209,34 @@ public static class EmailTestSupport
         return id;
     }
 
+    /// <summary>Queues an account email through <c>IAccountEmails</c> in its own transaction, committed or rolled back (spec 0024).</summary>
+    public static async Task<EmailId> QueueAccountEmailAsync(this OrvanoAppFactory host, AccountEmailRequest request, CancellationToken cancellationToken, bool commit = true)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
+        await using var connection = await scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var id = await scope.ServiceProvider.GetRequiredService<IAccountEmails>().QueueAsync(connection, transaction, request, cancellationToken);
+        if (commit)
+        {
+            await scope.ServiceProvider.GetRequiredService<ChangeCommitter>().CommitAsync(transaction, cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        return id;
+    }
+
+    /// <summary>A password reset account email for a made up account.</summary>
+    public static AccountEmailRequest ResetEmail(string to, string link, DateTimeOffset expiresAt, string organization = "Acme") =>
+        new(AccountEmailKind.PasswordReset, to, link, expiresAt, organization, AccountId.New(), null, null, null);
+
+    /// <summary>An invitation account email for a made up invitation.</summary>
+    public static AccountEmailRequest InviteEmail(string to, string link, DateTimeOffset expiresAt, string? role = "developer", string? inviter = "Grace Hopper") =>
+        new(AccountEmailKind.Invitation, to, link, expiresAt, "Acme", null, InvitationId.New(), inviter, role);
+
     /// <summary>A link request of <paramref name="kind"/> (any kind but the passcode).</summary>
     public static AuthEmailRequest LinkEmail(string project, AuthEmailKind kind, string to, string link, DateTimeOffset expiresAt, string? user = null) =>
         new(ProjectId.Parse(project, null), kind, to, user is null ? null : UserId.Parse(user, null), link, null, expiresAt);
