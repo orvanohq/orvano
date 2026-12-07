@@ -67,12 +67,12 @@ Rate limits on the endpoints attackers hammer, and the settings page that contro
 **From spec 0023:** apps that sign users in from their server (Next.js through `orvano/next`) reach Orvano from one address; add a trusted way for a server key to name the end user's IP, so limits and session IPs see the real user.
 Spec [0026](../specs/0026-auth-abuse-protection/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/Security/`
 - [x] Design it (spec): `/architect auth abuse protection`
-- [ ] Build it: `/develop auth abuse protection`
-  - [ ] The thread: settings row, cache, `AuthLimiter`, `auth.rate_limited` on password sign in, and reading the settings (AC-1, AC-4, AC-9, AC-18)
-  - [ ] Every limit on every endpoint, the console recovery and the instance switch (AC-4 to AC-9, AC-11, AC-12)
-  - [ ] Changing the settings: validation, event and audit, project lock values and password rules (AC-2, AC-3, AC-5, AC-10)
-  - [ ] Forwarding: the scope, both stages, `orvano/next` and the SDK test server (AC-13 to AC-16)
-  - [ ] Console Security page and close: Auth sub pages, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-15, AC-17, AC-19)
+- [x] Build it: `/develop auth abuse protection`
+  - [x] The thread: settings row, cache, `AuthLimiter`, `auth.rate_limited` on password sign in, and reading the settings (AC-1, AC-4, AC-9, AC-18)
+  - [x] Every limit on every endpoint, the console recovery and the instance switch (AC-4 to AC-9, AC-11, AC-12)
+  - [x] Changing the settings: validation, event and audit, project lock values and password rules (AC-2, AC-3, AC-5, AC-10)
+  - [x] Forwarding: the scope, both stages, `orvano/next` and the SDK test server (AC-13 to AC-16)
+  - [x] Console Security page and close: Auth sub pages, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-15, AC-17, AC-19)
 - [ ] Verify it: `/check verify auth abuse protection`
 - [ ] Test it: `/test auth abuse protection`
 

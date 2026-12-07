@@ -28,6 +28,8 @@ Each caller is counted on its own.
 
 `/healthz`, `/readyz` and `/console` are never limited. Retries and dry runs count like any request.
 
+Sign in, sign up and the auth emails have tighter limits of their own, per address and per email, which answer `auth.rate_limited`. A server rendered app can name each user's real address with a forwarding key. [Abuse protection](/docs/start/abuse-protection/) explains both.
+
 ## For whoever runs the server
 
 The limits are a guard against abuse, not a quota. They live in memory and start again when the server restarts. Change them on the `orvano` service, for example in a `compose.override.yaml` next to `compose.yaml`:

@@ -326,6 +326,13 @@ project_id="$(jq -r .id "$WORK/api.body")"
 [[ "$(jq -r '.data[0].identifier' "$WORK/api.body")" == https://app.example.com ]] || fail "the platform list is wrong: $(cat "$WORK/api.body")"
 pass "POST /v1/projects -> 201, POST and GET /v1/platforms with Orvano-Project"
 
+# Spec 0026, AC-19: a new project reads the instance's auth limits, all defaults, through Caddy.
+[[ "$(api GET /v1/auth/security_settings -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Project: $project_id")" == 200 ]] \
+  || fail "the security settings read did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r '[.limits.sign_in_per_ip.max, .limits.sign_in_per_ip.is_default, (.limits | length), .updated_at] | @csv' "$WORK/api.body")" == '30,true,7,' ]] \
+  || fail "the security settings are not the defaults: $(cat "$WORK/api.body")"
+pass "GET /v1/auth/security_settings -> 200 with the default limits"
+
 # Spec 0013, AC-22: create a server key, call with it, revoke it, and see the refusal, all through Caddy.
 [[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
   -d '{"name":"Smoke backend","scopes":["database.read"]}')" == 201 ]] \

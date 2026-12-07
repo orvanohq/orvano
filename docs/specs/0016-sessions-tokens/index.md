@@ -463,7 +463,7 @@ Constants: the key overlap's extra 5 minutes, 5 keys per project, 60 refused loo
 | 21, 22. SDK cores | Keep both tokens; refresh on `auth.token_expired`, sign out locally on `auth.session_ended`, `auth.refresh_token_invalid` and `auth.refresh_token_reused`; serialize refreshes per client where possible (the grace covers the rest); persist the new refresh token before using it, because a lost answer retried after the grace ends the session; always send `Orvano-Project` |
 | 25. Next.js helpers | Owns the `httpOnly` cookie clause, to the cookie contract under *Tokens and formats* |
 | 26. Flutter SDK | Stores the refresh token in secure storage |
-| 27. Auth abuse protection | Per project overrides of `Auth:UserSessions` on the security settings page |
+| 27. Auth abuse protection | Per project overrides of `Auth:UserSessions` on the security settings page. Moved by spec 0026 to the Auth scope's Deferred list ("Per project lifetimes and code length") |
 | 28. User management & labels | List, search, block (a blocked user's refresh and access are refused), delete (cascades sessions), revoke sessions in the console over `user.end_sessions`; labels into the claims. Audit rows hold no end user email (this spec), so deleting a user needs no audit scrub |
 | 29. Permission engine | Reads `sub`, `aud` and later claims from the user caller; a user caller runs under the project's `_api` role |
 | 49, 50. Realtime | A socket opened with a user token must close when `user_session.ended` arrives for its session and when its access token's `exp` passes |

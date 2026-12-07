@@ -142,7 +142,7 @@ Status: **locked** for v1.
 - **Account linking:** an OAuth sign-in whose verified email matches an existing account joins that account instead of creating a duplicate. An unverified provider email neither joins nor creates a user, and joining an account whose email was never verified clears a password set before it (spec 0022).
 - **User labels:** simple tags (`admin`, `pro`) set by server keys or the console, usable in permissions as `label:<label>`.
 - **Passwords:** Argon2id hashing, minimum length 8, breached-password check (k-anonymity) on by default; it fails open when the range API cannot be reached, and can point at a mirror (spec 0018). Console accounts need 12 characters (spec 0010). Sign in does not wait for email verification; the user carries `email_verified` (spec 0018).
-- **Rate limits:** per IP and per email on sign-in, sign-up, magic link and passcode sends.
+- **Rate limits:** per IP and per email on sign-in, sign-up, magic link and passcode sends. Counted in memory, settable per project on the console's Auth Security page (with the password rules and the failed sign in lock), and covering the console's own forgot password email; a server rendered app names each user's real address with a key holding only `auth.forward_client_ip` (spec 0026).
 - **Email:** auth emails need SMTP; setup asks for SMTP settings and offers a "send test email" button. Templates (verification, magic link, passcode, reset) are editable in the console.
 - **Console:** user list with search, user detail, block/unblock, delete, revoke sessions.
 - **Orvano as an OAuth server:** the same module issues console sessions and agent tokens, so MCP clients sign in through standard OAuth.

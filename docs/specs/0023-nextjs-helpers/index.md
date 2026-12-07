@@ -267,7 +267,7 @@ export type BrowserSessionEvent =
 - **Login CSRF on email links**: an attacker can mail a victim a link to the attacker's account; the landing page's button and the sample's "Signed in as …" line make it visible, as spec 0021's docs say.
 - **Cookie scope**: `__Host-` forces `Secure`, `Path=/` and no `Domain`, so subdomains (and Orvano's hosted sites on another domain) cannot read or set them.
 - **Caching**: route answers are `no-store`; every proxy response that sets or deletes cookies is `private, no-store`; pages that call `createServerClient` read cookies and are dynamic, so Next never caches a signed in page for others.
-- **Shared server address (accepted)**: every user's sign in and refresh reaches Orvano from the app server's address, so the anonymous rate limit and the address limiters count them together, and sessions record the server's IP (the browser's `User-Agent` is forwarded). The docs explain raising `Api:RateLimits:Anonymous`; trusted forwarding is feature 27's.
+- **Shared server address (accepted until spec 0026, which ends it when the app sets `ORVANO_FORWARDING_KEY`; without it the old behavior stays)**: every user's sign in and refresh reaches Orvano from the app server's address, so the anonymous rate limit and the address limiters count them together, and sessions record the server's IP (the browser's `User-Agent` is forwarded). The docs explain raising `Api:RateLimits:Anonymous`; trusted forwarding is feature 27's.
 - **Server keys**: none here; `createAdminClient` stays in `orvano/server`.
 
 ### Configuration required
@@ -306,7 +306,7 @@ The helpers log nothing (the core's rule). Errors carry `requestId` and `operati
 | Feature | What it takes over |
 |---|---|
 | 24. Google & Apple sign in | On the web the provider's redirect lands on an app page whose Server Action calls the sign in method on `createServerClient()` (sign in only on the server); no `orvano/next` change is expected |
-| 27. Auth abuse protection | Trusted forwarding of the end user's address from a server rendered app (a server key may name the client IP), so limits and session IPs see the real user |
+| 27. Auth abuse protection | Trusted forwarding of the end user's address from a server rendered app (a server key may name the client IP), so limits and session IPs see the real user. Done by spec 0026 (AC-16): `ORVANO_FORWARDING_KEY` or `forwardingKey`, with `clientIp` and `trustedProxyHops` |
 | 28. User management & labels | An authenticated call with a secret answer is allowed in the browser; one that answers a token body is not stored there (AC-14) |
 | 40. Release pipeline | Publishes the three `next` entries with the rest; the optional peers need no install for non Next users |
 | 52. Realtime in the SDKs | The browser client's `session.getAccessToken()` feeds the WebSocket |
@@ -352,5 +352,5 @@ Tracer Bullet: first one thin thread from a password sign in Server Action throu
 ## Follow-up
 
 - [ ] `/sync`: record in `sdks/AGENTS.md` the `src/next/` layout, the three entries, the lint carve out and the e2e command; in root `AGENTS.md` the `examples/` folder and its command.
-- [ ] Feature 27: trusted forwarding of the end user's address from server rendered apps (see *Handed to later specs*).
+- [x] Feature 27: trusted forwarding of the end user's address from server rendered apps (see *Handed to later specs*). Done by spec 0026.
 - [x] Tell the feature 24 session (Google & Apple sign in) that web sign in in a Next.js app runs on the server through `createServerClient()` (shared notes folder, `feature-25-nextjs-helpers.md`).

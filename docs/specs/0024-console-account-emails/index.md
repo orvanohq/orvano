@@ -358,7 +358,7 @@ All `management`, under `/v1`, problem+json errors; every `POST` honors `Idempot
 | Feature | What it must settle, and what this spec already fixed for it |
 |---|---|
 | 24. Google & Apple sign in, and any later callback or webhook URL | Read the instance's address from the `PublicUrl` service, never the request |
-| 27. Auth abuse protection | Per IP and per email limits on `account.send_password_reset` beside the end user ones |
+| 27. Auth abuse protection | Per IP and per email limits on `account.send_password_reset` beside the end user ones. Done by spec 0026 (AC-11): `Auth:Limits:AccountRecoveryPerIp` and `AccountRecoveryPerEmail` |
 | 65. Email templates, scheduling & log | May make the two account templates editable and fold `email.account_messages` into the delivery log |
 | 93. Install script & server init | Asks for the domain and writes `ORVANO_DOMAIN` (and `ORVANO_PUBLIC_URL` when it differs) |
 | 94. Setup check | May check that `Api:PublicUrl` answers `/healthz` from outside |
