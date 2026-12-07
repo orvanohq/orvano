@@ -6,3 +6,17 @@ export type {
 } from "./transport.ts";
 export type { Page } from "./page.ts";
 export { walkPages } from "./page.ts";
+export { createTransport } from "./create-transport.ts";
+export type {
+  Credential,
+  Credentials,
+  TransportOptions,
+} from "./create-transport.ts";
+export {
+  OrvanoError,
+  OrvanoApiError,
+  OrvanoNetworkError,
+  isOrvanoError,
+} from "./errors.ts";
+export type { ApiErrorInit, ErrorCode, FieldProblem } from "./errors.ts";
+export type { SessionStore } from "./store.ts";

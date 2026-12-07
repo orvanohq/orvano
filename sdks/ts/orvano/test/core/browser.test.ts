@@ -1,0 +1,300 @@
+// Runs as a browser page: `window`, `document`, `localStorage`, `location`, `history` and `storage` events are faked
+// on `globalThis` for this file only (node --test runs each file in its own process).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  OrvanoError,
+  createClient,
+  type SessionEvent,
+} from "../../src/index.ts";
+import { createAdminClient } from "../../src/server.ts";
+import {
+  FakeFetch,
+  TestStore,
+  json,
+  problem,
+  project,
+  tokens,
+  url,
+} from "./fake-fetch.ts";
+
+const key = `orvano.session.${project}`;
+const page = new EventTarget();
+const local = new TestStore();
+const replaced: { state: unknown; url: string }[] = [];
+const historyState = { router: "state" };
+
+Object.assign(globalThis, {
+  window: globalThis,
+  document: {},
+  localStorage: local,
+  location: { href: "https://app.test/welcome?tab=1" },
+  history: {
+    state: historyState,
+    replaceState(state: unknown, _unused: string, next: string) {
+      replaced.push({ state, url: next });
+      (globalThis as unknown as { location: { href: string } }).location.href =
+        next;
+    },
+  },
+  addEventListener: page.addEventListener.bind(page),
+  removeEventListener: page.removeEventListener.bind(page),
+});
+
+function setPage(href: string): void {
+  (globalThis as unknown as { location: { href: string } }).location.href =
+    href;
+}
+
+function storageEvent(eventKey: string | null, newValue: string | null): void {
+  page.dispatchEvent(
+    Object.assign(new Event("storage"), { key: eventKey, newValue }),
+  );
+}
+
+function value(body: Record<string, unknown>, ms = 600_000): string {
+  return JSON.stringify({
+    v: 1,
+    access_token: body.access_token,
+    access_expires_at: Date.now() + ms,
+    refresh_token: body.refresh_token,
+    session: body.session,
+    user: body.user,
+  });
+}
+
+// ---- AC-2: credentials
+
+test("in a browser page every request leaves cookies out", async () => {
+  const fake = new FakeFetch(json(200, {}));
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+  await client.contract.getErrors();
+  assert.equal(fake.only.credentials, "omit");
+});
+
+test('the url "/" resolves against the page', async () => {
+  const fake = new FakeFetch(json(200, {}));
+  const client = createClient({
+    url: "/",
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+  await client.contract.getErrors();
+  assert.equal(fake.only.url, "/v1/contract/errors");
+});
+
+// ---- AC-12: the default store and other tabs
+
+test("with no storage option a browser page uses localStorage", async () => {
+  local.items.clear();
+  const fake = new FakeFetch(json(200, tokens()));
+  const client = createClient({ url, project, fetch: fake.fetch });
+  await client.auth.signInWithPassword({
+    email: "a@example.com",
+    password: "correct horse battery",
+  });
+  assert.ok(local.items.has(key));
+  assert.ok(!local.items.has("orvano.probe"));
+  client.dispose();
+});
+
+test("storage events from other tabs update the session and emit", async () => {
+  local.items.clear();
+  const client = createClient({ url, project, fetch: new FakeFetch().fetch });
+  const first = tokens({ session: "uss_a" });
+  local.items.set(key, value(first));
+  assert.equal((await client.session.get())?.session.id, "uss_a");
+  const events: string[] = [];
+  client.session.onChange((e: SessionEvent) =>
+    events.push(e.type === "signed_out" ? `signed_out:${e.reason}` : e.type),
+  );
+
+  const refreshed = { ...tokens({ session: "uss_a" }) };
+  storageEvent(key, value(refreshed));
+  storageEvent(
+    key,
+    value({
+      ...refreshed,
+      user: { ...(refreshed.user as object), email_verified: true },
+    }),
+  );
+  storageEvent(key, value(tokens({ session: "uss_b" })));
+  storageEvent("other.key", null);
+  storageEvent(key, null);
+  storageEvent(key, value(first));
+  storageEvent(null, null);
+
+  assert.deepEqual(events, [
+    "refreshed",
+    "updated",
+    "signed_in",
+    "signed_out:other_tab",
+    "signed_in",
+    "signed_out:other_tab",
+  ]);
+  assert.equal(await client.session.get(), null);
+
+  client.dispose();
+  storageEvent(key, value(first));
+  assert.equal(events.length, 6);
+});
+
+// ---- AC-10: the Web Lock
+
+test("a refresh runs inside the project's Web Lock", async () => {
+  local.items.clear();
+  const names: string[] = [];
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      locks: {
+        request: (
+          name: string,
+          _options: unknown,
+          callback: () => Promise<unknown>,
+        ) => {
+          names.push(name);
+          return callback();
+        },
+      },
+    },
+  });
+  try {
+    const store = new TestStore();
+    store.items.set(key, value(tokens(), 1000));
+    const fake = new FakeFetch(json(200, tokens()), json(200, {}));
+    const client = createClient({
+      url,
+      project,
+      fetch: fake.fetch,
+      storage: store,
+    });
+    await client.auth.getSession();
+    assert.deepEqual(names, [`orvano.refresh.${project}`]);
+  } finally {
+    Reflect.deleteProperty(globalThis, "navigator");
+  }
+});
+
+// ---- AC-13: email links
+
+test("handleEmailLink answers null with no link", async () => {
+  setPage("https://app.test/welcome?tab=1");
+  const client = createClient({
+    url,
+    project,
+    fetch: new FakeFetch().fetch,
+    storage: null,
+  });
+  assert.equal(await client.handleEmailLink(), null);
+  assert.equal(
+    await client.handleEmailLink(
+      "https://app.test/?orvano_action=verify_email",
+    ),
+    null,
+  );
+});
+
+test("a verification link on the page is cleaned first, posted once, and a second call shares the answer", async () => {
+  replaced.length = 0;
+  setPage(
+    "https://app.test/welcome?tab=1&orvano_token=tok_1&orvano_action=verify_email",
+  );
+  let cleanedBeforeSend = false;
+  const fake = new FakeFetch(() => {
+    cleanedBeforeSend = replaced.length === 1;
+    return json(200, { id: "usr_1", email_verified: true });
+  });
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+  const first = client.handleEmailLink();
+  const second = client.handleEmailLink(
+    "https://app.test/welcome?tab=1&orvano_token=tok_1&orvano_action=verify_email",
+  );
+  assert.equal(first, second);
+  const answer = await first;
+  assert.deepEqual(answer, {
+    action: "verify_email",
+    user: { id: "usr_1", email_verified: true },
+  });
+  assert.ok(cleanedBeforeSend);
+  assert.deepEqual(replaced, [
+    { state: historyState, url: "https://app.test/welcome?tab=1" },
+  ]);
+  assert.equal(fake.only.url, `${url}/v1/auth/email/verify`);
+  assert.deepEqual(fake.only.body, { token: "tok_1" });
+});
+
+test("a reset link answers its token; other actions answer theirs, with no action as null", async () => {
+  const fake = new FakeFetch();
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+  assert.deepEqual(
+    await client.handleEmailLink(
+      "https://app.test/r?orvano_token=t1&orvano_action=reset_password",
+    ),
+    {
+      action: "reset_password",
+      token: "t1",
+    },
+  );
+  assert.deepEqual(
+    await client.handleEmailLink(
+      "https://app.test/r?orvano_token=t2&orvano_action=magic_link",
+    ),
+    {
+      action: "magic_link",
+      token: "t2",
+    },
+  );
+  assert.deepEqual(
+    await client.handleEmailLink("https://app.test/r?orvano_token=t3"),
+    { action: null, token: "t3" },
+  );
+  assert.equal(fake.requests.length, 0);
+});
+
+test("a failed verification throws the problem", async () => {
+  const fake = new FakeFetch(problem(400, "auth.email_token_invalid"));
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+  await assert.rejects(
+    client.handleEmailLink(
+      "https://elsewhere.test/?orvano_token=bad&orvano_action=verify_email",
+    ),
+    (e: unknown) => e instanceof OrvanoError,
+  );
+});
+
+// ---- AC-14: no server keys in apps
+
+test("createAdminClient throws in a browser page, and the browser build of orvano/server throws on import", async () => {
+  assert.throws(
+    () => createAdminClient({ url, project, apiKey: "orv_sk_x" }),
+    (e: unknown) => e instanceof OrvanoError && /never belong/.test(e.message),
+  );
+  await assert.rejects(
+    import("../../src/server-browser.ts"),
+    (e: unknown) => e instanceof OrvanoError,
+  );
+});
