@@ -292,6 +292,13 @@ errors:
     default_hint: "This user has no password. Send a password reset email to set one."
     docs_path: "/docs/start/password-sign-in/"
     type: "https://orvano.dev/errors/auth.password_not_set"
+  - code: "auth.rate_limited"
+    status: 429
+    title: "Too many attempts"
+    description: "Too many sign ins, sign ups, auth emails or Google and Apple starts came from this address, or named this email, in a short time (spec 0026). The detail says which. Nothing ran: no password was checked and no email was sent. The answer is the same for an email with or without a user."
+    default_hint: "Wait for the number of seconds in Retry-After, then try again. A developer can change the project's limits on the console's Auth Security page."
+    docs_path: "/docs/start/abuse-protection/"
+    type: "https://orvano.dev/errors/auth.rate_limited"
   - code: "auth.refresh_token_invalid"
     status: 401
     title: "Refresh token not valid"

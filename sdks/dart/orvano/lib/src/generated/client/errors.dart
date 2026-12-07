@@ -72,6 +72,9 @@ abstract final class OrvanoErrorCodes {
   /// No password yet
   static const String authPasswordNotSet = 'auth.password_not_set';
 
+  /// Too many attempts
+  static const String authRateLimited = 'auth.rate_limited';
+
   /// Refresh token not valid
   static const String authRefreshTokenInvalid = 'auth.refresh_token_invalid';
 

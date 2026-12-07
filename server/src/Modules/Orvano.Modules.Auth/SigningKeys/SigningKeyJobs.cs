@@ -155,8 +155,8 @@ internal sealed class CreateSigningKeyJob(
 }
 
 /// <summary>
-/// <c>auth.forget_project</c> (spec 0012, widened by specs 0016, 0018, 0021, 0022 and 0025): removes a deleted project's Auth rows. Its
-/// user sessions, email tokens, sign in failure counts, sign in tokens, OAuth flows and providers, used ID tokens, identities and users go with no events of their own (<c>project.deleted</c> is the event); each signing key writes
+/// <c>auth.forget_project</c> (spec 0012, widened by specs 0016, 0018, 0021, 0022, 0025 and 0026): removes a deleted project's Auth rows. Its
+/// user sessions, email tokens, sign in failure counts, sign in tokens, OAuth flows and providers, used ID tokens, identities, security settings and users go with no events of their own (<c>project.deleted</c> is the event); each signing key writes
 /// <c>signing_key.deleted</c> with an audit row. Later Auth features add their own project rows here.
 /// </summary>
 internal sealed class ForgetProjectJob(
@@ -166,6 +166,7 @@ internal sealed class ForgetProjectJob(
     ChangeCommitter committer,
     Orvano.Modules.Auth.UserSessions.Tokens.PublicKeyCache publicKeys,
     SigningKeySigner signer,
+    Orvano.Modules.Auth.Security.SecuritySettingsCache securitySettings,
     TimeProvider time) : IJobHandler<ProjectRef>
 {
     private const string DeleteSessions = "DELETE FROM auth.user_sessions WHERE project_id = $1";
@@ -177,6 +178,7 @@ internal sealed class ForgetProjectJob(
     private const string DeleteUsedIdTokens = "DELETE FROM auth.used_id_tokens WHERE project_id = $1";
     private const string DeleteIdentities = "DELETE FROM auth.user_identities WHERE project_id = $1";
     private const string DeleteUsers = "DELETE FROM auth.users WHERE project_id = $1";
+    private const string DeleteSecuritySettings = "DELETE FROM auth.security_settings WHERE project_id = $1";
 
     private const string Delete = "DELETE FROM auth.signing_keys WHERE project_id = $1 RETURNING id, algorithm";
 
@@ -189,7 +191,7 @@ internal sealed class ForgetProjectJob(
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
 
-        foreach (var statement in new[] { DeleteSessions, DeleteEmailTokens, DeleteSignInFailures, DeleteSignInTokens, DeleteOAuthFlows, DeleteOAuthProviders, DeleteUsedIdTokens, DeleteIdentities, DeleteUsers })
+        foreach (var statement in new[] { DeleteSessions, DeleteEmailTokens, DeleteSignInFailures, DeleteSignInTokens, DeleteOAuthFlows, DeleteOAuthProviders, DeleteUsedIdTokens, DeleteIdentities, DeleteUsers, DeleteSecuritySettings })
         {
             await using var command = new NpgsqlCommand(statement, connection, transaction);
             command.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));
@@ -218,6 +220,7 @@ internal sealed class ForgetProjectJob(
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         publicKeys.Forget(projectId);
         signer.Forget(projectId);
+        securitySettings.Drop(projectId);
     }
 }
 

@@ -330,7 +330,7 @@ export class AuthService {
    * Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `auth.busy`, `auth.invalid_credentials`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
+   * Errors: `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
    */
   signInWithPassword(
     body: PasswordSignInRequest,
@@ -812,7 +812,7 @@ export class AuthDryRun {
    * Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `auth.busy`, `auth.invalid_credentials`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
+   * Errors: `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
    */
   signInWithPassword(
     body: PasswordSignInRequest,

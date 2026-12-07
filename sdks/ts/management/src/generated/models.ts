@@ -113,6 +113,12 @@ export type AuthTemplateList = {
   smtp_configured: boolean;
 };
 
+export type BreachedPasswordCheck = {
+  value: boolean;
+  is_default: boolean;
+  available: boolean;
+};
+
 export type ClaimRequest = {
   setup_token: SecretValue;
   email: string;
@@ -252,6 +258,17 @@ export type InvitationPreview = {
   expires_at: string;
 };
 
+export type Limit = {
+  max: number;
+  window_seconds: number;
+  is_default: boolean;
+};
+
+export type LimitInput = {
+  max: number | null;
+  window_seconds: number | null;
+};
+
 export type Member = {
   id: MemberId;
   account_id: AccountId;
@@ -297,6 +314,11 @@ export type OAuthProvider = {
 
 export type OrganizationId = `org_${string}`;
 
+export type PasswordMinLength = {
+  value: number;
+  is_default: boolean;
+};
+
 export type Platform = {
   id: PlatformId;
   project_id: ProjectId;
@@ -341,6 +363,24 @@ export type RotateSigningKeyRequest = {
 
 export type SecretValue = string;
 
+export type SecurityLimits = {
+  sign_in_per_ip: Limit;
+  sign_up_per_ip: Limit;
+  sign_up_per_email: Limit;
+  email_per_ip: Limit;
+  email_per_email: Limit;
+  passcode_per_email: Limit;
+  oauth_start_per_ip: Limit;
+};
+
+export type SecuritySettings = {
+  limits: SecurityLimits;
+  sign_in_lock: SignInLock;
+  password_min_length: PasswordMinLength;
+  breached_password_check: BreachedPasswordCheck;
+  updated_at: string | null;
+};
+
 export type SendTestEmailRequest = {
   to: string;
 };
@@ -377,6 +417,17 @@ export type SessionTimes = {
 
 export type SetupStatus = {
   claimed: boolean;
+};
+
+export type SignInLock = {
+  max_failures: number;
+  window_seconds: number;
+  is_default: boolean;
+};
+
+export type SignInLockInput = {
+  max_failures: number | null;
+  window_seconds: number | null;
 };
 
 export type SignInRequest = {
@@ -454,6 +505,23 @@ export type UpdatePlatformRequest = {
 
 export type UpdateProjectRequest = {
   name?: string | null;
+};
+
+export type UpdateSecurityLimits = {
+  sign_in_per_ip?: LimitInput | null;
+  sign_up_per_ip?: LimitInput | null;
+  sign_up_per_email?: LimitInput | null;
+  email_per_ip?: LimitInput | null;
+  email_per_email?: LimitInput | null;
+  passcode_per_email?: LimitInput | null;
+  oauth_start_per_ip?: LimitInput | null;
+};
+
+export type UpdateSecuritySettingsRequest = {
+  limits?: UpdateSecurityLimits | null;
+  sign_in_lock?: SignInLockInput | null;
+  password_min_length?: number | null;
+  breached_password_check?: boolean | null;
 };
 
 export type UpdateSmtpSettingsRequest = {

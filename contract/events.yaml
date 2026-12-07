@@ -752,6 +752,30 @@ events:
         - "name"
         - "previous_name"
       additionalProperties: false
+  - type: "security_settings.updated"
+    summary: "A project's auth security settings changed"
+    description: "Sent when a member changes the project's auth limits, failed sign in lock or password rules on the console's Auth Security page, including a reset to the instance default. Only the settings whose effective value changed are named, with their values before and after."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+        before:
+          type: "object"
+        after:
+          type: "object"
+      required:
+        - "project_id"
+        - "changed"
+        - "before"
+        - "after"
+      additionalProperties: false
   - type: "signing_key.created"
     summary: "A project's signing key was made"
     description: "Sent when a project gets a new ES256 key for signing tokens: a moment after `project.created`, on each rotation, and when a session start finds the project without a current key."

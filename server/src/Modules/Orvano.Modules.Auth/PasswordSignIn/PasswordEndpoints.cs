@@ -36,7 +36,7 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_in_with_password")
             .WithSummary("Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.InvalidCredentials, AuthErrors.SignInThrottled, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.InvalidCredentials, AuthErrors.SignInThrottled, AuthErrors.RateLimited, AuthErrors.Busy);
 
         auth.MapPost("/password/change", ChangePasswordEndpoint.HandleAsync)
             .RequiresNoScope()

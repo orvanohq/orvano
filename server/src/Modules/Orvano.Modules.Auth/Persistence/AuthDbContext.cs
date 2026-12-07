@@ -240,6 +240,15 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
             entity.HasIndex(f => f.WindowStartedAt);
         });
 
+        // Spec 0026: each project's overrides of the auth limits, the password rules and the failure lock.
+        modelBuilder.Entity<SecuritySettingsRow>(entity =>
+        {
+            entity.ToTable("security_settings", table =>
+                table.HasCheckConstraint("ck_security_settings_overrides", "jsonb_typeof(overrides) = 'object'"));
+            entity.HasKey(s => s.ProjectId);
+            entity.Property(s => s.Overrides).HasColumnType("jsonb").IsRequired();
+        });
+
         // Spec 0022: each project's Google and Apple credentials, the secret only as ISecretProtector output.
         modelBuilder.Entity<OAuthProviderRow>(entity =>
         {
@@ -378,6 +387,16 @@ internal sealed class UserSignInFailureRow
     public DateTimeOffset WindowStartedAt { get; set; }
 
     public DateTimeOffset? LockedUntil { get; set; }
+}
+
+/// <summary>A row of <c>auth.security_settings</c> (spec 0026). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class SecuritySettingsRow
+{
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public required string Overrides { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>A row of <c>auth.oauth_providers</c> (spec 0022). Written only by raw SQL; the model is for the migration.</summary>

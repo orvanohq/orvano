@@ -14,7 +14,7 @@ using Orvano.Modules.Auth.Persistence;
 namespace Orvano.Modules.Auth.Persistence.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-    [Migration("20261207053121_InitialAuth")]
+    [Migration("20261208065418_InitialAuth")]
     partial class InitialAuth
     {
         /// <inheritdoc />
@@ -501,6 +501,30 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                             t.HasCheckConstraint("ck_oauth_providers_native_client_ids", "cardinality(native_client_ids) <= 10");
 
                             t.HasCheckConstraint("ck_oauth_providers_provider", "provider IN ('google', 'apple')");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.SecuritySettingsRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Overrides")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("overrides");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ProjectId")
+                        .HasName("pk_security_settings");
+
+                    b.ToTable("security_settings", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_security_settings_overrides", "jsonb_typeof(overrides) = 'object'");
                         });
                 });
 

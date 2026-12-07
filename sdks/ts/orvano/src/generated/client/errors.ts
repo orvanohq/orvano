@@ -51,6 +51,8 @@ export type OrvanoErrorCode =
   | "auth.passcode_invalid"
   /** No password yet */
   | "auth.password_not_set"
+  /** Too many attempts */
+  | "auth.rate_limited"
   /** Refresh token not valid */
   | "auth.refresh_token_invalid"
   /** Refresh token used twice */

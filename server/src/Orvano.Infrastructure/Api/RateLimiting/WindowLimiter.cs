@@ -95,8 +95,8 @@ internal sealed class WindowLease(bool acquired, int limit, int remaining, TimeS
     }
 }
 
-/// <summary>The caller keys shared by the rate limit and the anonymous idempotency scope.</summary>
-internal static class CallerKeys
+/// <summary>The caller keys shared by the rate limit, the anonymous idempotency scope and the auth limits (spec 0026).</summary>
+public static class CallerKeys
 {
     /// <summary><c>ip:&lt;address&gt;</c>, an IPv6 address cut to its first 64 bits; <c>ip:unknown</c> without one.</summary>
     public static string ForAddress(IPAddress? address)

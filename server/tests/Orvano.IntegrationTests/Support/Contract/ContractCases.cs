@@ -325,6 +325,9 @@ public static class ContractCases
             ["oauth_provider.get"] = async (c, ct) => await OAuthProviderCaseAsync(c, HttpMethod.Get, "/google", null, saved: true, ct),
             ["oauth_provider.update"] = async (c, ct) => await OAuthProviderCaseAsync(c, HttpMethod.Patch, "/google", new { client_id = "client.apps.example.com", client_secret = "google-secret" }, saved: false, ct),
             ["oauth_provider.delete"] = async (c, ct) => await OAuthProviderCaseAsync(c, HttpMethod.Delete, "/google", null, saved: true, ct),
+            ["security_settings.get"] = async (c, ct) => await SecuritySettingsCaseAsync(c, HttpMethod.Get, null, ct),
+            ["security_settings.update"] = async (c, ct) => await SecuritySettingsCaseAsync(c, HttpMethod.Patch,
+                new { limits = new { sign_in_per_ip = new { max = 60, window_seconds = 300 }, email_per_ip = (object?)null }, sign_in_lock = new { max_failures = 10, window_seconds = 900 }, password_min_length = 12, breached_password_check = false }, ct),
             ["auth.start_oauth"] = async (c, ct) =>
             {
                 var project = await OAuthCaseAsync(c, ct);
@@ -500,6 +503,13 @@ public static class ContractCases
         }
 
         return project;
+    }
+
+    private static async Task<HttpResponseMessage> SecuritySettingsCaseAsync(ContractCaseContext c, HttpMethod method, object? body, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/auth/security_settings", admin, project, body), ct);
     }
 
     private static async Task<HttpResponseMessage> OAuthProviderCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? body, bool saved, CancellationToken ct)

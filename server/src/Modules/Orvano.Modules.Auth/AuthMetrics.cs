@@ -35,6 +35,8 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _oauthCallbacks;
     private readonly Counter<long> _oauthSignIns;
     private readonly Counter<long> _idTokenSignIns;
+    private readonly Counter<long> _limitRefusals;
+    private readonly Counter<long> _limitEvictions;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -68,7 +70,13 @@ internal sealed class AuthMetrics
         _oauthCallbacks = meter.CreateCounter<long>("orvano.auth.oauth.callbacks", description: "Browsers back from Google or Apple, by provider and result (spec 0022).");
         _oauthSignIns = meter.CreateCounter<long>("orvano.auth.oauth.sign_ins", description: "Google and Apple sign in codes used or refused, by provider and result (spec 0022).");
         _idTokenSignIns = meter.CreateCounter<long>("orvano.auth.id_token_sign_ins", description: "Native Google and Apple ID token sign ins, by provider and outcome: success, invalid, refused or limited (spec 0025).");
+        _limitRefusals = meter.CreateCounter<long>("orvano.auth.limit_refusals", description: "Auth requests refused by an auth limit, by limit (spec 0026).");
+        _limitEvictions = meter.CreateCounter<long>("orvano.auth.limit_evictions", description: "Auth limit keys evicted because the limit tracked its most keys, by limit (spec 0026).");
     }
+
+    public void LimitRefused(string limit) => _limitRefusals.Add(1, new KeyValuePair<string, object?>("limit", limit));
+
+    public void LimitEvicted(string limit) => _limitEvictions.Add(1, new KeyValuePair<string, object?>("limit", limit));
 
     public void SigningKeyCreated() => _signingKeys.Add(1);
 

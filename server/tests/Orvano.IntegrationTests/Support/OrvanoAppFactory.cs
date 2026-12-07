@@ -233,6 +233,12 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Auth:BreachedPasswords:Enabled", "false");
         }
 
+        // Spec 0026: tests sign in hundreds of times from one address. A limits test turns them on.
+        if (!given.ContainsKey("Auth:Limits:Enabled"))
+        {
+            builder.UseSetting("Auth:Limits:Enabled", "false");
+        }
+
         // Spec 0024: every link starts with the public URL, never the request's host.
         if (!given.ContainsKey("Api:PublicUrl"))
         {

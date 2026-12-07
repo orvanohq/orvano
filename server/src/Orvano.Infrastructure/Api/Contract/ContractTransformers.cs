@@ -301,6 +301,22 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
             }
 
             var created = await context.GetOrCreateSchemaAsync(inner, null, cancellationToken).ConfigureAwait(false);
+
+            // Spec 0026: a nested object that null resets (a group of settings) stays its shared component, and the
+            // property is oneOf null or a reference to it, the shape of a nullable ID.
+            if (!inner.IsValueType && created.Type is { } objectType && objectType.HasFlag(JsonSchemaType.Object)
+                && property.AttributeProvider is PropertyInfo group
+                && Nullability.Create(group).GenericTypeArguments is [{ ReadState: NullabilityState.Nullable }])
+            {
+                schema.Type = null;
+                schema.Properties = null;
+                schema.Required = null;
+                schema.AdditionalProperties = null;
+                schema.OneOf = [new OpenApiSchema { Type = JsonSchemaType.Null }, created];
+                schema.Metadata?.Remove("x-schema-id");
+                return;
+            }
+
             WireSchemaRules.CopyInto(created, schema);
             if (!inner.IsValueType && property.AttributeProvider is PropertyInfo member && schema.Type is { } type
                 && Nullability.Create(member).GenericTypeArguments is [{ ReadState: NullabilityState.Nullable }])
