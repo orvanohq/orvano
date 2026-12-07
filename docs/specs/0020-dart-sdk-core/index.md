@@ -3,6 +3,8 @@
 **Date**: 2026-12-06
 **Status**: Accepted
 
+> Amended 2026-12-06 by [spec 0021](../0021-magic-link-passcode/index.md): `AuthLinkAction` adds `magicLink`. For `orvano_action=magic_link`, `orvano.session.handleLink(link)` calls `auth.signInWithMagicLink` at once, so the session adopts the new tokens, and answers the signed in user; any other unknown action still passes through as `unknown`.
+
 ## Summary
 
 This spec builds the hand written heart of the pure Dart `orvano` package: the part that actually sends requests, which spec 0015 left as an empty seam. In client mode (`Orvano`) it signs a user in, keeps both tokens in a storage you can swap (Flutter will plug in secure storage), refreshes the short lived access token before it runs out or when the server says it expired, and signs out locally when the session ends. In server mode (`OrvanoServer`) it sends a server key instead. Every call retries only when a retry cannot do a change twice, turns every error into one sealed exception type, and can be cancelled through an optional `abortTrigger` (a Future that aborts the call when it completes). Generated models gain value equality, the lowest Dart SDK becomes 3.8, and a new .NET tool starts a real Orvano so the Dart tests (and later the TypeScript ones) run against the real server in CI.

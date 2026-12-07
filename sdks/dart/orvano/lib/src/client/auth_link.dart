@@ -8,6 +8,9 @@ enum AuthLinkAction {
   /// `reset_password`: ask the user for a new password, then call `auth.resetPassword(token: …, password: …)`.
   resetPassword,
 
+  /// `magic_link`: [OrvanoSession.handleLink] already signed the user in (spec 0021).
+  magicLink,
+
   /// An action this version of the SDK does not know; [AuthLinkResult.actionName] holds it.
   unknown,
 }
@@ -32,7 +35,8 @@ final class AuthLinkResult {
   /// The raw `orvano_token`.
   final String token;
 
-  /// For [AuthLinkAction.verifyEmail]: the user whose email is now verified.
+  /// For [AuthLinkAction.verifyEmail]: the user whose email is now verified; for [AuthLinkAction.magicLink]: the
+  /// signed in user.
   final User? user;
 
   /// The link without `orvano_token` and `orvano_action`, to show instead of it.
@@ -58,6 +62,7 @@ AuthLinkResult? readAuthLink(Uri link) {
     action: switch (actionName) {
       'verify_email' => AuthLinkAction.verifyEmail,
       'reset_password' => AuthLinkAction.resetPassword,
+      'magic_link' => AuthLinkAction.magicLink,
       _ => AuthLinkAction.unknown,
     },
     actionName: actionName,

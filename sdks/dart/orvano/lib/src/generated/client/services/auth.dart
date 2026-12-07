@@ -85,6 +85,7 @@ class AuthService {
     required String redirectUrl,
     bool? createUser,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     await _transport.request(
       ApiCall(
@@ -104,6 +105,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -115,6 +117,7 @@ class AuthService {
   Future<UserTokens> signInWithMagicLink({
     required String token,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -132,6 +135,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return UserTokens.fromJson(json as Map<String, Object?>);
@@ -144,6 +148,7 @@ class AuthService {
     required String email,
     bool? createUser,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     await _transport.request(
       ApiCall(
@@ -162,6 +167,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
   }
@@ -174,6 +180,7 @@ class AuthService {
     required String email,
     required String code,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -192,6 +199,7 @@ class AuthService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return UserTokens.fromJson(json as Map<String, Object?>);
@@ -565,6 +573,7 @@ class AuthDryRun {
     required String email,
     required String redirectUrl,
     bool? createUser,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -584,6 +593,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
@@ -593,7 +603,10 @@ class AuthDryRun {
   ///
   /// Shows a secret once. Do not log or store the answer.
   /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
-  Future<DryRunResult<UserTokens>> signInWithMagicLink({required String token}) async {
+  Future<DryRunResult<UserTokens>> signInWithMagicLink({
+    required String token,
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.sign_in_with_magic_link',
@@ -610,6 +623,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
@@ -621,6 +635,7 @@ class AuthDryRun {
   Future<DryRunResult<void>> sendPasscode({
     required String email,
     bool? createUser,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -639,6 +654,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (_) {});
@@ -651,6 +667,7 @@ class AuthDryRun {
   Future<DryRunResult<UserTokens>> signInWithPasscode({
     required String email,
     required String code,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -669,6 +686,7 @@ class AuthDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
