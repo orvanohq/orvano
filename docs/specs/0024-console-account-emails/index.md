@@ -1,7 +1,7 @@
 # 0024. Console account emails: emailed invite links, console password reset by email, and one canonical public URL
 
 **Date**: 2026-12-06
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

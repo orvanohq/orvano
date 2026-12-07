@@ -66,5 +66,6 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0006 API conventions](../docs/specs/0006-api-conventions/index.md)
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
 - [0023 Next.js helpers](../docs/specs/0023-nextjs-helpers/index.md): the `/docs/sdks/nextjs/` page and `samples/next/`
+- [0024 Console account emails](../docs/specs/0024-console-account-emails/index.md): the `/docs/start/account-emails/` page and `samples/typescript/invite-by-email.ts`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
