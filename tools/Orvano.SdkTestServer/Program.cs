@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Orvano.OidcStub;
 using Orvano.SdkTestServer;
 
 // The SDK test server (spec 0020, AC-21). Usage:
@@ -63,6 +64,7 @@ if (exitOnStdinClose)
 
 var step = "start";
 await using var containers = new Containers();
+OidcStub? oidc = null;
 HostProcess? host = null;
 try
 {
@@ -81,9 +83,17 @@ try
         await HostProcess.BuildAsync(root, logFile, stop.Token);
     }
 
+    step = "start the OIDC stub";
+    Console.WriteLine($"Step: {step}");
+    oidc = await OidcStub.StartAsync(cancellationToken: stop.Token);
+
     step = "start the host";
     Console.WriteLine($"Step: {step}");
-    host = HostProcess.Start(root, containers.ConnectionString, logFile);
+    host = HostProcess.Start(root, containers.ConnectionString, logFile, new Dictionary<string, string>
+    {
+        ["Auth__OAuth__Google__DiscoveryUrl"] = oidc.DiscoveryUrl(OidcStub.Google),
+        ["Auth__OAuth__Apple__DiscoveryUrl"] = oidc.DiscoveryUrl(OidcStub.Apple),
+    });
 
     step = "wait for /readyz";
     Console.WriteLine($"Step: {step}");
@@ -102,6 +112,10 @@ try
     Console.WriteLine($"Step: {step}");
     var provisioned = await provisioner.CreateProjectAsync(containers.MailpitSmtpPort, stop.Token);
 
+    step = "save the Google and Apple providers";
+    Console.WriteLine($"Step: {step}");
+    await provisioner.SaveOAuthProvidersAsync(provisioned.Project, oidc, stop.Token);
+
     step = "write the file";
     var json = JsonSerializer.Serialize(new Dictionary<string, string>
     {
@@ -110,6 +124,7 @@ try
         ["server_key"] = provisioned.ServerKey,
         ["mailpit_url"] = containers.MailpitUrl.GetLeftPart(UriPartial.Authority),
         ["redirect_url"] = $"{Provisioner.PlatformOrigin}/auth",
+        ["oauth_providers"] = "google apple",
     });
     await File.WriteAllTextAsync(file, json, stop.Token);
     Console.WriteLine($"Ready: {file}");
@@ -142,6 +157,11 @@ finally
     if (host is not null)
     {
         await host.DisposeAsync();
+    }
+
+    if (oidc is not null)
+    {
+        await oidc.DisposeAsync();
     }
 
     File.Delete(file);

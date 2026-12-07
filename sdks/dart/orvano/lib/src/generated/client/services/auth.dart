@@ -141,6 +141,77 @@ class AuthService {
     return UserTokens.fromJson(json as Map<String, Object?>);
   }
 
+  /// Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<UserTokens> signInWithOauth({
+    required String code,
+    required String codeVerifier,
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_oauth',
+        method: 'POST',
+        path: '/v1/auth/oauth/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'code': code,
+          'code_verifier': codeVerifier,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return UserTokens.fromJson(json as Map<String, Object?>);
+  }
+
+  /// Start a Google or Apple sign in: answers the provider's sign in address for this browser. Send the browser there; the provider sends it back through Orvano to redirect_url with a one time code, which auth.sign_in_with_oauth swaps for a session with the PKCE verifier.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `project.not_found`, `project.required`.
+  Future<OAuthStart> startOauth(
+    String provider, {
+    required String redirectUrl,
+    required String codeChallenge,
+    String? codeChallengeMethod,
+    bool? createUser,
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.start_oauth',
+        method: 'POST',
+        path: '/v1/auth/oauth/${Uri.encodeComponent(provider)}',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'redirect_url': redirectUrl,
+          'code_challenge': codeChallenge,
+          if (codeChallengeMethod != null) 'code_challenge_method': codeChallengeMethod,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return OAuthStart.fromJson(json as Map<String, Object?>);
+  }
+
   /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
   ///
   /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
@@ -627,6 +698,75 @@ class AuthDryRun {
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<DryRunResult<UserTokens>> signInWithOauth({
+    required String code,
+    required String codeVerifier,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_oauth',
+        method: 'POST',
+        path: '/v1/auth/oauth/sign_in',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'code': code,
+          'code_verifier': codeVerifier,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Start a Google or Apple sign in: answers the provider's sign in address for this browser. Send the browser there; the provider sends it back through Orvano to redirect_url with a one time code, which auth.sign_in_with_oauth swaps for a session with the PKCE verifier.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `project.not_found`, `project.required`.
+  Future<DryRunResult<OAuthStart>> startOauth(
+    String provider, {
+    required String redirectUrl,
+    required String codeChallenge,
+    String? codeChallengeMethod,
+    bool? createUser,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.start_oauth',
+        method: 'POST',
+        path: '/v1/auth/oauth/${Uri.encodeComponent(provider)}',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'redirect_url': redirectUrl,
+          'code_challenge': codeChallenge,
+          if (codeChallengeMethod != null) 'code_challenge_method': codeChallengeMethod,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => OAuthStart.fromJson(result as Map<String, Object?>));
   }
 
   /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.

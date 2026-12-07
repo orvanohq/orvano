@@ -1,27 +1,45 @@
-// The email link helper of a user client (spec 0019, AC-13; spec 0018 adds the link parameters).
+// The email link helper of a user client (spec 0019, AC-13; spec 0018 adds the link parameters; spec 0022 adds the
+// `oauth` action, which Google and Apple sign ins land with).
 
 import type { AuthService } from "../generated/client/services/auth.ts";
 import type { User, UserTokens } from "../generated/client/models.ts";
+import type { OAuthVerifiers } from "./oauth.ts";
 import { browserGlobals } from "./runtime.ts";
 
 /** What `handleEmailLink` answers for a link it understood. */
 export type EmailLinkResult =
   | { readonly action: "verify_email"; readonly user: User }
   | { readonly action: "magic_link"; readonly user: User }
+  /** A Google or Apple sign in that finished: the user is signed in. */
+  | { readonly action: "oauth"; readonly user: User }
+  /**
+   * A Google or Apple sign in that did not finish: an Orvano error code such as `auth.oauth_cancelled`, or
+   * `sdk.oauth_verifier_missing` when this browser did not start it.
+   */
+  | { readonly action: "oauth"; readonly error: string }
   /** A reset (call `auth.resetPassword({ token, password })` next), or a link this SDK version does not post. */
   | { readonly action: string | null; readonly token: string };
 
 const tokenParam = "orvano_token";
 const actionParam = "orvano_action";
+const errorParam = "orvano_error";
 
-/** A client that has magic links (spec 0021) carries this method. */
-type MagicLinkAuth = {
+/** The error `handleEmailLink` answers for an `oauth` landing this client kept no verifier for. */
+export const oauthVerifierMissing = "sdk.oauth_verifier_missing";
+
+/** A client that has magic links (spec 0021) and OAuth (spec 0022) carries these methods. */
+type LinkAuth = {
   signInWithMagicLink?: (body: { token: string }) => Promise<UserTokens>;
+  signInWithOauth?: (body: {
+    code: string;
+    code_verifier: string;
+  }) => Promise<UserTokens>;
 };
 
 /** Builds `handleEmailLink` for one client's `auth` service. */
 export function emailLinkHandler(
   auth: AuthService,
+  verifiers?: OAuthVerifiers,
 ): (url?: string | URL) => Promise<EmailLinkResult | null> {
   // One answer per page address, so React's double effects get the same promise rather than a cleaned URL's null.
   const handled = new Map<string, Promise<EmailLinkResult | null>>();
@@ -54,7 +72,9 @@ export function emailLinkHandler(
 
     const token = parsed.searchParams.get(tokenParam);
     const action = parsed.searchParams.get(actionParam);
-    if (token === null || token === "") {
+    const error = parsed.searchParams.get(errorParam);
+    const oauthError = action === "oauth" && error !== null && error !== "";
+    if ((token === null || token === "") && !oauthError) {
       return Promise.resolve(null);
     }
 
@@ -62,6 +82,7 @@ export function emailLinkHandler(
       const clean = new URL(parsed.href);
       clean.searchParams.delete(tokenParam);
       clean.searchParams.delete(actionParam);
+      clean.searchParams.delete(errorParam);
       const history = g.history;
       if (typeof history?.replaceState === "function") {
         // Keeps a router's state; the token leaves the address bar and history before anything is sent.
@@ -75,7 +96,10 @@ export function emailLinkHandler(
       }
     }
 
-    const answer = handle(auth, action, token);
+    const answer =
+      action === "oauth"
+        ? handleOAuth(auth, verifiers, token, error)
+        : handle(auth, action, token ?? "");
     if (ownPage) {
       handled.set(parsed.href, answer);
     }
@@ -94,11 +118,34 @@ async function handle(
     return { action, user };
   }
 
-  const magic = (auth as unknown as MagicLinkAuth).signInWithMagicLink;
+  const magic = (auth as unknown as LinkAuth).signInWithMagicLink;
   if (action === "magic_link" && typeof magic === "function") {
     const tokens = await magic.call(auth, { token });
     return { action, user: tokens.user };
   }
 
   return { action, token };
+}
+
+async function handleOAuth(
+  auth: AuthService,
+  verifiers: OAuthVerifiers | undefined,
+  token: string | null,
+  error: string | null,
+): Promise<EmailLinkResult> {
+  const kept = verifiers === undefined ? null : await verifiers.take();
+  if (token === null || token === "") {
+    return { action: "oauth", error: error ?? oauthVerifierMissing };
+  }
+
+  const signIn = (auth as unknown as LinkAuth).signInWithOauth;
+  if (kept === null || typeof signIn !== "function") {
+    return { action: "oauth", error: oauthVerifierMissing };
+  }
+
+  const tokens = await signIn.call(auth, {
+    code: token,
+    code_verifier: kept.verifier,
+  });
+  return { action: "oauth", user: tokens.user };
 }

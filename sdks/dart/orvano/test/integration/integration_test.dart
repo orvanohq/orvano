@@ -294,5 +294,40 @@ void main() {
         expect(again.session.current, isNotNull);
       },
     );
+
+    test(
+      'a Google sign in through the stub provider signs in through handleLink (spec 0022)',
+      () async {
+        expect(
+          server.oauthProviders,
+          contains('google'),
+          reason:
+              'This SDK test server started no stub provider; restart tools/Orvano.SdkTestServer.',
+        );
+        final storage = TestStorage();
+        final orvano = newClient(storage);
+
+        final started = await orvano.startOAuth(
+          provider: 'google',
+          redirectUrl: Uri.parse(server.redirectUrl),
+        );
+        expect(jsonDecode(storage.value!), contains('oauth'));
+        // The browser's part: the stub approves at once, then Orvano's callback sends it to the app page.
+        final landing = await server.followRedirects(
+          Uri.parse(started.authorizationUrl!),
+          2,
+        );
+        final result = await orvano.session.handleLink(landing);
+
+        expect(result!.action, AuthLinkAction.oauth);
+        expect(result.error, isNull);
+        expect(
+          result.user!.identities.map((i) => i.provider),
+          contains('google'),
+        );
+        expect(orvano.session.user!.id, result.user!.id);
+        expect(jsonDecode(storage.value!), isNot(contains('oauth')));
+      },
+    );
   });
 }

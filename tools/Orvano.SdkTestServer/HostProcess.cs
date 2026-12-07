@@ -57,7 +57,7 @@ internal sealed class HostProcess : IAsyncDisposable
     }
 
     /// <summary>Starts the built host against <paramref name="connectionString"/> with fresh secrets.</summary>
-    public static HostProcess Start(string root, string connectionString, string logFile)
+    public static HostProcess Start(string root, string connectionString, string logFile, IReadOnlyDictionary<string, string> more)
     {
         var port = FreePort();
         var url = new Uri($"http://127.0.0.1:{port}");
@@ -88,6 +88,11 @@ internal sealed class HostProcess : IAsyncDisposable
             ["Auth__UserSessions__RefreshReuseGrace"] = "00:00:00",
             ["Logging__LogLevel__Npgsql"] = "Warning",
         };
+        foreach (var (key, value) in more)
+        {
+            environment[key] = value;
+        }
+
         foreach (var (key, value) in environment)
         {
             start.Environment[key] = value;

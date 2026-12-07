@@ -33,8 +33,35 @@ abstract final class OrvanoErrorCodes {
   /// Not allowed
   static const String authForbidden = 'auth.forbidden';
 
+  /// Another account is linked
+  static const String authIdentityConflict = 'auth.identity_conflict';
+
   /// Email or password is wrong
   static const String authInvalidCredentials = 'auth.invalid_credentials';
+
+  /// Sign in cancelled
+  static const String authOauthCancelled = 'auth.oauth_cancelled';
+
+  /// Sign in code not valid
+  static const String authOauthCodeInvalid = 'auth.oauth_code_invalid';
+
+  /// Email not verified
+  static const String authOauthEmailUnverified = 'auth.oauth_email_unverified';
+
+  /// Sign in failed
+  static const String authOauthFailed = 'auth.oauth_failed';
+
+  /// No account
+  static const String authOauthNoAccount = 'auth.oauth_no_account';
+
+  /// Sign in method not set up
+  static const String authOauthProviderDisabled = 'auth.oauth_provider_disabled';
+
+  /// Provider not reachable
+  static const String authOauthProviderUnavailable = 'auth.oauth_provider_unavailable';
+
+  /// Sign in expired
+  static const String authOauthStateInvalid = 'auth.oauth_state_invalid';
 
   /// Code not valid
   static const String authPasscodeInvalid = 'auth.passcode_invalid';

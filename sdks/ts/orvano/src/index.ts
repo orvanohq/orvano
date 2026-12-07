@@ -9,4 +9,6 @@ export type {
   SignOutReason,
 } from "./core/session.ts";
 export type { EmailLinkResult } from "./core/email-link.ts";
+export { oauthVerifierMissing } from "./core/email-link.ts";
+export type { OAuthStartResult, StartOAuthOptions } from "./core/oauth.ts";
 export * from "./generated/client/index.ts";

@@ -10,6 +10,7 @@ import { AuthTemplateService } from "./services/auth-template.ts";
 import { EmailMessageService } from "./services/email-message.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { MemberService } from "./services/member.ts";
+import { OauthProviderService } from "./services/oauth-provider.ts";
 import { PlatformService } from "./services/platform.ts";
 import { ProjectService } from "./services/project.ts";
 import { SetupService } from "./services/setup.ts";
@@ -24,6 +25,7 @@ export * from "./services/auth-template.ts";
 export * from "./services/email-message.ts";
 export * from "./services/invitation.ts";
 export * from "./services/member.ts";
+export * from "./services/oauth-provider.ts";
 export * from "./services/platform.ts";
 export * from "./services/project.ts";
 export * from "./services/setup.ts";
@@ -43,6 +45,7 @@ export type ManagementServices = {
   readonly smtpSettings: SmtpSettingsService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
+  readonly oauthProvider: OauthProviderService;
   readonly platform: PlatformService;
   readonly project: ProjectService;
   readonly setup: SetupService;
@@ -61,6 +64,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     smtpSettings: new SmtpSettingsService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),
+    oauthProvider: new OauthProviderService(transport),
     platform: new PlatformService(transport),
     project: new ProjectService(transport),
     setup: new SetupService(transport),

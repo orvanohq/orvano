@@ -41,6 +41,12 @@ export type OrvanoErrorCode =
   | "auth.https_required"
   /** Email or password is wrong */
   | "auth.invalid_credentials"
+  /** Sign in cancelled */
+  | "auth.oauth_cancelled"
+  /** Sign in failed */
+  | "auth.oauth_failed"
+  /** Sign in expired */
+  | "auth.oauth_state_invalid"
   /** Sign in required */
   | "auth.required"
   /** Your role can't do this */

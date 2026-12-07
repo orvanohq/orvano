@@ -24,6 +24,8 @@ type TestServer = {
   server_key: string;
   mailpit_url: string;
   redirect_url: string;
+  /** Set when the server started the stub provider (spec 0022). */
+  oauth_providers?: string;
 };
 
 const repoRoot = resolve(
@@ -255,6 +257,49 @@ test(
     assert.equal(typeof tokens.access_token, "string");
   },
 );
+
+test(
+  "a Google sign in through the stub provider ends in handleEmailLink with a session (spec 0022)",
+  { skip },
+  async () => {
+    const { redirect_url, oauth_providers } = config();
+    assert.ok(
+      oauth_providers?.split(" ").includes("google"),
+      "This SDK test server started no stub provider; restart tools/Orvano.SdkTestServer.",
+    );
+    const store = new MapStore();
+    const client = userClient(store);
+
+    const started = await client.startOAuth({
+      provider: "google",
+      redirectUrl: redirect_url,
+      navigate: false,
+    });
+    // The browser's part: the stub approves at once, then Orvano's callback sends it to the app page.
+    const landing = await followRedirects(started.authorizationUrl, 2);
+    assert.match(landing, /orvano_action=oauth/);
+    const answer = await client.handleEmailLink(landing);
+
+    assert.equal(answer?.action, "oauth");
+    assert.ok("user" in answer);
+    assert.ok(answer.user.identities.some((i) => i.provider === "google"));
+    assert.equal((await client.session.get())?.user.id, answer.user.id);
+    assert.equal(store.items.has(`orvano.oauth.${config().project}`), false);
+  },
+);
+
+/** Follows `hops` redirects by hand, as a browser would, and answers where the last one points. */
+async function followRedirects(start: string, hops: number): Promise<string> {
+  let next = start;
+  for (let hop = 0; hop < hops; hop++) {
+    const response = await fetch(next, { redirect: "manual" });
+    const location = response.headers.get("location");
+    assert.equal(response.status, 303, `${next} answered ${response.status}`);
+    assert.ok(location !== null);
+    next = new URL(location, next).href;
+  }
+  return next;
+}
 
 /** Waits up to 15 seconds for the email to `to` and answers the first link in it that carries `orvano_token`. */
 async function waitForLink(mailpit: string, to: string): Promise<string> {
