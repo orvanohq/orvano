@@ -68,13 +68,34 @@ void main() {
     expect(result.toString(), isNot(contains('tok&')));
   });
 
+  test('magic_link signs in at once and answers the user (spec 0021)', () async {
+    final http = FakeHttp([
+      json(tokens(1, user: userJson(verified: true)), status: 201),
+    ]);
+    final orvano = client(http);
+    final result = await orvano.session.handleLink(
+      Uri.parse(
+        'https://app.example.com/auth?orvano_token=ore_tok&orvano_action=magic_link',
+      ),
+    );
+    expect(result!.action, AuthLinkAction.magicLink);
+    expect(result.user!.id, 'usr_1');
+    expect(http.sent.single.url.path, '/v1/auth/magic_link/sign_in');
+    expect(http.sent.single.json, {'token': 'ore_tok'});
+    expect(orvano.session.current!.accessToken, 'access_1');
+    expect(result.cleanLink.toString(), 'https://app.example.com/auth');
+  });
+
   test('an unknown action passes through with its name', () async {
+    final http = FakeHttp();
     final result = await handle(
-      'https://app.example.com/?orvano_token=tok&orvano_action=magic_link',
+      'https://app.example.com/?orvano_token=tok&orvano_action=future_action',
+      http: http,
     );
     expect(result!.action, AuthLinkAction.unknown);
-    expect(result.actionName, 'magic_link');
+    expect(result.actionName, 'future_action');
     expect(result.token, 'tok');
+    expect(http.sent, isEmpty);
   });
 
   test('a repeated parameter takes its first value', () async {

@@ -45,10 +45,11 @@ By default the session lives in memory, so it is gone when the app closes. Pass 
 
 ### Handle the links in emails
 
-[Verification and reset emails](/docs/start/password-sign-in/) link to your app with `orvano_token` and `orvano_action`. Hand the link to `orvano.session.handleLink(link)`:
+[Verification, reset](/docs/start/password-sign-in/) and [magic link](/docs/start/passwordless-sign-in/) emails link to your app with `orvano_token` and `orvano_action`. Hand the link to `orvano.session.handleLink(link)`:
 
 - for `verify_email` it verifies the email at once and updates the user,
 - for `reset_password` it hands back the token: ask the user for a new password, then call `orvano.auth.resetPassword(token: …, password: …)`, which signs them in,
+- for `magic_link` it signs the user in at once and answers the user,
 - for any other link it answers `null` and calls nothing.
 
 The result's `cleanLink` is the link without the token, for your app's address bar or history.

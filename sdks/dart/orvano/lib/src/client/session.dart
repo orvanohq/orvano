@@ -687,6 +687,20 @@ final class SessionManager implements Credentials {
         cleanLink: read.cleanLink,
       );
     }
+    if (read.action == AuthLinkAction.magicLink) {
+      // The answer holds new tokens, so the session adopts it before this returns (spec 0021).
+      final signedIn = await auth.signInWithMagicLink(
+        token: read.token,
+        abortTrigger: abortTrigger,
+      );
+      return AuthLinkResult(
+        action: read.action,
+        actionName: read.actionName,
+        token: read.token,
+        user: signedIn.user,
+        cleanLink: read.cleanLink,
+      );
+    }
     return read;
   }
 }
