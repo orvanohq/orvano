@@ -14,11 +14,7 @@ using Orvano.Modules.Auth.Persistence;
 namespace Orvano.Modules.Auth.Persistence.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-<<<<<<<< HEAD:server/src/Modules/Orvano.Modules.Auth/Persistence/Migrations/20261207031016_InitialAuth.Designer.cs
-    [Migration("20261207031016_InitialAuth")]
-========
-    [Migration("20261207032233_InitialAuth")]
->>>>>>>> 7a0fdfb (feat(auth): add Google and Apple sign in (spec 0022)):server/src/Modules/Orvano.Modules.Auth/Persistence/Migrations/20261207032233_InitialAuth.Designer.cs
+    [Migration("20261207043038_InitialAuth")]
     partial class InitialAuth
     {
         /// <inheritdoc />
