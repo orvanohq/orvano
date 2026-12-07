@@ -43,7 +43,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 20 | Email + password sign in | M2 | done |
 | 21 | TypeScript SDK core | M2 | done |
 | 22 | Dart SDK core | M2 | done |
-| 23 | Magic link & email passcode | M2 | planned |
+| 23 | Magic link & email passcode | M2 | in-progress |
 | 24 | Google & Apple sign in | M2 | planned |
 | 25 | Next.js helpers | M2 | planned |
 | 26 | Flutter SDK | M2 | planned |
