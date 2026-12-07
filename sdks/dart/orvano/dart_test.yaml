@@ -1,0 +1,12 @@
+# The integration tests (spec 0020, AC-22) need a running test server, so plain `dart test` skips them.
+# Start one with `dotnet run --project tools/Orvano.SdkTestServer` from the repo root, then run `dart test -P integration`.
+tags:
+  integration:
+    skip: "Needs the SDK test server; run dart test -P integration."
+
+presets:
+  integration:
+    include_tags: integration
+    tags:
+      integration:
+        skip: false

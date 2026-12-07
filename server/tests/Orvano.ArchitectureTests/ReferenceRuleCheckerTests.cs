@@ -249,4 +249,24 @@ public sealed class ReferenceRuleCheckerTests
 
         Assert.Contains(violations, v => v.Contains("only Orvano.SdkGen.Tests may reference"));
     }
+
+    [Fact]
+    public void SdkTestServer_referencing_the_host_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.SdkTestServer", path: "tools/Orvano.SdkTestServer/Orvano.SdkTestServer.csproj", direct: ["Orvano.Host"], outputType: "Exe"),
+            Project("Orvano.Host", sdk: "Microsoft.NET.Sdk.Web"));
+
+        Assert.Contains(violations, v => v.Contains("Orvano.SdkTestServer references Orvano.Host"));
+    }
+
+    [Fact]
+    public void Another_project_referencing_SdkTestServer_is_caught()
+    {
+        var violations = CheckFirst(
+            Project("Orvano.SdkGen.Tests", path: "tools/Orvano.SdkGen.Tests/Orvano.SdkGen.Tests.csproj", direct: ["Orvano.SdkTestServer"], test: true, outputType: "Exe"),
+            Project("Orvano.SdkTestServer", path: "tools/Orvano.SdkTestServer/Orvano.SdkTestServer.csproj", outputType: "Exe"));
+
+        Assert.Contains(violations, v => v.Contains("which no project may reference"));
+    }
 }

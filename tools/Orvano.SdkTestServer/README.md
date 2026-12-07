@@ -1,0 +1,27 @@
+# Orvano.SdkTestServer
+
+Starts a real, provisioned Orvano for the SDK integration tests ([spec 0020](../../docs/specs/0020-dart-sdk-core/index.md), AC-21). You need .NET and Docker, nothing else.
+
+```bash
+dotnet run --project tools/Orvano.SdkTestServer                      # from the repo root
+dotnet run --project tools/Orvano.SdkTestServer -- --no-build        # when the host is already built in Release
+```
+
+It starts Postgres 17 and Mailpit with Testcontainers, builds and runs `server/src/Orvano.Host` on a free `127.0.0.1` port, then provisions it through the public API: it claims the instance, waits for the admin member, creates the project `sdk-tests`, registers the web platform `http://app.localhost`, points SMTP at Mailpit and creates a server key holding every scope. When it prints `Ready: <file>`, the file holds:
+
+```json
+{"url":"http://127.0.0.1:<port>","project":"prj_…","server_key":"ork_…","mailpit_url":"http://127.0.0.1:<port>","redirect_url":"http://app.localhost/auth"}
+```
+
+| Option | What it does |
+|---|---|
+| `--out <file>` | Where to write the file (default `.sdk-test-server.json` at the root, git ignored) |
+| `--root <dir>` | The repo root (default the current folder; it must hold `Orvano.slnx`) |
+| `--no-build` | Skips `dotnet build server/src/Orvano.Host -c Release` |
+| `--exit-on-stdin-close` | Also stops when standard input closes (off by default, because a background job in CI has no standard input) |
+
+It runs until Ctrl+C or `SIGTERM`, then stops the host, removes the containers and deletes the file. The host's output goes to `<file>.log`, which stays for you to read. A failing step prints its name and exits `1` after cleaning up.
+
+The host runs with rate limits off, the breached password check off and a refresh reuse grace of zero, so tests are fast and never reach the internet. Those paths are proven by unit tests instead.
+
+The tool references no repo project, and none references it (`ReferenceRules.cs`).
