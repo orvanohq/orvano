@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 static export with React 19 and Tailwind 4, served by `orvano` at `/console`. It talks to Orvano only through the public API, via the TypeScript SDK (feature 21; until then the generated `@orvano/management` services on `consoleTransport`, and `apiFetch` for calls not moved yet, both in `src/lib/api/`). shadcn/ui (Radix, `radix-nova`), TanStack Query, next-themes, React Hook Form and Zod came with the console shell (feature 5, spec 0003).
+The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 static export with React 19 and Tailwind 4, served by `orvano` at `/console`. It talks to Orvano only through the public API, via the TypeScript SDK: the generated `@orvano/management` services on the `orvano` package's `createTransport` (spec 0019), in `src/lib/api/`. shadcn/ui (Radix, `radix-nova`), TanStack Query, next-themes, React Hook Form and Zod came with the console shell (feature 5, spec 0003).
 
 ## Key files
 
@@ -12,7 +12,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/app/layout.tsx` | Root layout: fonts, providers, `%s · Orvano` title template, skip link, `SessionGate` |
 | `src/app/(console)/layout.tsx` | The signed in frame (`ConsoleShell`): top bar with the account menu, rail slot, `main#main` |
 | `src/app/(entry)/` | `/console/setup/`, `/console/sign-in/` and `/console/invite/` (spec 0011) under their own layout (no rail, no drawer); not rail destinations, so they set their own title |
-| `src/lib/api/` | `apiFetch<T>` (same origin `/v1`, `Orvano-Csrf` and a fresh `Idempotency-Key` on unsafe calls, `Orvano-Project` from its `project` option, `ApiProblem` from problem+json, drops the session on `401`) and hand written types until the SDK replaces them; `transport.ts` holds `consoleTransport` and `management`, the generated services (`createManagementServices`) sent through `apiFetch` (spec 0015) |
+| `src/lib/api/` | `transport.ts`: the SDK's `createTransport` on the page's own origin (`url: "/"`, `credentials: "same-origin"`, `retries: 0`, the default 30 second timeout) with a credential that adds `Orvano-Csrf` to every `POST`, `PATCH` and `DELETE`, wrapped so each failed call runs `noticeFailure` before it rethrows; it exports `management` (`createManagementServices`). `client.ts`: the CSRF token, `isSignedOut`, `isUnreachable`, the signed out and access changed handlers, `waitInWords`. Types come from `@orvano/management` and errors from `orvano` (`OrvanoApiError`), never hand written (spec 0019) |
 | `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts, `useRole()` and `hasRole()` (`roles.ts`), `RoleChangeNotice` |
 | `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
 | `src/projects/` | The Projects page (spec 0012): project cards, the New project dialog, and the project queries and changes (`useProjectsQuery`, `useProject`, `createProject`, `renameProject`, `deleteProject`, `nameSchema`) |
@@ -48,14 +48,14 @@ pnpm --filter @orvano/console test:e2e  # Playwright and axe against console/out
 - Folder by feature under `src/`; every screen meets WCAG AA (keyboard reachable, visible focus, AA contrast, labelled controls, status never shown by color alone).
 - TypeScript `strict`, no `any`.
 - Colours only through the shadcn names (`bg-primary`) or the token names (`bg-surface-subtle`, `text-ink-muted`); `lint` rejects hex values, colour functions with literals, palette classes and `text-white` or `bg-black`. Text on a `-subtle` background uses `brand-ink` or `ink`, never the strong colour (contrast).
-- Project pages read the project from `?project=` (spec 0003): build every project link with `projectHref(route, id)`, and wrap anything that calls `useProjectId()` in Suspense (it uses `useSearchParams`). Project pages sit under `src/app/(console)/project/`, whose layout guards the id. A call that acts in a project passes `apiFetch(..., { project })`, which sends `Orvano-Project` (spec 0012); a project page test opens `sampleProject.id` from the fixtures.
+- Project pages read the project from `?project=` (spec 0003): build every project link with `projectHref(route, id)`, and wrap anything that calls `useProjectId()` in Suspense (it uses `useSearchParams`). Project pages sit under `src/app/(console)/project/`, whose layout guards the id. A call that acts in a project passes `{ project }` in its call options (`management.platform.create(body, { project })`), which sends `Orvano-Project` (spec 0012); a project page test opens `sampleProject.id` from the fixtures.
 - A new page exports `metadata.title` from its `nav.ts` entry; a page that replaces a stub changes its own `nav.ts` entry only.
 - After `shadcn add`, adjust the component to the tokens (36px and 32px heights, `radius-md`, the 2px brand focus ring with offset, `shadow-popover` only on floating parts, `bg-overlay` for scrims), then check it on `/console/kit/` in both themes.
 - Every sheet and dialog has a title and a description (visually hidden where the design shows none). A sheet opened without a `SheetTrigger` returns focus itself through `onCloseAutoFocus`.
 - A dialog opened from state, not a `DialogTrigger`, gives focus back to the control that opened it through `onCloseAutoFocus` (WCAG 2.4.3), or to a nearby control when that one is gone; `ConfirmDialog` takes `onCloseAutoFocus` for this.
 - A secret shown once (a new API key) lives in the dialog's state only: its mutation uses `gcTime: 0`, nothing writes it to the query cache or browser storage, and while it shows only "Done" closes the dialog.
-- Every page needs a session except the `(entry)` pages (spec 0010); `/console/invite/` is reached signed in or out and the gate never redirects it (spec 0011). A new signed in page goes under `src/app/(console)/`; the root layout no longer holds the top bar or the rail. Call the API only through `apiFetch`, never a bare `fetch`.
-- Show or hide controls by role with `hasRole(useRole(), minimum)`; the server checks every call anyway, and a `403` `auth.role_required` or `auth.forbidden` makes `apiFetch` read the session again (spec 0011).
+- Every page needs a session except the `(entry)` pages (spec 0010); `/console/invite/` is reached signed in or out and the gate never redirects it (spec 0011). A new signed in page goes under `src/app/(console)/`; the root layout no longer holds the top bar or the rail. Call the API only through `management` from `src/lib/api/transport.ts`, never a bare `fetch`.
+- Show or hide controls by role with `hasRole(useRole(), minimum)`; the server checks every call anyway, and a `403` `auth.role_required` or `auth.forbidden` makes the console transport read the session again (spec 0011).
 - Playwright tests import `test` and `expect` from `tests/fixtures.ts`, not `@playwright/test`, so `/v1/setup` and `/v1/account/session` are mocked and the page stays signed in; set other answers through the `api` fixture.
 
 ## Gotchas
@@ -92,6 +92,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0014 Audit log](../docs/specs/0014-audit-log/index.md)
 - [0016 Sessions and tokens](../docs/specs/0016-sessions-tokens/index.md)
 - [0017 SMTP and auth emails](../docs/specs/0017-smtp-auth-emails/index.md)
+- [0019 TypeScript SDK core](../docs/specs/0019-typescript-sdk-core/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 
