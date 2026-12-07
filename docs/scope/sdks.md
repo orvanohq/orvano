@@ -32,7 +32,7 @@ Spec [0019](../specs/0019-typescript-sdk-core/index.md) · code in `sdks/ts/orva
   - [x] Docs, amendments and the integration suite on the shared test server (AC-19, AC-20)
 - [x] Verify it: `/check verify typescript sdk core`
 
-### 22. Dart SDK core · in-progress
+### 22. Dart SDK core · done
 The pure Dart `orvano` package, for Dart servers and as the base of the Flutter SDK.
 **Done when:** the package works in client mode and server key mode, covers auth sessions and generated services, and passes integration tests against a real Orvano.
 **From spec 0015:** the core implements the `Transport` seam in `sdks/dart/orvano/lib/src/core/` and builds the client from `ClientServices` and `ServerServices`. It decides cancellation, value equality on models and the lowest Dart SDK.
@@ -44,7 +44,7 @@ Spec [0020](../specs/0020-dart-sdk-core/index.md) · code in `sdks/dart/orvano/`
   - [x] Sessions, refresh, sign out, auth state and links (AC-9 to AC-16, AC-22)
   - [x] Model equality, the generator changes and the Dart 3.8 floor in CI (AC-18 to AC-20)
   - [x] Docs page, samples and amendments (AC-23)
-- [ ] Verify it: `/check verify dart sdk core`
+- [x] Verify it: `/check verify dart sdk core`
 
 ### 25. Next.js helpers · needs a decision
 The `orvano/next` entry point for server rendering with cookie sessions.
