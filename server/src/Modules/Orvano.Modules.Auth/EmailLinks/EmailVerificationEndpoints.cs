@@ -38,6 +38,7 @@ internal static partial class EmailVerificationEndpoints
         NpgsqlDataSource database,
         IProjectDirectory projects,
         IAuthEmails emails,
+        Passwordless.SignInEmailGate gate,
         IOutboxWriter outbox,
         IAuditWriter audit,
         IdempotencyClaim idempotency,
@@ -83,6 +84,12 @@ internal static partial class EmailVerificationEndpoints
         if (!RedirectLink.TryBuild(request.RedirectUrl, projects, projectId, token, EmailTokenKinds.ActionOf(EmailTokenKinds.Verification), out var link, out var refusal))
         {
             return EmailLinkFlow.LinkRefused(refusal);
+        }
+
+        // Spec 0026, AC-7: the send limits, keyed by the stored email, before SMTP and any write.
+        if (await gate.CheckAsync(projectId, normalized, EmailTokenKinds.Verification, tenant.ClientIp, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            return limited;
         }
 
         if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))

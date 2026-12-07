@@ -41,6 +41,7 @@ internal static partial class PasswordResetEndpoints
         NpgsqlDataSource database,
         IProjectDirectory projects,
         IAuthEmails emails,
+        Passwordless.SignInEmailGate gate,
         IOutboxWriter outbox,
         IAuditWriter audit,
         IdempotencyClaim idempotency,
@@ -65,6 +66,12 @@ internal static partial class PasswordResetEndpoints
         if (!RedirectLink.TryBuild(request.RedirectUrl, projects, project.ProjectId, token, EmailTokenKinds.ActionOf(EmailTokenKinds.PasswordReset), out var link, out var refusal))
         {
             return EmailLinkFlow.LinkRefused(refusal);
+        }
+
+        // Spec 0026, AC-7: the send limits, before SMTP and any read.
+        if (await gate.CheckAsync(project.ProjectId, email.Normalized, EmailTokenKinds.PasswordReset, tenant.ClientIp, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            return limited;
         }
 
         if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
@@ -119,6 +126,8 @@ internal static partial class PasswordResetEndpoints
         PasswordHashGate hashes,
         UserSignInThrottle throttle,
         [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
+        Security.AuthLimiter authLimits,
+        Security.SecuritySettingsCache security,
         SessionStarter starter,
         IOutboxWriter outbox,
         IAuditWriter audit,
@@ -141,6 +150,11 @@ internal static partial class PasswordResetEndpoints
         }
 
         var ip = tenant.ClientIp;
+        if (await authLimits.CheckAsync(project.ProjectId, Security.AuthLimitNames.SignInPerIp, null, ip, null, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            return limited;
+        }
+
         if (!limiter.Allows(ip))
         {
             return EmailLinkFlow.Limited(limiter);
@@ -154,7 +168,8 @@ internal static partial class PasswordResetEndpoints
         }
 
         // A refused password leaves the token usable and counts nothing.
-        if (await policy.CheckAsync(request.Password, owner.Email, PasswordRules.EndUserMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+        var rules = await security.GetAsync(project.ProjectId, cancellationToken).ConfigureAwait(false);
+        if (await policy.CheckAsync(request.Password, owner.Email, rules.PasswordMinLength, rules.BreachedPasswordCheck, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return PasswordFlow.Refused("password", refusal);
         }

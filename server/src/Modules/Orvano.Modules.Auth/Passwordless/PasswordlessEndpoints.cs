@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Secrets;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Auth.EmailLinks;
 using Orvano.Modules.Auth.PasswordSignIn;
+using Orvano.Modules.Auth.Security;
 using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Modules.Auth.Users;
 using Orvano.Modules.Auth.UserSessions;
@@ -35,7 +36,7 @@ internal static partial class PasswordlessEndpoints
             .RequiresProject()
             .WithName("auth.send_magic_link")
             .WithSummary("Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited);
 
         auth.MapPost("/magic_link/sign_in", SignInWithMagicLinkAsync)
             .AllowAnonymous()
@@ -43,14 +44,14 @@ internal static partial class PasswordlessEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_in_with_magic_link")
             .WithSummary("Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
 
         auth.MapPost("/passcode", SendPasscodeAsync)
             .AllowAnonymous()
             .RequiresProject()
             .WithName("auth.send_passcode")
             .WithSummary("Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited);
 
         auth.MapPost("/passcode/sign_in", SignInWithPasscodeAsync)
             .AllowAnonymous()
@@ -58,7 +59,7 @@ internal static partial class PasswordlessEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_in_with_passcode")
             .WithSummary("Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.PasscodeInvalid, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.PasscodeInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
     }
 
     private static async Task<Results<Accepted, ProblemResult>> SendMagicLinkAsync(
@@ -95,6 +96,7 @@ internal static partial class PasswordlessEndpoints
         TenantContextHolder tenant,
         NpgsqlDataSource database,
         [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
+        AuthLimiter authLimits,
         PasswordlessSignIn signIn,
         IDryRunContext dryRun,
         AuthMetrics metrics,
@@ -113,6 +115,11 @@ internal static partial class PasswordlessEndpoints
         }
 
         var ip = tenant.ClientIp;
+        if (await authLimits.CheckAsync(project.ProjectId, AuthLimitNames.SignInPerIp, null, ip, null, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            return limited;
+        }
+
         if (!limiter.Allows(ip))
         {
             return EmailLinkFlow.Limited(limiter);
@@ -167,6 +174,7 @@ internal static partial class PasswordlessEndpoints
         NpgsqlDataSource database,
         IKeyedHash keyedHash,
         [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
+        AuthLimiter authLimits,
         PasswordlessSignIn signIn,
         IDryRunContext dryRun,
         AuthMetrics metrics,
@@ -186,6 +194,12 @@ internal static partial class PasswordlessEndpoints
         }
 
         var ip = tenant.ClientIp;
+        if (await authLimits.CheckAsync(project.ProjectId, AuthLimitNames.SignInPerIp, AuthLimitNames.PasscodePerEmail, ip, email.Normalized, cancellationToken)
+                .ConfigureAwait(false) is { } limited)
+        {
+            return limited;
+        }
+
         if (!limiter.Allows(ip))
         {
             return EmailLinkFlow.Limited(limiter);

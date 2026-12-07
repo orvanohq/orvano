@@ -68,7 +68,7 @@ internal static class OAuthStartEndpoint
             .WithSecretResponse()
             .WithName("auth.start_oauth")
             .WithSummary("Start a Google or Apple sign in: answers the provider's sign in address for this browser. Send the browser there; the provider sends it back through Orvano to redirect_url with a one time code, which auth.sign_in_with_oauth swaps for a session with the PKCE verifier.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.OAuthProviderDisabled, AuthErrors.OAuthProviderUnavailable);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.OAuthProviderDisabled, AuthErrors.OAuthProviderUnavailable, AuthErrors.RateLimited);
     }
 
     private static async Task<Results<Ok<OAuthStartBody>, ProblemResult>> StartAsync(

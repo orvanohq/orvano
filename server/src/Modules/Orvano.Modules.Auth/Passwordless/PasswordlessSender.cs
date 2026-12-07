@@ -29,8 +29,8 @@ internal sealed record PasswordlessSend(string Kind, byte[] TokenHash, string? L
 }
 
 /// <summary>
-/// The send step both <c>auth.send_magic_link</c> and <c>auth.send_passcode</c> end in (spec 0021, "Send"): SMTP, the
-/// gate, then one transaction that stores the token under the 60 second rule, queues the email and writes the event.
+/// The send step both <c>auth.send_magic_link</c> and <c>auth.send_passcode</c> end in (spec 0021, "Send"): the gate
+/// (spec 0026 moved it first), SMTP, then one transaction that stores the token under the 60 second rule, queues the email and writes the event.
 /// The answer is the same <c>202</c> whether or not a user has the email.
 /// </summary>
 internal sealed partial class PasswordlessSender(
@@ -57,14 +57,15 @@ internal sealed partial class PasswordlessSender(
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(email);
         ArgumentNullException.ThrowIfNull(send);
-        if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
-        {
-            return EmailLinkFlow.NotConfigured();
-        }
-
+        // Spec 0026: the limits count before the SMTP check, so the answer says nothing more to a caller over them.
         if (await gate.CheckAsync(project.ProjectId, email.Normalized, send.Kind, tenant.ClientIp, cancellationToken).ConfigureAwait(false) is { } refused)
         {
             return refused;
+        }
+
+        if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return EmailLinkFlow.NotConfigured();
         }
 
         // Whoever asked is unknown: the event row's actor is system, its audit row's anonymous (as spec 0018's recovery).

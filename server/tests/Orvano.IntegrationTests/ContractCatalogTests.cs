@@ -120,7 +120,7 @@ public sealed class ContractCatalogTests
             ["account.deleted", "account.password_changed", "account.password_reset", "account.password_reset_requested", "account.signed_in", "account.signed_out", "account.updated",
              "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated",
-             "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
+             "project.created", "project.deleted", "project.renamed", "security_settings.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
              "user.created", "user.email_verified", "user.identity_linked", "user.password_changed", "user.password_reset_requested", "user.verification_requested", "user_session.created", "user_session.ended"],
             all.Select(e => e!["type"]!.GetValue<string>()));
         var entry = all.Single(e => e!["type"]!.GetValue<string>() == "project.created")!;
@@ -149,7 +149,7 @@ public sealed class ContractCatalogTests
             ["account.deleted", "account.password_changed", "account.password_reset", "account.password_reset_requested", "account.signed_in", "account.signed_out", "account.updated",
              "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated",
-             "probe.created", "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
+             "probe.created", "project.created", "project.deleted", "project.renamed", "security_settings.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
              "user.created", "user.email_verified", "user.identity_linked", "user.password_changed", "user.password_reset_requested", "user.verification_requested", "user_session.created", "user_session.ended"],
             events["events"]!.AsArray().Select(e => e!["type"]!.GetValue<string>()));
         Assert.Contains("probe.name_taken", errors["errors"]!.AsArray().Select(e => e!["code"]!.GetValue<string>()));

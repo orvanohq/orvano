@@ -74,7 +74,7 @@ internal static partial class AccountResetEndpoints
             .ChecksPublicOrigin()
             .WithName("account.send_password_reset")
             .WithSummary("Email a console password reset link to the account with this email. The answer is the same whether or not an account has the email, and a live link is replaced at most every 15 minutes.")
-            .WithErrors(AuthErrors.AccountEmailNotConfigured, AuthErrors.CsrfFailed);
+            .WithErrors(AuthErrors.AccountEmailNotConfigured, AuthErrors.RateLimited, AuthErrors.CsrfFailed);
 
         account.MapPost("/password/reset", ResetAsync)
             .AllowAnonymous()
@@ -91,6 +91,7 @@ internal static partial class AccountResetEndpoints
         TenantContextHolder tenant,
         NpgsqlDataSource database,
         IAccountEmails emails,
+        Security.AuthLimiter limiter,
         IOrganizationDirectory organizations,
         IMembershipDirectory members,
         PublicUrl publicUrl,
@@ -108,6 +109,12 @@ internal static partial class AccountResetEndpoints
         if (!AccountEmail.TryCreate(request.Email, out var email, out var reason))
         {
             return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "email", "invalid_format", reason));
+        }
+
+        // Spec 0026, AC-11: the instance wide recovery limits, before any read, the same for a known and an unknown email.
+        if (limiter.CheckInstance(tenant.ClientIp, email.Normalized) is { } limited)
+        {
+            return limited;
         }
 
         if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
@@ -213,7 +220,7 @@ internal static partial class AccountResetEndpoints
         var membership = await members.FindByAccountAsync(account.Id, cancellationToken).ConfigureAwait(false);
 
         // A refused password leaves the token usable and counts nothing; it goes before the hash gate on purpose.
-        if (await policy.CheckAsync(request.Password, account.Email, PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+        if (await policy.CheckAsync(request.Password, account.Email, PasswordRules.ConsoleMinLength, checkBreaches: true, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "password", refusal.Code, refusal.Reason));
         }

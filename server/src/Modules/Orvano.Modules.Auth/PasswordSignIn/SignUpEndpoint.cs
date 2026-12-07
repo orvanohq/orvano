@@ -34,6 +34,8 @@ internal static partial class SignUpEndpoint
         NpgsqlDataSource database,
         IProjectDirectory projects,
         PasswordPolicy policy,
+        Security.AuthLimiter limiter,
+        Security.SecuritySettingsCache security,
         PasswordHashGate hashes,
         IAuthEmails emails,
         IOptions<AuthOptions> options,
@@ -57,12 +59,8 @@ internal static partial class SignUpEndpoint
             return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "email", "invalid_format", emailReason));
         }
 
-        // The rules that need no outside call first, then the link and SMTP, then the breach check (spec 0018, "Sign up").
-        if (PasswordRules.Evaluate(request.Password, email.Value, PasswordRules.EndUserMinLength) is { } weak)
-        {
-            return PasswordFlow.Refused("password", weak);
-        }
-
+        // The link first (it reads nothing), then the limits (spec 0026, AC-6), then the rules that need no outside call,
+        // SMTP and the breach check (spec 0018, "Sign up").
         EmailToken? token = null;
         string? link = null;
         if (request.RedirectUrl is not null)
@@ -72,14 +70,26 @@ internal static partial class SignUpEndpoint
             {
                 return EmailLinkFlow.LinkRefused(linkRefusal);
             }
-
-            if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
-            {
-                return EmailLinkFlow.NotConfigured();
-            }
         }
 
-        if (await policy.CheckAsync(request.Password, email.Value, PasswordRules.EndUserMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+        if (await limiter.CheckAsync(project.ProjectId, Security.AuthLimitNames.SignUpPerIp, Security.AuthLimitNames.SignUpPerEmail, tenant.ClientIp, email.Normalized,
+                cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            return limited;
+        }
+
+        var rules = await security.GetAsync(project.ProjectId, cancellationToken).ConfigureAwait(false);
+        if (PasswordRules.Evaluate(request.Password, email.Value, rules.PasswordMinLength) is { } weak)
+        {
+            return PasswordFlow.Refused("password", weak);
+        }
+
+        if (link is not null && !await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return EmailLinkFlow.NotConfigured();
+        }
+
+        if (await policy.CheckAsync(request.Password, email.Value, rules.PasswordMinLength, rules.BreachedPasswordCheck, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return PasswordFlow.Refused("password", refusal);
         }

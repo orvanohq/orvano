@@ -137,7 +137,7 @@ internal static partial class AcceptEndpoints
             return refused;
         }
 
-        if (await policy.CheckAsync(request.Password, found!.Email, PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+        if (await policy.CheckAsync(request.Password, found!.Email, PasswordRules.ConsoleMinLength, checkBreaches: true, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return PlatformErrors.ValidationFailed.Problem([new FieldError("body", "password", refusal.Code, refusal.Reason)]);
         }
