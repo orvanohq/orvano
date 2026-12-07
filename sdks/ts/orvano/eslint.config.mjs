@@ -3,6 +3,24 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import globals from "globals";
 
+const nodeModules = {
+  group: ["node:*"],
+  message: "The SDK runs outside Node too.",
+};
+const allowedEnv =
+  "ORVANO_URL|NEXT_PUBLIC_ORVANO_URL|NEXT_PUBLIC_ORVANO_PROJECT";
+const clientOnly = [
+  nodeModules,
+  {
+    regex: "^next(/(?!navigation\\.js$).*)?$",
+    message: "Client modules import next/navigation.js only from Next.",
+  },
+  {
+    group: ["react-dom", "react-dom/*"],
+    message: "The helpers need React only.",
+  },
+];
+
 // typescript-eslint's strict type checked rules on the hand written files (spec 0019, AC-17). The SDK itself runs in
 // browsers, React Native, Deno and edge workers, so `src/` may use no Node module, Node global or console.
 export default defineConfig([
@@ -35,7 +53,19 @@ export default defineConfig([
         "error",
         {
           patterns: [
-            { group: ["node:*"], message: "The SDK runs outside Node too." },
+            nodeModules,
+            {
+              group: [
+                "next",
+                "next/*",
+                "react",
+                "react/*",
+                "react-dom",
+                "react-dom/*",
+              ],
+              message:
+                "Only src/next/ may import Next.js or React (spec 0023, AC-17).",
+            },
           ],
         },
       ],
@@ -45,6 +75,118 @@ export default defineConfig([
           name,
           message: "The SDK runs outside Node too.",
         })),
+      ],
+    },
+  },
+  // The Next.js helpers (spec 0023, AC-17): Next's file specifiers, React, and three environment variables.
+  {
+    files: ["src/next/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            nodeModules,
+            {
+              regex: "^next(/(?!(headers|server|navigation)\\.js$).*)?$",
+              message:
+                "Import next/headers.js, next/server.js or next/navigation.js: a bare Next specifier fails under Node ESM.",
+            },
+            {
+              group: ["react-dom", "react-dom/*"],
+              message: "The helpers need React only.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        ...["Buffer", "require", "__dirname"].map((name) => ({
+          name,
+          message: "The SDK runs outside Node too.",
+        })),
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "Identifier[name='process']:not(MemberExpression[object.name='process'][property.name='env'] > .object, UnaryExpression[operator='typeof'] > .argument)",
+          message: "src/next/ may read process.env only.",
+        },
+        {
+          selector: `MemberExpression[object.object.name='process'][object.property.name='env']:not([computed=false][property.name=/^(${allowedEnv})$/])`,
+          message: `src/next/ may read only ${allowedEnv.split("|").join(", ")}.`,
+        },
+      ],
+    },
+  },
+  // The client entry and its modules: React and next/navigation.js, the core and the client services only.
+  {
+    files: ["src/next/client.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            ...clientOnly,
+            {
+              regex: "^\\./(?!client/)|^\\.\\./(?!core/|generated/client/)",
+              message:
+                "The client entry imports src/next/client/, the core and the client services only.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/next/client/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            ...clientOnly,
+            {
+              regex: "^\\.\\./(?!\\.\\./(core|generated/client)/)",
+              message:
+                "Client modules import src/next/client/, the core and the client services only.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // The proxy and what it imports load in the proxy bundle: no React, no client or server component module.
+  {
+    files: [
+      "src/next/proxy.ts",
+      "src/next/config.ts",
+      "src/next/cookies.ts",
+      "src/next/jwt.ts",
+      "src/next/refresh.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            nodeModules,
+            {
+              regex: "^next(/(?!server\\.js$).*)?$",
+              message: "The proxy imports next/server.js only.",
+            },
+            {
+              group: ["react", "react/*", "react-dom", "react-dom/*"],
+              message: "The proxy loads no React.",
+            },
+            {
+              regex: "^\\./(client|provider|server|route-handlers)",
+              message:
+                "The proxy imports no client, provider, server client or route module.",
+            },
+          ],
+        },
       ],
     },
   },

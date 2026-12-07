@@ -13,9 +13,24 @@ export type FieldProblem = {
 
 /** The base of every error the SDK throws on purpose. */
 export class OrvanoError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  /**
+   * A stable code to branch on. Every `OrvanoApiError` has one; an error the SDK makes with no answer behind it may
+   * carry one too, in the `sdk.` area (such as `sdk.server_only`).
+   */
+  readonly code?: ErrorCode;
+
+  constructor(
+    message: string,
+    options?: { readonly cause?: unknown; readonly code?: ErrorCode },
+  ) {
+    super(
+      message,
+      options?.cause === undefined ? undefined : { cause: options.cause },
+    );
     this.name = "OrvanoError";
+    if (options?.code !== undefined) {
+      this.code = options.code;
+    }
   }
 }
 
