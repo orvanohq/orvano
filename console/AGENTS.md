@@ -11,7 +11,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `next.config.ts` | A phase function: `output: "export"` for builds only; `basePath: "/console"`, `trailingSlash: true`, unoptimized images; in `next dev` only, a rewrite of `/v1/:path*` to `ORVANO_API_URL` (`basePath: false`) and `skipTrailingSlashRedirect` |
 | `src/app/layout.tsx` | Root layout: fonts, providers, `%s · Orvano` title template, skip link, `SessionGate` |
 | `src/app/(console)/layout.tsx` | The signed in frame (`ConsoleShell`): top bar with the account menu, rail slot, `main#main` |
-| `src/app/(entry)/` | `/console/setup/`, `/console/sign-in/` and `/console/invite/` (spec 0011) under their own layout (no rail, no drawer); not rail destinations, so they set their own title |
+| `src/app/(entry)/` | `/console/setup/`, `/console/sign-in/` and `/console/invite/` (spec 0011), `/console/forgot-password/` and `/console/reset-password/` (spec 0024) under their own layout (no rail, no drawer); not rail destinations, so they set their own title |
 | `src/lib/api/` | `transport.ts`: the SDK's `createTransport` on the page's own origin (`url: "/"`, `credentials: "same-origin"`, `retries: 0`, the default 30 second timeout) with a credential that adds `Orvano-Csrf` to every `POST`, `PATCH` and `DELETE`, wrapped so each failed call runs `noticeFailure` before it rethrows; it exports `management` (`createManagementServices`). `client.ts`: the CSRF token, `isSignedOut`, `isUnreachable`, the signed out and access changed handlers, `waitInWords`. Types come from `@orvano/management` and errors from `orvano` (`OrvanoApiError`), never hand written (spec 0019) |
 | `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts, `useRole()` and `hasRole()` (`roles.ts`), `RoleChangeNotice` |
 | `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
@@ -54,7 +54,7 @@ pnpm --filter @orvano/console test:e2e  # Playwright and axe against console/out
 - Every sheet and dialog has a title and a description (visually hidden where the design shows none). A sheet opened without a `SheetTrigger` returns focus itself through `onCloseAutoFocus`.
 - A dialog opened from state, not a `DialogTrigger`, gives focus back to the control that opened it through `onCloseAutoFocus` (WCAG 2.4.3), or to a nearby control when that one is gone; `ConfirmDialog` takes `onCloseAutoFocus` for this.
 - A secret shown once (a new API key) lives in the dialog's state only: its mutation uses `gcTime: 0`, nothing writes it to the query cache or browser storage, and while it shows only "Done" closes the dialog.
-- Every page needs a session except the `(entry)` pages (spec 0010); `/console/invite/` is reached signed in or out and the gate never redirects it (spec 0011). A new signed in page goes under `src/app/(console)/`; the root layout no longer holds the top bar or the rail. Call the API only through `management` from `src/lib/api/transport.ts`, never a bare `fetch`.
+- Every page needs a session except the `(entry)` pages (spec 0010); `/console/invite/` is reached signed in or out and the gate never redirects it (spec 0011), and so are the forgot and reset password pages (spec 0024). A new signed in page goes under `src/app/(console)/`; the root layout no longer holds the top bar or the rail. Call the API only through `management` from `src/lib/api/transport.ts`, never a bare `fetch`.
 - Show or hide controls by role with `hasRole(useRole(), minimum)`; the server checks every call anyway, and a `403` `auth.role_required` or `auth.forbidden` makes the console transport read the session again (spec 0011).
 - Playwright tests import `test` and `expect` from `tests/fixtures.ts`, not `@playwright/test`, so `/v1/setup` and `/v1/account/session` are mocked and the page stays signed in; set other answers through the `api` fixture.
 
@@ -93,6 +93,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0016 Sessions and tokens](../docs/specs/0016-sessions-tokens/index.md)
 - [0017 SMTP and auth emails](../docs/specs/0017-smtp-auth-emails/index.md)
 - [0019 TypeScript SDK core](../docs/specs/0019-typescript-sdk-core/index.md)
+- [0024 Console account emails](../docs/specs/0024-console-account-emails/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 
