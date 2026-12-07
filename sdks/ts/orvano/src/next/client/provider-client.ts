@@ -23,7 +23,6 @@ import {
 export const OrvanoContext = createContext<BrowserClientHandle | null>(null);
 
 const focusAfterMs = 60_000;
-const navigationAfterMs = 5_000;
 
 /** The props the Server Component passes down. */
 export type OrvanoClientProviderProps = {
@@ -47,17 +46,15 @@ export function OrvanoClientProvider(
   const pathname = usePathname();
   const mounted = useRef(false);
 
-  // After mount, and on a pathname change when the last answer is over 5 seconds old (a Server Action that signed in
-  // or out and redirected).
+  // After mount, and on every pathname change: a Server Action that signed in or out and redirected changed the
+  // cookies, which this page cannot read.
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
       handle.revalidate();
       return;
     }
-    if (Date.now() - handle.lastAnswerAt() > navigationAfterMs) {
-      handle.revalidate();
-    }
+    handle.revalidate(true);
   }, [handle, pathname]);
 
   useEffect(() => {

@@ -81,8 +81,11 @@ export type BrowserClientHandle = {
   readonly getSnapshot: () => BrowserSessionState;
   /** Milliseconds since the epoch of the last token answer, or 0. */
   readonly lastAnswerAt: () => number;
-  /** Asks the token route, never throwing; for revalidation. */
-  readonly revalidate: () => void;
+  /**
+   * Asks the token route, never throwing; for revalidation. With `afterInFlight`, a fetch already running is not
+   * enough: a new one starts once it ends, since it may have left before a Server Action set the cookies.
+   */
+  readonly revalidate: (afterInFlight?: boolean) => void;
 };
 
 const loading: BrowserSessionState = {
@@ -256,8 +259,13 @@ export function createBrowserClient(
     return held?.accessToken ?? null;
   };
 
-  const revalidate = () => {
-    fetchToken().catch(() => undefined);
+  const revalidate = (afterInFlight = false) => {
+    const ask = () => fetchToken().catch(() => undefined);
+    if (afterInFlight && inFlight !== null) {
+      void inFlight.catch(() => undefined).then(ask);
+      return;
+    }
+    void ask();
   };
 
   const credential: Credential = {

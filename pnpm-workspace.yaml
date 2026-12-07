@@ -4,6 +4,7 @@ packages:
   - console
   - website
   - sdks/ts/*
+  - examples/*
 
 # Dependencies allowed (true) or not allowed (false) to run install scripts.
 allowBuilds:
