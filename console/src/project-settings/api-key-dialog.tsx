@@ -36,7 +36,9 @@ import {
   createApiKey,
   expiresAtOf,
   expiryChoices,
+  forwardScope,
   scopeGroups,
+  workScopes,
   type ApiScope,
   type ExpiryChoice,
 } from "./api-keys";
@@ -55,6 +57,13 @@ const schema = z
     customDate: z.string(),
   })
   .superRefine((values, context) => {
+    if (values.scopes.includes(forwardScope) && values.scopes.length > 1) {
+      context.addIssue({
+        code: "custom",
+        path: ["scopes"],
+        message: "A forwarding key holds no other scope.",
+      });
+    }
     if (values.expiry !== "custom") {
       return;
     }
@@ -100,7 +109,8 @@ const serverFields = {
 } as const;
 
 /**
- * "Create API key" (spec 0013, AC-19): a name, the sixteen scopes grouped by service with "Select all" and "Clear",
+ * "Create API key" (spec 0013, AC-19): a name, the sixteen work scopes grouped by service with "Select all" and "Clear",
+ * and the forwarding scope on its own, which clears the others and is cleared by them (spec 0026, AC-15),
  * and an expiry with 90 days chosen first. On `201` the same dialog shows the secret once; while it shows, only
  * "Done" closes the dialog, and the secret lives in this component's state alone.
  */
@@ -222,7 +232,12 @@ export function ApiKeyDialog({
                 render={({ field }) => {
                   const chosen = new Set<ApiScope>(field.value);
                   const toggle = (scope: ApiScope, on: boolean) => {
-                    const next = new Set(chosen);
+                    // Spec 0026: the forwarding scope stands alone, so choosing it clears the rest, and the reverse.
+                    const next = new Set(
+                      on && scope === forwardScope
+                        ? []
+                        : [...chosen].filter((s) => !on || s !== forwardScope),
+                    );
                     if (on) {
                       next.add(scope);
                     } else {
@@ -245,7 +260,7 @@ export function ApiKeyDialog({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => field.onChange([...apiScopes])}
+                            onClick={() => field.onChange([...workScopes])}
                           >
                             Select all
                           </Button>
@@ -299,6 +314,35 @@ export function ApiKeyDialog({
                             })}
                           </div>
                         ))}
+                      </div>
+                      <div className="flex items-start gap-2 rounded-md border border-border p-3">
+                        <Checkbox
+                          id={`${id}-${forwardScope}`}
+                          checked={chosen.has(forwardScope)}
+                          onCheckedChange={(on) =>
+                            toggle(forwardScope, on === true)
+                          }
+                          aria-describedby={`${id}-forward-help`}
+                          className="mt-0.5"
+                        />
+                        <div className="flex flex-col gap-0.5">
+                          <Label
+                            htmlFor={`${id}-${forwardScope}`}
+                            className="text-small font-medium text-ink"
+                          >
+                            Forward client addresses ({forwardScope})
+                          </Label>
+                          <p
+                            id={`${id}-forward-help`}
+                            className="text-small text-ink-muted"
+                          >
+                            For a server rendered app such as Next.js: lets the
+                            app name each user&apos;s address, so limits and
+                            sessions see the user instead of your server. This
+                            key can call nothing else, so it holds no other
+                            scope.
+                          </p>
+                        </div>
                       </div>
                       <FieldError id={`${id}-scopes-error`}>
                         {errors.scopes?.message}
