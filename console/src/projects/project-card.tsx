@@ -1,7 +1,7 @@
 import Link from "next/link";
+import type { Project } from "@orvano/management";
 
 import { CopyButton } from "@/components/copy-button";
-import type { ProjectBody } from "@/lib/api/types";
 import { formatDate } from "@/members/members";
 import { projectHref } from "@/shell/project-id";
 
@@ -9,7 +9,7 @@ import { projectHref } from "@/shell/project-id";
  * One project on the Projects page (spec 0012, AC-15): the name as the card's one link to Overview, the full ID in
  * mono with a copy button outside the link, and the date it was created. No usage numbers or health badge yet.
  */
-export function ProjectCard({ project }: { project: ProjectBody }) {
+export function ProjectCard({ project }: { project: Project }) {
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-surface p-4">
       <h2 className="min-w-0 text-h3 text-ink">

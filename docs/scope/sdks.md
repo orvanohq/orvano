@@ -28,7 +28,7 @@ Spec [0019](../specs/0019-typescript-sdk-core/index.md) · code in `sdks/ts/orva
   - [x] The thread: `createTransport`, problem errors, idempotency keys, the session store and `createClient` (AC-1, AC-2, AC-3, AC-6, AC-8, AC-15)
   - [x] Retries, timeouts and the session in full: refresh, sign out, stores, events, email links (AC-4, AC-5, AC-7, AC-9 to AC-13)
   - [x] `orvano/server`, the package build and ESLint (AC-14, AC-16, AC-17)
-  - [ ] The console fully on `@orvano/management` (AC-18)
+  - [x] The console fully on `@orvano/management` (AC-18)
   - [ ] Docs, amendments and the integration suite on the shared test server (AC-19, AC-20)
 - [ ] Verify it: `/check verify typescript sdk core`
 

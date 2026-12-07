@@ -8,8 +8,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { AuditEvent } from "./audit-events";
-import type { AuditActorType } from "./filters";
+import type { AuditActor } from "@orvano/management";
+
+import { actorTypes, type AuditActorType } from "./filters";
 
 /** Each actor type's label and icon. The label is always shown as text, never by colour alone (AC-20). */
 export const actorTypeLabels: Record<
@@ -24,9 +25,23 @@ export const actorTypeLabels: Record<
   anonymous: { label: "Not signed in", icon: UserX },
 };
 
+function isKnownActorType(type: string): type is AuditActorType {
+  return (actorTypes as readonly string[]).includes(type);
+}
+
+/** An actor type's label and icon; a type this console does not know yet shows as itself. */
+export function actorTypeLabel(type: AuditActor["type"]): {
+  label: string;
+  icon: LucideIcon;
+} {
+  return isKnownActorType(type)
+    ? actorTypeLabels[type]
+    : { label: type, icon: UserRound };
+}
+
 /** The actor's type as text with its icon, then the stored name. System and anonymous rows have no name. */
-export function ActorLabel({ actor }: { actor: AuditEvent["actor"] }) {
-  const { label, icon: Icon } = actorTypeLabels[actor.type];
+export function ActorLabel({ actor }: { actor: AuditActor }) {
+  const { label, icon: Icon } = actorTypeLabel(actor.type);
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 sm:flex-nowrap">
       <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface-subtle px-1.5 py-0.5 text-caption text-ink">

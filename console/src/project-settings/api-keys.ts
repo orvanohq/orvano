@@ -2,8 +2,9 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api/client";
-import type { ApiKeyBody, NewApiKeyBody, Page } from "@/lib/api/types";
+import type { ApiKey, ApiKeyId, ProjectId } from "@orvano/management";
+
+import { management } from "@/lib/api/transport";
 
 /**
  * The sixteen scopes (spec 0013, "The scope list"), in list order. A mirror of `ApiScopes` on the server; a
@@ -60,20 +61,14 @@ export function apiKeysKey(project: string, status?: KeyFilter) {
 export function useApiKeysQuery(project: string, status: KeyFilter) {
   return useInfiniteQuery({
     queryKey: apiKeysKey(project, status),
-    queryFn: ({ pageParam, signal }) => {
-      const query = new URLSearchParams();
-      if (status === "all") {
-        query.set("status", "all");
-      }
-      if (pageParam) {
-        query.set("cursor", pageParam);
-      }
-      const text = query.toString();
-      return apiFetch<Page<ApiKeyBody>>(
-        text ? `/api_keys?${text}` : "/api_keys",
-        { signal, project },
-      );
-    },
+    queryFn: ({ pageParam, signal }) =>
+      management.apiKey.list(
+        {
+          ...(status === "all" ? { status: "all" } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal, project: project as ProjectId },
+      ),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     retry: false,
@@ -85,41 +80,34 @@ export function createApiKey(
   project: string,
   body: { name: string; scopes: ApiScope[]; expires_at: string | null },
 ) {
-  return apiFetch<NewApiKeyBody>("/api_keys", {
-    method: "POST",
-    body,
-    project,
-  });
+  return management.apiKey.create(body, { project: project as ProjectId });
 }
 
 /** `PATCH /v1/api_keys/{id}`: the name is all that can change. */
-export function renameApiKey(project: string, id: string, name: string) {
-  return apiFetch<ApiKeyBody>(`/api_keys/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: { name },
-    project,
-  });
+export function renameApiKey(project: string, id: ApiKeyId, name: string) {
+  return management.apiKey.update(
+    id,
+    { name },
+    { project: project as ProjectId },
+  );
 }
 
 /** `DELETE /v1/api_keys/{id}`: the key stops working at once. */
-export function revokeApiKey(project: string, id: string) {
-  return apiFetch<void>(`/api_keys/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    project,
-  });
+export function revokeApiKey(project: string, id: ApiKeyId) {
+  return management.apiKey.revoke(id, { project: project as ProjectId });
 }
 
 /** `POST /v1/api_keys/{id}/roll`. The answer holds the new secret, shown this once. */
 export function rollApiKey(
   project: string,
-  id: string,
+  id: ApiKeyId,
   gracePeriodSeconds: number,
 ) {
-  return apiFetch<NewApiKeyBody>(`/api_keys/${encodeURIComponent(id)}/roll`, {
-    method: "POST",
-    body: { grace_period_seconds: gracePeriodSeconds },
-    project,
-  });
+  return management.apiKey.roll(
+    id,
+    { grace_period_seconds: gracePeriodSeconds },
+    { project: project as ProjectId },
+  );
 }
 
 /** The expiry choices of the create dialog; 90 days comes first. */
@@ -165,6 +153,6 @@ export const graceChoices: { seconds: number; label: string }[] = [
 ];
 
 /** How a key's secret shows in the table: `ork_…` and its last four characters. */
-export function maskedSecret(key: ApiKeyBody): string {
+export function maskedSecret(key: ApiKey): string {
   return `ork_…${key.secret_hint}`;
 }

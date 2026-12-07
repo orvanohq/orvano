@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { MailPlus } from "lucide-react";
 import { useState } from "react";
+import type { Invitation, InvitationCreated } from "@orvano/management";
 
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +17,6 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import type { InvitationBody, InvitationCreatedBody } from "@/lib/api/types";
 
 import { problemOf, type ActionProblem } from "./action-alert";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -41,11 +41,11 @@ export function PendingInvitations({
 }) {
   const client = useQueryClient();
   const invitations = useInvitationsQuery(true);
-  const [shown, setShown] = useState<InvitationCreatedBody | null>(null);
-  const [revoking, setRevoking] = useState<InvitationBody | null>(null);
+  const [shown, setShown] = useState<InvitationCreated | null>(null);
+  const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const renew = async (invitation: InvitationBody) => {
+  const renew = async (invitation: Invitation) => {
     onProblem(null);
     setBusy(invitation.id);
     try {

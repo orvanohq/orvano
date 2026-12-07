@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
+import type { ApiKey, NewApiKey } from "@orvano/management";
 
-import type { ApiKeyBody, NewApiKeyBody } from "../src/lib/api/types";
 import { apiScopes } from "../src/project-settings/api-keys";
 
 import {
@@ -20,7 +20,7 @@ import { hydrated, projectPath } from "./helpers";
 const settings = projectPath("/project/settings/");
 const secret = "ork_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef";
 
-const live: ApiKeyBody = {
+const live: ApiKey = {
   id: "key_01jf8k2m4q0000000000000000",
   project_id: sampleProject.id,
   name: "Backend",
@@ -35,7 +35,7 @@ const live: ApiKeyBody = {
   updated_at: "2026-12-01T10:00:00.000000Z",
 };
 
-const revoked: ApiKeyBody = {
+const revoked: ApiKey = {
   ...live,
   id: "key_01jf8k2m4q0000000000000001",
   name: "Old worker",
@@ -43,7 +43,7 @@ const revoked: ApiKeyBody = {
   revoked_at: "2026-12-01T11:00:00.000000Z",
 };
 
-const created: NewApiKeyBody = { ...live, secret };
+const created: NewApiKey = { ...live, secret };
 
 async function axe(page: Page) {
   const results = await new AxeBuilder({ page })

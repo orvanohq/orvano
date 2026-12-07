@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { OrvanoApiError } from "orvano";
 
 import {
   applyProblem,
@@ -26,7 +27,6 @@ import {
 import { FieldError, FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ApiProblem } from "@/lib/api/client";
 import { nameSchema } from "@/projects/projects";
 
 import { ApiKeySecret } from "./api-key-secret";
@@ -160,7 +160,7 @@ export function ApiKeyDialog({
       setSecret(key.secret ?? "");
     } catch (error) {
       if (
-        error instanceof ApiProblem &&
+        error instanceof OrvanoApiError &&
         error.code === "api_key.limit_reached"
       ) {
         setMessage({ title: error.detail, body: error.hint });

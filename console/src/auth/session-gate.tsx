@@ -9,10 +9,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { OrvanoApiError } from "orvano";
 
 import { Button } from "@/components/ui/button";
 import {
-  ApiProblem,
   isSignedOut,
   setAccessChangedHandler,
   setSignedOutHandler,
@@ -208,7 +208,7 @@ function Unreachable({
 }) {
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
-  const retryAfter = error instanceof ApiProblem ? error.retryAfter : null;
+  const retryAfter = error instanceof OrvanoApiError ? error.retryAfter : null;
   const wait = retryAfter ?? retryDelays[attempt] ?? retryEvery;
   const running = useRef(false);
   const latest = useRef(onRetry);
@@ -232,11 +232,11 @@ function Unreachable({
   }, []);
 
   const detail =
-    error instanceof ApiProblem && error.status === 429
+    error instanceof OrvanoApiError && error.status === 429
       ? "Orvano is receiving too many requests right now."
-      : error instanceof ApiProblem && error.status === 503
+      : error instanceof OrvanoApiError && error.status === 503
         ? "Orvano is starting or cannot reach its database right now."
-        : error instanceof ApiProblem
+        : error instanceof OrvanoApiError
           ? error.detail
           : "The console could not reach the Orvano server. Check that it is running and that this address is right.";
 

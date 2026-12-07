@@ -18,8 +18,8 @@ import { safeNext, useStartSession } from "@/auth/session";
 import { TextField } from "@/auth/text-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { apiFetch, waitInWords } from "@/lib/api/client";
-import type { SessionBody } from "@/lib/api/types";
+import { waitInWords } from "@/lib/api/client";
+import { management } from "@/lib/api/transport";
 
 const signInSchema = z.object({
   email: z.string().trim().min(1, "Enter your email."),
@@ -51,9 +51,9 @@ export function SignInForm() {
   const submit = form.handleSubmit(async (values) => {
     setMessage(null);
     try {
-      const session = await apiFetch<SessionBody>("/account/sessions", {
-        method: "POST",
-        body: { email: values.email.trim(), password: values.password },
+      const session = await management.account.createSession({
+        email: values.email.trim(),
+        password: values.password,
       });
       startSession(session);
       router.replace(

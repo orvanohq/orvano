@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
+import type { Platform } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +17,6 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import type { PlatformBody } from "@/lib/api/types";
 import {
   ActionAlert,
   problemOf,
@@ -47,12 +47,12 @@ export function PlatformsSection({ project }: { project: string }) {
   const client = useQueryClient();
   const [dialog, setDialog] = useState<{
     open: boolean;
-    editing: PlatformBody | null;
+    editing: Platform | null;
   }>({ open: false, editing: null });
-  const [removing, setRemoving] = useState<PlatformBody | null>(null);
+  const [removing, setRemoving] = useState<Platform | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
 
-  const remove = async (platform: PlatformBody) => {
+  const remove = async (platform: Platform) => {
     setProblem(null);
     try {
       await deletePlatform(project, platform.id);

@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import type { InvitationCreated } from "@orvano/management";
 
 import {
   applyProblem,
@@ -36,7 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { InvitationCreatedBody, MemberRole } from "@/lib/api/types";
+import type { MemberRole } from "@/auth/roles";
 
 import { InviteLink } from "./invite-link";
 import { invitationsKey, invite, roleDescriptions } from "./invitations";
@@ -75,11 +76,11 @@ export function InviteDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  shown?: InvitationCreatedBody | null;
+  shown?: InvitationCreated | null;
 }) {
   const id = useId();
   const client = useQueryClient();
-  const [created, setCreated] = useState<InvitationCreatedBody | null>(null);
+  const [created, setCreated] = useState<InvitationCreated | null>(null);
   const [message, setMessage] = useState<FormMessage | null>(null);
   const form = useForm<InviteValues>({
     resolver: zodResolver(inviteSchema),

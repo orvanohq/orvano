@@ -3,10 +3,10 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { MemberRole } from "@/lib/api/types";
 import { roleLabels } from "@/members/members";
 
 import { hasRole, useRole } from "./roles";
+import type { MemberRole } from "./roles";
 
 type Drop = { from: MemberRole; to: MemberRole };
 

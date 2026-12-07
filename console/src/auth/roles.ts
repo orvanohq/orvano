@@ -1,8 +1,11 @@
 "use client";
 
-import type { MemberRole } from "@/lib/api/types";
+import type { Member } from "@orvano/management";
 
 import { useSession } from "./session";
+
+/** A member's role: `admin`, `developer` or `viewer` (spec 0011). */
+export type MemberRole = Member["role"];
 
 /** The role ladder, lowest first (spec 0011): each role may do what the ones below it may. */
 const ladder: readonly MemberRole[] = ["viewer", "developer", "admin"];

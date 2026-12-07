@@ -4,12 +4,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { History, RefreshCw, SearchX } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { AuditEvent } from "@orvano/management";
+import { OrvanoApiError } from "orvano";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { ApiProblem } from "@/lib/api/client";
 import { LoadFailed, MembersLoading } from "@/members/members-table";
 import { useAllProjects } from "@/projects/projects";
 import { auditLogItem } from "@/shell/nav";
@@ -18,7 +19,6 @@ import {
   auditEventsKey,
   useAuditEvent,
   useAuditEventsQuery,
-  type AuditEvent,
 } from "./audit-events";
 import {
   AuditEventSheet,
@@ -113,7 +113,7 @@ function AdminAuditLog() {
       ? { kind: "event", event: loaded }
       : single.data
         ? { kind: "event", event: single.data }
-        : single.error instanceof ApiProblem && single.error.status === 404
+        : single.error instanceof OrvanoApiError && single.error.status === 404
           ? { kind: "missing" }
           : single.error
             ? {

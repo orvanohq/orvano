@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, LogOut, MonitorSmartphone } from "lucide-react";
 import { useRef, useState } from "react";
+import { OrvanoApiError } from "orvano";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ApiProblem } from "@/lib/api/client";
 
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { FormAlert, type FormMessage } from "./form-problems";
@@ -65,7 +65,7 @@ export function AccountMenu() {
       setFailure({
         title: "Could not sign out",
         body:
-          error instanceof ApiProblem
+          error instanceof OrvanoApiError
             ? error.detail
             : "Orvano could not be reached. Try again.",
       });

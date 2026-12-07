@@ -2,6 +2,8 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { OrvanoApiError, OrvanoNetworkError } from "orvano";
+import type { Member } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { sessionKey, signOut, useEndSession, useSession } from "@/auth/session";
@@ -23,8 +25,7 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { ApiProblem, ApiUnreachable } from "@/lib/api/client";
-import type { MemberBody, MemberRole } from "@/lib/api/types";
+import type { MemberRole } from "@/auth/roles";
 
 import { problemOf, type ActionProblem } from "./action-alert";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -41,8 +42,8 @@ const roles: MemberRole[] = ["admin", "developer", "viewer"];
 
 /** A change waiting for its confirm dialog. */
 type Pending =
-  | { kind: "role"; member: MemberBody; role: MemberRole }
-  | { kind: "remove"; member: MemberBody };
+  | { kind: "role"; member: Member; role: MemberRole }
+  | { kind: "remove"; member: Member };
 
 /**
  * The member table (spec 0011, "Members page"): every member to every role. An admin also gets a role picker and
@@ -62,7 +63,7 @@ export function MembersTable({
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const apply = async (member: MemberBody, role: MemberRole) => {
+  const apply = async (member: Member, role: MemberRole) => {
     onProblem(null);
     setBusy(member.id);
     try {
@@ -78,7 +79,7 @@ export function MembersTable({
     }
   };
 
-  const remove = async (member: MemberBody) => {
+  const remove = async (member: Member) => {
     onProblem(null);
     try {
       await removeMember(member.id);
@@ -297,9 +298,9 @@ export function LoadFailed({
   retry: () => void;
 }) {
   const [title, body] =
-    error instanceof ApiProblem
+    error instanceof OrvanoApiError
       ? [error.detail, error.hint]
-      : error instanceof ApiUnreachable
+      : error instanceof OrvanoNetworkError
         ? [
             "Could not reach Orvano",
             "Check that the server is running and your connection works.",

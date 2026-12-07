@@ -8,6 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
 import type { SmtpSettings } from "@orvano/management";
+import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 
 import {
   applyProblem,
@@ -28,7 +29,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiProblem, ApiUnreachable } from "@/lib/api/client";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadFailed, MembersLoading } from "@/members/members-table";
 import { SettingsSection } from "@/project-settings/settings-section";
@@ -446,7 +446,10 @@ function TestSend({
       const sent = await sendSmtpTest(values.to.trim());
       setResult({ kind: "sent", to: sent.to });
     } catch (error) {
-      if (error instanceof ApiProblem && error.code === "email.send_failed") {
+      if (
+        error instanceof OrvanoApiError &&
+        error.code === "email.send_failed"
+      ) {
         setResult({ kind: "failed", detail: error.detail, hint: error.hint });
         return;
       }
@@ -523,10 +526,10 @@ function TestSend({
 }
 
 function problemMessage(error: unknown): FormMessage {
-  if (error instanceof ApiProblem) {
+  if (error instanceof OrvanoApiError) {
     return { title: error.detail, body: error.hint };
   }
-  if (error instanceof ApiUnreachable) {
+  if (error instanceof OrvanoNetworkError) {
     return {
       title: "Could not reach Orvano",
       body: "Check that the server is running and your connection works, then try again.",

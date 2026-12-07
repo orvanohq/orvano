@@ -6,6 +6,8 @@ import { Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { OrvanoApiError } from "orvano";
+import type { Platform } from "@orvano/management";
 
 import {
   applyProblem,
@@ -31,8 +33,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiProblem } from "@/lib/api/client";
-import type { PlatformBody, PlatformType } from "@/lib/api/types";
 import { nameSchema } from "@/projects/projects";
 
 import {
@@ -42,11 +42,11 @@ import {
   platformTypeLabels,
   updatePlatform,
 } from "./platforms";
-
-const types: PlatformType[] = ["web", "ios", "android"];
+/** The types a platform can have (spec 0012), in the picker's order. */
+const types = ["web", "ios", "android"] as const;
 
 const schema = z.object({
-  type: z.enum(["web", "ios", "android"]),
+  type: z.enum(types),
   name: nameSchema,
   identifier: z.string().trim().min(1, "Enter an identifier."),
 });
@@ -73,13 +73,18 @@ export function PlatformDialog({
   project: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  editing: PlatformBody | null;
+  editing: Platform | null;
 }) {
   const id = useId();
   const client = useQueryClient();
   const [message, setMessage] = useState<FormMessage | null>(null);
   const defaults: Values = editing
-    ? { type: editing.type, name: editing.name, identifier: editing.identifier }
+    ? {
+        // Orvano answers only the types above; the type is never sent on an edit.
+        type: editing.type as Values["type"],
+        name: editing.name,
+        identifier: editing.identifier,
+      }
     : { type: "web", name: "", identifier: "" };
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -115,7 +120,7 @@ export function PlatformDialog({
       onOpenChange(false);
     } catch (error) {
       if (
-        error instanceof ApiProblem &&
+        error instanceof OrvanoApiError &&
         error.code === "platform.identifier_taken"
       ) {
         form.setError("identifier", {

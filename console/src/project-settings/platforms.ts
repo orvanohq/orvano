@@ -2,8 +2,12 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api/client";
-import type { Page, PlatformBody, PlatformType } from "@/lib/api/types";
+import type { Platform, PlatformId, ProjectId } from "@orvano/management";
+
+import { management } from "@/lib/api/transport";
+
+/** A platform's type: `web`, `ios` or `android` (spec 0012). */
+export type PlatformType = Platform["type"];
 
 /** The cache key of a project's platforms. */
 export function platformsKey(project: string) {
@@ -15,12 +19,10 @@ export function usePlatformsQuery(project: string) {
   return useInfiniteQuery({
     queryKey: platformsKey(project),
     queryFn: ({ pageParam, signal }) =>
-      apiFetch<Page<PlatformBody>>(
-        pageParam
-          ? `/platforms?cursor=${encodeURIComponent(pageParam)}`
-          : "/platforms",
-        { signal, project },
-      ),
+      management.platform.list(pageParam ? { cursor: pageParam } : {}, {
+        signal,
+        project: project as ProjectId,
+      }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     retry: false,
@@ -32,32 +34,23 @@ export function createPlatform(
   project: string,
   body: { type: PlatformType; name: string; identifier: string },
 ) {
-  return apiFetch<PlatformBody>("/platforms", {
-    method: "POST",
-    body,
-    project,
-  });
+  return management.platform.create(body, { project: project as ProjectId });
 }
 
 /** `PATCH /v1/platforms/{id}`: the name and the identifier; the type never changes. */
 export function updatePlatform(
   project: string,
-  id: string,
+  id: PlatformId,
   body: { name: string; identifier: string },
 ) {
-  return apiFetch<PlatformBody>(`/platforms/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body,
-    project,
+  return management.platform.update(id, body, {
+    project: project as ProjectId,
   });
 }
 
 /** `DELETE /v1/platforms/{id}`. */
-export function deletePlatform(project: string, id: string) {
-  return apiFetch<void>(`/platforms/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    project,
-  });
+export function deletePlatform(project: string, id: PlatformId) {
+  return management.platform.delete(id, { project: project as ProjectId });
 }
 
 /** The type in words, for the table and the picker. */

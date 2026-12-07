@@ -3,11 +3,9 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { Project } from "@orvano/management";
+import type { Project, ProjectId } from "@orvano/management";
 
-import { apiFetch } from "@/lib/api/client";
 import { management } from "@/lib/api/transport";
-import type { ProjectBody } from "@/lib/api/types";
 
 export const projectsKey = ["projects"] as const;
 
@@ -54,7 +52,7 @@ export function useProject(id: string) {
   return useQuery({
     queryKey: projectKey(id),
     queryFn: ({ signal }) =>
-      apiFetch<ProjectBody>(`/projects/${encodeURIComponent(id)}`, { signal }),
+      management.project.get(id as ProjectId, { signal }),
     retry: false,
   });
 }
@@ -66,17 +64,12 @@ export function createProject(name: string) {
 
 /** `PATCH /v1/projects/{id}` with a new name. */
 export function renameProject(id: string, name: string) {
-  return apiFetch<ProjectBody>(`/projects/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: { name },
-  });
+  return management.project.update(id as ProjectId, { name });
 }
 
 /** `DELETE /v1/projects/{id}`: final, admin only. */
 export function deleteProject(id: string) {
-  return apiFetch<void>(`/projects/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  return management.project.delete(id as ProjectId);
 }
 
 // The server's name rule (spec 0012, "Name rules"), so most mistakes show before a request.

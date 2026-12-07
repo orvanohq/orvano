@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { MemberRole } from "@/lib/api/types";
+import type { MemberRole } from "@/auth/roles";
 
 /**
  * One rail destination. Rails, the drawer, stub pages and page titles all read this list (spec 0003, "Nav config").

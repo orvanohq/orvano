@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { OrvanoApiError } from "orvano";
 
 import {
   applyProblem,
@@ -25,7 +26,6 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiProblem } from "@/lib/api/client";
 import { projectHref } from "@/shell/project-id";
 
 import { createProject, nameSchema, projectKey, projectsKey } from "./projects";
@@ -76,7 +76,10 @@ export function NewProjectDialog({
       onOpenChange(false);
       router.push(projectHref("/project/overview/", project.id));
     } catch (error) {
-      if (error instanceof ApiProblem && error.code === "project.name_taken") {
+      if (
+        error instanceof OrvanoApiError &&
+        error.code === "project.name_taken"
+      ) {
         form.setError("name", {
           type: "server",
           message:

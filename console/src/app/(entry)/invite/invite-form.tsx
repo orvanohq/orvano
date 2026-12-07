@@ -8,6 +8,9 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import type { InvitationPreview, Session } from "@orvano/management";
+import { OrvanoApiError } from "orvano";
+
 import { EntryCard, HttpsNotice } from "@/auth/entry-frame";
 import {
   applyProblem,
@@ -25,8 +28,7 @@ import {
 import { TextField } from "@/auth/text-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiProblem, apiFetch } from "@/lib/api/client";
-import type { InvitationPreview, SessionBody } from "@/lib/api/types";
+import { management } from "@/lib/api/transport";
 import { roleLabels } from "@/members/members";
 
 /** Where the token waits between the first load and joining, so a reload keeps the link working. */
@@ -112,7 +114,7 @@ const linkClass =
   "rounded-sm font-medium text-brand-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function deadOf(error: unknown): Dead | null {
-  if (!(error instanceof ApiProblem)) {
+  if (!(error instanceof OrvanoApiError)) {
     return null;
   }
   if (
@@ -140,10 +142,10 @@ export function InviteForm() {
   const preview = useQuery({
     queryKey: ["invitation", token],
     queryFn: ({ signal }) =>
-      apiFetch<InvitationPreview>("/invitation", {
-        signal,
-        headers: { "Orvano-Invitation-Token": token ?? "" },
-      }),
+      management.invitation.preview(
+        { invitation_token: token ?? "" },
+        { signal },
+      ),
     enabled: Boolean(token),
     retry: false,
     staleTime: Infinity,
@@ -202,12 +204,12 @@ export function InviteForm() {
           className="flex flex-col gap-2 rounded-md border border-danger bg-danger-subtle p-4 text-body text-ink"
         >
           <p className="font-semibold">
-            {problem instanceof ApiProblem
+            {problem instanceof OrvanoApiError
               ? problem.detail
               : "Could not reach Orvano"}
           </p>
           <p>
-            {problem instanceof ApiProblem
+            {problem instanceof OrvanoApiError
               ? problem.hint
               : "Check that the server is running, then reload this page."}
           </p>
@@ -238,7 +240,7 @@ function JoinCard({
   const router = useRouter();
   // Read the cached session, never subscribe: signed out, a second observer would fetch the errored session query
   // again, which sends the gate back to loading and unmounts this page.
-  const signedIn = useQueryClient().getQueryData<SessionBody>(sessionKey);
+  const signedIn = useQueryClient().getQueryData<Session>(sessionKey);
   const startSession = useStartSession();
   const [message, setMessage] = useState<FormMessage | null>(null);
   const form = useForm<JoinValues>({
@@ -251,9 +253,10 @@ function JoinCard({
   const submit = form.handleSubmit(async (values) => {
     setMessage(null);
     try {
-      const session = await apiFetch<SessionBody>("/invitation/accept", {
-        method: "POST",
-        body: { token, name: values.name.trim(), password: values.password },
+      const session = await management.invitation.accept({
+        token,
+        name: values.name.trim(),
+        password: values.password,
       });
       store(null);
       startSession(session);

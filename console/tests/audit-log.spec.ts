@@ -1,8 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-
-import type { AuditEvent } from "../src/audit-log/audit-events";
-import type { ProjectBody } from "../src/lib/api/types";
+import type { AuditEvent, Project } from "@orvano/management";
 
 import {
   expect,
@@ -18,7 +16,7 @@ import { hydrated, path } from "./helpers";
 const list = "GET /v1/audit_events";
 
 function event(n: number, extra: Partial<AuditEvent> = {}): AuditEvent {
-  const id = `aud_01jf8k2m4q00000000000000${String(n).padStart(2, "0")}`;
+  const id: AuditEvent["id"] = `aud_01jf8k2m4q00000000000000${String(n).padStart(2, "0")}`;
   return {
     id,
     occurred_at: `2026-12-01T10:${String(59 - n).padStart(2, "0")}:00.000000Z`,
@@ -256,7 +254,7 @@ test.describe("audit log as an admin", () => {
     page,
     api,
   }) => {
-    const later: ProjectBody = {
+    const later: Project = {
       ...sampleProject,
       id: "prj_01jf8k2m4q0000000000000009",
       name: "Warehouse",
