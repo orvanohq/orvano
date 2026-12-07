@@ -57,6 +57,7 @@ Declined: the Dart MCP server (`dart mcp-server`)
 - [0015 SDK generator](../docs/specs/0015-sdk-generator/index.md)
 - [0019 TypeScript SDK core](../docs/specs/0019-typescript-sdk-core/index.md)
 - [0020 Dart SDK core](../docs/specs/0020-dart-sdk-core/index.md)
+- [0022 Google and Apple sign in](../docs/specs/0022-google-apple-sign-in/index.md) (`startOAuth`, the oauth link)
 - [0023 Next.js helpers](../docs/specs/0023-nextjs-helpers/index.md)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._
