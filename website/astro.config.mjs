@@ -76,6 +76,7 @@ export default defineConfig({
             { slug: "docs/sdks/typescript" },
             { slug: "docs/sdks/nextjs" },
             { slug: "docs/sdks/dart" },
+            { slug: "docs/sdks/flutter" },
           ],
         },
       ],

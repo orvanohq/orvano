@@ -23,6 +23,7 @@ const inlineLanguages = [
   "http",
   "text",
   "diff",
+  "xml",
 ];
 const inline = new Set(inlineLanguages);
 const moveHint =

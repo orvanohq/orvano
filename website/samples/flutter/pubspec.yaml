@@ -1,0 +1,17 @@
+# The Flutter samples on the docs site (spec 0025, AC-22). CI analyzes them against the package in this repo.
+name: orvano_flutter_samples
+description: The Flutter samples on the Orvano docs site.
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  orvano_flutter:
+    path: ../../../sdks/dart/orvano_flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

@@ -57,11 +57,30 @@ Content-Type: application/json
 
 `GET /v1/oauth_providers` lists both providers, and `GET /v1/oauth_providers/{provider}` reads one. Each answers whether it is `configured` and `enabled`, its settings, `has_secret`, and its `callback_url`. A secret is never shown again once saved. Reading needs the viewer role; saving and deleting need developer.
 
+### Native app client IDs
+
+A phone app that signs in with Google's or Apple's native sheet sends Orvano the ID token the sheet gave it (`POST /v1/auth/oauth/{provider}/id_token`), not a code. That token's audience is your app's own client ID, so add it to `native_client_ids`, up to 10 per provider:
+
+```http
+PATCH /v1/oauth_providers/google
+Orvano-Project: prj_...
+Content-Type: application/json
+
+{ "native_client_ids": ["1234-ios.apps.googleusercontent.com"] }
+```
+
+- **Google**: the iOS client ID. An Android token's audience is the web client ID you already saved as `client_id`, so Android needs nothing here.
+- **Apple**: your app's bundle ID, such as `com.example.app`.
+
+Orvano accepts a native token only when its audience is `client_id` or one of these, its signature checks out against the provider's keys, it has not expired, and it carries the hash of the nonce the app sends with it. Each token signs in once. Sending the list replaces it; leaving it out keeps it. The [Flutter SDK](/docs/sdks/flutter/) does all of this for you.
+
 A later `PATCH` changes only the fields you send, so you can turn a provider off with `{ "enabled": false }` and on again without the secret. Sending a new secret replaces the old one. `DELETE /v1/oauth_providers/{provider}` removes the settings. Users who signed in with the provider keep their accounts either way.
 
 ## Sign in from your app
 
 Your app's page must be on one of the project's `web` [platforms](/docs/start/projects-and-platforms/), such as `https://app.example.com`. It must be `https`; plain `http` works only on `localhost` (and names under `.localhost`) while you develop.
+
+A phone app may instead return to its own app scheme: register an `ios` or `android` platform whose identifier is the bundle ID or package name, such as `com.example.app`, and pass `com.example.app://auth` as `redirect_url`. Only the OAuth callback ever sends the browser there; an emailed link never may. Another app could claim the same scheme, which is why the code it carries works only with the verifier your app kept.
 
 With the [TypeScript SDK](/docs/sdks/typescript/), `client.startOAuth({ provider, redirectUrl })` makes the verifier, keeps it in the client's storage, and sends the browser to the provider. On your landing page, `client.handleEmailLink()` removes the `orvano_` parameters from the address, then finishes the sign in with the kept verifier:
 
@@ -122,17 +141,18 @@ services:
 
 ## Errors
 
-| Code                              | Status | When                                                                                        |
-| --------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
-| `request.validation_failed`       | 400    | A bad setting, a `redirect_url` that is not a registered web origin, or one on plain `http` |
-| `auth.oauth_state_invalid`        | 400    | A callback that matches no sign in in progress                                              |
-| `auth.oauth_code_invalid`         | 400    | A code that is wrong, expired or used, or a wrong verifier                                  |
-| `auth.oauth_email_unverified`     | 403    | The provider gave no email, or one it did not verify                                        |
-| `auth.oauth_no_account`           | 403    | No user has the email, and the sign in was started with `create_user: false`                |
-| `auth.oauth_provider_disabled`    | 409    | The provider is not set up, or turned off                                                   |
-| `auth.identity_conflict`          | 409    | The user with this email already signed in with another account of the same provider        |
-| `auth.token_lookups_limited`      | 429    | This address sent many codes or callbacks that do not exist                                 |
-| `auth.busy`                       | 503    | The sign in lost a race with another change to the same user; send it again                 |
-| `auth.oauth_provider_unavailable` | 503    | Orvano could not reach the provider; try again after `Retry-After`                          |
+| Code                              | Status | When                                                                                                                                             |
+| --------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request.validation_failed`       | 400    | A bad setting, a `redirect_url` that is not a registered web origin or app scheme, or one on plain `http`                                        |
+| `auth.id_token_invalid`           | 400    | A native ID token that failed a check; `detail` names it (`signature`, `issuer`, `audience`, `expired`, `issued_at`, `subject`, `nonce`, `used`) |
+| `auth.oauth_state_invalid`        | 400    | A callback that matches no sign in in progress                                                                                                   |
+| `auth.oauth_code_invalid`         | 400    | A code that is wrong, expired or used, or a wrong verifier                                                                                       |
+| `auth.oauth_email_unverified`     | 403    | The provider gave no email, or one it did not verify                                                                                             |
+| `auth.oauth_no_account`           | 403    | No user has the email, and the sign in was started with `create_user: false`                                                                     |
+| `auth.oauth_provider_disabled`    | 409    | The provider is not set up, or turned off                                                                                                        |
+| `auth.identity_conflict`          | 409    | The user with this email already signed in with another account of the same provider                                                             |
+| `auth.token_lookups_limited`      | 429    | This address sent many codes or callbacks that do not exist                                                                                      |
+| `auth.busy`                       | 503    | The sign in lost a race with another change to the same user; send it again                                                                      |
+| `auth.oauth_provider_unavailable` | 503    | Orvano could not reach the provider; try again after `Retry-After`                                                                               |
 
 `auth.oauth_cancelled` and `auth.oauth_failed` arrive only as `orvano_error` on your page. Every code, with its hint, is in the [error list](/docs/api/errors/).
