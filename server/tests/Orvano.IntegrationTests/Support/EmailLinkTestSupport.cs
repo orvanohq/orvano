@@ -45,12 +45,12 @@ public static partial class EmailLinkTestSupport
         return CodeOf(message.GetProperty("Text").GetString()!);
     }
 
-    /// <summary>The six digit code in an email's text.</summary>
+    /// <summary>The six digit code in an email's text: the built in template puts it on a line of its own.</summary>
     public static string CodeOf(string text)
     {
         var match = CodePattern().Match(text);
         Assert.True(match.Success, "The email holds no six digit code.");
-        return match.Value;
+        return match.Groups[1].Value;
     }
 
     /// <summary>The <c>orvano_token</c> of a link.</summary>
@@ -59,7 +59,7 @@ public static partial class EmailLinkTestSupport
     [GeneratedRegex(@"https://app\.example\.com/\S*orvano_token=ore_[0-9a-z]{48}\S*")]
     private static partial Regex LinkPattern();
 
-    [GeneratedRegex(@"(?<![0-9])[0-9]{6}(?![0-9])")]
+    [GeneratedRegex(@"^\s*([0-9]{6})\s*$", RegexOptions.Multiline)]
     private static partial Regex CodePattern();
 
     [GeneratedRegex(@"orvano_token=(ore_[0-9a-z]{48})")]
