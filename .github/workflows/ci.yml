@@ -30,6 +30,7 @@ jobs:
       dotnet: ${{ steps.pick.outputs.dotnet }}
       web: ${{ steps.pick.outputs.web }}
       dart: ${{ steps.pick.outputs.dart }}
+      dart_integration: ${{ steps.pick.outputs.dart_integration }}
       console_e2e: ${{ steps.pick.outputs.console_e2e }}
       docs_e2e: ${{ steps.pick.outputs.docs_e2e }}
       images: ${{ steps.pick.outputs.images }}
@@ -141,11 +142,100 @@ jobs:
         run: dart pub get
       # Hand written files only: the generated folders keep the templates' layout (spec 0015, AC-20).
       - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed lib/orvano.dart lib/server.dart lib/src/core test/client_test.dart test/fake_transport.dart test/server_test.dart
+        run: >-
+          dart format --output=none --set-exit-if-changed lib/orvano.dart lib/server.dart lib/src/core lib/src/client
+          test/*.dart test/support test/integration ../../../website/samples/dart
       - name: Analyze
         run: dart analyze --fatal-infos
       - name: Test
         run: dart test
+      # The docs samples compile against this package (spec 0020, AC-23).
+      - name: Analyze the docs samples
+        working-directory: website/samples/dart
+        run: dart pub get && dart analyze --fatal-infos
+
+  # The oldest Dart the package allows (sdk: ^3.8.0, spec 0020, AC-20). Its own job, not a matrix entry, so the
+  # required check above keeps its name. test 1.33 needs a newer Dart, so the floor takes an older test.
+  dart-floor:
+    name: Dart SDK on Dart 3.8
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.dart == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdks/dart/orvano
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: "3.8"
+      - name: Install
+        run: |
+          printf 'dependency_overrides:\n  test: ^1.25.0\n' > pubspec_overrides.yaml
+          dart pub get
+      - name: Analyze
+        run: dart analyze --fatal-infos lib test
+      - name: Test
+        run: dart test
+
+  # The Dart SDK against a real Orvano started by tools/Orvano.SdkTestServer (spec 0020, AC-21, AC-22).
+  dart-integration:
+    name: Dart SDK integration tests
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.dart_integration == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: "3.13"
+      - name: Build the host and the test server
+        run: |
+          dotnet build server/src/Orvano.Host -c Release
+          dotnet build tools/Orvano.SdkTestServer -c Release
+      - name: Start the test server
+        run: |
+          dotnet run --project tools/Orvano.SdkTestServer --no-build -c Release -- --no-build > "$RUNNER_TEMP/sdk-test-server.out" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/sdk-test-server.pid"
+          for _ in $(seq 1 180); do
+            if [[ -f .sdk-test-server.json ]]; then cat "$RUNNER_TEMP/sdk-test-server.out"; exit 0; fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/sdk-test-server.pid")" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/sdk-test-server.out"
+          exit 1
+      - name: Install
+        working-directory: sdks/dart/orvano
+        run: dart pub get
+      - name: Run the integration tests
+        working-directory: sdks/dart/orvano
+        run: dart test -P integration
+      - name: Stop the test server
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/sdk-test-server.pid" ]]; then
+            pid="$(cat "$RUNNER_TEMP/sdk-test-server.pid")"
+            pkill -TERM -P "$pid" || true
+            kill -TERM "$pid" 2>/dev/null || true
+            for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          fi
+          cat "$RUNNER_TEMP/sdk-test-server.out" 2>/dev/null || true
+      - name: Upload the host log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-test-server-log
+          path: .sdk-test-server.json.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   console-e2e:
     name: Console Playwright and axe tests
