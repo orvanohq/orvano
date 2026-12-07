@@ -69,7 +69,7 @@ export function EmailSection() {
     <SettingsSection
       id={`${id}-title`}
       title="Email"
-      description="The SMTP server Orvano sends auth emails through: sign in links, passcodes, verification and password resets."
+      description="The SMTP server Orvano sends every email through: your apps' sign in links, passcodes, verification and password resets, plus console invites and console password resets."
     >
       {query.isPending ? (
         <MembersLoading label="Loading SMTP settings" />
@@ -341,7 +341,7 @@ function SmtpForm({ settings }: { settings: SmtpSettings }) {
           errorId={err("fromName")}
           help={{
             id: help("fromName"),
-            text: "Shown on the SMTP test email. Auth emails use the project's name instead.",
+            text: "Shown on the SMTP test email, console invites and console password resets. Your apps' auth emails use the project's name instead.",
           }}
         >
           <Input
