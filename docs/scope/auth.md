@@ -61,7 +61,7 @@ Spec [0022](../specs/0022-google-apple-sign-in/index.md) · code in `server/src/
 - [x] Verify it: `/check verify google & apple sign in`
 - [x] Test it: `/test google & apple sign in`
 
-### 27. Auth abuse protection · Beta · in-progress
+### 27. Auth abuse protection · Beta · done
 Rate limits on the endpoints attackers hammer, and the settings page that controls them.
 **Done when:** sign in, sign up, magic link and passcode sends are limited per IP and per email, answering `429` with `Retry-After`; the console security settings page shows and changes the limits and password rules.
 **From spec 0023:** apps that sign users in from their server (Next.js through `orvano/next`) reach Orvano from one address; add a trusted way for a server key to name the end user's IP, so limits and session IPs see the real user.
@@ -73,8 +73,8 @@ Spec [0026](../specs/0026-auth-abuse-protection/index.md) · code in `server/src
   - [x] Changing the settings: validation, event and audit, project lock values and password rules (AC-2, AC-3, AC-5, AC-10)
   - [x] Forwarding: the scope, both stages, `orvano/next` and the SDK test server (AC-13 to AC-16)
   - [x] Console Security page and close: Auth sub pages, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-15, AC-17, AC-19)
-- [ ] Verify it: `/check verify auth abuse protection`
-- [ ] Test it: `/test auth abuse protection`
+- [x] Verify it: `/check verify auth abuse protection`
+- [x] Test it: `/test auth abuse protection`
 
 ### 28. User management & labels · needs a decision · Beta
 The console pages for a project's users, plus the labels that permissions later match on.
@@ -93,3 +93,4 @@ The console pages for a project's users, plus the labels that permissions later 
 - **Sign up hooks**: custom code that runs during sign up
 - **Per project lifetimes and code length**: per project values for session, link, code and OAuth flow lifetimes and the passcode length on the Security page (from spec 0026)
 - **Redirect path rules**: optional allowed paths per web platform for `redirect_url` (from specs 0018, 0022 and 0026)
+- **Sliding window auth limits**: replace the fixed windows if a burst across a window boundary shows up in practice (from spec 0026)
