@@ -14,7 +14,7 @@ type BrowserGlobals = {
 
 /** The browser globals the SDK may use, all optional. */
 export function browserGlobals(): BrowserGlobals {
-  return globalThis as BrowserGlobals;
+  return globalThis;
 }
 
 /** Whether the code runs in a browser page (a `window` and a `document`; jsdom counts too). */
@@ -47,8 +47,8 @@ export function randomId(): string {
 
   if (typeof c?.getRandomValues === "function") {
     const bytes = c.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+    bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
     const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
       "",
     );

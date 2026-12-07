@@ -16,8 +16,10 @@ import {
 import { browserGlobals, isAppRuntime, randomId } from "./runtime.ts";
 import type { ApiCall, Transport, WriteOptions } from "./transport.ts";
 
+const credentialModes = ["omit", "same-origin", "include"] as const;
+
 /** The `fetch` credentials mode: whether the browser sends its cookies. */
-export type Credentials = "omit" | "same-origin" | "include";
+export type Credentials = (typeof credentialModes)[number];
 
 /**
  * Who the caller is. `createClient` plugs in a user session, `createAdminClient` a server key; the console and
@@ -64,11 +66,8 @@ export function createTransport(options: TransportOptions): Transport {
   const retries = checkRetries(options.retries);
   const timeout = checkTimeout(options.timeout);
   const credentials = options.credentials ?? "omit";
-  if (
-    credentials !== "omit" &&
-    credentials !== "same-origin" &&
-    credentials !== "include"
-  ) {
+  // Checked at run time too, for callers in plain JavaScript.
+  if (!(credentialModes as readonly string[]).includes(credentials)) {
     throw new TypeError(
       'The credentials option must be "omit", "same-origin" or "include".',
     );
@@ -244,7 +243,9 @@ export function untilAborted<T>(
   }
   signal.throwIfAborted();
   return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason);
+    const onAbort = () => {
+      reject(signal.reason);
+    };
     signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {
@@ -307,11 +308,15 @@ async function attemptOnce(
   // One controller for the caller's signal and the timeout, joined by hand: AbortSignal.any is missing on some
   // React Native engines.
   const controller = new AbortController();
-  const onAbort = () => controller.abort(signal?.reason);
+  const onAbort = () => {
+    controller.abort(signal?.reason);
+  };
   signal?.addEventListener("abort", onAbort, { once: true });
   const timer =
     settings.timeout > 0
-      ? setTimeout(() => controller.abort(timedOutMark), settings.timeout)
+      ? setTimeout(() => {
+          controller.abort(timedOutMark);
+        }, settings.timeout)
       : undefined;
 
   try {
