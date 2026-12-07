@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The SDK test server (spec 0020, AC-21): starts Postgres and Mailpit in Testcontainers, runs Orvano.Host as a child
+       process, provisions a project and a server key through the public API, and writes them to a file the SDK
+       integration tests read. It references no repo project, and none references it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>Orvano.SdkTestServer</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+</Project>

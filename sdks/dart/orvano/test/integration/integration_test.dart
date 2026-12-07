@@ -1,0 +1,298 @@
+@Tags(['integration'])
+library;
+
+import 'dart:convert';
+
+import 'package:orvano/orvano.dart';
+import 'package:orvano/server.dart' show OrvanoServer;
+import 'package:test/test.dart';
+
+import 'test_server.dart';
+
+/// A storage the tests can read and change by hand.
+final class TestStorage implements SessionStorage {
+  TestStorage([this.value]);
+
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String value) async => this.value = value;
+
+  @override
+  Future<void> delete() async => value = null;
+
+  /// The stored session with its local access token expiry moved into the past.
+  String expired() {
+    final json = jsonDecode(value!) as Map<String, Object?>;
+    json['access_token_expires_at'] = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(minutes: 1))
+        .toIso8601String();
+    return jsonEncode(json);
+  }
+}
+
+/// The Dart SDK against a real Orvano (spec 0020, AC-22).
+void main() {
+  late TestServer server;
+  final closers = <Future<void> Function()>[];
+
+  setUpAll(() => server = TestServer.read());
+  tearDown(() async {
+    for (final close in closers.reversed) {
+      await close();
+    }
+    closers.clear();
+  });
+
+  Orvano newClient([SessionStorage? storage]) {
+    final orvano = Orvano(
+      endpoint: server.url,
+      project: server.project,
+      sessionStorage: storage,
+    );
+    closers.add(orvano.close);
+    return orvano;
+  }
+
+  OrvanoServer newServer() {
+    final orvano = OrvanoServer(
+      endpoint: server.url,
+      project: server.project,
+      apiKey: server.serverKey,
+    );
+    closers.add(orvano.close);
+    return orvano;
+  }
+
+  Future<(Orvano, TestStorage, String, String)> signedUp(String what) async {
+    final storage = TestStorage();
+    final orvano = newClient(storage);
+    final email = server.email(what);
+    final password = server.password();
+    await orvano.auth.signUpWithPassword(email: email, password: password);
+    return (orvano, storage, email, password);
+  }
+
+  group('server mode', () {
+    test(
+      'creates a user and starts a session for them without adopting it',
+      () async {
+        final orvano = newServer();
+        final user = await orvano.user.create(email: server.email('server'));
+        final tokens = await orvano.user.createSession(user.id);
+
+        expect(tokens.accessToken, isNotNull);
+        expect(tokens.user.id, user.id);
+        // Still the key: a user's access token could not read the key.
+        final key = await orvano.apiKey.getCurrent();
+        expect(key.projectId, server.project);
+      },
+    );
+
+    test('a dry run creates nothing', () async {
+      final orvano = newServer();
+      final email = server.email('dry');
+      final dry = await orvano.user.dryRun.create(email: email);
+      expect(dry.dryRun, isTrue);
+      expect(dry.result.email, email);
+      // The real create still works, so the dry run made no user.
+      final user = await orvano.user.create(email: email);
+      expect(user.email, email);
+    });
+
+    test('a repeated idempotency key answers the first result', () async {
+      final orvano = newServer();
+      final email = server.email('idem');
+      final key = 'sdk-test-${DateTime.now().microsecondsSinceEpoch}';
+      final first = await orvano.user.create(email: email, idempotencyKey: key);
+      final second = await orvano.user.create(
+        email: email,
+        idempotencyKey: key,
+      );
+      expect(second, first);
+    });
+
+    test('an anonymous call works with no credential', () async {
+      final jwks = await newServer().auth.getJwks(server.project);
+      expect(jwks.keys, isNotEmpty);
+    });
+  });
+
+  group('client mode', () {
+    test('signs up, holds the session in storage and reads it back', () async {
+      final (orvano, storage, email, _) = await signedUp('signup');
+      expect(storage.value, isNotNull);
+      expect(orvano.session.user!.email, email);
+
+      final current = await orvano.auth.getSession();
+      expect(current.user, orvano.session.user);
+    });
+
+    test(
+      'a stored session whose local expiry passed is refreshed before the call',
+      () async {
+        final (orvano, storage, _, _) = await signedUp('proactive');
+        final before = orvano.session.current!;
+
+        final later = newClient(TestStorage(storage.expired()));
+        final changes = <AuthEvent>[];
+        later.session.changes.listen((s) => changes.add(s.event));
+        final current = await later.auth.getSession();
+
+        expect(current.user.id, before.user.id);
+        expect(later.session.current!.refreshToken, isNot(before.refreshToken));
+        expect(changes, contains(AuthEvent.tokenRefreshed));
+      },
+    );
+
+    test('reusing an old refresh token signs that client out', () async {
+      final (orvano, storage, _, _) = await signedUp('reuse');
+      final stale = storage.expired();
+      await orvano.auth.refreshSession();
+
+      final thief = newClient(TestStorage(stale));
+      final states = <AuthState>[];
+      thief.session.changes.listen(states.add);
+      await expectLater(
+        thief.auth.getSession(),
+        throwsA(
+          isA<OrvanoApiException>().having(
+            (e) => e.code,
+            'code',
+            'auth.refresh_token_reused',
+          ),
+        ),
+      );
+      expect(thief.session.current, isNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(states.last.reason, 'auth.refresh_token_reused');
+    });
+
+    test(
+      'a wrong password is auth.invalid_credentials with a request ID',
+      () async {
+        final (_, _, email, _) = await signedUp('wrong');
+        final other = newClient();
+        final error = await other.auth
+            .signInWithPassword(email: email, password: 'not the password')
+            .then<OrvanoApiException?>(
+              (_) => null,
+              onError: (Object e) => e as OrvanoApiException,
+            );
+        expect(error!.code, OrvanoErrorCodes.authInvalidCredentials);
+        expect(error.status, 401);
+        expect(error.requestId, isNotEmpty);
+      },
+    );
+
+    test('signs out, and the old access token is refused', () async {
+      final (orvano, storage, _, _) = await signedUp('signout');
+      final old = orvano.session.current!;
+      await orvano.session.signOut();
+      expect(orvano.session.current, isNull);
+      expect(storage.value, isNull);
+
+      // Put the ended session back by hand: the server refuses it and the client signs out again.
+      final other = newClient(
+        TestStorage(
+          jsonEncode({
+            'version': 1,
+            'access_token': old.accessToken,
+            'access_token_expires_at': old.accessTokenExpiresAt
+                .toUtc()
+                .toIso8601String(),
+            'refresh_token': old.refreshToken,
+            'session': {
+              'id': old.session.id,
+              'user_id': old.session.userId,
+              'sign_in_method': old.session.signInMethod,
+              'ip': old.session.ip,
+              'user_agent': old.session.userAgent,
+              'created_at': old.session.createdAt.toUtc().toIso8601String(),
+              'last_refreshed_at': old.session.lastRefreshedAt
+                  .toUtc()
+                  .toIso8601String(),
+              'idle_expires_at': old.session.idleExpiresAt
+                  .toUtc()
+                  .toIso8601String(),
+              'expires_at': old.session.expiresAt.toUtc().toIso8601String(),
+            },
+            'user': {
+              'id': old.user.id,
+              'project_id': old.user.projectId,
+              'email': old.user.email,
+              'email_verified': old.user.emailVerified,
+              'email_verified_at': null,
+              'has_password': old.user.hasPassword,
+              'labels': old.user.labels,
+              'created_at': old.user.createdAt.toUtc().toIso8601String(),
+              'updated_at': old.user.updatedAt.toUtc().toIso8601String(),
+            },
+          }),
+        ),
+      );
+      await expectLater(
+        other.auth.getSession(),
+        throwsA(
+          isA<OrvanoApiException>().having(
+            (e) => e.code,
+            'code',
+            'auth.session_ended',
+          ),
+        ),
+      );
+      expect(other.session.current, isNull);
+    });
+
+    test(
+      'the verification link from the email verifies through handleLink',
+      () async {
+        final (orvano, _, email, _) = await signedUp('verify');
+        await orvano.auth.sendEmailVerification(
+          redirectUrl: server.redirectUrl,
+        );
+        final link = await server.linkFor(email, 'verify_email');
+
+        final result = await orvano.session.handleLink(link);
+
+        expect(result!.action, AuthLinkAction.verifyEmail);
+        expect(result.user!.emailVerified, isTrue);
+        expect(orvano.session.user!.emailVerified, isTrue);
+        expect(
+          result.cleanLink.queryParameters,
+          isNot(contains('orvano_token')),
+        );
+      },
+    );
+
+    test(
+      'the reset link from the email resets the password and signs in',
+      () async {
+        final (_, _, email, _) = await signedUp('reset');
+        final orvano = newClient();
+        await orvano.auth.sendPasswordReset(
+          email: email,
+          redirectUrl: server.redirectUrl,
+        );
+        final link = await server.linkFor(email, 'reset_password');
+
+        final result = await orvano.session.handleLink(link);
+        expect(result!.action, AuthLinkAction.resetPassword);
+        final password = server.password();
+        await orvano.auth.resetPassword(
+          token: result.token,
+          password: password,
+        );
+        expect(orvano.session.user!.email, email);
+
+        final again = newClient();
+        await again.auth.signInWithPassword(email: email, password: password);
+        expect(again.session.current, isNotNull);
+      },
+    );
+  });
+}

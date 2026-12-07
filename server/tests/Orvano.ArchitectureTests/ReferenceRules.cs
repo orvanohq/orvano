@@ -20,6 +20,7 @@ public static class ReferenceRules
     private const string IntegrationTests = "Orvano.IntegrationTests";
     private const string SdkGen = "Orvano.SdkGen";
     private const string SdkGenTests = "Orvano.SdkGen.Tests";
+    private const string SdkTestServer = "Orvano.SdkTestServer";
     private const string ModulePrefix = "Orvano.Modules.";
 
     /// <summary>Package families. A package belongs to one when its id equals the prefix or starts with the prefix and a dot.</summary>
@@ -91,8 +92,18 @@ public static class ReferenceRules
             violations.Add($"{name} pulls in {SdkGen}, which only {SdkGenTests} may reference.");
         }
 
+        // Spec 0020, AC-21: the SDK test server runs the host as a child process, so nothing references it.
+        if (name != SdkTestServer && project.AllProjects.Contains(SdkTestServer))
+        {
+            violations.Add($"{name} pulls in {SdkTestServer}, which no project may reference.");
+        }
+
         switch (name)
         {
+            case SdkTestServer:
+                AllowOnly(_ => false, "no repo project (it runs Orvano.Host as a child process)");
+                break;
+
             case SdkGen:
                 AllowOnly(_ => false, "no repo project (it reads the contract files, never server or CLI code)");
                 break;

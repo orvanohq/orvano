@@ -1,0 +1,173 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Orvano.SdkTestServer;
+
+/// <summary>What the SDK tests need from one provisioned server (spec 0020, "Test server file").</summary>
+internal sealed record Provisioned(string Project, string ServerKey);
+
+/// <summary>
+/// Provisions a fresh instance through the public API, as the smoke test does (spec 0020, "Test server, step by step",
+/// step 5): claim it, wait for the admin member, create a project, register the web platform, point SMTP at Mailpit and
+/// create a server key holding every scope.
+/// </summary>
+internal sealed partial class Provisioner(Uri host, string root) : IDisposable
+{
+    public const string AdminEmail = "admin@sdk-tests.localhost";
+    public const string PlatformOrigin = "http://app.localhost";
+
+    private readonly HttpClient _client = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
+    {
+        BaseAddress = host,
+        Timeout = TimeSpan.FromSeconds(30),
+    };
+
+    private string? _cookie;
+    private string? _csrf;
+
+    public async Task ClaimAsync(string setupToken, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "/v1/setup/claim", new JsonObject
+        {
+            ["setup_token"] = setupToken,
+            ["email"] = AdminEmail,
+            ["name"] = "SDK tests",
+            ["password"] = NewPassword(),
+            ["organization_name"] = "SDK tests",
+        }, null, cancellationToken);
+        await ExpectAsync(response, HttpStatusCode.Created, "POST /v1/setup/claim");
+
+        // A .NET cookie container drops a Secure cookie over http, so read the session cookie by hand.
+        var cookie = response.Headers.TryGetValues("Set-Cookie", out var values)
+            ? values.Select(v => SessionCookie().Match(v)).FirstOrDefault(m => m.Success)
+            : null;
+        _cookie = cookie?.Groups[1].Value ?? throw new InvalidOperationException("The claim set no __Host-orvano_session cookie.");
+    }
+
+    public async Task WaitForAdminAsync(TimeSpan limit, CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow + limit;
+        while (true)
+        {
+            using var response = await SendAsync(HttpMethod.Get, "/v1/account/session", null, null, cancellationToken);
+            await ExpectAsync(response, HttpStatusCode.OK, "GET /v1/account/session");
+            var session = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken)
+                ?? throw new InvalidOperationException("GET /v1/account/session answered no body.");
+            if ((string?)session["access"] == "member" && (string?)session["role"] == "admin")
+            {
+                _csrf = (string?)session["csrf_token"] ?? throw new InvalidOperationException("The session has no csrf_token.");
+                return;
+            }
+
+            if (DateTimeOffset.UtcNow > deadline)
+            {
+                throw new TimeoutException($"The admin member did not appear within {limit.TotalSeconds} seconds.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+        }
+    }
+
+    public async Task<Provisioned> CreateProjectAsync(int smtpPort, CancellationToken cancellationToken)
+    {
+        using var created = await SendAsync(HttpMethod.Post, "/v1/projects", new JsonObject { ["name"] = "sdk-tests" }, null, cancellationToken);
+        await ExpectAsync(created, HttpStatusCode.Created, "POST /v1/projects");
+        var project = (string?)(await created.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["id"]
+            ?? throw new InvalidOperationException("POST /v1/projects answered no id.");
+
+        using (var platform = await SendAsync(HttpMethod.Post, "/v1/platforms", new JsonObject
+        {
+            ["type"] = "web",
+            ["name"] = "SDK tests",
+            ["identifier"] = PlatformOrigin,
+        }, project, cancellationToken))
+        {
+            await ExpectAsync(platform, HttpStatusCode.Created, "POST /v1/platforms");
+        }
+
+        using (var smtp = await SendAsync(HttpMethod.Patch, "/v1/email/smtp", new JsonObject
+        {
+            ["host"] = "127.0.0.1",
+            ["port"] = smtpPort,
+            ["security"] = "none",
+            ["from_address"] = "auth@sdk-tests.localhost",
+            ["from_name"] = "Orvano SDK tests",
+        }, project, cancellationToken))
+        {
+            await ExpectAsync(smtp, HttpStatusCode.OK, "PATCH /v1/email/smtp");
+        }
+
+        var scopes = new JsonArray([.. ReadScopes().Select(s => (JsonNode)JsonValue.Create(s))]);
+        using var key = await SendAsync(HttpMethod.Post, "/v1/api_keys", new JsonObject { ["name"] = "SDK tests", ["scopes"] = scopes }, project, cancellationToken);
+        await ExpectAsync(key, HttpStatusCode.Created, "POST /v1/api_keys");
+        var secret = (string?)(await key.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["secret"]
+            ?? throw new InvalidOperationException("POST /v1/api_keys answered no secret.");
+        return new Provisioned(project, secret);
+    }
+
+    public void Dispose() => _client.Dispose();
+
+    /// <summary>Every value of the scopes enum of the create key request in <c>contract/openapi.json</c>.</summary>
+    private string[] ReadScopes()
+    {
+        using var stream = File.OpenRead(Path.Combine(root, "contract", "openapi.json"));
+        using var document = JsonDocument.Parse(stream);
+        return [.. document.RootElement
+            .GetProperty("components").GetProperty("schemas").GetProperty("CreateApiKeyRequest")
+            .GetProperty("properties").GetProperty("scopes").GetProperty("items").GetProperty("enum")
+            .EnumerateArray().Select(e => e.GetString()!)];
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, JsonObject? body, string? project, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        if (method != HttpMethod.Get)
+        {
+            request.Headers.Add("Origin", host.GetLeftPart(UriPartial.Authority));
+        }
+
+        if (_cookie is not null)
+        {
+            request.Headers.Add("Cookie", $"__Host-orvano_session={_cookie}");
+        }
+
+        if (_csrf is not null)
+        {
+            request.Headers.Add("Orvano-Csrf", _csrf);
+        }
+
+        if (project is not null)
+        {
+            request.Headers.Add("Orvano-Project", project);
+        }
+
+        return await _client.SendAsync(request, cancellationToken);
+    }
+
+    private static async Task ExpectAsync(HttpResponseMessage response, HttpStatusCode status, string what)
+    {
+        if (response.StatusCode != status)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            throw new InvalidOperationException($"{what} answered {(int)response.StatusCode}, not {(int)status}: {body}");
+        }
+    }
+
+    private static string NewPassword()
+    {
+        const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        return new string([.. Enumerable.Range(0, 24).Select(_ => Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)])]);
+    }
+
+    [GeneratedRegex("__Host-orvano_session=([A-Za-z0-9_-]+)")]
+    private static partial Regex SessionCookie();
+}
