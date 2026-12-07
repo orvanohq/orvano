@@ -30,6 +30,7 @@ jobs:
       dotnet: ${{ steps.pick.outputs.dotnet }}
       web: ${{ steps.pick.outputs.web }}
       dart: ${{ steps.pick.outputs.dart }}
+      flutter: ${{ steps.pick.outputs.flutter }}
       sdk_integration: ${{ steps.pick.outputs.sdk_integration }}
       console_e2e: ${{ steps.pick.outputs.console_e2e }}
       docs_e2e: ${{ steps.pick.outputs.docs_e2e }}
@@ -178,6 +179,80 @@ jobs:
         run: dart analyze --fatal-infos lib test
       - name: Test
         run: dart test
+
+  # The Flutter package, its sample app and the Flutter docs samples (spec 0025, AC-21), on a pinned Flutter
+  # stable. The APK build proves the sample's Android project and every plugin compile.
+  flutter:
+    name: Flutter SDK analyze, test and build
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.flutter == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            examples/flutter/android/*.gradle*
+            examples/flutter/android/app/*.gradle*
+            examples/flutter/android/gradle/wrapper/gradle-wrapper.properties
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - name: Install
+        run: |
+          (cd sdks/dart/orvano_flutter && flutter pub get)
+          (cd examples/flutter && flutter pub get)
+          (cd website/samples/flutter && flutter pub get)
+      - name: Check formatting
+        run: >-
+          dart format --output=none --set-exit-if-changed sdks/dart/orvano_flutter/lib sdks/dart/orvano_flutter/test
+          examples/flutter/lib website/samples/flutter
+      - name: Analyze the package
+        working-directory: sdks/dart/orvano_flutter
+        run: flutter analyze --fatal-infos
+      - name: Test the package
+        working-directory: sdks/dart/orvano_flutter
+        run: flutter test
+      - name: Analyze the sample
+        working-directory: examples/flutter
+        run: flutter analyze --fatal-infos
+      - name: Analyze the docs samples
+        working-directory: website/samples/flutter
+        run: flutter analyze --fatal-infos
+      - name: Build the sample APK
+        working-directory: examples/flutter
+        run: flutter build apk --debug
+
+  # The oldest Flutter the package allows (flutter: ">=3.44.0", spec 0025, AC-21). Its own job, so the required
+  # check above keeps its name.
+  flutter-floor:
+    name: Flutter SDK on Flutter 3.44
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.flutter == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: sdks/dart/orvano_flutter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.44.x
+          cache: true
+      - name: Install
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+      - name: Test
+        run: flutter test
 
   # The Dart and TypeScript SDKs against one real Orvano started by tools/Orvano.SdkTestServer (spec 0020, AC-21,
   # AC-22; spec 0019 for the TypeScript suite).

@@ -8,12 +8,12 @@
 # Try it locally: git diff --name-only origin/main... | .github/scripts/ci-changes.sh
 set -euo pipefail
 
-dotnet=false web=false dart=false sdk_integration=false console_e2e=false docs_e2e=false images=false
+dotnet=false web=false dart=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false
 
 if [[ "${1:-}" == --all ]]; then
-  dotnet=true web=true dart=true sdk_integration=true console_e2e=true docs_e2e=true images=true
-  printf 'dotnet=%s\nweb=%s\ndart=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
-    "$dotnet" "$web" "$dart" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
+  dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true
+  printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
+    "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
   exit 0
 fi
 
@@ -38,7 +38,7 @@ while IFS= read -r path; do
   case "$path" in
     # The CI itself: run everything.
     .github/workflows/* | .github/scripts/ci-changes.sh | .gitattributes)
-      dotnet=true web=true dart=true sdk_integration=true console_e2e=true docs_e2e=true images=true
+      dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true
       continue
       ;;
   esac
@@ -47,7 +47,12 @@ while IFS= read -r path; do
   # and only the docs site builds and scans it. No other job reads a .md file.
   if [[ "$path" == *.md || "$path" == *.mdx ]]; then
     case "$path" in
+      examples/flutter/*) ;;
       console/* | website/* | sdks/ts/* | examples/*) web=true ;;
+    esac
+    # The Flutter docs live beside the package and the sample.
+    case "$path" in
+      sdks/dart/* | examples/flutter/* | website/samples/flutter/*) flutter=true ;;
     esac
     case "$path" in
       website/*) docs_e2e=true ;;
@@ -64,6 +69,7 @@ while IFS= read -r path; do
   # Console, docs, TypeScript SDK and sample app lint, typecheck and build. The docs site reads contract/errors.yaml,
   # both sites read the design tokens, and Prettier reads .editorconfig.
   case "$path" in
+    examples/flutter/*) ;;
     console/* | website/* | sdks/ts/* | examples/* | contract/* | docs/design/design-system/* | .prettierrc* | .prettierignore | .editorconfig) web=true ;;
   esac
   if node_root "$path"; then web=true; fi
@@ -73,9 +79,16 @@ while IFS= read -r path; do
     sdks/dart/* | website/samples/dart/*) dart=true ;;
   esac
 
+  # Flutter package analyze and test, the sample's analyze and APK build, the docs samples, and the Flutter 3.44
+  # floor (spec 0025). The package depends on the Dart package.
+  case "$path" in
+    sdks/dart/* | examples/flutter/* | website/samples/flutter/*) flutter=true ;;
+  esac
+
   # SDK integration tests (Dart, TypeScript and the Next.js sample): the SDKs, the sample, the server they talk to
   # and the tool that starts it.
   case "$path" in
+    examples/flutter/*) ;;
     sdks/dart/* | sdks/ts/* | examples/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
@@ -100,5 +113,5 @@ while IFS= read -r path; do
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
 done
 
-printf 'dotnet=%s\nweb=%s\ndart=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
-  "$dotnet" "$web" "$dart" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
+printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
+  "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
