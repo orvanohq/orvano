@@ -233,6 +233,10 @@ test.describe("auth, security settings (spec 0026, AC-17)", () => {
       s.getByLabel("Passcode tries per email: window", { exact: true }),
     ).toHaveText("15 minutes");
     await expect(s.getByText("Changed", { exact: true })).toHaveCount(0);
+    // The button turns off at the default; focus stays in the row.
+    await expect(
+      s.getByLabel("Passcode tries per email: requests", { exact: true }),
+    ).toBeFocused();
     await expect(
       s.getByLabel("Minimum password length", { exact: true }),
     ).toHaveValue("10");

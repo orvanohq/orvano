@@ -119,6 +119,19 @@ function resetBody(reset: Reset): UpdateSecuritySettingsRequest {
   }
 }
 
+function firstFieldOf(reset: Reset): Path<SecurityValues> {
+  switch (reset.kind) {
+    case "limit":
+      return `limits.${reset.name}.max`;
+    case "lock":
+      return "lock.max";
+    case "minLength":
+      return "minLength";
+    case "breachCheck":
+      return "breachCheck";
+  }
+}
+
 function SecurityForm({
   project,
   settings,
@@ -190,6 +203,9 @@ function SecurityForm({
           break;
       }
       setStatus(`${label} is back to the instance default.`);
+      // The Reset button turns off at the default, which would drop focus to
+      // the page; keep the keyboard user in the row they reset (WCAG 2.4.3).
+      form.setFocus(firstFieldOf(target));
     } catch (error) {
       setMessage(applyProblem(form, error, {}));
     } finally {
