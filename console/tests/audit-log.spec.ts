@@ -156,6 +156,10 @@ test.describe("audit log as an admin", () => {
       .last()
       .click();
     await expect(page).toHaveURL(/\/audit-log\/$/);
+    // Clearing fetches the unfiltered list afresh; wait for its answer, or it can take the 500 queued below.
+    await expect(
+      page.getByRole("heading", { name: "No events yet." }),
+    ).toBeVisible();
 
     api.set(list, problem(500, "internal.error", "Something broke."), {
       status: 200,
