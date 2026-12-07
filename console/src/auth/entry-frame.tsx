@@ -4,6 +4,9 @@ import { ThemeMenu } from "@/shell/theme-menu";
 
 /** The first run guide on the docs site: the setup token, signing in, sessions and a lost password. */
 export const firstRunDocs = "https://orvano.dev/docs/start/first-run/";
+/** How console passwords are reset, by email or on the server (spec 0024). */
+export const accountEmailsDocs =
+  "https://orvano.dev/docs/start/account-emails/";
 
 /**
  * The page around the setup and sign in screens and the session gate's own states (spec 0010, "Entry screens"):

@@ -61,6 +61,20 @@ errors:
     default_hint: "Enter your current password exactly, then try again."
     docs_path: "/docs/api/errors/#account.current_password_wrong"
     type: "https://orvano.dev/errors/account.current_password_wrong"
+  - code: "account.email_not_configured"
+    status: 409
+    title: "Email is not set up"
+    description: "This instance has no SMTP settings, so it cannot email a password reset link."
+    default_hint: "Ask an admin to set up SMTP in Instance settings, or reset the password on the server with the account reset-password command."
+    docs_path: "/docs/start/account-emails/"
+    type: "https://orvano.dev/errors/account.email_not_configured"
+  - code: "account.reset_token_invalid"
+    status: 400
+    title: "Reset link not valid"
+    description: "The reset link is wrong, was used, was replaced by a newer one, or expired."
+    default_hint: "Ask for a new reset link from the sign in page."
+    docs_path: "/docs/start/account-emails/"
+    type: "https://orvano.dev/errors/account.reset_token_invalid"
   - code: "api_key.already_rolled"
     status: 409
     title: "This key was already rolled"

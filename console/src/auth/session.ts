@@ -16,6 +16,9 @@ export const setupRoute = "/setup/";
 export const signInRoute = "/sign-in/";
 /** The invite page: reachable signed in and signed out, and never redirected away by the gate (spec 0011). */
 export const inviteRoute = "/invite/";
+/** The two password reset pages (spec 0024): reachable signed in and signed out, never redirected by the gate. */
+export const forgotPasswordRoute = "/forgot-password/";
+export const resetPasswordRoute = "/reset-password/";
 export const projectsRoute = "/";
 
 export const basePath = "/console";
@@ -47,8 +50,12 @@ export function normalisePath(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-export function isInvitePath(pathname: string): boolean {
-  return normalisePath(pathname) === normalisePath(inviteRoute);
+/** The pages the gate lets through signed in or not: the invite page and the two password reset pages. */
+export function isOpenPath(pathname: string): boolean {
+  const path = normalisePath(pathname);
+  return [inviteRoute, forgotPasswordRoute, resetPasswordRoute].some(
+    (route) => path === normalisePath(route),
+  );
 }
 
 export function isEntryPath(pathname: string): boolean {

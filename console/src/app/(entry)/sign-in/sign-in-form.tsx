@@ -6,7 +6,9 @@ import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { firstRunDocs, HttpsNotice } from "@/auth/entry-frame";
+import Link from "next/link";
+
+import { HttpsNotice } from "@/auth/entry-frame";
 import {
   applyProblem,
   FormAlert,
@@ -14,7 +16,7 @@ import {
   useSecureContext,
   type FormMessage,
 } from "@/auth/form-problems";
-import { safeNext, useStartSession } from "@/auth/session";
+import { forgotPasswordRoute, safeNext, useStartSession } from "@/auth/session";
 import { TextField } from "@/auth/text-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -77,7 +79,7 @@ export function SignInForm() {
             if (problem.code === "auth.sign_in_throttled") {
               return {
                 title: "Too many failed sign ins",
-                body: `This email is locked for a while. Try again in ${waitInWords(problem.retryAfter ?? 60)}, or reset the password on the server.`,
+                body: `This email is locked for a while. Try again in ${waitInWords(problem.retryAfter ?? 60)}, or reset your password.`,
               };
             }
             return null;
@@ -122,19 +124,29 @@ export function SignInForm() {
           />
         </TextField>
       </FieldGroup>
+      <Link
+        href={forgotPasswordRoute}
+        onClick={(event) => {
+          // Keep `next`, so signing in after the reset still lands where the person was going.
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
+            return;
+          }
+          event.preventDefault();
+          router.push(forgotPasswordRoute + window.location.search);
+        }}
+        className="-mt-2 w-fit rounded-sm text-small font-medium text-brand-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Forgot your password?
+      </Link>
       <FormAlert message={message} />
       <SubmitButton busy={isSubmitting} busyLabel="Signing in…">
         Sign in
       </SubmitButton>
-      <p className="text-small text-ink-muted">
-        Lost your password? It is reset on the server with one command.{" "}
-        <a
-          href={firstRunDocs}
-          className="rounded-sm font-medium text-brand-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          How to reset it
-        </a>
-      </p>
     </form>
   );
 }

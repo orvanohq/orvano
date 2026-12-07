@@ -2,7 +2,7 @@
 
 import type { CallOptions, Transport, WriteOptions } from "orvano";
 
-import type { Account, DryRunResult, Session, SignInRequest, UpdateAccountRequest } from "../models.ts";
+import type { Account, AccountRecoveryRequest, AccountResetRequest, DryRunResult, Session, SignInRequest, UpdateAccountRequest } from "../models.ts";
 
 /** The `account` operations. */
 export class AccountService {
@@ -39,6 +39,57 @@ export class AccountService {
         idempotent: true,
         dryRun: false,
         secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Email a console password reset link to the account with this email. The answer is the same whether or not an account has the email, and a live link is replaced at most every 15 minutes.
+   *
+   * Errors: `account.email_not_configured`, `auth.csrf_failed`.
+   */
+  sendPasswordReset(
+    body: AccountRecoveryRequest,
+    options?: WriteOptions,
+  ): Promise<void> {
+    return this.#transport.request<void>(
+      {
+        operation: "account.send_password_reset",
+        method: "POST",
+        path: "/v1/account/password/recovery",
+        body,
+        authenticated: false,
+        projectScope: "none",
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Set a new console password with the token from a reset link. Every session of the account ends, and it is signed in on a new session.
+   *
+   * Shows a secret once. Do not log or store the answer.
+   * Errors: `account.reset_token_invalid`, `auth.busy`, `auth.csrf_failed`, `auth.https_required`, `auth.token_lookups_limited`.
+   */
+  resetPassword(
+    body: AccountResetRequest,
+    options?: WriteOptions,
+  ): Promise<Session> {
+    return this.#transport.request<Session>(
+      {
+        operation: "account.reset_password",
+        method: "POST",
+        path: "/v1/account/password/reset",
+        body,
+        authenticated: false,
+        projectScope: "none",
+        idempotent: true,
+        dryRun: false,
+        secretResponse: true,
       },
       options,
     );
@@ -163,6 +214,57 @@ export class AccountDryRun {
         idempotent: false,
         dryRun: true,
         secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Email a console password reset link to the account with this email. The answer is the same whether or not an account has the email, and a live link is replaced at most every 15 minutes.
+   *
+   * Errors: `account.email_not_configured`, `auth.csrf_failed`.
+   */
+  sendPasswordReset(
+    body: AccountRecoveryRequest,
+    options?: CallOptions,
+  ): Promise<DryRunResult<null>> {
+    return this.#transport.request<DryRunResult<null>>(
+      {
+        operation: "account.send_password_reset",
+        method: "POST",
+        path: "/v1/account/password/recovery",
+        body,
+        authenticated: false,
+        projectScope: "none",
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Set a new console password with the token from a reset link. Every session of the account ends, and it is signed in on a new session.
+   *
+   * Shows a secret once. Do not log or store the answer.
+   * Errors: `account.reset_token_invalid`, `auth.busy`, `auth.csrf_failed`, `auth.https_required`, `auth.token_lookups_limited`.
+   */
+  resetPassword(
+    body: AccountResetRequest,
+    options?: CallOptions,
+  ): Promise<DryRunResult<Session>> {
+    return this.#transport.request<DryRunResult<Session>>(
+      {
+        operation: "account.reset_password",
+        method: "POST",
+        path: "/v1/account/password/reset",
+        body,
+        authenticated: false,
+        projectScope: "none",
+        idempotent: false,
+        dryRun: true,
+        secretResponse: true,
       },
       options,
     );

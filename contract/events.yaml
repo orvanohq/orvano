@@ -89,8 +89,8 @@ events:
         - "sessions_ended"
       additionalProperties: false
   - type: "account.password_reset"
-    summary: "An account password was reset on the server"
-    description: "Sent when someone on the server sets a new password for an account with the `account reset-password` command. Every session of the account ends."
+    summary: "An account password was reset"
+    description: "Sent when an account's password is reset, through an emailed reset link (`via: email`) or on the server with the `account reset-password` command (`via: command`). Every session of the account ends."
     resource: null
     payload:
       type: "object"
@@ -100,9 +100,33 @@ events:
           pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
         sessions_ended:
           type: "integer"
+        via:
+          type: "string"
       required:
         - "account_id"
         - "sessions_ended"
+        - "via"
+      additionalProperties: false
+  - type: "account.password_reset_requested"
+    summary: "A password reset link was emailed to an account"
+    description: "Sent when someone asks for a password reset for a console account from the sign in page and a reset link is queued for its email. Not sent for an email no account has, nor again within 15 minutes."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        email_id:
+          type: "string"
+          pattern: "^eml_[0-9a-hjkmnp-tv-z]{26}$"
+        expires_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "account_id"
+        - "email_id"
+        - "expires_at"
       additionalProperties: false
   - type: "account.signed_in"
     summary: "Someone signed in to the console"

@@ -34,6 +34,9 @@ internal sealed class AuthOptions
     /// <summary>Magic links and passcodes (spec 0021): <c>Auth:Passwordless:</c>.</summary>
     public PasswordlessSettings Passwordless { get; set; } = new();
 
+    /// <summary>The console account emails (spec 0024): <c>Auth:AccountEmails:</c>.</summary>
+    public AccountEmailSettings AccountEmails { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -108,6 +111,12 @@ internal sealed class AuthOptions
 
         /// <summary>How long a passcode works: 5 minutes to 1 hour.</summary>
         public TimeSpan PasscodeLifetime { get; set; } = TimeSpan.FromMinutes(10);
+    }
+
+    internal sealed class AccountEmailSettings
+    {
+        /// <summary>How long a console password reset link works: 5 minutes to 24 hours.</summary>
+        public TimeSpan PasswordResetLifetime { get; set; } = TimeSpan.FromHours(1);
     }
 
     internal sealed class PasswordSettings
@@ -223,6 +232,12 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (passwordless.PasscodeLifetime < TimeSpan.FromMinutes(5) || passwordless.PasscodeLifetime > TimeSpan.FromHours(1))
         {
             errors.Add("The setting Auth:Passwordless:PasscodeLifetime must be between 00:05:00 and 01:00:00.");
+        }
+
+        var accountEmails = options.AccountEmails;
+        if (accountEmails.PasswordResetLifetime < TimeSpan.FromMinutes(5) || accountEmails.PasswordResetLifetime > TimeSpan.FromHours(24))
+        {
+            errors.Add("The setting Auth:AccountEmails:PasswordResetLifetime must be between 00:05:00 and 1.00:00:00.");
         }
 
         for (var i = 0; i < options.AllowedOrigins.Count; i++)

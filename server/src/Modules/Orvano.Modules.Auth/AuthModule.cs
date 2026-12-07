@@ -99,6 +99,7 @@ public static class AuthModule
             AccountUpdated.Definition,
             AccountPasswordChanged.Definition,
             AccountPasswordReset.Definition,
+            AccountPasswordResetRequested.Definition,
             InvitationCreated.Definition,
             InvitationRevoked.Definition,
             InvitationAccepted.Definition,
@@ -150,6 +151,7 @@ public static class AuthModule
         var account = v1.MapGroup("/account").WithSurface(Wire.Api.ApiSurface.Management);
         SessionEndpoints.Map(account);
         UpdateAccountEndpoint.Map(account);
+        AccountResetEndpoints.Map(account);
         InvitationEndpoints.Map(v1.MapGroup("/invitations").WithSurface(Wire.Api.ApiSurface.Management));
         AcceptEndpoints.Map(v1.MapGroup("/invitation").WithSurface(Wire.Api.ApiSurface.Management));
         UserEndpoints.Map(v1.MapGroup("/users").WithSurface(Wire.Api.ApiSurface.Server).RequiresProject());

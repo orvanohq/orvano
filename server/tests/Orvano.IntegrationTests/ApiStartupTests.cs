@@ -104,6 +104,8 @@ public sealed class ApiStartupTests
             ["auth.sign_in_throttled"] = 429,
             ["auth.csrf_failed"] = 403,
             ["account.current_password_wrong"] = 403,
+            ["account.email_not_configured"] = 409,
+            ["account.reset_token_invalid"] = 400,
             ["auth.busy"] = 503,
             ["auth.https_required"] = 400,
             ["auth.role_required"] = 403,

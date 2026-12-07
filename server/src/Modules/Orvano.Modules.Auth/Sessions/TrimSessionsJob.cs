@@ -22,7 +22,8 @@ internal static class AuthJobs
 
 /// <summary>
 /// Deletes sessions past their hard limit or idle too long, throttle rows whose window and lock both ended more than a
-/// day ago, and invitations that expired more than 30 days ago (spec 0011, AC-15). Bookkeeping: no event.
+/// day ago, invitations that expired more than 30 days ago (spec 0011, AC-15), and expired console password reset links
+/// (spec 0024, AC-14). Bookkeeping: no event.
 /// </summary>
 internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOptions<AuthOptions> options, AuthMetrics metrics, TimeProvider time, ILogger<TrimSessionsJob> logger) : IJobHandler<NoPayload>
 {
@@ -65,10 +66,18 @@ internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOption
             invitations = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        int resets = 0, deleted;
+        do
+        {
+            deleted = await AccountReset.AccountResetStore.TrimBatchAsync(connection, now, cancellationToken).ConfigureAwait(false);
+            resets += deleted;
+        }
+        while (deleted == AccountReset.AccountResetStore.TrimBatchSize);
+
         metrics.SessionsEnded("expired", sessions);
-        LogTrimmed(logger, sessions, failures, invitations);
+        LogTrimmed(logger, sessions, failures, invitations, resets);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Sessions} expired console sessions, {Failures} old sign in counters and {Invitations} invitations expired over 30 days ago")]
-    private static partial void LogTrimmed(ILogger logger, int sessions, int failures, int invitations);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Sessions} expired console sessions, {Failures} old sign in counters, {Invitations} invitations expired over 30 days ago and {Resets} expired password reset links")]
+    private static partial void LogTrimmed(ILogger logger, int sessions, int failures, int invitations, int resets);
 }

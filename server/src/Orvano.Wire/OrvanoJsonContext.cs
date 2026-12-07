@@ -50,6 +50,7 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(AccountUpdated))]
 [JsonSerializable(typeof(AccountPasswordChanged))]
 [JsonSerializable(typeof(AccountPasswordReset))]
+[JsonSerializable(typeof(AccountPasswordResetRequested))]
 [JsonSerializable(typeof(OrganizationCreated))]
 [JsonSerializable(typeof(MemberAdded))]
 [JsonSerializable(typeof(MemberRoleChanged))]

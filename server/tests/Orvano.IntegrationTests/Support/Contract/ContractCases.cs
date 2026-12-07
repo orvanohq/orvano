@@ -322,6 +322,30 @@ public static class ContractCases
             ["auth_template.test"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Post, "/magic_link/test", null, ct, dryRun: true),
             ["email_message.list"] = EmailMessageCaseAsync,
             ["account_email.list"] = AccountEmailCaseAsync,
+            ["account.send_password_reset"] = async (c, ct) =>
+            {
+                await SaveSmtpCaseAsync(c, await c.AdminAsync(ct), ct);
+                return await c.Client.PostAsJsonAsync("/v1/account/password/recovery", new { email = Email }, ct);
+            },
+            ["account.reset_password"] = async (c, ct) =>
+            {
+                await SaveSmtpCaseAsync(c, await c.AdminAsync(ct), ct);
+                using (var recovered = await c.Client.PostAsJsonAsync("/v1/account/password/recovery", new { email = Email }, ct))
+                {
+                    recovered.EnsureSuccessStatusCode();
+                }
+
+                // Only the token's hash is stored, so the case gives the account's reset row a text it knows.
+                var token = "orc_" + new string('7', 48);
+                await using (var connection = await c.Factory.Services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(ct))
+                await using (var update = new NpgsqlCommand("UPDATE auth.account_password_resets SET token_hash = $1", connection))
+                {
+                    update.Parameters.AddWithValue(UserTestSupport.Sha256(token));
+                    Assert.Equal(1, await update.ExecuteNonQueryAsync(ct));
+                }
+
+                return await c.Client.PostAsJsonAsync("/v1/account/password/reset", new { token, password = "quiet harbor compass 17" }, ct);
+            },
         };
 
     /// <summary>Lists two account email rows, one failed invite and one sent reset, so every field is checked (spec 0024).</summary>
@@ -441,6 +465,12 @@ public static class ContractCases
     {
         var admin = await c.AdminAsync(ct);
         var (project, _) = await c.Client.LinkProjectAsync(admin, null, ct);
+        await SaveSmtpCaseAsync(c, admin, ct);
+        return project;
+    }
+
+    private static async Task SaveSmtpCaseAsync(ContractCaseContext c, TestSession admin, CancellationToken ct)
+    {
         using (var saved = await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/email/smtp", admin, new
         {
             host = "smtp.example.com",
@@ -454,8 +484,6 @@ public static class ContractCases
         {
             saved.EnsureSuccessStatusCode();
         }
-
-        return project;
     }
 
     // Only a token's hash is stored, so the case gives the project's one token of this kind a text it knows.

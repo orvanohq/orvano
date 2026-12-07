@@ -28,6 +28,7 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _emailTokensUsed;
     private readonly Counter<long> _passcodeFailures;
     private readonly Counter<long> _passwordlessUsersCreated;
+    private readonly Counter<long> _accountPasswordResets;
     private readonly Counter<long> _unprovenPasswordsCleared;
     private readonly Counter<long> _userPasswordChanges;
 
@@ -56,6 +57,7 @@ internal sealed class AuthMetrics
         _emailTokensUsed = meter.CreateCounter<long>("orvano.auth.email_tokens.used", description: "Verification and reset links used or refused, by kind and result (spec 0018).");
         _passcodeFailures = meter.CreateCounter<long>("orvano.auth.passcode_failures", description: "Wrong passcodes, by whether the try ended the code (spec 0021).");
         _passwordlessUsersCreated = meter.CreateCounter<long>("orvano.auth.passwordless_users_created", description: "End users created by a first magic link or passcode sign in, by method (spec 0021).");
+        _accountPasswordResets = meter.CreateCounter<long>("orvano.auth.account_password_resets", description: "Console password recoveries and resets by email, by outcome (spec 0024).");
         _unprovenPasswordsCleared = meter.CreateCounter<long>("orvano.auth.unproven_passwords_cleared", description: "Passwords set before the email was proven, cleared by a passwordless sign in (spec 0021).");
         _userPasswordChanges = meter.CreateCounter<long>("orvano.auth.user_password_changes", description: "End user passwords changed or reset, by reason (spec 0018).");
     }
@@ -93,6 +95,9 @@ internal sealed class AuthMetrics
     public void PasscodeFailure(bool exhausted) => _passcodeFailures.Add(1, new KeyValuePair<string, object?>("result", exhausted ? "exhausted" : "wrong"));
 
     public void PasswordlessUserCreated(string method) => _passwordlessUsersCreated.Add(1, new KeyValuePair<string, object?>("method", method));
+
+    /// <summary>One console recovery or reset: <c>requested</c>, <c>unknown_email</c>, <c>suppressed</c>, <c>reset</c> or <c>invalid_token</c>.</summary>
+    public void AccountPasswordReset(string outcome) => _accountPasswordResets.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 
     public void UnprovenPasswordCleared() => _unprovenPasswordsCleared.Add(1);
 

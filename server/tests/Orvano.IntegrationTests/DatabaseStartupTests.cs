@@ -50,13 +50,13 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(
             [
-                "auth.account_sessions:DELETE,INSERT,SELECT,UPDATE", "auth.accounts:DELETE,INSERT,SELECT,UPDATE", "auth.email_tokens:DELETE,INSERT,SELECT,UPDATE",
+                "auth.account_password_resets:DELETE,INSERT,SELECT,UPDATE", "auth.account_sessions:DELETE,INSERT,SELECT,UPDATE", "auth.accounts:DELETE,INSERT,SELECT,UPDATE", "auth.email_tokens:DELETE,INSERT,SELECT,UPDATE",
                 "auth.instance:DELETE,INSERT,SELECT,UPDATE", "auth.invitations:DELETE,INSERT,SELECT,UPDATE", "auth.sign_in_failures:DELETE,INSERT,SELECT,UPDATE",
                 "auth.sign_in_tokens:DELETE,INSERT,SELECT,UPDATE", "auth.signing_keys:DELETE,INSERT,SELECT,UPDATE", "auth.user_sessions:DELETE,INSERT,SELECT,UPDATE", "auth.user_sign_in_failures:DELETE,INSERT,SELECT,UPDATE", "auth.users:DELETE,INSERT,SELECT,UPDATE",
                 "core.audit_events:INSERT,SELECT", "core.data_keys:DELETE,INSERT,SELECT,UPDATE", "core.dead_events:DELETE,INSERT,SELECT,UPDATE", "core.event_cursors:DELETE,INSERT,SELECT,UPDATE",
                 "core.event_log_state:SELECT", "core.events:SELECT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE",
                 "core.jobs:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "core.schedules:DELETE,INSERT,SELECT,UPDATE",
-                "email.auth_templates:DELETE,INSERT,SELECT,UPDATE", "email.messages:DELETE,INSERT,SELECT,UPDATE", "email.smtp_settings:DELETE,INSERT,SELECT,UPDATE",
+                "email.account_messages:DELETE,INSERT,SELECT,UPDATE", "email.auth_templates:DELETE,INSERT,SELECT,UPDATE", "email.messages:DELETE,INSERT,SELECT,UPDATE", "email.smtp_settings:DELETE,INSERT,SELECT,UPDATE",
                 "projects.api_keys:DELETE,INSERT,SELECT,UPDATE", "projects.members:DELETE,INSERT,SELECT,UPDATE", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.platforms:DELETE,INSERT,SELECT,UPDATE",
                 "projects.projects:DELETE,INSERT,SELECT,UPDATE",
             ],

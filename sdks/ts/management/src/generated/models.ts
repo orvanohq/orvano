@@ -31,6 +31,15 @@ export type AccountEmailMessage = {
 
 export type AccountId = `acc_${string}`;
 
+export type AccountRecoveryRequest = {
+  email: string;
+};
+
+export type AccountResetRequest = {
+  token: SecretValue;
+  password: SecretValue;
+};
+
 export type AccountSessionId = `ses_${string}`;
 
 export type ApiKey = {
