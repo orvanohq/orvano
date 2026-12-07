@@ -82,7 +82,7 @@ while IFS= read -r path; do
   # Flutter package analyze and test, the sample's analyze and APK build, the docs samples, and the Flutter 3.44
   # floor (spec 0025). The package depends on the Dart package.
   case "$path" in
-    sdks/dart/* | examples/flutter/* | website/samples/flutter/*) flutter=true ;;
+    sdks/dart/* | examples/flutter/* | website/samples/flutter/* | .github/scripts/setup-flutter.sh) flutter=true ;;
   esac
 
   # SDK integration tests (Dart, TypeScript and the Next.js sample): the SDKs, the sample, the server they talk to
