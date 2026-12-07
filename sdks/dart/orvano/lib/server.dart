@@ -1,6 +1,9 @@
-/// The server surface of the Orvano Dart SDK: the seam and the server services, which hold the client ones too.
-/// It is the one import a server needs.
+/// The Orvano Dart SDK for backends: [OrvanoServer], which sends a server key, the server services (which hold the
+/// client ones too) and the errors. It is the one import a server needs.
 library;
 
+export 'src/client/errors.dart';
+export 'src/client/http_transport.dart' show HttpTransport;
+export 'src/client/orvano_server.dart' show OrvanoServer;
 export 'src/core/core.dart';
 export 'src/generated/server/server.dart';
