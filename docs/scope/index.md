@@ -122,7 +122,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 99 | Security review & threat model | M10 | planned |
 | 100 | Public beta | M11 | planned |
 | 101 | Gate: v1.0 release | M11 | planned |
-| 102 | Console account emails | M2 | planned |
+| 102 | Console account emails | M2 | in-progress |
 
 ## Areas
 
