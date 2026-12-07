@@ -74,6 +74,9 @@ services:
       # leave the server. Set the check to false on a server with no internet, or point the URL at your own mirror.
       Auth__BreachedPasswords__Enabled: ${ORVANO_BREACHED_PASSWORD_CHECK:-true}
       Auth__BreachedPasswords__RangeUrl: ${ORVANO_BREACHED_PASSWORD_RANGE_URL:-https://api.pwnedpasswords.com/range/}
+      # The address Google and Apple send people back to (spec 0022). Empty means the address each request came in on;
+      # set it when the instance answers under more than one host name.
+      Auth__OAuth__CallbackBaseUrl: ${ORVANO_OAUTH_CALLBACK_BASE_URL:-}
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
     # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
     # secrets:

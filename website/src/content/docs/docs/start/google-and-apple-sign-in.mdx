@@ -1,0 +1,136 @@
+---
+title: Google and Apple sign in
+description: Let your users sign in with their Google or Apple account, and land in the same session as every other sign in method.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Your users can sign in with their Google or Apple account. Orvano runs the OpenID Connect flow for you: it talks to the provider, checks what the provider says about the person, and hands your app a [session](/docs/start/sessions/) like every other sign in method, with `sign_in_method` set to `google` or `apple`. Your app needs no key and never sees a Google or Apple token, and Orvano keeps none either.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## How the flow runs
+
+1. **Your app starts it.** It calls `POST /v1/auth/oauth/{provider}` (`google` or `apple`) with a page of your app to land on (`redirect_url`) and a PKCE challenge. Orvano answers the provider's sign in address.
+2. **The person signs in at the provider.** The browser goes to Google or Apple, and the person picks an account.
+3. **The provider sends the browser to Orvano.** Orvano's callback, `https://orvano.example.com/auth/oauth/{provider}/callback`, trades the provider's code for an ID token and checks it.
+4. **Orvano sends the browser to your page** with `orvano_token` (a one time code) and `orvano_action=oauth` in the address.
+5. **Your page finishes the sign in.** It posts the code with the PKCE verifier from step 1 to `POST /v1/auth/oauth/sign_in`, which answers `201` with both tokens and the user.
+
+The verifier never leaves the browser that started the flow, so a code that leaks from the address bar is useless on its own, and a stranger who sends your user to the callback with their own flow gets nothing.
+
+## Set up Google
+
+1. In the Google Cloud console, create an **OAuth client ID** of type **Web application**.
+2. Add Orvano's callback as an **authorized redirect URI**: `https://orvano.example.com/auth/oauth/google/callback`. The provider's `callback_url` (below) shows the exact address.
+3. Save the client ID and secret in your project:
+
+```http
+PATCH /v1/oauth_providers/google
+Orvano-Project: prj_...
+Content-Type: application/json
+
+{ "client_id": "1234-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-..." }
+```
+
+## Set up Apple
+
+1. In your Apple developer account, create a **Services ID** with **Sign in with Apple** turned on.
+2. Add Orvano's callback as its **return URL**: `https://orvano.example.com/auth/oauth/apple/callback`. Apple accepts only `https` and no `localhost`, so Apple sign in needs an instance on a real `https` domain.
+3. Create a **Sign in with Apple key**, download its `.p8` file and note its key ID and your team ID.
+4. Save them in your project. The Services ID is the client ID, and the private key is the whole `.p8` file:
+
+```http
+PATCH /v1/oauth_providers/apple
+Orvano-Project: prj_...
+Content-Type: application/json
+
+{
+  "client_id": "com.example.signin",
+  "apple_team_id": "ABCDE12345",
+  "apple_key_id": "KEY1234567",
+  "apple_private_key": "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+}
+```
+
+## The provider settings
+
+`GET /v1/oauth_providers` lists both providers, and `GET /v1/oauth_providers/{provider}` reads one. Each answers whether it is `configured` and `enabled`, its settings, `has_secret`, and its `callback_url`. A secret is never shown again once saved. Reading needs the viewer role; saving and deleting need developer.
+
+A later `PATCH` changes only the fields you send, so you can turn a provider off with `{ "enabled": false }` and on again without the secret. Sending a new secret replaces the old one. `DELETE /v1/oauth_providers/{provider}` removes the settings. Users who signed in with the provider keep their accounts either way.
+
+## Sign in from your app
+
+Your app's page must be on one of the project's `web` [platforms](/docs/start/projects-and-platforms/), such as `https://app.example.com`. It must be `https`; plain `http` works only on `localhost` (and names under `.localhost`) while you develop.
+
+With the [TypeScript SDK](/docs/sdks/typescript/), `client.startOAuth({ provider, redirectUrl })` makes the verifier, keeps it in the client's storage, and sends the browser to the provider. On your landing page, `client.handleEmailLink()` removes the `orvano_` parameters from the address, then finishes the sign in with the kept verifier:
+
+<Sample file="typescript/oauth-sign-in.ts" />
+
+`handleEmailLink` answers `{ action: "oauth", user }` when the user is signed in, or `{ action: "oauth", error }` when the sign in did not finish. The error is the code from `orvano_error` (below), or `sdk.oauth_verifier_missing` when this browser did not start the sign in. One verifier is kept per project, so starting a second sign in makes the first one fail.
+
+The Dart SDK has the same: `orvano.startOAuth(provider: 'google', redirectUrl: ...)` answers the address to open (it never opens it), and `orvano.session.handleLink(uri)` answers `AuthLinkAction.oauth` with the user or the error.
+
+Without an SDK, make a verifier of 43 to 128 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `~` and `-`, send its `S256` challenge (`BASE64URL(SHA256(verifier))`, no padding) as `code_challenge` to the start, keep the verifier, and post `{ "code": "<orvano_token>", "code_verifier": "<verifier>" }` to `POST /v1/auth/oauth/sign_in` on your landing page.
+
+A few habits keep the landing page safe:
+
+- **Remove the `orvano_` parameters from the address before anything else** (`history.replaceState`), so the code leaves the address bar and the history. The SDKs do this for you.
+- **Serve it with `Referrer-Policy: no-referrer`**, so the code never leaves in a `Referer` header to a script or image on the page.
+- **Show who signed in**, such as "Signed in as ada@example.com", so someone sent there by a stranger sees the wrong account at once.
+
+A sign in has 10 minutes from the start to come back from the provider, and the code on your page works once, for 5 minutes, and only with its verifier. A wrong verifier ends the code.
+
+## Who signs in
+
+- **Someone who signed in with this provider before** signs in to the same user, even if their email at the provider changed.
+- **Someone new whose provider email is verified and matches a user of the project** joins that user: the provider becomes another way to sign in to it, listed in the user's `identities`.
+- **Anyone else with a verified email** gets a new user, with that email verified and no password. Start with `create_user: false` (`createUser: false` in the SDKs) to sign in existing users only; then a person with no user answers `403` `auth.oauth_no_account`.
+- **A provider email that is not verified** is refused with `403` `auth.oauth_email_unverified`, even when a user has that email. Google says whether it verified the email; Apple always does.
+
+Apple lets a person hide their email behind a private relay address (`...@privaterelay.appleid.com`). That address matches no other user, so it makes a separate account. A user who later signs in with Apple again still lands on that account, since Orvano remembers the Apple account, not the email.
+
+### A password set before the email was proven
+
+A user who [signed up with a password](/docs/start/password-sign-in/) but never verified their email may not own that inbox. So when the real owner signs in with Google or Apple and joins that user, Orvano trusts the provider over the password: it marks the email verified, **clears the password** and ends every session of the user, just as a [magic link or passcode](/docs/start/passwordless-sign-in/#a-password-set-before-the-email-was-proven) does. A user whose email was already verified keeps their password and sessions.
+
+## When it does not finish
+
+When something goes wrong after the provider, Orvano still sends the browser to your page, with `orvano_action=oauth` and an `orvano_error` code instead of a token:
+
+- `auth.oauth_cancelled`: the person cancelled at the provider.
+- `auth.oauth_failed`: the provider answered with an error, or its ID token failed a check.
+- `auth.oauth_provider_unavailable`: the provider did not answer in time.
+- `auth.oauth_provider_disabled`: the provider was turned off while the person was away.
+
+A callback that matches no sign in in progress (expired, already finished, or made up) answers `400` `auth.oauth_state_invalid` on Orvano's own page, since Orvano cannot tell where to send it.
+
+## Settings
+
+The callback address is your server's own address plus `/auth/oauth/{provider}/callback`. If your instance answers under more than one host name, set `ORVANO_OAUTH_CALLBACK_BASE_URL` in `deploy/.env` to the one you registered with Google and Apple, such as `https://orvano.example.com`.
+
+The server settings `Auth:OAuth:FlowLifetime` (10 minutes by default, 2 to 30) and `Auth:OAuth:CodeLifetime` (5 minutes by default, 1 to 10) change how long a sign in lasts, and `Auth:OAuth:Timeout` (10 seconds by default) how long Orvano waits for the provider. Compose does not pass them through, so set them on the `orvano` service in a `compose.override.yaml`:
+
+```yaml
+services:
+  orvano:
+    environment:
+      Auth__OAuth__FlowLifetime: "00:15:00"
+```
+
+## Errors
+
+| Code                              | Status | When                                                                                        |
+| --------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
+| `request.validation_failed`       | 400    | A bad setting, a `redirect_url` that is not a registered web origin, or one on plain `http` |
+| `auth.oauth_state_invalid`        | 400    | A callback that matches no sign in in progress                                              |
+| `auth.oauth_code_invalid`         | 400    | A code that is wrong, expired or used, or a wrong verifier                                  |
+| `auth.oauth_email_unverified`     | 403    | The provider gave no email, or one it did not verify                                        |
+| `auth.oauth_no_account`           | 403    | No user has the email, and the sign in was started with `create_user: false`                |
+| `auth.oauth_provider_disabled`    | 409    | The provider is not set up, or turned off                                                   |
+| `auth.identity_conflict`          | 409    | The user with this email already signed in with another account of the same provider        |
+| `auth.token_lookups_limited`      | 429    | This address sent many codes or callbacks that do not exist                                 |
+| `auth.busy`                       | 503    | The sign in lost a race with another change to the same user; send it again                 |
+| `auth.oauth_provider_unavailable` | 503    | Orvano could not reach the provider; try again after `Retry-After`                          |
+
+`auth.oauth_cancelled` and `auth.oauth_failed` arrive only as `orvano_error` on your page. Every code, with its hint, is in the [error list](/docs/api/errors/).

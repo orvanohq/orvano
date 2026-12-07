@@ -11,6 +11,8 @@
 
 > Amended 2026-12-07 by [spec 0024](../0024-console-account-emails/index.md): the handoff row 102 is done: the console password reset by email calls `PasswordPolicy` with 12 and uses this spec's token shape with its own prefix `orc_`.
 
+> Amended 2026-12-06 by [spec 0022](../0022-google-apple-sign-in/index.md): `user.email_verified` `via` adds `google` and `apple`; the user body adds `identities`; `orvano_action` adds `oauth`, and `RedirectLink` also builds an error redirect carrying `orvano_action` and `orvano_error` with no token; the feature 24 handoff (the unproven password rule) is done by its AC-9, through the prove step spec 0021 made.
+
 ## Summary
 
 This spec adds the first real way for an app's users to sign in: an email and a password. Signing up gives a session at once, and the user carries an `email_verified` flag the app can check; when the app passes a `redirect_url`, Orvano emails a verification link back to that page of the app. A forgotten password is reset from an emailed link that also returns to the app, and the app sends the token back with the new password. Passwords need 8 characters, are hashed with the same Argon2id hasher the console uses, and are checked against known data breaches through a privacy preserving range query (only 5 characters of a hash leave the server) that lets the password through when the breach service cannot be reached. Five wrong passwords lock an email in one project for 15 minutes until feature 27 brings settable limits. For building, this means three changed or new tables in `auth`, seven `client` endpoints, a breach check shared with console passwords, no console screen, and a docs page.

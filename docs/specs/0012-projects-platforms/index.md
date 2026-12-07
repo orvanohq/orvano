@@ -9,6 +9,8 @@
 
 > Amended 2026-12-06 by [spec 0018](../0018-email-password-sign-in/index.md): `IProjectDirectory` adds `IsRegisteredWebOrigin(ProjectId, string origin)`, answered from `WebOriginSnapshot`, so the Auth module can check that an emailed link points at one of the project's `web` platforms.
 
+> Amended 2026-12-06 by [spec 0022](../0022-google-apple-sign-in/index.md): the OAuth redirect handoff is done: a Google or Apple sign in may end only on a registered `web` platform that is `https` or loopback (`localhost`, a name under `.localhost`, or a loopback address), else `400` with `insecure_origin`; custom scheme redirects stay with feature 26.
+
 ## Summary
 
 This spec turns the project provisioner of spec 0005 into a real product surface: members create, list, open, rename and delete projects from the API and the console, and register the client apps (platforms) that may call each project. Deleting a project is final and happens in one database transaction, because that is the simplest thing that is always correct and the backup is the safety net. A project scoped request names its project in the `Orvano-Project` header, web platforms are exact origins (with any port allowed on `localhost`) that drive CORS (the browser rule for which sites may read an API's answers), and the Auth module makes each project's signing key when it hears `project.created`. For building, this means five project endpoints, five platform endpoints, two new tables, one new pipeline stage, and the first two real console pages after Members.

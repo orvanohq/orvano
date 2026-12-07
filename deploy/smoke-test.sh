@@ -462,6 +462,21 @@ poll_until 15000 "the invite email in Mailpit" invite_arrived
 mail_text_to "$emailed_invite" | grep -qF "$emailed_link" || fail "the invite email does not hold the link $emailed_link"
 pass "POST /v1/invitations with send_email -> 201, and the email in Mailpit holds the link on https://localhost"
 
+# Spec 0022, AC-18: save a Google provider and read its callback URL back through Caddy; a malformed state at the
+# callback answers its own problem. Whole sign ins need a provider, so they run against the stub in the test suites.
+[[ "$(api PATCH /v1/oauth_providers/google "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"client_id":"smoke-client.apps.example.com","client_secret":"smoke-secret"}')" == 200 ]] \
+  || fail "the Google provider save did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.has_secret' "$WORK/api.body")" == true ]] && ! grep -q smoke-secret "$WORK/api.body" \
+  || fail "the Google provider answer is not a saved provider without its secret: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/oauth_providers/google -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Project: $project_id")" == 200 ]] \
+  || fail "the Google provider read did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.callback_url' "$WORK/api.body")" == https://localhost/auth/oauth/google/callback ]] \
+  || fail "the callback URL is not the address through Caddy: $(cat "$WORK/api.body")"
+[[ "$(api GET '/auth/oauth/google/callback?state=not-a-state&code=x')" == 400 && "$(jq -r .code "$WORK/api.body")" == auth.oauth_state_invalid ]] \
+  || fail "a malformed state at the callback did not answer 400 auth.oauth_state_invalid: $(cat "$WORK/api.body")"
+pass "PATCH and GET the Google provider -> 200 with its callback URL; a malformed state at the callback -> 400"
+
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
 pass "DELETE the project -> 204 and then 404"

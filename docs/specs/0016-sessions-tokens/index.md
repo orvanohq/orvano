@@ -13,6 +13,8 @@
 
 > Amended 2026-12-06 by [spec 0023](../0023-nextjs-helpers/index.md): the cookie contract holds as written. The refresh it gives "the middleware" is done by the proxy (`proxy.ts`, Next 16's name for middleware) and by the app's token route, each with the 60 second margin; Server Components and the server client never refresh.
 
+> Amended 2026-12-06 by [spec 0022](../0022-google-apple-sign-in/index.md): `sign_in_method` adds `google` and `apple`; `auth.forget_project` also removes the project's OAuth providers, flows and identities; the daily `auth.user_sessions.trim` also deletes expired OAuth flows, writing no event.
+
 ## Summary
 
 This spec builds the session every end user sign in method will end in. Signing in gives two tokens: a short lived access token (a JWT, a signed JSON note that says who the user is, valid for 15 minutes, signed with the project's own ES256 key) and a long lived refresh token (a random secret, stored only as a hash, swapped for a new one on every use). Orvano checks the session behind every access token on each request, so signing out works at once; a refresh token used twice ends the whole session, except inside a 10 second grace that keeps two browser tabs from signing each other out. Because no sign in method exists yet, a server key can create a user and start a session for them (useful forever for custom sign in from your own backend); each project's signing key can be rotated with a 20 minute overlap, and a public JWKS endpoint (the list of public keys) lets any backend check the tokens itself. For building, this means two new tables and a changed one, one new pipeline stage, thirteen endpoints, a console section and a docs page.

@@ -5,6 +5,8 @@
 
 > Amended 2026-12-06 by [spec 0023](../0023-nextjs-helpers/index.md): row 25 of *Handed to later specs* lands the magic link on an app page with a button whose Server Action calls `handleEmailLink` on `createServerClient()`, because mail scanners open links; no `GET` route signs in.
 
+> Amended 2026-12-06 by [spec 0022](../0022-google-apple-sign-in/index.md): the prove step (verify the email, clear an unproven password, end the user's sessions) moved from `PasswordlessSignIn` to `Users/EmailProof.cs`, shared with Google and Apple sign in.
+
 ## Summary
 
 This spec adds two ways for an app's users to sign in without a password. The app asks Orvano to email either a sign in link (a magic link, which opens a page of the app that posts its token back) or a six digit code (a passcode, which the user types into the app). Using either one ends in the same session as every other sign in, works once, and expires in 15 minutes (link) or 10 minutes (code); a code dies after 5 wrong tries. An email with no account yet becomes a user only when its link or code is used, so the inbox is proven before anything is created, and when the inbox owner signs in this way over an account whose password was set before the email was ever verified (maybe by a stranger), that password is cleared and its other sessions end. For building, this means one new table in `auth`, four `client` endpoints, a keyed hash in the secrets building block, no console screen, and a docs page.
