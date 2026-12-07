@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Orvano.Modules.Auth.EmailLinks;
 using static Orvano.IntegrationTests.EmailLinkTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
 using static Orvano.IntegrationTests.UserTestSupport;
 
 namespace Orvano.IntegrationTests;
@@ -166,6 +167,24 @@ public sealed class AuthLimitFlowTests(PostgresFixture postgres) : IClassFixture
 
         await ApiTestHost.ProblemAsync(await client.SendAsync(WithUser(HttpMethod.Post, "/v1/auth/email/verification", user.AccessToken, project, new { redirect_url = AppUrl }, "10.6.2.1"), Cancel),
             HttpStatusCode.TooManyRequests, "auth.rate_limited");
+    }
+
+    [Fact]
+    public async Task A_verified_users_resend_answers_409_first_and_never_counts()
+    {
+        var (host, owner, admin) = await StartAsync(new Dictionary<string, string> { ["Auth:Limits:Defaults:EmailPerEmail:Max"] = "1" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.LinkProjectAsync(admin, null, Cancel);
+        var user = UserOf(await client.SignUpAsync(project, "ada@example.com", Cancel));
+        await ExecuteAsync(owner, "UPDATE auth.users SET email_verified_at = now() WHERE email_normalized = 'ada@example.com'", Cancel);
+
+        // With a budget of one, a counted resend would answer 429 the second time: none does.
+        for (var i = 0; i < 3; i++)
+        {
+            await ApiTestHost.ProblemAsync(await client.SendAsync(WithUser(HttpMethod.Post, "/v1/auth/email/verification", user.AccessToken, project, new { redirect_url = AppUrl }, $"10.7.0.{i}"), Cancel),
+                HttpStatusCode.Conflict, "auth.email_already_verified");
+        }
     }
 
     [Fact]
