@@ -30,7 +30,7 @@ jobs:
       dotnet: ${{ steps.pick.outputs.dotnet }}
       web: ${{ steps.pick.outputs.web }}
       dart: ${{ steps.pick.outputs.dart }}
-      dart_integration: ${{ steps.pick.outputs.dart_integration }}
+      sdk_integration: ${{ steps.pick.outputs.sdk_integration }}
       console_e2e: ${{ steps.pick.outputs.console_e2e }}
       docs_e2e: ${{ steps.pick.outputs.docs_e2e }}
       images: ${{ steps.pick.outputs.images }}
@@ -179,11 +179,12 @@ jobs:
       - name: Test
         run: dart test
 
-  # The Dart SDK against a real Orvano started by tools/Orvano.SdkTestServer (spec 0020, AC-21, AC-22).
-  dart-integration:
-    name: Dart SDK integration tests
+  # The Dart and TypeScript SDKs against one real Orvano started by tools/Orvano.SdkTestServer (spec 0020, AC-21,
+  # AC-22; spec 0019 for the TypeScript suite).
+  sdk-integration:
+    name: SDK integration tests
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.dart_integration == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.sdk_integration == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -197,6 +198,11 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: "3.13"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
       - name: Build the host and the test server
         run: |
           dotnet build server/src/Orvano.Host -c Release
@@ -212,12 +218,21 @@ jobs:
           done
           cat "$RUNNER_TEMP/sdk-test-server.out"
           exit 1
-      - name: Install
+      - name: Install the Dart packages
         working-directory: sdks/dart/orvano
         run: dart pub get
-      - name: Run the integration tests
+      - name: Dart SDK integration tests
         working-directory: sdks/dart/orvano
         run: dart test -P integration
+      - name: Install the Node packages
+        if: ${{ !cancelled() }}
+        run: pnpm install --frozen-lockfile
+      # Fails rather than skips when CI is set and the file is missing (spec 0019).
+      - name: TypeScript SDK integration tests
+        if: ${{ !cancelled() }}
+        env:
+          ORVANO_TEST_SERVER: ${{ github.workspace }}/.sdk-test-server.json
+        run: pnpm --filter orvano test:integration
       - name: Stop the test server
         if: always()
         run: |
