@@ -33,7 +33,7 @@ Spec [0018](../specs/0018-email-password-sign-in/index.md)
 - [x] Verify it: `/check verify email + password sign in`
 - [x] Test it: `/test email + password sign in`
 
-### 23. Magic link & email passcode · Beta · in-progress
+### 23. Magic link & email passcode · Beta · done
 Sign in without a password, from an emailed link or a one time passcode.
 **Done when:** a user can sign in from an emailed link or a passcode; links and codes expire and work only once.
 Spec [0021](../specs/0021-magic-link-passcode/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/Passwordless/`
@@ -44,8 +44,8 @@ Spec [0021](../specs/0021-magic-link-passcode/index.md) · code in `server/src/M
   - [x] Passcode: the keyed hash, six digit codes, counted wrong tries (AC-6 to AC-8)
   - [x] The proven inbox: clearing an unproven password, and the races (AC-9, AC-10)
   - [x] Close: cleanup, leaks, marks, settings and metrics, contract and SDKs, smoke test, docs, amendments (AC-11 to AC-15)
-- [ ] Verify it: `/check verify magic link & email passcode`
-- [ ] Test it: `/test magic link & email passcode`
+- [x] Verify it: `/check verify magic link & email passcode`
+- [x] Test it: `/test magic link & email passcode`
 
 ### 24. Google & Apple sign in · needs a decision · Beta
 Sign in with Google or Apple, with account linking by verified email.

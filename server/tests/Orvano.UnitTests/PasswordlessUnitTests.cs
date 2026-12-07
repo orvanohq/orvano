@@ -83,4 +83,40 @@ public sealed class PasswordlessUnitTests
         Assert.False(Passcode.Matches(hash, Passcode.Hash(keyed, project, "ada@example.com", "123457")));
         Assert.NotEqual(System.Security.Cryptography.SHA256.HashData("123456"u8), hash);
     }
+
+    [Fact]
+    public void A_token_works_only_before_it_expires_and_under_five_wrong_tries()
+    {
+        // covers: AC-8 (expired at now >= expires_at, exhausted at 5)
+        var now = DateTimeOffset.UtcNow;
+        var token = new SignInToken("ada@example.com", SignInTokenKinds.Passcode, "Ada@example.com", new byte[32], true, 0, now.AddMinutes(-10), now.AddTicks(1));
+
+        Assert.True(token.IsUsable(now));
+        Assert.False(token.IsUsable(now.AddTicks(1)));
+        Assert.True((token with { FailedAttempts = Passcode.MaxFailedAttempts - 1 }).IsUsable(now));
+        Assert.False((token with { FailedAttempts = Passcode.MaxFailedAttempts }).IsUsable(now));
+    }
+
+    [Fact]
+    public void Hashes_of_different_lengths_never_match()
+    {
+        byte[] hash = new byte[32];
+
+        Assert.False(Passcode.Matches(hash, new byte[31]));
+        Assert.False(Passcode.Matches(hash, []));
+    }
+
+    [Fact]
+    public void A_send_never_prints_its_link_code_or_hash()
+    {
+        // covers: AC-11 (nothing that logs the send can show its secret)
+        var send = new PasswordlessSend(SignInTokenKinds.Passcode, [0xAB, 0xCD], "https://app.example.com/?orvano_token=ore_secret", "123456", true);
+
+        var text = send.ToString();
+
+        Assert.DoesNotContain("123456", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ore_secret", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ABCD", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("passcode", text, StringComparison.Ordinal);
+    }
 }

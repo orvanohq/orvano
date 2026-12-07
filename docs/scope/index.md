@@ -43,7 +43,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 20 | Email + password sign in | M2 | done |
 | 21 | TypeScript SDK core | M2 | done |
 | 22 | Dart SDK core | M2 | done |
-| 23 | Magic link & email passcode | M2 | in-progress |
+| 23 | Magic link & email passcode | M2 | done |
 | 24 | Google & Apple sign in | M2 | planned |
 | 25 | Next.js helpers | M2 | planned |
 | 26 | Flutter SDK | M2 | planned |
@@ -130,7 +130,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
 - [Platform core](platform.md): features 7 to 16, 29, 59 · 10 of 12 done
-- [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 0 of 6 done
+- [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 3 of 6 done
 - [Database](database.md): features 30 to 35, 37 · 0 of 7 done
 - [Storage](storage.md): features 42 to 48 · 0 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 0 of 5 done

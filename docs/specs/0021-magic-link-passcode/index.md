@@ -1,7 +1,7 @@
 # 0021. Magic link and email passcode: single use sign in links and six digit codes, users made on first use, and a proven inbox that clears an unproven password
 
 **Date**: 2026-12-06
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

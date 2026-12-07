@@ -76,6 +76,35 @@ public sealed class PasswordlessSignInTests(PostgresFixture postgres, MailpitFix
         await client.SignInWithPasswordAsync(project, email, Cancel);
     }
 
+    [Fact]
+    public async Task A_server_made_user_with_no_password_is_verified_keeps_every_session_and_gets_the_email_at_its_stored_address()
+    {
+        // covers: AC-1 (the recipient and audit target of a known user), AC-9 (no password, so nothing to clear)
+        var (host, owner, admin) = await StartAsync();
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.LinkProjectAsync(admin, mailpit.Mailpit, Cancel);
+        var stored = $"Grace.{Guid.NewGuid():N}@Users.Example.com";
+        var user = await client.SignedInUserAsync(key, project, Cancel, stored);
+
+        using var sent = await client.SendAsync(SendMagicLink(project, stored.ToLowerInvariant()), Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
+        var link = await host.LinkToAsync(mailpit.Mailpit, stored, Cancel);
+        Assert.Equal([$"anonymous|user|{user.UserId}"],
+            await ColumnAsync(owner, "SELECT actor_type || '|' || target_type || '|' || target_id FROM core.audit_events WHERE action = 'magic_link.requested'", Cancel));
+
+        var tokens = await client.SignInWithMagicLinkAsync(project, TokenOf(link), Cancel);
+
+        Assert.Equal(user.UserId, UserOf(tokens).UserId);
+        Assert.Equal(stored, tokens.GetProperty("user").GetProperty("email").GetString());
+        Assert.True(tokens.GetProperty("user").GetProperty("email_verified").GetBoolean());
+        Assert.False(tokens.GetProperty("user").GetProperty("has_password").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithUser(HttpMethod.Get, "/v1/auth/session", user.AccessToken, project), Cancel)).StatusCode);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type IN ('user.password_changed', 'user_session.ended')", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type = 'user.created'", Cancel));
+        Assert.Equal(["magic_link"], await ColumnAsync(owner, "SELECT payload->>'via' FROM core.outbox_events WHERE type = 'user.email_verified'", Cancel));
+    }
+
     private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync() =>
         ProjectTestSupport.StartAsync(postgres, Cancel, null, services =>
         {
