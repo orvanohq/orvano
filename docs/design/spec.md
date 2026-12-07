@@ -340,7 +340,7 @@ Status: **locked** for v1. Every SDK covers only v1 features: auth (five methods
 ### Shape of the API
 
 ```dart
-final orvano = Orvano(project: 'prj_123');
+final orvano = Orvano(endpoint: 'https://orvano.example.com', project: 'prj_123');
 await orvano.auth.signInWithPassword(email: e, password: p);
 final posts = await orvano.db.from('posts')
     .select('*, author(name)')

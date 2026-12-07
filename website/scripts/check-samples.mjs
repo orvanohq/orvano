@@ -128,8 +128,25 @@ for await (const page of walk(pagesRoot)) {
   }
 }
 
+/** Files that set up a language's samples folder, not samples a page shows. */
+const setupFiles = new Set([
+  "tsconfig.json",
+  "pubspec.yaml",
+  "pubspec.lock",
+  "analysis_options.yaml",
+  ".gitignore",
+]);
+
 for await (const sample of walk(samplesRoot)) {
-  if (path.basename(sample) === "tsconfig.json") continue;
+  if (setupFiles.has(path.basename(sample))) continue;
+  // Tool output (.dart_tool/ and the like) is never a sample.
+  if (
+    path
+      .relative(samplesRoot, sample)
+      .split(path.sep)
+      .some((part) => part.startsWith("."))
+  )
+    continue;
   const name = path.relative(samplesRoot, sample).split(path.sep).join("/");
   if (!shown.has(name)) {
     report(
