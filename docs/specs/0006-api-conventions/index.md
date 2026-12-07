@@ -19,6 +19,8 @@
 
 > Amended 2026-12-05 by [spec 0016](../0016-sessions-tokens/index.md): every `POST`, `PATCH` and `DELETE` honors `Idempotency-Key` except an endpoint marked `.IgnoresIdempotencyKey()` (today only `auth.refresh_session`), which accepts the header and ignores it; the contract lists neither the header nor `Idempotency-Replayed` on it. The user token stage runs in `Identify` at order 120, between the cookie stage (100) and the key stage (150).
 
+> Amended 2026-12-06 by [spec 0021](../0021-magic-link-passcode/index.md): a saved response also keeps its `Retry-After` header, so a replayed `202` from a resend rule says the same wait (AC-11).
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.

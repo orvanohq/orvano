@@ -5,7 +5,7 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017 and AC-20 of spec 0018. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018 and AC-15 of spec 0021. Waits are poll loops with a deadline, never fixed sleeps.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -418,6 +418,36 @@ reset_token="$(mailpit_api "/api/v1/message/$(reset_mail_id)" | jq -r .Text | gr
 [[ "$(api POST /v1/auth/password/sign_in "${user_headers[@]}" -d "$(jq -nc --arg e "$user_email" --arg p "$second_password" '{email:$e,password:$p}')")" == 201 ]] \
   || fail "the new password did not sign in: $(cat "$WORK/api.body")"
 pass "password sign up and sign in -> 201, recovery -> 202, the link from Mailpit, reset -> 201, the new password signs in and the old one gets 401"
+
+# Spec 0021, AC-15: email a sign in code to a new email, read it from Mailpit and sign in; then a magic link to another
+# new email, its token from Mailpit, and its sign in, all through Caddy. Each first sign in creates its user.
+mail_text_to() { # email; prints the text of the newest email to it, or nothing
+  local id
+  id="$(mailpit_api /api/v1/messages 2>/dev/null | jq -r --arg e "$1" '[.messages[] | select(.To[].Address == $e) | .ID] | first // ""')"
+  [[ -n "$id" ]] && mailpit_api "/api/v1/message/$id" | jq -r .Text
+}
+code_email="passcode-smoke@users.example.com"
+[[ "$(api POST /v1/auth/passcode "${user_headers[@]}" -d "$(jq -nc --arg e "$code_email" '{email:$e}')")" == 202 ]] \
+  || fail "the passcode send did not answer 202: $(cat "$WORK/api.body")"
+code_arrived() { [[ -n "$(mail_text_to "$code_email")" ]]; }
+poll_until 15000 "the code email in Mailpit" code_arrived
+code="$(mail_text_to "$code_email" | grep -oE '^[[:space:]]*[0-9]{6}[[:space:]]*$' | head -n1 | tr -d '[:space:]')"
+[[ "$code" =~ ^[0-9]{6}$ ]] || fail "the code email holds no six digit code"
+[[ "$(api POST /v1/auth/passcode/sign_in "${user_headers[@]}" -d "$(jq -nc --arg e "$code_email" --arg c "$code" '{email:$e,code:$c}')")" == 201 ]] \
+  || fail "the passcode sign in did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.session.sign_in_method' "$WORK/api.body")" == passcode && "$(jq -r '.user.email_verified' "$WORK/api.body")" == true ]] \
+  || fail "the passcode session is not a verified passcode sign in: $(cat "$WORK/api.body")"
+link_email="magic-smoke@users.example.com"
+[[ "$(api POST /v1/auth/magic_link "${user_headers[@]}" -d "$(jq -nc --arg e "$link_email" '{email:$e,redirect_url:"https://app.example.com/sign-in"}')")" == 202 ]] \
+  || fail "the magic link send did not answer 202: $(cat "$WORK/api.body")"
+link_arrived() { [[ -n "$(mail_text_to "$link_email")" ]]; }
+poll_until 15000 "the magic link email in Mailpit" link_arrived
+link_token="$(mail_text_to "$link_email" | grep -oE 'orvano_token=ore_[0-9a-z]{48}' | head -n1 | cut -d= -f2)"
+[[ "$link_token" =~ ^ore_[0-9a-z]{48}$ ]] || fail "the magic link email holds no link with a token"
+[[ "$(api POST /v1/auth/magic_link/sign_in "${user_headers[@]}" -d "$(jq -nc --arg t "$link_token" '{token:$t}')")" == 201 ]] \
+  || fail "the magic link sign in did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.session.sign_in_method' "$WORK/api.body")" == magic_link ]] || fail "the magic link session has the wrong method: $(cat "$WORK/api.body")"
+pass "passcode -> 202, the code from Mailpit, sign in -> 201; magic link -> 202, the link from Mailpit, sign in -> 201"
 
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
