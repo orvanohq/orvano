@@ -25,7 +25,10 @@ public sealed record UserVerificationRequested(UserId UserId, ProjectId ProjectI
 /// <summary>The payload of the <c>user.email_verified</c> event.</summary>
 /// <param name="UserId">The user.</param>
 /// <param name="ProjectId">The project.</param>
-/// <param name="Via">How the email was proven: <c>link</c> (a verification link) or <c>password_reset</c> (a completed reset).</param>
+/// <param name="Via">
+/// How the email was proven: <c>link</c> (a verification link), <c>password_reset</c> (a completed reset),
+/// <c>magic_link</c> or <c>passcode</c> (a passwordless sign in, spec 0021).
+/// </param>
 public sealed record UserEmailVerified(UserId UserId, ProjectId ProjectId, string Via)
 {
     /// <summary>The event type and audit action: <c>user.email_verified</c>.</summary>
@@ -35,7 +38,7 @@ public sealed record UserEmailVerified(UserId UserId, ProjectId ProjectId, strin
     public static EventDefinition<UserEmailVerified> Definition { get; } = new(
         Type,
         "A user verified their email",
-        "Sent when a user proves their email, from a verification link or by completing a password reset. It proves the inbox, not who set the password.",
+        "Sent when a user proves their email: from a verification link, by completing a password reset, or by signing in with a magic link or a passcode. It proves the inbox, not who set the password.",
         OrvanoJsonContext.Default.UserEmailVerified);
 }
 
@@ -60,7 +63,10 @@ public sealed record UserPasswordResetRequested(UserId UserId, ProjectId Project
 /// <summary>The payload of the <c>user.password_changed</c> event.</summary>
 /// <param name="UserId">The user.</param>
 /// <param name="ProjectId">The project.</param>
-/// <param name="Reason">Why: <c>reset</c> (an emailed link) or <c>change</c> (the signed in user).</param>
+/// <param name="Reason">
+/// Why: <c>reset</c> (an emailed link), <c>change</c> (the signed in user) or <c>cleared</c> (a passwordless sign in
+/// removed a password set before the email was proven, spec 0021).
+/// </param>
 /// <param name="SessionsEnded">How many of the user's sessions the change ended.</param>
 public sealed record UserPasswordChanged(UserId UserId, ProjectId ProjectId, string Reason, int SessionsEnded)
 {
@@ -71,6 +77,6 @@ public sealed record UserPasswordChanged(UserId UserId, ProjectId ProjectId, str
     public static EventDefinition<UserPasswordChanged> Definition { get; } = new(
         Type,
         "A user's password changed",
-        "Sent when a user sets a new password, by a reset (which ends every session of the user) or a change (which ends every other session).",
+        "Sent when a user's password changes: a reset (which ends every session of the user), a change (which ends every other session), or a clear, when a passwordless sign in proves the inbox of a user whose password was set before the email was verified (which ends every older session).",
         OrvanoJsonContext.Default.UserPasswordChanged);
 }

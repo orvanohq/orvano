@@ -155,8 +155,8 @@ internal sealed class CreateSigningKeyJob(
 }
 
 /// <summary>
-/// <c>auth.forget_project</c> (spec 0012, widened by specs 0016 and 0018): removes a deleted project's Auth rows. Its
-/// user sessions, email tokens, sign in failure counts and users go with no events of their own (<c>project.deleted</c> is the event); each signing key writes
+/// <c>auth.forget_project</c> (spec 0012, widened by specs 0016, 0018 and 0021): removes a deleted project's Auth rows. Its
+/// user sessions, email tokens, sign in failure counts, sign in tokens and users go with no events of their own (<c>project.deleted</c> is the event); each signing key writes
 /// <c>signing_key.deleted</c> with an audit row. Later Auth features add their own project rows here.
 /// </summary>
 internal sealed class ForgetProjectJob(
@@ -171,6 +171,7 @@ internal sealed class ForgetProjectJob(
     private const string DeleteSessions = "DELETE FROM auth.user_sessions WHERE project_id = $1";
     private const string DeleteEmailTokens = "DELETE FROM auth.email_tokens WHERE project_id = $1";
     private const string DeleteSignInFailures = "DELETE FROM auth.user_sign_in_failures WHERE project_id = $1";
+    private const string DeleteSignInTokens = "DELETE FROM auth.sign_in_tokens WHERE project_id = $1";
     private const string DeleteUsers = "DELETE FROM auth.users WHERE project_id = $1";
 
     private const string Delete = "DELETE FROM auth.signing_keys WHERE project_id = $1 RETURNING id, algorithm";
@@ -184,7 +185,7 @@ internal sealed class ForgetProjectJob(
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
 
-        foreach (var statement in new[] { DeleteSessions, DeleteEmailTokens, DeleteSignInFailures, DeleteUsers })
+        foreach (var statement in new[] { DeleteSessions, DeleteEmailTokens, DeleteSignInFailures, DeleteSignInTokens, DeleteUsers })
         {
             await using var command = new NpgsqlCommand(statement, connection, transaction);
             command.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));

@@ -17,7 +17,7 @@ public sealed record UserCreated(UserId UserId, ProjectId ProjectId, string? Ema
     public static EventDefinition<UserCreated> Definition { get; } = new(
         Type,
         "A user was created",
-        "Sent when an end user is created: by a server key, or by signing up with an email and a password. Its audit row records only whether an email and a password were set, never the email.",
+        "Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link or a passcode. Its audit row records only whether an email and a password were set, never the email.",
         OrvanoJsonContext.Default.UserCreated);
 }
 
@@ -25,7 +25,7 @@ public sealed record UserCreated(UserId UserId, ProjectId ProjectId, string? Ema
 /// <param name="SessionId">The new session.</param>
 /// <param name="UserId">The user it signs in.</param>
 /// <param name="ProjectId">The project.</param>
-/// <param name="SignInMethod">How the user signed in: <c>server</c> (a server key started it) or <c>password</c>.</param>
+/// <param name="SignInMethod">How the user signed in: <c>server</c> (a server key started it), <c>password</c>, <c>magic_link</c> or <c>passcode</c>.</param>
 public sealed record UserSessionCreated(UserSessionId SessionId, UserId UserId, ProjectId ProjectId, string SignInMethod)
 {
     /// <summary>The event type and audit action: <c>user_session.created</c>.</summary>
@@ -45,7 +45,7 @@ public sealed record UserSessionCreated(UserSessionId SessionId, UserId UserId, 
 /// <param name="ProjectId">The project.</param>
 /// <param name="Reason">
 /// Why it ended: <c>signed_out</c>, <c>signed_out_everywhere</c>, <c>ended_by_server</c>, <c>refresh_token_reused</c>,
-/// <c>evicted</c>, <c>password_reset</c> or <c>password_changed</c>. An expired session is removed with no event.
+/// <c>evicted</c>, <c>password_reset</c>, <c>password_changed</c> or <c>password_cleared</c>. An expired session is removed with no event.
 /// </param>
 public sealed record UserSessionEnded(UserSessionId SessionId, UserId UserId, ProjectId ProjectId, string Reason)
 {
@@ -56,7 +56,7 @@ public sealed record UserSessionEnded(UserSessionId SessionId, UserId UserId, Pr
     public static EventDefinition<UserSessionEnded> Definition { get; } = new(
         Type,
         "A user session ended",
-        "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, or a password reset or change. Its access tokens are refused from the next request.",
+        "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, or a passwordless sign in that cleared a password set before the email was verified. Its access tokens are refused from the next request.",
         OrvanoJsonContext.Default.UserSessionEnded);
 }
 

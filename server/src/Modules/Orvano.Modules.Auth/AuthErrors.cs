@@ -32,7 +32,7 @@ internal static class AuthErrors
         "Enter your current password exactly, then try again.");
 
     public static readonly ErrorDefinition Busy = new("auth.busy", 503, "Too many sign ins at once",
-        "The server is checking too many passwords at once. Retry after `Retry-After` seconds.",
+        "The server is checking too many passwords at once, or a passwordless sign in lost a race with another change to the same user (spec 0021). Retry after `Retry-After` seconds.",
         "Retry in a second.");
 
     public static readonly ErrorDefinition HttpsRequired = new("auth.https_required", 400, "HTTPS required",
@@ -103,6 +103,13 @@ internal static class AuthErrors
 
     private const string PasswordDocs = "/docs/start/password-sign-in/";
 
+    private const string PasswordlessDocs = "/docs/start/passwordless-sign-in/";
+
+    public static readonly ErrorDefinition PasscodeInvalid = new("auth.passcode_invalid", 400, "Code not valid",
+        "The passcode is not the current one for this email: it is wrong, expired, used, replaced by a newer code, or ended by 5 wrong tries.",
+        "The code is wrong, expired, used, or replaced by a newer one, and 5 wrong tries end it. Ask for a new code.",
+        PasswordlessDocs);
+
     public static readonly ErrorDefinition EmailTokenInvalid = new("auth.email_token_invalid", 400, "Link not valid",
         "The token from the emailed link is not one this project issued, or it was used, replaced by a newer link, or expired.",
         "The link was used, replaced by a newer one, or expired. Ask for a new email.",
@@ -134,7 +141,7 @@ internal static class AuthErrors
         PasswordDocs);
 
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [EmailTokenInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
+        [EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
         RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
         RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
 }

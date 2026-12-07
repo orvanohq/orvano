@@ -14,7 +14,8 @@ internal abstract record ClaimOutcome
 
     public sealed record Claimed(Guid Id, Guid Token) : ClaimOutcome;
 
-    public sealed record Replay(int Status, string? ContentType, string? Location, byte[]? Body) : ClaimOutcome;
+    /// <summary>A stored answer. <paramref name="RetryAfter"/> is kept for a <c>202</c> that asks the caller to wait (spec 0021).</summary>
+    public sealed record Replay(int Status, string? ContentType, string? Location, byte[]? Body, string? RetryAfter = null) : ClaimOutcome;
 
     public sealed record Unavailable : ClaimOutcome;
 
@@ -110,7 +111,7 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
                     case "completed":
                         return row.BodyWithheld
                             ? new ClaimOutcome.Unavailable()
-                            : new ClaimOutcome.Replay(row.ResponseStatus ?? 200, row.ContentType, row.Location, row.Body);
+                            : new ClaimOutcome.Replay(row.ResponseStatus ?? 200, row.ContentType, row.Location, row.Body, row.RetryAfter);
                     case "committed":
                         return new ClaimOutcome.Unavailable();
                     case "started" when row.LockedUntil > now:
@@ -132,9 +133,15 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
         }
     }
 
-    public async Task CompleteAsync(Guid id, Guid token, int status, string? contentType, string? location, byte[]? body, bool withheld, CancellationToken cancellationToken)
+    public async Task CompleteAsync(Guid id, Guid token, int status, string? contentType, string? location, byte[]? body, bool withheld, string? retryAfter, CancellationToken cancellationToken)
     {
-        var headers = JsonSerializer.Serialize(new Dictionary<string, string?> { ["content_type"] = contentType, ["location"] = location });
+        var stored = new Dictionary<string, string?> { ["content_type"] = contentType, ["location"] = location };
+        if (retryAfter is not null)
+        {
+            stored["retry_after"] = retryAfter;
+        }
+
+        var headers = JsonSerializer.Serialize(stored);
         await using var connection = await appLogin.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = Command(connection, Complete,
             Uuid(id), Uuid(token), new NpgsqlParameter { Value = status, NpgsqlDbType = NpgsqlDbType.Integer },
@@ -176,12 +183,13 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
             return null;
         }
 
-        string? contentType = null, location = null;
+        string? contentType = null, location = null, retryAfter = null;
         if (!reader.IsDBNull(7))
         {
             using var headers = JsonDocument.Parse(reader.GetString(7));
             contentType = headers.RootElement.TryGetProperty("content_type", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
             location = headers.RootElement.TryGetProperty("location", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
+            retryAfter = headers.RootElement.TryGetProperty("retry_after", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
         }
 
         return new Row(
@@ -195,7 +203,8 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
             contentType,
             location,
             reader.IsDBNull(8) ? null : reader.GetFieldValue<byte[]>(8),
-            reader.GetBoolean(9));
+            reader.GetBoolean(9),
+            retryAfter);
     }
 
     private static NpgsqlCommand Command(NpgsqlConnection connection, string sql, params NpgsqlParameter[] parameters)
@@ -215,5 +224,5 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
 
     private sealed record Row(
         Guid Id, byte[] RequestHash, string State, Guid ClaimToken, DateTimeOffset LockedUntil, DateTimeOffset ExpiresAt,
-        int? ResponseStatus, string? ContentType, string? Location, byte[]? Body, bool BodyWithheld);
+        int? ResponseStatus, string? ContentType, string? Location, byte[]? Body, bool BodyWithheld, string? RetryAfter);
 }

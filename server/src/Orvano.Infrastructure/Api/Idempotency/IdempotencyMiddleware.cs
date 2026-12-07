@@ -131,7 +131,8 @@ internal sealed partial class IdempotencyMiddleware(
             var withheld = secret || !tenant.IsSet || copy.Overflowed;
             await FinishAsync(succeeded: true, () => store.CompleteAsync(
                 claimed.Id, claimed.Token, response.StatusCode, response.ContentType, response.Headers.Location.ToString() is { Length: > 0 } location ? location : null,
-                copy.Length == 0 ? null : copy.ToArray(), withheld, CancellationToken.None)).ConfigureAwait(false);
+                copy.Length == 0 ? null : copy.ToArray(), withheld,
+                response.Headers.RetryAfter.ToString() is { Length: > 0 } retryAfter ? retryAfter : null, CancellationToken.None)).ConfigureAwait(false);
         }
         else
         {
@@ -169,6 +170,11 @@ internal sealed partial class IdempotencyMiddleware(
         if (replay.Location is not null)
         {
             response.Headers.Location = replay.Location;
+        }
+
+        if (replay.RetryAfter is not null)
+        {
+            response.Headers.RetryAfter = replay.RetryAfter;
         }
 
         response.Headers[ApiHeaders.IdempotencyReplayed] = "true";

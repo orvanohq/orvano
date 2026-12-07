@@ -29,6 +29,7 @@ public static class SecretsServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<SecretsMetrics>();
         services.TryAddSingleton<MasterKeyring>();
+        services.TryAddSingleton<IKeyedHash, KeyedHash>();
         services.TryAddSingleton<DataKeyCache>();
         services.TryAddSingleton<DataKeyStore>();
         services.TryAddSingleton<RewrapJobHooks>();

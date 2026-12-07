@@ -68,6 +68,9 @@ internal static class EmailTokenKinds
     /// <summary>Sets a new password (<c>auth.reset_password</c>).</summary>
     public const string PasswordReset = "password_reset";
 
+    /// <summary>The <c>orvano_action</c> of a magic link (spec 0021), whose token lives in <c>auth.sign_in_tokens</c>.</summary>
+    public const string MagicLinkAction = "magic_link";
+
     /// <summary>The <c>orvano_action</c> of a link of this kind.</summary>
     public static string ActionOf(string kind) => kind == Verification ? "verify_email" : "reset_password";
 }

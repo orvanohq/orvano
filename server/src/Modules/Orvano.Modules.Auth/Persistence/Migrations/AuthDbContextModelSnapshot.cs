@@ -302,6 +302,68 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.SignInTokenRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("EmailNormalized")
+                        .HasColumnType("text")
+                        .HasColumnName("email_normalized");
+
+                    b.Property<string>("Kind")
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<bool>("CreateUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("create_user");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int>("FailedAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("failed_attempts");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("ProjectId", "EmailNormalized", "Kind")
+                        .HasName("pk_sign_in_tokens");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_sign_in_tokens_expires_at");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sign_in_tokens_token_hash");
+
+                    b.ToTable("sign_in_tokens", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_sign_in_tokens_failed_attempts", "failed_attempts BETWEEN 0 AND 5");
+
+                            t.HasCheckConstraint("ck_sign_in_tokens_kind", "kind IN ('magic_link', 'passcode')");
+
+                            t.HasCheckConstraint("ck_sign_in_tokens_token_hash", "octet_length(token_hash) = 32");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Auth.Persistence.UserSignInFailureRow", b =>
                 {
                     b.Property<Guid>("ProjectId")
@@ -471,7 +533,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
 
-                            t.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password')");
+                            t.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode')");
                         });
                 });
 

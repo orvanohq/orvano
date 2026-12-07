@@ -146,7 +146,7 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
         {
             entity.ToTable("user_sessions", table =>
             {
-                table.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password')");
+                table.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode')");
                 table.HasCheckConstraint("ck_user_sessions_refresh_token_hash", "octet_length(refresh_token_hash) = 32");
                 table.HasCheckConstraint("ck_user_sessions_previous_token_hash", "previous_token_hash IS NULL OR octet_length(previous_token_hash) = 32");
                 table.HasCheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
@@ -182,6 +182,25 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
             entity.HasIndex(t => t.ProjectId);
         });
 
+        // Spec 0021: the current magic link and passcode of each project and email, held only as a hash. Keyed by the
+        // email, not a user, because the user may not exist until the token is used.
+        modelBuilder.Entity<SignInTokenRow>(entity =>
+        {
+            entity.ToTable("sign_in_tokens", table =>
+            {
+                table.HasCheckConstraint("ck_sign_in_tokens_kind", "kind IN ('magic_link', 'passcode')");
+                table.HasCheckConstraint("ck_sign_in_tokens_token_hash", "octet_length(token_hash) = 32");
+                table.HasCheckConstraint("ck_sign_in_tokens_failed_attempts", "failed_attempts BETWEEN 0 AND 5");
+            });
+            entity.HasKey(t => new { t.ProjectId, t.EmailNormalized, t.Kind });
+            entity.Property(t => t.Kind).IsRequired();
+            entity.Property(t => t.Email).IsRequired();
+            entity.Property(t => t.TokenHash).IsRequired();
+            entity.Property(t => t.FailedAttempts).HasDefaultValue(0);
+            entity.HasIndex(t => t.TokenHash).IsUnique();
+            entity.HasIndex(t => t.ExpiresAt);
+        });
+
         // Spec 0018: the end user sign in throttle, per project and email (spec 0010's counter, behind the wall).
         modelBuilder.Entity<UserSignInFailureRow>(entity =>
         {
@@ -208,6 +227,28 @@ internal sealed class EmailTokenRow
     public required byte[] TokenHash { get; set; }
 
     public required string EmailNormalized { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>A row of <c>auth.sign_in_tokens</c> (spec 0021). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class SignInTokenRow
+{
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public required string EmailNormalized { get; set; }
+
+    public required string Kind { get; set; }
+
+    public required string Email { get; set; }
+
+    public required byte[] TokenHash { get; set; }
+
+    public bool CreateUser { get; set; }
+
+    public int FailedAttempts { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 
