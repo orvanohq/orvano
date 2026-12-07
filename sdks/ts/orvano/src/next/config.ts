@@ -7,6 +7,13 @@ import {
   checkTimeout,
   checkUrl,
 } from "../core/options.ts";
+import {
+  checkClientIp,
+  checkForwardingKey,
+  checkTrustedProxyHops,
+  type ClientIpOption,
+  type Forwarding,
+} from "./forwarding.ts";
 
 /** The options of `createServerClient`, `createRouteHandlers` and `orvanoProxy`. */
 export type NextOptions = {
@@ -21,6 +28,18 @@ export type NextOptions = {
   readonly retries?: number;
   /** Milliseconds a server client attempt may take, 0 to 600000, where 0 means none. Default 30000. */
   readonly timeout?: number;
+  /**
+   * A key holding only `auth.forward_client_ip`, so Orvano sees each end user's address instead of this server's
+   * (spec 0026). Default `ORVANO_FORWARDING_KEY`. Server only: never give it a `NEXT_PUBLIC_` name.
+   */
+  readonly forwardingKey?: string;
+  /** Reads the end user's address from the request headers, for a proxy the default rule does not fit. */
+  readonly clientIp?: ClientIpOption;
+  /**
+   * How many appending proxies sit in front of the app, 1 to 10: the address is that many `X-Forwarded-For` values
+   * from the right. Default 1 (Vercel, Netlify, or one Caddy or nginx). Raise it behind a CDN plus a proxy.
+   */
+  readonly trustedProxyHops?: number;
 };
 
 /** Options checked and filled in. */
@@ -31,6 +50,7 @@ export type NextConfig = {
   readonly fetch: typeof globalThis.fetch;
   readonly retries: number;
   readonly timeout: number;
+  readonly forwarding: Forwarding;
 };
 
 /** Where the browser fetches the route handlers when no `apiPath` is given. */
@@ -40,20 +60,27 @@ type Environment = {
   readonly orvanoUrl: string | undefined;
   readonly publicUrl: string | undefined;
   readonly project: string | undefined;
+  readonly forwardingKey: string | undefined;
 };
 
 /**
- * The three variables the helpers read. Each is named in full, so Next can inline the `NEXT_PUBLIC_` ones where it
+ * The four variables the helpers read. Each is named in full, so Next can inline the `NEXT_PUBLIC_` ones where it
  * bundles this file; an empty value counts as unset.
  */
 export function environment(): Environment {
   if (typeof process === "undefined") {
-    return { orvanoUrl: undefined, publicUrl: undefined, project: undefined };
+    return {
+      orvanoUrl: undefined,
+      publicUrl: undefined,
+      project: undefined,
+      forwardingKey: undefined,
+    };
   }
   return {
     orvanoUrl: process.env.ORVANO_URL || undefined,
     publicUrl: process.env.NEXT_PUBLIC_ORVANO_URL || undefined,
     project: process.env.NEXT_PUBLIC_ORVANO_PROJECT || undefined,
+    forwardingKey: process.env.ORVANO_FORWARDING_KEY || undefined,
   };
 }
 
@@ -113,7 +140,10 @@ export function checkApiPath(apiPath: unknown): string {
   return apiPath;
 }
 
-/** The server's view: options first, then `ORVANO_URL`, `NEXT_PUBLIC_ORVANO_URL` and `NEXT_PUBLIC_ORVANO_PROJECT`. */
+/**
+ * The server's view: options first, then `ORVANO_URL`, `NEXT_PUBLIC_ORVANO_URL`, `NEXT_PUBLIC_ORVANO_PROJECT` and
+ * `ORVANO_FORWARDING_KEY`.
+ */
 export function serverConfig(options: NextOptions = {}): NextConfig {
   const env = environment();
   return {
@@ -126,6 +156,11 @@ export function serverConfig(options: NextOptions = {}): NextConfig {
     fetch: checkFetch(options.fetch),
     retries: checkRetries(options.retries),
     timeout: checkTimeout(options.timeout),
+    forwarding: {
+      key: checkForwardingKey(options.forwardingKey ?? env.forwardingKey),
+      clientIp: checkClientIp(options.clientIp),
+      trustedProxyHops: checkTrustedProxyHops(options.trustedProxyHops),
+    },
   };
 }
 

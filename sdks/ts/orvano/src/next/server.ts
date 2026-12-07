@@ -37,6 +37,7 @@ export function createServerClient(
       {
         cookies: () => cookies(),
         userAgent: async () => (await headers()).get("user-agent"),
+        headers: () => headers(),
       },
       options,
     ),

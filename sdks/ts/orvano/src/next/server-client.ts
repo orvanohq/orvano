@@ -14,6 +14,7 @@ import { OrvanoApiError, OrvanoError } from "../core/errors.ts";
 import { isTokenBody, sessionOperations } from "../core/session.ts";
 import type { ApiCall } from "../core/transport.ts";
 import { serverConfig, type NextConfig, type NextOptions } from "./config.ts";
+import { forwardingHeaders, type HeaderSource } from "./forwarding.ts";
 import {
   accessCookie,
   deletePair,
@@ -26,6 +27,8 @@ import {
 export type RequestScope = {
   cookies(): Promise<CookieReader & CookieWriter>;
   userAgent(): Promise<string | null>;
+  /** The request headers, for the end user's address when a forwarding key is set (spec 0026). */
+  headers?(): Promise<HeaderSource>;
 };
 
 /** A Next `searchParams` object. */
@@ -80,6 +83,8 @@ const readSession = cache(
     fetchFn: typeof globalThis.fetch,
     retries: number,
     timeout: number,
+    forwardingKey: string,
+    clientIp: string,
   ): Promise<ServerSessionState> => {
     const { auth } = createClientServices(
       createTransport({
@@ -89,8 +94,19 @@ const readSession = cache(
         retries,
         timeout,
         credential: {
-          headers: (call) =>
-            call.authenticated ? { Authorization: `Bearer ${token}` } : {},
+          headers: (call) => {
+            const headers: Record<string, string> =
+              forwardingKey === ""
+                ? {}
+                : {
+                    "Orvano-Forwarding-Key": forwardingKey,
+                    "Orvano-Client-Ip": clientIp,
+                  };
+            if (call.authenticated) {
+              headers.Authorization = `Bearer ${token}`;
+            }
+            return headers;
+          },
         },
       }),
     );
@@ -118,9 +134,14 @@ export function createServerClientWith(
     }
   };
 
+  const forwarded = async () =>
+    config.forwarding.key === null || scope.headers === undefined
+      ? {}
+      : forwardingHeaders(config.forwarding, await scope.headers());
+
   const credential: Credential = {
     async headers(call: ApiCall) {
-      const headers: Record<string, string> = {};
+      const headers: Record<string, string> = await forwarded();
       const userAgent = await scope.userAgent();
       if (userAgent !== null && userAgent !== "") {
         headers["User-Agent"] = userAgent.slice(0, userAgentLimit);
@@ -178,7 +199,7 @@ export function createServerClientWith(
 
   return {
     ...services,
-    session: serverSession(scope, config, services, write),
+    session: serverSession(scope, config, services, write, forwarded),
     handleEmailLink: (input) => handleEmailLink(services, input),
   };
 }
@@ -188,6 +209,7 @@ function serverSession(
   config: NextConfig,
   services: ClientServices,
   write: (change: (writer: CookieWriter) => void) => Promise<void>,
+  forwarded: () => Promise<Record<string, string>>,
 ): ServerSession {
   const accessToken = async () =>
     (await scope.cookies()).get(accessCookie)?.value || null;
@@ -201,6 +223,8 @@ function serverSession(
         return null;
       }
       try {
+        // Plain strings, so React's cache still matches one read per render.
+        const headers = await forwarded();
         return await readSession(
           config.url,
           config.project,
@@ -208,6 +232,8 @@ function serverSession(
           config.fetch,
           config.retries,
           config.timeout,
+          headers["Orvano-Forwarding-Key"] ?? "",
+          headers["Orvano-Client-Ip"] ?? "",
         );
       } catch (error) {
         if (error instanceof OrvanoApiError && error.status === 401) {

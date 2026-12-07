@@ -8,7 +8,7 @@ const nodeModules = {
   message: "The SDK runs outside Node too.",
 };
 const allowedEnv =
-  "ORVANO_URL|NEXT_PUBLIC_ORVANO_URL|NEXT_PUBLIC_ORVANO_PROJECT";
+  "ORVANO_URL|NEXT_PUBLIC_ORVANO_URL|NEXT_PUBLIC_ORVANO_PROJECT|ORVANO_FORWARDING_KEY";
 const clientOnly = [
   nodeModules,
   {

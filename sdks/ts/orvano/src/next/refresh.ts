@@ -57,6 +57,8 @@ export type RefreshInput = {
   readonly refreshToken: string;
   /** The browser's `User-Agent`, forwarded so the session records the user's device. */
   readonly userAgent: string | null;
+  /** The forwarding headers for the end user's address (spec 0026), or none. */
+  readonly forwarded: Readonly<Record<string, string>>;
   readonly budgetMs: number;
 };
 
@@ -121,8 +123,11 @@ async function attempt(input: RefreshInput): Promise<RefreshOutcome> {
           credential: {
             headers: () =>
               input.userAgent === null
-                ? {}
-                : { "User-Agent": input.userAgent.slice(0, 512) },
+                ? { ...input.forwarded }
+                : {
+                    ...input.forwarded,
+                    "User-Agent": input.userAgent.slice(0, 512),
+                  },
           },
         }),
       );

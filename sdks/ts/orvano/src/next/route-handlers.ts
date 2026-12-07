@@ -13,6 +13,7 @@ import {
   type NextOptions,
 } from "./config.ts";
 import { deletePair, readPair, writePair } from "./cookies.ts";
+import { forwardingHeaders } from "./forwarding.ts";
 import { isFresh, secondsLeft } from "./jwt.ts";
 import { isSameOrigin, problem } from "./errors.ts";
 import {
@@ -135,6 +136,7 @@ function refresh(
     fetch: config.fetch,
     refreshToken,
     userAgent: userAgent(request),
+    forwarded: forwardingHeaders(config.forwarding, request.headers),
     budgetMs: routeBudgetMs,
   });
 }
@@ -208,7 +210,10 @@ async function token(
           timeout: readTimeoutMs,
           credential: {
             headers: (call) => {
-              const headers: Record<string, string> = {};
+              const headers: Record<string, string> = forwardingHeaders(
+                config.forwarding,
+                request.headers,
+              );
               const agent = userAgent(request);
               if (agent !== null) {
                 headers["User-Agent"] = agent.slice(0, 512);
@@ -360,7 +365,10 @@ async function signOut(
         timeout: readTimeoutMs,
         credential: {
           headers: (call) => {
-            const headers: Record<string, string> = {};
+            const headers: Record<string, string> = forwardingHeaders(
+              config.forwarding,
+              request.headers,
+            );
             const agent = userAgent(request);
             if (agent !== null) {
               headers["User-Agent"] = agent.slice(0, 512);
