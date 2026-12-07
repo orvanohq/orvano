@@ -71,6 +71,8 @@ With the [TypeScript SDK](/docs/sdks/typescript/), `client.startOAuth({ provider
 
 The Dart SDK has the same: `orvano.startOAuth(provider: 'google', redirectUrl: ...)` answers the address to open (it never opens it), and `orvano.session.handleLink(uri)` answers `AuthLinkAction.oauth` with the user or the error.
 
+In a [Next.js](/docs/sdks/nextjs/) app, sign in runs on the server, so `orvano/next` has no `startOAuth` yet. Start it in a Server Action with `createServerClient().auth.startOauth(...)`, keeping the verifier in an `httpOnly` cookie of your own, and on your landing page `handleEmailLink` answers `{ action: "oauth", token }`: post that token with the verifier to `auth.signInWithOauth(...)` from a Server Action, which sets the session cookies.
+
 Without an SDK, make a verifier of 43 to 128 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `~` and `-`, send its `S256` challenge (`BASE64URL(SHA256(verifier))`, no padding) as `code_challenge` to the start, keep the verifier, and post `{ "code": "<orvano_token>", "code_verifier": "<verifier>" }` to `POST /v1/auth/oauth/sign_in` on your landing page.
 
 A few habits keep the landing page safe:
