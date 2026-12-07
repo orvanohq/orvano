@@ -11,6 +11,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Auth.AccountReset;
 using Orvano.Modules.Auth.Accounts;
 using Orvano.Modules.Auth.Invitations;
 using Orvano.Modules.Auth.Passwordless;
@@ -74,6 +75,7 @@ public static class AuthModule
         services.AddScoped<SessionIssuer>();
         services.AddSingleton<IInstanceClaim, InstanceClaimReader>();
         services.AddSingleton<IAccountDirectory, AccountDirectory>();
+        services.AddSingleton<IAccountEmailLinks, AccountEmailLinks>();
 
         // Spec 0016: end users, their sessions and tokens, and the project signing keys behind them.
         services.AddSingleton<PublicKeyCache>();

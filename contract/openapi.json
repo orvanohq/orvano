@@ -5729,6 +5729,164 @@
         "security": []
       }
     },
+    "/v1/email/account_messages": {
+      "get": {
+        "tags": [
+          "account_email"
+        ],
+        "summary": "List the instance's account emails (invite links and console password resets), newest first, with their status and the last error. Records are kept at least 31 days.",
+        "operationId": "account_email.list",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountEmailMessagePage"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "401": {
+            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "admin",
+        "x-orvano-errors": [
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited"
+        ],
+        "x-orvano-sdk": {
+          "group": "account_email",
+          "method": "list",
+          "surface": "management",
+          "pagination": "cursor",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/email/auth_templates": {
       "get": {
         "tags": [
@@ -8148,7 +8306,7 @@
         "tags": [
           "invitation"
         ],
-        "summary": "Invite an email with a role, and get the one time link to share. Inviting the same email again replaces its link.",
+        "summary": "Invite an email with a role, email it the link (unless send_email is false or SMTP is not set up), and get the one time link to share. Inviting the same email again replaces its link.",
         "operationId": "invitation.create",
         "requestBody": {
           "content": {
@@ -13401,6 +13559,104 @@
         },
         "additionalProperties": false
       },
+      "AccountEmailMessage": {
+        "required": [
+          "id",
+          "kind",
+          "to",
+          "account_id",
+          "invitation_id",
+          "status",
+          "attempts",
+          "error",
+          "created_at",
+          "updated_at",
+          "sent_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EmailId"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "account_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountId"
+              }
+            ]
+          },
+          "invitation_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvitationId"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sent_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountEmailMessagePage": {
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountEmailMessage"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "AccountId": {
         "pattern": "^acc_[0-9a-hjkmnp-tv-z]{26}$",
         "type": "string"
@@ -13851,6 +14107,12 @@
           },
           "role": {
             "type": "string"
+          },
+          "send_email": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "additionalProperties": false
@@ -14253,7 +14515,8 @@
           "created_at",
           "updated_at",
           "expires_at",
-          "expired"
+          "expired",
+          "email_delivery"
         ],
         "type": "object",
         "properties": {
@@ -14290,6 +14553,16 @@
           },
           "expired": {
             "type": "boolean"
+          },
+          "email_delivery": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvitationEmail"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -14326,9 +14599,11 @@
           "updated_at",
           "expires_at",
           "expired",
+          "email_delivery",
           "token",
           "accept_url",
-          "replaced"
+          "replaced",
+          "email_skipped"
         ],
         "type": "object",
         "properties": {
@@ -14366,6 +14641,16 @@
           "expired": {
             "type": "boolean"
           },
+          "email_delivery": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvitationEmail"
+              }
+            ]
+          },
           "token": {
             "type": [
               "null",
@@ -14380,6 +14665,43 @@
           },
           "replaced": {
             "type": "boolean"
+          },
+          "email_skipped": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvitationEmail": {
+        "required": [
+          "id",
+          "status",
+          "error",
+          "sent_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EmailId"
+          },
+          "status": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sent_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -15685,6 +16007,9 @@
   "tags": [
     {
       "name": "account"
+    },
+    {
+      "name": "account_email"
     },
     {
       "name": "api_key"

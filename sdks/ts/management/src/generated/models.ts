@@ -15,6 +15,20 @@ export type Account = {
   password_changed_at: string;
 };
 
+export type AccountEmailMessage = {
+  id: EmailId;
+  kind: string;
+  to: string;
+  account_id: AccountId | null;
+  invitation_id: InvitationId | null;
+  status: string;
+  attempts: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  sent_at: string | null;
+};
+
 export type AccountId = `acc_${string}`;
 
 export type AccountSessionId = `ses_${string}`;
@@ -124,6 +138,7 @@ export type CreateApiKeyRequest = {
 export type CreateInvitationRequest = {
   email: string;
   role: string;
+  send_email?: boolean | null;
 };
 
 export type CreatePlatformRequest = {
@@ -183,6 +198,7 @@ export type Invitation = {
   updated_at: string;
   expires_at: string;
   expired: boolean;
+  email_delivery: InvitationEmail | null;
 };
 
 export type InvitationCreated = {
@@ -194,9 +210,18 @@ export type InvitationCreated = {
   updated_at: string;
   expires_at: string;
   expired: boolean;
+  email_delivery: InvitationEmail | null;
   token: string | null;
   accept_url: string | null;
   replaced: boolean;
+  email_skipped: string | null;
+};
+
+export type InvitationEmail = {
+  id: EmailId;
+  status: string;
+  error: string | null;
+  sent_at: string | null;
 };
 
 export type InvitationId = `inv_${string}`;

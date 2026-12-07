@@ -46,6 +46,9 @@ internal sealed class Invitation
 
     public DateTimeOffset ExpiresAt { get; private set; }
 
+    /// <summary>The invite email of the current link (spec 0024), or <see langword="null"/> when none was queued for it.</summary>
+    public EmailId? EmailId { get; private set; }
+
     public static Invitation Create(AccountEmail email, ApiRole role, byte[] tokenHash, AccountId? invitedBy, DateTimeOffset now, TimeSpan lifetime)
     {
         ArgumentNullException.ThrowIfNull(email);
@@ -63,6 +66,9 @@ internal sealed class Invitation
         UpdatedAt = now;
         ExpiresAt = now + lifetime;
     }
+
+    /// <summary>Records the email queued for the current link, or that none was; an older link's email is never shown.</summary>
+    public void Emailed(EmailId? emailId) => EmailId = emailId;
 
     public bool IsExpired(DateTimeOffset now) => ExpiresAt <= now;
 }

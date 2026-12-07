@@ -6,6 +6,7 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Email.AccountEmails;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Persistence;
 using Orvano.Wire;
@@ -76,7 +77,9 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
 
 /// <summary>
 /// <c>email.messages.trim</c> (spec 0017, AC-16): daily, for each project under its wall, deletes email rows older than
-/// <c>Email:Messages:Retention</c> in batches of 1,000. Rows that old are all final. No event.
+/// <c>Email:Messages:Retention</c> in batches of 1,000. Rows that old are all final. No event. It also trims
+/// <c>email.account_messages</c> (spec 0024, AC-9) after the longer of the retention and 31 days, so a record outlives
+/// any invitation.
 /// </summary>
 internal sealed partial class TrimMessagesJob(
     NpgsqlDataSource database,
@@ -104,8 +107,20 @@ internal sealed partial class TrimMessagesJob(
             while (deleted == EmailMessageStore.TrimBatchSize);
         }
 
+        var accountCutOff = time.GetUtcNow() - (options.Value.Messages.Retention > AccountRetentionFloor ? options.Value.Messages.Retention : AccountRetentionFloor);
+        int accountDeleted;
+        do
+        {
+            accountDeleted = await AccountMessageStore.TrimBatchAsync(connection, accountCutOff, cancellationToken).ConfigureAwait(false);
+            trimmed += accountDeleted;
+        }
+        while (accountDeleted == AccountMessageStore.TrimBatchSize);
+
         LogTrimmed(logger, trimmed);
     }
+
+    /// <summary>The shortest life of an account email record: longer than the longest invitation (30 days).</summary>
+    public static readonly TimeSpan AccountRetentionFloor = TimeSpan.FromDays(31);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Count} old email records")]
     private static partial void LogTrimmed(ILogger logger, int count);

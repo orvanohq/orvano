@@ -27,6 +27,7 @@ export function ConfirmDialog({
   destructive = false,
   onConfirm,
   onCloseAutoFocus,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,6 +37,8 @@ export function ConfirmDialog({
   destructive?: boolean;
   onConfirm: () => Promise<void>;
   onCloseAutoFocus?: (event: Event) => void;
+  /** Controls between the question and the buttons, such as a checkbox that shapes the action. */
+  children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -55,6 +58,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <DialogFooter>
           <Button
             variant="secondary"

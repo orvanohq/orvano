@@ -77,6 +77,7 @@ internal sealed class HostProcess : IAsyncDisposable
         var environment = new Dictionary<string, string>
         {
             ["ASPNETCORE_URLS"] = url.ToString().TrimEnd('/'),
+            ["Api__PublicUrl"] = url.ToString().TrimEnd('/'),
             ["ConnectionStrings__orvano"] = connectionString,
             ["Secrets__MasterKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             ["Auth__SetupToken"] = setupToken,

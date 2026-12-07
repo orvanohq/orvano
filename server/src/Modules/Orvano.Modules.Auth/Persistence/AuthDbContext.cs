@@ -40,6 +40,8 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
 
     public DbSet<Invitation> Invitations => Set<Invitation>();
 
+    public DbSet<AccountPasswordResetRow> AccountPasswordResets => Set<AccountPasswordResetRow>();
+
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
 
     public DbSet<User> Users => Set<User>();
@@ -103,6 +105,20 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
             entity.HasIndex(i => i.EmailNormalized).IsUnique();
             entity.HasIndex(i => i.TokenHash).IsUnique();
             entity.HasIndex(i => i.ExpiresAt);
+            // Spec 0024: the invite email of the current link; the send job asks whether it is still current.
+            entity.HasIndex(i => i.EmailId).HasFilter("email_id IS NOT NULL").HasDatabaseName("ix_invitations_email_id");
+        });
+
+        // Spec 0024: the one live console password reset link of each account, held only as its SHA-256.
+        modelBuilder.Entity<AccountPasswordResetRow>(entity =>
+        {
+            entity.ToTable("account_password_resets", table => table.HasCheckConstraint("ck_account_password_resets_token_hash", "octet_length(token_hash) = 32"));
+            entity.HasKey(r => r.AccountId);
+            entity.Property(r => r.AccountId).ValueGeneratedNever();
+            entity.Property(r => r.TokenHash).IsRequired();
+            entity.HasOne<Account>().WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => r.TokenHash).IsUnique();
+            entity.HasIndex(r => r.ExpiresAt);
         });
 
         modelBuilder.Entity<SignInFailureRow>(entity =>
@@ -213,6 +229,20 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
 
     private static ApiRole RoleFromName(string name) =>
         ApiRoles.TryParse(name, out var role) ? role : throw new InvalidOperationException($"The stored role '{name}' is not a role.");
+}
+
+/// <summary>A row of <c>auth.account_password_resets</c> (spec 0024). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class AccountPasswordResetRow
+{
+    public Orvano.Wire.Ids.AccountId AccountId { get; set; }
+
+    public required byte[] TokenHash { get; set; }
+
+    public Orvano.Wire.Ids.EmailId EmailId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
 }
 
 /// <summary>A row of <c>auth.email_tokens</c> (spec 0018). Written only by raw SQL; the model is for the migration.</summary>

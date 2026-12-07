@@ -112,38 +112,24 @@ public sealed class MemberRulesTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Equal(["viewer"], await ColumnAsync(owner, "SELECT payload->>'role' FROM core.events WHERE type = 'invitation.accepted'", Cancel));
     }
 
-    // Value sourcing: accept_url takes the scheme and host the forwarded headers stage settled.
+    // Value sourcing (spec 0024, AC-2): accept_url starts with Api:PublicUrl, whatever the request's host or forwarded headers say.
 
     [Fact]
-    public async Task The_link_uses_the_scheme_a_trusted_proxy_forwarded_and_the_request_host()
+    public async Task The_link_uses_the_public_url_not_the_request_host_or_forwarded_headers()
     {
         var (host, _, admin) = await StartAsync();
         await using var _h = host;
         using var client = host.Client();
         using var request = Request(HttpMethod.Post, "/v1/invitations", admin, new { email = "grace@orvano.example.com", role = "viewer" });
-        request.Headers.Host = "orvano.example.com";
-        request.Headers.Add("X-Forwarded-Proto", "https");
+        request.Headers.Host = "evil.example.net";
+        request.Headers.Add("X-Forwarded-Proto", "http");
+        request.Headers.Add("X-Forwarded-Host", "attacker.example.net");
         request.Headers.Add("X-Forwarded-For", "203.0.113.7");
         request.Headers.Add(ApiTestHost.PeerHeader, "10.0.0.5");
 
         var body = await JsonAsync(await client.SendAsync(request, Cancel), HttpStatusCode.Created, Cancel);
 
-        Assert.Equal($"https://orvano.example.com/console/invite/#{body.GetProperty("token").GetString()}", body.GetProperty("accept_url").GetString());
-    }
-
-    [Fact]
-    public async Task An_untrusted_peer_cannot_turn_the_link_into_https()
-    {
-        var (host, _, admin) = await StartAsync();
-        await using var _h = host;
-        using var client = host.Client();
-        using var request = Request(HttpMethod.Post, "/v1/invitations", admin, new { email = "grace@orvano.example.com", role = "viewer" });
-        request.Headers.Add("X-Forwarded-Proto", "https");
-        request.Headers.Add(ApiTestHost.PeerHeader, "198.51.100.9");
-
-        var body = await JsonAsync(await client.SendAsync(request, Cancel), HttpStatusCode.Created, Cancel);
-
-        Assert.StartsWith("http://localhost/console/invite/#", body.GetProperty("accept_url").GetString(), StringComparison.Ordinal);
+        Assert.Equal($"{OrvanoAppFactory.TestPublicUrl}/console/invite/#{body.GetProperty("token").GetString()}", body.GetProperty("accept_url").GetString());
     }
 
     // Value sourcing and configuration: expires_at is the clock plus Auth:Invitations:Lifetime.

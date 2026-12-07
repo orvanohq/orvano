@@ -58,6 +58,9 @@ services:
     environment:
       ConnectionStrings__orvano: Host=postgres;Port=5432;Database=orvano;Username=orvano;Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       Executor__BaseUrl: http://orvano-executor:8080
+      # The address people open the console at (spec 0024). Every invite and reset link starts with it, never with the
+      # request's host. Defaults to https://<ORVANO_DOMAIN>; set ORVANO_PUBLIC_URL when that is not right.
+      Api__PublicUrl: ${ORVANO_PUBLIC_URL:-https://${ORVANO_DOMAIN:-localhost}}
       # The master key that protects stored secrets (spec 0009): ORVANO_MASTER_KEY, or ORVANO_MASTER_KEY_FILE pointing at
       # a mounted file. No ":?" here, because the key may come from a file; orvano itself refuses to start without one
       # and names the setting. Only orvano gets these, never the executor.

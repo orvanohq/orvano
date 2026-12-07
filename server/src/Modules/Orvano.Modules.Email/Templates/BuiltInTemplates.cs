@@ -84,7 +84,7 @@ internal static class BuiltInTemplates
         return new TemplateContent("Your {{app_name}} code: {{code}}", html, text);
     }
 
-    private static string Page(string heading, string body) => $$$"""
+    internal static string Page(string heading, string body) => $$$"""
         <!DOCTYPE html>
         <html lang="en">
         <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{{heading}}}</title></head>

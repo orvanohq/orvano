@@ -25,6 +25,39 @@ internal sealed record SendAuthEmailPayload(EmailId EmailId, ProjectId ProjectId
 /// <param name="Code">The code, for the passcode only.</param>
 internal sealed record SealedVariables(string? Link, string? Code);
 
+/// <summary>
+/// The payload of <c>email.send_account</c> (spec 0024, "Contracts seam"). The link is only in <see cref="Sealed"/>:
+/// <c>ISecretProtector</c> output under the instance's data key, base64. The template values ride along, so the job
+/// reads nothing from Auth or Projects to render.
+/// </summary>
+/// <param name="EmailId">The email's ID, made by the seam; also the sealed value's context.</param>
+/// <param name="Kind">The wire name of the kind: <c>invitation</c> or <c>password_reset</c>.</param>
+/// <param name="To">The recipient.</param>
+/// <param name="AccountId">The account a reset is for.</param>
+/// <param name="InvitationId">The invitation an invite is for.</param>
+/// <param name="OrganizationName">The organization's name.</param>
+/// <param name="InviterName">Who invited, or <see langword="null"/>.</param>
+/// <param name="Role">The invited role's wire name.</param>
+/// <param name="RequestedAt">When the caller queued it; the row's <c>created_at</c>.</param>
+/// <param name="ExpiresAt">When the link stops working; retries stop then.</param>
+/// <param name="Sealed">The protected <c>{"link": …}</c>, base64.</param>
+internal sealed record SendAccountEmailPayload(
+    EmailId EmailId,
+    string Kind,
+    string To,
+    AccountId? AccountId,
+    InvitationId? InvitationId,
+    string OrganizationName,
+    string? InviterName,
+    string? Role,
+    DateTimeOffset RequestedAt,
+    DateTimeOffset ExpiresAt,
+    string Sealed);
+
+/// <summary>The link of one account email, before it is sealed and after it is opened.</summary>
+/// <param name="Link">The link.</param>
+internal sealed record SealedLink(string Link);
+
 /// <summary>The payload of <c>email.forget_project</c>.</summary>
 /// <param name="ProjectId">The deleted project.</param>
 internal sealed record EmailProjectRef(ProjectId ProjectId);
@@ -33,6 +66,8 @@ internal sealed record EmailProjectRef(ProjectId ProjectId);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(SendAuthEmailPayload))]
 [JsonSerializable(typeof(SealedVariables))]
+[JsonSerializable(typeof(SendAccountEmailPayload))]
+[JsonSerializable(typeof(SealedLink))]
 [JsonSerializable(typeof(EmailProjectRef))]
 [JsonSerializable(typeof(NoPayload))]
 internal sealed partial class EmailJsonContext : JsonSerializerContext;
@@ -43,6 +78,9 @@ internal static class EmailJobs
     /// <summary>The <c>ISecretProtector</c> purpose of the sealed link or code.</summary>
     public const string VariablesPurpose = "email.auth.variables";
 
+    /// <summary>The <c>ISecretProtector</c> purpose of an account email's sealed link (spec 0024).</summary>
+    public const string AccountVariablesPurpose = "email.account.variables";
+
     /// <summary>Daily at 03:50 UTC.</summary>
     public const string TrimCron = "50 3 * * *";
 
@@ -52,6 +90,10 @@ internal static class EmailJobs
     /// </summary>
     public static readonly JobDefinition<SendAuthEmailPayload> SendAuth =
         new("email.send_auth", EmailJsonContext.Default.SendAuthEmailPayload, new JobOptions { MaxAttempts = 100, Timeout = TimeSpan.FromMinutes(5) });
+
+    /// <summary><c>email.send_account</c> (spec 0024): the same limits as <see cref="SendAuth"/>, with no project.</summary>
+    public static readonly JobDefinition<SendAccountEmailPayload> SendAccount =
+        new("email.send_account", EmailJsonContext.Default.SendAccountEmailPayload, new JobOptions { MaxAttempts = 100, Timeout = TimeSpan.FromMinutes(5) });
 
     public static readonly JobDefinition<EmailProjectRef> ForgetProject =
         new("email.forget_project", EmailJsonContext.Default.EmailProjectRef, new JobOptions());

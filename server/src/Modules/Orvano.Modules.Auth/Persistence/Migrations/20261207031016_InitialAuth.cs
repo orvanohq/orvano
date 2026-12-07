@@ -136,6 +136,30 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "account_password_resets",
+                schema: "auth",
+                columns: table => new
+                {
+                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    token_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    email_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_account_password_resets", x => x.account_id);
+                    table.CheckConstraint("ck_account_password_resets_token_hash", "octet_length(token_hash) = 32");
+                    table.ForeignKey(
+                        name: "fk_account_password_resets_accounts_account_id",
+                        column: x => x.account_id,
+                        principalSchema: "auth",
+                        principalTable: "accounts",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "account_sessions",
                 schema: "auth",
                 columns: table => new
@@ -197,7 +221,8 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     invited_by = table.Column<Guid>(type: "uuid", nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    email_id = table.Column<Guid>(type: "uuid", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -275,6 +300,19 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_account_password_resets_expires_at",
+                schema: "auth",
+                table: "account_password_resets",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_account_password_resets_token_hash",
+                schema: "auth",
+                table: "account_password_resets",
+                column: "token_hash",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "ix_account_sessions_account_id_created_at",
                 schema: "auth",
                 table: "account_sessions",
@@ -319,6 +357,13 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 schema: "auth",
                 table: "instance",
                 column: "account_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_invitations_email_id",
+                schema: "auth",
+                table: "invitations",
+                column: "email_id",
+                filter: "email_id IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "ix_invitations_email_normalized",
@@ -459,6 +504,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("DROP FUNCTION auth.find_user_session(bytea);");
+            migrationBuilder.DropTable(
+                name: "account_password_resets",
+                schema: "auth");
+
             migrationBuilder.DropTable(
                 name: "account_sessions",
                 schema: "auth");

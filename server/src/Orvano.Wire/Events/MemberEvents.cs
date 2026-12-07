@@ -45,7 +45,9 @@ public sealed record MemberRemoved(MemberId MemberId, OrganizationId Organizatio
 /// <param name="InvitationId">The invitation.</param>
 /// <param name="Role">The role it grants: <c>admin</c>, <c>developer</c> or <c>viewer</c>.</param>
 /// <param name="Replaced">Whether it replaced an earlier invitation for the same email, whose link stopped working.</param>
-public sealed record InvitationCreated(InvitationId InvitationId, string Role, bool Replaced)
+/// <param name="Emailed">Whether an email with the link was queued (spec 0024). Queued, not delivered: the invitation's
+/// <c>email</c> says whether it was sent.</param>
+public sealed record InvitationCreated(InvitationId InvitationId, string Role, bool Replaced, bool Emailed)
 {
     /// <summary>The event type and audit action: <c>invitation.created</c>.</summary>
     public const string Type = "invitation.created";
@@ -54,7 +56,7 @@ public sealed record InvitationCreated(InvitationId InvitationId, string Role, b
     public static EventDefinition<InvitationCreated> Definition { get; } = new(
         Type,
         "Someone was invited",
-        "Sent when an admin invites an email with a role, or invites the same email again (`replaced: true`, same ID, a new link).",
+        "Sent when an admin invites an email with a role, or invites the same email again (`replaced: true`, same ID, a new link). `emailed` says whether an email with the link was queued.",
         OrvanoJsonContext.Default.InvitationCreated);
 }
 
