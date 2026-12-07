@@ -97,6 +97,8 @@ public static class AuthModule
         services.AddSingleton<ProviderClient>();
         services.AddSingleton<OAuthGate>();
         services.AddScoped<OAuthSignIn>();
+        services.AddScoped<OAuthIdentityStep>();
+        services.AddScoped<IdTokenSignIn>();
         services.AddHttpClient(ProviderClient.ClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, ActivityHeadersPropagator = null, UseProxy = true })
             .RemoveAllLoggers();
@@ -176,6 +178,7 @@ public static class AuthModule
         PasswordlessEndpoints.Map(auth);
         OAuthStartEndpoint.Map(auth);
         OAuthSignInEndpoint.Map(auth);
+        IdTokenSignInEndpoint.Map(auth);
         OAuthProviderEndpoints.Map(v1.MapGroup("/oauth_providers").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         OAuthCallbackEndpoint.Map(root);
         SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());

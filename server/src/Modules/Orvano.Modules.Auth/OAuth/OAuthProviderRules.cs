@@ -27,8 +27,15 @@ internal sealed class UpdateOAuthProviderRequest
     /// <summary>Apple only: the Sign in with Apple key (the <c>.p8</c> file's text, a PEM P-256 private key, at most 4,096 characters). Required on the first save; never returned.</summary>
     public Optional<SecretValue?> ApplePrivateKey { get; init; }
 
+    /// <summary>
+    /// The extra audiences a native ID token may carry (spec 0025): Google's iOS and Android OAuth client IDs, or Apple's
+    /// app bundle IDs. 0 to 10 distinct entries of 1 to 255 visible ASCII characters; a sent list replaces the saved one.
+    /// </summary>
+    public Optional<IReadOnlyList<string>?> NativeClientIds { get; init; }
+
     public bool IsEmpty() =>
-        !Enabled.HasValue && !ClientId.HasValue && !ClientSecret.HasValue && !AppleTeamId.HasValue && !AppleKeyId.HasValue && !ApplePrivateKey.HasValue;
+        !Enabled.HasValue && !ClientId.HasValue && !ClientSecret.HasValue && !AppleTeamId.HasValue && !AppleKeyId.HasValue && !ApplePrivateKey.HasValue
+        && !NativeClientIds.HasValue;
 }
 
 /// <summary>
@@ -41,20 +48,23 @@ internal sealed class UpdateOAuthProviderRequest
 /// <param name="ClientId">The Google client ID or the Apple Services ID.</param>
 /// <param name="AppleTeamId">Apple only: the team ID.</param>
 /// <param name="AppleKeyId">Apple only: the key ID.</param>
+/// <param name="NativeClientIds">The extra audiences a native ID token may carry: Google's iOS and Android client IDs, Apple's bundle IDs. Empty when none are saved or the provider is not configured.</param>
 /// <param name="HasSecret">Whether a client secret (Google) or private key (Apple) is saved.</param>
 /// <param name="CallbackUrl">The URL to register as the redirect URI (Google) or return URL (Apple) of your client.</param>
 /// <param name="CreatedAt">When the settings were first saved.</param>
 /// <param name="UpdatedAt">When they last changed.</param>
 internal sealed record OAuthProviderBody(string Provider, bool Configured, bool Enabled, string? ClientId, string? AppleTeamId, string? AppleKeyId,
-    bool HasSecret, string CallbackUrl, DateTimeOffset? CreatedAt, DateTimeOffset? UpdatedAt)
+    IReadOnlyList<string> NativeClientIds, bool HasSecret, string CallbackUrl, DateTimeOffset? CreatedAt, DateTimeOffset? UpdatedAt)
 {
     public static OAuthProviderBody From(string provider, OAuthProvider? row, string callbackUrl) => row is null
-        ? new OAuthProviderBody(provider, false, false, null, null, null, false, callbackUrl, null, null)
-        : new OAuthProviderBody(provider, true, row.Enabled, row.ClientId, row.AppleTeamId, row.AppleKeyId, true, callbackUrl, row.CreatedAt, row.UpdatedAt);
+        ? new OAuthProviderBody(provider, false, false, null, null, null, [], false, callbackUrl, null, null)
+        : new OAuthProviderBody(provider, true, row.Enabled, row.ClientId, row.AppleTeamId, row.AppleKeyId, row.NativeClientIds, true, callbackUrl,
+            row.CreatedAt, row.UpdatedAt);
 }
 
 /// <summary>The settings a save asks for, checked as a whole. <c>Changed</c> names the fields that differ (a sent secret always counts).</summary>
-internal sealed record OAuthProviderDraft(bool Enabled, string ClientId, SecretValue? NewSecret, string? AppleTeamId, string? AppleKeyId, IReadOnlyList<string> Changed);
+internal sealed record OAuthProviderDraft(bool Enabled, string ClientId, SecretValue? NewSecret, string? AppleTeamId, string? AppleKeyId,
+    IReadOnlyList<string> NativeClientIds, IReadOnlyList<string> Changed);
 
 /// <summary>Where Google and Apple send the browser back: one fixed path per provider for the whole instance (spec 0022).</summary>
 internal static class OAuthCallbackUrl
@@ -80,6 +90,9 @@ internal static partial class OAuthProviderRules
     public const int MaxClientSecretLength = 512;
 
     public const int MaxPrivateKeyLength = 4096;
+
+    /// <summary>Spec 0025, AC-4: the most native client IDs a provider keeps.</summary>
+    public const int MaxNativeClientIds = 10;
 
     /// <summary>The <c>400</c> field error for an unknown provider in the path.</summary>
     public static FieldError UnknownProvider(string? text) =>
@@ -196,6 +209,12 @@ internal static partial class OAuthProviderRules
             keyId = AppleId("apple_key_id", request.AppleKeyId, keyId, current is null, errors);
         }
 
+        var nativeClientIds = current?.NativeClientIds ?? [];
+        if (request.NativeClientIds.HasValue)
+        {
+            nativeClientIds = NativeIds(request.NativeClientIds.Value, nativeClientIds, errors);
+        }
+
         if (errors.Count > 0)
         {
             return null;
@@ -226,7 +245,43 @@ internal static partial class OAuthProviderRules
             changed.Add("apple_key_id");
         }
 
-        return new OAuthProviderDraft(enabled, clientId!, secret, teamId, keyId, changed);
+        if (current is not null && !nativeClientIds.SequenceEqual(current.NativeClientIds, StringComparer.Ordinal))
+        {
+            changed.Add("native_client_ids");
+        }
+
+        return new OAuthProviderDraft(enabled, clientId!, secret, teamId, keyId, nativeClientIds, changed);
+    }
+
+    // Spec 0025, AC-4: 0 to 10 distinct entries (ordinal) of 1 to 255 characters from \x21 to \x7E each.
+    private static IReadOnlyList<string> NativeIds(IReadOnlyList<string>? sent, IReadOnlyList<string> current, List<FieldError> errors)
+    {
+        const string Field = "native_client_ids";
+        if (sent is null)
+        {
+            errors.Add(Required(Field, "Send a list, [] for none; leave the field out to keep the saved one."));
+            return current;
+        }
+
+        if (sent.Count > MaxNativeClientIds)
+        {
+            errors.Add(Invalid(Field, $"Send at most {MaxNativeClientIds} native client IDs."));
+            return current;
+        }
+
+        if (sent.Any(id => id is null || id.Length is 0 or > MaxClientIdLength || id.Any(c => c is < '\x21' or > '\x7E')))
+        {
+            errors.Add(Invalid(Field, $"Each native client ID is 1 to {MaxClientIdLength} visible ASCII characters with no spaces."));
+            return current;
+        }
+
+        if (sent.Distinct(StringComparer.Ordinal).Count() != sent.Count)
+        {
+            errors.Add(new FieldError("body", Field, "invalid_value", "Each native client ID may appear once."));
+            return current;
+        }
+
+        return [.. sent];
     }
 
     private static string? AppleId(string field, Optional<string?> sent, string? current, bool first, List<FieldError> errors)

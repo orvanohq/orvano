@@ -9,7 +9,7 @@ using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
 
-/// <summary>Saving, reading and removing a project's Google and Apple settings (spec 0022, AC-1, AC-2, AC-14).</summary>
+/// <summary>Saving, reading and removing a project's Google and Apple settings (spec 0022, AC-1, AC-2, AC-14; spec 0025, AC-4).</summary>
 public sealed class OAuthProviderTests(PostgresFixture postgres, OidcStubFixture oidc) : IClassFixture<PostgresFixture>, IClassFixture<OidcStubFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -191,5 +191,54 @@ public sealed class OAuthProviderTests(PostgresFixture postgres, OidcStubFixture
         Assert.True(body.GetProperty("configured").GetBoolean());
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_providers", Cancel));
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.outbox_events WHERE type LIKE 'oauth_provider.%'", Cancel));
+    }
+
+    [Fact]
+    public async Task Native_client_ids_are_checked_replaced_when_sent_kept_when_absent_and_audited()
+    {
+        var stub = oidc.Reset();
+        var (host, owner, admin) = await StartWithOAuthAsync(postgres, stub, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        var first = await JsonAsync(await client.SendAsync(SaveGoogle(stub, admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Empty(first.GetProperty("native_client_ids").EnumerateArray());
+
+        foreach (var bad in new object?[]
+        {
+            Enumerable.Range(0, 11).Select(i => $"client-{i}").ToArray(),
+            new[] { "same", "same" },
+            new[] { "" },
+            new[] { "has space" },
+            new[] { new string('x', 256) },
+            new[] { "caf\u00e9" },
+            null,
+        })
+        {
+            var problem = await ApiTestHost.ProblemAsync(await client.SendAsync(SaveGoogle(stub, admin, project, new Dictionary<string, object?> { ["native_client_ids"] = bad }), Cancel),
+                HttpStatusCode.BadRequest, "request.validation_failed");
+            Assert.Contains(problem.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "native_client_ids");
+        }
+
+        var ids = new[] { "ios.apps.example.com", "IOS.apps.example.com" };
+        var saved = await JsonAsync(await client.SendAsync(SaveGoogle(stub, admin, project, new { native_client_ids = ids }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(ids, saved.GetProperty("native_client_ids").EnumerateArray().Select(e => e.GetString()));
+
+        var kept = await JsonAsync(await client.SendAsync(SaveGoogle(stub, admin, project, new { enabled = false }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(ids, kept.GetProperty("native_client_ids").EnumerateArray().Select(e => e.GetString()));
+        var read = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/oauth_providers/google", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(ids, read.GetProperty("native_client_ids").EnumerateArray().Select(e => e.GetString()));
+
+        // The same list again changes nothing; an empty list clears it.
+        await JsonAsync(await client.SendAsync(SaveGoogle(stub, admin, project, new { native_client_ids = ids }), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(SaveGoogle(stub, admin, project, new { native_client_ids = Array.Empty<string>() }), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal(["client_id,client_secret,enabled", "native_client_ids", "enabled", "native_client_ids"], await ColumnAsync(owner,
+            "SELECT (SELECT string_agg(c, ',' ORDER BY c) FROM jsonb_array_elements_text(payload->'changed') c) FROM core.outbox_events WHERE type = 'oauth_provider.updated' ORDER BY id", Cancel));
+        var audits = await ColumnAsync(owner, "SELECT diff::text FROM core.audit_events WHERE action = 'oauth_provider.updated' ORDER BY occurred_at", Cancel);
+        Assert.Contains("\"native_client_ids\": [\"ios.apps.example.com\", \"IOS.apps.example.com\"]", audits[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("native_client_ids", audits[2], StringComparison.Ordinal);
+        Assert.Contains("\"native_client_ids\": []", audits[3], StringComparison.Ordinal);
     }
 }

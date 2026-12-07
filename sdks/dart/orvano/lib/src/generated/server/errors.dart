@@ -33,6 +33,9 @@ abstract final class OrvanoErrorCodes {
   /// Not allowed
   static const String authForbidden = 'auth.forbidden';
 
+  /// ID token not valid
+  static const String authIdTokenInvalid = 'auth.id_token_invalid';
+
   /// Another account is linked
   static const String authIdentityConflict = 'auth.identity_conflict';
 

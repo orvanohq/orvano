@@ -9,11 +9,13 @@ namespace Orvano.Modules.Projects.Projects;
 
 /// <summary>
 /// Reads <c>projects.projects</c> for other modules on the app login (implements <see cref="IProjectDirectory"/>), and
-/// answers the web origin check from <see cref="WebOriginSnapshot"/> (spec 0018).
+/// answers the web origin check (spec 0018) and the app scheme check (spec 0025) from <see cref="WebOriginSnapshot"/>.
 /// </summary>
 internal sealed class ProjectDirectory(NpgsqlDataSource database, WebOriginSnapshot origins) : IProjectDirectory
 {
     public bool IsRegisteredWebOrigin(ProjectId projectId, string origin) => origins.IsAllowed(projectId, origin);
+
+    public bool IsRegisteredAppScheme(ProjectId projectId, string scheme) => origins.IsAppScheme(projectId, scheme);
 
     private const string Find = "SELECT id, organization_id, name FROM projects.projects WHERE id = $1";
     private const string List = "SELECT id, organization_id, name FROM projects.projects ORDER BY id";

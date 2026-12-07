@@ -108,6 +108,7 @@ public sealed class ApiStartupTests
             ["account.reset_token_invalid"] = 400,
             ["auth.busy"] = 503,
             ["auth.https_required"] = 400,
+            ["auth.id_token_invalid"] = 400,
             ["auth.role_required"] = 403,
             ["invitation.not_found"] = 404,
             ["invitation.invalid"] = 404,

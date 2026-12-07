@@ -84,6 +84,26 @@ public sealed class EmailLinkUnitTests
         Assert.Equal("origin_not_registered", refusal.Code);
     }
 
+    [Fact]
+    public void An_app_scheme_is_refused_on_emailed_links_and_accepted_only_where_allowed()
+    {
+        // Spec 0025, AC-5: emailed links stay http and https; the OAuth start and callback take a registered app scheme.
+        Assert.False(RedirectLink.TryBuild("com.example.app://auth", new Directory(), Project, EmailToken.Generate(), "verify_email", out _, out var emailed));
+        Assert.Equal("invalid_format", emailed.Code);
+
+        Assert.True(RedirectLink.TryBuild("Com.Example.App://auth/done?x=1#top", new Directory(), Project, EmailToken.Generate(), "oauth", out var link, out _, allowAppScheme: true));
+        Assert.StartsWith("com.example.app://auth/done?x=1&orvano_token=ore_", link, StringComparison.Ordinal);
+        Assert.EndsWith("&orvano_action=oauth#top", link, StringComparison.Ordinal);
+
+        Assert.False(RedirectLink.TryCheck("com.other.app://auth", new Directory(), Project, out _, out var other, allowAppScheme: true));
+        Assert.Equal("origin_not_registered", other.Code);
+        foreach (var bad in new[] { "com.example.app:/auth", "com.example.app:auth", "com.example.app://", "com.example.app://user@auth" })
+        {
+            Assert.False(RedirectLink.TryCheck(bad, new Directory(), Project, out _, out var refusal, allowAppScheme: true));
+            Assert.Equal("invalid_format", refusal.Code);
+        }
+    }
+
     private static bool Build(string? url, EmailToken token, [NotNullWhen(true)] out string? link, [NotNullWhen(false)] out LinkRefusal? refusal) =>
         RedirectLink.TryBuild(url, new Directory("https://app.example.com", "http://localhost:5173", "https://xn--bcher-kva.example", "http://[::1]:8080"),
             Project, token, "verify_email", out link, out refusal);
@@ -91,6 +111,8 @@ public sealed class EmailLinkUnitTests
     private sealed class Directory(params string[] origins) : IProjectDirectory
     {
         public bool IsRegisteredWebOrigin(ProjectId projectId, string origin) => origins.Contains(origin, StringComparer.Ordinal);
+
+        public bool IsRegisteredAppScheme(ProjectId projectId, string scheme) => string.Equals(scheme, "com.example.app", StringComparison.OrdinalIgnoreCase);
 
         public Task<ProjectSummary?> FindAsync(ProjectId projectId, CancellationToken cancellationToken) => throw new NotSupportedException();
 

@@ -247,11 +247,26 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
             {
                 table.HasCheckConstraint("ck_oauth_providers_provider", "provider IN ('google', 'apple')");
                 table.HasCheckConstraint("ck_oauth_providers_apple", "(provider = 'apple') = (apple_team_id IS NOT NULL) AND (apple_team_id IS NULL) = (apple_key_id IS NULL)");
+                table.HasCheckConstraint("ck_oauth_providers_native_client_ids", "cardinality(native_client_ids) <= 10");
             });
             entity.HasKey(p => new { p.ProjectId, p.Provider });
             entity.Property(p => p.Provider).IsRequired();
             entity.Property(p => p.ClientId).IsRequired();
             entity.Property(p => p.Secret).IsRequired();
+            entity.Property(p => p.NativeClientIds).IsRequired().HasDefaultValueSql("'{}'::text[]");
+        });
+
+        // Spec 0025: every native ID token a sign in accepted, by hash, until it expires, so each signs in once.
+        modelBuilder.Entity<UsedIdTokenRow>(entity =>
+        {
+            entity.ToTable("used_id_tokens", table =>
+            {
+                table.HasCheckConstraint("ck_used_id_tokens_provider", "provider IN ('google', 'apple')");
+                table.HasCheckConstraint("ck_used_id_tokens_token_hash", "octet_length(token_hash) = 32");
+            });
+            entity.HasKey(t => new { t.ProjectId, t.TokenHash });
+            entity.Property(t => t.Provider).IsRequired();
+            entity.HasIndex(t => t.ExpiresAt);
         });
 
         // Spec 0022: a sign in from its start to its use, held only as hashes of the state and the one time code.
@@ -382,9 +397,25 @@ internal sealed class OAuthProviderRow
 
     public string? AppleKeyId { get; set; }
 
+    public required string[] NativeClientIds { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A row of <c>auth.used_id_tokens</c> (spec 0025). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class UsedIdTokenRow
+{
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public required byte[] TokenHash { get; set; }
+
+    public required string Provider { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>A row of <c>auth.oauth_flows</c> (spec 0022). Written only by raw SQL; the model is for the migration.</summary>

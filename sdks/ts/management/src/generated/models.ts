@@ -288,6 +288,7 @@ export type OAuthProvider = {
   client_id: string | null;
   apple_team_id: string | null;
   apple_key_id: string | null;
+  native_client_ids: string[];
   has_secret: boolean;
   callback_url: string;
   created_at: string | null;
@@ -443,6 +444,7 @@ export type UpdateOAuthProviderRequest = {
   apple_team_id?: string | null;
   apple_key_id?: string | null;
   apple_private_key?: string | null;
+  native_client_ids?: string[] | null;
 };
 
 export type UpdatePlatformRequest = {

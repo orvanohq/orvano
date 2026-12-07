@@ -5,6 +5,7 @@ using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Auth.OAuth;
 using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Wire.Ids;
@@ -28,7 +29,8 @@ internal static class UserSessionJobs
 /// <summary>
 /// <c>auth.user_sessions.trim</c> (spec 0016, AC-19): deletes sessions past their idle or absolute limit, project by
 /// project under each wall, in batches of 10,000. Spec 0018 adds the end user sign in failure counts whose window ended
-/// more than a day ago and that hold no lock, and spec 0021 the expired sign in tokens. Bookkeeping: no event (a named exception).
+/// more than a day ago and that hold no lock, spec 0021 the expired sign in tokens, spec 0022 the expired OAuth flows and
+/// spec 0025 the used ID tokens past their expiry. Bookkeeping: no event (a named exception).
 /// </summary>
 internal sealed partial class TrimUserSessionsJob(
     NpgsqlDataSource database,
@@ -63,6 +65,13 @@ internal sealed partial class TrimUserSessionsJob(
           SELECT state_hash FROM auth.oauth_flows WHERE project_id = $1 AND expires_at <= $2 - $3 LIMIT $4)
         """;
 
+    // Spec 0025, AC-3: used ID tokens past their exp, kept one more minute ($3) so a token the clock skew still accepts
+    // stays refused.
+    private const string TrimUsedIdTokens = """
+        DELETE FROM auth.used_id_tokens WHERE (project_id, token_hash) IN (
+          SELECT project_id, token_hash FROM auth.used_id_tokens WHERE project_id = $1 AND expires_at <= $2 - $3 LIMIT $4)
+        """;
+
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().ToUniversalTime();
@@ -72,6 +81,7 @@ internal sealed partial class TrimUserSessionsJob(
         var failures = 0;
         var tokens = 0;
         var flows = 0;
+        var idTokens = 0;
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -79,9 +89,10 @@ internal sealed partial class TrimUserSessionsJob(
             failures += await TrimAsync(connection, TrimFailures, project.Id, now, window, cancellationToken).ConfigureAwait(false);
             tokens += await TrimAsync(connection, TrimSignInTokens, project.Id, now, TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
             flows += await TrimAsync(connection, TrimOAuthFlows, project.Id, now, TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
+            idTokens += await TrimAsync(connection, TrimUsedIdTokens, project.Id, now, IdTokenCheck.ClockSkew, cancellationToken).ConfigureAwait(false);
         }
 
-        LogTrimmed(logger, trimmed, failures, tokens, flows);
+        LogTrimmed(logger, trimmed, failures, tokens, flows, idTokens);
     }
 
     // Runs one trim statement in batches, each in its own transaction under the project's wall.
@@ -109,6 +120,6 @@ internal sealed partial class TrimUserSessionsJob(
         return total;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Count} expired user sessions, {Failures} old sign in failure counts, {Tokens} expired sign in tokens and {Flows} expired OAuth flows")]
-    private static partial void LogTrimmed(ILogger logger, int count, int failures, int tokens, int flows);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Count} expired user sessions, {Failures} old sign in failure counts, {Tokens} expired sign in tokens, {Flows} expired OAuth flows and {IdTokens} expired used ID tokens")]
+    private static partial void LogTrimmed(ILogger logger, int count, int failures, int tokens, int flows, int idTokens);
 }

@@ -212,6 +212,44 @@ class AuthService {
     return OAuthStart.fromJson(json as Map<String, Object?>);
   }
 
+  /// Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<UserTokens> signInWithIdToken(
+    String provider, {
+    required String idToken,
+    required String nonce,
+    String? name,
+    bool? createUser,
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_id_token',
+        method: 'POST',
+        path: '/v1/auth/oauth/${Uri.encodeComponent(provider)}/id_token',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'id_token': idToken,
+          'nonce': nonce,
+          if (name != null) 'name': name,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: true,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return UserTokens.fromJson(json as Map<String, Object?>);
+  }
+
   /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
   ///
   /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
@@ -767,6 +805,43 @@ class AuthDryRun {
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => OAuthStart.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.
+  ///
+  /// Shows a secret once. Do not log or store the answer.
+  /// Errors: `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  Future<DryRunResult<UserTokens>> signInWithIdToken(
+    String provider, {
+    required String idToken,
+    required String nonce,
+    String? name,
+    bool? createUser,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'auth.sign_in_with_id_token',
+        method: 'POST',
+        path: '/v1/auth/oauth/${Uri.encodeComponent(provider)}/id_token',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: <String, Object?>{
+          'id_token': idToken,
+          'nonce': nonce,
+          if (name != null) 'name': name,
+          if (createUser != null) 'create_user': createUser,
+        },
+        authenticated: false,
+        projectScope: ProjectScope.required,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: true,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.

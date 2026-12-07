@@ -34,6 +34,7 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _oauthFlowsStarted;
     private readonly Counter<long> _oauthCallbacks;
     private readonly Counter<long> _oauthSignIns;
+    private readonly Counter<long> _idTokenSignIns;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -66,6 +67,7 @@ internal sealed class AuthMetrics
         _oauthFlowsStarted = meter.CreateCounter<long>("orvano.auth.oauth.flows_started", description: "Google and Apple sign ins started, by provider (spec 0022).");
         _oauthCallbacks = meter.CreateCounter<long>("orvano.auth.oauth.callbacks", description: "Browsers back from Google or Apple, by provider and result (spec 0022).");
         _oauthSignIns = meter.CreateCounter<long>("orvano.auth.oauth.sign_ins", description: "Google and Apple sign in codes used or refused, by provider and result (spec 0022).");
+        _idTokenSignIns = meter.CreateCounter<long>("orvano.auth.id_token_sign_ins", description: "Native Google and Apple ID token sign ins, by provider and outcome: success, invalid, refused or limited (spec 0025).");
     }
 
     public void SigningKeyCreated() => _signingKeys.Add(1);
@@ -116,6 +118,9 @@ internal sealed class AuthMetrics
 
     public void OAuthSignIn(string provider, string result) =>
         _oauthSignIns.Add(1, new KeyValuePair<string, object?>("provider", provider), new KeyValuePair<string, object?>("result", result));
+
+    public void IdTokenSignIn(string provider, string outcome) =>
+        _idTokenSignIns.Add(1, new KeyValuePair<string, object?>("provider", provider), new KeyValuePair<string, object?>("outcome", outcome));
 
     public void ScopeDenied(string scope) => _scopeDenied.Add(1, new KeyValuePair<string, object?>("scope", scope));
 

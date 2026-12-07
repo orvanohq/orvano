@@ -14,7 +14,7 @@ using Orvano.Modules.Auth.Persistence;
 namespace Orvano.Modules.Auth.Persistence.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-    [Migration("20261207043038_InitialAuth")]
+    [Migration("20261207053121_InitialAuth")]
     partial class InitialAuth
     {
         /// <inheritdoc />
@@ -475,6 +475,13 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.PrimitiveCollection<string[]>("NativeClientIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("native_client_ids")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<byte[]>("Secret")
                         .IsRequired()
                         .HasColumnType("bytea")
@@ -490,6 +497,8 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.ToTable("oauth_providers", "auth", t =>
                         {
                             t.HasCheckConstraint("ck_oauth_providers_apple", "(provider = 'apple') = (apple_team_id IS NOT NULL) AND (apple_team_id IS NULL) = (apple_key_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_oauth_providers_native_client_ids", "cardinality(native_client_ids) <= 10");
 
                             t.HasCheckConstraint("ck_oauth_providers_provider", "provider IN ('google', 'apple')");
                         });
@@ -554,6 +563,43 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                             t.HasCheckConstraint("ck_sign_in_tokens_kind", "kind IN ('magic_link', 'passcode')");
 
                             t.HasCheckConstraint("ck_sign_in_tokens_token_hash", "octet_length(token_hash) = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.UsedIdTokenRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<byte[]>("TokenHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("provider");
+
+                    b.HasKey("ProjectId", "TokenHash")
+                        .HasName("pk_used_id_tokens");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_used_id_tokens_expires_at");
+
+                    b.ToTable("used_id_tokens", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_used_id_tokens_provider", "provider IN ('google', 'apple')");
+
+                            t.HasCheckConstraint("ck_used_id_tokens_token_hash", "octet_length(token_hash) = 32");
                         });
                 });
 

@@ -329,5 +329,107 @@ void main() {
         expect(jsonDecode(storage.value!), isNot(contains('oauth')));
       },
     );
+
+    test(
+      'a native Google ID token signs in, the same subject signs in again, and a token works once (spec 0025)',
+      () async {
+        final storage = TestStorage();
+        final orvano = newClient(storage);
+        final subject = 'native-${server.email('sub')}';
+        final email = server.email('native');
+        final first = await server.nativeToken(
+          'google',
+          'stub-ios-client.apps.example.com',
+          subject: subject,
+          email: email,
+        );
+
+        final tokens = await orvano.auth.signInWithIdToken(
+          'google',
+          idToken: first.idToken,
+          nonce: first.nonce,
+        );
+
+        expect(orvano.session.user!.id, tokens.user.id);
+        expect(orvano.session.user!.email, email);
+        expect(storage.value, isNotNull);
+
+        final second = await server.nativeToken(
+          'google',
+          'stub-ios-client.apps.example.com',
+          subject: subject,
+          email: email,
+        );
+        final again = newClient();
+        final signedIn = await again.auth.signInWithIdToken(
+          'google',
+          idToken: second.idToken,
+          nonce: second.nonce,
+        );
+        expect(signedIn.user.id, tokens.user.id);
+
+        await expectLater(
+          newClient().auth.signInWithIdToken(
+            'google',
+            idToken: first.idToken,
+            nonce: first.nonce,
+          ),
+          throwsA(
+            isA<OrvanoApiException>()
+                .having((e) => e.code, 'code', 'auth.id_token_invalid')
+                .having((e) => e.detail, 'detail', 'used'),
+          ),
+        );
+      },
+    );
+
+    test(
+      'a native Apple ID token for the bundle ID signs in with the name from the app (spec 0025)',
+      () async {
+        final orvano = newClient();
+        final token = await server.nativeToken(
+          'apple',
+          server.appScheme ?? 'com.orvano.example',
+          subject: 'apple-${server.email('sub')}',
+          email: server.email('apple'),
+        );
+
+        final tokens = await orvano.auth.signInWithIdToken(
+          'apple',
+          idToken: token.idToken,
+          nonce: token.nonce,
+          name: 'Grace Hopper',
+        );
+
+        expect(tokens.user.identities.single.provider, 'apple');
+        expect(tokens.user.identities.single.name, 'Grace Hopper');
+      },
+    );
+
+    test('a browser sign in may return to the app scheme (spec 0025)', () async {
+      final scheme = server.appScheme;
+      expect(
+        scheme,
+        isNotNull,
+        reason:
+            'This SDK test server has no app_scheme; restart tools/Orvano.SdkTestServer.',
+      );
+      final orvano = newClient(TestStorage());
+
+      final started = await orvano.startOAuth(
+        provider: 'google',
+        redirectUrl: Uri.parse('$scheme://auth'),
+      );
+      final landing = await server.followRedirects(
+        Uri.parse(started.authorizationUrl!),
+        2,
+      );
+      expect(landing.scheme, scheme);
+      final result = await orvano.session.handleLink(landing);
+
+      expect(result!.action, AuthLinkAction.oauth);
+      expect(result.error, isNull);
+      expect(orvano.session.user!.id, result.user!.id);
+    });
   });
 }

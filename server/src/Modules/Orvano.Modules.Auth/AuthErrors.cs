@@ -201,8 +201,14 @@ internal static class AuthErrors
         "The provider's answer could not be used; check the credentials and the callback URL (redirect only).",
         OAuthDocs);
 
+    public static readonly ErrorDefinition IdTokenInvalid = new("auth.id_token_invalid", 400, "ID token not valid",
+        "The ID token from Google's or Apple's sign in sheet did not pass a check, or it was already used. `detail` names the first check that failed: `signature`, `issuer`, `audience`, `expired`, `issued_at`, `subject`, `nonce` or `used`. A token works once.",
+        "Sign in again to get a fresh token. For `audience`, add the app's client ID or bundle ID to the provider's `native_client_ids`; for `nonce`, send the raw nonce whose SHA-256 the app gave the sign in sheet.",
+        OAuthDocs);
+
     public static IReadOnlyList<ErrorDefinition> OAuthCodes { get; } =
-        [OAuthProviderDisabled, OAuthProviderUnavailable, OAuthStateInvalid, OAuthCodeInvalid, OAuthEmailUnverified, IdentityConflict, OAuthNoAccount, OAuthCancelled, OAuthFailed];
+        [OAuthProviderDisabled, OAuthProviderUnavailable, OAuthStateInvalid, OAuthCodeInvalid, OAuthEmailUnverified, IdentityConflict, OAuthNoAccount, OAuthCancelled, OAuthFailed,
+        IdTokenInvalid];
 
     public static IReadOnlyList<ErrorDefinition> All { get; } =
         [.. OAuthCodes, EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,

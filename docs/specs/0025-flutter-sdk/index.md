@@ -1,7 +1,7 @@
 # 0025. Flutter SDK: `orvano_flutter` wraps the Dart SDK with secure token storage, native Google and Apple sign in through a new ID token endpoint, a browser flow back to an app scheme, deep links and `AuthStateBuilder`
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

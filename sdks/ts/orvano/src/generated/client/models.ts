@@ -64,6 +64,13 @@ export type EventCatalogEntry = {
   payload: unknown;
 };
 
+export type IdTokenSignInRequest = {
+  id_token: string;
+  nonce: string;
+  name?: string | null;
+  create_user?: boolean | null;
+};
+
 export type Jwks = {
   keys: PublicJwk[];
 };

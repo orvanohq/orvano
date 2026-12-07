@@ -108,7 +108,7 @@ try
     Console.WriteLine($"Step: {step}");
     await provisioner.WaitForAdminAsync(TimeSpan.FromSeconds(30), stop.Token);
 
-    step = "create the project, platform, SMTP settings and server key";
+    step = "create the project, platforms, SMTP settings and server key";
     Console.WriteLine($"Step: {step}");
     var provisioned = await provisioner.CreateProjectAsync(containers.MailpitSmtpPort, stop.Token);
 
@@ -125,6 +125,8 @@ try
         ["mailpit_url"] = containers.MailpitUrl.GetLeftPart(UriPartial.Authority),
         ["redirect_url"] = $"{Provisioner.PlatformOrigin}/auth",
         ["oauth_providers"] = "google apple",
+        ["oidc_url"] = oidc.BaseUrl,
+        ["app_scheme"] = Provisioner.AppScheme,
     });
     await File.WriteAllTextAsync(file, json, stop.Token);
     Console.WriteLine($"Ready: {file}");

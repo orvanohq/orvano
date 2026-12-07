@@ -13,6 +13,8 @@ internal sealed record LinkRefusal(string Code, string Reason);
 /// The link an email carries back to the app (spec 0018, AC-8): the app's <c>redirect_url</c>, checked against the
 /// project's <c>web</c> platforms, with <c>orvano_token</c> and <c>orvano_action</c> set in its query and every other
 /// part kept. A link over 2,048 characters (the <see cref="IAuthEmails"/> limit) is refused, so queuing never throws.
+/// Spec 0025: with <c>allowAppScheme</c> (the OAuth start and callback only) a URL whose scheme is the identifier of one
+/// of the project's <c>ios</c> or <c>android</c> platforms passes too; emailed links stay <c>http</c> and <c>https</c>.
 /// </summary>
 internal static class RedirectLink
 {
@@ -31,18 +33,17 @@ internal static class RedirectLink
     /// (spec 0022: the OAuth start checks the page before the flow exists, and the callback checks it again).
     /// </summary>
     public static bool TryCheck(string? raw, IProjectDirectory projects, ProjectId projectId, [NotNullWhen(true)] out Uri? uri,
-        [NotNullWhen(false)] out LinkRefusal? refusal)
+        [NotNullWhen(false)] out LinkRefusal? refusal, bool allowAppScheme = false)
     {
         ArgumentNullException.ThrowIfNull(projects);
-        if (!TryParse(raw, out uri, out refusal))
+        if (!TryParse(raw, out uri, out refusal, allowAppScheme))
         {
             return false;
         }
 
-        if (!projects.IsRegisteredWebOrigin(projectId, OriginOf(uri)))
+        if (!IsRegistered(uri, projects, projectId, out refusal))
         {
             uri = null;
-            refusal = NotRegistered();
             return false;
         }
 
@@ -54,10 +55,10 @@ internal static class RedirectLink
     /// <c>orvano_error</c> set and no token, or answers why not.
     /// </summary>
     public static bool TryBuildError(string? raw, IProjectDirectory projects, ProjectId projectId, string action, string error,
-        [NotNullWhen(true)] out string? link)
+        [NotNullWhen(true)] out string? link, bool allowAppScheme = false)
     {
         link = null;
-        if (!TryCheck(raw, projects, projectId, out var uri, out _))
+        if (!TryCheck(raw, projects, projectId, out var uri, out _, allowAppScheme))
         {
             return false;
         }
@@ -77,19 +78,13 @@ internal static class RedirectLink
     /// placed in the query only; nothing logs the result.
     /// </summary>
     public static bool TryBuild(string? raw, IProjectDirectory projects, ProjectId projectId, EmailToken token, string action,
-        [NotNullWhen(true)] out string? link, [NotNullWhen(false)] out LinkRefusal? refusal)
+        [NotNullWhen(true)] out string? link, [NotNullWhen(false)] out LinkRefusal? refusal, bool allowAppScheme = false)
     {
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(token);
         link = null;
-        if (!TryParse(raw, out var uri, out refusal))
+        if (!TryParse(raw, out var uri, out refusal, allowAppScheme) || !IsRegistered(uri, projects, projectId, out refusal))
         {
-            return false;
-        }
-
-        if (!projects.IsRegisteredWebOrigin(projectId, OriginOf(uri)))
-        {
-            refusal = NotRegistered();
             return false;
         }
 
@@ -104,8 +99,12 @@ internal static class RedirectLink
         return true;
     }
 
-    /// <summary>The URL rules without the origin check: absolute <c>http</c> or <c>https</c>, no user info, no trailing dot.</summary>
-    internal static bool TryParse(string? raw, [NotNullWhen(true)] out Uri? uri, [NotNullWhen(false)] out LinkRefusal? refusal)
+    /// <summary>
+    /// The URL rules without the origin check: absolute <c>http</c> or <c>https</c> (or, with
+    /// <paramref name="allowAppScheme"/>, any scheme in the form <c>scheme://host</c>), no user info, no trailing dot.
+    /// </summary>
+    internal static bool TryParse(string? raw, [NotNullWhen(true)] out Uri? uri, [NotNullWhen(false)] out LinkRefusal? refusal,
+        bool allowAppScheme = false)
     {
         uri = null;
         refusal = null;
@@ -117,12 +116,14 @@ internal static class RedirectLink
 
         if (string.IsNullOrEmpty(raw) || raw.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\\')
             || !Uri.TryCreate(raw, UriKind.Absolute, out var parsed)
-            || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)
+            || (!IsWeb(parsed) && !(allowAppScheme && IsAppSchemeForm(raw, parsed)))
             || parsed.UserInfo.Length > 0
             || parsed.Host.Length == 0
             || parsed.Host.EndsWith('.'))
         {
-            refusal = new LinkRefusal("invalid_format", "Send an absolute http or https URL of your app, with no user name, spaces or backslashes.");
+            refusal = new LinkRefusal("invalid_format", allowAppScheme
+                ? "Send an absolute http or https URL of your app, or <scheme>://<host> with your app's scheme, with no user name, spaces or backslashes."
+                : "Send an absolute http or https URL of your app, with no user name, spaces or backslashes.");
             return false;
         }
 
@@ -172,6 +173,42 @@ internal static class RedirectLink
 
         return builder.ToString();
     }
+
+    private static bool IsWeb(Uri uri) => uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
+
+    // Spec 0025, AC-5: <scheme>://<host>..., the authority form the redirect is built on. "scheme:/x" and "scheme:x"
+    // have no host and fail here or on the host rule below.
+    private static bool IsAppSchemeForm(string raw, Uri parsed) =>
+        raw.Length > parsed.Scheme.Length + 3
+        && string.CompareOrdinal(raw, parsed.Scheme.Length, "://", 0, 3) == 0
+        && parsed.HostNameType != UriHostNameType.Unknown;
+
+    private static bool IsRegistered(Uri uri, IProjectDirectory projects, ProjectId projectId, [NotNullWhen(false)] out LinkRefusal? refusal)
+    {
+        refusal = null;
+        if (IsWeb(uri))
+        {
+            if (projects.IsRegisteredWebOrigin(projectId, OriginOf(uri)))
+            {
+                return true;
+            }
+
+            refusal = NotRegistered();
+            return false;
+        }
+
+        if (projects.IsRegisteredAppScheme(projectId, uri.Scheme))
+        {
+            return true;
+        }
+
+        refusal = AppSchemeNotRegistered();
+        return false;
+    }
+
+    private static LinkRefusal AppSchemeNotRegistered() =>
+        new("origin_not_registered",
+            "The URL's scheme is not the identifier of one of the project's ios or android platforms. Register an ios or android platform whose identifier is the scheme; a new platform reaches other instances within Projects:OriginsRefreshInterval.");
 
     private static LinkRefusal NotRegistered() =>
         new("origin_not_registered",

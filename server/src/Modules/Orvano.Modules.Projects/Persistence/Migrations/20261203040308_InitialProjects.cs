@@ -184,6 +184,16 @@ namespace Orvano.Modules.Projects.Persistence.Migrations
                 """);
             migrationBuilder.Sql("REVOKE ALL ON FUNCTION projects.list_web_origins() FROM PUBLIC;");
 
+            // Spec 0025: the app schemes, the identifiers of ios and android platforms, for the OAuth start's redirect to an
+            // app. A bundle ID or package name is public (it is in the app store); nothing else of the platform is answered.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION projects.list_app_schemes() RETURNS TABLE (project_id uuid, identifier text)
+                  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  SELECT p.project_id, lower(p.identifier) FROM projects.platforms p WHERE p.type IN ('ios', 'android')
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION projects.list_app_schemes() FROM PUBLIC;");
+
             // Spec 0013: API keys. Both keys are hand written: the (project_id, id) index serves the project key and the
             // wall, and the successor key is checked at the end of the statement, so the project delete's one DELETE
             // removes a whole roll chain.
@@ -211,6 +221,7 @@ namespace Orvano.Modules.Projects.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("DROP FUNCTION projects.find_api_key(bytea);");
+            migrationBuilder.Sql("DROP FUNCTION projects.list_app_schemes();");
             migrationBuilder.Sql("DROP FUNCTION projects.list_web_origins();");
             migrationBuilder.Sql("DROP INDEX projects.ix_platforms_project_id_type_lower_identifier;");
             migrationBuilder.Sql("DROP INDEX projects.ix_projects_organization_id_lower_name;");

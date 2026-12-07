@@ -46,18 +46,26 @@ internal sealed record OAuthProvider(
     byte[] Secret,
     string? AppleTeamId,
     string? AppleKeyId,
+    IReadOnlyList<string> NativeClientIds,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
     /// <summary>The settings the audit row compares: never the secret.</summary>
     public IReadOnlyList<(string Name, object? Value)> AuditFields() =>
-        [("enabled", Enabled), ("client_id", ClientId), ("apple_team_id", AppleTeamId), ("apple_key_id", AppleKeyId)];
+        [("enabled", Enabled), ("client_id", ClientId), ("apple_team_id", AppleTeamId), ("apple_key_id", AppleKeyId), ("native_client_ids", NativeClientIds)];
+
+    /// <summary>
+    /// The audiences a native ID token may carry (spec 0025, AC-1): the client ID, then the native client IDs, compared
+    /// ordinal and case sensitive.
+    /// </summary>
+    public bool AcceptsAudience(string audience) =>
+        string.Equals(audience, ClientId, StringComparison.Ordinal) || NativeClientIds.Contains(audience, StringComparer.Ordinal);
 }
 
 /// <summary><c>auth.oauth_providers</c>, raw Npgsql in the caller's transaction under the project's wall (spec 0022).</summary>
 internal static class OAuthProviderStore
 {
-    private const string Columns = "project_id, provider, enabled, client_id, secret, apple_team_id, apple_key_id, created_at, updated_at";
+    private const string Columns = "project_id, provider, enabled, client_id, secret, apple_team_id, apple_key_id, native_client_ids, created_at, updated_at";
 
     /// <summary>The project's row for the provider, optionally locked, or <see langword="null"/>.</summary>
     public static async Task<OAuthProvider?> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, string provider,
@@ -104,9 +112,10 @@ internal static class OAuthProviderStore
     {
         ArgumentNullException.ThrowIfNull(provider);
         await using var command = new NpgsqlCommand($"""
-            INSERT INTO auth.oauth_providers ({Columns}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            INSERT INTO auth.oauth_providers ({Columns}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT (project_id, provider) DO UPDATE SET enabled = EXCLUDED.enabled, client_id = EXCLUDED.client_id, secret = EXCLUDED.secret,
-              apple_team_id = EXCLUDED.apple_team_id, apple_key_id = EXCLUDED.apple_key_id, updated_at = EXCLUDED.updated_at
+              apple_team_id = EXCLUDED.apple_team_id, apple_key_id = EXCLUDED.apple_key_id, native_client_ids = EXCLUDED.native_client_ids,
+              updated_at = EXCLUDED.updated_at
             """, connection, transaction);
         command.Parameters.Add(UserSessionRows.Uuid(provider.ProjectId.Value));
         command.Parameters.Add(Text(provider.Provider));
@@ -115,6 +124,7 @@ internal static class OAuthProviderStore
         command.Parameters.Add(new NpgsqlParameter { Value = provider.Secret, NpgsqlDbType = NpgsqlDbType.Bytea });
         command.Parameters.Add(NullableText(provider.AppleTeamId));
         command.Parameters.Add(NullableText(provider.AppleKeyId));
+        command.Parameters.Add(new NpgsqlParameter { Value = provider.NativeClientIds.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
         command.Parameters.Add(UserSessionRows.Time(provider.CreatedAt));
         command.Parameters.Add(UserSessionRows.Time(provider.UpdatedAt));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -131,8 +141,8 @@ internal static class OAuthProviderStore
 
     private static OAuthProvider Read(NpgsqlDataReader reader) => new(
         ProjectId.From(reader.GetGuid(0)), reader.GetString(1), reader.GetBoolean(2), reader.GetString(3), reader.GetFieldValue<byte[]>(4),
-        reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
-        reader.GetFieldValue<DateTimeOffset>(7), reader.GetFieldValue<DateTimeOffset>(8));
+        reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetFieldValue<string[]>(7),
+        reader.GetFieldValue<DateTimeOffset>(8), reader.GetFieldValue<DateTimeOffset>(9));
 
     internal static NpgsqlParameter Text(string value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Text };
 

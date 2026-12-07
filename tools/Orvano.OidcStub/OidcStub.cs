@@ -178,6 +178,21 @@ public sealed class OidcStub : IAsyncDisposable
     }
 
     /// <inheritdoc />
+    /// <summary>
+    /// Mints an ID token as Google's or Apple's native sign in sheet would (spec 0025, AC-9): signed RS256 with the key
+    /// the JWKS serves (or as <see cref="Fault"/> says), for <paramref name="audience"/>, carrying
+    /// <paramref name="nonceHash"/> as its <c>nonce</c> claim, valid for <paramref name="lifetime"/> (one hour by default).
+    /// </summary>
+    public string IssueIdToken(string provider, string audience, string? nonceHash, StubAccount? account = null, TimeSpan? lifetime = null)
+    {
+        if (!IsProvider(provider))
+        {
+            throw new ArgumentException("The provider is google or apple.", nameof(provider));
+        }
+
+        return IdToken(new IssuedCode(provider, audience, "", null, nonceHash, account ?? Account), lifetime ?? TimeSpan.FromHours(1));
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _app.StopAsync().ConfigureAwait(false);
@@ -254,6 +269,27 @@ public sealed class OidcStub : IAsyncDisposable
         });
 
         app.MapPost("/{provider}/token", TokenAsync);
+
+        // Spec 0025, AC-9: a native sheet's ID token for the SDK suites, from the form fields aud, nonce (the hash the
+        // sheet would be given) and optionally sub, email, email_verified and name.
+        app.MapPost("/{provider}/native_token", async (string provider, HttpContext context) =>
+        {
+            if (!IsProvider(provider))
+            {
+                return Results.NotFound();
+            }
+
+            var form = await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
+            string? Field(string name) => form.TryGetValue(name, out var value) && value.ToString().Length > 0 ? value.ToString() : null;
+            if (Field("aud") is not { } audience)
+            {
+                return Error("invalid_request");
+            }
+
+            var account = new StubAccount(Field("sub") ?? Account.Subject, Field("email") ?? Account.Email,
+                Field("email_verified") is { } verified ? verified == "true" : Account.EmailVerified, Field("name") ?? Account.Name);
+            return Json(new Dictionary<string, string> { ["id_token"] = IssueIdToken(provider, audience, Field("nonce"), account) });
+        });
     }
 
     private StubCallback Authorize(string provider, Dictionary<string, string> query, bool cancel)
@@ -388,17 +424,18 @@ public sealed class OidcStub : IAsyncDisposable
             && token.Subject == AppleClientId;
     }
 
-    private string IdToken(IssuedCode issued)
+    private string IdToken(IssuedCode issued, TimeSpan? lifetime = null)
     {
         var now = Clock.GetUtcNow();
         var issuedAt = Fault == StubFault.Expired ? now.AddHours(-2) : now;
+        var valid = lifetime ?? TimeSpan.FromHours(1);
         var claims = new Dictionary<string, object>
         {
             ["iss"] = Fault == StubFault.WrongIssuer ? "https://issuer.example.com" : Issuer(issued.Provider),
             ["aud"] = Fault == StubFault.WrongAudience ? "someone-else" : issued.ClientId,
             ["sub"] = issued.Account.Subject,
             ["iat"] = issuedAt.ToUnixTimeSeconds(),
-            ["exp"] = issuedAt.AddHours(1).ToUnixTimeSeconds(),
+            ["exp"] = issuedAt.Add(valid).ToUnixTimeSeconds(),
         };
         if (issued.Account.Email is { } email)
         {
