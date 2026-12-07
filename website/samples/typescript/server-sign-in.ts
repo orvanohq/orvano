@@ -18,7 +18,9 @@ if (!url || !apiKey || !project) {
 const admin = createAdminClient({ url, project, apiKey });
 
 // 1. Your backend has checked who the user is (your own sign in); Orvano records the user.
-const user = await admin.user.create({ email: "ada@example.com" });
+const user = await admin.user.create({
+  email: `ada+${crypto.randomUUID()}@example.com`,
+});
 
 // 2. Start a session for them. Hand both tokens to your app; keep the refresh token somewhere safe.
 let tokens = await admin.user.createSession(user.id, {});
