@@ -70,6 +70,7 @@ Rate limits on the endpoints attackers hammer, and the settings page that contro
 ### 28. User management & labels · needs a decision · Beta
 The console pages for a project's users, plus the labels that permissions later match on.
 **Done when:** the console Users page lists and searches users, opens a user, blocks and unblocks, deletes, and revokes sessions; labels can be set by server keys or the console and appear in the user's claims; the sign in methods page turns methods on and off and holds the Google and Apple setup.
+**From spec 0025:** the Google and Apple setup also edits each provider's `native_client_ids` (the iOS and Android client IDs, the app bundle IDs).
 - [ ] Design it (spec): `/architect user management & labels`
 
 ## Deferred

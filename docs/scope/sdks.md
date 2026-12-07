@@ -60,11 +60,20 @@ Spec [0023](../specs/0023-nextjs-helpers/index.md) · code in `sdks/ts/orvano/sr
 - [x] Verify it: `/check verify next.js helpers`
 - [x] Test it: `/test next.js helpers`
 
-### 26. Flutter SDK · needs a decision
+### 26. Flutter SDK · Beta · in-progress
 The `orvano_flutter` package, with the native pieces a mobile app needs.
 **Done when:** the package wraps the Dart SDK with native Google and Apple sign in, secure token storage, deep link handling for magic links and `AuthStateBuilder`; a sample app signs in on iOS and Android.
 **From spec 0020:** builds on the Dart core's `SessionStorage` (secure storage implements it), `session.changes` (under `AuthStateBuilder`), `session.handleLink` (deep links; clearing the link is the app's) and the `httpClient` parameter (native HTTP clients).
-- [ ] Design it (spec): `/architect flutter sdk`
+Spec [0025](../specs/0025-flutter-sdk/index.md) · code in `sdks/dart/orvano_flutter/`, `examples/flutter/`, `server/src/Modules/Orvano.Modules.Auth/OAuth/`
+- [x] Design it (spec): `/architect flutter sdk`
+- [ ] Build it: `/develop flutter sdk`
+  - [ ] The thread: the ID token endpoint, `native_client_ids`, the package with secure storage and Apple, the `flutter` CI job (AC-1, AC-4, AC-7, AC-10 to AC-12, AC-14, AC-21)
+  - [ ] Token checks in full, single use, limits and no leaks (AC-2, AC-3, AC-8)
+  - [ ] App scheme redirects, the test server and stub, the Dart integration cases (AC-5, AC-6, AC-9)
+  - [ ] The package in full: Google, the browser flow, links, `AuthStateBuilder` (AC-13 to AC-19)
+  - [ ] The sample app, the APK build and the floor job, docs and amendments (AC-20 to AC-22)
+- [ ] Verify it: `/check verify flutter sdk`
+- [ ] Test it: `/test flutter sdk`
 
 ## M6 (Phase 2: Core services)
 
@@ -77,3 +86,5 @@ The `orvano_flutter` package, with the native pieces a mobile app needs.
 - **Per SDK mirror repos**: read only copies, if SDK users ask for them
 - **Only truly clearable fields nullable on `PATCH`** (from spec 0015): so Dart offers no `clear<Field>` flag the server would refuse
 - **A lint that every enum is a named schema** (from spec 0015): so Dart enum names read well
+- **Flutter web and desktop** (from spec 0025): the page redirect flow, storage and the browser flow on Flutter web, macOS, Windows and Linux
+- **Clear a session restored after an iOS reinstall** (from spec 0025): a first run flag, if users report it
