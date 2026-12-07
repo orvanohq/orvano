@@ -13,7 +13,10 @@ class GadgetServerService {
   /// Get one gadget and its sprocket.
   ///
   /// Errors: `gadget.locked`.
-  Future<Sprocket> get(String gadgetId) async {
+  Future<Sprocket> get(
+    String gadgetId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'gadget.get',
@@ -28,6 +31,7 @@ class GadgetServerService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return Sprocket.fromJson(json as Map<String, Object?>);
@@ -41,6 +45,7 @@ class GadgetServerService {
   Future<GadgetSecret> reveal(
     String gadgetId, {
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -56,6 +61,7 @@ class GadgetServerService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: true,
+        abortTrigger: abortTrigger,
       ),
     );
     return GadgetSecret.fromJson(json as Map<String, Object?>);

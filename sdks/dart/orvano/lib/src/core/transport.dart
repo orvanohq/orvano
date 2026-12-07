@@ -21,6 +21,7 @@ final class ApiCall {
     this.idempotencyKey,
     this.dryRun = false,
     this.secretResponse = false,
+    this.abortTrigger,
   });
 
   /// The operation ID, such as `project.create`.
@@ -58,6 +59,10 @@ final class ApiCall {
 
   /// The answer holds a secret: do not log or cache it.
   final bool secretResponse;
+
+  /// Aborts the call when it completes, with a value or an error (spec 0020, AC-8). Null for a call that cannot be
+  /// cancelled.
+  final Future<void>? abortTrigger;
 }
 
 /// Sends calls. The hand written core implements it (feature 22).

@@ -10,8 +10,8 @@ export 'models.dart';
 export 'services/gauge.dart';
 export 'services/widget.dart';
 
-/// The client services, one per group.
-final class ClientServices {
+/// The client services, one per group. The hand written clients extend it.
+base class ClientServices {
   /// Builds every client service on one transport.
   ClientServices(Transport transport)
       : widget = WidgetService(transport),

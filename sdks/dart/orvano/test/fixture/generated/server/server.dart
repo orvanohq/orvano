@@ -14,8 +14,8 @@ export 'models.dart';
 export 'services/gadget.dart';
 export 'services/widget.dart';
 
-/// The server services, one per group.
-final class ServerServices {
+/// The server services, one per group. The hand written clients extend it.
+base class ServerServices {
   /// Builds every server service on one transport.
   ServerServices(Transport transport)
       : widget = WidgetServerService(transport),

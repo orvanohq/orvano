@@ -15,8 +15,8 @@ export 'models.dart';
 export 'services/api_key.dart';
 export 'services/user.dart';
 
-/// The server services, one per group.
-final class ServerServices {
+/// The server services, one per group. The hand written clients extend it.
+base class ServerServices {
   /// Builds every server service on one transport.
   ServerServices(Transport transport)
       : apiKey = ApiKeyServerService(transport),

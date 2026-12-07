@@ -38,6 +38,7 @@ class WidgetService {
     String? ownerId,
     int? limit,
     String? cursor,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -60,6 +61,7 @@ class WidgetService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return Page.fromJson(json as Map<String, Object?>, (item) => Widget.fromJson(item as Map<String, Object?>));
@@ -72,8 +74,9 @@ class WidgetService {
     bool? includeArchived,
     String? ownerId,
     int? limit,
+    Future<void>? abortTrigger,
   }) {
-    return walkPages((cursor) => list(color: color, createdAfter: createdAfter, includeArchived: includeArchived, ownerId: ownerId, limit: limit, cursor: cursor));
+    return walkPages((cursor) => list(color: color, createdAfter: createdAfter, includeArchived: includeArchived, ownerId: ownerId, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
   }
 
   /// Make a widget. A comment ends with */ and stays a comment.
@@ -87,6 +90,7 @@ class WidgetService {
     required Dimensions dimensions,
     DateTime? expiresAt,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -108,6 +112,7 @@ class WidgetService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return Widget.fromJson(json as Map<String, Object?>);
@@ -117,7 +122,10 @@ class WidgetService {
   ///
   /// Needs the scope widgets.read.
   /// Errors: `auth.required`, `widget.not_found`.
-  Future<Widget> get(String widgetId) async {
+  Future<Widget> get(
+    String widgetId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'widget.get',
@@ -132,6 +140,7 @@ class WidgetService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return Widget.fromJson(json as Map<String, Object?>);
@@ -149,6 +158,7 @@ class WidgetService {
     bool clearExpiresAt = false,
     bool clearWeight = false,
     String? idempotencyKey,
+    Future<void>? abortTrigger,
   }) async {
     if (expiresAt != null && clearExpiresAt) {
       throw ArgumentError('Pass expiresAt or clearExpiresAt, not both.');
@@ -176,6 +186,7 @@ class WidgetService {
         idempotencyKey: idempotencyKey,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return Widget.fromJson(json as Map<String, Object?>);
@@ -187,8 +198,9 @@ class WidgetService {
   /// Errors: `widget.not_found`.
   Future<Part> getPart(
     String widgetId,
-    String partId,
-  ) async {
+    String partId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'widget.get_part',
@@ -203,6 +215,7 @@ class WidgetService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return Part.fromJson(json as Map<String, Object?>);
@@ -225,6 +238,7 @@ class WidgetDryRun {
     List<CreateWidgetTags>? tags,
     required Dimensions dimensions,
     DateTime? expiresAt,
+    Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
       ApiCall(
@@ -246,6 +260,7 @@ class WidgetDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => Widget.fromJson(result as Map<String, Object?>));
@@ -262,6 +277,7 @@ class WidgetDryRun {
     double? weight,
     bool clearExpiresAt = false,
     bool clearWeight = false,
+    Future<void>? abortTrigger,
   }) async {
     if (expiresAt != null && clearExpiresAt) {
       throw ArgumentError('Pass expiresAt or clearExpiresAt, not both.');
@@ -289,6 +305,7 @@ class WidgetDryRun {
         idempotencyKey: null,
         dryRun: true,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return DryRunResult.fromJson(json as Map<String, Object?>, (result) => Widget.fromJson(result as Map<String, Object?>));

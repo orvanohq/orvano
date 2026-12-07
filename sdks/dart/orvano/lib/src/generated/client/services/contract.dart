@@ -11,7 +11,7 @@ class ContractService {
   final Transport _transport;
 
   /// Get the catalog of error codes this instance can answer with.
-  Future<ErrorCatalogDocument> getErrors() async {
+  Future<ErrorCatalogDocument> getErrors({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'contract.get_errors',
@@ -26,13 +26,14 @@ class ContractService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return ErrorCatalogDocument.fromJson(json as Map<String, Object?>);
   }
 
   /// Get the catalog of events this instance can send.
-  Future<EventCatalogDocument> getEvents() async {
+  Future<EventCatalogDocument> getEvents({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'contract.get_events',
@@ -47,13 +48,14 @@ class ContractService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return EventCatalogDocument.fromJson(json as Map<String, Object?>);
   }
 
   /// Get the OpenAPI document of this instance.
-  Future<Object?> getOpenapi() async {
+  Future<Object?> getOpenapi({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'contract.get_openapi',
@@ -68,6 +70,7 @@ class ContractService {
         idempotencyKey: null,
         dryRun: false,
         secretResponse: false,
+        abortTrigger: abortTrigger,
       ),
     );
     return json;

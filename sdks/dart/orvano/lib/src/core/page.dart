@@ -1,3 +1,5 @@
+import 'equality.dart';
+
 /// One page of a cursor list. [nextCursor] is null on the last page.
 final class Page<T> {
   /// One page.
@@ -17,6 +19,15 @@ final class Page<T> {
 
   /// The cursor of the next page, or null on the last page.
   final String? nextCursor;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Page<T> &&
+      jsonEquals(data, other.data) &&
+      nextCursor == other.nextCursor;
+
+  @override
+  int get hashCode => Object.hash(jsonHash(data), nextCursor);
 }
 
 /// Walks every page: calls `fetchPage(null)`, yields each item of `data` in order, then calls again with

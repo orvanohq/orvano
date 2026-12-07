@@ -1,7 +1,7 @@
 # 0020. Dart SDK core: an HTTP transport over package:http that keeps the user's session, retries safely and cancels per call, with a shared test server for SDK integration tests
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
