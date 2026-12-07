@@ -16,6 +16,7 @@ import {
   writePair,
 } from "./cookies.ts";
 import { isFresh } from "./jwt.ts";
+import { forwardingHeaders } from "./forwarding.ts";
 import { proxyBudgetMs, refreshTokens } from "./refresh.ts";
 
 export type { NextOptions } from "./config.ts";
@@ -93,6 +94,7 @@ export async function orvanoProxy(
     fetch: config.fetch,
     refreshToken: refresh,
     userAgent: request.headers.get("user-agent"),
+    forwarded: forwardingHeaders(config.forwarding, request.headers),
     budgetMs: proxyBudgetMs,
   });
 

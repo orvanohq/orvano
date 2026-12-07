@@ -17,11 +17,15 @@ import {
   type SessionStore,
 } from "../../src/index.ts";
 import { createAdminClient } from "../../src/server.ts";
+import { createServerClientWith } from "../../src/next/server-client.ts";
+import { Jar } from "../next/support.ts";
 
 type TestServer = {
   url: string;
   project: string;
   server_key: string;
+  /** A key holding only auth.forward_client_ip (spec 0026). */
+  forwarding_key?: string;
   mailpit_url: string;
   redirect_url: string;
   /** Set when the server started the stub provider (spec 0022). */
@@ -300,6 +304,32 @@ async function followRedirects(start: string, hops: number): Promise<string> {
   }
   return next;
 }
+
+test(
+  "a Next.js server client with a forwarding key records the end user's address on the session (spec 0026, AC-16)",
+  { skip },
+  async () => {
+    const { url, project, forwarding_key } = config();
+    assert.ok(forwarding_key, "the SDK test server prints a forwarding_key");
+    const jar = new Jar();
+    const client = createServerClientWith(
+      {
+        cookies: () => Promise.resolve(jar),
+        userAgent: () => Promise.resolve("Mozilla/5.0 Integration"),
+        headers: () =>
+          Promise.resolve(
+            new Headers({ "x-forwarded-for": "198.51.100.9, 203.0.113.42" }),
+          ),
+      },
+      { url, project, forwardingKey: forwarding_key },
+    );
+
+    await client.auth.signUpWithPassword({ email: newEmail(), password });
+    const current = await client.session.get();
+
+    assert.equal(current?.session.ip, "203.0.113.42");
+  },
+);
 
 /** Waits up to 15 seconds for the email to `to` and answers the first link in it that carries `orvano_token`. */
 async function waitForLink(mailpit: string, to: string): Promise<string> {
