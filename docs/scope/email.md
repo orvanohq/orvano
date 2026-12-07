@@ -28,7 +28,7 @@ Spec [0024](../specs/0024-console-account-emails/index.md) · code in `server/sr
   - [x] Reset: recovery and reset endpoints, the forgot and reset password pages (AC-10 to AC-14, AC-18)
   - [x] Close: leak test, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-15, AC-16, AC-20, AC-21)
 - [ ] Verify it: `/check verify console account emails`
-- [ ] Test it: `/test console account emails`
+- [x] Test it: `/test console account emails`
 
 ## M5 (Phase 2: Core services)
 
