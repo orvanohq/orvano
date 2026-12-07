@@ -25,13 +25,15 @@ export type Credentials = (typeof credentialModes)[number];
  * Who the caller is. `createClient` plugs in a user session, `createAdminClient` a server key; the console and
  * `orvano/next` bring their own.
  */
+/** The headers a credential adds; `undefined` values are left out. */
+export type CredentialHeaders = Readonly<Record<string, string | undefined>>;
+
 export interface Credential {
-  /** Headers for this call, asked before each attempt. Decide from `call` (for example `call.authenticated`). */
-  headers(
-    call: ApiCall,
-  ):
-    | Readonly<Record<string, string>>
-    | Promise<Readonly<Record<string, string>>>;
+  /**
+   * Headers for this call, asked before each attempt. Decide from `call` (for example `call.authenticated`). A header
+   * whose value is `undefined` is left out.
+   */
+  headers(call: ApiCall): CredentialHeaders | Promise<CredentialHeaders>;
   /** Called once on a `401` of an authenticated call. Answer `true` to send the call again with fresh headers. */
   recover?(error: OrvanoApiError, call: ApiCall): Promise<boolean>;
   /** Sees every `2xx` body of a call that is not a dry run, before the caller does. */
@@ -154,13 +156,15 @@ async function send<T>(
     }
     if (settings.credential !== undefined) {
       // A shared refresh may be behind these headers: the caller's abort ends the wait, not the refresh.
-      Object.assign(
-        headers,
-        await untilAborted(
-          Promise.resolve(settings.credential.headers(call)),
-          signal,
-        ),
+      const added = await untilAborted(
+        Promise.resolve(settings.credential.headers(call)),
+        signal,
       );
+      for (const [name, value] of Object.entries(added)) {
+        if (value !== undefined) {
+          headers[name] = value;
+        }
+      }
     }
 
     const outcome = await attemptOnce(call, url, headers, signal, settings);

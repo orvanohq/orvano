@@ -5,6 +5,8 @@
 
 > Amended 2026-12-06 by [spec 0018](../0018-email-password-sign-in/index.md): the reader also accepts a `202` success answer with no `content`, and reads it like a `204` (`ResponseKind.NoContent`: `void` in both languages, `DryRunResult<null>` in a dry run). The transport seam answers `undefined` (TypeScript) or `null` (Dart) for both. A `202` with content stops the run. The real contract's operation count in `ReaderTests` is 68.
 
+> Amended 2026-12-06 by [spec 0019](../0019-typescript-sdk-core/index.md): the handoff row for feature 21 is done. `exports` stays on `src/` for the workspace and `publishConfig.exports` points at `dist/`, built by `tsc -p tsconfig.build.json` and checked by `test:dist`; both packages lint with ESLint. No console call uses `apiFetch`, which is gone. The core sends no `If-None-Match` and keeps no answer cache, so generated code still never sees a `304`.
+
 ## Summary
 
 Orvano gets its own code generator, `tools/Orvano.SdkGen`. It reads the three contract files and writes the service classes of the TypeScript and Dart SDKs, so a method never has to be written twice and never drifts from the API. The generated code knows nothing about HTTP, sign in or retries: every method describes its call and hands it to one small interface (the seam) that the hand written cores of features 21 and 22 will implement. Console only (`management`) operations go into a private package that is never published, and one console screen moves onto it to prove the whole pipe. CI fails when the committed SDK code is not what the generator would write.
@@ -676,7 +678,7 @@ Tracer Bullet: first one thin thread from the contract to a rendered console pag
 
 ## Follow-up
 
-- [ ] Feature 21 (`/architect typescript sdk core`): implement the seam and take over its row under *Handed to later specs*.
+- [x] Feature 21 (`/architect typescript sdk core`): implement the seam and take over its row under *Handed to later specs* (spec 0019).
 - [ ] Feature 22 (`/architect dart sdk core`): implement the seam and take over its row.
 - [ ] Tighten `PATCH` request types in the server so only fields that can really be cleared are nullable (`UpdateProjectRequest.name` and its like), so Dart offers no `clearName`.
 - [ ] Consider a contract lint that every enum is a named schema, so Dart enum names read well.

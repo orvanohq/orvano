@@ -3,6 +3,8 @@
 **Date**: 2026-12-06
 **Status**: Accepted
 
+> Amended 2026-12-06 by [spec 0019](../0019-typescript-sdk-core/index.md): the link helper of handoff row 21 is `handleEmailLink`. It clears `orvano_token` and `orvano_action` from the address first, posts only `verify_email` (and spec 0021's `magic_link`), and answers the token of a `reset_password` link, since a reset needs the new password the app asks for.
+
 ## Summary
 
 This spec adds the first real way for an app's users to sign in: an email and a password. Signing up gives a session at once, and the user carries an `email_verified` flag the app can check; when the app passes a `redirect_url`, Orvano emails a verification link back to that page of the app. A forgotten password is reset from an emailed link that also returns to the app, and the app sends the token back with the new password. Passwords need 8 characters, are hashed with the same Argon2id hasher the console uses, and are checked against known data breaches through a privacy preserving range query (only 5 characters of a hash leave the server) that lets the password through when the breach service cannot be reached. Five wrong passwords lock an email in one project for 15 minutes until feature 27 brings settable limits. For building, this means three changed or new tables in `auth`, seven `client` endpoints, a breach check shared with console passwords, no console screen, and a docs page.

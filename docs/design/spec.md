@@ -8,6 +8,8 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-05 by [spec 0015](../specs/0015-sdk-generator/index.md): `management` operations are in no published SDK; the private package `@orvano/management` holds them for the console, which calls the API through `orvano` and `@orvano/management`, both generated from the contract. The generator also reads `errors.yaml` and adds no hint field. The repo gains `sdks/ts/management/`, `tools/Orvano.SdkGen.Tests/` and `tools/fixtures/sdk-contract/`.
 
+> Amended 2026-12-06 by [spec 0019](../specs/0019-typescript-sdk-core/index.md): `orvano/server` throws in browsers and in React Native apps, both when it loads (the `browser` and `react-native` export conditions point at a module that throws) and when `createAdminClient` runs there; Node, Bun, Deno and edge workers load it normally.
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.

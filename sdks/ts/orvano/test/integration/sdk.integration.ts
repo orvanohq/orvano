@@ -1,0 +1,285 @@
+// The TypeScript SDK against a real Orvano (spec 0019, AC-19). The shared SDK test server (spec 0020,
+// tools/Orvano.SdkTestServer) starts one and writes its address, project, server key and Mailpit address to a JSON
+// file: ORVANO_TEST_SERVER, else .sdk-test-server.json at the repo root. Without the file the suite skips, except
+// in CI, where it fails.
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  OrvanoApiError,
+  createClient,
+  isOrvanoError,
+  type SessionEvent,
+  type SessionStore,
+} from "../../src/index.ts";
+import { createAdminClient } from "../../src/server.ts";
+
+type TestServer = {
+  url: string;
+  project: string;
+  server_key: string;
+  mailpit_url: string;
+  redirect_url: string;
+};
+
+const repoRoot = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../../..",
+);
+const file =
+  process.env.ORVANO_TEST_SERVER ?? resolve(repoRoot, ".sdk-test-server.json");
+const server = existsSync(file)
+  ? (JSON.parse(readFileSync(file, "utf8")) as TestServer)
+  : undefined;
+if (server === undefined && process.env.CI !== undefined) {
+  throw new Error(
+    `No SDK test server file at ${file}. Start tools/Orvano.SdkTestServer first.`,
+  );
+}
+const skip =
+  server === undefined
+    ? `no SDK test server file at ${file}; start tools/Orvano.SdkTestServer`
+    : false;
+
+function config(): TestServer {
+  if (server === undefined) {
+    throw new Error("unreachable: the test is skipped without a server");
+  }
+  return server;
+}
+
+/** A store a test can read and rewrite. */
+class MapStore implements SessionStore {
+  readonly items = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.items.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.items.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.items.delete(key);
+  }
+}
+
+function userClient(storage: SessionStore | null = null) {
+  const { url, project } = config();
+  return createClient({ url, project, storage });
+}
+
+function admin() {
+  const { url, project, server_key } = config();
+  return createAdminClient({ url, project, apiKey: server_key });
+}
+
+function newEmail(): string {
+  return `sdk-ts+${crypto.randomUUID()}@example.com`;
+}
+
+const password = `correct horse ${crypto.randomUUID()}`;
+
+/** Moves the stored access expiry into the past, so the next authenticated call refreshes first. */
+function expire(store: MapStore): string {
+  const key = `orvano.session.${config().project}`;
+  const value = JSON.parse(store.items.get(key) ?? "null") as {
+    refresh_token: string;
+    access_expires_at: number;
+  };
+  value.access_expires_at = Date.now() - 1000;
+  store.items.set(key, JSON.stringify(value));
+  return value.refresh_token;
+}
+
+function storedRefreshToken(store: MapStore): string | undefined {
+  const text = store.items.get(`orvano.session.${config().project}`);
+  return text === undefined
+    ? undefined
+    : (JSON.parse(text) as { refresh_token: string }).refresh_token;
+}
+
+test("sign up, sign in and read the session", { skip }, async () => {
+  const email = newEmail();
+  const phone = userClient();
+  const signedUp = await phone.auth.signUpWithPassword({ email, password });
+  assert.equal(signedUp.user.email, email);
+  assert.equal((await phone.session.get())?.user.id, signedUp.user.id);
+
+  const laptop = userClient();
+  await laptop.auth.signInWithPassword({ email, password });
+  const current = await laptop.auth.getSession();
+  assert.equal(current.user.id, signedUp.user.id);
+  assert.notEqual(current.session.id, signedUp.session.id);
+});
+
+test("a proactive refresh rotates the refresh token", { skip }, async () => {
+  const store = new MapStore();
+  await userClient(store).auth.signUpWithPassword({
+    email: newEmail(),
+    password,
+  });
+  const before = expire(store);
+
+  const later = userClient(store);
+  const events: string[] = [];
+  later.session.onChange((e) => events.push(e.type));
+  await later.auth.getSession();
+  assert.notEqual(storedRefreshToken(store), before);
+  assert.deepEqual(events.slice(0, 1), ["refreshed"]);
+});
+
+test(
+  "two clients on one store refresh at once and both stay signed in",
+  { skip },
+  async () => {
+    const store = new MapStore();
+    await userClient(store).auth.signUpWithPassword({
+      email: newEmail(),
+      password,
+    });
+    expire(store);
+
+    const a = userClient(store);
+    const b = userClient(store);
+    const [one, two] = await Promise.all([
+      a.auth.getSession(),
+      b.auth.getSession(),
+    ]);
+    assert.equal(one.session.id, two.session.id);
+    assert.notEqual(await a.session.get(), null);
+    assert.notEqual(await b.session.get(), null);
+  },
+);
+
+test("sign out ends the session on the server and here", { skip }, async () => {
+  const client = userClient();
+  await client.auth.signUpWithPassword({ email: newEmail(), password });
+  const events: SessionEvent[] = [];
+  client.session.onChange((e) => events.push(e));
+  await client.auth.endSession();
+  assert.equal(await client.session.get(), null);
+  assert.deepEqual(
+    events.map((e) => (e.type === "signed_out" ? e.reason : e.type)),
+    ["signed_out"],
+  );
+});
+
+test(
+  "a server key ending the user's sessions signs the user client out with session_ended",
+  { skip },
+  async () => {
+    const client = userClient();
+    const { user } = await client.auth.signUpWithPassword({
+      email: newEmail(),
+      password,
+    });
+    const events: SessionEvent[] = [];
+    client.session.onChange((e) => events.push(e));
+
+    await admin().user.endSessions(user.id);
+    await assert.rejects(client.auth.getSession(), (e: unknown) =>
+      isOrvanoError(e, "auth.session_ended"),
+    );
+    assert.equal(await client.session.get(), null);
+    assert.deepEqual(
+      events.map((e) => (e.type === "signed_out" ? e.reason : e.type)),
+      ["session_ended"],
+    );
+  },
+);
+
+test("a problem is a typed OrvanoApiError", { skip }, async () => {
+  const email = newEmail();
+  const client = userClient();
+  await client.auth.signUpWithPassword({ email, password });
+  const error = await userClient()
+    .auth.signInWithPassword({ email, password: "not the password at all" })
+    .catch((e: unknown) => e);
+  assert.ok(error instanceof OrvanoApiError);
+  assert.equal(error.status, 401);
+  assert.equal(error.code, "auth.invalid_credentials");
+  assert.notEqual(error.hint, "");
+  assert.notEqual(error.requestId, null);
+});
+
+test("one idempotency key replays the first answer", { skip }, async () => {
+  const idempotencyKey = crypto.randomUUID();
+  const email = newEmail();
+  const first = await admin().user.create({ email }, { idempotencyKey });
+  const second = await admin().user.create({ email }, { idempotencyKey });
+  assert.equal(second.id, first.id);
+});
+
+test("a dry run stores nothing", { skip }, async () => {
+  const client = userClient();
+  const email = newEmail();
+  await client.auth.dryRun.signUpWithPassword({ email, password });
+  assert.equal(await client.session.get(), null);
+  // The email is still free: nothing was created.
+  await client.auth.signUpWithPassword({ email, password });
+});
+
+test(
+  "a verification link from Mailpit verifies the email through handleEmailLink",
+  { skip },
+  async () => {
+    const { mailpit_url, redirect_url } = config();
+    const email = newEmail();
+    const client = userClient();
+    await client.auth.signUpWithPassword({ email, password, redirect_url });
+
+    const link = await waitForLink(mailpit_url, email);
+    const events: string[] = [];
+    client.session.onChange((e) => events.push(e.type));
+    const answer = await client.handleEmailLink(link);
+    assert.equal(answer?.action, "verify_email");
+    assert.ok("user" in answer && answer.user.email_verified);
+    assert.equal((await client.session.get())?.user.email_verified, true);
+    assert.deepEqual(events, ["updated"]);
+  },
+);
+
+test(
+  "the admin client creates and reads a user and starts a session for them",
+  { skip },
+  async () => {
+    const server = admin();
+    const email = newEmail();
+    const user = await server.user.create({ email });
+    assert.equal((await server.user.get(user.id)).email, email);
+    const tokens = await server.user.createSession(user.id, {});
+    assert.equal(tokens.user.id, user.id);
+    assert.equal(typeof tokens.access_token, "string");
+  },
+);
+
+/** Waits up to 15 seconds for the email to `to` and answers the first link in it that carries `orvano_token`. */
+async function waitForLink(mailpit: string, to: string): Promise<string> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const search = (await (
+      await fetch(
+        `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+      )
+    ).json()) as { messages?: { ID: string }[] };
+    const id = search.messages?.[0]?.ID;
+    if (id !== undefined) {
+      const message = (await (
+        await fetch(`${mailpit}/api/v1/message/${id}`)
+      ).json()) as { Text?: string; HTML?: string };
+      const found = `${message.Text ?? ""} ${message.HTML ?? ""}`.match(
+        /https?:\/\/[^\s"'<>]+orvano_token=[^\s"'<>]+/,
+      );
+      if (found !== null) {
+        return found[0].replaceAll("&amp;", "&");
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(
+    `No email with a link reached ${to} in Mailpit within 15 seconds.`,
+  );
+}

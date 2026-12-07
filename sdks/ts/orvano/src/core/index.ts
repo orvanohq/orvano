@@ -9,6 +9,7 @@ export { walkPages } from "./page.ts";
 export { createTransport } from "./create-transport.ts";
 export type {
   Credential,
+  CredentialHeaders,
   Credentials,
   TransportOptions,
 } from "./create-transport.ts";

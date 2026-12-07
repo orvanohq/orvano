@@ -1,0 +1,114 @@
+---
+title: TypeScript SDK
+description: Use Orvano from a browser, React Native, Node, Bun, Deno or an edge worker with the orvano package. Sign users in, keep their session, retry safely, handle errors, and use a server key on your backend.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The `orvano` package calls Orvano for you. It signs users in, keeps their session and refreshes it, retries what is safe to retry, and turns every problem into one error class with a stable `code`. It runs in browsers, React Native, Node 22 and later, Bun, Deno and edge workers, and needs nothing beyond `fetch`.
+
+It has two entry points:
+
+| Import          | For                                                  | Calls with                            |
+| --------------- | ---------------------------------------------------- | ------------------------------------- |
+| `orvano`        | Your app: a web page, a mobile app, a desktop app    | The signed in user's session          |
+| `orvano/server` | Your backend: a server, a job, a serverless function | A [server key](/docs/start/api-keys/) |
+
+## Install
+
+The package is not on npm yet: it is published with Orvano's first release. Once it is, install it with:
+
+```bash
+npm install orvano
+```
+
+In React Native, also install `react-native-get-random-values` and import it once before the SDK, so the SDK can make idempotency keys.
+
+## Create a client
+
+`createClient` takes your server's address and your project's ID, and sends nothing until you call a method:
+
+<Sample file="typescript/sdk-client.ts" />
+
+Every group of the API is a property of the client: `client.auth`, `client.contract`, and more as Orvano grows. Each method takes its body and an optional last argument with a `signal` to cancel it and, for a change, an `idempotencyKey`.
+
+The options:
+
+| Option    | What it does                                                                                 | Default                                       |
+| --------- | -------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `url`     | Your server, such as `https://orvano.example.com`, or `"/"` when your page is served from it | Required                                      |
+| `project` | Your project's ID, `prj_` and 26 characters                                                  | Required                                      |
+| `storage` | Where the session lives (see below)                                                          | `localStorage` in a browser page, else memory |
+| `retries` | Retries after the first attempt of a call that is safe to send again, 0 to 10                | 2                                             |
+| `timeout` | Milliseconds one attempt may take, 0 for none                                                | 30000                                         |
+| `fetch`   | Your own `fetch`, for tests or a runtime without one                                         | The global `fetch`                            |
+
+A bad option throws a `TypeError` that names it.
+
+## Sign in and the session
+
+Every answer that starts a session, such as `auth.signUpWithPassword`, `auth.signInWithPassword` or `auth.resetPassword`, is stored by the SDK before the call returns. From then on every call that needs a signed in user carries the access token. You never handle tokens yourself:
+
+- `client.session.get()` answers the user, the session and when the access token runs out, or `null` when no one is signed in. It never shows a token.
+- `client.session.getAccessToken()` answers a fresh access token, for your own API or a WebSocket.
+- `client.session.onChange(listener)` calls `listener` with `signed_in`, `refreshed`, `updated` or `signed_out` (with a `reason`, such as `signed_out`, `session_ended` or `other_tab`), and answers a function that stops it.
+- `client.auth.endSession()` signs out on the server and here; `client.auth.endSessions()` signs the user out everywhere.
+- `client.session.clear()` forgets the session on this device only.
+
+The SDK refreshes the access token a minute before it runs out, and again if Orvano answers that it expired. Calls made during a refresh wait for it, and in a browser one tab refreshes while the others pick up its new tokens. When the session ends on the server (a sign out elsewhere, a password change, an admin), the next call signs the user out here too and `onChange` reports why.
+
+Call `client.dispose()` when you throw a client away, so it stops listening.
+
+## Where the session lives
+
+| `storage`                                             | Use it for                                                                                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Left out                                              | A web app: `localStorage`, shared by your tabs. Outside a browser page, memory                                                        |
+| `null`                                                | Memory only: the user signs in again after a reload                                                                                   |
+| Any object with `getItem`, `setItem` and `removeItem` | React Native's `AsyncStorage`, a secure store such as Expo SecureStore or the Keychain, or your own. Each method may answer a promise |
+
+The SDK keeps one value per project, under `orvano.session.<project>`. If the store cannot be written (private browsing, a full quota), the session lives in memory and the call still succeeds.
+
+On a server, never make a `createClient` client at module scope: its session would be shared by every request. Make one per request with `storage: null`, or use `orvano/server`.
+
+## Email links
+
+Verification and password reset emails link to your app with `orvano_token` and `orvano_action` added to the address. On the page the link opens, call `client.handleEmailLink()`. It removes both parameters from the address bar first, then:
+
+| `action`         | What happens                                                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `verify_email`   | Verifies the email and answers `{ action, user }`                                                                                 |
+| `reset_password` | Answers `{ action, token }`: ask for a new password, then call `auth.resetPassword({ token, password })`, which signs the user in |
+
+It answers `null` when the address holds no link, and calling it twice for the same address (React runs effects twice in development) answers the same result.
+
+## Retries and idempotency
+
+The SDK sends a call again when the network fails, the attempt times out, or Orvano answers `429`, `502`, `503`, `504` or `409` `idempotency.in_progress`, but only when sending it twice cannot do anything twice: reads, [dry runs](/docs/api/dry-runs/) and changes with an [idempotency key](/docs/api/idempotency/). Every change that supports a key gets one, made once per call and reused on each retry, so a retry on a flaky network never makes a change twice. Pass your own with `{ idempotencyKey }` to keep it across your own retries too.
+
+A sign in or sign up, whose answer holds new tokens, is retried only after an answer that proves nothing happened (`429`, `503`, `409`), because a replayed answer could not carry the tokens again. The wait follows `Retry-After`; when Orvano asks for more than 10 seconds, the SDK throws at once instead of waiting.
+
+## Errors
+
+Every failure is an `OrvanoError`:
+
+| Class                | When                                       | What it holds                                                                                                         |
+| -------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `OrvanoApiError`     | Orvano answered with a problem             | `status`, `code`, `title`, `detail`, `hint`, `docsUrl`, `requestId`, `errors` (bad fields), `retryAfter`, `operation` |
+| `OrvanoNetworkError` | No answer: the network failed or timed out | `timedOut`, and the original failure as `cause`                                                                       |
+
+Branch on `code`, never on the message. `isOrvanoError(error, "auth.invalid_credentials")` checks both the class and the code, and your editor suggests every [error code](/docs/api/errors/). An answer that is not a problem (often a proxy's error page) has the code `sdk.unexpected_response`.
+
+## On your server
+
+`createAdminClient` from `orvano/server` calls with a server key. It has every server group (`user`, `apiKey`, and more) as well as the client ones, and keeps no session:
+
+<Sample file="typescript/sdk-admin.ts" />
+
+A server key can do anything its scopes allow, for any user, so it never belongs in an app. `orvano/server` throws as soon as it loads in a browser or React Native bundle, and `createAdminClient` throws if it runs in a page anyway. Node, Bun, Deno, Cloudflare Workers and other edge runtimes load it normally. Keep the key in your secret store and make a client per request or job.
+
+If you bring your own sign in, your backend starts the session with the admin client and hands both tokens to your app ([Sessions and tokens](/docs/start/sessions/) shows the whole flow).
+
+## Your own transport
+
+`createTransport` builds the layer every client sits on, with your own `credential`: an object whose `headers(call)` answers the headers for each call, and optionally `recover(error, call)` to retry once after a `401` and `observe(call, body)` to see answers. Pass it to `createClientServices` or `createServerServices` to get the same methods. The server sign in sample on [Sessions and tokens](/docs/start/sessions/) uses one to call with tokens your backend issued.
