@@ -6,7 +6,7 @@ The Orvano SDK packages, MIT licensed, none published yet. Each package is a han
 
 | Package | Path | What it is |
 |---|---|---|
-| `orvano` (npm) | `ts/orvano/` | `orvano` exports the seam and the client services, `orvano/server` the seam and the server services |
+| `orvano` (npm) | `ts/orvano/` | `orvano` exports the seam and the client services, `orvano/server` the seam and the server services; `orvano/next`, `orvano/next/proxy` and `orvano/next/client` are the Next.js helpers (spec 0023) |
 | `@orvano/management` (npm, private) | `ts/management/` | The `management` operations, for the console only; never published, so no app bundle holds admin methods. It imports the seam from `orvano` |
 | `orvano` (pub) | `dart/orvano/` | `package:orvano/orvano.dart` (seam and client services) and `package:orvano/server.dart` (seam and server services) |
 
@@ -18,6 +18,7 @@ pnpm --filter orvano --filter @orvano/management typecheck
 pnpm --filter orvano --filter @orvano/management test
 pnpm --filter orvano --filter @orvano/management lint   # typescript-eslint strict type checked
 pnpm --filter orvano build && pnpm --filter orvano test:dist   # build dist/, pack it, check the exports and a consumer with no DOM lib
+pnpm --filter @orvano/example-next test:e2e   # the Next.js sample (examples/next) in Playwright against the shared SDK test server; skips without .sdk-test-server.json, fails in CI
 pnpm --filter orvano test:integration   # against the shared SDK test server (spec 0020); skips without .sdk-test-server.json, fails in CI
 cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
 cd sdks/dart/orvano && dart test -P integration   # against the shared SDK test server (spec 0020); fails with the start command when .sdk-test-server.json is missing
@@ -35,6 +36,9 @@ cd sdks/dart/orvano && dart test -P integration   # against the shared SDK test 
 - The TypeScript packages export their `.ts` sources directly (`exports` points at `src/`) inside the workspace; `orvano`'s `publishConfig` swaps in `dist/` (built by `tsconfig.build.json`) for publishing, with the server runtimes (`workerd`, `edge-light`, `worker`, `deno`, `bun`, `node`) before `browser` and `react-native`, which point `orvano/server` at the throwing `server-browser` module.
 - `ts/orvano/src/` runs on every runtime: no `node:` import, `process`, `Buffer`, `require`, `__dirname` or `console` (ESLint fails them); reach browser APIs only through `core/runtime.ts`.
 - In `ts/orvano/src/core/`: `create-transport.ts` (requests, retries, timeouts, the `Credential` hook), `session.ts` (the user session: store, refresh, sign out, events), `store.ts`, `email-link.ts`, `create-client.ts` and `create-admin-client.ts` (the two entry points), `errors.ts`, `options.ts`, `runtime.ts`. The refresh margin, refresh budget and `Retry-After` cap are constants there, not options.
+- In `ts/orvano/src/next/` (spec 0023): `server.ts` (the `orvano/next` entry), `proxy.ts`, `client.ts` and `client/` (`"use client"` modules), `server-client.ts`, `route-handlers.ts`, `provider.ts`, `config.ts`, `cookies.ts`, `jwt.ts`, `refresh.ts`, `errors.ts`. Only `src/next/` may import `next` (`next/headers.js`, `next/server.js`, `next/navigation.js`, with the `.js` ending, since Next has no exports map) or `react`; `client/` imports only `react`, `next/navigation.js` and its own siblings, and `proxy.ts` and what it imports never import `react` or the client, server or route handler modules (ESLint fails each). `process.env` is read only for `ORVANO_URL`, `NEXT_PUBLIC_ORVANO_URL` and `NEXT_PUBLIC_ORVANO_PROJECT`; the browser never reads `ORVANO_URL`.
+- `next` and `react` are optional peers of `orvano`, never `dependencies`; `test:dist` checks that, the `"use client"` line in the built client modules, and a Next.js consumer of the three entries.
+- `examples/next/` is the Next.js sample (`@orvano/example-next`, a workspace package): its Playwright suite runs in the `sdk-integration` CI job, and `ci-changes.sh` maps `examples/*` to the `web` and `sdk_integration` jobs.
 - In `dart/orvano/lib/src/client/`: `http_transport.dart` (requests, retries, timeouts, the abort race), `credentials.dart` (the internal key or session hook), `session.dart` (`SessionManager`: storage, adopt by answer shape, one refresh flight, sign out rules, `changes`), `auth_link.dart`, `errors.dart` (the sealed `OrvanoException` family), `orvano.dart` and `orvano_server.dart` (the two entry points), `validation.dart`, `seams.dart` (clock, random and delay for tests). The refresh margin, refresh window and `Retry-After` cap are constants there, not options.
 - The Dart package's floor is Dart 3.8 (`sdk: ^3.8.0`): hand written Dart uses nothing newer (no dot shorthands). CI runs it on the newest stable and on 3.8 with a `pubspec_overrides.yaml` for an older `test`. `orvanoSdkVersion` in `version.dart` must equal `pubspec.yaml`'s `version` (a test checks it).
 - Dart unit tests go through a fake `http.Client` (`test/support/`) or the fake transport; tests against a real server are tagged `integration` in `test/integration/`, which plain `dart test` skips (`dart_test.yaml`).
@@ -53,5 +57,6 @@ Declined: the Dart MCP server (`dart mcp-server`)
 - [0015 SDK generator](../docs/specs/0015-sdk-generator/index.md)
 - [0019 TypeScript SDK core](../docs/specs/0019-typescript-sdk-core/index.md)
 - [0020 Dart SDK core](../docs/specs/0020-dart-sdk-core/index.md)
+- [0023 Next.js helpers](../docs/specs/0023-nextjs-helpers/index.md)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._
