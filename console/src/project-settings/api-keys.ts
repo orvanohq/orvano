@@ -7,12 +7,13 @@ import type { ApiKey, ApiKeyId, ProjectId } from "@orvano/management";
 import { management } from "@/lib/api/transport";
 
 /**
- * The sixteen scopes (spec 0013, "The scope list"), in list order. A mirror of `ApiScopes` on the server; a
+ * The seventeen scopes (spec 0013, "The scope list", and spec 0026's `auth.forward_client_ip`), in list order. A mirror of `ApiScopes` on the server; a
  * Playwright test checks it against the `scopes` enum in `contract/openapi.json`.
  */
 export const apiScopes = [
   "auth.read",
   "auth.write",
+  "auth.forward_client_ip",
   "database.read",
   "database.write",
   "email.read",
@@ -30,6 +31,15 @@ export const apiScopes = [
 ] as const;
 
 export type ApiScope = (typeof apiScopes)[number];
+
+/**
+ * The scope a server rendered app's forwarding key holds (spec 0026, AC-15): it names each end user's address and
+ * calls nothing, so a key with it holds no other scope.
+ */
+export const forwardScope = "auth.forward_client_ip" satisfies ApiScope;
+
+/** Every scope a working key may hold: all but `forwardScope`. */
+export const workScopes = apiScopes.filter((s) => s !== forwardScope);
 
 /** The services, each with its read and write scope, for the create dialog. */
 export const scopeGroups: {

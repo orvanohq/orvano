@@ -191,6 +191,36 @@ export const serviceNav = {
 
 export const serviceNavItems: readonly NavItem[] = Object.values(serviceNav);
 
+/** One sub page of a service, a tab under its page header (spec 0026). */
+export type SubNavItem = {
+  /** The tab's text. */
+  label: string;
+  /** The page `<title>`. */
+  title: string;
+  /** The route without the `/console` base path, with its trailing slash. */
+  route: `/${string}`;
+};
+
+/**
+ * The Auth area's sub pages, in tab order (spec 0026, AC-17). The rail's Auth item stays current on each. Feature 28
+ * adds Users and Sign in methods here.
+ */
+export const authNav = {
+  emails: { label: "Emails", title: "Auth emails", route: "/project/auth/" },
+  security: {
+    label: "Security",
+    title: "Auth security",
+    route: "/project/auth/security/",
+  },
+} as const satisfies Record<string, SubNavItem>;
+
+export const authNavItems: readonly SubNavItem[] = Object.values(authNav);
+
+/** The sub pages of each rail item that has them, by the item's route. */
+const subNav: Record<string, readonly SubNavItem[]> = {
+  [serviceNav.auth.route]: authNavItems,
+};
+
 /** The service rail's link back to Projects. It is never the current item. */
 export const backToProjects = {
   label: "Projects",
@@ -215,15 +245,23 @@ export function railFor(pathname: string): RailKind {
     return "instance";
   }
   // Only known service routes: an unknown /project/… path is a not found page, which has no rail.
-  if (serviceNavItems.some((item) => item.route === path)) {
+  if (
+    serviceNavItems.some((item) => item.route === path) ||
+    Object.values(subNav).some((items) => items.some((i) => i.route === path))
+  ) {
     return "service";
   }
   return "none";
 }
 
+/** Whether `item` is the current page, or one of its sub pages is. */
 export function isCurrent(
   item: Pick<NavItem, "route">,
   pathname: string,
 ): boolean {
-  return item.route === normalisePath(pathname);
+  const path = normalisePath(pathname);
+  return (
+    item.route === path ||
+    (subNav[item.route]?.some((sub) => sub.route === path) ?? false)
+  );
 }

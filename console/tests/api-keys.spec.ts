@@ -5,7 +5,11 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import type { ApiKey, NewApiKey } from "@orvano/management";
 
-import { apiScopes } from "../src/project-settings/api-keys";
+import {
+  apiScopes,
+  forwardScope,
+  workScopes,
+} from "../src/project-settings/api-keys";
 
 import {
   expect,
@@ -189,7 +193,7 @@ test.describe("project settings, api keys", () => {
         expires_at: string | null;
       };
       expect(body.name).toBe("Backend");
-      expect(body.scopes).toEqual([...apiScopes]);
+      expect(body.scopes).toEqual([...workScopes]);
       expect(check(body.expires_at)).toBe(true);
     });
   }
@@ -221,6 +225,39 @@ test.describe("project settings, api keys", () => {
       new Date(2030, 5, 15, 23, 59, 59, 999).toISOString(),
     );
     expect(body.expires_at).toBe(local);
+  });
+
+  test("the forwarding scope stands alone: choosing it clears the others, and the reverse (spec 0026, AC-15)", async ({
+    page,
+    api,
+  }) => {
+    api.set("POST /v1/api_keys", { status: 201, body: created });
+    await page.goto(settings);
+    await hydrated(page);
+    await section(page).getByRole("button", { name: "Create API key" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create API key" });
+    await dialog.getByLabel("Name").fill("Next.js");
+    const forward = dialog.getByRole("checkbox", {
+      name: `Forward client addresses (${forwardScope})`,
+    });
+    const read = dialog.getByRole("checkbox", { name: /auth\.read/ });
+
+    await dialog.getByRole("button", { name: "Select all" }).click();
+    await expect(forward).not.toBeChecked();
+    await forward.click();
+    await expect(forward).toBeChecked();
+    await expect(read).not.toBeChecked();
+    await read.click();
+    await expect(forward).not.toBeChecked();
+    await read.click();
+    await forward.click();
+
+    await dialog.getByRole("button", { name: "Create key" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Your new API key" }),
+    ).toBeVisible();
+    const body = api.sent("POST /v1/api_keys")[0].body as { scopes: string[] };
+    expect(body.scopes).toEqual([forwardScope]);
   });
 
   test("no scope chosen is refused before any call, and the limit shows in the dialog", async ({
