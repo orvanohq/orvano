@@ -22,7 +22,7 @@ Set up once: run the stack (`dotnet run --project server/src/Orvano.AppHost`, or
 - [x] Start with `Auth:Passwordless:MagicLinkLifetime=00:04:00` or `PasscodeLifetime=01:00:01` → startup stops naming the setting; `PasswordlessSettingsTests` sees every metric → AC-14
 - [x] `contract export --check` and `generate --check` → both current; `ReaderTests` counts 72 operations → AC-15
 - [x] `pnpm --filter @orvano/website lint && pnpm --filter @orvano/website typecheck && pnpm --filter @orvano/website build && pnpm --filter @orvano/website test:e2e` → `/docs/start/passwordless-sign-in/` builds, sits in the sidebar after Email and password sign in, and `passwordless-sign-in.ts` compiles → AC-15
-- [ ] `deploy/smoke-test.sh` → the spec 0021 step sends a code, reads it from Mailpit and signs in, then sends a magic link, reads its token from Mailpit and signs in, all through Caddy → AC-15
+- [x] `deploy/smoke-test.sh` → the spec 0021 step sends a code, reads it from Mailpit and signs in, then sends a magic link, reads its token from Mailpit and signs in, all through Caddy → AC-15 (passed in CI on the pull request, run 47732975558)
 - [x] Specs 0006, 0009, 0016 and 0018, root `AGENTS.md` and the design spec's Methods line each carry the spec 0021 change → AC-15
 
 ## Value sourcing
