@@ -337,6 +337,13 @@ public static class ContractCases
                 var code = await c.Client.AuthorizeAsync(c.Stub, project, "google", pkce, ct);
                 return await c.Client.SendAsync(OAuthTestSupport.OAuthSignIn(project, code, pkce.Verifier), ct);
             },
+            // Spec 0025: a native sheet's ID token, minted by the stub.
+            ["auth.sign_in_with_id_token"] = async (c, ct) =>
+            {
+                var project = await OAuthCaseAsync(c, ct);
+                var (idToken, nonce) = OAuthTestSupport.NativeToken(c.Stub, "google");
+                return await c.Client.SendAsync(OAuthTestSupport.IdTokenSignIn(project, "google", idToken, nonce), ct);
+            },
             ["auth_template.get"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Get, "/magic_link", null, ct),
             ["auth_template.update"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Patch, "/magic_link", new { subject = "Sign in to {{app_name}}" }, ct),
             ["auth_template.reset"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Delete, "/magic_link", null, ct, customize: true),

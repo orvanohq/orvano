@@ -25,6 +25,8 @@ export type OrvanoErrorCode =
   | "auth.email_token_invalid"
   /** Not allowed */
   | "auth.forbidden"
+  /** ID token not valid */
+  | "auth.id_token_invalid"
   /** Another account is linked */
   | "auth.identity_conflict"
   /** Email or password is wrong */

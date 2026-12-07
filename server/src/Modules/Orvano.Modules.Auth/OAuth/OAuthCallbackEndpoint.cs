@@ -94,7 +94,7 @@ internal static partial class OAuthCallbackEndpoint
                 return StateInvalid(limiter, ip, metrics, name);
             }
 
-            if (!RedirectLink.TryCheck(locked.RedirectUrl, projects, projectId, out _, out _))
+            if (!RedirectLink.TryCheck(locked.RedirectUrl, projects, projectId, out _, out _, allowAppScheme: true))
             {
                 // The page's web platform was removed since the start: nowhere safe to send the browser.
                 await OAuthFlowStore.DeleteAsync(connection, transaction, stateHash, cancellationToken).ConfigureAwait(false);
@@ -174,7 +174,7 @@ internal static partial class OAuthCallbackEndpoint
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (!RedirectLink.TryBuild(flow.RedirectUrl, projects, projectId, code, OAuthFlowAnswers.Action, out var link, out _))
+        if (!RedirectLink.TryBuild(flow.RedirectUrl, projects, projectId, code, OAuthFlowAnswers.Action, out var link, out _, allowAppScheme: true))
         {
             // The platform went between the two checks: the code waits unused until it expires.
             return StateInvalid(limiter, ip, metrics, name);
@@ -199,7 +199,7 @@ internal static partial class OAuthCallbackEndpoint
 
         metrics.OAuthCallback(flow.Provider, result);
         LogFailed(logger, flow.ProjectId, flow.Provider, reason);
-        return RedirectLink.TryBuildError(flow.RedirectUrl, projects, flow.ProjectId, OAuthFlowAnswers.Action, errorCode, out var link)
+        return RedirectLink.TryBuildError(flow.RedirectUrl, projects, flow.ProjectId, OAuthFlowAnswers.Action, errorCode, out var link, allowAppScheme: true)
             ? SeeOther(context, link)
             : AuthErrors.OAuthStateInvalid.Problem("This sign in can no longer return to its page.");
     }

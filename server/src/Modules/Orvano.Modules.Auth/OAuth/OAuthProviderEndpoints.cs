@@ -174,7 +174,8 @@ internal static partial class OAuthProviderEndpoints
         var secret = draft.NewSecret is { } fresh
             ? await secrets.ProtectAsync(SecretScope.ForProject(projectId), OAuthProviderNames.SecretPurpose(name), fresh, name, cancellationToken).ConfigureAwait(false)
             : current!.Secret;
-        var saved = new OAuthProvider(projectId, name, draft.Enabled, draft.ClientId, secret, draft.AppleTeamId, draft.AppleKeyId, current?.CreatedAt ?? now, now);
+        var saved = new OAuthProvider(projectId, name, draft.Enabled, draft.ClientId, secret, draft.AppleTeamId, draft.AppleKeyId, draft.NativeClientIds,
+            current?.CreatedAt ?? now, now);
         await OAuthProviderStore.SaveAsync(connection, transaction, saved, cancellationToken).ConfigureAwait(false);
 
         IReadOnlyList<(string Name, object? Value)>? before = null;
@@ -182,7 +183,7 @@ internal static partial class OAuthProviderEndpoints
         if (current is not null)
         {
             var old = current.AuditFields();
-            var differs = after.Where((field, i) => !Equals(field.Value, old[i].Value)).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+            var differs = after.Where((field, i) => !SameValue(field.Value, old[i].Value)).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
             before = [.. old.Where(f => differs.Contains(f.Name))];
             after = [.. after.Where(f => differs.Contains(f.Name))];
         }
@@ -252,6 +253,11 @@ internal static partial class OAuthProviderEndpoints
 
         return ApiResults.NoContent();
     }
+
+    // A list field (native_client_ids) compares by its items, every other field by value.
+    private static bool SameValue(object? a, object? b) => a is IEnumerable<string> left && b is IEnumerable<string> right
+        ? left.SequenceEqual(right, StringComparer.Ordinal)
+        : Equals(a, b);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Saved the {Provider} sign in settings of the project {ProjectId} (enabled: {Enabled})")]
     private static partial void LogSaved(ILogger logger, string provider, ProjectId projectId, bool enabled);

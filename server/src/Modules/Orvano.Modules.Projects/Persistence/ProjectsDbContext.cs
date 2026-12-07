@@ -30,6 +30,12 @@ internal sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> opti
     public const string ListWebOrigins = "list_web_origins";
 
     /// <summary>
+    /// The <c>SECURITY DEFINER</c> function the same snapshot reads every <c>ios</c> and <c>android</c> identifier through,
+    /// lowercase, as app schemes for the OAuth start (spec 0025). Granted to the app login.
+    /// </summary>
+    public const string ListAppSchemes = "list_app_schemes";
+
+    /// <summary>
     /// The <c>SECURITY DEFINER</c> function the key stage finds a key by the hash of its secret through (spec 0013): the
     /// one read of keys across projects. Granted to the app login; only <c>ApiKeys/Identify/</c> names it.
     /// </summary>

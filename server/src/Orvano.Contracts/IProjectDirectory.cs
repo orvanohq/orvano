@@ -38,6 +38,15 @@ public interface IProjectDirectory
     /// <param name="projectId">The project.</param>
     /// <param name="origin">The origin to check.</param>
     bool IsRegisteredWebOrigin(ProjectId projectId, string origin);
+
+    /// <summary>
+    /// Whether <paramref name="scheme"/>, compared lowercase, is the identifier of one of the project's <c>ios</c> or
+    /// <c>android</c> platforms (spec 0025), so an OAuth start may send the person back to the app through it. Answered
+    /// from the same copy as <see cref="IsRegisteredWebOrigin"/>; an identifier that is not a URI scheme never matches.
+    /// </summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="scheme">The URI scheme of a redirect, such as <c>com.example.app</c>.</param>
+    bool IsRegisteredAppScheme(ProjectId projectId, string scheme);
 }
 
 /// <summary>A project, as other modules see it.</summary>

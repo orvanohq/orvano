@@ -201,6 +201,13 @@ errors:
     default_hint: "Serve Orvano over HTTPS (the Compose stack does), or use localhost."
     docs_path: "/docs/start/first-run/"
     type: "https://orvano.dev/errors/auth.https_required"
+  - code: "auth.id_token_invalid"
+    status: 400
+    title: "ID token not valid"
+    description: "The ID token from Google's or Apple's sign in sheet did not pass a check, or it was already used. `detail` names the first check that failed: `signature`, `issuer`, `audience`, `expired`, `issued_at`, `subject`, `nonce` or `used`. A token works once."
+    default_hint: "Sign in again to get a fresh token. For `audience`, add the app's client ID or bundle ID to the provider's `native_client_ids`; for `nonce`, send the raw nonce whose SHA-256 the app gave the sign in sheet."
+    docs_path: "/docs/start/google-and-apple-sign-in/"
+    type: "https://orvano.dev/errors/auth.id_token_invalid"
   - code: "auth.identity_conflict"
     status: 409
     title: "Another account is linked"

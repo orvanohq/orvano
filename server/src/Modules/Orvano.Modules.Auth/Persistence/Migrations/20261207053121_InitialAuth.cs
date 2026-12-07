@@ -80,6 +80,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     secret = table.Column<byte[]>(type: "bytea", nullable: false),
                     apple_team_id = table.Column<string>(type: "text", nullable: true),
                     apple_key_id = table.Column<string>(type: "text", nullable: true),
+                    native_client_ids = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]"),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
@@ -87,6 +88,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_oauth_providers", x => new { x.project_id, x.provider });
                     table.CheckConstraint("ck_oauth_providers_apple", "(provider = 'apple') = (apple_team_id IS NOT NULL) AND (apple_team_id IS NULL) = (apple_key_id IS NULL)");
+                    table.CheckConstraint("ck_oauth_providers_native_client_ids", "cardinality(native_client_ids) <= 10");
                     table.CheckConstraint("ck_oauth_providers_provider", "provider IN ('google', 'apple')");
                 });
 
@@ -145,6 +147,24 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_signing_keys", x => x.id);
                     table.CheckConstraint("ck_signing_keys_algorithm", "algorithm = 'ES256'");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "used_id_tokens",
+                schema: "auth",
+                columns: table => new
+                {
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    token_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    provider = table.Column<string>(type: "text", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_used_id_tokens", x => new { x.project_id, x.token_hash });
+                    table.CheckConstraint("ck_used_id_tokens_provider", "provider IN ('google', 'apple')");
+                    table.CheckConstraint("ck_used_id_tokens_token_hash", "octet_length(token_hash) = 32");
                 });
 
             migrationBuilder.CreateTable(
@@ -522,6 +542,12 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 filter: "retires_at IS NULL");
 
             migrationBuilder.CreateIndex(
+                name: "ix_used_id_tokens_expires_at",
+                schema: "auth",
+                table: "used_id_tokens",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_user_identities_project_id_provider_subject",
                 schema: "auth",
                 table: "user_identities",
@@ -606,6 +632,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
             migrationBuilder.EnableProjectWall("auth", "oauth_providers");
             migrationBuilder.EnableProjectWall("auth", "oauth_flows");
             migrationBuilder.EnableProjectWall("auth", "user_identities");
+            migrationBuilder.EnableProjectWall("auth", "used_id_tokens");
 
             // Spec 0016: the one read of sessions across projects, by the hash of a real refresh token only. Runs as its
             // owner, which passes the wall, and answers only IDs and which hash matched.
@@ -675,6 +702,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "signing_keys",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "used_id_tokens",
                 schema: "auth");
 
             migrationBuilder.DropTable(

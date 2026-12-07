@@ -28,8 +28,9 @@ internal sealed class StartOAuthRequest
 {
     /// <summary>
     /// The page of your app the sign in ends on, on the origin of one of the project's web platforms, <c>https</c> or a
-    /// loopback host. Orvano sends the browser there with <c>orvano_token</c> and <c>orvano_action=oauth</c>, or
-    /// <c>orvano_error</c> when the sign in failed.
+    /// loopback host; or, for a mobile app, <c>&lt;scheme&gt;://&lt;host&gt;</c> whose scheme is the identifier of one of
+    /// the project's <c>ios</c> or <c>android</c> platforms (spec 0025). Orvano sends the browser there with
+    /// <c>orvano_token</c> and <c>orvano_action=oauth</c>, or <c>orvano_error</c> when the sign in failed.
     /// </summary>
     [Required]
     public required string RedirectUrl { get; init; }
@@ -100,7 +101,7 @@ internal static class OAuthStartEndpoint
         }
 
         var errors = new List<FieldError>();
-        if (!RedirectLink.TryCheck(request.RedirectUrl, projects, project.ProjectId, out var page, out var refusal))
+        if (!RedirectLink.TryCheck(request.RedirectUrl, projects, project.ProjectId, out var page, out var refusal, allowAppScheme: true))
         {
             errors.Add(new FieldError("body", "redirect_url", refusal.Code, refusal.Reason));
         }

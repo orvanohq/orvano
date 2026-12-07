@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 /// The provisioned server `tools/Orvano.SdkTestServer` started (spec 0020, "Test server file").
@@ -14,6 +15,8 @@ final class TestServer {
     this.mailpitUrl,
     this.redirectUrl,
     this.oauthProviders,
+    this.oidcUrl,
+    this.appScheme,
   );
 
   /// Reads the file named by `ORVANO_TEST_SERVER`, else `.sdk-test-server.json` at the repo root.
@@ -36,6 +39,8 @@ final class TestServer {
       json['mailpit_url']! as String,
       json['redirect_url']! as String,
       (json['oauth_providers'] as String? ?? '').split(' '),
+      json['oidc_url'] as String?,
+      json['app_scheme'] as String?,
     );
   }
 
@@ -47,6 +52,45 @@ final class TestServer {
 
   /// The providers the stub serves (spec 0022), empty when the server started none.
   final List<String> oauthProviders;
+
+  /// The stub provider's base address (spec 0025), null when the server predates it.
+  final String? oidcUrl;
+
+  /// The app scheme the project's ios and android platforms register (spec 0025).
+  final String? appScheme;
+
+  /// Spec 0025: an ID token as a native sign in sheet would give it, minted by the stub for [audience], with the raw
+  /// nonce the app sends to Orvano. The stub is given the lowercase hex SHA-256 of that nonce, as the sheet would be.
+  Future<({String idToken, String nonce})> nativeToken(
+    String provider,
+    String audience, {
+    String? subject,
+    String? email,
+  }) async {
+    final base = oidcUrl;
+    if (base == null) {
+      throw StateError(
+        'This SDK test server has no oidc_url; restart tools/Orvano.SdkTestServer.',
+      );
+    }
+    final nonce = base64Url
+        .encode(List<int>.generate(32, (_) => _random.nextInt(256)))
+        .replaceAll('=', '');
+    final response = await http.post(
+      Uri.parse('$base/$provider/native_token'),
+      body: {
+        'aud': audience,
+        'nonce': sha256.convert(utf8.encode(nonce)).toString(),
+        'sub': ?subject,
+        'email': ?email,
+      },
+    );
+    if (response.statusCode != 200) {
+      throw StateError('The stub answered ${response.statusCode}.');
+    }
+    final json = jsonDecode(response.body) as Map<String, Object?>;
+    return (idToken: json['id_token']! as String, nonce: nonce);
+  }
 
   /// Follows [hops] `303` redirects by hand, as a browser would, and answers where the last one points.
   Future<Uri> followRedirects(Uri start, int hops) async {

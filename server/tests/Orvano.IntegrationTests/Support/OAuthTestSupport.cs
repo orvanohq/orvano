@@ -164,6 +164,51 @@ public static class OAuthTestSupport
         return await JsonAsync(await client.SendAsync(OAuthSignIn(project, code, pkce.Verifier), cancellationToken), HttpStatusCode.Created, cancellationToken);
     }
 
+    /// <summary>The app scheme of spec 0025's tests: the identifier of the project's ios and android platforms.</summary>
+    public const string AppScheme = "com.orvano.example";
+
+    /// <summary>A raw nonce as the Flutter package makes one: 32 random bytes, base64url without padding (43 characters).</summary>
+    public static string NewNonce() => WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+
+    /// <summary>The value a sign in sheet is given for <paramref name="nonce"/>: the lowercase hex of its SHA-256.</summary>
+    public static string NonceHash(string nonce) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(nonce)));
+
+    /// <summary>A native ID token from the stub for <paramref name="audience"/> (the provider's client ID when absent), and its raw nonce.</summary>
+    public static (string IdToken, string Nonce) NativeToken(OidcStub.OidcStub stub, string provider, string? audience = null, StubAccount? account = null,
+        TimeSpan? lifetime = null)
+    {
+        ArgumentNullException.ThrowIfNull(stub);
+        var nonce = NewNonce();
+        var aud = audience ?? (provider == OidcStub.OidcStub.Google ? stub.GoogleClientId : stub.AppleClientId);
+        return (stub.IssueIdToken(provider, aud, NonceHash(nonce), account, lifetime), nonce);
+    }
+
+    /// <summary>The native sign in request (spec 0025), anonymous with the project header.</summary>
+    public static HttpRequestMessage IdTokenSignIn(string project, string provider, string idToken, string nonce, string? name = null, object? createUser = null,
+        string? peer = null)
+    {
+        var body = new Dictionary<string, object?> { ["id_token"] = idToken, ["nonce"] = nonce };
+        if (name is not null)
+        {
+            body["name"] = name;
+        }
+
+        if (createUser is not null)
+        {
+            body["create_user"] = createUser;
+        }
+
+        return Anonymous(HttpMethod.Post, $"/v1/auth/oauth/{provider}/id_token", project, body, peer);
+    }
+
+    /// <summary>Signs in with a fresh stub minted token and answers the token body.</summary>
+    public static async Task<JsonElement> SignInWithIdTokenAsync(this HttpClient client, OidcStub.OidcStub stub, string project, string provider,
+        CancellationToken cancellationToken, string? audience = null)
+    {
+        var (idToken, nonce) = NativeToken(stub, provider, audience);
+        return await JsonAsync(await client.SendAsync(IdTokenSignIn(project, provider, idToken, nonce), cancellationToken), HttpStatusCode.Created, cancellationToken);
+    }
+
     /// <summary>The handler's answer inside a dry run's envelope, after checking the status it would have had.</summary>
     public static async Task<JsonElement> DryRunResultAsync(HttpResponseMessage response, int status, CancellationToken cancellationToken)
     {

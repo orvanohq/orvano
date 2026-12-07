@@ -88,7 +88,7 @@ internal sealed record ProviderExchangeRequest(OAuthProvider Provider, SecretVal
 /// keys through one <see cref="ConfigurationManager{T}"/> per discovery URL (the last good copy kept when a refresh
 /// fails), the code exchange through the named <see cref="HttpClient"/> <c>oauth</c>, and the ID token checks of AC-5.
 /// </summary>
-internal sealed class ProviderClient(IHttpClientFactory httpClients, IOptions<AuthOptions> options, TimeProvider time)
+internal sealed partial class ProviderClient(IHttpClientFactory httpClients, IOptions<AuthOptions> options, TimeProvider time)
 {
     /// <summary>The named <see cref="HttpClient"/>: no redirects followed, no trace headers, no loggers.</summary>
     public const string ClientName = "oauth";
@@ -199,9 +199,7 @@ internal sealed class ProviderClient(IHttpClientFactory httpClients, IOptions<Au
         string? appleUser, CancellationToken cancellationToken)
     {
         var handler = new JsonWebTokenHandler { MapInboundClaims = false };
-        var issuers = provider.Provider == OAuthProviderNames.Google && document.Issuer == "https://" + GoogleBareIssuer
-            ? new[] { document.Issuer, GoogleBareIssuer }
-            : new[] { document.Issuer };
+        var issuers = IssuersOf(provider.Provider, document.Issuer);
         var parameters = new TokenValidationParameters
         {
             ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
@@ -266,8 +264,12 @@ internal sealed class ProviderClient(IHttpClientFactory httpClients, IOptions<Au
         return new ProviderExchange(new ProviderClaims(subject, email, EmailVerified(token), name), null);
     }
 
+    // The discovery issuer, and for Google also the bare accounts.google.com its tokens may carry (spec 0022).
+    private static string[] IssuersOf(string provider, string issuer) =>
+        provider == OAuthProviderNames.Google && issuer == "https://" + GoogleBareIssuer ? [issuer, GoogleBareIssuer] : [issuer];
+
     // email_verified as a JSON boolean or the strings "true" and "false"; anything else, or none, is false.
-    private static bool EmailVerified(JsonWebToken token)
+    internal static bool EmailVerified(JsonWebToken token)
     {
         if (token.TryGetPayloadValue<bool>("email_verified", out var verified))
         {

@@ -3,8 +3,9 @@ using System.Text.RegularExpressions;
 namespace Orvano.ArchitectureTests;
 
 /// <summary>
-/// <c>projects.list_web_origins()</c> is the one read across projects (spec 0012, "Security model"): a small opening in
-/// the second wall, for CORS only. Only the Projects module's <c>Cors</c> folder may call it; the module's
+/// <c>projects.list_web_origins()</c> and <c>projects.list_app_schemes()</c> are the reads across projects (spec 0012,
+/// "Security model"; spec 0025): small openings in the second wall, for CORS and redirect checks only. Only the Projects
+/// module's <c>Cors</c> folder may call them; the module's
 /// <c>Persistence</c> folder declares it (the migration and the grant). Tests and docs are not scanned.
 /// </summary>
 public sealed partial class WebOriginsAllowListTests
@@ -27,17 +28,19 @@ public sealed partial class WebOriginsAllowListTests
             .ToList();
 
         Assert.True(offenders.Count == 0,
-            $"Only the Projects module's Cors folder may name list_web_origins (spec 0012). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
+            $"Only the Projects module's Cors folder may name list_web_origins or list_app_schemes (specs 0012, 0025). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
     }
 
     [Theory]
     [InlineData("const string Sql = \"SELECT * FROM projects.list_web_origins()\";")]
     [InlineData("var sql = \"select project_id from LIST_WEB_ORIGINS()\";")]
+    [InlineData("const string Sql = \"SELECT * FROM projects.list_app_schemes()\";")]
     public void The_scan_catches_a_planted_call(string source) => Assert.True(NamesFunction(source));
 
     [Theory]
     [InlineData("var origins = snapshot.IsKnown(origin);")]
     [InlineData("SELECT * FROM projects.list_web_origins_archive")]
+    [InlineData("SELECT * FROM projects.list_app_schemes_old")]
     public void The_scan_leaves_other_names_alone(string source) => Assert.False(NamesFunction(source));
 
     [Fact]
@@ -65,6 +68,6 @@ public sealed partial class WebOriginsAllowListTests
         }
     }
 
-    [GeneratedRegex(@"\blist_web_origins\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(list_web_origins|list_app_schemes)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FunctionName();
 }

@@ -20,6 +20,12 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
     public const string AdminEmail = "admin@sdk-tests.localhost";
     public const string PlatformOrigin = "http://app.localhost";
 
+    /// <summary>Spec 0025: the identifier of the test project's ios and android platforms, and so its app scheme.</summary>
+    public const string AppScheme = "com.orvano.example";
+
+    /// <summary>Spec 0025: the Google iOS client ID the test project accepts as a native audience.</summary>
+    public const string GoogleIosClientId = "stub-ios-client.apps.example.com";
+
     private readonly HttpClient _client = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
     {
         BaseAddress = host,
@@ -89,6 +95,18 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
             await ExpectAsync(platform, HttpStatusCode.Created, "POST /v1/platforms");
         }
 
+        // Spec 0025: the sample app's ios and android platforms, whose identifier is its app scheme.
+        foreach (var type in new[] { "ios", "android" })
+        {
+            using var mobile = await SendAsync(HttpMethod.Post, "/v1/platforms", new JsonObject
+            {
+                ["type"] = type,
+                ["name"] = $"SDK tests {type}",
+                ["identifier"] = AppScheme,
+            }, project, cancellationToken);
+            await ExpectAsync(mobile, HttpStatusCode.Created, "POST /v1/platforms");
+        }
+
         using (var smtp = await SendAsync(HttpMethod.Patch, "/v1/email/smtp", new JsonObject
         {
             ["host"] = "127.0.0.1",
@@ -109,13 +127,14 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
         return new Provisioned(project, secret);
     }
 
-    /// <summary>Saves the stub's Google and Apple clients in <paramref name="project"/> (spec 0022).</summary>
+    /// <summary>Saves the stub's Google and Apple clients in <paramref name="project"/> (spec 0022), with spec 0025's native client IDs.</summary>
     public async Task SaveOAuthProvidersAsync(string project, OidcStub.OidcStub stub, CancellationToken cancellationToken)
     {
         using (var google = await SendAsync(HttpMethod.Patch, "/v1/oauth_providers/google", new JsonObject
         {
             ["client_id"] = stub.GoogleClientId,
             ["client_secret"] = stub.GoogleClientSecret,
+            ["native_client_ids"] = new JsonArray(GoogleIosClientId),
         }, project, cancellationToken))
         {
             await ExpectAsync(google, HttpStatusCode.OK, "PATCH /v1/oauth_providers/google");
@@ -127,6 +146,7 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
             ["apple_team_id"] = stub.AppleTeamId,
             ["apple_key_id"] = stub.AppleKeyId,
             ["apple_private_key"] = stub.ApplePrivateKeyPem,
+            ["native_client_ids"] = new JsonArray(AppScheme),
         }, project, cancellationToken);
         await ExpectAsync(apple, HttpStatusCode.OK, "PATCH /v1/oauth_providers/apple");
     }

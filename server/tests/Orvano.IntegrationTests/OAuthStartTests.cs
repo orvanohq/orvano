@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Orvano.OidcStub;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.OAuthTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
 using static Orvano.IntegrationTests.UserTestSupport;
 
@@ -159,5 +160,64 @@ public sealed class OAuthStartTests(PostgresFixture postgres, OidcStubFixture oi
 
         Assert.Equal(JsonValueKind.Null, body.GetProperty("authorization_url").ValueKind);
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
+    }
+
+    [Fact]
+    public async Task A_registered_app_scheme_is_a_redirect_and_the_callback_returns_to_it()
+    {
+        var stub = oidc.Reset();
+        var (host, owner, admin) = await StartWithOAuthAsync(postgres, stub, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.OAuthProjectAsync(admin, Cancel);
+        await client.CreatePlatformAsync(admin, project, "ios", "com.orvano.Example", Cancel, "iOS");
+        await client.CreatePlatformAsync(admin, project, "android", "com.orvano.droid", Cancel, "Android");
+        await client.CreatePlatformAsync(admin, project, "android", "com.orvano.under_score", Cancel, "Underscore");
+        await client.SaveProvidersAsync(stub, admin, project, Cancel);
+
+        // A registered ios identifier, compared lowercase, and a registered android one.
+        foreach (var url in new[] { "com.orvano.example://auth", "COM.ORVANO.EXAMPLE://auth/done?x=1", "com.orvano.droid://auth" })
+        {
+            await JsonAsync(await client.SendAsync(Start(project, "google", Pkce.New(), url), Cancel), HttpStatusCode.OK, Cancel);
+        }
+
+        // An unregistered scheme, a package with '_', no host, and schemes no platform can have are refused.
+        foreach (var url in new[] { "com.other.app://auth", "com.orvano.under_score://auth", "com.orvano.example:/auth", "com.orvano.example://", "javascript://auth", "intent://auth" })
+        {
+            var problem = await ApiTestHost.ProblemAsync(await client.SendAsync(Start(project, "google", Pkce.New(), url), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+            Assert.Contains(problem.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "redirect_url");
+        }
+
+        // The callback sends the browser to the app scheme with the one time code.
+        var pkce = Pkce.New();
+        var start = await JsonAsync(await client.SendAsync(Start(project, "google", pkce, "com.orvano.example://auth"), Cancel), HttpStatusCode.OK, Cancel);
+        using var back = await client.CallbackAsync(stub.Approve(start.GetProperty("authorization_url").GetString()!), Cancel);
+        Assert.Equal(HttpStatusCode.SeeOther, back.StatusCode);
+        var location = back.Headers.Location!.ToString();
+        Assert.StartsWith("com.orvano.example://auth/?", location, StringComparison.Ordinal);
+        Assert.Contains("orvano_action=oauth", location, StringComparison.Ordinal);
+        var code = QueryHelpers.ParseQuery(new Uri(location).Query)["orvano_token"].ToString();
+        var flows = await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel);
+        await JsonAsync(await client.SendAsync(OAuthSignIn(project, code, pkce.Verifier), Cancel), HttpStatusCode.Created, Cancel);
+        Assert.Equal(flows - 1, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
+    }
+
+    [Fact]
+    public async Task A_flow_whose_app_scheme_platform_was_removed_answers_400_with_no_redirect()
+    {
+        var stub = oidc.Reset();
+        var (host, _, admin) = await StartWithOAuthAsync(postgres, stub, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.OAuthProjectAsync(admin, Cancel);
+        var platform = await client.CreatePlatformAsync(admin, project, "ios", "com.orvano.example", Cancel, "iOS");
+        await client.SaveProvidersAsync(stub, admin, project, Cancel);
+        var start = await JsonAsync(await client.SendAsync(Start(project, "google", Pkce.New(), "com.orvano.example://auth"), Cancel), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/platforms/{platform.GetProperty("id").GetString()}", admin, project), Cancel)).StatusCode);
+
+        using var back = await client.CallbackAsync(stub.Approve(start.GetProperty("authorization_url").GetString()!), Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, back.StatusCode);
+        Assert.Null(back.Headers.Location);
     }
 }

@@ -48,7 +48,7 @@ public static class ProjectsModule
         services.AddSingleton<IValidateOptions<ProjectsOptions>, ProjectsOptionsValidator>();
         services.AddOrvanoDbContext<ProjectsDbContext>(
             ProjectsDbContext.Schema,
-            functions: [ProjectsDbContext.ListWebOrigins, ProjectsDbContext.FindApiKey],
+            functions: [ProjectsDbContext.ListWebOrigins, ProjectsDbContext.ListAppSchemes, ProjectsDbContext.FindApiKey],
             startupTask: async (provider, cancellationToken) =>
             {
                 await provider.GetRequiredService<ProjectProvisioner>().RepairAllAsync(cancellationToken).ConfigureAwait(false);

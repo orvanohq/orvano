@@ -7,10 +7,10 @@ dotnet run --project tools/Orvano.SdkTestServer                      # from the 
 dotnet run --project tools/Orvano.SdkTestServer -- --no-build        # when the host is already built in Release
 ```
 
-It starts Postgres 17 and Mailpit with Testcontainers, starts the OIDC stub provider (`tools/Orvano.OidcStub`, spec 0022) on a free loopback port, builds and runs `server/src/Orvano.Host` on a free `127.0.0.1` port, then provisions it through the public API: it claims the instance, waits for the admin member, creates the project `sdk-tests`, registers the web platform `http://app.localhost`, points SMTP at Mailpit, saves the stub's Google and Apple clients (the host's discovery settings point at the stub) and creates a server key holding every scope. When it prints `Ready: <file>`, the file holds:
+It starts Postgres 17 and Mailpit with Testcontainers, starts the OIDC stub provider (`tools/Orvano.OidcStub`, spec 0022) on a free loopback port, builds and runs `server/src/Orvano.Host` on a free `127.0.0.1` port, then provisions it through the public API: it claims the instance, waits for the admin member, creates the project `sdk-tests`, registers the web platform `http://app.localhost` and an `ios` and an `android` platform `com.orvano.example` (spec 0025, the Flutter sample's app scheme), points SMTP at Mailpit, saves the stub's Google and Apple clients with their native client IDs (`stub-ios-client.apps.example.com` for Google, `com.orvano.example` for Apple; the host's discovery settings point at the stub) and creates a server key holding every scope. When it prints `Ready: <file>`, the file holds:
 
 ```json
-{"url":"http://127.0.0.1:<port>","project":"prj_…","server_key":"ork_…","mailpit_url":"http://127.0.0.1:<port>","redirect_url":"http://app.localhost/auth","oauth_providers":"google apple"}
+{"url":"http://127.0.0.1:<port>","project":"prj_…","server_key":"ork_…","mailpit_url":"http://127.0.0.1:<port>","redirect_url":"http://app.localhost/auth","oauth_providers":"google apple","oidc_url":"http://127.0.0.1:<port>","app_scheme":"com.orvano.example"}
 ```
 
 | Option | What it does |
@@ -24,6 +24,6 @@ It runs until Ctrl+C or `SIGTERM`, then stops the host, removes the containers a
 
 The host runs with rate limits off, the breached password check off and a refresh reuse grace of zero, so tests are fast and never reach the internet. Those paths are proven by unit tests instead.
 
-The stub approves every sign in at once as one fixed account, so a test plays the browser: it opens the `authorization_url` without following redirects, follows the stub's `303` to Orvano's callback and that one's `303` to the app page, and hands that address to the SDK.
+The stub approves every sign in at once as one fixed account, so a test plays the browser: it opens the `authorization_url` without following redirects, follows the stub's `303` to Orvano's callback and that one's `303` to the app page, and hands that address to the SDK. For a native sign in (spec 0025) a test asks the stub for an ID token instead: `POST {oidc_url}/{google|apple}/native_token` with the form fields `aud`, `nonce` (the lowercase hex SHA-256 of the raw nonce) and optionally `sub`, `email`, `email_verified` and `name` answers `{"id_token": "…"}`.
 
 The tool references only `Orvano.OidcStub`, and none references it (`ReferenceRules.cs`).

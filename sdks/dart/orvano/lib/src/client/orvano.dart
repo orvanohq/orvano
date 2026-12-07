@@ -70,7 +70,9 @@ final class Orvano extends ClientServices {
   /// It makes a PKCE verifier, keeps it in the client's session storage (one per client, so a second start replaces the first),
   /// and sends its `S256` challenge. Open [OAuthStart.authorizationUrl] in the browser (a Flutter app uses an auth
   /// session that returns to [redirectUrl]); when the person comes back to [redirectUrl], pass that address to
-  /// [OrvanoSession.handleLink], which signs them in. [redirectUrl] must be on one of the project's web platforms.
+  /// [OrvanoSession.handleLink], which signs them in. [redirectUrl] may be a web page on one of the project's web
+  /// platforms, or an app scheme address `<scheme>://<host>` whose scheme is the identifier of one of the project's
+  /// `ios` or `android` platforms (spec 0025; `orvano_flutter` uses `<appScheme>://auth`).
   /// With [createUser] false, only people who already have a user may sign in.
   ///
   /// The answer holds a one time secret: open it, never log or share it.
