@@ -1,0 +1,22 @@
+name: orvano_example_flutter
+description: The Orvano Flutter sample app (spec 0025).
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  orvano_flutter:
+    path: ../../sdks/dart/orvano_flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

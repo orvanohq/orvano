@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
 using Orvano.OidcStub;
@@ -12,6 +13,8 @@ namespace Orvano.IntegrationTests;
 /// No OAuth secret leaks (spec 0022, AC-13): with <c>Debug</c> logs, across both provider saves, Google and Apple sign
 /// ins, a failed callback and a wrong verifier, no log, response body or platform row holds a client secret, the Apple
 /// key, a state, a provider code, a one time code, a verifier, a nonce or an ID token, and no audit row holds an email.
+/// Spec 0025 (AC-8) adds native ID token sign ins: no token, nonce or token hash outside <c>auth.used_id_tokens</c>,
+/// which holds only the hash.
 /// </summary>
 public sealed class OAuthLeakTests(PostgresFixture postgres, OidcStubFixture oidc) : IClassFixture<PostgresFixture>, IClassFixture<OidcStubFixture>
 {
@@ -73,6 +76,27 @@ public sealed class OAuthLeakTests(PostgresFixture postgres, OidcStubFixture oid
             Assert.Equal("auth.oauth_failed", RedirectQuery(back)["orvano_error"]);
         }
 
+        // Native ID tokens (spec 0025, AC-8): a sign in, the same token again, and a token for an audience not saved.
+        stub.Fault = StubFault.None;
+        stub.Account = NewAccount();
+        emails.Add(stub.Account.Email!);
+        var subject = stub.Account.Subject;
+        var (idToken, idNonce) = NativeToken(stub, OidcStub.OidcStub.Google);
+        var (wrong, wrongNonce) = NativeToken(stub, OidcStub.OidcStub.Google, audience: "not-saved.apps.example.com");
+        var tokenHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(idToken)));
+        secrets.AddRange([idToken, idNonce, NonceHash(idNonce), tokenHash, wrong, wrongNonce, NonceHash(wrongNonce)]);
+        await JsonAsync(await SendAsync(IdTokenSignIn(project, OidcStub.OidcStub.Google, idToken, idNonce)), HttpStatusCode.Created, Cancel);
+        await ApiTestHost.ProblemAsync(await SendAsync(IdTokenSignIn(project, OidcStub.OidcStub.Google, idToken, idNonce)), HttpStatusCode.BadRequest, "auth.id_token_invalid");
+        await ApiTestHost.ProblemAsync(await SendAsync(IdTokenSignIn(project, OidcStub.OidcStub.Google, wrong, wrongNonce)), HttpStatusCode.BadRequest, "auth.id_token_invalid");
+
+        // auth.used_id_tokens holds the token's hash and nothing else that names it or the person.
+        var used = await ScalarAsync<string>(owner, "SELECT coalesce(string_agg(t::text, E'\\n'), '') FROM auth.used_id_tokens t", Cancel);
+        Assert.Contains(tokenHash, used, StringComparison.Ordinal);
+        foreach (var value in new[] { idToken, idNonce, NonceHash(idNonce), subject, stub.Account.Email! })
+        {
+            Assert.DoesNotContain(value, used, StringComparison.Ordinal);
+        }
+
         Assert.NotNull(stub.LastTokenRequest);
         var rows = new StringBuilder();
         await host.Jobs().RunJobsOnceAsync(Cancel);
@@ -98,6 +122,10 @@ public sealed class OAuthLeakTests(PostgresFixture postgres, OidcStubFixture oid
 
             Assert.False(text.Contains("eyJ", StringComparison.Ordinal), $"The {where} hold a JWT.");
         }
+
+        // The native sign in logs no email or subject either (spec 0025, AC-8).
+        Assert.DoesNotContain(subject, haystacks["logs"], StringComparison.Ordinal);
+        Assert.DoesNotContain(emails[^1], haystacks["logs"], StringComparison.OrdinalIgnoreCase);
 
         var audit = await ScalarAsync<string>(owner, "SELECT coalesce(string_agg(t::text, E'\\n'), '') FROM core.audit_events t", Cancel);
         Assert.Contains("user.identity_linked", audit, StringComparison.Ordinal);

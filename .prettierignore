@@ -24,3 +24,7 @@ sdks/ts/*/test/fixture/
 
 # Written by dart pub get (the Dart docs samples, spec 0020).
 .dart_tool/
+
+# The Flutter sample and docs samples (spec 0025): dart format and Flutter's own project files, not Prettier.
+examples/flutter/
+website/samples/flutter/
