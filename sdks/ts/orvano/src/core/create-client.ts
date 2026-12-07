@@ -7,6 +7,12 @@ import {
 import { createTransport } from "./create-transport.ts";
 import { emailLinkHandler, type EmailLinkResult } from "./email-link.ts";
 import {
+  OAuthVerifiers,
+  oauthStarter,
+  type OAuthStartResult,
+  type StartOAuthOptions,
+} from "./oauth.ts";
+import {
   checkFetch,
   checkProject,
   checkRetries,
@@ -36,8 +42,17 @@ export type OrvanoClient = ClientServices & {
   /** The signed in user's session on this device. */
   readonly session: OrvanoSession;
   /**
-   * Handles an Orvano email link (default: the page's own address): verifies an email, signs in with a magic link,
-   * or answers a reset token. Answers `null` when the address holds no link.
+   * Starts a Google or Apple sign in (spec 0022): keeps a PKCE verifier in `storage`, asks Orvano for the provider's
+   * address and, in a browser page, goes there. The provider sends the browser back to `redirectUrl`, which calls
+   * `handleEmailLink` to finish. A second start replaces the first one's verifier.
+   */
+  readonly startOAuth: (
+    options: StartOAuthOptions,
+  ) => Promise<OAuthStartResult>;
+  /**
+   * Handles an Orvano email link or sign in landing (default: the page's own address): verifies an email, signs in
+   * with a magic link or a Google or Apple sign in, or answers a reset token. Answers `null` when the address holds
+   * no link.
    */
   readonly handleEmailLink: (
     url?: string | URL,
@@ -98,6 +113,7 @@ export function createClient(options: ClientOptions): OrvanoClient {
     credential: session,
   });
   const services = createClientServices(transport);
+  const verifiers = new OAuthVerifiers(store, project);
 
   return {
     ...services,
@@ -107,7 +123,8 @@ export function createClient(options: ClientOptions): OrvanoClient {
       onChange: (listener) => session.onChange(listener),
       clear: () => session.clear(),
     },
-    handleEmailLink: emailLinkHandler(services.auth),
+    startOAuth: oauthStarter(services.auth, verifiers),
+    handleEmailLink: emailLinkHandler(services.auth, verifiers),
     dispose: () => {
       session.dispose();
     },

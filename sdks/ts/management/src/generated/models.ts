@@ -281,6 +281,19 @@ export type NewApiKey = {
   secret: string | null;
 };
 
+export type OAuthProvider = {
+  provider: string;
+  configured: boolean;
+  enabled: boolean;
+  client_id: string | null;
+  apple_team_id: string | null;
+  apple_key_id: string | null;
+  has_secret: boolean;
+  callback_url: string;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
 export type OrganizationId = `org_${string}`;
 
 export type Platform = {
@@ -421,6 +434,15 @@ export type UpdateAuthTemplateRequest = {
 
 export type UpdateMemberRequest = {
   role?: string;
+};
+
+export type UpdateOAuthProviderRequest = {
+  enabled?: boolean | null;
+  client_id?: string | null;
+  client_secret?: string | null;
+  apple_team_id?: string | null;
+  apple_key_id?: string | null;
+  apple_private_key?: string | null;
 };
 
 export type UpdatePlatformRequest = {

@@ -109,6 +109,28 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
         return new Provisioned(project, secret);
     }
 
+    /// <summary>Saves the stub's Google and Apple clients in <paramref name="project"/> (spec 0022).</summary>
+    public async Task SaveOAuthProvidersAsync(string project, OidcStub.OidcStub stub, CancellationToken cancellationToken)
+    {
+        using (var google = await SendAsync(HttpMethod.Patch, "/v1/oauth_providers/google", new JsonObject
+        {
+            ["client_id"] = stub.GoogleClientId,
+            ["client_secret"] = stub.GoogleClientSecret,
+        }, project, cancellationToken))
+        {
+            await ExpectAsync(google, HttpStatusCode.OK, "PATCH /v1/oauth_providers/google");
+        }
+
+        using var apple = await SendAsync(HttpMethod.Patch, "/v1/oauth_providers/apple", new JsonObject
+        {
+            ["client_id"] = stub.AppleClientId,
+            ["apple_team_id"] = stub.AppleTeamId,
+            ["apple_key_id"] = stub.AppleKeyId,
+            ["apple_private_key"] = stub.ApplePrivateKeyPem,
+        }, project, cancellationToken);
+        await ExpectAsync(apple, HttpStatusCode.OK, "PATCH /v1/oauth_providers/apple");
+    }
+
     public void Dispose() => _client.Dispose();
 
     /// <summary>Every value of the scopes enum of the create key request in <c>contract/openapi.json</c>.</summary>

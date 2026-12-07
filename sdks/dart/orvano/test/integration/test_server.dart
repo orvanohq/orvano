@@ -13,6 +13,7 @@ final class TestServer {
     this.serverKey,
     this.mailpitUrl,
     this.redirectUrl,
+    this.oauthProviders,
   );
 
   /// Reads the file named by `ORVANO_TEST_SERVER`, else `.sdk-test-server.json` at the repo root.
@@ -34,6 +35,7 @@ final class TestServer {
       json['server_key']! as String,
       json['mailpit_url']! as String,
       json['redirect_url']! as String,
+      (json['oauth_providers'] as String? ?? '').split(' '),
     );
   }
 
@@ -42,6 +44,30 @@ final class TestServer {
   final String serverKey;
   final String mailpitUrl;
   final String redirectUrl;
+
+  /// The providers the stub serves (spec 0022), empty when the server started none.
+  final List<String> oauthProviders;
+
+  /// Follows [hops] `303` redirects by hand, as a browser would, and answers where the last one points.
+  Future<Uri> followRedirects(Uri start, int hops) async {
+    final client = http.Client();
+    try {
+      var next = start;
+      for (var hop = 0; hop < hops; hop++) {
+        final request = http.Request('GET', next)..followRedirects = false;
+        final response = await client.send(request);
+        await response.stream.drain<void>();
+        final location = response.headers['location'];
+        if (response.statusCode != 303 || location == null) {
+          throw StateError('$next answered ${response.statusCode}.');
+        }
+        next = next.resolve(location);
+      }
+      return next;
+    } finally {
+      client.close();
+    }
+  }
 
   /// A fresh address for one test.
   String email(String what) =>

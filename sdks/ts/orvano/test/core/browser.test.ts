@@ -291,6 +291,161 @@ test("a magic link signs the user in and answers the user (spec 0021)", async ()
   assert.equal((await client.session.get())?.user.id, "usr_magic");
 });
 
+// ---- spec 0022: Google and Apple sign in
+
+test("startOAuth keeps a verifier, sends its S256 challenge, and opens the provider page", async () => {
+  const store = new TestStore();
+  const opened: string[] = [];
+  const pageLocation = (
+    globalThis as unknown as { location: Record<string, unknown> }
+  ).location;
+  pageLocation["assign"] = (next: string) => opened.push(next);
+  try {
+    const fake = new FakeFetch(
+      json(200, {
+        authorization_url: "https://accounts.google.test/authorize?state=s",
+        expires_at: "2026-12-06T10:10:00Z",
+      }),
+    );
+    const client = createClient({
+      url,
+      project,
+      fetch: fake.fetch,
+      storage: store,
+    });
+
+    const started = await client.startOAuth({
+      provider: "google",
+      redirectUrl: new URL("https://app.test/auth"),
+      createUser: false,
+    });
+
+    assert.deepEqual(started, {
+      authorizationUrl: "https://accounts.google.test/authorize?state=s",
+      expiresAt: "2026-12-06T10:10:00Z",
+    });
+    assert.deepEqual(opened, [started.authorizationUrl]);
+    assert.equal(fake.only.method, "POST");
+    assert.equal(fake.only.url, `${url}/v1/auth/oauth/google`);
+    const kept = JSON.parse(store.items.get(`orvano.oauth.${project}`)!) as {
+      provider: string;
+      verifier: string;
+    };
+    assert.equal(kept.provider, "google");
+    assert.match(kept.verifier, /^[A-Za-z0-9_-]{43}$/);
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(kept.verifier),
+      ),
+    );
+    assert.deepEqual(fake.only.body, {
+      redirect_url: "https://app.test/auth",
+      code_challenge: Buffer.from(digest).toString("base64url"),
+      code_challenge_method: "S256",
+      create_user: false,
+    });
+  } finally {
+    Reflect.deleteProperty(pageLocation, "assign");
+  }
+});
+
+test("startOAuth with navigate false only answers the address, and refuses a missing provider", async () => {
+  const fake = new FakeFetch(
+    json(200, {
+      authorization_url: "https://appleid.test/auth",
+      expires_at: "2026-12-06T10:10:00Z",
+    }),
+  );
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+
+  const started = await client.startOAuth({
+    provider: "apple",
+    redirectUrl: "https://app.test/auth",
+    navigate: false,
+  });
+
+  assert.equal(started.authorizationUrl, "https://appleid.test/auth");
+  assert.equal(
+    (fake.only.body as Record<string, unknown>)["create_user"],
+    undefined,
+  );
+  await assert.rejects(
+    client.startOAuth({ provider: "", redirectUrl: "https://app.test/auth" }),
+    TypeError,
+  );
+});
+
+test("an oauth landing trades its code and the kept verifier for a session, once", async () => {
+  const store = new TestStore();
+  store.items.set(
+    `orvano.oauth.${project}`,
+    JSON.stringify({ provider: "google", verifier: "v".repeat(43) }),
+  );
+  const signedIn = tokens({ user: "usr_oauth" });
+  const fake = new FakeFetch(json(201, signedIn));
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: store,
+  });
+
+  const result = await client.handleEmailLink(
+    "https://app.test/auth?orvano_token=ore_c&orvano_action=oauth",
+  );
+
+  assert.deepEqual(result, { action: "oauth", user: signedIn["user"] });
+  assert.equal(fake.only.url, `${url}/v1/auth/oauth/sign_in`);
+  assert.deepEqual(fake.only.body, {
+    code: "ore_c",
+    code_verifier: "v".repeat(43),
+  });
+  assert.equal(store.items.has(`orvano.oauth.${project}`), false);
+  assert.equal((await client.session.get())?.user.id, "usr_oauth");
+});
+
+test("an oauth landing with no kept verifier, or with an error, answers the error and sends nothing", async () => {
+  const store = new TestStore();
+  const fake = new FakeFetch();
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: store,
+  });
+
+  assert.deepEqual(
+    await client.handleEmailLink(
+      "https://app.test/auth?orvano_token=ore_x&orvano_action=oauth",
+    ),
+    { action: "oauth", error: "sdk.oauth_verifier_missing" },
+  );
+
+  store.items.set(
+    `orvano.oauth.${project}`,
+    JSON.stringify({ provider: "apple", verifier: "w".repeat(43) }),
+  );
+  replaced.length = 0;
+  setPage(
+    "https://app.test/auth?tab=2&orvano_error=auth.oauth_cancelled&orvano_action=oauth",
+  );
+  assert.deepEqual(await client.handleEmailLink(), {
+    action: "oauth",
+    error: "auth.oauth_cancelled",
+  });
+  assert.deepEqual(replaced, [
+    { state: historyState, url: "https://app.test/auth?tab=2" },
+  ]);
+  assert.equal(store.items.has(`orvano.oauth.${project}`), false);
+  assert.equal(fake.requests.length, 0);
+});
+
 test("a failed verification throws the problem", async () => {
   const fake = new FakeFetch(problem(400, "auth.email_token_invalid"));
   const client = createClient({

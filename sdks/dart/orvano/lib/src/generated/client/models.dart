@@ -370,6 +370,35 @@ final class Jwks {
       ]);
 }
 
+final class OAuthStart {
+  const OAuthStart({
+    required this.authorizationUrl,
+    required this.expiresAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory OAuthStart.fromJson(Map<String, Object?> json) => OAuthStart(
+        authorizationUrl: json['authorization_url'] as String?,
+        expiresAt: DateTime.parse(json['expires_at'] as String),
+      );
+
+  final String? authorizationUrl;
+
+  final DateTime expiresAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is OAuthStart &&
+      authorizationUrl == other.authorizationUrl &&
+      expiresAt.microsecondsSinceEpoch == other.expiresAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        authorizationUrl,
+        expiresAt.microsecondsSinceEpoch,
+      ]);
+}
+
 final class PublicJwk {
   const PublicJwk({
     required this.kty,
@@ -440,6 +469,7 @@ final class User {
     required this.labels,
     required this.createdAt,
     required this.updatedAt,
+    required this.identities,
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
@@ -453,6 +483,7 @@ final class User {
         labels: (json['labels'] as List<Object?>).map((e) => e as String).toList(),
         createdAt: DateTime.parse(json['created_at'] as String),
         updatedAt: DateTime.parse(json['updated_at'] as String),
+        identities: (json['identities'] as List<Object?>).map((e) => UserIdentity.fromJson(e as Map<String, Object?>)).toList(),
       );
 
   final String id;
@@ -473,6 +504,8 @@ final class User {
 
   final DateTime updatedAt;
 
+  final List<UserIdentity> identities;
+
   @override
   bool operator ==(Object other) =>
       other is User &&
@@ -484,7 +517,8 @@ final class User {
       hasPassword == other.hasPassword &&
       jsonEquals(labels, other.labels) &&
       createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
-      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch &&
+      jsonEquals(identities, other.identities);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -497,6 +531,60 @@ final class User {
         jsonHash(labels),
         createdAt.microsecondsSinceEpoch,
         updatedAt.microsecondsSinceEpoch,
+        jsonHash(identities),
+      ]);
+}
+
+final class UserIdentity {
+  const UserIdentity({
+    required this.id,
+    required this.provider,
+    required this.email,
+    required this.name,
+    required this.createdAt,
+    required this.lastSignInAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory UserIdentity.fromJson(Map<String, Object?> json) => UserIdentity(
+        id: json['id'] as String,
+        provider: json['provider'] as String,
+        email: json['email'] as String?,
+        name: json['name'] as String?,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        lastSignInAt: DateTime.parse(json['last_sign_in_at'] as String),
+      );
+
+  final String id;
+
+  final String provider;
+
+  final String? email;
+
+  final String? name;
+
+  final DateTime createdAt;
+
+  final DateTime lastSignInAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UserIdentity &&
+      id == other.id &&
+      provider == other.provider &&
+      email == other.email &&
+      name == other.name &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      lastSignInAt.microsecondsSinceEpoch == other.lastSignInAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        provider,
+        email,
+        name,
+        createdAt.microsecondsSinceEpoch,
+        lastSignInAt.microsecondsSinceEpoch,
       ]);
 }
 

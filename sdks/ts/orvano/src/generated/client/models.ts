@@ -72,6 +72,16 @@ export type MagicLinkSignInRequest = {
   token: string;
 };
 
+export type OAuthSignInRequest = {
+  code: string;
+  code_verifier: string;
+};
+
+export type OAuthStart = {
+  authorization_url: string | null;
+  expires_at: string;
+};
+
 export type PasscodeSignInRequest = {
   email: string;
   code: string;
@@ -131,6 +141,13 @@ export type SendPasscodeRequest = {
   create_user?: boolean | null;
 };
 
+export type StartOAuthRequest = {
+  redirect_url: string;
+  code_challenge: string;
+  code_challenge_method?: string | null;
+  create_user?: boolean | null;
+};
+
 export type User = {
   id: UserId;
   project_id: ProjectId;
@@ -141,9 +158,21 @@ export type User = {
   labels: string[];
   created_at: string;
   updated_at: string;
+  identities: UserIdentity[];
 };
 
 export type UserId = `usr_${string}`;
+
+export type UserIdentity = {
+  id: UserIdentityId;
+  provider: string;
+  email: string | null;
+  name: string | null;
+  created_at: string;
+  last_sign_in_at: string;
+};
+
+export type UserIdentityId = `idn_${string}`;
 
 export type UserSession = {
   id: UserSessionId;

@@ -75,6 +75,7 @@ Map<String, Object?> userJson({
   'labels': <String>[],
   'created_at': '2026-12-06T12:00:00Z',
   'updated_at': '2026-12-06T12:00:00Z',
+  'identities': <Object?>[],
 };
 
 Map<String, Object?> sessionJson({

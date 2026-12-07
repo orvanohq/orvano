@@ -2,7 +2,8 @@
 /// with a server key imports `package:orvano/server.dart` instead.
 library;
 
-export 'src/client/auth_link.dart' show AuthLinkAction, AuthLinkResult;
+export 'src/client/auth_link.dart'
+    show AuthLinkAction, AuthLinkResult, oauthVerifierMissing;
 export 'src/client/errors.dart';
 export 'src/client/http_transport.dart' show HttpTransport;
 export 'src/client/orvano.dart' show Orvano;

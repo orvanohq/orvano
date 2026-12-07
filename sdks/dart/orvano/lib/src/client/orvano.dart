@@ -2,6 +2,7 @@ import 'package:http/http.dart' as http;
 
 import '../generated/client/client.dart';
 import 'http_transport.dart';
+import 'pkce.dart';
 import 'seams.dart';
 import 'session.dart';
 import 'session_storage.dart';
@@ -44,12 +45,16 @@ final class Orvano extends ClientServices {
 
   Orvano._(_Parts parts)
     : _transport = parts.transport,
+      _manager = parts.manager,
+      _seams = parts.seams,
       session = OrvanoSession.internal(parts.manager),
       super(parts.transport) {
     parts.manager.auth = auth;
   }
 
   final HttpTransport _transport;
+  final SessionManager _manager;
+  final Seams _seams;
 
   /// The user's session: read it, listen to it, sign out, read emailed links.
   final OrvanoSession session;
@@ -59,6 +64,46 @@ final class Orvano extends ClientServices {
 
   /// The project every project call names.
   String get project => _transport.project;
+
+  /// Starts a Google or Apple sign in (spec 0022, AC-17) and answers the provider's sign in page; it never opens it.
+  ///
+  /// It makes a PKCE verifier, keeps it in the client's session storage (one per client, so a second start replaces the first),
+  /// and sends its `S256` challenge. Open [OAuthStart.authorizationUrl] in the browser (a Flutter app uses an auth
+  /// session that returns to [redirectUrl]); when the person comes back to [redirectUrl], pass that address to
+  /// [OrvanoSession.handleLink], which signs them in. [redirectUrl] must be on one of the project's web platforms.
+  /// With [createUser] false, only people who already have a user may sign in.
+  ///
+  /// The answer holds a one time secret: open it, never log or share it.
+  Future<OAuthStart> startOAuth({
+    required String provider,
+    required Uri redirectUrl,
+    bool? createUser,
+    Future<void>? abortTrigger,
+  }) async {
+    if (provider.isEmpty) {
+      throw ArgumentError.value(
+        provider,
+        'provider',
+        'Use "google" or "apple".',
+      );
+    }
+    final verifier = makeVerifier(_seams.secureRandom);
+    await _manager.keepVerifier(provider, verifier);
+    final started = await auth.startOauth(
+      provider,
+      redirectUrl: redirectUrl.toString(),
+      codeChallenge: challengeOf(verifier),
+      codeChallengeMethod: 'S256',
+      createUser: createUser,
+      abortTrigger: abortTrigger,
+    );
+    if (started.authorizationUrl == null) {
+      throw StateError(
+        'startOAuth got no address; it cannot run as a dry run.',
+      );
+    }
+    return started;
+  }
 
   /// Aborts every call in flight with `OrvanoAbortedException`, waits for pending storage writes, closes
   /// [OrvanoSession.changes], and closes the HTTP client when the SDK made it. A call afterwards throws [StateError].
@@ -74,7 +119,8 @@ final class _Parts {
     required Duration timeout,
     required int maxAttempts,
     required Seams seams,
-  }) : manager = SessionManager(
+  }) : seams = seams,
+       manager = SessionManager(
          sessionStorage ?? MemorySessionStorage(),
          seams,
        ) {
@@ -90,6 +136,7 @@ final class _Parts {
   }
 
   final SessionManager manager;
+  final Seams seams;
   late final HttpTransport transport;
 }
 

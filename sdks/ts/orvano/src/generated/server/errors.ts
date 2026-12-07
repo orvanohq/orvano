@@ -25,8 +25,26 @@ export type OrvanoErrorCode =
   | "auth.email_token_invalid"
   /** Not allowed */
   | "auth.forbidden"
+  /** Another account is linked */
+  | "auth.identity_conflict"
   /** Email or password is wrong */
   | "auth.invalid_credentials"
+  /** Sign in cancelled */
+  | "auth.oauth_cancelled"
+  /** Sign in code not valid */
+  | "auth.oauth_code_invalid"
+  /** Email not verified */
+  | "auth.oauth_email_unverified"
+  /** Sign in failed */
+  | "auth.oauth_failed"
+  /** No account */
+  | "auth.oauth_no_account"
+  /** Sign in method not set up */
+  | "auth.oauth_provider_disabled"
+  /** Provider not reachable */
+  | "auth.oauth_provider_unavailable"
+  /** Sign in expired */
+  | "auth.oauth_state_invalid"
   /** Code not valid */
   | "auth.passcode_invalid"
   /** No password yet */

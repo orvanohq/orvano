@@ -166,7 +166,7 @@ final class _Held {
   final Map<String, Object?> rawSession;
   final Map<String, Object?> rawUser;
 
-  String encode() => jsonEncode(<String, Object?>{
+  Map<String, Object?> toJson() => <String, Object?>{
     'version': 1,
     'access_token': session.accessToken,
     'access_token_expires_at': session.accessTokenExpiresAt
@@ -175,13 +175,9 @@ final class _Held {
     'refresh_token': session.refreshToken,
     'session': rawSession,
     'user': rawUser,
-  });
+  };
 
-  static _Held? decode(String value) {
-    final json = jsonDecode(value);
-    if (json is! Map<String, Object?> || json['version'] != 1) {
-      return null;
-    }
+  static _Held? fromJson(Map<String, Object?> json) {
     final rawSession = json['session'];
     final rawUser = json['user'];
     final accessToken = json['access_token'];
@@ -194,6 +190,8 @@ final class _Held {
         expiresAt is! String) {
       return null;
     }
+    // A user stored before spec 0022 has no identities; the list is only display data.
+    rawUser.putIfAbsent('identities', () => <Object?>[]);
     return _Held(
       AuthSession(
         accessToken: accessToken,
@@ -206,6 +204,44 @@ final class _Held {
       rawUser,
     );
   }
+}
+
+/// The verifier a started Google or Apple sign in keeps until its link comes back (spec 0022, AC-17).
+final class _KeptVerifier {
+  _KeptVerifier(this.provider, this.verifier);
+
+  final String provider;
+  final String verifier;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'provider': provider,
+    'verifier': verifier,
+  };
+
+  static _KeptVerifier? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) {
+      return null;
+    }
+    final provider = json['provider'];
+    final verifier = json['verifier'];
+    if (provider is! String || verifier is! String) {
+      return null;
+    }
+    return _KeptVerifier(provider, verifier);
+  }
+}
+
+/// The one stored value (spec 0020, AC-10): version 1, the session's fields when there is one, and since spec 0022
+/// an `oauth` field with a kept verifier.
+String? _encodeStored(_Held? held, _KeptVerifier? oauth) {
+  if (held == null && oauth == null) {
+    return null;
+  }
+  final json = held?.toJson() ?? <String, Object?>{'version': 1};
+  if (oauth != null) {
+    json['oauth'] = oauth.toJson();
+  }
+  return jsonEncode(json);
 }
 
 /// Codes of a refresh answer that end the session (spec 0020, AC-13).
@@ -234,6 +270,7 @@ final class SessionManager implements Credentials {
   final Completer<void> _closed = Completer<void>();
   final Set<MultiStreamController<AuthState>> _listeners = {};
   _Held? _held;
+  _KeptVerifier? _oauth;
   bool _restored = false;
   Future<void>? _restoring;
   Future<Map<String, Object?>>? _flight;
@@ -270,21 +307,26 @@ final class SessionManager implements Credentials {
       return;
     }
     _Held? held;
+    _KeptVerifier? oauth;
     try {
-      held = _Held.decode(value);
+      final json = jsonDecode(value);
+      if (json is Map<String, Object?> && json['version'] == 1) {
+        oauth = _KeptVerifier.fromJson(json['oauth']);
+        held = json.containsKey('access_token') ? _Held.fromJson(json) : null;
+      }
     } on Object {
       held = null;
     }
-    if (held == null) {
-      await _persist(throwing: false);
-      return;
-    }
     _held = held;
+    _oauth = oauth;
+    if (held == null && oauth == null) {
+      await _persist(throwing: false);
+    }
   }
 
   /// Writes the session in memory (or deletes it), after every earlier write. Answers what the storage threw.
   Future<Object?> _write() {
-    final value = _held?.encode();
+    final value = _encodeStored(_held, _oauth);
     final result = _writes.then((_) async {
       try {
         if (value == null) {
@@ -666,6 +708,24 @@ final class SessionManager implements Credentials {
     }
   }
 
+  /// Keeps [verifier] for a sign in with [provider], replacing any earlier one (spec 0022, AC-17).
+  Future<void> keepVerifier(String provider, String verifier) async {
+    await _ensureRestored();
+    _oauth = _KeptVerifier(provider, verifier);
+    await _persist(throwing: true);
+  }
+
+  /// The kept verifier, now removed, or null.
+  Future<String?> _takeVerifier() async {
+    await _ensureRestored();
+    final kept = _oauth;
+    if (kept != null) {
+      _oauth = null;
+      await _persist(throwing: false);
+    }
+    return kept?.verifier;
+  }
+
   Future<AuthLinkResult?> handleLink(
     Uri link, {
     Future<void>? abortTrigger,
@@ -673,6 +733,31 @@ final class SessionManager implements Credentials {
     final read = readAuthLink(link);
     if (read == null) {
       return null;
+    }
+    if (read.action == AuthLinkAction.oauth) {
+      final verifier = await _takeVerifier();
+      if (read.error != null || verifier == null) {
+        return AuthLinkResult(
+          action: read.action,
+          actionName: read.actionName,
+          token: read.token,
+          error: read.error ?? oauthVerifierMissing,
+          cleanLink: read.cleanLink,
+        );
+      }
+      // The answer holds new tokens, so the session adopts it before this returns.
+      final signedIn = await auth.signInWithOauth(
+        code: read.token,
+        codeVerifier: verifier,
+        abortTrigger: abortTrigger,
+      );
+      return AuthLinkResult(
+        action: read.action,
+        actionName: read.actionName,
+        token: read.token,
+        user: signedIn.user,
+        cleanLink: read.cleanLink,
+      );
     }
     if (read.action == AuthLinkAction.verifyEmail) {
       final user = await auth.verifyEmail(
@@ -717,6 +802,17 @@ Map<String, Object?> userToJson(User user) => <String, Object?>{
   'labels': user.labels,
   'created_at': user.createdAt.toUtc().toIso8601String(),
   'updated_at': user.updatedAt.toUtc().toIso8601String(),
+  'identities': [
+    for (final identity in user.identities)
+      <String, Object?>{
+        'id': identity.id,
+        'provider': identity.provider,
+        'email': identity.email,
+        'name': identity.name,
+        'created_at': identity.createdAt.toUtc().toIso8601String(),
+        'last_sign_in_at': identity.lastSignInAt.toUtc().toIso8601String(),
+      },
+  ],
 };
 
 /// The wire JSON of a [UserSession], as [userToJson].
