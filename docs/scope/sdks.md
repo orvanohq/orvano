@@ -57,7 +57,7 @@ Spec [0023](../specs/0023-nextjs-helpers/index.md) · code in `sdks/ts/orvano/sr
   - [x] Client components: the provider, the browser client and its refusals, email links (AC-6, AC-12 to AC-15)
   - [x] The package, lint, the sample's Playwright suite in CI (AC-16 to AC-19)
   - [x] Docs, samples and amendments (AC-20)
-- [ ] Verify it: `/check verify next.js helpers`
+- [x] Verify it: `/check verify next.js helpers`
 - [ ] Test it: `/test next.js helpers`
 
 ### 26. Flutter SDK · needs a decision
