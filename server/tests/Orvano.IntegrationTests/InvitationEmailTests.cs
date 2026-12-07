@@ -129,6 +129,24 @@ public sealed class InvitationEmailTests(PostgresFixture postgres, MailpitFixtur
     }
 
     [Fact]
+    public async Task An_expired_invitation_whose_email_never_ran_reads_no_delivery()
+    {
+        var (host, owner, admin, client) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        var body = await InviteAsync(client, admin, new { email = NewEmail(), role = "viewer" });
+        var id = body.GetProperty("id").GetString()!;
+        await ExecuteAsync(owner, "UPDATE auth.invitations SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'", Cancel);
+
+        var read = await GetAsync(client, admin, id);
+        Assert.True(read.GetProperty("expired").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, read.GetProperty("email_delivery").ValueKind);
+        var listed = (await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/invitations", admin), Cancel), HttpStatusCode.OK, Cancel))
+            .GetProperty("data").EnumerateArray().Single(i => i.GetProperty("id").GetString() == id);
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("email_delivery").ValueKind);
+    }
+
+    [Fact]
     public async Task A_dry_run_answers_a_queued_email_but_queues_and_stores_nothing()
     {
         var (host, owner, admin, client) = await StartAsync();

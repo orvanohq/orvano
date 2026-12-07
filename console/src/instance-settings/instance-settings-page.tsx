@@ -8,10 +8,11 @@ import { PageHeader } from "@/components/page-header";
 import { instanceSettingsItem } from "@/shell/nav";
 
 import { EmailSection } from "./email-section";
+import { RecentAccountEmailsSection } from "./recent-account-emails-section";
 
 /**
  * `/console/settings/` (spec 0017, AC-19): the instance's own settings, for admins. Today it holds Email; domains,
- * GitHub, backups and updates come in later features. Someone who is not an admin gets a message and no call.
+ * GitHub, backups and updates come in later features. Under it, Recent account emails (spec 0024). Someone who is not an admin gets a message and no call.
  */
 export function InstanceSettingsPage() {
   const isAdmin = hasRole(useRole(), "admin");
@@ -22,7 +23,10 @@ export function InstanceSettingsPage() {
         description={instanceSettingsItem.description}
       />
       {isAdmin ? (
-        <EmailSection />
+        <>
+          <EmailSection />
+          <RecentAccountEmailsSection />
+        </>
       ) : (
         <EmptyState
           icon={Settings}

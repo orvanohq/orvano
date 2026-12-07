@@ -24,7 +24,7 @@ Spec [0024](../specs/0024-console-account-emails/index.md) · code in `server/sr
 - [x] Design it (spec): `/architect console account emails`
 - [ ] Build it: `/develop console account emails`
   - [x] The thread: `Api:PublicUrl`, the `IAccountEmails` seam and send job, invite emails from the Members page (AC-1 to AC-4, AC-6, AC-7, AC-17)
-  - [ ] Status: invitation email status, the account email list and trim, Recent account emails (AC-5, AC-8, AC-9, AC-19)
+  - [x] Status: invitation email status, the account email list and trim, Recent account emails (AC-5, AC-8, AC-9, AC-19)
   - [ ] Reset: recovery and reset endpoints, the forgot and reset password pages (AC-10 to AC-14, AC-18)
   - [ ] Close: leak test, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-15, AC-16, AC-20, AC-21)
 - [ ] Verify it: `/check verify console account emails`
