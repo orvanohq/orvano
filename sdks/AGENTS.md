@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Orvano SDK packages, MIT licensed, none published yet. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The real cores that send requests and keep sessions come with feature 21 (TypeScript) and feature 22 (Dart). Each package's README maps its folders.
+The Orvano SDK packages, MIT licensed, none published yet. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The TypeScript core that sends requests and keeps sessions is in `ts/orvano/src/core/` (feature 21, spec 0019); the Dart core comes with feature 22. Each package's README maps its folders.
 
 | Package | Path | What it is |
 |---|---|---|
@@ -16,6 +16,9 @@ The Orvano SDK packages, MIT licensed, none published yet. Each package is a han
 dotnet run --project tools/Orvano.SdkGen -- generate                 # from the repo root: rewrite every generated folder from contract/
 pnpm --filter orvano --filter @orvano/management typecheck
 pnpm --filter orvano --filter @orvano/management test
+pnpm --filter orvano --filter @orvano/management lint   # typescript-eslint strict type checked
+pnpm --filter orvano build && pnpm --filter orvano test:dist   # build dist/, pack it, check the exports and a consumer with no DOM lib
+pnpm --filter orvano test:integration   # against the shared SDK test server (spec 0020); skips without .sdk-test-server.json, fails in CI
 cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
 ```
 
@@ -28,7 +31,9 @@ cd sdks/dart/orvano && dart pub get && dart analyze --fatal-infos && dart test
 - Formatting: Prettier covers the hand written TypeScript only (`.prettierignore` skips the generated folders); `dart format` checks the hand written Dart files CI names, since the generated files keep the templates' layout. Generated Dart keeps to Dart 3.0 syntax.
 - `ts/*/src/generated/` and the Dart generated folders stay LF (`.gitattributes`), so `generate --check` agrees on every platform.
 - A `management` operation never reaches `ts/orvano` or `dart/orvano` (the surface wall, `tools/AGENTS.md`).
-- The TypeScript packages export their `.ts` sources directly (`exports` points at `src/`); a package build, ESLint and publishing fields come with feature 21.
+- The TypeScript packages export their `.ts` sources directly (`exports` points at `src/`) inside the workspace; `orvano`'s `publishConfig` swaps in `dist/` (built by `tsconfig.build.json`) for publishing, with the server runtimes (`workerd`, `edge-light`, `worker`, `deno`, `bun`, `node`) before `browser` and `react-native`, which point `orvano/server` at the throwing `server-browser` module.
+- `ts/orvano/src/` runs on every runtime: no `node:` import, `process`, `Buffer`, `require`, `__dirname` or `console` (ESLint fails them); reach browser APIs only through `core/runtime.ts`.
+- In `ts/orvano/src/core/`: `create-transport.ts` (requests, retries, timeouts, the `Credential` hook), `session.ts` (the user session: store, refresh, sign out, events), `store.ts`, `email-link.ts`, `create-client.ts` and `create-admin-client.ts` (the two entry points), `errors.ts`, `options.ts`, `runtime.ts`. The refresh margin, refresh budget and `Retry-After` cap are constants there, not options.
 - The `orvano` image copies `sdks/ts` because the console imports `@orvano/management` (`deploy/orvano.Dockerfile`).
 
 ## Agent skills
@@ -42,5 +47,6 @@ Declined: the Dart MCP server (`dart mcp-server`)
 ## Related specs
 
 - [0015 SDK generator](../docs/specs/0015-sdk-generator/index.md)
+- [0019 TypeScript SDK core](../docs/specs/0019-typescript-sdk-core/index.md)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._

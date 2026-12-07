@@ -18,7 +18,7 @@ The Orvano documentation, npm package `@orvano/website` (private), built with As
 | `src/components/SiteTitle.astro` | The header mark and "Orvano" title |
 | `src/components/ErrorCode.astro` | One error code on `docs/api/errors.mdx`, a heading whose `id` is the code, so every problem's `docs_url` lands on it |
 | `src/components/ErrorList.astro` | The whole code list on `docs/api/errors.mdx`, grouped by area and rendered from the `errors` collection |
-| `samples/` | Code samples pages show; `samples/typescript/` compiles under its own strict `tsconfig.json` |
+| `samples/` | Code samples pages show; `samples/typescript/` compiles under its own strict `tsconfig.json` against the workspace `orvano` package (TypeScript samples call Orvano through the SDK, not a bare `fetch`) |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/check-samples.mjs` | Fails `lint` on code fences outside the inline allow list, direct `<Code>`, and samples no page shows |
 | `tests/` | Playwright and axe tests against the built site |
