@@ -17,10 +17,18 @@ Spec [0017](../specs/0017-smtp-auth-emails/index.md) · code in `server/src/Modu
   - [x] Close: leak test, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-17, AC-18, AC-21, AC-22)
 - [x] Verify it: `/check verify smtp & auth emails`
 
-### 102. Console account emails · needs a decision · Beta
+### 102. Console account emails · Beta · in-progress
 Emails for the people who run the instance, on top of the SMTP strand of feature 19 (from spec 0017).
 **Done when:** an invitation emails its link to the invitee (the link can still be copied); a console account can reset its password from a link emailed from the sign in page; the links use a canonical public URL setting instead of the request's host.
-- [ ] Design it (spec): `/architect console account emails`
+Spec [0024](../specs/0024-console-account-emails/index.md) · code in `server/src/Modules/Orvano.Modules.Email/AccountEmails/` and `server/src/Modules/Orvano.Modules.Auth/AccountReset/`
+- [x] Design it (spec): `/architect console account emails`
+- [ ] Build it: `/develop console account emails`
+  - [ ] The thread: `Api:PublicUrl`, the `IAccountEmails` seam and send job, invite emails from the Members page (AC-1 to AC-4, AC-6, AC-7, AC-17)
+  - [ ] Status: invitation email status, the account email list and trim, Recent account emails (AC-5, AC-8, AC-9, AC-19)
+  - [ ] Reset: recovery and reset endpoints, the forgot and reset password pages (AC-10 to AC-14, AC-18)
+  - [ ] Close: leak test, marks, metrics, contract and SDKs, smoke test, docs, amendments (AC-15, AC-16, AC-20, AC-21)
+- [ ] Verify it: `/check verify console account emails`
+- [ ] Test it: `/test console account emails`
 
 ## M5 (Phase 2: Core services)
 
