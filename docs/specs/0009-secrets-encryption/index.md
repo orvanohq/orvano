@@ -11,6 +11,8 @@
 
 > Amended 2026-12-06 by [spec 0021](../0021-magic-link-passcode/index.md): adds `IKeyedHash`, an `HMAC-SHA256` under a key derived with HKDF from the current master key for a named purpose (`auth.passcode` first). Rotating the master key changes every keyed hash, which voids pending sign in codes.
 
+> Amended 2026-12-06 by [spec 0022](../0022-google-apple-sign-in/index.md): the feature 24 handoff is done: Google client secrets and Apple private keys are sealed with project scope under the purposes `auth.oauth.google_client_secret` and `auth.oauth.apple_private_key` (context the provider name), and `IKeyedHash` gains the purposes `auth.oauth.verifier` and `auth.oauth.nonce`.
+
 ## Summary
 
 This spec builds the one building block that keeps stored secrets unreadable in the database: SMTP passwords, sign in provider credentials and, later, function secrets. Each project gets its own data key (the key that encrypts its values), the instance gets one too, and every data key is itself encrypted ("wrapped") by a master key that lives only in the server's settings, never in Postgres. For building, this means one new table, a small service in `Orvano.Infrastructure`, a `SecretValue` type that prints as `[redacted]`, a background job that rotates the master key, and three new settings for self hosters. It ships no `/v1` endpoint: the features that own secrets (12, 19, 24, 56) call it.

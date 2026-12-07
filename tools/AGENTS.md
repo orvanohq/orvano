@@ -2,7 +2,7 @@
 
 ## Overview
 
-Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGen`, the SDK generator (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)): it reads the committed contract in `contract/` and writes the generated folders of every SDK package in `sdks/`. Its [README](Orvano.SdkGen/README.md) is the full guide (flags, targets, naming and type rules, how to change a template). `Orvano.SdkTestServer` (feature 22, [spec 0020](../docs/specs/0020-dart-sdk-core/index.md)) starts a real, provisioned Orvano for every SDK's integration tests; its [README](Orvano.SdkTestServer/README.md) lists its options and the file it writes.
+Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGen`, the SDK generator (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)): it reads the committed contract in `contract/` and writes the generated folders of every SDK package in `sdks/`. Its [README](Orvano.SdkGen/README.md) is the full guide (flags, targets, naming and type rules, how to change a template). `Orvano.SdkTestServer` (feature 22, [spec 0020](../docs/specs/0020-dart-sdk-core/index.md)) starts a real, provisioned Orvano for every SDK's integration tests; its [README](Orvano.SdkTestServer/README.md) lists its options and the file it writes. `Orvano.OidcStub` (feature 24, [spec 0022](../docs/specs/0022-google-apple-sign-in/index.md)) is a loopback OpenID provider standing in for Google and Apple in the integration tests, the SDK test server and `/check verify`.
 
 ## Key files
 
@@ -15,7 +15,8 @@ Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGe
 | `Orvano.SdkGen/Output/` | Writes, removes or compares the owned folders |
 | `Orvano.SdkGen.Tests/` | Reader, catalog, naming, output, command and surface wall tests |
 | `fixtures/sdk-contract/` | A small fixture contract that reaches every construct the generator accepts; `--fixture` writes from it |
-| `Orvano.SdkTestServer/` | Starts Postgres 17 and Mailpit (Testcontainers), runs `Orvano.Host` on a free `127.0.0.1` port, provisions it through the public API and writes `.sdk-test-server.json` |
+| `Orvano.SdkTestServer/` | Starts Postgres 17, Mailpit (Testcontainers) and the OIDC stub, runs `Orvano.Host` on a free `127.0.0.1` port pointed at the stub, provisions it through the public API (both OAuth providers saved) and writes `.sdk-test-server.json` |
+| `Orvano.OidcStub/` | A class library: a Kestrel OpenID provider on `127.0.0.1` serving `/google` and `/apple` (discovery, JWKS, `/authorize` that approves at once as the set `Account`, `/token` that checks the client secret or the Apple JWT, PKCE and `redirect_uri`), with `StubFault`s for each failure the callback handles |
 
 ## Commands
 
@@ -35,7 +36,7 @@ dotnet run --project tools/Orvano.SdkTestServer                          # a rea
 - Escaping and naming live in the C# targets, never in a template. Statement only lines in a template use `{{~ ... ~}}` so they leave no blank line.
 - The output is the same bytes on every machine (`\n` line ends, one final newline, no time or path); `.gitattributes` keeps the templates, the fixture contract and every owned folder LF.
 - Reference rule (`ReferenceRules.cs`): `Orvano.SdkGen` references no repo project, and only `Orvano.SdkGen.Tests` may reference it. It needs the .NET SDK only: no network, database, Node or Dart.
-- Reference rule: `Orvano.SdkTestServer` references no repo project and none references it; it drives the host only through `dotnet run` and the public API, so it needs .NET and Docker only. Its host runs with rate limits and the breached password check off and a refresh reuse grace of zero; those paths are unit tested instead. Ports, secrets and the admin are random per run and never printed; the file (a full scope key) and its `.log` are git ignored.
+- Reference rule: `Orvano.OidcStub` references no repo project, and only test projects and `Orvano.SdkTestServer` reference it (spec 0022). `Orvano.SdkTestServer` references only `Orvano.OidcStub` and none references it; it drives the host only through `dotnet run` and the public API, so it needs .NET and Docker only. Its host runs with rate limits and the breached password check off and a refresh reuse grace of zero; those paths are unit tested instead. Ports, secrets and the admin are random per run and never printed; the file (a full scope key) and its `.log` are git ignored.
 - After a template change, regenerate both layouts, then typecheck and test the TypeScript packages and analyze and test the Dart package (see `sdks/AGENTS.md`).
 
 ## Agent skills
