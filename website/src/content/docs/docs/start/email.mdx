@@ -11,15 +11,15 @@ Orvano sends the emails your users need to sign up, sign in and reset a password
 
 An admin saves the settings in the console under **Instance settings**, **Email**. They hold for every project on the instance.
 
-| Setting      | What to put there                                                                                         |
-| ------------ | --------------------------------------------------------------------------------------------------------- |
-| Host         | Your SMTP server's name or address, such as `smtp.postmarkapp.com`                                        |
-| Port         | Usually `587` for STARTTLS, `465` for TLS                                                                 |
-| Security     | `starttls`, `tls` or `none` (below)                                                                       |
-| Username     | Your SMTP username, if the server asks for one                                                            |
-| Password     | Your SMTP password. Orvano stores it encrypted and never shows it again; leave the field blank to keep it |
-| From address | The address your emails come from, such as `auth@your-app.com`. Your provider must allow it               |
-| From name    | Optional. The SMTP test uses it; auth emails come from your project's name                                |
+| Setting      | What to put there                                                                                                      |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Host         | Your SMTP server's name or address, such as `smtp.postmarkapp.com`                                                     |
+| Port         | Usually `587` for STARTTLS, `465` for TLS                                                                              |
+| Security     | `starttls`, `tls` or `none` (below)                                                                                    |
+| Username     | Your SMTP username, if the server asks for one                                                                         |
+| Password     | Your SMTP password. Orvano stores it encrypted and never shows it again; leave the field blank to keep it              |
+| From address | The address your emails come from, such as `auth@your-app.com`. Your provider must allow it                            |
+| From name    | Optional. The SMTP test, console invites and console password resets use it; auth emails come from your project's name |
 
 The three security modes:
 
