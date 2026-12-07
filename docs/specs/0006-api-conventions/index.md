@@ -21,6 +21,8 @@
 
 > Amended 2026-12-06 by [spec 0021](../0021-magic-link-passcode/index.md): a saved response also keeps its `Retry-After` header, so a replayed `202` from a resend rule says the same wait (AC-11).
 
+> Amended 2026-12-07 by [spec 0024](../0024-console-account-emails/index.md): *Configuration required* gains one required setting: `Api:PublicUrl` (Compose `ORVANO_PUBLIC_URL`, by default `https://` and `ORVANO_DOMAIN`), an absolute `https` URL, or `http` for a loopback host, with no user info, query, fragment or path, read through the `PublicUrl` service whenever a link leaves the instance. Startup stops without it; the host commands do not need it.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
@@ -556,7 +558,7 @@ Feature 8 adds no product endpoint. Its surface is the headers, the shapes and t
 
 ### Configuration required
 
-No new required setting. All optional, bound to `ApiOptions` from the `Api` section, checked with `ValidateOnStart`:
+One required setting since spec 0024, `Api:PublicUrl` (see the note at the top). The rest are optional, bound to `ApiOptions` from the `Api` section, checked with `ValidateOnStart`:
 
 - `Api:DocsBaseUrl`: default `https://orvano.dev`. An absolute `http` or `https` URL with no trailing slash.
 - `Api:MaxJsonBodyBytes`: default `1048576`. From 1024 to 104857600.

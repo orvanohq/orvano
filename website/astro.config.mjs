@@ -45,6 +45,7 @@ export default defineConfig({
             { slug: "docs/start/passwordless-sign-in" },
             { slug: "docs/start/audit-log" },
             { slug: "docs/start/email" },
+            { slug: "docs/start/account-emails" },
           ],
         },
         {

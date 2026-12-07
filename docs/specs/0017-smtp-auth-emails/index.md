@@ -3,6 +3,8 @@
 **Date**: 2026-12-06
 **Status**: Accepted
 
+> Amended 2026-12-07 by [spec 0024](../0024-console-account-emails/index.md): the handoff row 102 is done. A second seam, `IAccountEmails`, sends instance level account emails (invitation and console password reset) with this spec's sender, message builder and retry plan, from fixed built in templates, and records each in `email.account_messages` (instance data, no wall). AC-16's named exception widens to recording, updating and trimming those rows; the daily `email.messages.trim` job also trims them, keeping at least 31 days. `orvano.email.sends` gains the kinds `invitation` and `account_password_reset`.
+
 ## Summary
 
 This spec adds the thin email strand that sign in needs. An admin saves one SMTP setting for the whole instance (the SMTP password is encrypted with spec 0009) and checks it with a "Send test email" button that shows the mail server's own error when it fails. Each project gets the four built in auth emails (verification, magic link, passcode, password reset), which a developer can edit, preview, test and reset in the console. Features 20 and 23 send them through one call, `IAuthEmails.QueueAsync`, which queues a background job in the caller's own transaction; the job sends with retries until the link or code expires and records each email, so a failed one shows its SMTP error on the project's Auth page. For building, this means a new Email module with its own `email` schema (three tables), MailKit for SMTP, ten endpoints, two console sections and Mailpit (a mail catcher) for contributors and tests.
@@ -414,7 +416,7 @@ The AppHost adds a `mailpit` container (`axllent/mailpit` at a pinned tag, the s
 | 76. MCP full tool set | `send_test_email` calls `smtp_settings.test` |
 | 93. Install script & server init | Asks for SMTP and saves it through `PATCH /v1/email/smtp` after the claim, since SMTP lives in the database |
 | 94. Setup check | Its test email step calls `smtp_settings.test` |
-| 102. Console account emails | Emails invite links and console password resets with the instance `from_name`, reusing `SmtpSender` and `MessageBuilder`, and adds the canonical public URL setting their links need |
+| 102. Console account emails | Emails invite links and console password resets with the instance `from_name`, reusing `SmtpSender` and `MessageBuilder`, and adds the canonical public URL setting their links need. Done in spec 0024 |
 
 ## Build plan
 

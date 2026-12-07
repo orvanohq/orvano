@@ -449,6 +449,19 @@ link_token="$(mail_text_to "$link_email" | grep -oE 'orvano_token=ore_[0-9a-z]{4
 [[ "$(jq -r '.session.sign_in_method' "$WORK/api.body")" == magic_link ]] || fail "the magic link session has the wrong method: $(cat "$WORK/api.body")"
 pass "passcode -> 202, the code from Mailpit, sign in -> 201; magic link -> 202, the link from Mailpit, sign in -> 201"
 
+# Spec 0024, AC-21: invite with email and find the link in Mailpit, starting with the stack's public URL.
+emailed_invite="emailed-invite@orvano.example.com"
+[[ "$(api POST /v1/invitations "${session_headers[@]}" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg e "$emailed_invite" '{email:$e,role:"viewer",send_email:true}')")" == 201 ]] \
+  || fail "the emailed invite did not answer 201: $(cat "$WORK/api.body")"
+emailed_link="$(jq -r .accept_url "$WORK/api.body")"
+[[ "$(jq -r .email_delivery.status "$WORK/api.body")" == queued && "$emailed_link" == https://localhost/console/invite/#* ]] \
+  || fail "the emailed invite is not queued with a link on the public URL: $(cat "$WORK/api.body")"
+invite_arrived() { [[ -n "$(mail_text_to "$emailed_invite")" ]]; }
+poll_until 15000 "the invite email in Mailpit" invite_arrived
+mail_text_to "$emailed_invite" | grep -qF "$emailed_link" || fail "the invite email does not hold the link $emailed_link"
+pass "POST /v1/invitations with send_email -> 201, and the email in Mailpit holds the link on https://localhost"
+
 [[ "$(api DELETE "/v1/projects/$project_id" "${session_headers[@]}")" == 204 ]] || fail "the project delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET "/v1/projects/$project_id" -H "Cookie: __Host-orvano_session=$session")" == 404 ]] || fail "the deleted project still answers"
 pass "DELETE the project -> 204 and then 404"
@@ -459,6 +472,26 @@ pass "DELETE the project -> 204 and then 404"
 [[ "$(jq '.data | length' "$WORK/api.body")" == 1 && "$(jq -r '.data[0].id' "$WORK/api.body")" =~ ^aud_[0-9a-hjkmnp-tv-z]{26}$ ]] \
   || fail "the audit log page does not hold one event: $(cat "$WORK/api.body")"
 pass "GET /v1/audit_events?limit=1 with the admin session -> 200 and one event"
+
+# Spec 0024, AC-21: the admin asks for a console reset, reads the link from Mailpit, resets and reads the session.
+# The reset ends every session, so the sign out below uses the new one.
+[[ "$(api POST /v1/account/password/recovery -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+  -d '{"email":"smoke@orvano.example.com"}')" == 202 ]] || fail "the console recovery did not answer 202: $(cat "$WORK/api.body")"
+console_reset_arrived() { mail_text_to smoke@orvano.example.com | grep -q 'https://localhost/console/reset-password/#orc_'; }
+poll_until 15000 "the console reset email in Mailpit" console_reset_arrived
+console_token="$(mail_text_to smoke@orvano.example.com | grep -oE 'https://localhost/console/reset-password/#orc_[0-9a-z]{48}' | head -n1 | cut -d'#' -f2)"
+[[ "$console_token" =~ ^orc_[0-9a-z]{48}$ ]] || fail "the console reset email holds no link with a token"
+[[ "$(api POST /v1/account/password/reset -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+  -d "$(jq -nc --arg t "$console_token" '{token:$t,password:"smoke test password 2"}')")" == 201 ]] \
+  || fail "the console reset did not answer 201: $(cat "$WORK/api.body")"
+cookie="$(grep -i '^set-cookie: __Host-orvano_session=' "$WORK/api.headers" | head -n1 | tr -d '\r')"
+[[ "$cookie" =~ __Host-orvano_session=([A-Za-z0-9_-]{43}) ]] || fail "the console reset set no session cookie: $cookie"
+reset_session="${BASH_REMATCH[1]}"
+[[ "$(api GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 401 ]] || fail "the session from before the reset still works"
+session="$reset_session"
+[[ "$(api GET /v1/account/session -H "Cookie: __Host-orvano_session=$session")" == 200 ]] || fail "the session from the reset did not read: $(cat "$WORK/api.body")"
+csrf="$(jq -r .csrf_token "$WORK/api.body")"
+pass "console recovery -> 202, the link from Mailpit on https://localhost, reset -> 201, the old session 401 and the new one 200"
 
 [[ "$(api DELETE /v1/account/session -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Csrf: $csrf")" == 204 ]] \
   || fail "sign out did not answer 204: $(cat "$WORK/api.body")"
