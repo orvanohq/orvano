@@ -38,6 +38,7 @@ export const pages = [
   ["Dry runs", "/docs/api/dry-runs/"],
   ["Rate limits", "/docs/api/rate-limits/"],
   ["Contract", "/docs/api/contract/"],
+  ["TypeScript SDK", "/docs/sdks/typescript/"],
 ] as const;
 
 /** A colour token as the browser reports it, `rgb(r, g, b)`. Reads tokens.json, never a typed value. */

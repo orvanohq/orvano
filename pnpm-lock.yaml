@@ -377,6 +377,9 @@ importers:
       globals:
         specifier: ^17.14.0
         version: 17.14.0
+      orvano:
+        specifier: workspace:*
+        version: link:../sdks/ts/orvano
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

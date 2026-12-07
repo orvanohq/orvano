@@ -67,6 +67,10 @@ export default defineConfig({
             { slug: "docs/api/contract" },
           ],
         },
+        {
+          label: "SDKs",
+          items: [{ slug: "docs/sdks/typescript" }],
+        },
       ],
     }),
   ],

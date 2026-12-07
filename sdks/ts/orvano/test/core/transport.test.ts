@@ -550,3 +550,18 @@ test("createTransport refuses a bad credentials mode", () => {
     TypeError,
   );
 });
+
+test("a credential header whose value is undefined is left out", async () => {
+  const fake = new FakeFetch(json(200, {}));
+  const transport = createTransport({
+    url,
+    project,
+    fetch: fake.fetch,
+    credential: {
+      headers: () => ({ Authorization: undefined, "X-Kept": "1" }),
+    },
+  });
+  await transport.request(read());
+  assert.equal("authorization" in fake.only.headers, false);
+  assert.equal(fake.only.headers["x-kept"], "1");
+});

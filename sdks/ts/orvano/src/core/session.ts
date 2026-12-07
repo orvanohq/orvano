@@ -14,6 +14,7 @@ import {
   sleep,
   untilAborted,
   type Credential,
+  type CredentialHeaders,
 } from "./create-transport.ts";
 import { OrvanoApiError, OrvanoNetworkError } from "./errors.ts";
 import { browserGlobals } from "./runtime.ts";
@@ -256,7 +257,7 @@ export class SessionManager implements Credential, OrvanoSession {
 
   // ---- Credential
 
-  async headers(call: ApiCall): Promise<Readonly<Record<string, string>>> {
+  async headers(call: ApiCall): Promise<CredentialHeaders> {
     if (!call.authenticated) {
       return {};
     }
