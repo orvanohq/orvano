@@ -155,6 +155,7 @@ public sealed class ApiStartupTests
             ["auth.email_already_verified"] = 409,
             ["auth.current_password_wrong"] = 403,
             ["auth.password_not_set"] = 409,
+            ["auth.rate_limited"] = 429,
             ["user.email_missing"] = 409,
             ["auth.oauth_provider_disabled"] = 409,
             ["auth.oauth_provider_unavailable"] = 503,

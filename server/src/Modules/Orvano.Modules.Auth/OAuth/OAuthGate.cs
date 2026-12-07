@@ -1,20 +1,21 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Modules.Auth.Security;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.OAuth;
 
 /// <summary>
-/// The one place every Google and Apple start passes after validation and before its transaction (spec 0022, AC-4),
-/// beside spec 0021's <c>SignInEmailGate</c>. Today it allows every call; feature 27 adds its per address limits here,
-/// answering <c>429</c> with <c>Retry-After</c> before any write.
+/// The one place every Google and Apple start passes after validation and before its transaction (spec 0022, AC-4;
+/// spec 0026, AC-8): it counts <c>oauth_start_per_ip</c>, answering <c>429</c> <c>auth.rate_limited</c> with
+/// <c>Retry-After</c> before any write.
 /// </summary>
-internal sealed class OAuthGate
+internal sealed class OAuthGate(AuthLimiter limiter)
 {
-    /// <summary>A problem to answer instead of starting, or <see langword="null"/> to go on.</summary>
-    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Feature 27 gives the gate state; callers keep one instance.")]
-    [SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "The inputs feature 27's limits key on.")]
-    public ValueTask<ProblemResult?> CheckAsync(ProjectId projectId, string provider, IPAddress? clientIp, CancellationToken cancellationToken) =>
-        ValueTask.FromResult<ProblemResult?>(null);
+    /// <summary>A problem to answer instead of starting, or <see langword="null"/> to go on. Every provider shares the limit.</summary>
+    public ValueTask<ProblemResult?> CheckAsync(ProjectId projectId, string provider, IPAddress? clientIp, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(provider);
+        return limiter.CheckAsync(projectId, AuthLimitNames.OAuthStartPerIp, null, clientIp, null, cancellationToken);
+    }
 }

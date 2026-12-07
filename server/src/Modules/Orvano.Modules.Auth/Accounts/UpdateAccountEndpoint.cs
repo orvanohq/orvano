@@ -75,7 +75,7 @@ internal static class UpdateAccountEndpoint
         var changePassword = request.NewPassword is { HasValue: true, Value: not null };
         if (changePassword)
         {
-            if (await policy.CheckAsync(request.NewPassword.Value!, account.Email, PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+            if (await policy.CheckAsync(request.NewPassword.Value!, account.Email, PasswordRules.ConsoleMinLength, checkBreaches: true, cancellationToken).ConfigureAwait(false) is { } refusal)
             {
                 errors.Add(new FieldError("body", "new_password", refusal.Code, refusal.Reason));
             }

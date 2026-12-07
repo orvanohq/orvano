@@ -124,7 +124,7 @@ internal static partial class SetupEndpoints
             errors.Add(new FieldError("body", "name", "invalid", nameReason));
         }
 
-        if (await policy.CheckAsync(request.Password, request.Email ?? "", PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+        if (await policy.CheckAsync(request.Password, request.Email ?? "", PasswordRules.ConsoleMinLength, checkBreaches: true, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             errors.Add(new FieldError("body", "password", refusal.Code, refusal.Reason));
         }

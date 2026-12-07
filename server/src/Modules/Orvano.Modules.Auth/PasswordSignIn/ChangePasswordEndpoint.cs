@@ -35,6 +35,8 @@ internal static partial class ChangePasswordEndpoint
         NpgsqlDataSource database,
         IProjectDirectory projects,
         PasswordPolicy policy,
+        Security.AuthLimiter limiter,
+        Security.SecuritySettingsCache security,
         PasswordHashGate hashes,
         UserSignInThrottle throttle,
         IOutboxWriter outbox,
@@ -52,6 +54,13 @@ internal static partial class ChangePasswordEndpoint
         }
 
         var (projectId, organizationId) = UserEndpoints.Tenant(tenant);
+
+        // Spec 0026, AC-4: a change is a sign in attempt for the address, counted before any read, the lock and the hash.
+        if (await limiter.CheckAsync(projectId, Security.AuthLimitNames.SignInPerIp, null, tenant.ClientIp, null, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            return limited;
+        }
+
         var user = await ReadAsync(database, projectId, caller.UserId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
@@ -63,7 +72,8 @@ internal static partial class ChangePasswordEndpoint
             return AuthErrors.PasswordNotSet.Problem("This user has no password to change.");
         }
 
-        if (await policy.CheckAsync(request.NewPassword, user.Email, PasswordRules.EndUserMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+        var rules = await security.GetAsync(projectId, cancellationToken).ConfigureAwait(false);
+        if (await policy.CheckAsync(request.NewPassword, user.Email, rules.PasswordMinLength, rules.BreachedPasswordCheck, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return PasswordFlow.Refused("new_password", refusal);
         }

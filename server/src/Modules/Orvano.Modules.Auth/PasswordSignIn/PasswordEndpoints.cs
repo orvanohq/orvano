@@ -28,7 +28,7 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_up_with_password")
             .WithSummary("Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken, AuthErrors.EmailNotConfigured, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited, AuthErrors.Busy);
 
         auth.MapPost("/password/sign_in", SignInEndpoint.HandleAsync)
             .AllowAnonymous()
@@ -44,14 +44,14 @@ internal static class PasswordEndpoints
             .WithName("auth.change_password")
             .WithSummary("Change the signed in user's password. Every other session of the user ends; this one keeps working.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserCurrentPasswordWrong, AuthErrors.PasswordNotSet,
-                AuthErrors.SignInThrottled, AuthErrors.Busy);
+                AuthErrors.SignInThrottled, AuthErrors.RateLimited, AuthErrors.Busy);
 
         auth.MapPost("/password/recovery", PasswordResetEndpoints.RecoverAsync)
             .AllowAnonymous()
             .RequiresProject()
             .WithName("auth.send_password_reset")
             .WithSummary("Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited);
 
         auth.MapPost("/password/reset", PasswordResetEndpoints.ResetAsync)
             .AllowAnonymous()
@@ -59,14 +59,14 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.reset_password")
             .WithSummary("Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
 
         auth.MapPost("/email/verification", EmailVerificationEndpoints.SendAsync)
             .RequiresNoScope()
             .RequiresProject()
             .WithName("auth.send_email_verification")
             .WithSummary("Email the signed in user a link that verifies their email. A newer link replaces the older one; within a minute of the last one nothing is sent and Retry-After says when to ask again.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailAlreadyVerified, AuthErrors.UserEmailMissing, AuthErrors.EmailNotConfigured);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailAlreadyVerified, AuthErrors.UserEmailMissing, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited);
 
         auth.MapPost("/email/verify", EmailVerificationEndpoints.VerifyAsync)
             .AllowAnonymous()

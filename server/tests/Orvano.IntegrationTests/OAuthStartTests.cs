@@ -16,6 +16,32 @@ public sealed class OAuthStartTests(PostgresFixture postgres, OidcStubFixture oi
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Starts_count_against_oauth_start_per_ip_for_both_providers_after_validation()
+    {
+        var stub = oidc.Reset();
+        var (host, owner, admin) = await StartWithOAuthAsync(postgres, stub, Cancel, new Dictionary<string, string>
+        {
+            ["Auth:Limits:Enabled"] = "true",
+            ["Auth:Limits:Defaults:OAuthStartPerIp:Max"] = "2",
+        });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.OAuthProjectAsync(admin, Cancel);
+        await client.SaveProvidersAsync(stub, admin, project, Cancel);
+
+        // A refused validation counts nothing; Google and Apple share the budget.
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Start(project, "google", Pkce.New(), "https://evil.example.com/", peer: "10.8.0.1"), Cancel),
+            HttpStatusCode.BadRequest, "request.validation_failed");
+        await JsonAsync(await client.SendAsync(Start(project, "google", Pkce.New(), peer: "10.8.0.1"), Cancel), HttpStatusCode.OK, Cancel);
+        await JsonAsync(await client.SendAsync(Start(project, "apple", Pkce.New(), peer: "10.8.0.1"), Cancel), HttpStatusCode.OK, Cancel);
+        var flows = await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel);
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Start(project, "google", Pkce.New(), peer: "10.8.0.1"), Cancel), HttpStatusCode.TooManyRequests, "auth.rate_limited");
+        Assert.Equal(flows, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
+        await JsonAsync(await client.SendAsync(Start(project, "google", Pkce.New(), peer: "10.8.0.2"), Cancel), HttpStatusCode.OK, Cancel);
+    }
+
+    [Fact]
     public async Task A_google_start_answers_the_provider_address_with_every_parameter_and_stores_only_hashes()
     {
         var stub = oidc.Reset();

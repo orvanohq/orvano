@@ -27,7 +27,7 @@ internal static class OAuthSignInEndpoint
             .WithName("auth.sign_in_with_oauth")
             .WithSummary("Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.OAuthCodeInvalid, AuthErrors.OAuthEmailUnverified,
-                AuthErrors.OAuthNoAccount, AuthErrors.IdentityConflict, AuthErrors.OAuthProviderDisabled, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+                AuthErrors.OAuthNoAccount, AuthErrors.IdentityConflict, AuthErrors.OAuthProviderDisabled, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
     }
 
     private static async Task<Results<Created<UserTokensBody>, ProblemResult>> SignInAsync(

@@ -267,7 +267,7 @@ internal static class AccountCommands
         }
 
         var password = new SecretValue(text);
-        if (await services.GetRequiredService<PasswordPolicy>().CheckAsync(password, email, PasswordRules.ConsoleMinLength, cancellationToken).ConfigureAwait(false) is { } refusal)
+        if (await services.GetRequiredService<PasswordPolicy>().CheckAsync(password, email, PasswordRules.ConsoleMinLength, checkBreaches: true, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             await console.Error.WriteLineAsync($"{refusal.Reason} Nothing was changed.").ConfigureAwait(false);
             return BadInput;

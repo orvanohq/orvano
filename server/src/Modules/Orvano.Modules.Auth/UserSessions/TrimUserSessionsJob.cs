@@ -29,12 +29,14 @@ internal static class UserSessionJobs
 /// <summary>
 /// <c>auth.user_sessions.trim</c> (spec 0016, AC-19): deletes sessions past their idle or absolute limit, project by
 /// project under each wall, in batches of 10,000. Spec 0018 adds the end user sign in failure counts whose window ended
-/// more than a day ago and that hold no lock, spec 0021 the expired sign in tokens, spec 0022 the expired OAuth flows and
-/// spec 0025 the used ID tokens past their expiry. Bookkeeping: no event (a named exception).
+/// more than a day ago (each project's own lock window, spec 0026) and that hold no lock, spec 0021 the expired sign in
+/// tokens, spec 0022 the expired OAuth flows and spec 0025 the used ID tokens past their expiry. Bookkeeping: no event
+/// (a named exception).
 /// </summary>
 internal sealed partial class TrimUserSessionsJob(
     NpgsqlDataSource database,
     IProjectDirectory projects,
+    Security.SecuritySettingsCache security,
     IOptions<AuthOptions> options,
     TimeProvider time,
     ILogger<TrimUserSessionsJob> logger) : IJobHandler<NoPayload>
@@ -76,7 +78,6 @@ internal sealed partial class TrimUserSessionsJob(
     {
         var now = time.GetUtcNow().ToUniversalTime();
         var idle = options.Value.UserSessions.IdleTimeout;
-        var window = options.Value.SignIn.FailureWindow;
         var trimmed = 0;
         var failures = 0;
         var tokens = 0;
@@ -86,6 +87,7 @@ internal sealed partial class TrimUserSessionsJob(
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
             trimmed += await TrimAsync(connection, Trim, project.Id, now, idle, cancellationToken).ConfigureAwait(false);
+            var window = (await security.GetAsync(project.Id, cancellationToken).ConfigureAwait(false)).SignInLock.Window;
             failures += await TrimAsync(connection, TrimFailures, project.Id, now, window, cancellationToken).ConfigureAwait(false);
             tokens += await TrimAsync(connection, TrimSignInTokens, project.Id, now, TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
             flows += await TrimAsync(connection, TrimOAuthFlows, project.Id, now, TimeSpan.Zero, cancellationToken).ConfigureAwait(false);

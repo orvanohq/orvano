@@ -39,6 +39,7 @@ internal sealed class OAuthSignIn(
     IProjectDirectory projects,
     SessionStarter starter,
     OAuthIdentityStep step,
+    Security.AuthLimiter authLimits,
     IdempotencyClaim idempotency,
     ChangeCommitter committer,
     IDryRunContext dryRun,
@@ -60,6 +61,11 @@ internal sealed class OAuthSignIn(
         }
 
         var ip = tenant.ClientIp;
+        if (await authLimits.CheckAsync(project.ProjectId, Security.AuthLimitNames.SignInPerIp, null, ip, null, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            return limited;
+        }
+
         if (!limiter.Allows(ip))
         {
             return EmailLinkFlow.Limited(limiter);

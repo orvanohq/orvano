@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Modules.Auth.SignIn;
@@ -12,12 +11,12 @@ namespace Orvano.Modules.Auth.PasswordSignIn;
 /// The end user failure lock (spec 0018, "Throttle"): spec 0010's sign in throttle keyed by the project and the
 /// email. Every sign in attempt and every password change is counted before any hash, in one atomic upsert under the
 /// project's wall on a connection of its own, committed at once (bookkeeping: no event, also in a dry run). The
-/// attempt that reaches <c>Auth:SignIn:MaxFailures</c> within <c>Auth:SignIn:FailureWindow</c> locks the email in the
-/// project for one window from that attempt. A success, or a completed reset, clears the count after its commit.
+/// attempt that reaches the project's <c>sign_in_lock</c> (spec 0026; by default <c>Auth:SignIn:MaxFailures</c> within
+/// <c>Auth:SignIn:FailureWindow</c>) locks the email in the project for one window from that attempt. A success, or a completed reset, clears the count after its commit.
 /// </summary>
 internal sealed partial class UserSignInThrottle(
     NpgsqlDataSource database,
-    IOptions<AuthOptions> options,
+    Security.SecuritySettingsCache security,
     TimeProvider time,
     ILogger<UserSignInThrottle> logger)
 {
@@ -44,7 +43,7 @@ internal sealed partial class UserSignInThrottle(
     /// <summary>Counts one attempt for the email in the project. Nothing holds the connection while the request hashes.</summary>
     public async Task<Reservation> ReserveAsync(ProjectId projectId, string emailKey, CancellationToken cancellationToken)
     {
-        var settings = options.Value.SignIn;
+        var settings = (await security.GetAsync(projectId, cancellationToken).ConfigureAwait(false)).SignInLock;
         var now = time.GetUtcNow().ToUniversalTime();
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -55,8 +54,8 @@ internal sealed partial class UserSignInThrottle(
         {
             reserve.Parameters.Add(SignInThrottle.Text(emailKey));
             reserve.Parameters.Add(new NpgsqlParameter { Value = now, NpgsqlDbType = NpgsqlDbType.TimestampTz });
-            reserve.Parameters.Add(new NpgsqlParameter { Value = settings.MaxFailures, NpgsqlDbType = NpgsqlDbType.Integer });
-            reserve.Parameters.Add(new NpgsqlParameter { Value = settings.FailureWindow, NpgsqlDbType = NpgsqlDbType.Interval });
+            reserve.Parameters.Add(new NpgsqlParameter { Value = settings.Max, NpgsqlDbType = NpgsqlDbType.Integer });
+            reserve.Parameters.Add(new NpgsqlParameter { Value = settings.Window, NpgsqlDbType = NpgsqlDbType.Interval });
             reserve.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));
             await using var reader = await reserve.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
