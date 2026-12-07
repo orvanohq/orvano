@@ -118,9 +118,8 @@ final class _Parts {
     required http.Client? httpClient,
     required Duration timeout,
     required int maxAttempts,
-    required Seams seams,
-  }) : seams = seams,
-       manager = SessionManager(
+    required this.seams,
+  }) : manager = SessionManager(
          sessionStorage ?? MemorySessionStorage(),
          seams,
        ) {
