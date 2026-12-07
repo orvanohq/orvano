@@ -87,11 +87,13 @@ export function userSession(id = "uss_1"): Record<string, unknown> {
   return {
     id,
     user_id: user.id,
-    method: "password",
+    sign_in_method: "password",
+    ip: "203.0.113.7",
+    user_agent: "Mozilla/5.0 Test",
     created_at: new Date().toISOString(),
-    last_seen_at: new Date().toISOString(),
+    last_refreshed_at: new Date().toISOString(),
+    idle_expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
     expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
-    current: true,
   };
 }
 
