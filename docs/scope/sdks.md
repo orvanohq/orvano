@@ -18,7 +18,7 @@ Spec [0015](../specs/0015-sdk-generator/index.md) · code in `tools/Orvano.SdkGe
   - [x] Ownership, the fixture, CI, formatting and docs (AC-2, AC-16 to AC-18, AC-20, AC-22, AC-23)
 - [x] Verify it: `/check verify sdk generator`
 
-### 21. TypeScript SDK core · in-progress
+### 21. TypeScript SDK core · done
 The `orvano` npm package: one package for browser, React Native, Node, Bun and Deno. The console is built on it.
 **Done when:** the package signs in, keeps and refreshes a session, retries safely and calls generated services with nothing beyond `fetch` and `WebSocket`; `orvano/server` exposes the server key surface and throws in a browser; integration tests run against a real Orvano.
 **From spec 0015:** the core implements the `Transport` seam in `sdks/ts/orvano/src/core/` (credential, project, idempotency keys and retries, CSRF for a session, problem answers as the error class typed with `OrvanoErrorCode`, any `304` from its own cache) and builds the client from `createClientServices` and `createServerServices`. It also makes `orvano/server` throw in a browser, owns the package build and publishing fields, adds ESLint, moves every remaining console call to `@orvano/management` and deletes the hand written console types.
@@ -30,7 +30,7 @@ Spec [0019](../specs/0019-typescript-sdk-core/index.md) · code in `sdks/ts/orva
   - [x] `orvano/server`, the package build and ESLint (AC-14, AC-16, AC-17)
   - [x] The console fully on `@orvano/management` (AC-18)
   - [x] Docs, amendments and the integration suite on the shared test server (AC-19, AC-20)
-- [ ] Verify it: `/check verify typescript sdk core`
+- [x] Verify it: `/check verify typescript sdk core`
 
 ### 22. Dart SDK core · needs a decision
 The pure Dart `orvano` package, for Dart servers and as the base of the Flutter SDK.
