@@ -328,7 +328,7 @@ Status: **locked** for v1. Every SDK covers only v1 features: auth (five methods
 | Package | Registry | For | Contents |
 | --- | --- | --- | --- |
 | `orvano` | pub.dev | Pure Dart: Dart servers, Dart functions | Client and server (API key) modes, all v1 services, realtime |
-| `orvano_flutter` | pub.dev | Flutter apps | Wraps `orvano`; native Google and Apple sign-in, secure token storage, deep-link handling for magic links, `AuthStateBuilder`, realtime `Stream`s |
+| `orvano_flutter` | pub.dev | Flutter apps | Wraps `orvano`; native Google and Apple sign-in, secure token storage, deep-link handling for magic links, `AuthStateBuilder` (spec 0025); realtime `Stream`s come with features 49 and 50 |
 | `orvano` | npm | Browser, React Native, Node, Bun, Deno | One package, one version. Root import = isomorphic client; `orvano/server` = server-key admin surface (throws in browsers); `orvano/next` = Next.js helpers (`orvano/next/proxy`, `orvano/next/client` beside it; `next` and `react` as optional peers). ESM, tree-shakable, no runtime deps beyond `fetch`/`WebSocket` |
 | `Orvano.Sdk` | NuGet | Server-side C# (.NET functions, .NET backends) | Server-key surface for all v1 services |
 

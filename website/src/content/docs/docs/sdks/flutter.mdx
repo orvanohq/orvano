@@ -1,0 +1,123 @@
+---
+title: Flutter SDK
+description: Use Orvano in a Flutter app on iOS and Android, with the session in secure storage, Google and Apple sign in, and emailed links.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The `orvano_flutter` package wraps the [Dart SDK](/docs/sdks/dart/) for a Flutter app on iOS (13 or later) and Android (API 24 or later). On top of the Dart client it gives you:
+
+- the session kept in the iOS keychain or Android's encrypted storage, restored before your first frame,
+- Google sign in with Google's native sheet, and Apple sign in with Apple's sheet on iOS (a browser tab on Android),
+- emailed links (verify email, magic link, reset password) handled as they open your app,
+- `OrvanoProvider` and `AuthStateBuilder`, so your screens follow the sign in state.
+
+It needs Flutter 3.44 or later. The package is not on pub.dev yet; until it is, depend on it by path from a checkout of the Orvano repository:
+
+```yaml title="pubspec.yaml"
+dependencies:
+  orvano_flutter:
+    path: ../orvano/sdks/dart/orvano_flutter
+```
+
+`package:orvano_flutter/orvano_flutter.dart` exports everything `package:orvano/orvano.dart` does, so you import only this one. It never exports the server library: an app holds no key.
+
+## Start Orvano and follow the user
+
+<Sample file="flutter/app.dart" />
+
+`OrvanoFlutter.initialize` takes the same `endpoint`, `project`, `timeout`, `maxAttempts` and `allowInsecureHttp` as the Dart client, and:
+
+- keeps the session in `SecureSessionStorage` unless you pass your own `sessionStorage`. On iOS the item is readable after the first unlock (so a refresh in the background works), stays on this device and never syncs to iCloud. On Android it lives in a namespace of its own. A keychain that is still locked when the app starts is not an error: the app starts signed out and the next call reads again,
+- refuses a second `initialize` for the same endpoint and project until you call `dispose()`,
+- checks that `appScheme` is a lowercase URI scheme, such as your bundle ID.
+
+`orvano.client` is the Dart client: `orvano.client.auth.signInWithPassword(…)`, `orvano.client.session.signOut()`, and every other call on the [Dart SDK](/docs/sdks/dart/) page.
+
+`AuthStateBuilder` builds first with the restored session, so there is no empty frame. It rebuilds when the person signs in or out, or when the user changes; a token refresh alone does not rebuild. Pass `buildWhen` to decide yourself. Without `orvano:` it uses the nearest `OrvanoProvider`.
+
+## Sign in with Google, Apple or a code
+
+<Sample file="flutter/native_sign_in.dart" />
+
+`signInWithGoogle()` and `signInWithApple()` answer the signed in user, or `null` when the person cancels. They throw `OrvanoSignInException` when the sign in never reached Orvano:
+
+| Code                         | When                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------- |
+| `sdk.sign_in_in_progress`    | Another sign in is still running                                                             |
+| `sdk.sign_in_failed`         | The native sheet or the browser tab failed (not a cancel); the message names the plugin code |
+| `sdk.sign_in_unavailable`    | Native sign in runs only on iOS and Android                                                  |
+| `sdk.sign_in_not_configured` | A browser sign in needs `appScheme`                                                          |
+
+A browser sign in that Orvano's redirect reports as failed throws `OrvanoSignInException` with the server's code, such as `auth.oauth_failed`. Everything Orvano itself refuses stays an `OrvanoApiException`, as in the Dart SDK: `auth.oauth_no_account`, `auth.oauth_email_unverified`, `auth.identity_conflict`, `auth.id_token_invalid`.
+
+How each sign in runs:
+
+- **Google with `OrvanoGoogleOptions`**: the package makes a fresh nonce, shows Google's native sheet with its hash, and sends the ID token and the nonce to `auth.signInWithIdToken`. Orvano checks the token's signature, audience, expiry and nonce, and accepts each token once. Afterwards the package signs out of the Google plugin, so the next sign in never reuses a cached account. Do not also use the `google_sign_in` package's `GoogleSignIn.instance` in your app: the plugin is one per process, and this package configures it before each sign in.
+- **Google without options**: a browser tab, as below.
+- **Apple on iOS**: Apple's sheet with a fresh nonce hash, then `auth.signInWithIdToken` with the token and the person's name. Apple sends the name only the first time someone signs in to your app, and Orvano keeps it.
+- **Apple on Android, and the browser flow**: `client.startOAuth` with the redirect `<appScheme>://auth`, a browser tab for the provider, then Orvano's callback returns to your app, which finishes the sign in. Set the provider up first on [Google and Apple sign in](/docs/start/google-and-apple-sign-in/).
+
+## Handle the links in emails
+
+Verification, reset and magic link emails link to your app's own `https` address with `orvano_token` and `orvano_action`. With `handleLinks` on (the default), the package listens for every link that opens your app, including the one that started it, and hands each Orvano link to `client.session.handleLink`. Other links are left to your app. Listen to `orvano.linkResults` for what happened:
+
+- `verifyEmail`: the email is verified and the user updated,
+- `magicLink`: the person is signed in,
+- `resetPassword`: show your reset screen with `result.token`, then call `orvano.client.auth.resetPassword(token: …, password: …)`, which signs them in.
+
+A refusal arrives as a stream error. Up to 16 results wait for your first listener, so the link that opened the app is not lost.
+
+To have those links open your app, register your `https` domain as Universal Links (iOS) and App Links (Android), and put your app's page address in the project's web origins so emails may link to it. See [projects and platforms](/docs/start/projects-and-platforms/).
+
+## Set up iOS
+
+1. In Xcode, add the **Sign in with Apple** capability to the Runner target.
+2. Register your app scheme and, for Google, the reversed iOS client ID as URL schemes, and turn off Flutter's own deep linking, so a link with its token never reaches your router as a route:
+
+```xml title="ios/Runner/Info.plist"
+<key>CFBundleURLTypes</key>
+<array>
+  <dict>
+    <key>CFBundleURLSchemes</key>
+    <array>
+      <string>com.example.app</string>
+      <string>com.googleusercontent.apps.1234-ios</string>
+    </array>
+  </dict>
+</array>
+<key>FlutterDeepLinkingEnabled</key>
+<false/>
+```
+
+3. Pass `iosClientId`, or put it in `Info.plist` as `GIDClientID`.
+4. Add your iOS client ID to the Google provider's `native_client_ids`: an iOS token's audience may be the iOS client ID rather than the server client ID.
+5. Register your app with a platform of type `ios` whose identifier is the bundle ID. That makes `<bundle ID>://auth` a redirect Orvano accepts.
+
+## Set up Android
+
+1. Register flutter_web_auth_2's activity for your app scheme, and only it (not `MainActivity`), and turn off Flutter's own deep linking:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<activity
+    android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+    android:exported="true"
+    android:taskAffinity="">
+    <intent-filter android:label="flutter_web_auth_2">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="com.example.app" />
+    </intent-filter>
+</activity>
+<meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+```
+
+2. Pass `serverClientId`: the web client ID you saved as the Google provider's `client_id`. Android needs it to get an ID token at all.
+3. In the Google Cloud console, create an Android client with your package name and your signing key's SHA-1. A wrong package name or SHA-1 shows up as a cancel, not an error, so check it first when Google sign in answers `null` at once.
+4. Add an App Links intent filter for your `https` domain with `android:autoVerify="true"`, and publish `assetlinks.json` there, so emailed links open your app.
+5. Register your app with a platform of type `android` whose identifier is the package name.
+
+## A working app
+
+`examples/flutter/` in the Orvano repository is a complete app with both platforms set up: password and code sign in, Google, Apple, a reset password screen and a home screen under `AuthStateBuilder`. Its README shows how to run it against a local Orvano on the iOS Simulator and an Android emulator.

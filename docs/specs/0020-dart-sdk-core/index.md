@@ -7,6 +7,8 @@
 
 > Amended 2026-12-06 by [spec 0022](../0022-google-apple-sign-in/index.md): `AuthLinkAction` adds `oauth`, and `AuthLinkResult` adds `error`; `Orvano` adds `startOAuth`, which keeps its PKCE verifier as an `oauth` field of the one value in `SessionStorage` (beside the session, so a sign out keeps it). The SDK test server also starts `Orvano.OidcStub`, saves both providers pointing at it, and its file gains `oauth_providers`.
 
+> Amended 2026-12-06 by [spec 0025](../0025-flutter-sdk/index.md): the feature 26 row is done by `orvano_flutter` (secure storage, `AuthStateBuilder`, emailed links through `app_links`, native Google and Apple sign in); native HTTP clients stay opt in through `httpClient`. `startOAuth`'s `redirectUrl` may be a web page or an app scheme address.
+
 ## Summary
 
 This spec builds the hand written heart of the pure Dart `orvano` package: the part that actually sends requests, which spec 0015 left as an empty seam. In client mode (`Orvano`) it signs a user in, keeps both tokens in a storage you can swap (Flutter will plug in secure storage), refreshes the short lived access token before it runs out or when the server says it expired, and signs out locally when the session ends. In server mode (`OrvanoServer`) it sends a server key instead. Every call retries only when a retry cannot do a change twice, turns every error into one sealed exception type, and can be cancelled through an optional `abortTrigger` (a Future that aborts the call when it completes). Generated models gain value equality, the lowest Dart SDK becomes 3.8, and a new .NET tool starts a real Orvano so the Dart tests (and later the TypeScript ones) run against the real server in CI.

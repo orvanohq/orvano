@@ -3,6 +3,8 @@
 **Date**: 2026-12-06
 **Status**: Accepted
 
+> Amended 2026-12-06 by [spec 0025](../0025-flutter-sdk/index.md): the feature 26 row of *Handed to later specs* is done. A provider adds `native_client_ids` (up to 10 extra audiences, in its body and `PATCH`, audited); `POST /v1/auth/oauth/{provider}/id_token` signs in with a native ID token checked by Orvano (`400` `auth.id_token_invalid`, the failed check in `detail`), each token once, through the same find, join or create step, now shared as `OAuthIdentityStep`. The start's `redirect_url` may also be a registered app scheme (`<ios or android identifier>://...`); emailed links still may not.
+
 ## Summary
 
 This spec lets an app's users sign in with Google or Apple. The app asks Orvano for a sign in address, sends the browser there, and the provider sends the browser back to Orvano, which checks who the person is and then sends the browser on to the app's own page with a short lived one time code. The app trades that code, together with a secret only it holds (PKCE, a proof that the page finishing the sign in is the one that started it), for the same session every other sign in ends in. A person is remembered by the provider's own ID for them (an identity), a first sign in whose verified email matches an existing user joins that user, and an email the provider has not verified never joins or creates anything. For building, this means three new tables in `auth`, two `client` endpoints, a browser callback outside `/v1`, four `management` endpoints for the project's Google and Apple credentials (feature 28 puts the console page on them), the OpenID Connect library, a stub provider for tests, both SDKs and a docs page.
@@ -408,7 +410,7 @@ Tracer Bullet: step 1 runs one thin thread from a saved Google provider through 
 
 - [x] Apply the amendments under *Where this spec changes earlier documents* (build step 7).
 - [ ] Connecting and disconnecting a provider while signed in, with a last method guard (with feature 28).
-- [ ] Native ID token sign in on the server (feature 26).
+- [x] Native ID token sign in on the server (feature 26, spec 0025).
 - [ ] Next.js: feature 25 shipped without an OAuth helper, so a Next.js app starts the flow and lands the code through `createServerClient()` and keeps the verifier itself; an `orvano/next` helper that keeps the verifier in an `httpOnly` cookie set at the start (the handoff in *Interactions*) is still owed.
 - [ ] An email telling a user that a new sign in method joined their account, which needs a new template kind (spec 0017).
 - [ ] Try PKCE against Apple once a real Services ID is available, and send it if Apple accepts it.
