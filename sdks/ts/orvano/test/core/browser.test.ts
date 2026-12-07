@@ -237,7 +237,7 @@ test("a verification link on the page is cleaned first, posted once, and a secon
   assert.deepEqual(fake.only.body, { token: "tok_1" });
 });
 
-test("a reset link answers its token; other actions answer theirs, with no action as null", async () => {
+test("a reset link answers its token; an unknown action or none answers the token, with no action as null", async () => {
   const fake = new FakeFetch();
   const client = createClient({
     url,
@@ -256,10 +256,10 @@ test("a reset link answers its token; other actions answer theirs, with no actio
   );
   assert.deepEqual(
     await client.handleEmailLink(
-      "https://app.test/r?orvano_token=t2&orvano_action=magic_link",
+      "https://app.test/r?orvano_token=t2&orvano_action=future_action",
     ),
     {
-      action: "magic_link",
+      action: "future_action",
       token: "t2",
     },
   );
@@ -268,6 +268,27 @@ test("a reset link answers its token; other actions answer theirs, with no actio
     { action: null, token: "t3" },
   );
   assert.equal(fake.requests.length, 0);
+});
+
+test("a magic link signs the user in and answers the user (spec 0021)", async () => {
+  const signedIn = tokens({ user: "usr_magic" });
+  const fake = new FakeFetch(json(201, signedIn));
+  const client = createClient({
+    url,
+    project,
+    fetch: fake.fetch,
+    storage: null,
+  });
+
+  const result = await client.handleEmailLink(
+    "https://app.test/r?orvano_token=t4&orvano_action=magic_link",
+  );
+
+  assert.deepEqual(result, { action: "magic_link", user: signedIn["user"] });
+  assert.equal(fake.only.method, "POST");
+  assert.equal(fake.only.url, `${url}/v1/auth/magic_link/sign_in`);
+  assert.deepEqual(fake.only.body, { token: "t4" });
+  assert.equal((await client.session.get())?.user.id, "usr_magic");
 });
 
 test("a failed verification throws the problem", async () => {

@@ -330,3 +330,4 @@ Tracer Bullet: step 1 runs one thin thread from an anonymous send through Mailpi
 - [x] Apply the amendments under *Where this spec changes earlier documents* (build step 5).
 - [ ] Optional device binding for magic links (a `code_challenge` at send and a verifier at sign in, PKCE style), if apps ask for it.
 - [ ] Revisit a code length or alphabet setting with feature 27's per project settings.
+- [ ] The TypeScript SDK (spec 0019) answers `void` for `sendMagicLink` and `sendPasscode`, so an app cannot read the `Retry-After` of a `202` from the 60 second rule, as the handoff row for features 21 and 22 asked. Surface it in the SDK core (feature 22's Dart core can do the same).
