@@ -25,6 +25,11 @@ internal static class AuthErrors
         "Wait for the number of seconds in Retry-After, then sign in again.",
         "/docs/start/first-run/");
 
+    public static readonly ErrorDefinition RateLimited = new("auth.rate_limited", 429, "Too many attempts",
+        "Too many sign ins, sign ups, auth emails or Google and Apple starts came from this address, or named this email, in a short time (spec 0026). The detail says which. Nothing ran: no password was checked and no email was sent. The answer is the same for an email with or without a user.",
+        "Wait for the number of seconds in Retry-After, then try again. A developer can change the project's limits on the console's Auth Security page.",
+        "/docs/start/abuse-protection/");
+
     public static readonly ErrorDefinition CsrfFailed = Orvano.Infrastructure.Api.Access.AccessErrors.CsrfFailed;
 
     public static readonly ErrorDefinition CurrentPasswordWrong = new("account.current_password_wrong", 403, "Current password is wrong",
@@ -213,5 +218,5 @@ internal static class AuthErrors
     public static IReadOnlyList<ErrorDefinition> All { get; } =
         [.. OAuthCodes, EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
         RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
-        RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired, AccountEmailNotConfigured, AccountResetTokenInvalid];
+        RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, RateLimited, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired, AccountEmailNotConfigured, AccountResetTokenInvalid];
 }

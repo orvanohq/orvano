@@ -93,6 +93,21 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "security_settings",
+                schema: "auth",
+                columns: table => new
+                {
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    overrides = table.Column<string>(type: "jsonb", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_security_settings", x => x.project_id);
+                    table.CheckConstraint("ck_security_settings_overrides", "jsonb_typeof(overrides) = 'object'");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "sign_in_failures",
                 schema: "auth",
                 columns: table => new
@@ -620,9 +635,9 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true,
                 filter: "email_normalized IS NOT NULL");
 
-            // Spec 0012, 0016, 0018, 0021 and 0022: a signing key, a user, a session, an email token, a throttle row, a sign
-            // in token, an OAuth provider, an OAuth flow and an identity belong to one project, so each table takes the
-            // project wall. Each has an index that leads with project_id.
+            // Spec 0012, 0016, 0018, 0021, 0022, 0025 and 0026: a signing key, a user, a session, an email token, a throttle
+            // row, a sign in token, an OAuth provider, an OAuth flow, an identity, a used ID token and the security settings
+            // belong to one project, so each table takes the project wall. Each has an index that leads with project_id.
             migrationBuilder.EnableProjectWall("auth", "signing_keys");
             migrationBuilder.EnableProjectWall("auth", "users");
             migrationBuilder.EnableProjectWall("auth", "user_sessions");
@@ -633,6 +648,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
             migrationBuilder.EnableProjectWall("auth", "oauth_flows");
             migrationBuilder.EnableProjectWall("auth", "user_identities");
             migrationBuilder.EnableProjectWall("auth", "used_id_tokens");
+            migrationBuilder.EnableProjectWall("auth", "security_settings");
 
             // Spec 0016: the one read of sessions across projects, by the hash of a real refresh token only. Runs as its
             // owner, which passes the wall, and answers only IDs and which hash matched.
@@ -690,6 +706,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "oauth_providers",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "security_settings",
                 schema: "auth");
 
             migrationBuilder.DropTable(

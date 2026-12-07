@@ -1,7 +1,7 @@
 # 0026. Auth abuse protection
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

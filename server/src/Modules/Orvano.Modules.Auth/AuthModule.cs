@@ -19,6 +19,7 @@ using Orvano.Modules.Auth.Passwordless;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.PasswordSignIn;
 using Orvano.Modules.Auth.Persistence;
+using Orvano.Modules.Auth.Security;
 using Orvano.Modules.Auth.Sessions;
 using Orvano.Modules.Auth.Setup;
 using Orvano.Modules.Auth.SignIn;
@@ -103,6 +104,11 @@ public static class AuthModule
             .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, ActivityHeadersPropagator = null, UseProxy = true })
             .RemoveAllLoggers();
 
+        // Spec 0026: the auth limits, counted in memory, and each project's security settings behind a short cache.
+        services.AddSingleton<SecuritySettingsCache>();
+        services.AddSingleton<AuthLimiter>();
+        services.AddHostedService<AuthLimitSweepService>();
+
         services.AddErrors([.. AuthErrors.All, .. CredentialErrors.TokenRefusals]);
         services.AddEvents(
             InstanceClaimed.Definition,
@@ -131,7 +137,8 @@ public static class AuthModule
             PasscodeRequested.Definition,
             UserIdentityLinked.Definition,
             OAuthProviderUpdated.Definition,
-            OAuthProviderDeleted.Definition);
+            OAuthProviderDeleted.Definition,
+            SecuritySettingsUpdated.Definition);
 
         services.AddEventConsumer<AuthMembersConsumer>();
         services.AddEventConsumer<AuthProjectsConsumer>();
@@ -158,7 +165,8 @@ public static class AuthModule
     /// Maps <c>/v1/setup</c>, <c>/v1/account</c>, <c>/v1/invitations</c> and <c>/v1/invitation</c> (tagged
     /// <c>management</c>: console only, in no SDK), and spec 0016's <c>/v1/users</c> (<c>server</c>), <c>/v1/auth</c>
     /// (<c>client</c>) and <c>/v1/signing_keys</c> (<c>management</c>); spec 0022's <c>/v1/oauth_providers</c>
-    /// (<c>management</c>), and on <paramref name="root"/> the Google and Apple callback, outside <c>/v1</c>.
+    /// (<c>management</c>), spec 0026's <c>/v1/auth/security_settings</c> (<c>management</c>), and on <paramref name="root"/>
+    /// the Google and Apple callback, outside <c>/v1</c>.
     /// </summary>
     public static IEndpointRouteBuilder MapAuthEndpoints(this RouteGroupBuilder v1, IEndpointRouteBuilder root)
     {
@@ -181,6 +189,7 @@ public static class AuthModule
         IdTokenSignInEndpoint.Map(auth);
         OAuthProviderEndpoints.Map(v1.MapGroup("/oauth_providers").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         OAuthCallbackEndpoint.Map(root);
+        SecuritySettingsEndpoints.Map(v1.MapGroup("/auth/security_settings").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         return v1;
     }

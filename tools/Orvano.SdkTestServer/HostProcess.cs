@@ -85,6 +85,7 @@ internal sealed class HostProcess : IAsyncDisposable
             ["Executor__BaseUrl"] = "http://orvano-executor:8080",
             ["Api__RateLimits__Enabled"] = "false",
             ["Auth__BreachedPasswords__Enabled"] = "false",
+            ["Auth__Limits__Enabled"] = "false",
             ["Auth__UserSessions__RefreshReuseGrace"] = "00:00:00",
             ["Logging__LogLevel__Npgsql"] = "Warning",
         };

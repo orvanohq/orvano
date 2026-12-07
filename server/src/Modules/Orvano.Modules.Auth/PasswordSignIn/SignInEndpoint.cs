@@ -37,6 +37,7 @@ internal static partial class SignInEndpoint
         IProjectDirectory projects,
         PasswordHashGate hashes,
         UserSignInThrottle throttle,
+        Security.AuthLimiter limiter,
         SessionStarter starter,
         ChangeCommitter committer,
         IDryRunContext dryRun,
@@ -48,6 +49,13 @@ internal static partial class SignInEndpoint
         if (PasswordFlow.Anonymous(context, tenant) is not { } project)
         {
             return PasswordFlow.NoCredentials();
+        }
+
+        // Spec 0026: the per address limit before the failure lock, so auth.rate_limited wins over auth.sign_in_throttled.
+        if (await limiter.CheckAsync(project.ProjectId, Security.AuthLimitNames.SignInPerIp, null, tenant.ClientIp, null, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            Count(metrics, dryRun, "rate_limited");
+            return limited;
         }
 
         var ip = tenant.ClientIp?.ToString() ?? "unknown";

@@ -40,6 +40,9 @@ internal sealed class AuthOptions
     /// <summary>Google and Apple sign in (spec 0022): <c>Auth:OAuth:</c>.</summary>
     public OAuthSettings OAuth { get; set; } = new();
 
+    /// <summary>The auth limits (spec 0026): <c>Auth:Limits:</c>.</summary>
+    public LimitSettings Limits { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -154,6 +157,63 @@ internal sealed class AuthOptions
     {
         /// <summary>The provider's OpenID Connect discovery document: an absolute https URL, or http on a loopback host (a stub).</summary>
         public string DiscoveryUrl { get; set; } = "";
+    }
+
+    internal sealed class LimitSettings
+    {
+        /// <summary>Whether the auth limits count and refuse at all. Compose: <c>ORVANO_AUTH_LIMITS_ENABLED</c>. Off for load tests only.</summary>
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>The keys one limit tracks at most: 1,000 to 10,000,000. Past it, ended windows are swept and then the earliest ending key is evicted.</summary>
+        public int MaxTrackedKeys { get; set; } = 100_000;
+
+        /// <summary>The instance defaults of the seven project limits, which a project may override.</summary>
+        public LimitDefaults Defaults { get; set; } = new();
+
+        /// <summary>The console forgot password limit per address (instance wide).</summary>
+        public LimitSetting AccountRecoveryPerIp { get; set; } = new() { Max = 10, Window = TimeSpan.FromHours(1) };
+
+        /// <summary>The console forgot password limit per email (instance wide).</summary>
+        public LimitSetting AccountRecoveryPerEmail { get; set; } = new() { Max = 5, Window = TimeSpan.FromHours(1) };
+    }
+
+    internal sealed class LimitDefaults
+    {
+        public LimitSetting SignInPerIp { get; set; } = new() { Max = 30, Window = TimeSpan.FromMinutes(5) };
+
+        public LimitSetting SignUpPerIp { get; set; } = new() { Max = 20, Window = TimeSpan.FromHours(1) };
+
+        public LimitSetting SignUpPerEmail { get; set; } = new() { Max = 5, Window = TimeSpan.FromHours(1) };
+
+        public LimitSetting EmailPerIp { get; set; } = new() { Max = 20, Window = TimeSpan.FromHours(1) };
+
+        public LimitSetting EmailPerEmail { get; set; } = new() { Max = 5, Window = TimeSpan.FromHours(1) };
+
+        public LimitSetting PasscodePerEmail { get; set; } = new() { Max = 10, Window = TimeSpan.FromMinutes(15) };
+
+        public LimitSetting OAuthStartPerIp { get; set; } = new() { Max = 30, Window = TimeSpan.FromMinutes(5) };
+
+        /// <summary>The setting of a limit by its name in the API (<see cref="Security.AuthLimitNames"/>), with the name of its configuration key.</summary>
+        public IEnumerable<(string Name, string Key, LimitSetting Setting)> Named() =>
+        [
+            (Security.AuthLimitNames.SignInPerIp, nameof(SignInPerIp), SignInPerIp),
+            (Security.AuthLimitNames.SignUpPerIp, nameof(SignUpPerIp), SignUpPerIp),
+            (Security.AuthLimitNames.SignUpPerEmail, nameof(SignUpPerEmail), SignUpPerEmail),
+            (Security.AuthLimitNames.EmailPerIp, nameof(EmailPerIp), EmailPerIp),
+            (Security.AuthLimitNames.EmailPerEmail, nameof(EmailPerEmail), EmailPerEmail),
+            (Security.AuthLimitNames.PasscodePerEmail, nameof(PasscodePerEmail), PasscodePerEmail),
+            (Security.AuthLimitNames.OAuthStartPerIp, nameof(OAuthStartPerIp), OAuthStartPerIp),
+        ];
+    }
+
+    /// <summary>One limit: at most <see cref="Max"/> requests per <see cref="Window"/>.</summary>
+    internal sealed class LimitSetting
+    {
+        /// <summary>1 to 10,000.</summary>
+        public int Max { get; set; }
+
+        /// <summary>One of 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours or 1 day.</summary>
+        public TimeSpan Window { get; set; }
     }
 
     internal sealed class PasswordSettings
@@ -306,6 +366,20 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
             }
         }
 
+        var limits = options.Limits;
+        if (limits.MaxTrackedKeys is < 1_000 or > 10_000_000)
+        {
+            errors.Add("The setting Auth:Limits:MaxTrackedKeys must be between 1000 and 10000000.");
+        }
+
+        foreach (var (_, key, setting) in limits.Defaults.Named())
+        {
+            CheckLimit(errors, $"Auth:Limits:Defaults:{key}", setting);
+        }
+
+        CheckLimit(errors, "Auth:Limits:AccountRecoveryPerIp", limits.AccountRecoveryPerIp);
+        CheckLimit(errors, "Auth:Limits:AccountRecoveryPerEmail", limits.AccountRecoveryPerEmail);
+
         for (var i = 0; i < options.AllowedOrigins.Count; i++)
         {
             if (OriginRules.Normalize(options.AllowedOrigins[i]) is null)
@@ -315,6 +389,19 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    private static void CheckLimit(List<string> errors, string name, AuthOptions.LimitSetting setting)
+    {
+        if (setting.Max is < Security.SecurityRules.MinLimit or > Security.SecurityRules.MaxLimit)
+        {
+            errors.Add($"The setting {name}:Max must be between {Security.SecurityRules.MinLimit} and {Security.SecurityRules.MaxLimit}.");
+        }
+
+        if (!Security.SecurityRules.IsWindow(setting.Window))
+        {
+            errors.Add($"The setting {name}:Window must be one of 00:01:00, 00:05:00, 00:15:00, 01:00:00, 06:00:00 or 1.00:00:00.");
+        }
     }
 }
 

@@ -501,6 +501,30 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.SecuritySettingsRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Overrides")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("overrides");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ProjectId")
+                        .HasName("pk_security_settings");
+
+                    b.ToTable("security_settings", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_security_settings_overrides", "jsonb_typeof(overrides) = 'object'");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Auth.Persistence.SignInTokenRow", b =>
                 {
                     b.Property<Guid>("ProjectId")
