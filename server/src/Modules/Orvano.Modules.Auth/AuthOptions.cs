@@ -31,6 +31,9 @@ internal sealed class AuthOptions
     /// <summary>The verification and password reset links (spec 0018): <c>Auth:UserEmails:</c>.</summary>
     public UserEmailSettings UserEmails { get; set; } = new();
 
+    /// <summary>Magic links and passcodes (spec 0021): <c>Auth:Passwordless:</c>.</summary>
+    public PasswordlessSettings Passwordless { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -96,6 +99,15 @@ internal sealed class AuthOptions
 
         /// <summary>How long a password reset link works: 5 minutes to 24 hours.</summary>
         public TimeSpan PasswordResetLifetime { get; set; } = TimeSpan.FromHours(1);
+    }
+
+    internal sealed class PasswordlessSettings
+    {
+        /// <summary>How long a magic link works: 5 minutes to 1 hour.</summary>
+        public TimeSpan MagicLinkLifetime { get; set; } = TimeSpan.FromMinutes(15);
+
+        /// <summary>How long a passcode works: 5 minutes to 1 hour.</summary>
+        public TimeSpan PasscodeLifetime { get; set; } = TimeSpan.FromMinutes(10);
     }
 
     internal sealed class PasswordSettings
@@ -200,6 +212,17 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (emails.PasswordResetLifetime < TimeSpan.FromMinutes(5) || emails.PasswordResetLifetime > TimeSpan.FromHours(24))
         {
             errors.Add("The setting Auth:UserEmails:PasswordResetLifetime must be between 00:05:00 and 1.00:00:00.");
+        }
+
+        var passwordless = options.Passwordless;
+        if (passwordless.MagicLinkLifetime < TimeSpan.FromMinutes(5) || passwordless.MagicLinkLifetime > TimeSpan.FromHours(1))
+        {
+            errors.Add("The setting Auth:Passwordless:MagicLinkLifetime must be between 00:05:00 and 01:00:00.");
+        }
+
+        if (passwordless.PasscodeLifetime < TimeSpan.FromMinutes(5) || passwordless.PasscodeLifetime > TimeSpan.FromHours(1))
+        {
+            errors.Add("The setting Auth:Passwordless:PasscodeLifetime must be between 00:05:00 and 01:00:00.");
         }
 
         for (var i = 0; i < options.AllowedOrigins.Count; i++)

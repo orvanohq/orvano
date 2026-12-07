@@ -18,11 +18,20 @@ internal static class UserChanges
     /// <inheritdoc cref="ViaLink"/>
     public const string ViaPasswordReset = "password_reset";
 
+    /// <inheritdoc cref="ViaLink"/>
+    public const string ViaMagicLink = "magic_link";
+
+    /// <inheritdoc cref="ViaLink"/>
+    public const string ViaPasscode = "passcode";
+
     /// <summary>The <c>reason</c> of <c>user.password_changed</c>.</summary>
     public const string ReasonReset = "reset";
 
     /// <inheritdoc cref="ReasonReset"/>
     public const string ReasonChange = "change";
+
+    /// <summary>Spec 0021: a passwordless sign in removed a password set before the email was proven.</summary>
+    public const string ReasonCleared = "cleared";
 
     public static async Task PasswordChangedAsync(IOutboxWriter outbox, IAuditWriter audit, NpgsqlConnection connection, NpgsqlTransaction transaction,
         OrganizationId organizationId, User user, string reason, int sessionsEnded, DateTimeOffset now, CancellationToken cancellationToken)

@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Auth.Accounts;
 using Orvano.Modules.Auth.Invitations;
+using Orvano.Modules.Auth.Passwordless;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.PasswordSignIn;
 using Orvano.Modules.Auth.Persistence;
@@ -83,6 +84,11 @@ public static class AuthModule
         services.AddScoped<SessionRefresher>();
         services.AddScoped<SessionEnder>();
 
+        // Spec 0021: magic links and passcodes.
+        services.AddSingleton<SignInEmailGate>();
+        services.AddScoped<PasswordlessSender>();
+        services.AddScoped<PasswordlessSignIn>();
+
         services.AddErrors([.. AuthErrors.All, .. CredentialErrors.TokenRefusals]);
         services.AddEvents(
             InstanceClaimed.Definition,
@@ -105,7 +111,9 @@ public static class AuthModule
             UserVerificationRequested.Definition,
             UserEmailVerified.Definition,
             UserPasswordResetRequested.Definition,
-            UserPasswordChanged.Definition);
+            UserPasswordChanged.Definition,
+            MagicLinkRequested.Definition,
+            PasscodeRequested.Definition);
 
         services.AddEventConsumer<AuthMembersConsumer>();
         services.AddEventConsumer<AuthProjectsConsumer>();
@@ -146,6 +154,7 @@ public static class AuthModule
         var auth = v1.MapGroup("/auth").WithSurface(Wire.Api.ApiSurface.Client);
         UserSessionEndpoints.Map(auth);
         PasswordEndpoints.Map(auth);
+        PasswordlessEndpoints.Map(auth);
         SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         return v1;
     }

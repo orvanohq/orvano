@@ -209,4 +209,7 @@ internal static class EndReasons
 
     /// <summary>Spec 0018: a password change ended the user's other sessions.</summary>
     public const string PasswordChanged = "password_changed";
+
+    /// <summary>Spec 0021: a passwordless sign in cleared a password set before the email was proven, ending every older session.</summary>
+    public const string PasswordCleared = "password_cleared";
 }

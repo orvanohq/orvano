@@ -54,6 +54,29 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "sign_in_tokens",
+                schema: "auth",
+                columns: table => new
+                {
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    email_normalized = table.Column<string>(type: "text", nullable: false),
+                    kind = table.Column<string>(type: "text", nullable: false),
+                    email = table.Column<string>(type: "text", nullable: false),
+                    token_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    create_user = table.Column<bool>(type: "boolean", nullable: false),
+                    failed_attempts = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_sign_in_tokens", x => new { x.project_id, x.email_normalized, x.kind });
+                    table.CheckConstraint("ck_sign_in_tokens_failed_attempts", "failed_attempts BETWEEN 0 AND 5");
+                    table.CheckConstraint("ck_sign_in_tokens_kind", "kind IN ('magic_link', 'passcode')");
+                    table.CheckConstraint("ck_sign_in_tokens_token_hash", "octet_length(token_hash) = 32");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "signing_keys",
                 schema: "auth",
                 columns: table => new
@@ -241,7 +264,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     table.CheckConstraint("ck_user_sessions_previous_token_hash", "previous_token_hash IS NULL OR octet_length(previous_token_hash) = 32");
                     table.CheckConstraint("ck_user_sessions_refresh_token_hash", "octet_length(refresh_token_hash) = 32");
                     table.CheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
-                    table.CheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password')");
+                    table.CheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode')");
                     table.ForeignKey(
                         name: "fk_user_sessions_users_user_id",
                         column: x => x.user_id,
@@ -324,6 +347,19 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "ix_sign_in_tokens_expires_at",
+                schema: "auth",
+                table: "sign_in_tokens",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_sign_in_tokens_token_hash",
+                schema: "auth",
+                table: "sign_in_tokens",
+                column: "token_hash",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "ix_signing_keys_project_id",
                 schema: "auth",
                 table: "signing_keys",
@@ -396,13 +432,14 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true,
                 filter: "email_normalized IS NOT NULL");
 
-            // Spec 0012, 0016 and 0018: a signing key, a user, a session, an email token and a throttle row belong to one
-            // project, so each table takes the project wall. Each has an index that leads with project_id.
+            // Spec 0012, 0016, 0018 and 0021: a signing key, a user, a session, an email token, a throttle row and a sign
+            // in token belong to one project, so each table takes the project wall. Each has an index that leads with project_id.
             migrationBuilder.EnableProjectWall("auth", "signing_keys");
             migrationBuilder.EnableProjectWall("auth", "users");
             migrationBuilder.EnableProjectWall("auth", "user_sessions");
             migrationBuilder.EnableProjectWall("auth", "email_tokens");
             migrationBuilder.EnableProjectWall("auth", "user_sign_in_failures");
+            migrationBuilder.EnableProjectWall("auth", "sign_in_tokens");
 
             // Spec 0016: the one read of sessions across projects, by the hash of a real refresh token only. Runs as its
             // owner, which passes the wall, and answers only IDs and which hash matched.
@@ -422,7 +459,6 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("DROP FUNCTION auth.find_user_session(bytea);");
-
             migrationBuilder.DropTable(
                 name: "account_sessions",
                 schema: "auth");
@@ -441,6 +477,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "sign_in_failures",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "sign_in_tokens",
                 schema: "auth");
 
             migrationBuilder.DropTable(

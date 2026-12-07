@@ -26,6 +26,9 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _breachChecks;
     private readonly Counter<long> _emailTokensIssued;
     private readonly Counter<long> _emailTokensUsed;
+    private readonly Counter<long> _passcodeFailures;
+    private readonly Counter<long> _passwordlessUsersCreated;
+    private readonly Counter<long> _unprovenPasswordsCleared;
     private readonly Counter<long> _userPasswordChanges;
 
     public AuthMetrics(IMeterFactory meterFactory)
@@ -51,6 +54,9 @@ internal sealed class AuthMetrics
         _breachChecks = meter.CreateCounter<long>("orvano.auth.breach_checks", description: "Breached password checks, by result (spec 0018).");
         _emailTokensIssued = meter.CreateCounter<long>("orvano.auth.email_tokens.issued", description: "Verification and reset links sent, by kind (spec 0018).");
         _emailTokensUsed = meter.CreateCounter<long>("orvano.auth.email_tokens.used", description: "Verification and reset links used or refused, by kind and result (spec 0018).");
+        _passcodeFailures = meter.CreateCounter<long>("orvano.auth.passcode_failures", description: "Wrong passcodes, by whether the try ended the code (spec 0021).");
+        _passwordlessUsersCreated = meter.CreateCounter<long>("orvano.auth.passwordless_users_created", description: "End users created by a first magic link or passcode sign in, by method (spec 0021).");
+        _unprovenPasswordsCleared = meter.CreateCounter<long>("orvano.auth.unproven_passwords_cleared", description: "Passwords set before the email was proven, cleared by a passwordless sign in (spec 0021).");
         _userPasswordChanges = meter.CreateCounter<long>("orvano.auth.user_password_changes", description: "End user passwords changed or reset, by reason (spec 0018).");
     }
 
@@ -83,6 +89,12 @@ internal sealed class AuthMetrics
 
     public void EmailTokenUsed(string kind, string result) =>
         _emailTokensUsed.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("result", result));
+
+    public void PasscodeFailure(bool exhausted) => _passcodeFailures.Add(1, new KeyValuePair<string, object?>("result", exhausted ? "exhausted" : "wrong"));
+
+    public void PasswordlessUserCreated(string method) => _passwordlessUsersCreated.Add(1, new KeyValuePair<string, object?>("method", method));
+
+    public void UnprovenPasswordCleared() => _unprovenPasswordsCleared.Add(1);
 
     public void UserPasswordChanged(string reason) => _userPasswordChanges.Add(1, new KeyValuePair<string, object?>("reason", reason));
 

@@ -16,6 +16,12 @@ internal sealed class UserSession
     /// <summary>The user signed up, signed in or reset with an email and a password (spec 0018).</summary>
     public const string PasswordMethod = "password";
 
+    /// <summary>The user signed in from an emailed magic link (spec 0021).</summary>
+    public const string MagicLinkMethod = "magic_link";
+
+    /// <summary>The user signed in with an emailed passcode (spec 0021).</summary>
+    public const string PasscodeMethod = "passcode";
+
     /// <summary>The longest user agent kept; a longer one is cut.</summary>
     public const int MaxUserAgentLength = 512;
 

@@ -88,6 +88,30 @@ public static class UserTestSupport
     public static async Task<JsonElement> SignInWithPasswordAsync(this HttpClient client, string project, string email, CancellationToken cancellationToken, string password = UserPassword) =>
         await JsonAsync(await client.SendAsync(Anonymous(HttpMethod.Post, "/v1/auth/password/sign_in", project, new { email, password }), cancellationToken), HttpStatusCode.Created, cancellationToken);
 
+    /// <summary>Asks for a magic link (spec 0021) and answers the response.</summary>
+    public static HttpRequestMessage SendMagicLink(string project, string email, object? createUser = null, string redirectUrl = EmailLinkTestSupport.AppUrl) =>
+        Anonymous(HttpMethod.Post, "/v1/auth/magic_link", project, createUser is null ? new { email, redirect_url = redirectUrl } : new { email, redirect_url = redirectUrl, create_user = createUser });
+
+    /// <summary>Asks for a passcode (spec 0021).</summary>
+    public static HttpRequestMessage SendPasscode(string project, string email, object? createUser = null) =>
+        Anonymous(HttpMethod.Post, "/v1/auth/passcode", project, createUser is null ? new { email } : new { email, create_user = createUser });
+
+    /// <summary>Signs in with a magic link token (spec 0021).</summary>
+    public static HttpRequestMessage MagicLinkSignIn(string project, string token, string? peer = null) =>
+        Anonymous(HttpMethod.Post, "/v1/auth/magic_link/sign_in", project, new { token }, peer);
+
+    /// <summary>Signs in with an email and a passcode (spec 0021).</summary>
+    public static HttpRequestMessage PasscodeSignIn(string project, string email, string code, string? peer = null) =>
+        Anonymous(HttpMethod.Post, "/v1/auth/passcode/sign_in", project, new { email, code }, peer);
+
+    /// <summary>Signs in with a magic link token and answers the token body.</summary>
+    public static async Task<JsonElement> SignInWithMagicLinkAsync(this HttpClient client, string project, string token, CancellationToken cancellationToken) =>
+        await JsonAsync(await client.SendAsync(MagicLinkSignIn(project, token), cancellationToken), HttpStatusCode.Created, cancellationToken);
+
+    /// <summary>Signs in with an email and a passcode and answers the token body.</summary>
+    public static async Task<JsonElement> SignInWithPasscodeAsync(this HttpClient client, string project, string email, string code, CancellationToken cancellationToken) =>
+        await JsonAsync(await client.SendAsync(PasscodeSignIn(project, email, code), cancellationToken), HttpStatusCode.Created, cancellationToken);
+
     /// <summary>The signed in user of a token body.</summary>
     public static TestUser UserOf(JsonElement tokens) =>
         new(tokens.GetProperty("user").GetProperty("id").GetString()!, tokens.GetProperty("session").GetProperty("id").GetString()!,

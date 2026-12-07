@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Options;
 
 namespace Orvano.Infrastructure.Secrets;
@@ -11,6 +13,7 @@ namespace Orvano.Infrastructure.Secrets;
 internal sealed class MasterKeyring(IOptions<SecretsOptions> options)
 {
     private readonly Lazy<Ring> _ring = new(() => Ring.Load(options.Value), LazyThreadSafetyMode.ExecutionAndPublication);
+    private readonly ConcurrentDictionary<string, byte[]> _keyedHashKeys = new(StringComparer.Ordinal);
 
     /// <summary>The ID of the current master key.</summary>
     public string CurrentId => _ring.Value.CurrentId;
@@ -45,7 +48,18 @@ internal sealed class MasterKeyring(IOptions<SecretsOptions> options)
     /// <summary>A new HMAC-SHA256 keyed by the request hash key derived from the current master key (spec 0006, as amended).</summary>
     public IncrementalHash CreateRequestHash() => IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, _ring.Value.RequestHashKey);
 
-    private sealed record Ring(string CurrentId, IReadOnlyList<string> PreviousIds, IReadOnlyDictionary<string, byte[]> WrappingKeys, byte[] RequestHashKey)
+    /// <summary>
+    /// The key of one keyed hash purpose (spec 0021): HKDF-SHA256 from the current master key's keyed hash root with the
+    /// label <c>orvano/keyed-hash/&lt;purpose&gt;/v1</c>, derived once per purpose and kept for the process.
+    /// </summary>
+    public byte[] KeyedHashKey(string purpose) => _keyedHashKeys.GetOrAdd(purpose, static (name, root) =>
+    {
+        var output = GC.AllocateArray<byte>(32, pinned: true);
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, root, output, [], Encoding.UTF8.GetBytes($"orvano/keyed-hash/{name}/v1"));
+        return output;
+    }, _ring.Value.KeyedHashRoot);
+
+    private sealed record Ring(string CurrentId, IReadOnlyList<string> PreviousIds, IReadOnlyDictionary<string, byte[]> WrappingKeys, byte[] RequestHashKey, byte[] KeyedHashRoot)
     {
         public static Ring Load(SecretsOptions settings)
         {
@@ -67,7 +81,8 @@ internal sealed class MasterKeyring(IOptions<SecretsOptions> options)
                     keys[id] = Derive(key, "orvano/secrets/wrapping-key/v1"u8);
                 }
 
-                return new Ring(currentId, previous, keys, Derive(material.Current, "orvano/idempotency/request-hash/v1"u8));
+                return new Ring(currentId, previous, keys, Derive(material.Current, "orvano/idempotency/request-hash/v1"u8),
+                    Derive(material.Current, "orvano/keyed-hash/root/v1"u8));
             }
         }
 

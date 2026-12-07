@@ -102,6 +102,17 @@ internal sealed class User
         UpdatedAt = now;
     }
 
+    /// <summary>Whether the user has a password that was set while the email was not yet proven (spec 0021, AC-9).</summary>
+    public bool HasUnprovenPassword => PasswordHash is not null && EmailVerifiedAt is null;
+
+    /// <summary>Removes the password (spec 0021: a passwordless sign in proved the inbox of a user whose password was set before).</summary>
+    public void ClearPassword(DateTimeOffset now)
+    {
+        PasswordHash = null;
+        PasswordChangedAt = null;
+        UpdatedAt = now;
+    }
+
     /// <summary>Marks the email proven, once.</summary>
     public void MarkEmailVerified(DateTimeOffset now)
     {

@@ -42,6 +42,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(UserEmailVerified))]
 [JsonSerializable(typeof(UserPasswordResetRequested))]
 [JsonSerializable(typeof(UserPasswordChanged))]
+[JsonSerializable(typeof(MagicLinkRequested))]
+[JsonSerializable(typeof(PasscodeRequested))]
 [JsonSerializable(typeof(InstanceClaimed))]
 [JsonSerializable(typeof(AccountSignedIn))]
 [JsonSerializable(typeof(AccountSignedOut))]
