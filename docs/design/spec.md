@@ -12,6 +12,8 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-06 by [spec 0023](../specs/0023-nextjs-helpers/index.md): the `orvano` package still has no runtime dependency; its three Next.js entries, `orvano/next`, `orvano/next/proxy` and `orvano/next/client`, have `next` (16 and later) and `react` (19 and later) as optional peer dependencies. The repo gains `examples/next`, a sample app in the pnpm workspace.
 
+> Amended 2026-12-07 by [spec 0024](../specs/0024-console-account-emails/index.md): new members join through an invite link an admin shares or has emailed, and a console account can reset a lost password by email. Every link Orvano emails starts with one required public address, `ORVANO_PUBLIC_URL` (`Api:PublicUrl`).
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.

@@ -240,6 +240,13 @@ public sealed class RoleMatrixTests(PostgresFixture postgres) : IClassFixture<Po
             Assert.Contains(operations, o => o.Operation["operationId"]?.GetValue<string>() == id && o.Operation["x-orvano-role"]?.GetValue<string>() == role);
         }
 
+        // Spec 0024, AC-16: the account email list is for admins; recovery and reset are anonymous, with no role.
+        Assert.Contains(operations, o => o.Operation["operationId"]?.GetValue<string>() == "account_email.list" && o.Operation["x-orvano-role"]?.GetValue<string>() == "admin");
+        foreach (var open in new[] { "account.send_password_reset", "account.reset_password" })
+        {
+            Assert.Contains(operations, o => o.Operation["operationId"]?.GetValue<string>() == open && o.Operation["x-orvano-role"] is null);
+        }
+
         // Spec 0014, AC-7: both audit reads are in the matrix, for admins only.
         foreach (var audit in new[] { "audit_events.list", "audit_events.get" })
         {

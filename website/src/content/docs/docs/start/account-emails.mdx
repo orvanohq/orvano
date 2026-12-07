@@ -1,0 +1,57 @@
+---
+title: Account emails
+description: Email invite links to new members and let console accounts reset a lost password by email, through your instance's SMTP server.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Orvano emails two things to the people who use your console: the invite link when an admin invites someone, and a reset link when someone forgets their password. Both go through the SMTP server you set up for [Email](/docs/start/email/). Until one is set up, you share invite links yourself and reset passwords on the server.
+
+## Your public address
+
+Every link Orvano emails starts with your instance's public address, so it opens your console wherever the email is read. You set it once, in your `.env`:
+
+```dotenv
+ORVANO_PUBLIC_URL=https://orvano.example.com
+```
+
+When you leave it out, Compose uses `https://` and your `ORVANO_DOMAIN`, which is right for most installs. Set it yourself when people reach Orvano on another address than `ORVANO_DOMAIN`, for example behind your own proxy. Orvano will not start without it, and it takes only a scheme and a host (and a port, if not the usual one): `https`, or `http` only for `localhost` and other loopback addresses. It never takes the address from an incoming request, so nobody can make Orvano email a link to their own site.
+
+## Email an invite
+
+On the **Members** page, **Invite member** has a box, **Email the link to them**, ticked when email is set up. Orvano still shows you the link, so you can copy it too. The **Email** column of the pending invitations then says how it went: **Sent**, **Sending**, **Failed** with the mail server's reason under the row, or **Not emailed**.
+
+The email comes from your SMTP sender address, says who invited them, to which organization and with which role, and when the link expires. If you replace or revoke the invitation before the email goes out, Orvano does not send the old link at all.
+
+From code, with an admin's console session, `send_email` (on by default) asks for the email, and `email_delivery` on the invitation tells you how it went:
+
+<Sample file="typescript/invite-by-email.ts" />
+
+`email_skipped` says why nothing was emailed: `not_requested` when you turned it off, `smtp_not_configured` when the instance has no SMTP settings. The invitation is made either way.
+
+## Reset a password by email
+
+On the sign in page, **Forgot your password?** asks for your email and sends a link to reset it. The page always answers the same way, whether or not an account uses that email, so nobody can find out who has an account.
+
+- The link works for 1 hour, and only once. Asking again within 15 minutes sends nothing new, so the link you already have keeps working; after that, a new link replaces the old one.
+- The new password needs at least 12 characters and must not be a known leaked password.
+- Setting it ends every session of the account, clears its sign in lock and signs you in on that browser.
+- Changing your password in the console, or resetting it on the server, makes any emailed link stop working.
+
+The link holds its secret after the `#`, which browsers never send to a server, so it stays out of server logs.
+
+## When email isn't set up
+
+Without SMTP settings the forgot password page says that email isn't set up on this instance. An admin can then reset any console password on the server:
+
+```bash
+docker compose exec orvano dotnet Orvano.Host.dll account reset-password --email you@example.com
+```
+
+See [First run](/docs/start/first-run/#reset-a-lost-password) for the details of the command.
+
+## Recent account emails
+
+**Instance settings**, **Email** lists the newest account emails: when, which kind (**Invitation** or **Password reset**), to whom, and whether each was sent or failed, with the number of tries and the mail server's answer. Orvano keeps these records for 31 days, or as long as `Email:Messages:Retention` says when that is longer, so a record outlives its invitation. They never hold the link itself.
+
+A failed email is tried again for a while, with growing waits, before it is marked **Failed**. To find what is wrong with the settings, [send a test email](/docs/start/email/#test-the-settings): it shows the mail server's answer at once.

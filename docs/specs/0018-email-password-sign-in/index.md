@@ -9,6 +9,8 @@
 
 > Amended 2026-12-06 by [spec 0021](../0021-magic-link-passcode/index.md): `user.email_verified` `via` adds `magic_link` and `passcode`; `user.password_changed` `reason` adds `cleared`; `orvano_action` adds `magic_link`. Feature 23 keeps its tokens in a new `auth.sign_in_tokens`, keyed by email, instead of widening `auth.email_tokens`; it reuses `EmailToken`, `RedirectLink`, the resend rule and the `"user_tokens"` limiter. The SDK handoff to features 21 and 22 adds `sendMagicLink`, `signInWithMagicLink`, `sendPasscode` and `signInWithPasscode`, and the link helper handles `orvano_action=magic_link`.
 
+> Amended 2026-12-07 by [spec 0024](../0024-console-account-emails/index.md): the handoff row 102 is done: the console password reset by email calls `PasswordPolicy` with 12 and uses this spec's token shape with its own prefix `orc_`.
+
 ## Summary
 
 This spec adds the first real way for an app's users to sign in: an email and a password. Signing up gives a session at once, and the user carries an `email_verified` flag the app can check; when the app passes a `redirect_url`, Orvano emails a verification link back to that page of the app. A forgotten password is reset from an emailed link that also returns to the app, and the app sends the token back with the new password. Passwords need 8 characters, are hashed with the same Argon2id hasher the console uses, and are checked against known data breaches through a privacy preserving range query (only 5 characters of a hash leave the server) that lets the password through when the breach service cannot be reached. Five wrong passwords lock an email in one project for 15 minutes until feature 27 brings settable limits. For building, this means three changed or new tables in `auth`, seven `client` endpoints, a breach check shared with console passwords, no console screen, and a docs page.
@@ -352,7 +354,7 @@ The failure lock reuses `Auth:SignIn:MaxFailures` and `Auth:SignIn:FailureWindow
 | 27. Auth abuse protection | Per IP and per email limits on sign up, sign in, recovery and verification sends (the resend rules may then go), a per user cap on reset emails, a bound on throttle rows from made up emails, and optional allowed paths per web platform for `redirect_url`; per project password rules (minimum length, the breach switch) and lock settings on the security settings page, overriding `Auth:SignIn` and `Auth:BreachedPasswords` |
 | 28. User management & labels | Show whether a password was set before the email was verified (the squatting case) and let an admin clear it; set or clear a user's password from a server key or the console; changing an email clears `email_verified_at` and deletes the user's email tokens; a blocked user's sign in is refused; deleting a user removes tokens (cascade) and their throttle row; the Sign in methods page turns email and password on and off |
 | 29. Permission engine | May add an `email_verified` claim or rule input |
-| 102. Console account emails | Console password reset by email reuses `PasswordPolicy` with 12 and this spec's token shape |
+| 102. Console account emails | Console password reset by email reuses `PasswordPolicy` with 12 and this spec's token shape. Done in spec 0024 |
 
 ## Build plan
 

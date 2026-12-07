@@ -62,7 +62,7 @@ The Compose stack serves HTTPS through Caddy. If you put another proxy in front,
 
 ## Reset a lost password
 
-There is no email reset for the admin yet. Set a new password on the server instead:
+When email is set up, **Forgot your password?** on the sign in page emails you a reset link (see [Account emails](/docs/start/account-emails/)). Without email, or when you'd rather not wait for it, set a new password on the server:
 
 ```bash
 docker compose exec orvano dotnet Orvano.Host.dll account reset-password --email you@example.com

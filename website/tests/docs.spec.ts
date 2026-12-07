@@ -343,8 +343,8 @@ test.describe("AC-6: the docs home", () => {
   // adds Audit log; spec 0016 adds Sessions and tokens after API keys; spec 0017 adds Email after Audit log;
   // spec 0018 adds Email and password sign in after Sessions and tokens; spec 0019 adds SDKs, with TypeScript SDK, last;
   // spec 0020 adds Dart SDK after it; spec 0021 adds Magic link and passcode sign in after Email and password sign in;
-  // spec 0023 adds Next.js after TypeScript SDK.
-  test("the sidebar starts with Start here, holding Overview, Check your server, First run, Members and roles, Projects and platforms, API keys, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Audit log and Email, then Concepts, then API, then SDKs", async ({
+  // spec 0023 adds Next.js after TypeScript SDK; spec 0024 adds Account emails after Email.
+  test("the sidebar starts with Start here, holding Overview, Check your server, First run, Members and roles, Projects and platforms, API keys, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Audit log, Email and Account emails, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -367,6 +367,7 @@ test.describe("AC-6: the docs home", () => {
       "Magic link and passcode sign in",
       "Audit log",
       "Email",
+      "Account emails",
       "IDs",
       "Project isolation",
       "Events",
