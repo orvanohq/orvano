@@ -14,6 +14,7 @@ using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Auth.AccountReset;
 using Orvano.Modules.Auth.Accounts;
 using Orvano.Modules.Auth.Invitations;
+using Orvano.Modules.Auth.OAuth;
 using Orvano.Modules.Auth.Passwordless;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.PasswordSignIn;
@@ -51,7 +52,7 @@ public static class AuthModule
 
         services.AddOrvanoDbContext<AuthDbContext>(
             AuthDbContext.Schema,
-            functions: [AuthDbContext.FindUserSession],
+            functions: [AuthDbContext.FindUserSession, AuthDbContext.FindOAuthFlow],
             startupTask: (provider, cancellationToken) => provider.GetRequiredService<SigningKeyRepair>().RunAsync(cancellationToken));
         services.AddScoped<SigningKeyRepair>();
         services.AddMetrics();
@@ -91,6 +92,15 @@ public static class AuthModule
         services.AddScoped<PasswordlessSender>();
         services.AddScoped<PasswordlessSignIn>();
 
+        // Spec 0022: Google and Apple sign in. The provider client follows no redirect, sends no trace headers and logs
+        // nothing, so no log line or span holds a code, a token or a client secret.
+        services.AddSingleton<ProviderClient>();
+        services.AddSingleton<OAuthGate>();
+        services.AddScoped<OAuthSignIn>();
+        services.AddHttpClient(ProviderClient.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, ActivityHeadersPropagator = null, UseProxy = true })
+            .RemoveAllLoggers();
+
         services.AddErrors([.. AuthErrors.All, .. CredentialErrors.TokenRefusals]);
         services.AddEvents(
             InstanceClaimed.Definition,
@@ -116,7 +126,10 @@ public static class AuthModule
             UserPasswordResetRequested.Definition,
             UserPasswordChanged.Definition,
             MagicLinkRequested.Definition,
-            PasscodeRequested.Definition);
+            PasscodeRequested.Definition,
+            UserIdentityLinked.Definition,
+            OAuthProviderUpdated.Definition,
+            OAuthProviderDeleted.Definition);
 
         services.AddEventConsumer<AuthMembersConsumer>();
         services.AddEventConsumer<AuthProjectsConsumer>();
@@ -142,11 +155,13 @@ public static class AuthModule
     /// <summary>
     /// Maps <c>/v1/setup</c>, <c>/v1/account</c>, <c>/v1/invitations</c> and <c>/v1/invitation</c> (tagged
     /// <c>management</c>: console only, in no SDK), and spec 0016's <c>/v1/users</c> (<c>server</c>), <c>/v1/auth</c>
-    /// (<c>client</c>) and <c>/v1/signing_keys</c> (<c>management</c>).
+    /// (<c>client</c>) and <c>/v1/signing_keys</c> (<c>management</c>); spec 0022's <c>/v1/oauth_providers</c>
+    /// (<c>management</c>), and on <paramref name="root"/> the Google and Apple callback, outside <c>/v1</c>.
     /// </summary>
-    public static IEndpointRouteBuilder MapAuthEndpoints(this RouteGroupBuilder v1)
+    public static IEndpointRouteBuilder MapAuthEndpoints(this RouteGroupBuilder v1, IEndpointRouteBuilder root)
     {
         ArgumentNullException.ThrowIfNull(v1);
+        ArgumentNullException.ThrowIfNull(root);
         SetupEndpoints.Map(v1);
         var account = v1.MapGroup("/account").WithSurface(Wire.Api.ApiSurface.Management);
         SessionEndpoints.Map(account);
@@ -159,6 +174,10 @@ public static class AuthModule
         UserSessionEndpoints.Map(auth);
         PasswordEndpoints.Map(auth);
         PasswordlessEndpoints.Map(auth);
+        OAuthStartEndpoint.Map(auth);
+        OAuthSignInEndpoint.Map(auth);
+        OAuthProviderEndpoints.Map(v1.MapGroup("/oauth_providers").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
+        OAuthCallbackEndpoint.Map(root);
         SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         return v1;
     }

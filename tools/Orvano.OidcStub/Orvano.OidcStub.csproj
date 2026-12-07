@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The OIDC stub (spec 0022): a loopback Google and Apple stand in for the integration tests, the SDK test server and
+       local checks. It serves discovery, JWKS, an authorize page that approves at once and a token endpoint that checks
+       what the real providers check. It references no repo project; only test projects and Orvano.SdkTestServer
+       reference it. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Orvano.OidcStub</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+  </ItemGroup>
+
+</Project>

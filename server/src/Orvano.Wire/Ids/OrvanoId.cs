@@ -45,6 +45,7 @@ public static class OrvanoId
         Describe<InvitationId>(),
         Describe<SigningKeyId>(),
         Describe<UserSessionId>(),
+        Describe<UserIdentityId>(),
         Describe<EmailId>(),
     ];
 

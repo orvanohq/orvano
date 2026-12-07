@@ -22,6 +22,12 @@ internal sealed class UserSession
     /// <summary>The user signed in with an emailed passcode (spec 0021).</summary>
     public const string PasscodeMethod = "passcode";
 
+    /// <summary>Spec 0022: a Google sign in.</summary>
+    public const string GoogleMethod = "google";
+
+    /// <summary>Spec 0022: an Apple sign in.</summary>
+    public const string AppleMethod = "apple";
+
     /// <summary>The longest user agent kept; a longer one is cut.</summary>
     public const int MaxUserAgentLength = 512;
 

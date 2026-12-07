@@ -177,6 +177,7 @@ internal static partial class EmailVerificationEndpoints
         await UserSessionRows.UpdateCredentialsAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
         await EmailTokenStore.DeleteAsync(connection, transaction, user.Id, EmailTokenKinds.Verification, cancellationToken).ConfigureAwait(false);
         await UserChanges.EmailVerifiedAsync(outbox, audit, connection, transaction, project.OrganizationId, user, UserChanges.ViaLink, now, cancellationToken).ConfigureAwait(false);
+        await OAuth.UserIdentityStore.LoadAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {

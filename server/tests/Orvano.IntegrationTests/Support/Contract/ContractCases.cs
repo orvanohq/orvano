@@ -9,8 +9,12 @@ namespace Orvano.IntegrationTests;
 /// <summary>What a contract case runs against: a host on its own fresh database, with the setup token pinned.</summary>
 /// <param name="Factory">The host.</param>
 /// <param name="Client">A checking client that keeps no cookies.</param>
-public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Client)
+/// <param name="Oidc">The OIDC stub both providers point at (spec 0022), when the host was started with it.</param>
+public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Client, OidcStub.OidcStub? Oidc = null)
 {
+    /// <summary>The stub, which the OAuth cases need.</summary>
+    public OidcStub.OidcStub Stub => Oidc ?? throw new InvalidOperationException("Start the host with the OIDC stub for the OAuth cases.");
+
     /// <summary>Claims the instance through the checking client and returns the session.</summary>
     public Task<TestSession> ClaimAsync(CancellationToken cancellationToken) => Factory.ClaimAsync(cancellationToken);
 
@@ -316,6 +320,23 @@ public static class ContractCases
             ["smtp_settings.delete"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Delete, "", null, ct),
             ["smtp_settings.test"] = async (c, ct) => await SmtpCaseAsync(c, HttpMethod.Post, "/test", new { to = "grace@orvano.example.com" }, ct, dryRun: true),
             ["auth_template.list"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Get, "", null, ct),
+            // Spec 0022: Google and Apple sign in, through the OIDC stub.
+            ["oauth_provider.list"] = async (c, ct) => await OAuthProviderCaseAsync(c, HttpMethod.Get, "", null, saved: false, ct),
+            ["oauth_provider.get"] = async (c, ct) => await OAuthProviderCaseAsync(c, HttpMethod.Get, "/google", null, saved: true, ct),
+            ["oauth_provider.update"] = async (c, ct) => await OAuthProviderCaseAsync(c, HttpMethod.Patch, "/google", new { client_id = "client.apps.example.com", client_secret = "google-secret" }, saved: false, ct),
+            ["oauth_provider.delete"] = async (c, ct) => await OAuthProviderCaseAsync(c, HttpMethod.Delete, "/google", null, saved: true, ct),
+            ["auth.start_oauth"] = async (c, ct) =>
+            {
+                var project = await OAuthCaseAsync(c, ct);
+                return await c.Client.SendAsync(OAuthTestSupport.Start(project, "google", Pkce.New()), ct);
+            },
+            ["auth.sign_in_with_oauth"] = async (c, ct) =>
+            {
+                var project = await OAuthCaseAsync(c, ct);
+                var pkce = Pkce.New();
+                var code = await c.Client.AuthorizeAsync(c.Stub, project, "google", pkce, ct);
+                return await c.Client.SendAsync(OAuthTestSupport.OAuthSignIn(project, code, pkce.Verifier), ct);
+            },
             ["auth_template.get"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Get, "/magic_link", null, ct),
             ["auth_template.update"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Patch, "/magic_link", new { subject = "Sign in to {{app_name}}" }, ct),
             ["auth_template.reset"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Delete, "/magic_link", null, ct, customize: true),
@@ -461,6 +482,33 @@ public static class ContractCases
     }
 
     // A project with the web platform of EmailLinkTestSupport.AppUrl and SMTP settings (never used: nothing sends).
+    // A project with a web platform and the stub's Google client saved.
+    private static async Task<string> OAuthCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, _) = await c.Client.LinkProjectAsync(admin, null, ct);
+        using (var saved = await c.Client.SendAsync(OAuthTestSupport.SaveGoogle(c.Stub, admin, project), ct))
+        {
+            saved.EnsureSuccessStatusCode();
+        }
+
+        return project;
+    }
+
+    private static async Task<HttpResponseMessage> OAuthProviderCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? body, bool saved, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        if (saved)
+        {
+            using var save = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/oauth_providers/google", admin, project,
+                new { client_id = "client.apps.example.com", client_secret = "google-secret" }), ct);
+            save.EnsureSuccessStatusCode();
+        }
+
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/oauth_providers" + path, admin, project, body), ct);
+    }
+
     private static async Task<string> LinkCaseAsync(ContractCaseContext c, CancellationToken ct)
     {
         var admin = await c.AdminAsync(ct);

@@ -155,6 +155,15 @@ public sealed class ApiStartupTests
             ["auth.current_password_wrong"] = 403,
             ["auth.password_not_set"] = 409,
             ["user.email_missing"] = 409,
+            ["auth.oauth_provider_disabled"] = 409,
+            ["auth.oauth_provider_unavailable"] = 503,
+            ["auth.oauth_state_invalid"] = 400,
+            ["auth.oauth_code_invalid"] = 400,
+            ["auth.oauth_email_unverified"] = 403,
+            ["auth.identity_conflict"] = 409,
+            ["auth.oauth_no_account"] = 403,
+            ["auth.oauth_cancelled"] = 400,
+            ["auth.oauth_failed"] = 502,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

@@ -522,6 +522,49 @@ events:
         - "from"
         - "to"
       additionalProperties: false
+  - type: "oauth_provider.deleted"
+    summary: "A sign in provider was removed"
+    description: "Sent when a member removes the project's Google or Apple sign in settings. Users can no longer sign in with that provider; their identities stay."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        provider:
+          type: "string"
+      required:
+        - "project_id"
+        - "provider"
+      additionalProperties: false
+  - type: "oauth_provider.updated"
+    summary: "A sign in provider was saved"
+    description: "Sent when a member saves the project's Google or Apple sign in settings, the first time or as a change. The client secret and the private key are never in the payload."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        provider:
+          type: "string"
+        enabled:
+          type: "boolean"
+        client_id:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "provider"
+        - "enabled"
+        - "client_id"
+        - "changed"
+      additionalProperties: false
   - type: "organization.created"
     summary: "An organization was created"
     description: "Sent when an organization exists. Version 1 has one, made right after the instance is claimed."
@@ -830,7 +873,7 @@ events:
       additionalProperties: false
   - type: "user.created"
     summary: "A user was created"
-    description: "Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link or a passcode. Its audit row records only whether an email and a password were set, never the email."
+    description: "Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link, a passcode, Google or Apple. Its audit row records only whether an email and a password were set, never the email."
     resource: null
     payload:
       type: "object"
@@ -852,7 +895,7 @@ events:
       additionalProperties: false
   - type: "user.email_verified"
     summary: "A user verified their email"
-    description: "Sent when a user proves their email: from a verification link, by completing a password reset, or by signing in with a magic link or a passcode. It proves the inbox, not who set the password."
+    description: "Sent when a user proves their email: from a verification link, by completing a password reset, by signing in with a magic link or a passcode, or by a Google or Apple sign in whose provider verified the email. It proves the inbox, not who set the password."
     resource: null
     payload:
       type: "object"
@@ -869,6 +912,33 @@ events:
         - "user_id"
         - "project_id"
         - "via"
+      additionalProperties: false
+  - type: "user.identity_linked"
+    summary: "A Google or Apple account was linked to a user"
+    description: "Sent when a user's first sign in with a Google or Apple account adds that account to the user: either to a new user (new_user is true) or to the existing user whose email the provider verified. Later sign ins with the same account send only user_session.created."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        identity_id:
+          type: "string"
+          pattern: "^idn_[0-9a-hjkmnp-tv-z]{26}$"
+        provider:
+          type: "string"
+        new_user:
+          type: "boolean"
+      required:
+        - "project_id"
+        - "user_id"
+        - "identity_id"
+        - "provider"
+        - "new_user"
       additionalProperties: false
   - type: "user.password_changed"
     summary: "A user's password changed"

@@ -39,6 +39,58 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "oauth_flows",
+                schema: "auth",
+                columns: table => new
+                {
+                    state_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    provider = table.Column<string>(type: "text", nullable: false),
+                    redirect_url = table.Column<string>(type: "text", nullable: false),
+                    code_challenge = table.Column<string>(type: "text", nullable: false),
+                    callback_url = table.Column<string>(type: "text", nullable: false),
+                    create_user = table.Column<bool>(type: "boolean", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    code_hash = table.Column<byte[]>(type: "bytea", nullable: true),
+                    subject = table.Column<string>(type: "text", nullable: true),
+                    email = table.Column<string>(type: "text", nullable: true),
+                    name = table.Column<string>(type: "text", nullable: true),
+                    email_verified = table.Column<bool>(type: "boolean", nullable: true),
+                    authorized_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_oauth_flows", x => x.state_hash);
+                    table.CheckConstraint("ck_oauth_flows_code_hash", "code_hash IS NULL OR octet_length(code_hash) = 32");
+                    table.CheckConstraint("ck_oauth_flows_provider", "provider IN ('google', 'apple')");
+                    table.CheckConstraint("ck_oauth_flows_state_hash", "octet_length(state_hash) = 32");
+                    table.CheckConstraint("ck_oauth_flows_subject", "(subject IS NULL) = (code_hash IS NULL)");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "oauth_providers",
+                schema: "auth",
+                columns: table => new
+                {
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    provider = table.Column<string>(type: "text", nullable: false),
+                    enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    client_id = table.Column<string>(type: "text", nullable: false),
+                    secret = table.Column<byte[]>(type: "bytea", nullable: false),
+                    apple_team_id = table.Column<string>(type: "text", nullable: true),
+                    apple_key_id = table.Column<string>(type: "text", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_oauth_providers", x => new { x.project_id, x.provider });
+                    table.CheckConstraint("ck_oauth_providers_apple", "(provider = 'apple') = (apple_team_id IS NOT NULL) AND (apple_team_id IS NULL) = (apple_key_id IS NULL)");
+                    table.CheckConstraint("ck_oauth_providers_provider", "provider IN ('google', 'apple')");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "sign_in_failures",
                 schema: "auth",
                 columns: table => new
@@ -265,6 +317,37 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "user_identities",
+                schema: "auth",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    user_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    provider = table.Column<string>(type: "text", nullable: false),
+                    subject = table.Column<string>(type: "text", nullable: false),
+                    email = table.Column<string>(type: "text", nullable: true),
+                    email_verified = table.Column<bool>(type: "boolean", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    last_sign_in_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_user_identities", x => x.id);
+                    table.CheckConstraint("ck_user_identities_name", "name IS NULL OR char_length(name) <= 200");
+                    table.CheckConstraint("ck_user_identities_provider", "provider IN ('google', 'apple')");
+                    table.CheckConstraint("ck_user_identities_subject", "char_length(subject) BETWEEN 1 AND 255");
+                    table.ForeignKey(
+                        name: "fk_user_identities_users_user_id",
+                        column: x => x.user_id,
+                        principalSchema: "auth",
+                        principalTable: "users",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "user_sessions",
                 schema: "auth",
                 columns: table => new
@@ -289,7 +372,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     table.CheckConstraint("ck_user_sessions_previous_token_hash", "previous_token_hash IS NULL OR octet_length(previous_token_hash) = 32");
                     table.CheckConstraint("ck_user_sessions_refresh_token_hash", "octet_length(refresh_token_hash) = 32");
                     table.CheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
-                    table.CheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode')");
+                    table.CheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode', 'google', 'apple')");
                     table.ForeignKey(
                         name: "fk_user_sessions_users_user_id",
                         column: x => x.user_id,
@@ -392,6 +475,26 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "ix_oauth_flows_code_hash",
+                schema: "auth",
+                table: "oauth_flows",
+                column: "code_hash",
+                unique: true,
+                filter: "code_hash IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_oauth_flows_expires_at",
+                schema: "auth",
+                table: "oauth_flows",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_oauth_flows_project_id",
+                schema: "auth",
+                table: "oauth_flows",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_sign_in_tokens_expires_at",
                 schema: "auth",
                 table: "sign_in_tokens",
@@ -417,6 +520,20 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 column: "project_id",
                 unique: true,
                 filter: "retires_at IS NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_user_identities_project_id_provider_subject",
+                schema: "auth",
+                table: "user_identities",
+                columns: new[] { "project_id", "provider", "subject" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_user_identities_user_id_provider",
+                schema: "auth",
+                table: "user_identities",
+                columns: new[] { "user_id", "provider" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_user_sessions_expires_at",
@@ -477,14 +594,18 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true,
                 filter: "email_normalized IS NOT NULL");
 
-            // Spec 0012, 0016, 0018 and 0021: a signing key, a user, a session, an email token, a throttle row and a sign
-            // in token belong to one project, so each table takes the project wall. Each has an index that leads with project_id.
+            // Spec 0012, 0016, 0018, 0021 and 0022: a signing key, a user, a session, an email token, a throttle row, a sign
+            // in token, an OAuth provider, an OAuth flow and an identity belong to one project, so each table takes the
+            // project wall. Each has an index that leads with project_id.
             migrationBuilder.EnableProjectWall("auth", "signing_keys");
             migrationBuilder.EnableProjectWall("auth", "users");
             migrationBuilder.EnableProjectWall("auth", "user_sessions");
             migrationBuilder.EnableProjectWall("auth", "email_tokens");
             migrationBuilder.EnableProjectWall("auth", "user_sign_in_failures");
             migrationBuilder.EnableProjectWall("auth", "sign_in_tokens");
+            migrationBuilder.EnableProjectWall("auth", "oauth_providers");
+            migrationBuilder.EnableProjectWall("auth", "oauth_flows");
+            migrationBuilder.EnableProjectWall("auth", "user_identities");
 
             // Spec 0016: the one read of sessions across projects, by the hash of a real refresh token only. Runs as its
             // owner, which passes the wall, and answers only IDs and which hash matched.
@@ -498,11 +619,23 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 $$;
                 """);
             migrationBuilder.Sql("REVOKE ALL ON FUNCTION auth.find_user_session(bytea) FROM PUBLIC;");
+
+            // Spec 0022: the OAuth callback carries no project header, so it finds its flow's project and provider by the
+            // hash of a real state only. Runs as its owner, which passes the wall, and answers nothing else.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION auth.find_oauth_flow(p_state_hash bytea)
+                  RETURNS TABLE (project_id uuid, provider text)
+                  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  SELECT f.project_id, f.provider FROM auth.oauth_flows f WHERE f.state_hash = p_state_hash
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION auth.find_oauth_flow(bytea) FROM PUBLIC;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP FUNCTION auth.find_oauth_flow(bytea);");
             migrationBuilder.Sql("DROP FUNCTION auth.find_user_session(bytea);");
             migrationBuilder.DropTable(
                 name: "account_password_resets",
@@ -525,6 +658,14 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 schema: "auth");
 
             migrationBuilder.DropTable(
+                name: "oauth_flows",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "oauth_providers",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
                 name: "sign_in_failures",
                 schema: "auth");
 
@@ -534,6 +675,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "signing_keys",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "user_identities",
                 schema: "auth");
 
             migrationBuilder.DropTable(

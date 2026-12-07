@@ -178,6 +178,8 @@ internal sealed partial class SessionRefresher(
             return Refused(Invalid(), "refresh_invalid");
         }
 
+        await OAuth.UserIdentityStore.LoadAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
+
         var key = await keys.EnsureCurrentAsync(connection, transaction, projectId, organizationId, now, cancellationToken).ConfigureAwait(false);
         AccessToken? access = null;
         if (!dryRun.Active && key is not null)

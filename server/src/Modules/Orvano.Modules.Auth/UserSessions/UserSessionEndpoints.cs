@@ -80,6 +80,11 @@ internal static class UserSessionEndpoints
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         var session = await UserSessionRows.ReadSessionAsync(connection, transaction, caller.SessionId, forUpdate: false, cancellationToken).ConfigureAwait(false);
         var user = await UserSessionRows.ReadUserAsync(connection, transaction, caller.UserId, forUpdate: false, cancellationToken).ConfigureAwait(false);
+        if (user is not null)
+        {
+            await OAuth.UserIdentityStore.LoadAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (session is null || user is null)
         {

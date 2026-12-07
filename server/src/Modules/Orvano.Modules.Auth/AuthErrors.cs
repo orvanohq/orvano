@@ -32,7 +32,7 @@ internal static class AuthErrors
         "Enter your current password exactly, then try again.");
 
     public static readonly ErrorDefinition Busy = new("auth.busy", 503, "Too many sign ins at once",
-        "The server is checking too many passwords at once, or a passwordless sign in lost a race with another change to the same user (spec 0021). Retry after `Retry-After` seconds.",
+        "The server is checking too many passwords at once, or a passwordless, Google or Apple sign in lost a race with another change to the same user (specs 0021 and 0022). Retry after `Retry-After` seconds.",
         "Retry in a second.");
 
     public static readonly ErrorDefinition HttpsRequired = new("auth.https_required", 400, "HTTPS required",
@@ -154,8 +154,58 @@ internal static class AuthErrors
 
     private const string AccountEmailDocs = "/docs/start/account-emails/";
 
+    private const string OAuthDocs = "/docs/start/google-and-apple-sign-in/";
+
+    public static readonly ErrorDefinition OAuthProviderDisabled = new("auth.oauth_provider_disabled", 409, "Sign in method not set up",
+        "The project has no saved settings for this provider, or they are turned off (`enabled: false`), so nobody can sign in with it.",
+        "Save the provider's credentials and turn it on for this project.",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition OAuthProviderUnavailable = new("auth.oauth_provider_unavailable", 503, "Provider not reachable",
+        "Orvano could not read the provider's discovery document or keys, or its token endpoint did not answer in time. Retry after `Retry-After` seconds.",
+        "Google or Apple could not be reached; try again shortly.",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition OAuthStateInvalid = new("auth.oauth_state_invalid", 400, "Sign in expired",
+        "The provider sent the browser back with a `state` that matches no current sign in of this provider: it was finished, replaced, or older than `Auth:OAuth:FlowLifetime`, or its page is no longer a registered web platform.",
+        "This sign in was finished, replaced or too old. Go back to the app and start again.",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition OAuthCodeInvalid = new("auth.oauth_code_invalid", 400, "Sign in code not valid",
+        "The `code` is not one this project issued, it was used, it expired, or the `code_verifier` does not match the challenge the sign in started with. A wrong verifier ends the code.",
+        "Start the sign in again from this page; a code works once and only for the page that started it.",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition OAuthEmailUnverified = new("auth.oauth_email_unverified", 403, "Email not verified",
+        "The provider did not say this account's email is verified (or sent none), so Orvano neither creates a user for it nor joins it to a user with that email.",
+        "The provider has not verified this account's email. Verify it there, or sign in another way.",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition IdentityConflict = new("auth.identity_conflict", 409, "Another account is linked",
+        "The user with this email already signs in with a different account of this provider. A user has at most one account per provider.",
+        "This user already signs in with a different account of this provider.",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition OAuthNoAccount = new("auth.oauth_no_account", 403, "No account",
+        "No user has this provider account or its email, and the sign in was started with `create_user: false`.",
+        "No user has this account or email, and this sign in does not create one.",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition OAuthCancelled = new("auth.oauth_cancelled", 400, "Sign in cancelled",
+        "The person cancelled at the provider. Sent only as `orvano_error` in the redirect to the app's page.",
+        "The person cancelled at the provider (redirect only).",
+        OAuthDocs);
+
+    public static readonly ErrorDefinition OAuthFailed = new("auth.oauth_failed", 502, "Sign in failed",
+        "The provider answered with an error, or its answer could not be used (the code exchange failed, or the ID token did not check out). Sent only as `orvano_error` in the redirect to the app's page.",
+        "The provider's answer could not be used; check the credentials and the callback URL (redirect only).",
+        OAuthDocs);
+
+    public static IReadOnlyList<ErrorDefinition> OAuthCodes { get; } =
+        [OAuthProviderDisabled, OAuthProviderUnavailable, OAuthStateInvalid, OAuthCodeInvalid, OAuthEmailUnverified, IdentityConflict, OAuthNoAccount, OAuthCancelled, OAuthFailed];
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
+        [.. OAuthCodes, EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
         RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
         RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired, AccountEmailNotConfigured, AccountResetTokenInvalid];
 }

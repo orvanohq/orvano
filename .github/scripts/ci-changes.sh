@@ -76,7 +76,7 @@ while IFS= read -r path; do
   # SDK integration tests (Dart, TypeScript and the Next.js sample): the SDKs, the sample, the server they talk to
   # and the tool that starts it.
   case "$path" in
-    sdks/dart/* | sdks/ts/* | examples/* | server/* | contract/* | tools/Orvano.SdkTestServer/*) sdk_integration=true ;;
+    sdks/dart/* | sdks/ts/* | examples/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
 

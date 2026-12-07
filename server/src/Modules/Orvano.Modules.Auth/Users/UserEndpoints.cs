@@ -109,6 +109,11 @@ internal static partial class UserEndpoints
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         var user = await UserSessionRows.ReadUserAsync(connection, transaction, userId, forUpdate: false, cancellationToken).ConfigureAwait(false);
+        if (user is not null)
+        {
+            await OAuth.UserIdentityStore.LoadAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return user is null ? SessionStarter.UserNotFound(userId) : TypedResults.Ok(UserBody.From(user));
     }

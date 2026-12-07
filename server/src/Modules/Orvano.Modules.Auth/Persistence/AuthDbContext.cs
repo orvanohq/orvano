@@ -24,6 +24,18 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
     /// </summary>
     public const string FindUserSession = "find_user_session";
 
+    /// <summary>
+    /// The <c>SECURITY DEFINER</c> function the OAuth callback finds its flow's project and provider through, by the
+    /// hash of the <c>state</c> (spec 0022): it carries no project header. Granted to the app login; only <c>OAuth/</c> names it.
+    /// </summary>
+    public const string FindOAuthFlow = "find_oauth_flow";
+
+    /// <summary>The unique index on an identity's provider subject within a project (spec 0022).</summary>
+    public const string IdentitySubjectIndex = "ix_user_identities_project_id_provider_subject";
+
+    /// <summary>The unique index allowing one identity per provider per user (spec 0022).</summary>
+    public const string IdentityUserProviderIndex = "ix_user_identities_user_id_provider";
+
     /// <summary>The unique index that allows one current signing key per project.</summary>
     public const string CurrentSigningKeyIndex = "ix_signing_keys_project_id_current";
 
@@ -144,6 +156,8 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
         // Spec 0016: an end user of one project. The project lives in the Projects module, so no foreign key.
         modelBuilder.Entity<User>(entity =>
         {
+            // Spec 0022: identities live in auth.user_identities, read and written by UserIdentityStore, never through EF Core.
+            entity.Ignore(u => u.Identities);
             entity.ToTable("users", table =>
             {
                 table.HasCheckConstraint("ck_users_email_normalized", "(email IS NULL) = (email_normalized IS NULL)");
@@ -162,7 +176,7 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
         {
             entity.ToTable("user_sessions", table =>
             {
-                table.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode')");
+                table.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode', 'google', 'apple')");
                 table.HasCheckConstraint("ck_user_sessions_refresh_token_hash", "octet_length(refresh_token_hash) = 32");
                 table.HasCheckConstraint("ck_user_sessions_previous_token_hash", "previous_token_hash IS NULL OR octet_length(previous_token_hash) = 32");
                 table.HasCheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
@@ -224,6 +238,58 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
             entity.HasKey(f => new { f.ProjectId, f.EmailKey });
             entity.Property(f => f.EmailKey).IsRequired();
             entity.HasIndex(f => f.WindowStartedAt);
+        });
+
+        // Spec 0022: each project's Google and Apple credentials, the secret only as ISecretProtector output.
+        modelBuilder.Entity<OAuthProviderRow>(entity =>
+        {
+            entity.ToTable("oauth_providers", table =>
+            {
+                table.HasCheckConstraint("ck_oauth_providers_provider", "provider IN ('google', 'apple')");
+                table.HasCheckConstraint("ck_oauth_providers_apple", "(provider = 'apple') = (apple_team_id IS NOT NULL) AND (apple_team_id IS NULL) = (apple_key_id IS NULL)");
+            });
+            entity.HasKey(p => new { p.ProjectId, p.Provider });
+            entity.Property(p => p.Provider).IsRequired();
+            entity.Property(p => p.ClientId).IsRequired();
+            entity.Property(p => p.Secret).IsRequired();
+        });
+
+        // Spec 0022: a sign in from its start to its use, held only as hashes of the state and the one time code.
+        modelBuilder.Entity<OAuthFlowRow>(entity =>
+        {
+            entity.ToTable("oauth_flows", table =>
+            {
+                table.HasCheckConstraint("ck_oauth_flows_provider", "provider IN ('google', 'apple')");
+                table.HasCheckConstraint("ck_oauth_flows_state_hash", "octet_length(state_hash) = 32");
+                table.HasCheckConstraint("ck_oauth_flows_code_hash", "code_hash IS NULL OR octet_length(code_hash) = 32");
+                table.HasCheckConstraint("ck_oauth_flows_subject", "(subject IS NULL) = (code_hash IS NULL)");
+            });
+            entity.HasKey(f => f.StateHash);
+            entity.Property(f => f.Provider).IsRequired();
+            entity.Property(f => f.RedirectUrl).IsRequired();
+            entity.Property(f => f.CodeChallenge).IsRequired();
+            entity.Property(f => f.CallbackUrl).IsRequired();
+            entity.HasIndex(f => f.ProjectId);
+            entity.HasIndex(f => f.ExpiresAt);
+            entity.HasIndex(f => f.CodeHash).IsUnique().HasFilter("code_hash IS NOT NULL");
+        });
+
+        // Spec 0022: a user's Google or Apple account, keyed by the provider's subject.
+        modelBuilder.Entity<UserIdentityRow>(entity =>
+        {
+            entity.ToTable("user_identities", table =>
+            {
+                table.HasCheckConstraint("ck_user_identities_provider", "provider IN ('google', 'apple')");
+                table.HasCheckConstraint("ck_user_identities_subject", "char_length(subject) BETWEEN 1 AND 255");
+                table.HasCheckConstraint("ck_user_identities_name", "name IS NULL OR char_length(name) <= 200");
+            });
+            entity.HasKey(i => i.Id);
+            entity.Property(i => i.Id).ValueGeneratedNever();
+            entity.Property(i => i.Provider).IsRequired();
+            entity.Property(i => i.Subject).IsRequired();
+            entity.HasOne<User>().WithMany().HasForeignKey(i => i.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(i => new { i.UserId, i.Provider }, IdentityUserProviderIndex).IsUnique().HasDatabaseName(IdentityUserProviderIndex);
+            entity.HasIndex(i => new { i.ProjectId, i.Provider, i.Subject }, IdentitySubjectIndex).IsUnique().HasDatabaseName(IdentitySubjectIndex);
         });
     }
 
@@ -297,6 +363,86 @@ internal sealed class UserSignInFailureRow
     public DateTimeOffset WindowStartedAt { get; set; }
 
     public DateTimeOffset? LockedUntil { get; set; }
+}
+
+/// <summary>A row of <c>auth.oauth_providers</c> (spec 0022). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class OAuthProviderRow
+{
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public required string Provider { get; set; }
+
+    public bool Enabled { get; set; }
+
+    public required string ClientId { get; set; }
+
+    public required byte[] Secret { get; set; }
+
+    public string? AppleTeamId { get; set; }
+
+    public string? AppleKeyId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A row of <c>auth.oauth_flows</c> (spec 0022). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class OAuthFlowRow
+{
+    public required byte[] StateHash { get; set; }
+
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public required string Provider { get; set; }
+
+    public required string RedirectUrl { get; set; }
+
+    public required string CodeChallenge { get; set; }
+
+    public required string CallbackUrl { get; set; }
+
+    public bool CreateUser { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    public byte[]? CodeHash { get; set; }
+
+    public string? Subject { get; set; }
+
+    public string? Email { get; set; }
+
+    public string? Name { get; set; }
+
+    public bool? EmailVerified { get; set; }
+
+    public DateTimeOffset? AuthorizedAt { get; set; }
+}
+
+/// <summary>A row of <c>auth.user_identities</c> (spec 0022). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class UserIdentityRow
+{
+    public Orvano.Wire.Ids.UserIdentityId Id { get; set; }
+
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public Orvano.Wire.Ids.UserId UserId { get; set; }
+
+    public required string Provider { get; set; }
+
+    public required string Subject { get; set; }
+
+    public string? Email { get; set; }
+
+    public bool EmailVerified { get; set; }
+
+    public string? Name { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset LastSignInAt { get; set; }
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>

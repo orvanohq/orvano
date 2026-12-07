@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Orvano.Host\Orvano.Host.csproj" />
+    <ProjectReference Include="..\..\..\tools\Orvano.OidcStub\Orvano.OidcStub.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -112,7 +112,7 @@ internal sealed partial class PasswordlessSignIn(
         }
         else if (user.EmailVerifiedAt is null)
         {
-            cleared = await ProveEmailAsync(connection, transaction, project, user, method, ended, now, cancellationToken).ConfigureAwait(false);
+            cleared = await EmailProof.ProveAsync(outbox, audit, connection, transaction, project.OrganizationId, user, method, ended, now, cancellationToken).ConfigureAwait(false);
         }
 
         await SignInTokenStore.DeleteEmailAsync(connection, transaction, project.ProjectId, token.EmailNormalized, cancellationToken).ConfigureAwait(false);
@@ -147,38 +147,6 @@ internal sealed partial class PasswordlessSignIn(
 
         starter.Completed(started);
         return ApiResults.Created("/v1/auth/session", starter.Body(started, user));
-    }
-
-    // An existing user whose email was not proven yet: prove it, and when a password was set before (AC-9) clear it,
-    // with every email token and every session of the user. Answers whether a password was cleared.
-    private async Task<bool> ProveEmailAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, AnonymousProject project, User user, string method,
-        List<UserSessionId> ended, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var unproven = user.HasUnprovenPassword;
-        user.MarkEmailVerified(now);
-        if (unproven)
-        {
-            user.ClearPassword(now);
-        }
-
-        await UserSessionRows.UpdateCredentialsAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
-        await EmailTokenStore.DeleteAsync(connection, transaction, user.Id, unproven ? null : EmailTokenKinds.Verification, cancellationToken).ConfigureAwait(false);
-        await UserChanges.EmailVerifiedAsync(outbox, audit, connection, transaction, project.OrganizationId, user, method, now, cancellationToken).ConfigureAwait(false);
-        if (!unproven)
-        {
-            return false;
-        }
-
-        ended.AddRange(await UserSessionRows.DeleteAllAsync(connection, transaction, user.Id, cancellationToken).ConfigureAwait(false));
-        foreach (var sessionId in ended)
-        {
-            await UserSessionRows.WriteEndedAsync(outbox, audit, connection, transaction, project.OrganizationId, project.ProjectId, sessionId, user.Id,
-                EndReasons.PasswordCleared, now, cancellationToken).ConfigureAwait(false);
-        }
-
-        await UserChanges.PasswordChangedAsync(outbox, audit, connection, transaction, project.OrganizationId, user, UserChanges.ReasonCleared, ended.Count, now, cancellationToken)
-            .ConfigureAwait(false);
-        return true;
     }
 
     // The user's ID by email, read with no lock in a short transaction of its own, or null.

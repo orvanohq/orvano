@@ -57,6 +57,12 @@ internal sealed partial class TrimUserSessionsJob(
           SELECT project_id, email_normalized, kind FROM auth.sign_in_tokens WHERE project_id = $1 AND expires_at <= $2 - $3 LIMIT $4)
         """;
 
+    // Spec 0022: OAuth flows past their expiry, started or authorized ($3 is zero).
+    private const string TrimOAuthFlows = """
+        DELETE FROM auth.oauth_flows WHERE state_hash IN (
+          SELECT state_hash FROM auth.oauth_flows WHERE project_id = $1 AND expires_at <= $2 - $3 LIMIT $4)
+        """;
+
     public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().ToUniversalTime();
@@ -65,15 +71,17 @@ internal sealed partial class TrimUserSessionsJob(
         var trimmed = 0;
         var failures = 0;
         var tokens = 0;
+        var flows = 0;
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
             trimmed += await TrimAsync(connection, Trim, project.Id, now, idle, cancellationToken).ConfigureAwait(false);
             failures += await TrimAsync(connection, TrimFailures, project.Id, now, window, cancellationToken).ConfigureAwait(false);
             tokens += await TrimAsync(connection, TrimSignInTokens, project.Id, now, TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
+            flows += await TrimAsync(connection, TrimOAuthFlows, project.Id, now, TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
         }
 
-        LogTrimmed(logger, trimmed, failures, tokens);
+        LogTrimmed(logger, trimmed, failures, tokens, flows);
     }
 
     // Runs one trim statement in batches, each in its own transaction under the project's wall.
@@ -101,6 +109,6 @@ internal sealed partial class TrimUserSessionsJob(
         return total;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Count} expired user sessions, {Failures} old sign in failure counts and {Tokens} expired sign in tokens")]
-    private static partial void LogTrimmed(ILogger logger, int count, int failures, int tokens);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Count} expired user sessions, {Failures} old sign in failure counts, {Tokens} expired sign in tokens and {Flows} expired OAuth flows")]
+    private static partial void LogTrimmed(ILogger logger, int count, int failures, int tokens, int flows);
 }
