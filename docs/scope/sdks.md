@@ -46,7 +46,7 @@ Spec [0020](../specs/0020-dart-sdk-core/index.md) · code in `sdks/dart/orvano/`
   - [x] Docs page, samples and amendments (AC-23)
 - [x] Verify it: `/check verify dart sdk core`
 
-### 25. Next.js helpers · Beta · in-progress
+### 25. Next.js helpers · Beta · done
 The `orvano/next` entry point for server rendering with cookie sessions.
 **Done when:** `orvano/next` gives `createServerClient()` for Server Components, Server Actions and Route Handlers, cookie sessions (web sessions use `httpOnly` cookies on the app's own domain, to the cookie contract of spec 0016), a middleware that refreshes tokens and `<OrvanoProvider>`; a sample app signs in and reads data on the server.
 Spec [0023](../specs/0023-nextjs-helpers/index.md) · code in `sdks/ts/orvano/src/next/`, `examples/next/`
@@ -58,7 +58,7 @@ Spec [0023](../specs/0023-nextjs-helpers/index.md) · code in `sdks/ts/orvano/sr
   - [x] The package, lint, the sample's Playwright suite in CI (AC-16 to AC-19)
   - [x] Docs, samples and amendments (AC-20)
 - [x] Verify it: `/check verify next.js helpers`
-- [ ] Test it: `/test next.js helpers`
+- [x] Test it: `/test next.js helpers`
 
 ### 26. Flutter SDK · needs a decision
 The `orvano_flutter` package, with the native pieces a mobile app needs.
