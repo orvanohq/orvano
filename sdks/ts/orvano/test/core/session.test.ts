@@ -116,7 +116,7 @@ test("a token answer is stored before the call resolves, and emits signed_in", a
 
   const state = await client.session.get();
   assert.equal(state?.user.id, "usr_1");
-  assert.ok(state?.accessTokenExpiresAt instanceof Date);
+  assert.ok(state.accessTokenExpiresAt instanceof Date);
   assert.ok(!JSON.stringify(state).includes("orr_"));
 });
 
@@ -459,12 +459,11 @@ for (const code of [
     );
     assert.equal(stored(store), null);
     assert.equal(await client.session.get(), null);
-    const last = events.at(-1)!;
-    assert.equal(last.type, "signed_out");
-    assert.equal(
-      last.type === "signed_out" && last.reason,
-      code.slice("auth.".length),
-    );
+    assert.deepEqual(events.at(-1), {
+      type: "signed_out",
+      session: null,
+      reason: code.slice("auth.".length),
+    });
   });
 }
 

@@ -108,6 +108,8 @@ export function createClient(options: ClientOptions): OrvanoClient {
       clear: () => session.clear(),
     },
     handleEmailLink: emailLinkHandler(services.auth),
-    dispose: () => session.dispose(),
+    dispose: () => {
+      session.dispose();
+    },
   };
 }

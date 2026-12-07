@@ -104,6 +104,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check formatting
         run: pnpm exec prettier --check console website sdks/ts
+      # Also ESLint on both TypeScript SDK packages (spec 0019, AC-17).
       # The console and website lints also check tokens.css against tokens.json and fail on raw colours
       # (spec 0003, AC-5; spec 0004, AC-2). The website lint also enforces the sample rules (AC-10).
       - name: Lint
@@ -112,11 +113,15 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
       # The website's node:test suites for its check scripts (spec 0004, AC-14), and the TypeScript SDK packages'
-      # tests on the fixture output (spec 0015, AC-18).
+      # tests on the fixture output (spec 0015, AC-18) and on a fake fetch (spec 0019, AC-19).
       - name: Test
         run: pnpm -r test
       - name: Build
         run: pnpm build
+      # Packs the orvano package, checks its exports point at dist/, loads it in Node and type checks a consumer
+      # with no DOM lib (spec 0019, AC-16).
+      - name: Check the packed TypeScript SDK
+        run: pnpm --filter orvano test:dist
 
   dart:
     name: Dart SDK analyze and test

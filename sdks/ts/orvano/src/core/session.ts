@@ -199,7 +199,9 @@ export class SessionManager implements Credential, OrvanoSession {
 
     const g = browserGlobals();
     if (options.watchOtherTabs && typeof g.addEventListener === "function") {
-      this.#onStorage = (event) => this.#otherTab(event);
+      this.#onStorage = (event) => {
+        this.#otherTab(event);
+      };
       (
         g.addEventListener as (
           type: string,
@@ -407,7 +409,7 @@ export class SessionManager implements Credential, OrvanoSession {
   async #ended(reason: SignOutReason, refreshToken: string): Promise<boolean> {
     const stored = await this.#read();
     if (stored !== null && stored.refresh_token !== refreshToken) {
-      await this.#adopt(stored);
+      this.#adopt(stored);
       return true;
     }
 
@@ -415,7 +417,7 @@ export class SessionManager implements Credential, OrvanoSession {
     return false;
   }
 
-  async #adopt(stored: Stored): Promise<void> {
+  #adopt(stored: Stored): void {
     const type =
       this.#current?.session.id === stored.session.id
         ? "refreshed"
@@ -477,22 +479,25 @@ export class SessionManager implements Credential, OrvanoSession {
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), lockWaitMs);
-    let granted = false;
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, lockWaitMs);
+    // An object, so the check after the callback sees what the callback set.
+    const lock = { granted: false };
     try {
       return await locks.request(
         this.#lockName,
         { signal: controller.signal },
         () => {
-          granted = true;
+          lock.granted = true;
           clearTimeout(timer);
           return work();
         },
       );
     } catch (error) {
-      if (!granted) {
+      if (!lock.granted) {
         // Not granted in time (or locks refused): go on without it; the server's grace covers a race.
-        return work();
+        return await work();
       }
       throw error;
     } finally {
@@ -508,7 +513,7 @@ export class SessionManager implements Credential, OrvanoSession {
     const stored = await this.#read();
     if (stored !== null && stored.refresh_token !== base?.refresh_token) {
       if (stored.access_expires_at - Date.now() >= refreshMarginMs) {
-        await this.#adopt(stored);
+        this.#adopt(stored);
         return stored;
       }
       // Another client's session, also near its end: refresh that one, since ours may be rotated away already.

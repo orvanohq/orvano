@@ -2,20 +2,87 @@
   "name": "orvano",
   "version": "0.0.0",
   "private": true,
-  "description": "The Orvano TypeScript SDK. Not published yet.",
+  "description": "The Orvano TypeScript SDK for browsers, React Native, Node, Bun, Deno and edge runtimes.",
+  "keywords": [
+    "orvano",
+    "backend",
+    "baas",
+    "auth",
+    "sdk",
+    "self hosted"
+  ],
+  "homepage": "https://orvano.dev/docs/sdks/typescript/",
+  "bugs": "https://github.com/orvanohq/orvano/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orvanohq/orvano.git",
+    "directory": "sdks/ts/orvano"
+  },
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/server-browser.ts",
+    "./dist/server-browser.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    "./server": {
+      "workerd": "./src/server.ts",
+      "edge-light": "./src/server.ts",
+      "worker": "./src/server.ts",
+      "deno": "./src/server.ts",
+      "bun": "./src/server.ts",
+      "node": "./src/server.ts",
+      "browser": "./src/server-browser.ts",
+      "react-native": "./src/server-browser.ts",
+      "default": "./src/server.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./server": {
+        "types": "./dist/server.d.ts",
+        "workerd": "./dist/server.js",
+        "edge-light": "./dist/server.js",
+        "worker": "./dist/server.js",
+        "deno": "./dist/server.js",
+        "bun": "./dist/server.js",
+        "node": "./dist/server.js",
+        "browser": "./dist/server-browser.js",
+        "react-native": "./dist/server-browser.js",
+        "default": "./dist/server.js"
+      }
+    }
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/**/*.test.ts\""
+    "lint": "eslint --max-warnings 0 .",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "test:dist": "node scripts/test-dist.mjs",
+    "test:integration": "node --test --test-concurrency=1 \"test/integration/*.integration.ts\""
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "26.6.11",
-    "typescript": "5.9.3"
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
   }
 }

@@ -34,7 +34,7 @@ export function defaultStore(): {
   if (isBrowserPage()) {
     const local = browserGlobals().localStorage as SessionStore | undefined;
     try {
-      if (local !== undefined && local !== null) {
+      if (local !== undefined) {
         const probe = "orvano.probe";
         void local.setItem(probe, "1");
         void local.removeItem(probe);
