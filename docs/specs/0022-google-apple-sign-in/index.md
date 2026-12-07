@@ -1,7 +1,7 @@
 # 0022. Google and Apple sign in: Orvano as the OAuth client, a one time code for the app's page under PKCE, identities keyed by the provider's subject, and joining only by a verified email
 
 **Date**: 2026-12-06
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -406,7 +406,7 @@ Tracer Bullet: step 1 runs one thin thread from a saved Google provider through 
 
 ## Follow-up
 
-- [ ] Apply the amendments under *Where this spec changes earlier documents* (build step 7).
+- [x] Apply the amendments under *Where this spec changes earlier documents* (build step 7).
 - [ ] Connecting and disconnecting a provider while signed in, with a last method guard (with feature 28).
 - [ ] Native ID token sign in on the server (feature 26).
 - [ ] Next.js: feature 25 shipped without an OAuth helper, so a Next.js app starts the flow and lands the code through `createServerClient()` and keeps the verifier itself; an `orvano/next` helper that keeps the verifier in an `httpOnly` cookie set at the start (the handoff in *Interactions*) is still owed.
