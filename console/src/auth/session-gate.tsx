@@ -23,7 +23,7 @@ import { EntryCard, EntryFrame } from "./entry-frame";
 import {
   currentNext,
   isEntryPath,
-  isInvitePath,
+  isOpenPath,
   normalisePath,
   projectsRoute,
   safeNext,
@@ -48,7 +48,7 @@ const setupPollSeconds = 30;
  * status and leads to `/console/setup/` (unclaimed) or `/console/sign-in/?next=…` (claimed). Signed in on an entry
  * page it leads to the Projects page; signed in while waiting to become a member (`access: "pending"`) it shows
  * "finishing setup", and signed in with no access left (`access: "none"`, spec 0011) it says so with a way to sign out.
- * The invite page is let through signed in or not. When Orvano cannot answer it shows one "can't reach Orvano" state
+ * The invite page and the two password reset pages are let through signed in or not. When Orvano cannot answer it shows one "can't reach Orvano" state
  * that retries by itself. The console is a static export, so
  * all of this runs in the browser.
  */
@@ -57,7 +57,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const client = useQueryClient();
   const entry = isEntryPath(pathname);
-  const invite = isInvitePath(pathname);
+  const open = isOpenPath(pathname);
   const session = useSessionQuery();
   const signedOut = isSignedOut(session.error);
   const setup = useSetupQuery(signedOut);
@@ -115,7 +115,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     return <GateLoading />;
   }
 
-  if (session.data && !entry && !invite) {
+  if (session.data && !entry && !open) {
     if (session.data.access === "pending") {
       return <FinishingSetup onPoll={() => session.refetch()} />;
     }
@@ -135,7 +135,7 @@ function where(
   signedIn: boolean,
   claimed: boolean | undefined,
 ): string | null {
-  if (isInvitePath(pathname)) {
+  if (isOpenPath(pathname)) {
     return null;
   }
 

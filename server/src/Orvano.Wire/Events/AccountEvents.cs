@@ -89,15 +89,39 @@ public sealed record AccountPasswordChanged(AccountId AccountId, int SessionsEnd
 /// <summary>The payload of the <c>account.password_reset</c> event.</summary>
 /// <param name="AccountId">The account.</param>
 /// <param name="SessionsEnded">How many sessions the reset ended.</param>
-public sealed record AccountPasswordReset(AccountId AccountId, int SessionsEnded)
+/// <param name="Via">How the password was reset: <c>email</c> (an emailed reset link) or <c>command</c> (the <c>account reset-password</c> host command).</param>
+public sealed record AccountPasswordReset(AccountId AccountId, int SessionsEnded, string Via)
 {
     /// <summary>The event type and audit action: <c>account.password_reset</c>.</summary>
     public const string Type = "account.password_reset";
 
+    /// <summary><see cref="Via"/> for a reset through an emailed link.</summary>
+    public const string ViaEmail = "email";
+
+    /// <summary><see cref="Via"/> for a reset with the host command.</summary>
+    public const string ViaCommand = "command";
+
     /// <summary>The event's definition, registered by the Auth module.</summary>
     public static EventDefinition<AccountPasswordReset> Definition { get; } = new(
         Type,
-        "An account password was reset on the server",
-        "Sent when someone on the server sets a new password for an account with the `account reset-password` command. Every session of the account ends.",
+        "An account password was reset",
+        "Sent when an account's password is reset, through an emailed reset link (`via: email`) or on the server with the `account reset-password` command (`via: command`). Every session of the account ends.",
         OrvanoJsonContext.Default.AccountPasswordReset);
+}
+
+/// <summary>The payload of the <c>account.password_reset_requested</c> event.</summary>
+/// <param name="AccountId">The account a reset link was emailed to.</param>
+/// <param name="EmailId">The reset email.</param>
+/// <param name="ExpiresAt">When the link stops working.</param>
+public sealed record AccountPasswordResetRequested(AccountId AccountId, EmailId EmailId, DateTimeOffset ExpiresAt)
+{
+    /// <summary>The event type and audit action: <c>account.password_reset_requested</c>.</summary>
+    public const string Type = "account.password_reset_requested";
+
+    /// <summary>The event's definition, registered by the Auth module.</summary>
+    public static EventDefinition<AccountPasswordResetRequested> Definition { get; } = new(
+        Type,
+        "A password reset link was emailed to an account",
+        "Sent when someone asks for a password reset for a console account from the sign in page and a reset link is queued for its email. Not sent for an email no account has, nor again within 15 minutes.",
+        OrvanoJsonContext.Default.AccountPasswordResetRequested);
 }

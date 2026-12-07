@@ -12,6 +12,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Auth.AccountReset;
 using Orvano.Modules.Auth.Domain;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.Setup;
@@ -126,35 +127,24 @@ internal static partial class SessionEndpoints
 
         if (!check.Valid)
         {
-            var now = time.GetUtcNow();
-            if (account is not null)
-            {
-                await ticket.AuditAsync(audit, new AuditEntry(AccountSignInFailed, "account", account.Id.ToString(), null, null, null, now, Anonymous: true), cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await ticket.MatchAuditCostAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            var ip = tenant.ClientIp?.ToString() ?? "unknown";
-            var who = account?.Id.ToString() ?? "unknown";
-            LogFailed(logger, who, ip);
-            if (reservation is Reservation.Counted { LockedNow: true })
-            {
-                LogLocked(logger, who, ip);
-            }
-
-            Count(metrics, dryRun, "invalid");
-            return AuthErrors.InvalidCredentials.Problem("The email or the password is wrong.");
+            return await FailedAsync(account, ticket, reservation, audit, tenant, metrics, dryRun, time, logger, cancellationToken).ConfigureAwait(false);
         }
 
-        await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
         var membership = await members.FindByAccountAsync(account!.Id, cancellationToken).ConfigureAwait(false);
         var signedInAt = time.GetUtcNow();
+        var verifiedHash = account.PasswordHash;
         StartedSession started;
         var replacedCount = 0;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
+            // Spec 0024: a reset by email that committed after this password was checked wins; the old password no
+            // longer signs in. The lock orders this sign in against a reset.
+            if (await AccountResetStore.LockAccountAsync(db.Database.GetDbConnection(), SessionIssuer.Raw(transaction), account.Id, cancellationToken).ConfigureAwait(false) != verifiedHash)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return await FailedAsync(account, ticket, reservation, audit, tenant, metrics, dryRun, time, logger, cancellationToken).ConfigureAwait(false);
+            }
+
             if (check.NeedsUpgrade)
             {
                 try
@@ -182,6 +172,7 @@ internal static partial class SessionEndpoints
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
         if (!dryRun.Active)
         {
             SessionCookie.Write(http.Response, started.Token.Text, started.Session.ExpiresAt, signedInAt);
@@ -191,6 +182,33 @@ internal static partial class SessionEndpoints
         }
 
         return SetupEndpoints.ApiResultsCreated(sessions.BodyFor(started, account, membership, dryRun.Active));
+    }
+
+    // A sign in that failed: the reserved attempt stays counted, a real account's failure is audited, and an unknown
+    // email costs the same commit.
+    private static async Task<ProblemResult> FailedAsync(Account? account, ThrottleTicket ticket, Reservation reservation, IAuditWriter audit, ITenantContext tenant,
+        AuthMetrics metrics, IDryRunContext dryRun, TimeProvider time, ILogger logger, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        if (account is not null)
+        {
+            await ticket.AuditAsync(audit, new AuditEntry(AccountSignInFailed, "account", account.Id.ToString(), null, null, null, now, Anonymous: true), cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await ticket.MatchAuditCostAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var ip = tenant.ClientIp?.ToString() ?? "unknown";
+        var who = account?.Id.ToString() ?? "unknown";
+        LogFailed(logger, who, ip);
+        if (reservation is Reservation.Counted { LockedNow: true })
+        {
+            LogLocked(logger, who, ip);
+        }
+
+        Count(metrics, dryRun, "invalid");
+        return AuthErrors.InvalidCredentials.Problem("The email or the password is wrong.");
     }
 
     private static async Task<Ok<SessionBody>> GetSessionAsync(HttpContext http, IMembershipDirectory members, SessionIssuer sessions, CancellationToken cancellationToken)

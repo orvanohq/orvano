@@ -26,10 +26,31 @@ internal sealed class SignsInMetadata
     public static readonly SignsInMetadata Instance = new();
 }
 
+/// <summary>
+/// Marks an anonymous change that must not read the session cookie (spec 0024, password recovery): <c>Identify</c>
+/// skips it, so a signed in browser needs no CSRF token, and <c>Authorize</c> gives it the <c>Origin</c> check.
+/// </summary>
+internal sealed class IgnoresSessionMetadata
+{
+    public static readonly IgnoresSessionMetadata Instance = new();
+}
+
+/// <summary>Marks an endpoint whose <c>Origin</c> check accepts the public URL's origin, not the request's own (spec 0024).</summary>
+internal sealed class PublicOriginMetadata
+{
+    public static readonly PublicOriginMetadata Instance = new();
+}
+
 internal static class AuthEndpointConventions
 {
     public static TBuilder SignsIn<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(SignsInMetadata.Instance);
+
+    public static TBuilder IgnoresSession<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(IgnoresSessionMetadata.Instance);
+
+    public static TBuilder ChecksPublicOrigin<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(PublicOriginMetadata.Instance);
 }
 
 /// <summary>
@@ -42,6 +63,10 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
     public bool IsAnonymous => Endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
 
     public bool SignsIn => Endpoint.Metadata.GetMetadata<SignsInMetadata>() is not null;
+
+    public bool IgnoresSession => Endpoint.Metadata.GetMetadata<IgnoresSessionMetadata>() is not null;
+
+    public bool ChecksPublicOrigin => Endpoint.Metadata.GetMetadata<PublicOriginMetadata>() is not null;
 
     public bool RequiresSession => Endpoint.Metadata.GetMetadata<RequiresSessionMetadata>() is not null;
 
@@ -86,7 +111,7 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
             return Task.CompletedTask;
         });
 
-        if (tenant.IsSet || endpoint.SignsIn || (endpoint.IsAnonymous && HttpMethods.IsGet(context.Request.Method)))
+        if (tenant.IsSet || endpoint.SignsIn || endpoint.IgnoresSession || (endpoint.IsAnonymous && HttpMethods.IsGet(context.Request.Method)))
         {
             await next(context).ConfigureAwait(false);
             return;
@@ -179,7 +204,7 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
 /// <c>management</c> endpoint needs a <see cref="CallerRole"/> at or above its mark (and never a viewer on a change),
 /// and a <c>management</c> endpoint with no access mark at all is refused.
 /// </summary>
-internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<AuthOptions> options, AuthMetrics metrics, ILogger<AuthorizeStage> logger)
+internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<AuthOptions> options, PublicUrl publicUrl, AuthMetrics metrics, ILogger<AuthorizeStage> logger)
 {
     public const string CsrfHeader = ApiHeaders.Csrf;
 
@@ -198,9 +223,10 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
         var caller = context.Features.Get<SessionCaller>();
         var unsafeMethod = ApiPaths.IsMutating(request.Method);
 
-        if (unsafeMethod && (caller is not null || endpoint.SignsIn))
+        if (unsafeMethod && (caller is not null || endpoint.SignsIn || endpoint.IgnoresSession))
         {
-            var expected = OriginRules.Of(request.Scheme, request.Host.Value ?? "");
+            // Spec 0024: the console account links open at the public URL, so their changes come from its origin.
+            var expected = endpoint.ChecksPublicOrigin ? publicUrl.Origin : OriginRules.Of(request.Scheme, request.Host.Value ?? "");
             if (request.Headers.Origin is { Count: > 0 } origins)
             {
                 var sent = origins.ToString();

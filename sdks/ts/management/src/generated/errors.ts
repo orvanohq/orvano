@@ -7,6 +7,10 @@
 export type OrvanoErrorCode =
   /** Current password is wrong */
   | "account.current_password_wrong"
+  /** Email is not set up */
+  | "account.email_not_configured"
+  /** Reset link not valid */
+  | "account.reset_token_invalid"
   /** This key was already rolled */
   | "api_key.already_rolled"
   /** API key expired */

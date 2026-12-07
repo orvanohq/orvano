@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Auth.AccountReset;
 using Orvano.Modules.Auth.Domain;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.Sessions;
@@ -106,28 +107,35 @@ internal static class UpdateAccountEndpoint
         }
 
         string? newHash = null;
+        var verifiedHash = account.PasswordHash;
+        ThrottleTicket? ticket = null;
         if (changePassword)
         {
-            var (reservation, ticket) = await throttle.ReserveAsync(SignInThrottle.KeyFor(account.Email), cancellationToken).ConfigureAwait(false);
+            (var reservation, ticket) = await throttle.ReserveAsync(SignInThrottle.KeyFor(account.Email), cancellationToken).ConfigureAwait(false);
             if (reservation is Reservation.Locked locked)
             {
                 return SessionEndpoints.Throttled(locked.RetryAfter);
             }
 
+            var verified = false;
             try
             {
                 var check = await hashes.VerifyAsync(request.CurrentPassword.Value!, account.PasswordHash, cancellationToken).ConfigureAwait(false);
                 if (!check.Valid)
                 {
-                    await ticket.AuditAsync(audit, new AuditEntry(SessionEndpoints.AccountSignInFailed, "account", account.Id.ToString(), null, null, null, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
-                    return AuthErrors.CurrentPasswordWrong.Problem("The current password is wrong.");
+                    return await WrongPasswordAsync(ticket, audit, account, time, cancellationToken).ConfigureAwait(false);
                 }
 
-                await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
+                verified = true;
                 newHash = await hashes.HashAsync(request.NewPassword.Value!, cancellationToken).ConfigureAwait(false);
             }
             catch (AuthBusyException)
             {
+                if (verified)
+                {
+                    await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 return SessionEndpoints.Busy();
             }
         }
@@ -137,6 +145,21 @@ internal static class UpdateAccountEndpoint
         var ended = 0;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
+            if (newHash is not null)
+            {
+                // Spec 0024: a reset by email that committed after the current password was checked wins; the old
+                // password no longer proves anything. The lock also orders this change against a reset.
+                var connection = db.Database.GetDbConnection();
+                var raw = SessionIssuer.Raw(transaction);
+                if (await AccountResetStore.LockAccountAsync(connection, raw, account.Id, cancellationToken).ConfigureAwait(false) != verifiedHash)
+                {
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return await WrongPasswordAsync(ticket!, audit, account, time, cancellationToken).ConfigureAwait(false);
+                }
+
+                await AccountResetStore.DeleteAsync(connection, raw, account.Id, cancellationToken).ConfigureAwait(false);
+            }
+
             var before = account.Name;
             var renamed = newName is not null && newName != account.Name;
             if (renamed)
@@ -168,6 +191,11 @@ internal static class UpdateAccountEndpoint
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        if (ticket is not null)
+        {
+            await ticket.SucceededAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         if (!dryRun.Active && replacement is not null)
         {
             SessionCookie.Write(http.Response, replacement.Token.Text, replacement.Session.ExpiresAt, now);
@@ -175,5 +203,12 @@ internal static class UpdateAccountEndpoint
         }
 
         return TypedResults.Ok(AccountBody.From(account));
+    }
+
+    // A wrong current password: the reserved attempt stays counted and the failure is audited.
+    private static async Task<ProblemResult> WrongPasswordAsync(ThrottleTicket ticket, IAuditWriter audit, Account account, TimeProvider time, CancellationToken cancellationToken)
+    {
+        await ticket.AuditAsync(audit, new AuditEntry(SessionEndpoints.AccountSignInFailed, "account", account.Id.ToString(), null, null, null, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+        return AuthErrors.CurrentPasswordWrong.Problem("The current password is wrong.");
     }
 }

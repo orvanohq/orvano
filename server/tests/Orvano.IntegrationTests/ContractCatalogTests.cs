@@ -95,7 +95,7 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(1, errors["version"]!.GetValue<int>());
         Assert.Equal(ErrorDefinition.TypeBase, errors["type_base"]!.GetValue<string>());
-        Assert.Equal(78, entries.Count);
+        Assert.Equal(80, entries.Count);
         Assert.Equal(codes.Order(StringComparer.Ordinal), codes);
         Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Projects.ProjectsErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Audit.AuditErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Api.Access.CredentialErrors.TokenRefusals.Select(d => d.Code)).Concat(Orvano.Modules.Email.EmailErrors.All.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
         Assert.All(entries, e =>
@@ -117,7 +117,7 @@ public sealed class ContractCatalogTests
         var events = FromYaml(await File.ReadAllTextAsync(Path.Combine(ContractCases.RepoRoot, "contract", "events.yaml"), Cancel))!;
         var all = events["events"]!.AsArray();
         Assert.Equal(
-            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated",
+            ["account.deleted", "account.password_changed", "account.password_reset", "account.password_reset_requested", "account.signed_in", "account.signed_out", "account.updated",
              "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated",
              "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
@@ -146,7 +146,7 @@ public sealed class ContractCatalogTests
         var errors = JsonNode.Parse(await client.GetStringAsync("/v1/contract/errors", Cancel))!;
 
         Assert.Equal(
-            ["account.deleted", "account.password_changed", "account.password_reset", "account.signed_in", "account.signed_out", "account.updated",
+            ["account.deleted", "account.password_changed", "account.password_reset", "account.password_reset_requested", "account.signed_in", "account.signed_out", "account.updated",
              "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
              "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated",
              "probe.created", "project.created", "project.deleted", "project.renamed", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",

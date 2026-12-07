@@ -140,8 +140,22 @@ internal static class AuthErrors
         "Only a user with an email can verify it.",
         PasswordDocs);
 
+    /// <summary>The <c>409</c> of the console password recovery when the instance cannot send email (spec 0024).</summary>
+    public static readonly ErrorDefinition AccountEmailNotConfigured = new("account.email_not_configured", 409, "Email is not set up",
+        "This instance has no SMTP settings, so it cannot email a password reset link.",
+        "Ask an admin to set up SMTP in Instance settings, or reset the password on the server with the account reset-password command.",
+        AccountEmailDocs);
+
+    /// <summary>Any console reset token that does not work, whatever the reason (spec 0024).</summary>
+    public static readonly ErrorDefinition AccountResetTokenInvalid = new("account.reset_token_invalid", 400, "Reset link not valid",
+        "The reset link is wrong, was used, was replaced by a newer one, or expired.",
+        "Ask for a new reset link from the sign in page.",
+        AccountEmailDocs);
+
+    private const string AccountEmailDocs = "/docs/start/account-emails/";
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
         [EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
         RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
-        RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired];
+        RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired, AccountEmailNotConfigured, AccountResetTokenInvalid];
 }

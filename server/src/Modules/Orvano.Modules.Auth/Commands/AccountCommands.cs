@@ -287,6 +287,11 @@ internal static class AccountCommands
         await using var connection = await services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
+        // Spec 0024: lock the account first, so a reset by email or a password change cannot interleave, and drop its
+        // reset row, so an older emailed link stops working.
+        await AccountReset.AccountResetStore.LockAccountAsync(connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
+        await AccountReset.AccountResetStore.DeleteAsync(connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
+
         await using (var update = new NpgsqlCommand("UPDATE auth.accounts SET password_hash = $2, password_changed_at = $3, updated_at = $3 WHERE id = $1", connection, transaction))
         {
             update.Parameters.Add(new NpgsqlParameter { Value = accountId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
@@ -304,9 +309,9 @@ internal static class AccountCommands
 
         await SignIn.SignInThrottle.ClearAsync(connection, transaction, emailKey, cancellationToken).ConfigureAwait(false);
         await services.GetRequiredService<IOutboxWriter>().WriteAsync(connection, transaction, AccountPasswordReset.Definition, null, null, null,
-            new AccountPasswordReset(accountId, ended), now, cancellationToken).ConfigureAwait(false);
+            new AccountPasswordReset(accountId, ended, AccountPasswordReset.ViaCommand), now, cancellationToken).ConfigureAwait(false);
         await services.GetRequiredService<IAuditWriter>().WriteAsync(connection, transaction,
-            new AuditEntry(AccountPasswordReset.Type, "account", accountId.ToString(), null, null, null, now), cancellationToken).ConfigureAwait(false);
+            new AuditEntry(AccountPasswordReset.Type, "account", accountId.ToString(), AccountReset.AccountResetEndpoints.ResetDiff(AccountPasswordReset.ViaCommand, ended), null, null, now), cancellationToken).ConfigureAwait(false);
         await services.GetRequiredService<ChangeCommitter>().CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
         services.GetRequiredService<AuthMetrics>().SessionsEnded("reset", ended);
         return ended;
