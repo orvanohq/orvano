@@ -1,6 +1,8 @@
 // Checks the package as npm would get it (spec 0019, AC-16): packs it, checks the packed exports point at dist/ and
 // that every file they name exists, imports the built entry points in Node, and type checks a consumer against the
-// packed types with Node types and no DOM lib. Run `pnpm --filter orvano build` first.
+// packed types with Node types and no DOM lib. Spec 0023 (AC-16) adds the three Next.js entries: their exports, the
+// "use client" directive in the built client modules, importing the server and proxy entries in Node, and a Next.js
+// consumer. Run `pnpm --filter orvano build` first.
 
 import { execFileSync } from "node:child_process";
 import {
@@ -145,6 +147,67 @@ try {
   }
   check(threw, "dist/server-browser.js does not throw OrvanoError");
 
+  // The Next.js entries (spec 0023, AC-16): exported, client modules marked, server and proxy load outside a request.
+  for (const [entry, file] of [
+    ["./next", "./dist/next/server.js"],
+    ["./next/proxy", "./dist/next/proxy.js"],
+    ["./next/client", "./dist/next/client.js"],
+  ]) {
+    check(
+      manifest.exports?.[entry]?.default === file,
+      `${entry} is not ${file}`,
+    );
+    check(
+      manifest.exports?.[entry]?.types === file.replace(/\.js$/, ".d.ts"),
+      `${entry} has no types beside ${file}`,
+    );
+  }
+  for (const peer of ["next", "react"]) {
+    check(
+      manifest.peerDependenciesMeta?.[peer]?.optional === true,
+      `the peer ${peer} is not optional`,
+    );
+  }
+  check(manifest.dependencies === undefined, "the package has dependencies");
+  for (const file of [
+    "dist/next/client.js",
+    "dist/next/client/provider-client.js",
+  ]) {
+    check(
+      readFileSync(join(unpacked, file), "utf8").startsWith('"use client";'),
+      `${file} does not start with "use client"`,
+    );
+  }
+  // The peers resolve from the workspace, as an app's node_modules would hold them.
+  mkdirSync(join(unpacked, "node_modules/@types"), { recursive: true });
+  for (const peer of ["next", "react", "react-dom", "@types/react"]) {
+    symlinkSync(
+      join(root, "node_modules", peer),
+      join(unpacked, "node_modules", peer),
+      "dir",
+    );
+  }
+  const nextServer = await import(
+    pathToFileURL(join(unpacked, "dist/next/server.js")).href
+  );
+  for (const name of [
+    "createServerClient",
+    "createRouteHandlers",
+    "OrvanoProvider",
+  ]) {
+    check(
+      typeof nextServer[name] === "function",
+      `dist/next/server.js does not export ${name}`,
+    );
+  }
+  const nextProxy = await import(
+    pathToFileURL(join(unpacked, "dist/next/proxy.js")).href
+  );
+  check(
+    typeof nextProxy.orvanoProxy === "function",
+    "dist/next/proxy.js does not export orvanoProxy",
+  );
+
   // A consumer type checks against the packed types with Node types and no DOM lib.
   const consumer = join(work, "consumer");
   mkdirSync(join(consumer, "node_modules"), { recursive: true });
@@ -197,6 +260,71 @@ export async function run(): Promise<void> {
   } catch (error) {
     failures.push(
       `the consumer does not type check without DOM:\n${error.stdout?.toString() ?? error}`,
+    );
+  }
+
+  // A Next.js app type checks against the three entries (with DOM, as a Next app has).
+  const nextApp = join(work, "next-app");
+  mkdirSync(join(nextApp, "node_modules/@types"), { recursive: true });
+  symlinkSync(unpacked, join(nextApp, "node_modules/orvano"), "dir");
+  for (const peer of ["next", "react", "@types/react"]) {
+    symlinkSync(
+      join(root, "node_modules", peer),
+      join(nextApp, "node_modules", peer),
+      "dir",
+    );
+  }
+  writeFileSync(
+    join(nextApp, "index.ts"),
+    `import { createElement } from "react";
+import { createRouteHandlers, createServerClient, OrvanoProvider, type ServerClient } from "orvano/next";
+import { orvanoProxy } from "orvano/next/proxy";
+import { useOrvano, useSession, type BrowserSessionState } from "orvano/next/client";
+import { NextResponse, type NextRequest } from "next/server.js";
+
+export const { GET, POST } = createRouteHandlers();
+export function proxy(request: NextRequest): Promise<NextResponse> {
+  return orvanoProxy(request, { respond: (headers) => NextResponse.next({ request: { headers } }) });
+}
+export async function read(): Promise<string | null> {
+  const orvano: ServerClient = await createServerClient();
+  const current = await orvano.session.get();
+  await orvano.handleEmailLink({ orvano_token: "t", orvano_action: ["magic_link"] });
+  return current?.user.email ?? null;
+}
+export const layout = createElement(OrvanoProvider, { apiPath: "/api/orvano" }, null);
+export function useWho(): string | null {
+  const state: BrowserSessionState = useSession();
+  const client = useOrvano();
+  void client.session.signOut({ everywhere: true });
+  return state.status === "signed_in" ? state.user.email : null;
+}
+`,
+  );
+  writeFileSync(
+    join(nextApp, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        noEmit: true,
+        module: "nodenext",
+        moduleResolution: "nodenext",
+        target: "ES2022",
+        lib: ["ES2022", "DOM"],
+        types: ["node"],
+        typeRoots: [join(root, "node_modules/@types")],
+        skipLibCheck: true,
+      },
+      files: ["index.ts"],
+    }),
+  );
+  try {
+    execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", nextApp], {
+      stdio: "pipe",
+    });
+  } catch (error) {
+    failures.push(
+      `the Next.js consumer does not type check:\n${error.stdout?.toString() ?? error}`,
     );
   }
 } finally {

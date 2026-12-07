@@ -44,7 +44,10 @@
       "browser": "./src/server-browser.ts",
       "react-native": "./src/server-browser.ts",
       "default": "./src/server.ts"
-    }
+    },
+    "./next": "./src/next/server.ts",
+    "./next/proxy": "./src/next/proxy.ts",
+    "./next/client": "./src/next/client.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -66,6 +69,18 @@
         "browser": "./dist/server-browser.js",
         "react-native": "./dist/server-browser.js",
         "default": "./dist/server.js"
+      },
+      "./next": {
+        "types": "./dist/next/server.d.ts",
+        "default": "./dist/next/server.js"
+      },
+      "./next/proxy": {
+        "types": "./dist/next/proxy.d.ts",
+        "default": "./dist/next/proxy.js"
+      },
+      "./next/client": {
+        "types": "./dist/next/client.d.ts",
+        "default": "./dist/next/client.js"
       }
     }
   },
@@ -77,11 +92,27 @@
     "test:dist": "node scripts/test-dist.mjs",
     "test:integration": "node --test --test-concurrency=1 \"test/integration/*.integration.ts\""
   },
+  "peerDependencies": {
+    "next": ">=16.0.0",
+    "react": ">=19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
     "eslint": "10.15.0",
     "globals": "17.14.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0"
   }
