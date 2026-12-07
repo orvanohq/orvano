@@ -47,7 +47,7 @@ Spec [0021](../specs/0021-magic-link-passcode/index.md) · code in `server/src/M
 - [x] Verify it: `/check verify magic link & email passcode`
 - [x] Test it: `/test magic link & email passcode`
 
-### 24. Google & Apple sign in · Beta · in-progress
+### 24. Google & Apple sign in · Beta · done
 Sign in with Google or Apple, with account linking by verified email.
 **Done when:** a user can sign in with Google or Apple through OAuth with PKCE; redirects are limited to registered platforms; a sign in whose verified email matches an existing account joins that account instead of creating a duplicate; an unverified email never links.
 Spec [0022](../specs/0022-google-apple-sign-in/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/OAuth/`
@@ -59,7 +59,7 @@ Spec [0022](../specs/0022-google-apple-sign-in/index.md) · code in `server/src/
   - [x] SDKs: TypeScript and Dart `startOAuth` and link handling through the stub (AC-17)
   - [x] Close: cleanup, leaks, marks, settings and metrics, contract and SDKs, smoke test, docs, amendments (AC-13 to AC-16, AC-18)
 - [x] Verify it: `/check verify google & apple sign in`
-- [ ] Test it: `/test google & apple sign in`
+- [x] Test it: `/test google & apple sign in`
 
 ### 27. Auth abuse protection · needs a decision · Beta
 Rate limits on the endpoints attackers hammer, and the settings page that controls them.
