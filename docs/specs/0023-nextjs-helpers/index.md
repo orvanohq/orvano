@@ -1,7 +1,7 @@
 # 0023. Next.js helpers: `httpOnly` cookie sessions on the app's own host, a proxy that refreshes them, two route handlers, and a browser client that only ever holds the access token
 
 **Date**: 2026-12-06
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

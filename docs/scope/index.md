@@ -45,7 +45,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 22 | Dart SDK core | M2 | done |
 | 23 | Magic link & email passcode | M2 | done |
 | 24 | Google & Apple sign in | M2 | planned |
-| 25 | Next.js helpers | M2 | in-progress |
+| 25 | Next.js helpers | M2 | done |
 | 26 | Flutter SDK | M2 | planned |
 | 27 | Auth abuse protection | M2 | planned |
 | 28 | User management & labels | M2 | planned |
@@ -139,7 +139,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Sites](sites.md): features 81 to 85 · 0 of 5 done
 - [Email](email.md): features 19, 64, 65, 102 · 0 of 4 done
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 0 of 11 done
-- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 3 of 6 done
+- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 4 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 0 of 6 done
 - [Console](console.md): features 5, 86 to 89 · 1 of 5 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 1 of 4 done
