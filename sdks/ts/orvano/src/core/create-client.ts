@@ -1,0 +1,113 @@
+// `createClient`: the user client for browsers, React Native and other apps (spec 0019, AC-1 and AC-8 to AC-13).
+
+import {
+  createClientServices,
+  type ClientServices,
+} from "../generated/client/index.ts";
+import { createTransport } from "./create-transport.ts";
+import { emailLinkHandler, type EmailLinkResult } from "./email-link.ts";
+import {
+  checkFetch,
+  checkProject,
+  checkRetries,
+  checkTimeout,
+  checkUrl,
+} from "./options.ts";
+import { SessionManager, type OrvanoSession } from "./session.ts";
+import { defaultStore, memoryStore, type SessionStore } from "./store.ts";
+
+/** The options of `createClient`. */
+export type ClientOptions = {
+  /** The Orvano instance, such as `"https://orvano.example.com"`, or `"/"` for the page's own origin. */
+  readonly url: string | URL;
+  /** The project the app belongs to, such as `"prj_01hzy..."`. */
+  readonly project: string;
+  /** Where the session lives. Default `localStorage` in a browser page, else memory; `null` for memory only. */
+  readonly storage?: SessionStore | null;
+  readonly fetch?: typeof globalThis.fetch;
+  /** Retries after the first attempt of a safe call, 0 to 10. Default 2. */
+  readonly retries?: number;
+  /** Milliseconds an attempt may take, 0 to 600000, where 0 means none. Default 30000. */
+  readonly timeout?: number;
+};
+
+/** A user client: every client service, plus the session helpers. */
+export type OrvanoClient = ClientServices & {
+  /** The signed in user's session on this device. */
+  readonly session: OrvanoSession;
+  /**
+   * Handles an Orvano email link (default: the page's own address): verifies an email, signs in with a magic link,
+   * or answers a reset token. Answers `null` when the address holds no link.
+   */
+  readonly handleEmailLink: (
+    url?: string | URL,
+  ) => Promise<EmailLinkResult | null>;
+  /** Removes the `storage` listener and every `onChange` listener. */
+  readonly dispose: () => void;
+};
+
+/** Builds a user client. It sends nothing until you call a method. */
+export function createClient(options: ClientOptions): OrvanoClient {
+  checkUrl(options.url);
+  const project = checkProject(options.project);
+  const fetchFn = checkFetch(options.fetch);
+  const retries = checkRetries(options.retries);
+  const timeout = checkTimeout(options.timeout);
+
+  let store: SessionStore;
+  let watchOtherTabs = false;
+  if (options.storage === undefined) {
+    const found = defaultStore();
+    store = found.store;
+    watchOtherTabs = found.isLocalStorage;
+  } else if (options.storage === null) {
+    store = memoryStore();
+  } else if (
+    typeof options.storage.getItem === "function" &&
+    typeof options.storage.setItem === "function" &&
+    typeof options.storage.removeItem === "function"
+  ) {
+    store = options.storage;
+  } else {
+    throw new TypeError(
+      "The storage option must have getItem, setItem and removeItem, or be null.",
+    );
+  }
+
+  const session = new SessionManager({
+    project,
+    store,
+    watchOtherTabs,
+    refreshTransport: (attemptTimeout) =>
+      createTransport({
+        url: options.url,
+        project,
+        fetch: fetchFn,
+        retries: 0,
+        timeout:
+          timeout === 0 ? attemptTimeout : Math.min(timeout, attemptTimeout),
+      }),
+  });
+
+  const transport = createTransport({
+    url: options.url,
+    project,
+    fetch: fetchFn,
+    retries,
+    timeout,
+    credential: session,
+  });
+  const services = createClientServices(transport);
+
+  return {
+    ...services,
+    session: {
+      get: () => session.get(),
+      getAccessToken: (callOptions) => session.getAccessToken(callOptions),
+      onChange: (listener) => session.onChange(listener),
+      clear: () => session.clear(),
+    },
+    handleEmailLink: emailLinkHandler(services.auth),
+    dispose: () => session.dispose(),
+  };
+}

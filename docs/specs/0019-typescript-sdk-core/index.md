@@ -1,7 +1,7 @@
 # 0019. TypeScript SDK core: one `fetch` based transport behind the seam, a user session that refreshes itself, an admin client for server keys, and the console on it
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
