@@ -18,7 +18,9 @@ if (!url || !project || !apiKey) {
 // it ever lands in a browser or a mobile app.
 const admin = createAdminClient({ url, project, apiKey });
 
-const user = await admin.user.create({ email: "ada@example.com" });
+const user = await admin.user.create({
+  email: `ada+${crypto.randomUUID()}@example.com`,
+});
 const tokens = await admin.user.createSession(user.id, {});
 console.log(`Started session ${tokens.session.id} for ${user.id}`);
 
