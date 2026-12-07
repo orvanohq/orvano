@@ -400,6 +400,28 @@ public sealed class ApiPipelineTests : IAsyncDisposable
         Assert.Equal("name", Assert.Single(body.GetProperty("errors").EnumerateArray()).GetProperty("field").GetString());
     }
 
+    // Spec 0022, AC-2: an Optional<T> field of the wrong type names its field, as a plain property does, and never
+    // echoes the value (found by /check verify: the inner read used to stamp its own root path, leaving the field empty).
+    [Theory]
+    [InlineData("""{"size":"SECRETVALUE"}""", "size")]
+    [InlineData("""{"name":5}""", "name")]
+    [InlineData("""{"color":true,"size":1}""", "color")]
+    public async Task A_patch_field_of_the_wrong_type_names_the_field(string json, string field)
+    {
+        using var client = _factory.CreateClient();
+        using var created = await client.SendAsync(Request(HttpMethod.Post, "/v1/test/widgets", """{"name":"Gear","color":null,"size":null}"""), Cancel);
+        using var widget = JsonDocument.Parse(await created.Content.ReadAsStringAsync(Cancel));
+        var id = widget.RootElement.GetProperty("id").GetString();
+
+        using var response = await client.SendAsync(Request(HttpMethod.Patch, $"/v1/test/widgets/{id}", json), Cancel);
+
+        var body = await ProblemAsync(response, HttpStatusCode.BadRequest, "request.validation_failed");
+        var error = Assert.Single(body.GetProperty("errors").EnumerateArray());
+        Assert.Equal(field, error.GetProperty("field").GetString());
+        Assert.Equal("invalid_type", error.GetProperty("code").GetString());
+        Assert.DoesNotContain("SECRETVALUE", body.GetRawText(), StringComparison.Ordinal);
+    }
+
     // ---- service.unavailable -------------------------------------------------------------------------------------
 
     [Fact]
