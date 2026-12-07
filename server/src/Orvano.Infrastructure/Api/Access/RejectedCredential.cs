@@ -85,6 +85,13 @@ public static class CredentialErrors
     /// <summary>Every answer to a refused credential: the key refusals and the token refusals.</summary>
     public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals];
 
+    /// <summary>
+    /// The answers to a refused forwarding key (spec 0026, AC-14), declared on every <c>client</c> and <c>server</c>
+    /// operation in a project, anonymous ones included. A malformed header pair answers the platform's
+    /// <c>request.invalid</c>.
+    /// </summary>
+    public static IReadOnlyList<ErrorDefinition> ForwardingRefusals { get; } = [.. KeyRefusals, AccessErrors.ScopeRequired, ProjectMismatch];
+
     /// <summary>Every code here, for registration.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } = [.. KeyRefusals, ProjectMismatch];
 }

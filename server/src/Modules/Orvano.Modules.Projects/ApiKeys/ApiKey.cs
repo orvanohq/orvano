@@ -83,7 +83,8 @@ internal sealed class ApiKey
 
     /// <summary>
     /// A new key, or the reasons it cannot be made (AC-3): the name rule; 1 to 16 scopes, each from
-    /// <see cref="ApiScopes.All"/>, repeats dropped and stored in list order; an expiry later than now and at most ten
+    /// <see cref="ApiScopes.All"/>, repeats dropped and stored in list order, <c>auth.forward_client_ip</c> only alone
+    /// (spec 0026); an expiry later than now and at most ten
     /// years ahead, or none.
     /// </summary>
     public static (ApiKey? Key, IReadOnlyList<ApiKeyFieldError> Errors) Create(
@@ -112,6 +113,13 @@ internal sealed class ApiKey
         else
         {
             ordered = [.. ApiScopes.All.Where(s => scopes.Contains(s, StringComparer.Ordinal))];
+            if (ordered.Length > 1 && ordered.Contains(ApiScopes.AuthForwardClientIp, StringComparer.Ordinal))
+            {
+                // Spec 0026, AC-15: a key either forwards the end user's address or does work, never both.
+                errors.Add(new ApiKeyFieldError("scopes", "forward_scope_alone",
+                    $"A key with {ApiScopes.AuthForwardClientIp} holds no other scope. Make a second key for the other scopes."));
+                ordered = [];
+            }
         }
 
         if (expiresAt is { } expires)

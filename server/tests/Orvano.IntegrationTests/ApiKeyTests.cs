@@ -665,7 +665,7 @@ public sealed class ApiKeyAccessTests(PostgresFixture postgres) : IClassFixture<
         await using var _h = host;
         using var client = host.Client();
         var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
-        var (_, secret) = await client.CreateKeyAsync(admin, project, Cancel, scopes: [.. ApiScopes.All]);
+        var (_, secret) = await client.CreateKeyAsync(admin, project, Cancel, scopes: [.. ApiScopes.All.Where(s => s != ApiScopes.AuthForwardClientIp)]);
 
         foreach (var (method, path) in new[] { (HttpMethod.Get, "/v1/api_keys"), (HttpMethod.Post, "/v1/api_keys"), (HttpMethod.Get, "/v1/projects"), (HttpMethod.Get, "/v1/account/session"), (HttpMethod.Get, "/v1/test/keys/untagged") })
         {
@@ -770,13 +770,13 @@ public sealed class ApiKeyAccessTests(PostgresFixture postgres) : IClassFixture<
 public sealed class ScopeCoverageTests
 {
     [Fact]
-    public void The_scope_list_is_the_sixteen_names_in_order()
+    public void The_scope_list_is_the_seventeen_names_in_order()
     {
         Assert.Equal(
-            ["auth.read", "auth.write", "database.read", "database.write", "email.read", "email.write", "functions.read", "functions.write",
+            ["auth.read", "auth.write", "auth.forward_client_ip", "database.read", "database.write", "email.read", "email.write", "functions.read", "functions.write",
                 "realtime.read", "realtime.write", "sites.read", "sites.write", "storage.read", "storage.write", "webhooks.read", "webhooks.write"],
             ApiScopes.All);
-        Assert.All(ApiScopes.All, s => Assert.Matches(new Regex("^[a-z]+\\.(read|write)$"), s));
+        Assert.All(ApiScopes.All.Where(s => s != ApiScopes.AuthForwardClientIp), s => Assert.Matches(new Regex("^[a-z]+\\.(read|write)$"), s));
     }
 
     [Fact]

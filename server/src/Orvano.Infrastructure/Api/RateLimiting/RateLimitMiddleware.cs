@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
@@ -23,9 +24,16 @@ internal sealed class ApiRateLimiter : IDisposable
             var limit = LimitFor(settings, tier);
             return RateLimitPartition.Get(key, _ => new WindowLimiter(limit, settings.Window, time));
         });
+
+        // Spec 0026: a request whose address a forwarding key vouched for also counts against the key, at the server tier.
+        Forwarded = PartitionedRateLimiter.Create<string, string>(key =>
+            RateLimitPartition.Get(key, _ => new WindowLimiter(settings.Server, settings.Window, time)));
     }
 
     public PartitionedRateLimiter<HttpContext> Limiter { get; }
+
+    /// <summary>The <c>forward:&lt;key id&gt;</c> partitions (spec 0026, AC-13).</summary>
+    public PartitionedRateLimiter<string> Forwarded { get; }
 
     public static (string Key, string Tier) Partition(HttpContext context)
     {
@@ -51,13 +59,18 @@ internal sealed class ApiRateLimiter : IDisposable
         _ => settings.Server,
     };
 
-    public void Dispose() => Limiter.Dispose();
+    public void Dispose()
+    {
+        Limiter.Dispose();
+        Forwarded.Dispose();
+    }
 
     internal static class Tiers
     {
         public const string Anonymous = "anonymous";
         public const string User = "user";
         public const string Server = "server";
+        public const string Forward = "forward";
     }
 }
 
@@ -100,6 +113,21 @@ internal sealed class RateLimitMiddleware(RequestDelegate next, ApiRateLimiter l
                 $"This caller may send {limit} requests per {seconds} seconds.",
                 headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = reset.ToString(CultureInfo.InvariantCulture) }).ConfigureAwait(false);
             return;
+        }
+
+        if (context.Features.Get<ForwardedClientIp>() is { } forwarded)
+        {
+            using var forwardLease = limiter.Forwarded.AttemptAcquire($"forward:{forwarded.KeyId}");
+            if (!forwardLease.IsAcquired)
+            {
+                metrics.RateLimitRejected(ApiRateLimiter.Tiers.Forward);
+                var seconds = (int)Math.Ceiling(settings.Window.TotalSeconds);
+                var forwardReset = (forwardLease as WindowLease)?.ResetSeconds ?? seconds;
+                await ProblemWriter.For(context).WriteAsync(context, PlatformErrors.RateLimitExceeded,
+                    $"Requests forwarded with one forwarding key may number {settings.Server} per {seconds} seconds.",
+                    headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = forwardReset.ToString(CultureInfo.InvariantCulture) }).ConfigureAwait(false);
+                return;
+            }
         }
 
         await next(context).ConfigureAwait(false);

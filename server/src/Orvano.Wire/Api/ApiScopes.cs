@@ -1,9 +1,9 @@
 namespace Orvano.Wire.Api;
 
 /// <summary>
-/// The sixteen scopes an API key may hold (spec 0013, "The scope list"): <c>read</c> and <c>write</c> for each service.
-/// A scope is its exact text, and <c>write</c> does not include <c>read</c>. Every <c>client</c> and <c>server</c>
-/// endpoint names the one scope it needs.
+/// The seventeen scopes an API key may hold (spec 0013, "The scope list"): <c>read</c> and <c>write</c> for each service,
+/// and <see cref="AuthForwardClientIp"/> (spec 0026). A scope is its exact text, and <c>write</c> does not include
+/// <c>read</c>. Every <c>client</c> and <c>server</c> endpoint names the one scope it needs.
 /// </summary>
 public static class ApiScopes
 {
@@ -12,6 +12,12 @@ public static class ApiScopes
 
     /// <summary>Create, change, block and delete users, set labels, end sessions.</summary>
     public const string AuthWrite = "auth.write";
+
+    /// <summary>
+    /// Vouch for the end user's address with <c>Orvano-Forwarding-Key</c> and <c>Orvano-Client-Ip</c> (spec 0026). No
+    /// endpoint requires it, and a key that holds it holds no other scope.
+    /// </summary>
+    public const string AuthForwardClientIp = "auth.forward_client_ip";
 
     /// <summary>Read rows.</summary>
     public const string DatabaseRead = "database.read";
@@ -58,7 +64,7 @@ public static class ApiScopes
     /// <summary>Every scope, in list order: the order a key stores its scopes in.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
-        AuthRead, AuthWrite, DatabaseRead, DatabaseWrite, EmailRead, EmailWrite, FunctionsRead, FunctionsWrite,
+        AuthRead, AuthWrite, AuthForwardClientIp, DatabaseRead, DatabaseWrite, EmailRead, EmailWrite, FunctionsRead, FunctionsWrite,
         RealtimeRead, RealtimeWrite, SitesRead, SitesWrite, StorageRead, StorageWrite, WebhooksRead, WebhooksWrite,
     ];
 

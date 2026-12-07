@@ -59,6 +59,8 @@ export type OrvanoErrorCode =
   | "auth.refresh_token_reused"
   /** Sign in required */
   | "auth.required"
+  /** This key lacks a scope */
+  | "auth.scope_required"
   /** Session ended */
   | "auth.session_ended"
   /** Too many failed sign ins */

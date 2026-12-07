@@ -84,6 +84,9 @@ abstract final class OrvanoErrorCodes {
   /// Sign in required
   static const String authRequired = 'auth.required';
 
+  /// This key lacks a scope
+  static const String authScopeRequired = 'auth.scope_required';
+
   /// Session ended
   static const String authSessionEnded = 'auth.session_ended';
 

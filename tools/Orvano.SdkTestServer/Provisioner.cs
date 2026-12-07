@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace Orvano.SdkTestServer;
 
 /// <summary>What the SDK tests need from one provisioned server (spec 0020, "Test server file").</summary>
-internal sealed record Provisioned(string Project, string ServerKey);
+internal sealed record Provisioned(string Project, string ServerKey, string ForwardingKey);
 
 /// <summary>
 /// Provisions a fresh instance through the public API, as the smoke test does (spec 0020, "Test server, step by step",
@@ -119,12 +119,22 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
             await ExpectAsync(smtp, HttpStatusCode.OK, "PATCH /v1/email/smtp");
         }
 
-        var scopes = new JsonArray([.. ReadScopes().Select(s => (JsonNode)JsonValue.Create(s))]);
-        using var key = await SendAsync(HttpMethod.Post, "/v1/api_keys", new JsonObject { ["name"] = "SDK tests", ["scopes"] = scopes }, project, cancellationToken);
+        // Spec 0026: the forwarding scope stands alone, so it gets its own key.
+        var scopes = ReadScopes().Where(s => s != ForwardScope).ToArray();
+        var secret = await CreateKeyAsync(project, "SDK tests", scopes, cancellationToken);
+        var forwarding = await CreateKeyAsync(project, "SDK tests forwarding", [ForwardScope], cancellationToken);
+        return new Provisioned(project, secret, forwarding);
+    }
+
+    private const string ForwardScope = "auth.forward_client_ip";
+
+    private async Task<string> CreateKeyAsync(string project, string name, string[] scopes, CancellationToken cancellationToken)
+    {
+        var list = new JsonArray([.. scopes.Select(s => (JsonNode)JsonValue.Create(s))]);
+        using var key = await SendAsync(HttpMethod.Post, "/v1/api_keys", new JsonObject { ["name"] = name, ["scopes"] = list }, project, cancellationToken);
         await ExpectAsync(key, HttpStatusCode.Created, "POST /v1/api_keys");
-        var secret = (string?)(await key.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["secret"]
+        return (string?)(await key.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["secret"]
             ?? throw new InvalidOperationException("POST /v1/api_keys answered no secret.");
-        return new Provisioned(project, secret);
     }
 
     /// <summary>Saves the stub's Google and Apple clients in <paramref name="project"/> (spec 0022), with spec 0025's native client IDs.</summary>

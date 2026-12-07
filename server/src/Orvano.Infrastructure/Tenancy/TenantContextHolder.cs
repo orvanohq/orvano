@@ -15,6 +15,7 @@ public sealed class TenantContextHolder : ITenantContext
     private int _set;
     private int _requestSet;
     private int _projectSet;
+    private int _forwarded;
 
     /// <inheritdoc />
     public OrganizationId? OrganizationId { get; private set; }
@@ -50,6 +51,26 @@ public sealed class TenantContextHolder : ITenantContext
         }
 
         RequestId = requestId;
+        ClientIp = clientIp;
+    }
+
+    /// <summary>
+    /// Replaces the client IP with the end user's address a forwarding key vouched for (spec 0026), once per request,
+    /// whether or not a caller is set yet. Throws before <see cref="SetRequest"/> and on a second call.
+    /// </summary>
+    public void ForwardClientIp(IPAddress clientIp)
+    {
+        ArgumentNullException.ThrowIfNull(clientIp);
+        if (!IsRequestSet)
+        {
+            throw new InvalidOperationException("Set the request before forwarding its client IP.");
+        }
+
+        if (Interlocked.Exchange(ref _forwarded, 1) == 1)
+        {
+            throw new InvalidOperationException("The client IP was already forwarded in this scope.");
+        }
+
         ClientIp = clientIp;
     }
 

@@ -20,7 +20,7 @@ class AuthService {
 
   /// Email the signed in user a link that verifies their email. A newer link replaces the older one; within a minute of the last one nothing is sent and Retry-After says when to ask again.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_already_verified`, `auth.email_not_configured`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_missing`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_already_verified`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_missing`.
   Future<void> sendEmailVerification({
     required String redirectUrl,
     String? idempotencyKey,
@@ -49,7 +49,7 @@ class AuthService {
 
   /// Verify a user's email with the token from a verification link. It answers the user and starts no session.
   ///
-  /// Errors: `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_token_invalid`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<User> verifyEmail({
     required String token,
     String? idempotencyKey,
@@ -79,7 +79,7 @@ class AuthService {
 
   /// Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.
   ///
-  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<void> sendMagicLink({
     required String email,
     required String redirectUrl,
@@ -113,7 +113,7 @@ class AuthService {
   /// Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<UserTokens> signInWithMagicLink({
     required String token,
     String? idempotencyKey,
@@ -144,7 +144,7 @@ class AuthService {
   /// Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<UserTokens> signInWithOauth({
     required String code,
     required String codeVerifier,
@@ -177,7 +177,7 @@ class AuthService {
   /// Start a Google or Apple sign in: answers the provider's sign in address for this browser. Send the browser there; the provider sends it back through Orvano to redirect_url with a one time code, which auth.sign_in_with_oauth swaps for a session with the PKCE verifier.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<OAuthStart> startOauth(
     String provider, {
     required String redirectUrl,
@@ -252,7 +252,7 @@ class AuthService {
 
   /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
   ///
-  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<void> sendPasscode({
     required String email,
     bool? createUser,
@@ -284,7 +284,7 @@ class AuthService {
   /// Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.passcode_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.passcode_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<UserTokens> signInWithPasscode({
     required String email,
     required String code,
@@ -316,7 +316,7 @@ class AuthService {
 
   /// Change the signed in user's password. Every other session of the user ends; this one keeps working.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.current_password_wrong`, `auth.password_not_set`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.current_password_wrong`, `auth.password_not_set`, `auth.rate_limited`, `auth.scope_required`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -347,7 +347,7 @@ class AuthService {
 
   /// Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.
   ///
-  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<void> sendPasswordReset({
     required String email,
     required String redirectUrl,
@@ -379,7 +379,7 @@ class AuthService {
   /// Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<UserTokens> resetPassword({
     required String token,
     required String password,
@@ -412,7 +412,7 @@ class AuthService {
   /// Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_in_throttled`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<UserTokens> signInWithPassword({
     required String email,
     required String password,
@@ -445,7 +445,7 @@ class AuthService {
   /// Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.email_not_configured`, `project.not_found`, `project.required`, `user.email_taken`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
   Future<UserTokens> signUpWithPassword({
     required String email,
     required String password,
@@ -506,7 +506,7 @@ class AuthService {
 
   /// Get the signed in user's current session and the user. Needs the user's access token.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<CurrentUserSession> getSession({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
@@ -530,7 +530,7 @@ class AuthService {
 
   /// Sign out on this device: ends the session of this access token. Its access and refresh tokens stop working at once.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<void> endSession({
     String? idempotencyKey,
     Future<void>? abortTrigger,
@@ -556,7 +556,7 @@ class AuthService {
 
   /// Sign out everywhere: ends every session of the signed in user in this project.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<void> endSessions({
     String? idempotencyKey,
     Future<void>? abortTrigger,
@@ -583,7 +583,7 @@ class AuthService {
   /// Swap the session's refresh token for a new access token and a new refresh token. A refresh token works once; keep the newest.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.refresh_token_invalid`, `auth.refresh_token_reused`, `auth.session_ended`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.refresh_token_invalid`, `auth.refresh_token_reused`, `auth.scope_required`, `auth.session_ended`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<UserTokens> refreshSession({
     String? refreshToken,
     Future<void>? abortTrigger,
@@ -619,7 +619,7 @@ class AuthDryRun {
 
   /// Email the signed in user a link that verifies their email. A newer link replaces the older one; within a minute of the last one nothing is sent and Retry-After says when to ask again.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_already_verified`, `auth.email_not_configured`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_missing`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_already_verified`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_missing`.
   Future<DryRunResult<void>> sendEmailVerification({
     required String redirectUrl,
     Future<void>? abortTrigger,
@@ -648,7 +648,7 @@ class AuthDryRun {
 
   /// Verify a user's email with the token from a verification link. It answers the user and starts no session.
   ///
-  /// Errors: `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_token_invalid`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<User>> verifyEmail({
     required String token,
     Future<void>? abortTrigger,
@@ -677,7 +677,7 @@ class AuthDryRun {
 
   /// Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.
   ///
-  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<void>> sendMagicLink({
     required String email,
     required String redirectUrl,
@@ -711,7 +711,7 @@ class AuthDryRun {
   /// Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<UserTokens>> signInWithMagicLink({
     required String token,
     Future<void>? abortTrigger,
@@ -741,7 +741,7 @@ class AuthDryRun {
   /// Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<UserTokens>> signInWithOauth({
     required String code,
     required String codeVerifier,
@@ -773,7 +773,7 @@ class AuthDryRun {
   /// Start a Google or Apple sign in: answers the provider's sign in address for this browser. Send the browser there; the provider sends it back through Orvano to redirect_url with a one time code, which auth.sign_in_with_oauth swaps for a session with the PKCE verifier.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<OAuthStart>> startOauth(
     String provider, {
     required String redirectUrl,
@@ -846,7 +846,7 @@ class AuthDryRun {
 
   /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
   ///
-  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<void>> sendPasscode({
     required String email,
     bool? createUser,
@@ -878,7 +878,7 @@ class AuthDryRun {
   /// Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.passcode_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.passcode_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<UserTokens>> signInWithPasscode({
     required String email,
     required String code,
@@ -909,7 +909,7 @@ class AuthDryRun {
 
   /// Change the signed in user's password. Every other session of the user ends; this one keeps working.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.current_password_wrong`, `auth.password_not_set`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.current_password_wrong`, `auth.password_not_set`, `auth.rate_limited`, `auth.scope_required`, `auth.session_ended`, `auth.sign_in_throttled`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<void>> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -940,7 +940,7 @@ class AuthDryRun {
 
   /// Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.
   ///
-  /// Errors: `auth.email_not_configured`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<void>> sendPasswordReset({
     required String email,
     required String redirectUrl,
@@ -972,7 +972,7 @@ class AuthDryRun {
   /// Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.email_token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<UserTokens>> resetPassword({
     required String token,
     required String password,
@@ -1004,7 +1004,7 @@ class AuthDryRun {
   /// Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.sign_in_throttled`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_in_throttled`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<UserTokens>> signInWithPassword({
     required String email,
     required String password,
@@ -1036,7 +1036,7 @@ class AuthDryRun {
   /// Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.busy`, `auth.email_not_configured`, `project.not_found`, `project.required`, `user.email_taken`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
   Future<DryRunResult<UserTokens>> signUpWithPassword({
     required String email,
     required String password,
@@ -1069,7 +1069,7 @@ class AuthDryRun {
 
   /// Sign out on this device: ends the session of this access token. Its access and refresh tokens stop working at once.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<void>> endSession({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
@@ -1093,7 +1093,7 @@ class AuthDryRun {
 
   /// Sign out everywhere: ends every session of the signed in user in this project.
   ///
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<void>> endSessions({Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
@@ -1118,7 +1118,7 @@ class AuthDryRun {
   /// Swap the session's refresh token for a new access token and a new refresh token. A refresh token works once; keep the newest.
   ///
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `auth.refresh_token_invalid`, `auth.refresh_token_reused`, `auth.session_ended`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.refresh_token_invalid`, `auth.refresh_token_reused`, `auth.scope_required`, `auth.session_ended`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<UserTokens>> refreshSession({
     String? refreshToken,
     Future<void>? abortTrigger,
