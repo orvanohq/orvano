@@ -2,6 +2,7 @@
 
 import { SlidersHorizontal, X } from "lucide-react";
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { Project } from "@orvano/management";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { ProjectBody } from "@/lib/api/types";
 
 import { actorTypeLabels } from "./actor-label";
 import { shortId } from "./audit-events";
@@ -59,7 +59,7 @@ export function AuditFilterBar({
 }: {
   filters: AuditFilters;
   errors: Partial<Record<FilterField, string>>;
-  projects: ProjectBody[] | undefined;
+  projects: Project[] | undefined;
   /** Applies `changes` on top of the latest filters, or clears every filter when it is `null`. */
   onChange: (changes: Partial<AuditFilters> | null) => void;
 }) {

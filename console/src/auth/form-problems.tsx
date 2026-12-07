@@ -3,9 +3,10 @@
 import { Loader2 } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
+import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 
 import { Button } from "@/components/ui/button";
-import { ApiProblem, ApiUnreachable, waitInWords } from "@/lib/api/client";
+import { waitInWords } from "@/lib/api/client";
 
 /** A form level message: shown in an alert above the button. */
 export type FormMessage = { title: string; body: ReactNode };
@@ -19,16 +20,16 @@ export function applyProblem<T extends FieldValues>(
   form: UseFormReturn<T>,
   error: unknown,
   fields: Record<string, Path<T>>,
-  explain: (problem: ApiProblem) => FormMessage | null = () => null,
+  explain: (problem: OrvanoApiError) => FormMessage | null = () => null,
 ): FormMessage | null {
-  if (error instanceof ApiUnreachable) {
+  if (error instanceof OrvanoNetworkError) {
     return {
       title: "Could not reach Orvano",
       body: "Check that the server is running and your connection works, then try again.",
     };
   }
 
-  if (!(error instanceof ApiProblem)) {
+  if (!(error instanceof OrvanoApiError)) {
     return {
       title: "Something went wrong",
       body: "Try again. If it keeps failing, check the Orvano logs.",

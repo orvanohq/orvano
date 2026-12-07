@@ -3,8 +3,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { apiFetch, isSignedOut, setCsrfToken } from "@/lib/api/client";
-import type { SessionBody, SetupStatus } from "@/lib/api/types";
+import type { Session, SetupStatus } from "@orvano/management";
+
+import { isSignedOut, setCsrfToken } from "@/lib/api/client";
+import { management } from "@/lib/api/transport";
 
 export const sessionKey = ["session"] as const;
 export const setupKey = ["setup"] as const;
@@ -56,8 +58,8 @@ export function isEntryPath(pathname: string): boolean {
   );
 }
 
-async function readSession(): Promise<SessionBody> {
-  const session = await apiFetch<SessionBody>("/account/session");
+async function readSession(): Promise<Session> {
+  const session = await management.account.getSession();
   setCsrfToken(session.csrf_token);
   return session;
 }
@@ -77,7 +79,7 @@ export function useSessionQuery() {
 export function useSetupQuery(enabled: boolean) {
   return useQuery({
     queryKey: setupKey,
-    queryFn: () => apiFetch<SetupStatus>("/setup"),
+    queryFn: () => management.setup.getStatus(),
     enabled,
     retry: false,
     staleTime: Infinity,
@@ -86,7 +88,7 @@ export function useSetupQuery(enabled: boolean) {
 }
 
 /** The session as the account menu and pages read it, once the gate has let them render. */
-export function useSession(): SessionBody | undefined {
+export function useSession(): Session | undefined {
   return useSessionQuery().data;
 }
 
@@ -97,7 +99,7 @@ export function useSession(): SessionBody | undefined {
 export function useStartSession() {
   const client = useQueryClient();
   return useCallback(
-    (session: SessionBody) => {
+    (session: Session) => {
       setCsrfToken(session.csrf_token);
       client.setQueryData(sessionKey, session);
       client.setQueryData(setupKey, { claimed: true } satisfies SetupStatus);
@@ -122,10 +124,9 @@ export function useEndSession() {
  */
 export async function signOut(everywhere: boolean): Promise<void> {
   try {
-    await apiFetch<void>(
-      everywhere ? "/account/sessions" : "/account/session",
-      { method: "DELETE" },
-    );
+    await (everywhere
+      ? management.account.deleteSessions()
+      : management.account.deleteSession());
   } catch (error) {
     if (!isSignedOut(error)) {
       throw error;

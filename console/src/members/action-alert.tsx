@@ -1,16 +1,16 @@
 "use client";
 
-import { ApiProblem, ApiUnreachable } from "@/lib/api/client";
+import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 
 /** A failed action on the Members page, as a title and what to do. */
 export type ActionProblem = { title: string; body: string };
 
 /** Turns a failed call into words: the problem's own detail and hint. */
 export function problemOf(error: unknown): ActionProblem {
-  if (error instanceof ApiProblem) {
+  if (error instanceof OrvanoApiError) {
     return { title: error.detail, body: error.hint };
   }
-  if (error instanceof ApiUnreachable) {
+  if (error instanceof OrvanoNetworkError) {
     return {
       title: "Could not reach Orvano",
       body: "Check that the server is running and your connection works, then try again.",

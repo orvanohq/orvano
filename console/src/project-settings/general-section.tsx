@@ -6,6 +6,8 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { OrvanoApiError } from "orvano";
+import type { Project } from "@orvano/management";
 
 import {
   applyProblem,
@@ -17,8 +19,6 @@ import { TextField } from "@/auth/text-field";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiProblem } from "@/lib/api/client";
-import type { ProjectBody } from "@/lib/api/types";
 import { formatDate } from "@/members/members";
 import {
   nameSchema,
@@ -37,7 +37,7 @@ type Values = z.infer<typeof schema>;
  * General (spec 0012, AC-17): the name, which a developer or admin can rename, the ID with a copy button and the
  * created date. A saved rename updates the cached project, so the top bar and the cards follow.
  */
-export function GeneralSection({ project }: { project: ProjectBody }) {
+export function GeneralSection({ project }: { project: Project }) {
   const id = useId();
   const canRename = hasRole(useRole(), "developer");
   const client = useQueryClient();
@@ -65,7 +65,10 @@ export function GeneralSection({ project }: { project: ProjectBody }) {
       form.reset({ name: renamed.name });
       setSaved(true);
     } catch (error) {
-      if (error instanceof ApiProblem && error.code === "project.name_taken") {
+      if (
+        error instanceof OrvanoApiError &&
+        error.code === "project.name_taken"
+      ) {
         form.setError("name", {
           type: "server",
           message:

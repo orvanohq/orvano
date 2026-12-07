@@ -1,9 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 
-import type {
-  InvitationBody,
-  InvitationCreatedBody,
-} from "../src/lib/api/types";
+import type { Invitation, InvitationCreated } from "@orvano/management";
 
 import {
   adminMember,
@@ -25,7 +22,7 @@ const grace = {
   last_seen_at: null,
 };
 
-const pendingInvite: InvitationBody = {
+const pendingInvite: Invitation = {
   id: "inv_01jf8k2m4q0000000000000000",
   email: "linus@example.com",
   role: "developer",
@@ -36,7 +33,7 @@ const pendingInvite: InvitationBody = {
   expired: false,
 };
 
-const expiredInvite: InvitationBody = {
+const expiredInvite: Invitation = {
   ...pendingInvite,
   id: "inv_01jf8k2m4q0000000000000001",
   email: "old@example.com",
@@ -44,9 +41,7 @@ const expiredInvite: InvitationBody = {
   expired: true,
 };
 
-function created(
-  body: Partial<InvitationCreatedBody> = {},
-): InvitationCreatedBody {
+function created(body: Partial<InvitationCreated> = {}): InvitationCreated {
   return {
     ...pendingInvite,
     token: "tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDE",

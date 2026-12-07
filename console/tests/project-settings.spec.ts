@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import type { PlatformBody } from "../src/lib/api/types";
+import type { Platform } from "@orvano/management";
 
 import {
   adminMember,
@@ -117,7 +117,7 @@ test.describe("project settings, general", () => {
   });
 });
 
-const web: PlatformBody = {
+const web: Platform = {
   id: "plt_01jf8k2m4q0000000000000000",
   project_id: sampleProject.id,
   type: "web",
@@ -127,7 +127,7 @@ const web: PlatformBody = {
   updated_at: "2026-12-01T10:00:00.000000Z",
 };
 
-const plain: PlatformBody = {
+const plain: Platform = {
   ...web,
   id: "plt_01jf8k2m4q0000000000000001",
   name: "Staging",

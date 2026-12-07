@@ -2,11 +2,11 @@
 
 import { Check, Copy } from "lucide-react";
 import { useId, useState } from "react";
+import type { InvitationCreated } from "@orvano/management";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { InvitationCreatedBody } from "@/lib/api/types";
 
 import { formatDate, roleLabels } from "./members";
 
@@ -14,11 +14,7 @@ import { formatDate, roleLabels } from "./members";
  * The invite link, shown once (spec 0011, "Invite dialog"): a read only field, a copy button that announces
  * "Copied", the expiry, and what holding the link allows.
  */
-export function InviteLink({
-  invitation,
-}: {
-  invitation: InvitationCreatedBody;
-}) {
+export function InviteLink({ invitation }: { invitation: InvitationCreated }) {
   const id = useId();
   const [copied, setCopied] = useState(false);
   const link = invitation.accept_url ?? "";

@@ -2,8 +2,8 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api/client";
-import type { MemberBody, Page } from "@/lib/api/types";
+import type { MemberRole } from "@/auth/roles";
+import { management } from "@/lib/api/transport";
 
 export const membersKey = ["members"] as const;
 
@@ -12,12 +12,9 @@ export function useMembersQuery() {
   return useInfiniteQuery({
     queryKey: membersKey,
     queryFn: ({ pageParam, signal }) =>
-      apiFetch<Page<MemberBody>>(
-        pageParam
-          ? `/members?cursor=${encodeURIComponent(pageParam)}`
-          : "/members",
-        { signal },
-      ),
+      management.member.list(pageParam ? { cursor: pageParam } : {}, {
+        signal,
+      }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     retry: false,
@@ -63,8 +60,8 @@ export function formatAgo(
 }
 
 /** The role in words, for badges and the picker. */
-export const roleLabels = {
+export const roleLabels: Record<MemberRole, string> = {
   admin: "Admin",
   developer: "Developer",
   viewer: "Viewer",
-} as const;
+};

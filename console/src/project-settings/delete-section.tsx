@@ -3,6 +3,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { OrvanoApiError, OrvanoNetworkError } from "orvano";
+import type { Project } from "@orvano/management";
 
 import { FormAlert, type FormMessage } from "@/auth/form-problems";
 import { TypeToConfirm } from "@/components/type-to-confirm";
@@ -14,8 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ApiProblem, ApiUnreachable } from "@/lib/api/client";
-import type { ProjectBody } from "@/lib/api/types";
 import { deleteProject, projectKey, projectsKey } from "@/projects/projects";
 
 import { platformsKey } from "./platforms";
@@ -25,7 +25,7 @@ import { SettingsSection } from "./settings-section";
  * Delete project (spec 0012, AC-17), for an admin only: a dialog that says what goes and that it cannot be undone,
  * and enables "Delete project" only while the typed text equals the project's name exactly.
  */
-export function DeleteSection({ project }: { project: ProjectBody }) {
+export function DeleteSection({ project }: { project: Project }) {
   const id = useId();
   const router = useRouter();
   const client = useQueryClient();
@@ -91,16 +91,16 @@ export function DeleteSection({ project }: { project: ProjectBody }) {
 }
 
 function messageFor(error: unknown): FormMessage {
-  if (error instanceof ApiProblem && error.code === "project.busy") {
+  if (error instanceof OrvanoApiError && error.code === "project.busy") {
     return {
       title: "The project is busy",
       body: "This project is in use right now. Try again in a moment.",
     };
   }
-  if (error instanceof ApiProblem) {
+  if (error instanceof OrvanoApiError) {
     return { title: error.detail, body: error.hint };
   }
-  if (error instanceof ApiUnreachable) {
+  if (error instanceof OrvanoNetworkError) {
     return {
       title: "Could not reach Orvano",
       body: "Check that the server is running and your connection works, then try again.",

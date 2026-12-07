@@ -6,6 +6,7 @@ import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import type { ApiKey } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
 import {
@@ -36,7 +37,6 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import type { ApiKeyBody } from "@/lib/api/types";
 import {
   ActionAlert,
   problemOf,
@@ -74,12 +74,12 @@ export function ApiKeysSection({ project }: { project: string }) {
   const createButton = useRef<HTMLButtonElement>(null);
   // The row button that opened the rename, roll or revoke dialog.
   const opener = useRef<HTMLElement | null>(null);
-  const [renaming, setRenaming] = useState<ApiKeyBody | null>(null);
-  const [rolling, setRolling] = useState<ApiKeyBody | null>(null);
-  const [revoking, setRevoking] = useState<ApiKeyBody | null>(null);
+  const [renaming, setRenaming] = useState<ApiKey | null>(null);
+  const [rolling, setRolling] = useState<ApiKey | null>(null);
+  const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
 
-  const revoke = async (key: ApiKeyBody) => {
+  const revoke = async (key: ApiKey) => {
     setProblem(null);
     try {
       await revokeApiKey(project, key.id);
@@ -90,8 +90,7 @@ export function ApiKeysSection({ project }: { project: string }) {
   };
 
   const openFrom =
-    (set: (key: ApiKeyBody) => void, key: ApiKeyBody) =>
-    (button: HTMLElement) => {
+    (set: (key: ApiKey) => void, key: ApiKey) => (button: HTMLElement) => {
       opener.current = button;
       set(key);
     };
@@ -246,7 +245,7 @@ function KeyRow({
   onRoll,
   onRevoke,
 }: {
-  apiKey: ApiKeyBody;
+  apiKey: ApiKey;
   canChange: boolean;
   onRename: (button: HTMLElement) => void;
   onRoll: (button: HTMLElement) => void;
@@ -355,7 +354,7 @@ function RenameKeyDialog({
   onCloseAutoFocus,
 }: {
   project: string;
-  apiKey: ApiKeyBody | null;
+  apiKey: ApiKey | null;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {

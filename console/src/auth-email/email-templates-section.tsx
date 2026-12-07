@@ -9,6 +9,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import type { AuthTemplate, AuthTemplateList } from "@orvano/management";
+import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 
 import {
   applyProblem,
@@ -23,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiProblem, ApiUnreachable } from "@/lib/api/client";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 import { LoadFailed, MembersLoading } from "@/members/members-table";
 import { SettingsSection } from "@/project-settings/settings-section";
@@ -295,7 +295,10 @@ function TemplateEditor({
       const sent = await sendTemplateTest(project, template.kind);
       setResult({ kind: "sent", to: sent.to });
     } catch (error) {
-      if (error instanceof ApiProblem && error.code === "email.send_failed") {
+      if (
+        error instanceof OrvanoApiError &&
+        error.code === "email.send_failed"
+      ) {
         setResult({
           kind: "failed",
           title: "The test email could not be sent",
@@ -504,10 +507,10 @@ function TemplateEditor({
 }
 
 function problemMessage(error: unknown): FormMessage {
-  if (error instanceof ApiProblem) {
+  if (error instanceof OrvanoApiError) {
     return { title: error.detail, body: error.hint };
   }
-  if (error instanceof ApiUnreachable) {
+  if (error instanceof OrvanoNetworkError) {
     return {
       title: "Could not reach Orvano",
       body: "Check that the server is running and your connection works, then try again.",

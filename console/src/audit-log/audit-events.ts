@@ -2,27 +2,13 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api/client";
-import type { Page } from "@/lib/api/types";
+import type {
+  AuditEvent,
+  AuditEventId,
+  AuditEventsListParams,
+} from "@orvano/management";
 
-import type { AuditActorType } from "./filters";
-
-/** One audit event (spec 0014, "Wire types"). Hand written until the SDK replaces it. */
-export type AuditEvent = {
-  id: string;
-  occurred_at: string;
-  actor: { type: AuditActorType; id: string | null; name: string | null };
-  action: string;
-  target: { type: string; id: string | null };
-  organization_id: string | null;
-  project_id: string | null;
-  diff: {
-    before: Record<string, unknown> | null;
-    after: Record<string, unknown> | null;
-  } | null;
-  ip: string | null;
-  request_id: string | null;
-};
+import { management } from "@/lib/api/transport";
 
 export const auditEventsKey = ["audit-events"] as const;
 
@@ -42,14 +28,18 @@ export function useAuditEventsQuery(
   return useInfiniteQuery({
     queryKey: [...auditEventsKey, query],
     queryFn: ({ pageParam, signal }) => {
-      const params = new URLSearchParams(query);
-      params.set("limit", String(pageSize));
-      if (pageParam) {
-        params.set("cursor", pageParam);
-      }
-      return apiFetch<Page<AuditEvent>>(`/audit_events?${params}`, {
-        signal,
-      });
+      // The filters were checked against the API's rules before the query was enabled.
+      const filters = Object.fromEntries(
+        new URLSearchParams(query),
+      ) as AuditEventsListParams;
+      return management.auditEvents.list(
+        {
+          ...filters,
+          limit: pageSize,
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal },
+      );
     },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
@@ -71,9 +61,7 @@ export function useAuditEvent(
   return useQuery({
     queryKey: ["audit-event", id],
     queryFn: ({ signal }) =>
-      apiFetch<AuditEvent>(`/audit_events/${encodeURIComponent(id ?? "")}`, {
-        signal,
-      }),
+      management.auditEvents.get((id ?? "") as AuditEventId, { signal }),
     enabled: enabled && id !== null && loaded === undefined,
     retry: false,
     refetchOnWindowFocus: false,

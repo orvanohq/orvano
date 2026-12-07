@@ -20,8 +20,7 @@ import { CodeBlock } from "@/components/code-block";
 import { TextField } from "@/auth/text-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/api/client";
-import type { SessionBody } from "@/lib/api/types";
+import { management } from "@/lib/api/transport";
 
 /** Code points after NFKC, as the server counts a password (spec 0010, AC-5). */
 const passwordLength = (value: string) => [...value.normalize("NFKC")].length;
@@ -122,15 +121,12 @@ export function SetupForm() {
   const submit = form.handleSubmit(async (values) => {
     setMessage(null);
     try {
-      const session = await apiFetch<SessionBody>("/setup/claim", {
-        method: "POST",
-        body: {
-          setup_token: values.setupToken,
-          email: values.email.trim(),
-          name: values.name.trim(),
-          password: values.password,
-          organization_name: values.organizationName.trim(),
-        },
+      const session = await management.setup.claim({
+        setup_token: values.setupToken,
+        email: values.email.trim(),
+        name: values.name.trim(),
+        password: values.password,
+        organization_name: values.organizationName.trim(),
       });
       startSession(session);
       router.replace(projectsRoute);

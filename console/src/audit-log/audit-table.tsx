@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, type RefObject } from "react";
+import type { AuditEvent, Project } from "@orvano/management";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,15 +14,9 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import type { ProjectBody } from "@/lib/api/types";
 
 import { ActorLabel } from "./actor-label";
-import {
-  formatTimeParts,
-  formatUtc,
-  shortId,
-  type AuditEvent,
-} from "./audit-events";
+import { formatTimeParts, formatUtc, shortId } from "./audit-events";
 
 /** The time with a break allowed only between the date and the clock. */
 function TimeParts({ iso }: { iso: string }) {
@@ -54,7 +49,7 @@ export function ProjectName({
   projects,
 }: {
   id: string | null;
-  projects: Map<string, ProjectBody> | undefined;
+  projects: Map<string, Project> | undefined;
 }) {
   if (!id) {
     return <span className="text-ink-muted">Instance</span>;
@@ -90,7 +85,7 @@ export function AuditTable({
   onLoadMore,
 }: {
   events: AuditEvent[];
-  projects: Map<string, ProjectBody> | undefined;
+  projects: Map<string, Project> | undefined;
   hrefOf: (id: string) => string;
   open: (id: string) => void;
   openId: string | null;

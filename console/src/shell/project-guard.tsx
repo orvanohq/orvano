@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
+import { OrvanoApiError } from "orvano";
 
-import { ApiProblem } from "@/lib/api/client";
 import { LoadFailed } from "@/members/members-table";
 import { useProject } from "@/projects/projects";
 
@@ -41,7 +41,7 @@ function Exists({ id, children }: { id: string; children: ReactNode }) {
   const project = useProject(id);
   const router = useRouter();
   const missing =
-    project.error instanceof ApiProblem && project.error.status === 404;
+    project.error instanceof OrvanoApiError && project.error.status === 404;
 
   useEffect(() => {
     if (missing) {

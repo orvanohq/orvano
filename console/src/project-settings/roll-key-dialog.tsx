@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useId, useState } from "react";
+import type { ApiKey } from "@orvano/management";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { ApiKeyBody } from "@/lib/api/types";
 import {
   ActionAlert,
   problemOf,
@@ -34,7 +34,7 @@ export function RollKeyDialog({
   onCloseAutoFocus,
 }: {
   project: string;
-  apiKey: ApiKeyBody | null;
+  apiKey: ApiKey | null;
   onClose: () => void;
   /** Gives focus back to the control that opened the dialog, which is not a `DialogTrigger`. */
   onCloseAutoFocus: (event: Event) => void;
@@ -45,7 +45,7 @@ export function RollKeyDialog({
   const [secret, setSecret] = useState<string | null>(null);
   const [problem, setProblem] = useState<ActionProblem | null>(null);
   const roll = useMutation({
-    mutationFn: (key: ApiKeyBody) => rollApiKey(project, key.id, grace),
+    mutationFn: (key: ApiKey) => rollApiKey(project, key.id, grace),
     gcTime: 0,
   });
 

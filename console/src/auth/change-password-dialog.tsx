@@ -16,8 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/api/client";
-import type { AccountBody } from "@/lib/api/types";
+import { management } from "@/lib/api/transport";
 
 import { applyProblem, FormAlert, type FormMessage } from "./form-problems";
 import { TextField } from "./text-field";
@@ -81,9 +80,9 @@ export function ChangePasswordDialog({
   const submit = form.handleSubmit(async (values) => {
     setMessage(null);
     try {
-      await apiFetch<AccountBody>("/account", {
-        method: "PATCH",
-        body: { current_password: values.current, new_password: values.next },
+      await management.account.update({
+        current_password: values.current,
+        new_password: values.next,
       });
       setDone(true);
       onChanged();

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 
-import type { ProjectBody } from "../src/lib/api/types";
+import type { Project } from "@orvano/management";
 
 import {
   expect,
@@ -12,14 +12,14 @@ import {
 } from "./fixtures";
 import { hydrated, path } from "./helpers";
 
-const devProject: ProjectBody = {
+const devProject: Project = {
   ...sampleProject,
   id: "prj_01jf8k2m4q0000000000000001",
   name: "recipes-dev",
   created_at: "2026-11-20T10:00:00.000000Z",
 };
 
-const created: ProjectBody = {
+const created: Project = {
   ...sampleProject,
   id: "prj_01jf8k2m4q0000000000000009",
   name: "field-notes",

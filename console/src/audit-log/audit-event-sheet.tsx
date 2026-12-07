@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { OrvanoApiError } from "orvano";
+import type { AuditEvent, Project } from "@orvano/management";
 
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
@@ -11,11 +13,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ApiProblem } from "@/lib/api/client";
-import type { ProjectBody } from "@/lib/api/types";
 
-import { ActorLabel, actorTypeLabels } from "./actor-label";
-import { formatTime, formatUtc, type AuditEvent } from "./audit-events";
+import { ActorLabel, actorTypeLabel } from "./actor-label";
+import { formatTime, formatUtc } from "./audit-events";
 import { ProjectName } from "./audit-table";
 
 /** What the sheet shows: the event, a load in progress, a gone or malformed event, or a failure. */
@@ -43,7 +43,7 @@ export function AuditEventSheet({
 }: {
   open: boolean;
   state: SheetState;
-  projects: Map<string, ProjectBody> | undefined;
+  projects: Map<string, Project> | undefined;
   onClose: () => void;
   onFilterBy: (event: AuditEvent, by: FilterBy) => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -78,7 +78,7 @@ export function AuditEventSheet({
               className="flex flex-col items-start gap-3 rounded-md border border-danger bg-danger-subtle p-4 text-body text-ink"
             >
               <p>
-                {state.error instanceof ApiProblem
+                {state.error instanceof OrvanoApiError
                   ? state.error.detail
                   : "The event could not be loaded."}
               </p>
@@ -106,10 +106,10 @@ function EventDetails({
   onFilterBy,
 }: {
   event: AuditEvent;
-  projects: Map<string, ProjectBody> | undefined;
+  projects: Map<string, Project> | undefined;
   onFilterBy: (event: AuditEvent, by: FilterBy) => void;
 }) {
-  const actorType = actorTypeLabels[event.actor.type].label;
+  const actorType = actorTypeLabel(event.actor.type).label;
   return (
     <>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 pt-4 text-sm">
@@ -234,9 +234,16 @@ function Missing() {
   );
 }
 
+/** A side of a diff as its fields: an object, or `null` when that side is empty. */
+function fieldsOf(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
 /** The changed fields: Field, Before and After, or the created or removed fields alone. */
 function Changes({ diff }: { diff: AuditEvent["diff"] }) {
-  if (!diff || (!diff.before && !diff.after)) {
+  if (!diff || (!fieldsOf(diff.before) && !fieldsOf(diff.after))) {
     return (
       <section className="flex flex-col gap-2">
         <h3 className="text-h3 text-ink">Changes</h3>
@@ -247,8 +254,8 @@ function Changes({ diff }: { diff: AuditEvent["diff"] }) {
     );
   }
 
-  const before = diff.before;
-  const after = diff.after;
+  const before = fieldsOf(diff.before);
+  const after = fieldsOf(diff.after);
   const heading = !before ? "Created with" : !after ? "Removed" : "Changes";
   const fields = [
     ...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]),

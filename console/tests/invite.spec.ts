@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 
-import type { InvitationPreview } from "../src/lib/api/types";
+import type { InvitationPreview } from "@orvano/management";
 
 import { expect, problem, signedIn, test } from "./fixtures";
 import { hydrated, path } from "./helpers";

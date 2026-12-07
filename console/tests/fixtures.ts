@@ -3,21 +3,17 @@ import { test as base, type Page, type Route } from "@playwright/test";
 import type {
   AuthTemplate,
   AuthTemplateList,
+  Member,
+  Project,
+  Session,
   SmtpSettings,
 } from "@orvano/management";
-
-import type {
-  MemberBody,
-  Page as ApiPage,
-  ProblemBody,
-  ProjectBody,
-  SessionBody,
-} from "../src/lib/api/types";
+import type { FieldProblem, Page as ApiPage } from "orvano";
 
 export { expect } from "@playwright/test";
 
 /** A signed in admin whose organization exists. */
-export const signedIn: SessionBody = {
+export const signedIn: Session = {
   session: {
     id: "ses_01jf8k2m4q0000000000000000",
     created_at: "2026-12-01T10:00:00.000000Z",
@@ -42,7 +38,7 @@ export const signedIn: SessionBody = {
 };
 
 /** The signed in admin as a member (spec 0011). */
-export const adminMember: MemberBody = {
+export const adminMember: Member = {
   id: "mem_01jf8k2m4q0000000000000000",
   account_id: signedIn.account.id,
   email: signedIn.account.email,
@@ -54,7 +50,7 @@ export const adminMember: MemberBody = {
 };
 
 /** The project every project page test opens (spec 0012). */
-export const sampleProject: ProjectBody = {
+export const sampleProject: Project = {
   id: "prj_01jf8k2m4q0000000000000000",
   organization_id: "org_01jf8k2m4q0000000000000000",
   name: "recipes-prod",
@@ -125,7 +121,7 @@ export function problem(
   status: number,
   code: string,
   detail: string,
-  extra: Partial<ProblemBody> = {},
+  extra: { hint?: string; errors?: FieldProblem[] } = {},
   headers: Record<string, string> = {},
 ): Answer {
   return {
