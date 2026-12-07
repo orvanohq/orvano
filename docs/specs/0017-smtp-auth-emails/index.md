@@ -409,7 +409,7 @@ The AppHost adds a `mailpit` container (`axllent/mailpit` at a pinned tag, the s
 |---|---|
 | 20. Email + password sign in | Calls `IAuthEmails.QueueAsync` with `Verification` and `PasswordReset` inside the transaction that stores the token's hash; builds the `link` (where it points, and the redirect to the app) and picks `expires_at`; may call `IsConfiguredAsync` to answer early when no SMTP exists |
 | 23. Magic link & email passcode | The same with `MagicLink` (a `link`) and `Passcode` (a `code` of 4 to 12 `A` to `Z`, `0` to `9`) |
-| 27. Auth abuse protection | Per IP and per email limits on the endpoints that queue auth emails |
+| 27. Auth abuse protection | Per IP and per email limits on the endpoints that queue auth emails. Done by spec 0026 (AC-7): `email_per_ip` and `email_per_email` |
 | 28. User management & labels | Deleting a user also deletes that user's `email.messages` rows (by `user_id` and address), and the Auth page gains Users and Sign in methods beside this spec's sections |
 | 64. Email sending & topics | The per project SMTP override (the seam then reads the project's settings first); sends to users, lists and topics may reuse `SmtpSender` and `MessageBuilder` |
 | 65. Email templates, scheduling & log | General templates may replace `TemplateRenderer` (keeping `{{ name }}` meaning the same); the delivery log may widen `email.messages` (kinds, `scheduled`), with the console Email page |

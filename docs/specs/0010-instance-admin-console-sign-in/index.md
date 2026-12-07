@@ -432,7 +432,7 @@ Integration tests on real Postgres through `OrvanoAppFactory` unless marked.
 | 18. Sessions & tokens | End user sessions under `/v1/auth`, with their own ID prefix. Nothing here is shared with them except the password hasher |
 | 102. Console account emails (was 19, moved by spec 0017) | Password reset by email for console accounts can reuse `PasswordRules` and the session ending code. Done in spec 0024 |
 | 20. Email + password sign in | The breach check, which console accounts may adopt then |
-| 27. Auth abuse protection | May fold `auth.sign_in_failures` into its own throttle |
+| 27. Auth abuse protection | May fold `auth.sign_in_failures` into its own throttle. Settled by spec 0026: not folded; console accounts keep `auth.sign_in_failures` and `Auth:SignIn`, and per project lock values apply to end users only |
 | 36. CLI core | A CLI login is a `management` caller with no cookie, so it needs its own credential kind |
 | 93. Install script | Generates `ORVANO_SETUP_TOKEN` into `.env`, prints it, and may prefill the admin email |
 | 94. Setup check | Runs after the claim, from the "finishing setup" state or the Projects page |

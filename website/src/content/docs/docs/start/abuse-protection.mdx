@@ -1,0 +1,83 @@
+---
+title: Abuse protection
+description: The limits on sign in, sign up and auth emails, how to change them per project, and how a server rendered app names each user's real address.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A script that guesses passwords, checks which emails have accounts or floods an inbox goes for your auth endpoints first. Orvano limits them for you, with nothing to set up: each one is counted per client address and, where an email is involved, per email. A request over a limit is refused **before** any password is checked, any user is looked up or any email is sent.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## What is limited
+
+Every project starts with these limits. Each counts in a fixed window that starts with the first counted request.
+
+| Limit                               | Counts                                                                                                                                                                                                           | Default           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Sign ins per address                | [Password](/docs/start/password-sign-in/), [magic link, passcode](/docs/start/passwordless-sign-in/), password reset and [Google or Apple](/docs/start/google-and-apple-sign-in/) sign ins, and password changes | 30 per 5 minutes  |
+| Sign ups per address                | Password sign ups                                                                                                                                                                                                | 20 per hour       |
+| Sign ups per email                  | Password sign ups for one email, from any address                                                                                                                                                                | 5 per hour        |
+| Emails per address                  | Magic link, passcode, verification and password reset emails                                                                                                                                                     | 20 per hour       |
+| Emails per email                    | The same emails sent to one email, from any address                                                                                                                                                              | 5 per hour        |
+| Passcode tries per email            | Passcode sign ins for one email, from any address                                                                                                                                                                | 10 per 15 minutes |
+| Google and Apple starts per address | Google and Apple sign in starts                                                                                                                                                                                  | 30 per 5 minutes  |
+
+An IPv6 address counts by its `/64`. The per address limit is checked first, so an address over its own limit cannot also use up an email's budget. An unknown email is counted exactly like a known one, so the limits tell a stranger nothing about who has an account. Dry runs count too.
+
+Two more rules sit beside the limits:
+
+- **The failed sign in lock.** After 5 wrong passwords for one email in 15 minutes, password sign in for that email is locked until the window ends (`429` `auth.sign_in_throttled`).
+- **Password rules.** New passwords need at least 8 characters, and a password found in known data breaches is refused. Passwords set earlier keep working when you raise the minimum.
+
+## When a request is refused
+
+Orvano answers `429` `auth.rate_limited` with `Retry-After`, the whole seconds until the window ends. The `detail` says whether the address or the email was over its limit, never which email. Show your user when to try again rather than retrying for them:
+
+<Sample file="next/rate-limited-sign-in.ts" />
+
+The API's own [rate limits](/docs/api/rate-limits/) still apply first and answer `rate_limit.exceeded`.
+
+Users behind one address, such as an office network, share the per address limits. The defaults leave room for that; raise them if your users sit behind one address in large numbers.
+
+## Change the limits for a project
+
+Open the project in the console and go to **Auth**, then **Security**. Every limit, the lock and the password rules show their current value, with a **Default** or **Changed** badge. Developers and admins can change them; viewers see them read only.
+
+- A limit takes 1 to 10,000 requests, in a window of 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours or 1 day. A limit can be loosened or tightened but never switched off for one project.
+- The lock takes 1 to 100 failed sign ins. Console accounts keep the instance's own lock.
+- The minimum password length is 8 to 64.
+- **Reset** on a row puts it back to the instance default.
+
+A changed limit starts counting from zero. Every change writes `security_settings.updated` to the [audit log](/docs/start/audit-log/), with the values before and after. The same settings are behind `GET` and `PATCH /v1/auth/security_settings`, which take a console session.
+
+## Behind a server rendered app
+
+When your app's server calls Orvano for its users, as a Next.js app with [`orvano/next`](/docs/sdks/nextjs/) does, every sign in comes from your server's address. One noisy user would then use up the per address limits for everyone, and every session would show your server's address.
+
+A **forwarding key** fixes that. It is an API key that holds only the `auth.forward_client_ip` scope, and it lets your server name each user's real address:
+
+1. In the console, open the project's **Settings**, create an API key and tick only **Forward client addresses**. A forwarding key can hold no other scope, so it cannot read or change anything.
+2. Put the key in your app server's environment as `ORVANO_FORWARDING_KEY`. Never give it a `NEXT_PUBLIC_` name: the browser must never see it.
+
+```dotenv
+ORVANO_FORWARDING_KEY=ork_...
+```
+
+`orvano/next` then sends the key in `Orvano-Forwarding-Key` and the user's address in `Orvano-Client-Ip` on every call it makes from the server: the server client, the route handlers and the proxy's refresh. Orvano counts the limits and records the session against that address.
+
+`orvano/next` reads the address from `X-Forwarded-For`, counting `trustedProxyHops` values from the right (1 by default), and falls back to `X-Real-Ip`. That is safe only when a proxy in front of your app appends to `X-Forwarded-For`, as Vercel, Netlify, Caddy and nginx do; otherwise a browser could pick its own address. Behind a CDN plus a proxy, set `trustedProxyHops: 2`. Anything else, pass a `clientIp(headers)` function that returns the address.
+
+A request with a bad pair of headers is refused, even on endpoints that need no sign in: only one of the two headers, or an address that is not one IPv4 or IPv6 address, answers `400` `request.invalid`; a wrong or revoked key `401` `api_key.invalid` or `api_key.revoked`; a key without the scope `403` `auth.scope_required`; a key of another project `403` `project.mismatch`. Every forwarded request also counts against the key itself at 3,000 a minute. If a forwarding key leaks, revoke it at once: its holder could pick any address.
+
+## For whoever runs the server
+
+The counts live in the server's memory, so a restart clears them. The instance defaults come from `Auth:Limits:Defaults`, and the console's own forgot password email has two instance limits of its own (10 per hour per address, 5 per hour per email).
+
+To switch every auth limit off, for example during a load test, set this in your `deploy/.env` and restart:
+
+```dotenv
+ORVANO_AUTH_LIMITS_ENABLED=false
+```
+
+The failed sign in lock, the resend rules and the API's own rate limits still work with the auth limits off.

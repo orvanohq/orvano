@@ -74,6 +74,9 @@ services:
       # leave the server. Set the check to false on a server with no internet, or point the URL at your own mirror.
       Auth__BreachedPasswords__Enabled: ${ORVANO_BREACHED_PASSWORD_CHECK:-true}
       Auth__BreachedPasswords__RangeUrl: ${ORVANO_BREACHED_PASSWORD_RANGE_URL:-https://api.pwnedpasswords.com/range/}
+      # The limits on sign in, sign up and auth emails (spec 0026). Set false only for a load test; the failed sign in
+      # lock and the API rate limits still work.
+      Auth__Limits__Enabled: ${ORVANO_AUTH_LIMITS_ENABLED:-true}
       # The address Google and Apple send people back to (spec 0022). Empty means the address each request came in on;
       # set it when the instance answers under more than one host name.
       Auth__OAuth__CallbackBaseUrl: ${ORVANO_OAUTH_CALLBACK_BASE_URL:-}

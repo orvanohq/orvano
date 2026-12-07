@@ -368,7 +368,7 @@ Per project credentials come through the API, not settings. Prerequisites for a 
 |---|---|
 | 25. Next.js helpers | A route that lands `orvano_action=oauth` server side, keeps the verifier in an `httpOnly` cookie set at the start, and sets the session cookies |
 | 26. Flutter SDK | Native Google and Apple sign in: a `client` endpoint that takes a native ID token (with the app's bundle ID or Android client as extra audiences on the provider row) and ends in `OAuthSignIn`'s find, join or create step and its errors; custom URL scheme redirects for the web flow on `ios` and `android` platforms if wanted |
-| 27. Auth abuse protection | Per IP limits on starts in `OAuthGate.CheckAsync`; per project lifetimes; per path redirect rules |
+| 27. Auth abuse protection | Per IP limits on starts in `OAuthGate.CheckAsync`; per project lifetimes; per path redirect rules. Settled by spec 0026: `OAuthGate.CheckAsync` counts `oauth_start_per_ip` and the code sign in counts `sign_in_per_ip`; lifetimes and per path rules move to the Auth scope's Deferred list |
 | 28. User management & labels | The Sign in methods page on the four `management` endpoints (showing `callback_url`); identities on the user page; connecting and disconnecting a provider while signed in, with a guard against removing the last sign in method; a blocked user's provider sign in refused; showing a password set before the email was verified |
 | More providers (deferred) | `ProviderClient` and the `provider` checks are the seam; a new provider adds its discovery URL, its client secret rule and its claim reading |
 
