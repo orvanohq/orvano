@@ -199,11 +199,8 @@ jobs:
             examples/flutter/android/*.gradle*
             examples/flutter/android/app/*.gradle*
             examples/flutter/android/gradle/wrapper/gradle-wrapper.properties
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.9
-          cache: true
+      - name: Set up Flutter
+        run: .github/scripts/setup-flutter.sh 3.47.9
       - name: Install
         run: |
           (cd sdks/dart/orvano_flutter && flutter pub get)
@@ -242,11 +239,9 @@ jobs:
         working-directory: sdks/dart/orvano_flutter
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.44.x
-          cache: true
+      - name: Set up Flutter
+        working-directory: .
+        run: .github/scripts/setup-flutter.sh 3.44.x
       - name: Install
         run: flutter pub get
       - name: Analyze
