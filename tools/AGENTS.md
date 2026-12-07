@@ -48,5 +48,6 @@ No credible Scriban skill exists (searched 2026-12-05; the two found are tied to
 - [0015 SDK generator](../docs/specs/0015-sdk-generator/index.md)
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
 - [0020 Dart SDK core](../docs/specs/0020-dart-sdk-core/index.md) (the SDK test server)
+- [0022 Google and Apple sign in](../docs/specs/0022-google-apple-sign-in/index.md) (the OIDC stub)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._

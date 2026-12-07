@@ -412,4 +412,4 @@ Tracer Bullet: step 1 runs one thin thread from a saved Google provider through 
 - [ ] Next.js: feature 25 shipped without an OAuth helper, so a Next.js app starts the flow and lands the code through `createServerClient()` and keeps the verifier itself; an `orvano/next` helper that keeps the verifier in an `httpOnly` cookie set at the start (the handoff in *Interactions*) is still owed.
 - [ ] An email telling a user that a new sign in method joined their account, which needs a new template kind (spec 0017).
 - [ ] Try PKCE against Apple once a real Services ID is available, and send it if Apple accepts it.
-- [ ] `/sync`: record in `server/AGENTS.md` the OAuth folder, the callback outside `/v1`, the stub library, and the named outbox exception; record the declined identity Agent Skills in root `AGENTS.md`.
+- [x] `/sync`: record in `server/AGENTS.md` the OAuth folder, the callback outside `/v1`, the stub library, and the named outbox exception; record the declined identity Agent Skills (in `server/AGENTS.md`, beside the other declined auth tools).

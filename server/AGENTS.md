@@ -185,6 +185,8 @@ Declined: MailKit skill (none exists; spec 0017)
 
 Declined: Mailpit MCP servers (community, unvetted; spec 0017)
 
+Declined: Google and Apple sign in skills (the ones found target browser buttons or cookie sessions, not a server running the OpenID flow; spec 0022)
+
 MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 
 ## Related specs
@@ -206,6 +208,7 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0017 SMTP and auth emails](../docs/specs/0017-smtp-auth-emails/index.md)
 - [0018 Email and password sign in](../docs/specs/0018-email-password-sign-in/index.md)
 - [0021 Magic link and email passcode](../docs/specs/0021-magic-link-passcode/index.md)
+- [0022 Google and Apple sign in](../docs/specs/0022-google-apple-sign-in/index.md)
 - [0024 Console account emails](../docs/specs/0024-console-account-emails/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
