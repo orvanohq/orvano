@@ -258,6 +258,37 @@ public static class ContractCases
                 var token = await KnownLinkTokenAsync(c, project, "verification", ct);
                 return await c.Client.SendAsync(UserTestSupport.Anonymous(HttpMethod.Post, "/v1/auth/email/verify", project, new { token }), ct);
             },
+            // Spec 0021: magic links and passcodes. Only hashes are stored, so the sign ins give the stored token a known text.
+            ["auth.send_magic_link"] = async (c, ct) => await c.Client.SendAsync(UserTestSupport.SendMagicLink(await LinkCaseAsync(c, ct), "ada@example.com"), ct),
+            ["auth.sign_in_with_magic_link"] = async (c, ct) =>
+            {
+                var project = await LinkCaseAsync(c, ct);
+                using (var sent = await c.Client.SendAsync(UserTestSupport.SendMagicLink(project, "ada@example.com"), ct))
+                {
+                    sent.EnsureSuccessStatusCode();
+                }
+
+                var token = "ore_" + new string('7', 48);
+                await KnownSignInTokenAsync(c, project, "magic_link", UserTestSupport.Sha256(token), ct);
+                return await c.Client.SendAsync(UserTestSupport.MagicLinkSignIn(project, token), ct);
+            },
+            ["auth.send_passcode"] = async (c, ct) => await c.Client.SendAsync(UserTestSupport.SendPasscode(await LinkCaseAsync(c, ct), "ada@example.com"), ct),
+            ["auth.sign_in_with_passcode"] = async (c, ct) =>
+            {
+                var project = await LinkCaseAsync(c, ct);
+                using (var sent = await c.Client.SendAsync(UserTestSupport.SendPasscode(project, "ada@example.com"), ct))
+                {
+                    sent.EnsureSuccessStatusCode();
+                }
+
+                var data = new List<byte>(Wire.Ids.ProjectId.Parse(project, null).Value.ToByteArray(bigEndian: true));
+                data.AddRange(System.Text.Encoding.UTF8.GetBytes("ada@example.com"));
+                data.Add(0);
+                data.AddRange(System.Text.Encoding.ASCII.GetBytes("424242"));
+                var hash = c.Factory.Services.GetRequiredService<Orvano.Infrastructure.Secrets.IKeyedHash>().Compute("auth.passcode", data.ToArray());
+                await KnownSignInTokenAsync(c, project, "passcode", hash, ct);
+                return await c.Client.SendAsync(UserTestSupport.PasscodeSignIn(project, "ada@example.com", "424242"), ct);
+            },
             ["signing_key.list"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "", null, ct),
             ["signing_key.rotate"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Post, "", new { revoke_previous = false }, ct),
             ["signing_key.get"] = async (c, ct) => await SigningKeyCaseAsync(c, HttpMethod.Get, "/{id}", null, ct),
@@ -427,6 +458,27 @@ public static class ContractCases
 
         await transaction.CommitAsync(ct);
         return token;
+    }
+
+    // Spec 0021: the project's one sign in token of this kind gets a hash the case knows the text of.
+    private static async Task KnownSignInTokenAsync(ContractCaseContext c, string project, string kind, byte[] hash, CancellationToken ct)
+    {
+        await using var connection = await c.Factory.Services.GetRequiredService<NpgsqlDataSource>().OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var wall = new NpgsqlCommand("SELECT set_config('orvano.project_id', $1, true)", connection, transaction))
+        {
+            wall.Parameters.AddWithValue(Wire.Ids.ProjectId.Parse(project, null).Value.ToString());
+            await wall.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var update = new NpgsqlCommand("UPDATE auth.sign_in_tokens SET token_hash = $1 WHERE kind = $2", connection, transaction))
+        {
+            update.Parameters.AddWithValue(hash);
+            update.Parameters.AddWithValue(kind);
+            Assert.Equal(1, await update.ExecuteNonQueryAsync(ct));
+        }
+
+        await transaction.CommitAsync(ct);
     }
 
     private static async Task<(string Project, string Key, TestUser User)> SignedInCaseAsync(ContractCaseContext c, CancellationToken ct)

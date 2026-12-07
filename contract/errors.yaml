@@ -134,7 +134,7 @@ errors:
   - code: "auth.busy"
     status: 503
     title: "Too many sign ins at once"
-    description: "The server is checking too many passwords at once. Retry after `Retry-After` seconds."
+    description: "The server is checking too many passwords at once, or a passwordless sign in lost a race with another change to the same user (spec 0021). Retry after `Retry-After` seconds."
     default_hint: "Retry in a second."
     docs_path: "/docs/api/errors/#auth.busy"
     type: "https://orvano.dev/errors/auth.busy"
@@ -194,6 +194,13 @@ errors:
     default_hint: "Check the email and the password. A lost password is reset on the server with the account reset-password command."
     docs_path: "/docs/start/first-run/"
     type: "https://orvano.dev/errors/auth.invalid_credentials"
+  - code: "auth.passcode_invalid"
+    status: 400
+    title: "Code not valid"
+    description: "The passcode is not the current one for this email: it is wrong, expired, used, replaced by a newer code, or ended by 5 wrong tries."
+    default_hint: "The code is wrong, expired, used, or replaced by a newer one, and 5 wrong tries end it. Ask for a new code."
+    docs_path: "/docs/start/passwordless-sign-in/"
+    type: "https://orvano.dev/errors/auth.passcode_invalid"
   - code: "auth.password_not_set"
     status: 409
     title: "No password yet"

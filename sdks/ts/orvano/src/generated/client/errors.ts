@@ -27,6 +27,8 @@ export type OrvanoErrorCode =
   | "auth.forbidden"
   /** Email or password is wrong */
   | "auth.invalid_credentials"
+  /** Code not valid */
+  | "auth.passcode_invalid"
   /** No password yet */
   | "auth.password_not_set"
   /** Refresh token not valid */

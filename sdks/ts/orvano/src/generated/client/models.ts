@@ -68,6 +68,15 @@ export type Jwks = {
   keys: PublicJwk[];
 };
 
+export type MagicLinkSignInRequest = {
+  token: string;
+};
+
+export type PasscodeSignInRequest = {
+  email: string;
+  code: string;
+};
+
 export type PasswordRecoveryRequest = {
   email: string;
   redirect_url: string;
@@ -109,6 +118,17 @@ export type SecretValue = string;
 
 export type SendEmailVerificationRequest = {
   redirect_url: string;
+};
+
+export type SendMagicLinkRequest = {
+  email: string;
+  redirect_url: string;
+  create_user?: boolean | null;
+};
+
+export type SendPasscodeRequest = {
+  email: string;
+  create_user?: boolean | null;
 };
 
 export type User = {
