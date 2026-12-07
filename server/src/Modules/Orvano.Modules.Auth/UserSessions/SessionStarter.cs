@@ -111,6 +111,7 @@ internal sealed partial class SessionStarter(
         };
         await UserSessionRows.InsertAsync(connection, transaction, session, cancellationToken).ConfigureAwait(false);
         await UserSessionRows.WriteCreatedAsync(outbox, audit, connection, transaction, organizationId, session, cancellationToken).ConfigureAwait(false);
+        await OAuth.UserIdentityStore.LoadAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
 
         AccessToken? access = null;
         if (!dryRun.Active && key is not null)

@@ -37,6 +37,9 @@ internal sealed class AuthOptions
     /// <summary>The console account emails (spec 0024): <c>Auth:AccountEmails:</c>.</summary>
     public AccountEmailSettings AccountEmails { get; set; } = new();
 
+    /// <summary>Google and Apple sign in (spec 0022): <c>Auth:OAuth:</c>.</summary>
+    public OAuthSettings OAuth { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -117,6 +120,40 @@ internal sealed class AuthOptions
     {
         /// <summary>How long a console password reset link works: 5 minutes to 24 hours.</summary>
         public TimeSpan PasswordResetLifetime { get; set; } = TimeSpan.FromHours(1);
+    }
+
+    internal sealed class OAuthSettings
+    {
+        /// <summary>How long a started sign in may take to come back from the provider: 2 to 30 minutes.</summary>
+        public TimeSpan FlowLifetime { get; set; } = TimeSpan.FromMinutes(10);
+
+        /// <summary>How long the one time code the app's page receives works: 1 to 10 minutes.</summary>
+        public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromMinutes(5);
+
+        /// <summary>How long one discovery, key or token request to a provider may take: 1 to 60 seconds.</summary>
+        public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
+
+        /// <summary>
+        /// The origin the callback URL is built on, such as <c>https://orvano.example.com</c>; empty uses the request's
+        /// own scheme and host. Compose: <c>ORVANO_OAUTH_CALLBACK_BASE_URL</c>.
+        /// </summary>
+        public string? CallbackBaseUrl { get; set; }
+
+        public ProviderSettings Google { get; set; } = new() { DiscoveryUrl = "https://accounts.google.com/.well-known/openid-configuration" };
+
+        public ProviderSettings Apple { get; set; } = new() { DiscoveryUrl = "https://appleid.apple.com/.well-known/openid-configuration" };
+
+        /// <summary>The settings of one provider.</summary>
+        public ProviderSettings For(string provider) => provider == Orvano.Modules.Auth.OAuth.OAuthProviderNames.Apple ? Apple : Google;
+
+        /// <summary>The callback base with no trailing slash, or <see langword="null"/> when unset.</summary>
+        public string? CallbackBase => string.IsNullOrWhiteSpace(CallbackBaseUrl) ? null : OriginRules.Normalize(CallbackBaseUrl);
+    }
+
+    internal sealed class ProviderSettings
+    {
+        /// <summary>The provider's OpenID Connect discovery document: an absolute https URL, or http on a loopback host (a stub).</summary>
+        public string DiscoveryUrl { get; set; } = "";
     }
 
     internal sealed class PasswordSettings
@@ -238,6 +275,35 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (accountEmails.PasswordResetLifetime < TimeSpan.FromMinutes(5) || accountEmails.PasswordResetLifetime > TimeSpan.FromHours(24))
         {
             errors.Add("The setting Auth:AccountEmails:PasswordResetLifetime must be between 00:05:00 and 1.00:00:00.");
+        }
+
+        var oauth = options.OAuth;
+        if (oauth.FlowLifetime < TimeSpan.FromMinutes(2) || oauth.FlowLifetime > TimeSpan.FromMinutes(30))
+        {
+            errors.Add("The setting Auth:OAuth:FlowLifetime must be between 00:02:00 and 00:30:00.");
+        }
+
+        if (oauth.CodeLifetime < TimeSpan.FromMinutes(1) || oauth.CodeLifetime > TimeSpan.FromMinutes(10))
+        {
+            errors.Add("The setting Auth:OAuth:CodeLifetime must be between 00:01:00 and 00:10:00.");
+        }
+
+        if (oauth.Timeout < TimeSpan.FromSeconds(1) || oauth.Timeout > TimeSpan.FromSeconds(60))
+        {
+            errors.Add("The setting Auth:OAuth:Timeout must be between 00:00:01 and 00:01:00.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(oauth.CallbackBaseUrl) && oauth.CallbackBase is null)
+        {
+            errors.Add("The setting Auth:OAuth:CallbackBaseUrl must be empty or an absolute http or https URL with no path, query or user name, such as https://orvano.example.com.");
+        }
+
+        foreach (var (providerName, settings) in new[] { ("Google", oauth.Google), ("Apple", oauth.Apple) })
+        {
+            if (!Orvano.Modules.Auth.OAuth.DiscoveryRules.IsAllowedUrl(settings.DiscoveryUrl))
+            {
+                errors.Add($"The setting Auth:OAuth:{providerName}:DiscoveryUrl must be an absolute https URL, or http on a loopback host such as http://127.0.0.1:5005/.well-known/openid-configuration.");
+            }
         }
 
         for (var i = 0; i < options.AllowedOrigins.Count; i++)

@@ -349,6 +349,149 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.OAuthFlowRow", b =>
+                {
+                    b.Property<byte[]>("StateHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("state_hash");
+
+                    b.Property<DateTimeOffset?>("AuthorizedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("authorized_at");
+
+                    b.Property<string>("CallbackUrl")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("callback_url");
+
+                    b.Property<string>("CodeChallenge")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code_challenge");
+
+                    b.Property<byte[]>("CodeHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("code_hash");
+
+                    b.Property<bool>("CreateUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("create_user");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<bool?>("EmailVerified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_verified");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("RedirectUrl")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("redirect_url");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.HasKey("StateHash")
+                        .HasName("pk_oauth_flows");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_oauth_flows_code_hash")
+                        .HasFilter("code_hash IS NOT NULL");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_oauth_flows_expires_at");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_oauth_flows_project_id");
+
+                    b.ToTable("oauth_flows", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_oauth_flows_code_hash", "code_hash IS NULL OR octet_length(code_hash) = 32");
+
+                            t.HasCheckConstraint("ck_oauth_flows_provider", "provider IN ('google', 'apple')");
+
+                            t.HasCheckConstraint("ck_oauth_flows_state_hash", "octet_length(state_hash) = 32");
+
+                            t.HasCheckConstraint("ck_oauth_flows_subject", "(subject IS NULL) = (code_hash IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.OAuthProviderRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Provider")
+                        .HasColumnType("text")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("AppleKeyId")
+                        .HasColumnType("text")
+                        .HasColumnName("apple_key_id");
+
+                    b.Property<string>("AppleTeamId")
+                        .HasColumnType("text")
+                        .HasColumnName("apple_team_id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<byte[]>("Secret")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("secret");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ProjectId", "Provider")
+                        .HasName("pk_oauth_providers");
+
+                    b.ToTable("oauth_providers", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_oauth_providers_apple", "(provider = 'apple') = (apple_team_id IS NOT NULL) AND (apple_team_id IS NULL) = (apple_key_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_oauth_providers_provider", "provider IN ('google', 'apple')");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Auth.Persistence.SignInTokenRow", b =>
                 {
                     b.Property<Guid>("ProjectId")
@@ -408,6 +551,71 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                             t.HasCheckConstraint("ck_sign_in_tokens_kind", "kind IN ('magic_link', 'passcode')");
 
                             t.HasCheckConstraint("ck_sign_in_tokens_token_hash", "octet_length(token_hash) = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.UserIdentityRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_verified");
+
+                    b.Property<DateTimeOffset>("LastSignInAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sign_in_at");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_identities");
+
+                    b.HasIndex(new[] { "ProjectId", "Provider", "Subject" }, "ix_user_identities_project_id_provider_subject")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_identities_project_id_provider_subject");
+
+                    b.HasIndex(new[] { "UserId", "Provider" }, "ix_user_identities_user_id_provider")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_identities_user_id_provider");
+
+                    b.ToTable("user_identities", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_user_identities_name", "name IS NULL OR char_length(name) <= 200");
+
+                            t.HasCheckConstraint("ck_user_identities_provider", "provider IN ('google', 'apple')");
+
+                            t.HasCheckConstraint("ck_user_identities_subject", "char_length(subject) BETWEEN 1 AND 255");
                         });
                 });
 
@@ -580,7 +788,7 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_user_sessions_rotated_at", "(previous_token_hash IS NULL) = (rotated_at IS NULL)");
 
-                            t.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode')");
+                            t.HasCheckConstraint("ck_user_sessions_sign_in_method", "sign_in_method IN ('server', 'password', 'magic_link', 'passcode', 'google', 'apple')");
                         });
                 });
 
@@ -696,6 +904,16 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_email_tokens_users_user_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.UserIdentityRow", b =>
+                {
+                    b.HasOne("Orvano.Modules.Auth.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_identities_users_user_id");
                 });
 
             modelBuilder.Entity("Orvano.Modules.Auth.UserSessions.UserSession", b =>

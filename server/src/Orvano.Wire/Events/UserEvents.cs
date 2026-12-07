@@ -17,7 +17,7 @@ public sealed record UserCreated(UserId UserId, ProjectId ProjectId, string? Ema
     public static EventDefinition<UserCreated> Definition { get; } = new(
         Type,
         "A user was created",
-        "Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link or a passcode. Its audit row records only whether an email and a password were set, never the email.",
+        "Sent when an end user is created: by a server key, by signing up with an email and a password, or by a first sign in with a magic link, a passcode, Google or Apple. Its audit row records only whether an email and a password were set, never the email.",
         OrvanoJsonContext.Default.UserCreated);
 }
 
@@ -25,7 +25,7 @@ public sealed record UserCreated(UserId UserId, ProjectId ProjectId, string? Ema
 /// <param name="SessionId">The new session.</param>
 /// <param name="UserId">The user it signs in.</param>
 /// <param name="ProjectId">The project.</param>
-/// <param name="SignInMethod">How the user signed in: <c>server</c> (a server key started it), <c>password</c>, <c>magic_link</c> or <c>passcode</c>.</param>
+/// <param name="SignInMethod">How the user signed in: <c>server</c> (a server key started it), <c>password</c>, <c>magic_link</c>, <c>passcode</c>, <c>google</c> or <c>apple</c>.</param>
 public sealed record UserSessionCreated(UserSessionId SessionId, UserId UserId, ProjectId ProjectId, string SignInMethod)
 {
     /// <summary>The event type and audit action: <c>user_session.created</c>.</summary>

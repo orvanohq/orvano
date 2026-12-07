@@ -21,6 +21,7 @@ public static class ReferenceRules
     private const string SdkGen = "Orvano.SdkGen";
     private const string SdkGenTests = "Orvano.SdkGen.Tests";
     private const string SdkTestServer = "Orvano.SdkTestServer";
+    private const string OidcStub = "Orvano.OidcStub";
     private const string ModulePrefix = "Orvano.Modules.";
 
     /// <summary>Package families. A package belongs to one when its id equals the prefix or starts with the prefix and a dot.</summary>
@@ -98,10 +99,20 @@ public static class ReferenceRules
             violations.Add($"{name} pulls in {SdkTestServer}, which no project may reference.");
         }
 
+        // Spec 0022: the OIDC stub is a test double, so only test projects and the SDK test server may reference it.
+        if (name != OidcStub && name != SdkTestServer && !project.IsTestProject && project.AllProjects.Contains(OidcStub))
+        {
+            violations.Add($"{name} pulls in {OidcStub}, which only test projects and {SdkTestServer} may reference.");
+        }
+
         switch (name)
         {
             case SdkTestServer:
-                AllowOnly(_ => false, "no repo project (it runs Orvano.Host as a child process)");
+                AllowOnly(r => r == OidcStub, $"{OidcStub} only (it runs Orvano.Host as a child process)");
+                break;
+
+            case OidcStub:
+                AllowOnly(_ => false, "no repo project (it stands in for Google and Apple over HTTP)");
                 break;
 
             case SdkGen:

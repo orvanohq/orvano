@@ -31,6 +31,9 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _accountPasswordResets;
     private readonly Counter<long> _unprovenPasswordsCleared;
     private readonly Counter<long> _userPasswordChanges;
+    private readonly Counter<long> _oauthFlowsStarted;
+    private readonly Counter<long> _oauthCallbacks;
+    private readonly Counter<long> _oauthSignIns;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -60,6 +63,9 @@ internal sealed class AuthMetrics
         _accountPasswordResets = meter.CreateCounter<long>("orvano.auth.account_password_resets", description: "Console password recoveries and resets by email, by outcome (spec 0024).");
         _unprovenPasswordsCleared = meter.CreateCounter<long>("orvano.auth.unproven_passwords_cleared", description: "Passwords set before the email was proven, cleared by a passwordless sign in (spec 0021).");
         _userPasswordChanges = meter.CreateCounter<long>("orvano.auth.user_password_changes", description: "End user passwords changed or reset, by reason (spec 0018).");
+        _oauthFlowsStarted = meter.CreateCounter<long>("orvano.auth.oauth.flows_started", description: "Google and Apple sign ins started, by provider (spec 0022).");
+        _oauthCallbacks = meter.CreateCounter<long>("orvano.auth.oauth.callbacks", description: "Browsers back from Google or Apple, by provider and result (spec 0022).");
+        _oauthSignIns = meter.CreateCounter<long>("orvano.auth.oauth.sign_ins", description: "Google and Apple sign in codes used or refused, by provider and result (spec 0022).");
     }
 
     public void SigningKeyCreated() => _signingKeys.Add(1);
@@ -102,6 +108,14 @@ internal sealed class AuthMetrics
     public void UnprovenPasswordCleared() => _unprovenPasswordsCleared.Add(1);
 
     public void UserPasswordChanged(string reason) => _userPasswordChanges.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    public void OAuthFlowStarted(string provider) => _oauthFlowsStarted.Add(1, new KeyValuePair<string, object?>("provider", provider));
+
+    public void OAuthCallback(string provider, string result) =>
+        _oauthCallbacks.Add(1, new KeyValuePair<string, object?>("provider", provider), new KeyValuePair<string, object?>("result", result));
+
+    public void OAuthSignIn(string provider, string result) =>
+        _oauthSignIns.Add(1, new KeyValuePair<string, object?>("provider", provider), new KeyValuePair<string, object?>("result", result));
 
     public void ScopeDenied(string scope) => _scopeDenied.Add(1, new KeyValuePair<string, object?>("scope", scope));
 

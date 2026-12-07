@@ -93,7 +93,7 @@ app.MapHealthChecks("/readyz", new HealthCheckOptions
 app.MapConsoleFiles();
 var v1 = app.MapV1();
 v1.MapProjectsEndpoints();
-v1.MapAuthEndpoints();
+v1.MapAuthEndpoints(app);
 v1.MapEmailEndpoints();
 
 if (contract.Options is { } export)

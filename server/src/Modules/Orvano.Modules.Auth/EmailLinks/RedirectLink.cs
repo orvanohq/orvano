@@ -23,6 +23,55 @@ internal static class RedirectLink
 
     public const string ActionParameter = "orvano_action";
 
+    /// <summary>Spec 0022: the error code a failed Google or Apple sign in sends back instead of a token.</summary>
+    public const string ErrorParameter = "orvano_error";
+
+    /// <summary>
+    /// Checks <paramref name="raw"/> against the URL rules and the project's <c>web</c> platforms without building a link
+    /// (spec 0022: the OAuth start checks the page before the flow exists, and the callback checks it again).
+    /// </summary>
+    public static bool TryCheck(string? raw, IProjectDirectory projects, ProjectId projectId, [NotNullWhen(true)] out Uri? uri,
+        [NotNullWhen(false)] out LinkRefusal? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        if (!TryParse(raw, out uri, out refusal))
+        {
+            return false;
+        }
+
+        if (!projects.IsRegisteredWebOrigin(projectId, OriginOf(uri)))
+        {
+            uri = null;
+            refusal = NotRegistered();
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Builds the redirect of a failed sign in (spec 0022): <paramref name="raw"/> with <c>orvano_action</c> and
+    /// <c>orvano_error</c> set and no token, or answers why not.
+    /// </summary>
+    public static bool TryBuildError(string? raw, IProjectDirectory projects, ProjectId projectId, string action, string error,
+        [NotNullWhen(true)] out string? link)
+    {
+        link = null;
+        if (!TryCheck(raw, projects, projectId, out var uri, out _))
+        {
+            return false;
+        }
+
+        link = Compose(uri, [(ActionParameter, action), (ErrorParameter, error)]);
+        if (link.Length > MaxLength)
+        {
+            link = null;
+            return false;
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Checks <paramref name="raw"/> and builds the link for <paramref name="token"/>, or answers why not. The token is
     /// placed in the query only; nothing logs the result.
@@ -40,12 +89,11 @@ internal static class RedirectLink
 
         if (!projects.IsRegisteredWebOrigin(projectId, OriginOf(uri)))
         {
-            refusal = new LinkRefusal("origin_not_registered",
-                "The URL's origin is not one of the project's web platforms. Add a web platform for that origin; a new platform reaches other instances within Projects:OriginsRefreshInterval.");
+            refusal = NotRegistered();
             return false;
         }
 
-        link = Compose(uri, token.Reveal(), action);
+        link = Compose(uri, [(TokenParameter, token.Reveal()), (ActionParameter, action)]);
         if (link.Length > MaxLength)
         {
             link = null;
@@ -91,8 +139,9 @@ internal static class RedirectLink
         return uri.IsDefaultPort ? origin : origin + ":" + uri.Port.ToString(CultureInfo.InvariantCulture);
     }
 
-    // The AbsoluteUri's parts, with any orvano_token and orvano_action dropped and the new pair added before the fragment.
-    private static string Compose(Uri uri, string token, string action)
+    // The AbsoluteUri's parts, with any orvano_token, orvano_action and orvano_error dropped and the new pairs added
+    // before the fragment. Every value added is URL safe (a token, an action, an error code).
+    private static string Compose(Uri uri, IReadOnlyList<(string Name, string Value)> added)
     {
         var builder = new StringBuilder(uri.GetLeftPart(UriPartial.Path));
         var separator = '?';
@@ -100,7 +149,7 @@ internal static class RedirectLink
         foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var name = Uri.UnescapeDataString(pair.Split('=', 2)[0].Replace('+', ' '));
-            if (name is TokenParameter or ActionParameter)
+            if (name is TokenParameter or ActionParameter or ErrorParameter)
             {
                 continue;
             }
@@ -109,8 +158,12 @@ internal static class RedirectLink
             separator = '&';
         }
 
-        builder.Append(separator).Append(TokenParameter).Append('=').Append(token)
-            .Append('&').Append(ActionParameter).Append('=').Append(action);
+        foreach (var (name, value) in added)
+        {
+            builder.Append(separator).Append(name).Append('=').Append(value);
+            separator = '&';
+        }
+
         var fragment = uri.GetComponents(UriComponents.Fragment, UriFormat.UriEscaped);
         if (fragment.Length > 0 || uri.OriginalString.Contains('#', StringComparison.Ordinal))
         {
@@ -119,6 +172,10 @@ internal static class RedirectLink
 
         return builder.ToString();
     }
+
+    private static LinkRefusal NotRegistered() =>
+        new("origin_not_registered",
+            "The URL's origin is not one of the project's web platforms. Add a web platform for that origin; a new platform reaches other instances within Projects:OriginsRefreshInterval.");
 
     private static LinkRefusal TooLong() =>
         new("too_long", $"The link to the app may be at most {MaxLength} characters, with the token added. Send a shorter URL.");

@@ -24,6 +24,13 @@ internal sealed record UserEmail(string Value, string Normalized)
 }
 
 /// <summary>
+/// A user's Google or Apple account (spec 0022), keyed by the provider's subject. Its email and name are as the
+/// provider last gave them, for display: the user's own email never follows them.
+/// </summary>
+internal sealed record UserIdentity(UserIdentityId Id, ProjectId ProjectId, UserId UserId, string Provider, string Subject, string? Email,
+    bool EmailVerified, string? Name, DateTimeOffset CreatedAt, DateTimeOffset LastSignInAt);
+
+/// <summary>
 /// A row of <c>auth.users</c> (spec 0016): an end user of one project. Spec 0018 adds the password hash and the
 /// verified email. Listing, blocking, deleting and labels are feature 28.
 /// </summary>
@@ -57,6 +64,16 @@ internal sealed class User
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
+
+    /// <summary>The user's identities (spec 0022), oldest first, as last loaded; empty until loaded.</summary>
+    public IReadOnlyList<UserIdentity> Identities { get; private set; } = [];
+
+    /// <summary>Sets the identities the answer shows, read from <c>auth.user_identities</c> in the same transaction.</summary>
+    public void UseIdentities(IReadOnlyList<UserIdentity> identities)
+    {
+        ArgumentNullException.ThrowIfNull(identities);
+        Identities = identities;
+    }
 
     /// <summary>Rebuilds a stored user.</summary>
     public static User FromRow(UserId id, ProjectId projectId, string? email, string? emailNormalized, List<string> labels, string? passwordHash,

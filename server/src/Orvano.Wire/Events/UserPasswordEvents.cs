@@ -27,7 +27,7 @@ public sealed record UserVerificationRequested(UserId UserId, ProjectId ProjectI
 /// <param name="ProjectId">The project.</param>
 /// <param name="Via">
 /// How the email was proven: <c>link</c> (a verification link), <c>password_reset</c> (a completed reset),
-/// <c>magic_link</c> or <c>passcode</c> (a passwordless sign in, spec 0021).
+/// <c>magic_link</c> or <c>passcode</c> (a passwordless sign in, spec 0021), <c>google</c> or <c>apple</c> (a sign in whose provider verified the email, spec 0022).
 /// </param>
 public sealed record UserEmailVerified(UserId UserId, ProjectId ProjectId, string Via)
 {
@@ -38,7 +38,7 @@ public sealed record UserEmailVerified(UserId UserId, ProjectId ProjectId, strin
     public static EventDefinition<UserEmailVerified> Definition { get; } = new(
         Type,
         "A user verified their email",
-        "Sent when a user proves their email: from a verification link, by completing a password reset, or by signing in with a magic link or a passcode. It proves the inbox, not who set the password.",
+        "Sent when a user proves their email: from a verification link, by completing a password reset, by signing in with a magic link or a passcode, or by a Google or Apple sign in whose provider verified the email. It proves the inbox, not who set the password.",
         OrvanoJsonContext.Default.UserEmailVerified);
 }
 
