@@ -47,7 +47,7 @@ export class AccountService {
   /**
    * Email a console password reset link to the account with this email. The answer is the same whether or not an account has the email, and a live link is replaced at most every 15 minutes.
    *
-   * Errors: `account.email_not_configured`, `auth.csrf_failed`.
+   * Errors: `account.email_not_configured`, `auth.csrf_failed`, `auth.rate_limited`.
    */
   sendPasswordReset(
     body: AccountRecoveryRequest,
@@ -222,7 +222,7 @@ export class AccountDryRun {
   /**
    * Email a console password reset link to the account with this email. The answer is the same whether or not an account has the email, and a live link is replaced at most every 15 minutes.
    *
-   * Errors: `account.email_not_configured`, `auth.csrf_failed`.
+   * Errors: `account.email_not_configured`, `auth.csrf_failed`, `auth.rate_limited`.
    */
   sendPasswordReset(
     body: AccountRecoveryRequest,

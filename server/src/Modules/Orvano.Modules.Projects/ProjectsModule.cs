@@ -12,6 +12,7 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Projects.ApiKeys;
+using Orvano.Modules.Projects.ApiKeys.Forwarding;
 using Orvano.Modules.Projects.ApiKeys.Identify;
 using Orvano.Modules.Projects.Cors;
 using Orvano.Modules.Projects.Members;
@@ -74,6 +75,8 @@ public static class ProjectsModule
             ApiKeyCreated.Definition, ApiKeyRenamed.Definition, ApiKeyRevoked.Definition, ApiKeyRolled.Definition);
         services.AddSingleton<ApiKeyLookup>();
         services.AddSingleton<ApiKeyTouch>();
+        services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ClientIpForwardingStage>(), order: 50);
+        services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<ForwardingRefusalStage>(), order: 50);
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ApiKeyIdentifyStage>(), order: 150);
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ProjectIdentifyStage>(), order: 200);
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<ProjectAuthorizeStage>(), order: 200);

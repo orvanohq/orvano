@@ -5,6 +5,7 @@ import type {
   AuthTemplateList,
   Member,
   Project,
+  SecuritySettings,
   Session,
   SmtpSettings,
 } from "@orvano/management";
@@ -115,6 +116,23 @@ function template(
 }
 
 /** `GET /v1/email/auth_templates` with the four defaults and SMTP set up (spec 0017, AC-7). */
+/** A project's auth security settings (spec 0026): the defaults, with one limit on a custom 20 minute window. */
+export const sampleSecurity: SecuritySettings = {
+  limits: {
+    sign_in_per_ip: { max: 30, window_seconds: 300, is_default: true },
+    sign_up_per_ip: { max: 20, window_seconds: 3600, is_default: true },
+    sign_up_per_email: { max: 5, window_seconds: 3600, is_default: true },
+    email_per_ip: { max: 20, window_seconds: 3600, is_default: true },
+    email_per_email: { max: 5, window_seconds: 3600, is_default: true },
+    passcode_per_email: { max: 10, window_seconds: 1200, is_default: false },
+    oauth_start_per_ip: { max: 30, window_seconds: 300, is_default: true },
+  },
+  sign_in_lock: { max_failures: 5, window_seconds: 900, is_default: true },
+  password_min_length: { value: 8, is_default: true },
+  breached_password_check: { value: true, is_default: true, available: true },
+  updated_at: "2026-12-06T10:00:00.000000Z",
+};
+
 export const sampleTemplates: AuthTemplateList = {
   templates: [
     template("verification", "link", "Confirm your email for {{app_name}}"),
@@ -191,6 +209,7 @@ export class ApiMock {
     ["GET /v1/email/auth_templates", [{ status: 200, body: sampleTemplates }]],
     ["GET /v1/email/messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],
+    ["GET /v1/auth/security_settings", [{ status: 200, body: sampleSecurity }]],
   ]);
 
   set(key: string, ...answers: Answer[]) {

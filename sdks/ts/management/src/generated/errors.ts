@@ -47,6 +47,8 @@ export type OrvanoErrorCode =
   | "auth.oauth_failed"
   /** Sign in expired */
   | "auth.oauth_state_invalid"
+  /** Too many attempts */
+  | "auth.rate_limited"
   /** Sign in required */
   | "auth.required"
   /** Your role can't do this */

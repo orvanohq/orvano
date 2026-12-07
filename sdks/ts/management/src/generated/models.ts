@@ -132,6 +132,7 @@ export type CreateApiKeyRequest = {
   scopes: (
     | "auth.read"
     | "auth.write"
+    | "auth.forward_client_ip"
     | "database.read"
     | "database.write"
     | "email.read"

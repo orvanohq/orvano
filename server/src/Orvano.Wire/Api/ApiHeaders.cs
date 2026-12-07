@@ -42,6 +42,15 @@ public static class ApiHeaders
     /// <summary>The console session cookie: host only, <c>Secure</c>, <c>HttpOnly</c>, <c>SameSite=Strict</c> (spec 0010).</summary>
     public const string SessionCookie = "__Host-orvano_session";
 
+    /// <summary>
+    /// A server key holding only <c>auth.forward_client_ip</c>, sent by a server rendered app beside
+    /// <see cref="ClientIp"/> (spec 0026). Never logged.
+    /// </summary>
+    public const string ForwardingKey = "Orvano-Forwarding-Key";
+
+    /// <summary>The end user's address (an IPv4 or IPv6 literal) a <see cref="ForwardingKey"/> vouches for (spec 0026).</summary>
+    public const string ClientIp = "Orvano-Client-Ip";
+
     /// <summary>The W3C trace context header browser tracing libraries send.</summary>
     public const string TraceParent = "traceparent";
 

@@ -180,6 +180,13 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
             }
         }
 
+        // Spec 0026: a client or server operation in a project may carry a forwarding key, refused with these codes even
+        // when the operation is anonymous.
+        if (keySurface && metadata.OfType<Access.RequiresProjectMetadata>().Any())
+        {
+            declared.AddRange(Access.CredentialErrors.ForwardingRefusals);
+        }
+
         // Spec 0013: the one scope a key needs, or none (any live key).
         if (!anonymous && keySurface && Access.ScopeConventions.ContractValueOf([.. metadata]) is { } scope)
         {

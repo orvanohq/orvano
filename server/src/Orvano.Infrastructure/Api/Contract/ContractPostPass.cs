@@ -136,7 +136,7 @@ internal static partial class ContractPostPass
         {
             ["type"] = "http",
             ["scheme"] = "bearer",
-            ["description"] = "A server key (ork_...) of the project, or an end user's access token (an ES256 JWT from a session), sent as Authorization: Bearer <token>. A key may call client and server operations, each only with the scope in x-orvano-scope; an access token may call only client operations.",
+            ["description"] = "A server key (ork_...) of the project, or an end user's access token (an ES256 JWT from a session), sent as Authorization: Bearer <token>. A key may call client and server operations, each only with the scope in x-orvano-scope; an access token may call only client operations. A server rendered app may also send Orvano-Forwarding-Key (a key holding only auth.forward_client_ip) with Orvano-Client-Ip (the end user's IPv4 or IPv6 address) on any client or server operation in a project, so limits and sessions see the end user's address.",
         };
 
         var parameters = Child(components, "parameters");
