@@ -321,7 +321,28 @@ public static class ContractCases
             ["auth_template.reset"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Delete, "/magic_link", null, ct, customize: true),
             ["auth_template.test"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Post, "/magic_link/test", null, ct, dryRun: true),
             ["email_message.list"] = EmailMessageCaseAsync,
+            ["account_email.list"] = AccountEmailCaseAsync,
         };
+
+    /// <summary>Lists two account email rows, one failed invite and one sent reset, so every field is checked (spec 0024).</summary>
+    private static async Task<HttpResponseMessage> AccountEmailCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        await using (var connection = await c.Factory.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().OpenConnectionAsync(ct))
+        await using (var insert = new Npgsql.NpgsqlCommand(
+            "INSERT INTO email.account_messages (id, kind, to_address, account_id, invitation_id, status, attempts, error, created_at, updated_at, sent_at) VALUES " +
+            "($1, 'invitation', 'grace@example.com', NULL, $2, 'failed', 1, '550 5.1.1 No such user', now(), now(), NULL), " +
+            "($3, 'password_reset', 'ada@example.com', $4, NULL, 'sent', 1, NULL, now(), now(), now())", connection))
+        {
+            insert.Parameters.AddWithValue(Wire.Ids.EmailId.New().Value);
+            insert.Parameters.AddWithValue(Wire.Ids.InvitationId.New().Value);
+            insert.Parameters.AddWithValue(Wire.Ids.EmailId.New().Value);
+            insert.Parameters.AddWithValue(Wire.Ids.AccountId.New().Value);
+            await insert.ExecuteNonQueryAsync(ct);
+        }
+
+        return await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/email/account_messages", admin), ct);
+    }
 
     /// <summary>Lists one failed email row, added as the app login under the project's wall, so every field is checked.</summary>
     private static async Task<HttpResponseMessage> EmailMessageCaseAsync(ContractCaseContext c, CancellationToken ct)

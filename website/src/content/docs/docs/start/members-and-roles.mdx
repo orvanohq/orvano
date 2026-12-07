@@ -25,15 +25,15 @@ The role covers the whole organization: one role applies to every project.
 
 ## Invite someone
 
-On the **Members** page, an admin chooses **Invite member**, types the person's email and picks a role. Orvano shows a link like this one, once:
+On the **Members** page, an admin chooses **Invite member**, types the person's email and picks a role. When email is set up on the instance, **Email the link to them** is ticked and Orvano emails the link for you (see [Account emails](/docs/start/account-emails/)). Either way, Orvano shows a link like this one, once:
 
 ```text
 https://orvano.example.com/console/invite/#Xq3f9KcY0vR2mT8pL5wN1bZ7sD4hJ6gA9eU2iO0yQcW
 ```
 
-Copy it and send it to them yourself, in chat or email. Anyone who has the link can join with its role until it is used or expires, so treat it like a password. It works for 7 days.
+The link always starts with your instance's public address, `ORVANO_PUBLIC_URL` (by default `https://` and your `ORVANO_DOMAIN`), never with whatever host a request came in on. If it wasn't emailed, copy it and send it to them yourself, in chat or email. Anyone who has the link can join with its role until it is used or expires, so treat it like a password. It works for 7 days.
 
-Inviting the same email again makes a new link and the old one stops working. On the Members page, **Copy new link** next to a pending invitation does exactly that, and **Revoke** ends a link at once.
+Inviting the same email again makes a new link and the old one stops working. On the Members page, **Copy new link** next to a pending invitation does exactly that (after you confirm, and it can email the new link too), and **Revoke** ends a link at once. The **Email** column says whether each link was sent, is still sending, failed (with the reason), or was not emailed.
 
 The part of the link after `#` never reaches a server or a log, because browsers keep it to themselves.
 

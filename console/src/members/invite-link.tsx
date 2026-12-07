@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Mail } from "lucide-react";
 import { useId, useState } from "react";
 import type { InvitationCreated } from "@orvano/management";
 
@@ -9,6 +9,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { formatDate, roleLabels } from "./members";
+
+/** Whether the link was emailed too (spec 0024, AC-17); nothing when the admin chose not to. */
+function emailLine(invitation: InvitationCreated): string | null {
+  if (invitation.email_delivery) {
+    return `We emailed this link to ${invitation.email}.`;
+  }
+  return invitation.email_skipped === "smtp_not_configured"
+    ? "Email isn't set up, so share the link yourself."
+    : null;
+}
 
 /**
  * The invite link, shown once (spec 0011, "Invite dialog"): a read only field, a copy button that announces
@@ -59,6 +69,12 @@ export function InviteLink({ invitation }: { invitation: InvitationCreated }) {
           {copied ? "Copied" : ""}
         </p>
       </div>
+      {emailLine(invitation) && (
+        <p className="flex items-center gap-2 text-small text-ink">
+          <Mail aria-hidden="true" className="size-4 shrink-0" />
+          {emailLine(invitation)}
+        </p>
+      )}
       <p className="text-small text-ink-muted">
         Works until{" "}
         <time dateTime={invitation.expires_at}>

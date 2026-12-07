@@ -357,7 +357,7 @@ events:
       additionalProperties: false
   - type: "invitation.created"
     summary: "Someone was invited"
-    description: "Sent when an admin invites an email with a role, or invites the same email again (`replaced: true`, same ID, a new link)."
+    description: "Sent when an admin invites an email with a role, or invites the same email again (`replaced: true`, same ID, a new link). `emailed` says whether an email with the link was queued."
     resource: null
     payload:
       type: "object"
@@ -369,10 +369,13 @@ events:
           type: "string"
         replaced:
           type: "boolean"
+        emailed:
+          type: "boolean"
       required:
         - "invitation_id"
         - "role"
         - "replaced"
+        - "emailed"
       additionalProperties: false
   - type: "invitation.revoked"
     summary: "An invitation was revoked"

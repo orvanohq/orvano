@@ -33,6 +33,9 @@ public sealed class OrvanoAppFactory(
 {
     public const string ExecutorBaseUrl = "http://orvano-executor:8080";
 
+    /// <summary>The <c>Api:PublicUrl</c> every test host gets unless a test sets its own (spec 0024).</summary>
+    public const string TestPublicUrl = "https://orvano.test";
+
     private static readonly TimeSpan ReadyWithin = TimeSpan.FromSeconds(60);
 
     private HostWatch? _watch;
@@ -228,6 +231,12 @@ public sealed class OrvanoAppFactory(
         if (!given.ContainsKey("Auth:BreachedPasswords:Enabled"))
         {
             builder.UseSetting("Auth:BreachedPasswords:Enabled", "false");
+        }
+
+        // Spec 0024: every link starts with the public URL, never the request's host.
+        if (!given.ContainsKey("Api:PublicUrl"))
+        {
+            builder.UseSetting("Api:PublicUrl", TestPublicUrl);
         }
 
         foreach (var (key, value) in given)

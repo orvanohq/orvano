@@ -33,7 +33,7 @@ public sealed class InvitationTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.False(body.GetProperty("expired").GetBoolean());
         var token = body.GetProperty("token").GetString()!;
         Assert.Equal(43, token.Length);
-        Assert.Equal($"http://localhost/console/invite/#{token}", body.GetProperty("accept_url").GetString());
+        Assert.Equal($"{OrvanoAppFactory.TestPublicUrl}/console/invite/#{token}", body.GetProperty("accept_url").GetString());
         var expires = body.GetProperty("expires_at").GetDateTimeOffset();
         Assert.InRange(expires - body.GetProperty("created_at").GetDateTimeOffset(), TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1), TimeSpan.FromDays(7) + TimeSpan.FromSeconds(1));
 

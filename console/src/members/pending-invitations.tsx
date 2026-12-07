@@ -1,7 +1,14 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { MailPlus } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleMinus,
+  Clock,
+  MailPlus,
+  type LucideIcon,
+} from "lucide-react";
 import { useState } from "react";
 import type { Invitation, InvitationCreated } from "@orvano/management";
 
@@ -20,19 +27,56 @@ import {
 
 import { problemOf, type ActionProblem } from "./action-alert";
 import { ConfirmDialog } from "./confirm-dialog";
+import { EmailLinkCheckbox, useCanEmail } from "./email-link-checkbox";
 import { InviteDialog } from "./invite-dialog";
 import {
+  emailStateLabels,
+  emailStateOf,
   invitationsKey,
   invite,
+  type EmailState,
   revokeInvitation,
   useInvitationsQuery,
 } from "./invitations";
 import { formatDate, roleLabels } from "./members";
 import { LoadFailed, MembersLoading } from "./members-table";
 
+const emailIcons: Record<EmailState, LucideIcon> = {
+  sent: CircleCheck,
+  sending: Clock,
+  failed: CircleAlert,
+  none: CircleMinus,
+};
+
+/** An invitation's email as a word with an icon, and a failed one's error under it (spec 0024, AC-17). */
+function EmailStatus({ invitation }: { invitation: Invitation }) {
+  const state = emailStateOf(invitation);
+  const Icon = emailIcons[state];
+  return (
+    <div className="flex flex-col gap-1">
+      <span
+        className={
+          state === "failed"
+            ? "inline-flex items-center gap-1.5 text-destructive"
+            : "inline-flex items-center gap-1.5 text-ink-muted"
+        }
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {emailStateLabels[state]}
+      </span>
+      {state === "failed" && invitation.email_delivery?.error && (
+        <span className="font-mono text-mono-small break-words text-destructive">
+          {invitation.email_delivery.error}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
- * Pending invitations, admins only (spec 0011, "Members page"): who was invited, with which role, by whom and until
- * when, with "Copy new link" (the same email and role again, so the old link stops working) and "Revoke".
+ * Pending invitations, admins only (spec 0011, "Members page"): who was invited, with which role, by whom, until
+ * when and whether the link was emailed (spec 0024), with "Copy new link" (the same email and role again after a
+ * confirm, so the old link stops working) and "Revoke".
  */
 export function PendingInvitations({
   onProblem,
@@ -42,14 +86,17 @@ export function PendingInvitations({
   const client = useQueryClient();
   const invitations = useInvitationsQuery(true);
   const [shown, setShown] = useState<InvitationCreated | null>(null);
+  const [renewing, setRenewing] = useState<Invitation | null>(null);
+  const [renewEmail, setRenewEmail] = useState(true);
+  const canEmail = useCanEmail();
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const renew = async (invitation: Invitation) => {
+  const renew = async (invitation: Invitation, sendEmail: boolean) => {
     onProblem(null);
     setBusy(invitation.id);
     try {
-      setShown(await invite(invitation.email, invitation.role));
+      setShown(await invite(invitation.email, invitation.role, sendEmail));
       await client.invalidateQueries({ queryKey: invitationsKey });
     } catch (error) {
       onProblem(problemOf(error));
@@ -87,6 +134,7 @@ export function PendingInvitations({
                 <TableHead scope="col">Role</TableHead>
                 <TableHead scope="col">Invited by</TableHead>
                 <TableHead scope="col">Expires</TableHead>
+                <TableHead scope="col">Email</TableHead>
                 <TableHead scope="col">
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -123,6 +171,9 @@ export function PendingInvitations({
                         </time>
                       )}
                     </TableCell>
+                    <TableCell>
+                      <EmailStatus invitation={invitation} />
+                    </TableCell>
                     <TableCell className="text-right">
                       <span className="inline-flex gap-1">
                         <Button
@@ -130,7 +181,10 @@ export function PendingInvitations({
                           size="sm"
                           disabled={busy === invitation.id}
                           aria-label={`Copy new link for ${invitation.email}`}
-                          onClick={() => void renew(invitation)}
+                          onClick={() => {
+                            setRenewEmail(true);
+                            setRenewing(invitation);
+                          }}
                         >
                           Copy new link
                         </Button>
@@ -166,6 +220,24 @@ export function PendingInvitations({
         onOpenChange={(open) => !open && setShown(null)}
         shown={shown}
       />
+      <ConfirmDialog
+        open={renewing !== null}
+        onOpenChange={(open) => !open && setRenewing(null)}
+        title={`Make a new link for ${renewing?.email ?? ""}?`}
+        description="The current link stops working."
+        action="Make new link"
+        onConfirm={async () => {
+          if (renewing) {
+            await renew(renewing, canEmail && renewEmail);
+          }
+        }}
+      >
+        <EmailLinkCheckbox
+          checked={renewEmail}
+          onCheckedChange={setRenewEmail}
+          canEmail={canEmail}
+        />
+      </ConfirmDialog>
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}

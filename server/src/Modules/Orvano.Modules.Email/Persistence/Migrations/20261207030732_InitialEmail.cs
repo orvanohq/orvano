@@ -16,6 +16,33 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                 name: "email");
 
             migrationBuilder.CreateTable(
+                name: "account_messages",
+                schema: "email",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    kind = table.Column<string>(type: "text", nullable: false),
+                    to_address = table.Column<string>(type: "text", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    invitation_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    status = table.Column<string>(type: "text", nullable: false),
+                    attempts = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
+                    error = table.Column<string>(type: "text", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    sent_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_account_messages", x => x.id);
+                    table.CheckConstraint("ck_account_messages_attempts", "attempts >= 0");
+                    table.CheckConstraint("ck_account_messages_error", "error IS NULL OR char_length(error) <= 1000");
+                    table.CheckConstraint("ck_account_messages_kind", "kind IN ('invitation', 'password_reset')");
+                    table.CheckConstraint("ck_account_messages_sent_at", "(status = 'sent') = (sent_at IS NOT NULL)");
+                    table.CheckConstraint("ck_account_messages_status", "status IN ('queued', 'sent', 'failed')");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "auth_templates",
                 schema: "email",
                 columns: table => new
@@ -94,6 +121,13 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_account_messages_created_at_id",
+                schema: "email",
+                table: "account_messages",
+                columns: new[] { "created_at", "id" },
+                descending: new bool[0]);
+
+            migrationBuilder.CreateIndex(
                 name: "ix_messages_created_at",
                 schema: "email",
                 table: "messages",
@@ -108,6 +142,7 @@ namespace Orvano.Modules.Email.Persistence.Migrations
 
             // Spec 0017: a template and an email record belong to one project, so both tables take the project wall.
             // Each has an index that leads with project_id (the primary key, and the list index).
+            // Spec 0024: account_messages is instance data with no project_id, so it takes no wall.
             migrationBuilder.EnableProjectWall("email", "auth_templates");
             migrationBuilder.EnableProjectWall("email", "messages");
         }
@@ -115,6 +150,10 @@ namespace Orvano.Modules.Email.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "account_messages",
+                schema: "email");
+
             migrationBuilder.DropTable(
                 name: "auth_templates",
                 schema: "email");

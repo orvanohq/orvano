@@ -7,6 +7,7 @@ import {
   expect,
   page as listPage,
   problem,
+  savedSmtpSettings,
   signedIn,
   test,
 } from "./fixtures";
@@ -31,6 +32,7 @@ const pendingInvite: Invitation = {
   updated_at: "2026-12-01T10:00:00.000000Z",
   expires_at: "2026-12-08T10:00:00.000000Z",
   expired: false,
+  email_delivery: null,
 };
 
 const expiredInvite: Invitation = {
@@ -46,8 +48,9 @@ function created(body: Partial<InvitationCreated> = {}): InvitationCreated {
     ...pendingInvite,
     token: "tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDE",
     accept_url:
-      "http://localhost/console/invite/#tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDE",
+      "https://orvano.example.com/console/invite/#tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDE",
     replaced: false,
+    email_skipped: "smtp_not_configured",
     ...body,
   };
 }
@@ -100,11 +103,11 @@ test.describe("members page as an admin", () => {
     await expect(dialog.getByRole("combobox", { name: "Role" })).toHaveText(
       "Developer",
     );
-    await dialog.getByLabel("Email").fill("not-an-email");
+    await dialog.getByLabel("Email", { exact: true }).fill("not-an-email");
     await dialog.getByRole("button", { name: "Create link" }).click();
     await expect(dialog.getByText("Enter an email with one @")).toBeVisible();
 
-    await dialog.getByLabel("Email").fill("linus@example.com");
+    await dialog.getByLabel("Email", { exact: true }).fill("linus@example.com");
     await dialog.getByRole("combobox", { name: "Role" }).click();
     await page.getByRole("option", { name: "Admin" }).click();
     await expect(
@@ -120,12 +123,127 @@ test.describe("members page as an admin", () => {
     await expect(
       share.getByText("The earlier link for this email no longer works."),
     ).toBeVisible();
+    await expect(
+      share.getByText("Email isn't set up, so share the link yourself."),
+    ).toBeVisible();
     await share.getByRole("button", { name: "Copy link" }).click();
     await expect(share.getByRole("status")).toHaveText("Copied");
     expect(api.sent("POST /v1/invitations")[0].body).toEqual({
       email: "linus@example.com",
       role: "admin",
+      send_email: false,
     });
+  });
+
+  test("without SMTP the email box is off and points to Instance settings", async ({
+    page,
+  }) => {
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Invite member" }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite member" });
+    const box = dialog.getByRole("checkbox", {
+      name: "Email the link to them",
+    });
+    await expect(box).toBeDisabled();
+    await expect(box).not.toBeChecked();
+    await expect(
+      dialog.getByText("Email isn't set up on this instance."),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("link", { name: "Set it up in Instance settings" }),
+    ).toHaveAttribute("href", "/console/settings/");
+  });
+
+  test("with SMTP the link is emailed by default and the dialog says so", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/email/smtp", { status: 200, body: savedSmtpSettings });
+    api.set("POST /v1/invitations", {
+      status: 201,
+      body: created({
+        email_delivery: {
+          id: "eml_01jf8k2m4q0000000000000000",
+          status: "queued",
+          error: null,
+          sent_at: null,
+        },
+        email_skipped: null,
+      }),
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Invite member" }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite member" });
+    await expect(
+      dialog.getByRole("checkbox", { name: "Email the link to them" }),
+    ).toBeChecked();
+    await dialog.getByLabel("Email", { exact: true }).fill("linus@example.com");
+    await dialog.getByRole("button", { name: "Create link" }).click();
+
+    const share = page.getByRole("dialog", { name: "Share the invite link" });
+    await expect(
+      share.getByText("We emailed this link to linus@example.com."),
+    ).toBeVisible();
+    await expect(
+      share.getByLabel("Invite link for linus@example.com"),
+    ).toHaveValue(/^https:\/\/orvano\.example\.com\/console\/invite\/#tok_/);
+    expect(api.sent("POST /v1/invitations")[0].body).toEqual({
+      email: "linus@example.com",
+      role: "developer",
+      send_email: true,
+    });
+  });
+
+  test("with SMTP the admin can choose not to email the link", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/email/smtp", { status: 200, body: savedSmtpSettings });
+    api.set("POST /v1/invitations", {
+      status: 201,
+      body: created({ email_skipped: "not_requested" }),
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Invite member" }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite member" });
+    await dialog.getByLabel("Email", { exact: true }).fill("linus@example.com");
+    await dialog
+      .getByRole("checkbox", { name: "Email the link to them" })
+      .click();
+    await dialog.getByRole("button", { name: "Create link" }).click();
+
+    const share = page.getByRole("dialog", { name: "Share the invite link" });
+    await expect(
+      share.getByLabel("Invite link for linus@example.com"),
+    ).toBeVisible();
+    await expect(share.getByText("We emailed this link")).toHaveCount(0);
+    await expect(share.getByText("Email isn't set up")).toHaveCount(0);
+    expect(api.sent("POST /v1/invitations")[0].body).toEqual({
+      email: "linus@example.com",
+      role: "developer",
+      send_email: false,
+    });
+  });
+
+  test("a failed SMTP read leaves the box on and lets the server decide", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/email/smtp", {
+      status: 503,
+      body: problem(503, "internal.unavailable", "Try again later."),
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Invite member" }).click();
+    const box = page
+      .getByRole("dialog", { name: "Invite member" })
+      .getByRole("checkbox", { name: "Email the link to them" });
+    await expect(box).toBeEnabled();
+    await expect(box).toBeChecked();
   });
 
   test("Escape while the link is being made keeps the dialog, so the one time link is not lost", async ({
@@ -151,7 +269,7 @@ test.describe("members page as an admin", () => {
     await hydrated(page);
     await page.getByRole("button", { name: "Invite member" }).click();
     const dialog = page.getByRole("dialog", { name: "Invite member" });
-    await dialog.getByLabel("Email").fill("linus@example.com");
+    await dialog.getByLabel("Email", { exact: true }).fill("linus@example.com");
     await dialog.getByRole("button", { name: "Create link" }).click();
     await expect(
       dialog.getByRole("button", { name: "Create link" }),
@@ -188,7 +306,7 @@ test.describe("members page as an admin", () => {
     await hydrated(page);
     await page.getByRole("button", { name: "Invite member" }).click();
     const dialog = page.getByRole("dialog", { name: "Invite member" });
-    await dialog.getByLabel("Email").fill("grace@example.com");
+    await dialog.getByLabel("Email", { exact: true }).fill("grace@example.com");
     await dialog.getByRole("button", { name: "Create link" }).click();
     await expect(
       dialog.getByRole("alert").filter({ hasText: "Already a member" }),
@@ -296,15 +414,29 @@ test.describe("members page as an admin", () => {
     await expect(old).toContainText("Expired");
     await expect(old).toContainText("A removed member");
 
+    await expect(
+      section.getByRole("row", { name: /linus@example.com/ }),
+    ).toContainText("Not emailed");
+
     await section
       .getByRole("button", { name: "Copy new link for linus@example.com" })
       .click();
+    const confirm = page.getByRole("dialog", {
+      name: "Make a new link for linus@example.com?",
+    });
+    await expect(confirm).toContainText("The current link stops working.");
+    await expect(
+      confirm.getByRole("checkbox", { name: "Email the link to them" }),
+    ).toBeDisabled();
+    expect(api.sent("POST /v1/invitations")).toHaveLength(0);
+    await confirm.getByRole("button", { name: "Make new link" }).click();
     await expect(
       page.getByRole("dialog", { name: "Share the invite link" }),
     ).toBeVisible();
     expect(api.sent("POST /v1/invitations")[0].body).toEqual({
       email: "linus@example.com",
       role: "developer",
+      send_email: false,
     });
     await page.getByRole("button", { name: "Done" }).click();
 
@@ -326,6 +458,89 @@ test.describe("members page as an admin", () => {
             .length,
       )
       .toBe(1);
+  });
+
+  test("the Email column shows each invitation's email in words, with a failed one's error", async ({
+    page,
+    api,
+  }) => {
+    const email = (status: string, error: string | null = null) => ({
+      id: "eml_01jf8k2m4q0000000000000000" as const,
+      status,
+      error,
+      sent_at: status === "sent" ? "2026-12-01T10:00:05.000000Z" : null,
+    });
+    api.set("GET /v1/invitations", {
+      status: 200,
+      body: listPage([
+        { ...pendingInvite, email_delivery: email("sent") },
+        {
+          ...pendingInvite,
+          id: "inv_01jf8k2m4q0000000000000002",
+          email: "sending@example.com",
+          email_delivery: email("queued"),
+        },
+        {
+          ...pendingInvite,
+          id: "inv_01jf8k2m4q0000000000000003",
+          email: "bounce@example.com",
+          email_delivery: email("failed", "550 5.1.1 No such user"),
+        },
+        expiredInvite,
+      ]),
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+
+    const section = page.getByRole("region", { name: "Pending invitations" });
+    await expect(
+      section.getByRole("columnheader", { name: "Email" }).nth(1),
+    ).toBeVisible();
+    await expect(
+      section.getByRole("row", { name: /linus@example.com/ }),
+    ).toContainText("Sent");
+    await expect(
+      section.getByRole("row", { name: /sending@example.com/ }),
+    ).toContainText("Sending");
+    const failed = section.getByRole("row", { name: /bounce@example.com/ });
+    await expect(failed).toContainText("Failed");
+    await expect(failed).toContainText("550 5.1.1 No such user");
+    await expect(
+      section.getByRole("row", { name: /old@example.com/ }),
+    ).toContainText("Not emailed");
+  });
+
+  test("Copy new link with SMTP emails the new link unless the box is cleared", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/email/smtp", { status: 200, body: savedSmtpSettings });
+    api.set("POST /v1/invitations", {
+      status: 201,
+      body: created({ replaced: true, email_skipped: "not_requested" }),
+    });
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    await page
+      .getByRole("button", { name: "Copy new link for linus@example.com" })
+      .click();
+    const confirm = page.getByRole("dialog", {
+      name: "Make a new link for linus@example.com?",
+    });
+    const box = confirm.getByRole("checkbox", {
+      name: "Email the link to them",
+    });
+    await expect(box).toBeChecked();
+    await box.click();
+    await confirm.getByRole("button", { name: "Make new link" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Share the invite link" }),
+    ).toBeVisible();
+    expect(api.sent("POST /v1/invitations")[0].body).toEqual({
+      email: "linus@example.com",
+      role: "developer",
+      send_email: false,
+    });
   });
 
   test("an empty invitations list says so", async ({ page, api }) => {
@@ -384,7 +599,7 @@ test.describe("members page as an admin", () => {
     await page.getByRole("button", { name: "Invite member" }).focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Invite member" });
-    await expect(dialog.getByLabel("Email")).toBeFocused();
+    await expect(dialog.getByLabel("Email", { exact: true })).toBeFocused();
     await page.keyboard.type("linus@example.com");
     await page.keyboard.press("Enter");
     await expect(
@@ -414,7 +629,7 @@ test.describe("members page as an admin", () => {
       ).toEqual([]);
       await page
         .getByRole("dialog")
-        .getByLabel("Email")
+        .getByLabel("Email", { exact: true })
         .fill("linus@example.com");
       await page.getByRole("button", { name: "Create link" }).click();
       await expect(

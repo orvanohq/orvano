@@ -66,6 +66,19 @@ export function page<T>(
   return { data, next_cursor };
 }
 
+/** `GET /v1/email/smtp` once saved (spec 0017, AC-1). */
+export const savedSmtpSettings: SmtpSettings = {
+  configured: true,
+  host: "smtp.example.com",
+  port: 587,
+  security: "starttls",
+  username: "mailer",
+  has_password: true,
+  from_address: "auth@example.com",
+  from_name: "Orvano",
+  updated_at: "2026-12-06T10:00:00.000000Z",
+};
+
 /** `GET /v1/email/smtp` before any save (spec 0017, AC-1). */
 export const noSmtpSettings: SmtpSettings = {
   configured: false,

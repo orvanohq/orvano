@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/select";
 import type { MemberRole } from "@/auth/roles";
 
+import { EmailLinkCheckbox, useCanEmail } from "./email-link-checkbox";
 import { InviteLink } from "./invite-link";
 import { invitationsKey, invite, roleDescriptions } from "./invitations";
 import { roleLabels } from "./members";
@@ -59,6 +60,7 @@ const inviteSchema = z.object({
     )
     .refine((v) => !/\s/.test(v), "An email has no spaces."),
   role: z.enum(["admin", "developer", "viewer"]),
+  sendEmail: z.boolean(),
 });
 
 type InviteValues = z.infer<typeof inviteSchema>;
@@ -66,7 +68,8 @@ type InviteValues = z.infer<typeof inviteSchema>;
 const serverFields = { email: "email", role: "role" } as const;
 
 /**
- * "Invite member" (spec 0011, "Invite dialog"): an email and a role, then the link shown once in the same dialog.
+ * "Invite member" (spec 0011, "Invite dialog"): an email, a role and "Email the link to them" (spec 0024), then the
+ * link shown once in the same dialog with whether it was emailed.
  * Opened with `shown`, it shows a link made elsewhere ("Copy new link").
  */
 export function InviteDialog({
@@ -84,11 +87,12 @@ export function InviteDialog({
   const [message, setMessage] = useState<FormMessage | null>(null);
   const form = useForm<InviteValues>({
     resolver: zodResolver(inviteSchema),
-    defaultValues: { email: "", role: "developer" },
+    defaultValues: { email: "", role: "developer", sendEmail: true },
   });
   const { errors, isSubmitting } = form.formState;
   const result = shown ?? created;
   const role = useWatch({ control: form.control, name: "role" });
+  const canEmail = useCanEmail();
 
   const change = (next: boolean) => {
     // Escape or an outside click while the link is being made would drop the answer, and the link is shown once.
@@ -106,7 +110,13 @@ export function InviteDialog({
   const submit = form.handleSubmit(async (values) => {
     setMessage(null);
     try {
-      setCreated(await invite(values.email.trim(), values.role));
+      setCreated(
+        await invite(
+          values.email.trim(),
+          values.role,
+          canEmail && values.sendEmail,
+        ),
+      );
       void client.invalidateQueries({ queryKey: invitationsKey });
     } catch (error) {
       setMessage(
@@ -129,7 +139,7 @@ export function InviteDialog({
           <DialogDescription>
             {result
               ? "Send this link to the person you invited. They set their own name and password."
-              : "Choose their email and role. You get a link to share with them."}
+              : "Choose their email and role. We can email them the link, and you get it to share too."}
           </DialogDescription>
         </DialogHeader>
         {result ? (
@@ -186,6 +196,17 @@ export function InviteDialog({
                   {roleDescriptions[role]}
                 </FieldDescription>
               </Field>
+              <Controller
+                control={form.control}
+                name="sendEmail"
+                render={({ field }) => (
+                  <EmailLinkCheckbox
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    canEmail={canEmail}
+                  />
+                )}
+              />
             </FieldGroup>
             <FormAlert message={message} />
             <DialogFooter>

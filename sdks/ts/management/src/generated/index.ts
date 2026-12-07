@@ -2,6 +2,7 @@
 
 import type { Transport } from "orvano";
 
+import { AccountEmailService } from "./services/account-email.ts";
 import { AccountService } from "./services/account.ts";
 import { ApiKeyService } from "./services/api-key.ts";
 import { AuditEventsService } from "./services/audit-events.ts";
@@ -15,6 +16,7 @@ import { SetupService } from "./services/setup.ts";
 import { SigningKeyService } from "./services/signing-key.ts";
 import { SmtpSettingsService } from "./services/smtp-settings.ts";
 
+export * from "./services/account-email.ts";
 export * from "./services/account.ts";
 export * from "./services/api-key.ts";
 export * from "./services/audit-events.ts";
@@ -35,6 +37,7 @@ export type ManagementServices = {
   readonly account: AccountService;
   readonly apiKey: ApiKeyService;
   readonly auditEvents: AuditEventsService;
+  readonly accountEmail: AccountEmailService;
   readonly authTemplate: AuthTemplateService;
   readonly emailMessage: EmailMessageService;
   readonly smtpSettings: SmtpSettingsService;
@@ -52,6 +55,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     account: new AccountService(transport),
     apiKey: new ApiKeyService(transport),
     auditEvents: new AuditEventsService(transport),
+    accountEmail: new AccountEmailService(transport),
     authTemplate: new AuthTemplateService(transport),
     emailMessage: new EmailMessageService(transport),
     smtpSettings: new SmtpSettingsService(transport),

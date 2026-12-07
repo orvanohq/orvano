@@ -14,7 +14,7 @@ using Orvano.Modules.Auth.Persistence;
 namespace Orvano.Modules.Auth.Persistence.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-    [Migration("20261207005412_InitialAuth")]
+    [Migration("20261207031016_InitialAuth")]
     partial class InitialAuth
     {
         /// <inheritdoc />
@@ -205,6 +205,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("email");
 
+                    b.Property<Guid?>("EmailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("email_id");
+
                     b.Property<string>("EmailNormalized")
                         .IsRequired()
                         .HasColumnType("text")
@@ -235,6 +239,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_invitations");
 
+                    b.HasIndex("EmailId")
+                        .HasDatabaseName("ix_invitations_email_id")
+                        .HasFilter("email_id IS NOT NULL");
+
                     b.HasIndex("EmailNormalized")
                         .IsUnique()
                         .HasDatabaseName("ix_invitations_email_normalized");
@@ -252,6 +260,45 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.ToTable("invitations", "auth", t =>
                         {
                             t.HasCheckConstraint("ck_invitations_role", "role IN ('admin', 'developer', 'viewer')");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.AccountPasswordResetRow", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EmailId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("email_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("AccountId")
+                        .HasName("pk_account_password_resets");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_account_password_resets_expires_at");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_account_password_resets_token_hash");
+
+                    b.ToTable("account_password_resets", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_account_password_resets_token_hash", "octet_length(token_hash) = 32");
                         });
                 });
 
@@ -632,6 +679,16 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasForeignKey("InvitedBy")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_invitations_accounts_invited_by");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.AccountPasswordResetRow", b =>
+                {
+                    b.HasOne("Orvano.Modules.Auth.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_password_resets_accounts_account_id");
                 });
 
             modelBuilder.Entity("Orvano.Modules.Auth.Persistence.EmailTokenRow", b =>

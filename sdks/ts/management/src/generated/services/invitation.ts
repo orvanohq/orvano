@@ -124,7 +124,7 @@ export class InvitationService {
   }
 
   /**
-   * Invite an email with a role, and get the one time link to share. Inviting the same email again replaces its link.
+   * Invite an email with a role, email it the link (unless send_email is false or SMTP is not set up), and get the one time link to share. Inviting the same email again replaces its link.
    *
    * Needs the role admin.
    * Shows a secret once. Do not log or store the answer.
@@ -236,7 +236,7 @@ export class InvitationDryRun {
   }
 
   /**
-   * Invite an email with a role, and get the one time link to share. Inviting the same email again replaces its link.
+   * Invite an email with a role, email it the link (unless send_email is false or SMTP is not set up), and get the one time link to share. Inviting the same email again replaces its link.
    *
    * Needs the role admin.
    * Shows a secret once. Do not log or store the answer.

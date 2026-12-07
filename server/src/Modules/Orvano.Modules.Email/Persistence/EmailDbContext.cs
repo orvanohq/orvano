@@ -19,6 +19,8 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
 
     public DbSet<EmailMessageRow> Messages => Set<EmailMessageRow>();
 
+    public DbSet<AccountMessageEntity> AccountMessages => Set<AccountMessageEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -80,6 +82,27 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
                 .HasDatabaseName("ix_messages_project_id_created_at_id");
             entity.HasIndex(m => m.CreatedAt).HasDatabaseName("ix_messages_created_at");
         });
+
+        modelBuilder.Entity<AccountMessageEntity>(entity =>
+        {
+            entity.ToTable("account_messages", table =>
+            {
+                table.HasCheckConstraint("ck_account_messages_kind", "kind IN ('invitation', 'password_reset')");
+                table.HasCheckConstraint("ck_account_messages_status", "status IN ('queued', 'sent', 'failed')");
+                table.HasCheckConstraint("ck_account_messages_attempts", "attempts >= 0");
+                table.HasCheckConstraint("ck_account_messages_error", "error IS NULL OR char_length(error) <= 1000");
+                table.HasCheckConstraint("ck_account_messages_sent_at", "(status = 'sent') = (sent_at IS NOT NULL)");
+            });
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Id).ValueGeneratedNever();
+            entity.Property(m => m.Kind).IsRequired();
+            entity.Property(m => m.ToAddress).IsRequired();
+            entity.Property(m => m.Status).IsRequired();
+            entity.Property(m => m.Attempts).HasDefaultValue(0);
+            entity.HasIndex(m => new { m.CreatedAt, m.Id })
+                .IsDescending(true, true)
+                .HasDatabaseName("ix_account_messages_created_at_id");
+        });
     }
 
     private static string KindCheck(string column) => $"{column} IN ('verification', 'magic_link', 'passcode', 'password_reset')";
@@ -140,6 +163,35 @@ internal sealed class EmailMessageRow
     public required string ToAddress { get; set; }
 
     public Guid? UserId { get; set; }
+
+    public required string Status { get; set; }
+
+    public int Attempts { get; set; }
+
+    public string? Error { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public DateTimeOffset? SentAt { get; set; }
+}
+
+/// <summary>
+/// The record of one account email, in <c>email.account_messages</c> (spec 0024): instance data, no project and no
+/// wall. It never holds a link, a token or a body.
+/// </summary>
+internal sealed class AccountMessageEntity
+{
+    public Guid Id { get; set; }
+
+    public required string Kind { get; set; }
+
+    public required string ToAddress { get; set; }
+
+    public Guid? AccountId { get; set; }
+
+    public Guid? InvitationId { get; set; }
 
     public required string Status { get; set; }
 
