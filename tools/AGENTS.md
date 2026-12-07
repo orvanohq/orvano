@@ -15,7 +15,7 @@ Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGe
 | `Orvano.SdkGen/Output/` | Writes, removes or compares the owned folders |
 | `Orvano.SdkGen.Tests/` | Reader, catalog, naming, output, command and surface wall tests |
 | `fixtures/sdk-contract/` | A small fixture contract that reaches every construct the generator accepts; `--fixture` writes from it |
-| `Orvano.SdkTestServer/` | Starts Postgres 17, Mailpit (Testcontainers) and the OIDC stub, runs `Orvano.Host` on a free `127.0.0.1` port pointed at the stub, provisions it through the public API (both OAuth providers saved with their native client IDs, and the `ios` and `android` platforms `com.orvano.example`, spec 0025) and writes `.sdk-test-server.json` |
+| `Orvano.SdkTestServer/` | Starts Postgres 17, Mailpit (Testcontainers) and the OIDC stub, runs `Orvano.Host` on a free `127.0.0.1` port pointed at the stub, provisions it through the public API (both OAuth providers saved with their native client IDs, and the `ios` and `android` platforms `com.orvano.example`, spec 0025; and from spec 0026 a forwarding key holding only `auth.forward_client_ip`) and writes `.sdk-test-server.json`, `forwarding_key` included |
 | `Orvano.OidcStub/` | A class library: a Kestrel OpenID provider on `127.0.0.1` serving `/google` and `/apple` (discovery, JWKS, `/authorize` that approves at once as the set `Account`, `/token` that checks the client secret or the Apple JWT, PKCE and `redirect_uri`), with `StubFault`s for each failure the callback handles; `/{google|apple}/native_token` mints the ID token a native sheet would give (spec 0025) |
 
 ## Commands
@@ -49,5 +49,6 @@ No credible Scriban skill exists (searched 2026-12-05; the two found are tied to
 - [0007 Contract pipeline](../docs/specs/0007-contract-pipeline/index.md)
 - [0020 Dart SDK core](../docs/specs/0020-dart-sdk-core/index.md) (the SDK test server)
 - [0022 Google and Apple sign in](../docs/specs/0022-google-apple-sign-in/index.md) (the OIDC stub)
+- [0026 Auth abuse protection](../docs/specs/0026-auth-abuse-protection/index.md) (the test server's forwarding key)
 
 _Drafted by /sync from the introducing change, worth a quick human pass._

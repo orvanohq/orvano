@@ -16,9 +16,10 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/auth/` | `SessionGate`, the session and setup queries (`session.ts`, `safeNext`), `AccountMenu`, `ChangePasswordDialog`, the entry form parts, `useRole()` and `hasRole()` (`roles.ts`), `RoleChangeNotice` |
 | `src/members/` | The Members page (spec 0011): the member table with admin controls, the invite and link dialogs, pending invitations |
 | `src/projects/` | The Projects page (spec 0012): project cards, the New project dialog, and the project queries and changes (`useProjectsQuery`, `useProject`, `createProject`, `renameProject`, `deleteProject`, `nameSchema`) |
-| `src/project-settings/` | The project Settings page (spec 0012): General (rename), Platforms (the list, the platform dialog, `platforms.ts`), Members (read only) and Delete project (typed name); spec 0013 adds API keys (`api-keys.ts` with the scope list that mirrors `ApiScopes`, the create and roll dialogs and the secret view) between Platforms and Members; spec 0016 adds Signing keys (`signing-keys.ts`, `signing-keys-section.tsx`, `rotate-key-dialog.tsx`, with the revoke dialog) between API keys and Members |
+| `src/project-settings/` | The project Settings page (spec 0012): General (rename), Platforms (the list, the platform dialog, `platforms.ts`), Members (read only) and Delete project (typed name); spec 0013 adds API keys (`api-keys.ts` with the scope list that mirrors `ApiScopes`, the create and roll dialogs and the secret view) between Platforms and Members; spec 0026 adds `auth.forward_client_ip` to the create dialog apart from the service scopes, exclusive both ways and left out of "Select all" (`workScopes`, `forwardScope`); spec 0016 adds Signing keys (`signing-keys.ts`, `signing-keys-section.tsx`, `rotate-key-dialog.tsx`, with the revoke dialog) between API keys and Members |
 | `src/audit-log/` | The Audit log page (spec 0014): every filter in the page address (`filters.ts`, Zod, the API's parameter names plus `range`), the TanStack infinite list that fixes a relative range to one `occurred_from`, the five column table, the filter bar with "More filters", and the side sheet opened by `?event=aud_…`; project names come from `useAllProjects()` in `src/projects/projects.ts`, which walks every page of projects |
 | `src/instance-settings/`, `src/auth-email/` | Spec 0017: the Instance settings page and its Email section (`smtp.ts`, save, the test email with the SMTP server's answer, remove); the project Auth page with Email templates (the four tabs, live preview from `render.ts`, save, reset, test) and Recent emails (`emails.ts`, the infinite list with "Load more") |
+| `src/auth-security/` | Spec 0026: the project Auth Security page at `/console/project/auth/security/` (the seven limits, the sign in lock, the password rules; Save sends only changed fields, Reset sends `null` for one row and moves focus to that row's first field); `security.ts` holds the query and the save. `src/auth-email/auth-tabs.tsx` is the Emails and Security tab strip both Auth pages render |
 | `src/app/globals.css` | Tailwind entry: imports the tokens, the dark variant, the shadcn mapping onto tokens, the reduced motion rule |
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
 | `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone, and an optional `minRole` that hides it from lower roles); rails, drawer, stubs and titles read it |
@@ -28,7 +29,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/app/(console)/kit/` | `/console/kit/`, every base component and state; not linked from the rails |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
 | `scripts/serve-export.mjs` | Serves `out/` at `/console` with the host's rules, for Playwright and for looking at a build |
-| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin), `/v1/members`, `/v1/projects` and `/v1/projects/{id}` (one `sampleProject`) and `/v1/platforms`, `/v1/api_keys`, `/v1/signing_keys` and `/v1/audit_events` (empty), signed in by default; each recorded request also keeps its query string in `search` |
+| `tests/fixtures.ts` | The Playwright `test` with an automatic `api` mock (`ApiMock`) for `/v1/setup`, `/v1/account/session` (an admin), `/v1/members`, `/v1/projects` and `/v1/projects/{id}` (one `sampleProject`) and `/v1/platforms`, `/v1/api_keys`, `/v1/signing_keys` and `/v1/audit_events` (empty), and `/v1/auth/security_settings` (`sampleSecurity`, spec 0026), signed in by default; each recorded request also keeps its query string in `search` |
 
 ## Commands
 
@@ -94,6 +95,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0017 SMTP and auth emails](../docs/specs/0017-smtp-auth-emails/index.md)
 - [0019 TypeScript SDK core](../docs/specs/0019-typescript-sdk-core/index.md)
 - [0024 Console account emails](../docs/specs/0024-console-account-emails/index.md)
+- [0026 Auth abuse protection](../docs/specs/0026-auth-abuse-protection/index.md)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 
