@@ -115,7 +115,6 @@ function template(
   };
 }
 
-/** `GET /v1/email/auth_templates` with the four defaults and SMTP set up (spec 0017, AC-7). */
 /** A project's auth security settings (spec 0026): the defaults, with one limit on a custom 20 minute window. */
 export const sampleSecurity: SecuritySettings = {
   limits: {
@@ -133,6 +132,7 @@ export const sampleSecurity: SecuritySettings = {
   updated_at: "2026-12-06T10:00:00.000000Z",
 };
 
+/** `GET /v1/email/auth_templates` with the four defaults and SMTP set up (spec 0017, AC-7). */
 export const sampleTemplates: AuthTemplateList = {
   templates: [
     template("verification", "link", "Confirm your email for {{app_name}}"),
