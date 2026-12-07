@@ -133,7 +133,7 @@ Each module owns one Postgres schema (`auth`, `db_meta`, `storage`, `functions`,
 
 Status: **locked** for v1.
 
-- **Methods:** email + password (with verification email and password reset), magic link, one-time passcode by email, Google sign-in, Apple sign-in. Google and Apple use OAuth/OIDC with PKCE; the Flutter SDK uses native Sign in with Apple and Google sign-in where available.
+- **Methods:** email + password (with verification email and password reset), magic link, one-time passcode by email, Google sign-in, Apple sign-in. A magic link or passcode makes the user on first use, already verified, and clears a password set before the email was proven (spec 0021). Google and Apple use OAuth/OIDC with PKCE; the Flutter SDK uses native Sign in with Apple and Google sign-in where available.
 - **Sessions:** short-lived access JWT (15 min, ES256, per-project signing key with rotation and a JWKS endpoint) plus a rotating refresh token stored hashed. Sign out and sign out of all devices. Web uses httpOnly cookies through the Next.js SDK; mobile stores tokens in secure storage.
 - **Account linking:** an OAuth sign-in whose verified email matches an existing account joins that account instead of creating a duplicate.
 - **User labels:** simple tags (`admin`, `pro`) set by server keys or the console, usable in permissions as `label:<label>`.

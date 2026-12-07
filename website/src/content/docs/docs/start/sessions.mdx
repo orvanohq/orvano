@@ -18,7 +18,7 @@ The examples use `https://orvano.example.com`. Put your own server's address in 
 
 ## Start a session from your backend
 
-[Email and password](/docs/start/password-sign-in/) sign in ends in this same session, and so will magic links, Google and Apple in later releases. If you bring your own sign in, your backend starts the session itself with a [server key](/docs/start/api-keys/) that holds `auth.read` and `auth.write`:
+[Email and password](/docs/start/password-sign-in/) sign in ends in this same session, and so do [magic links and codes](/docs/start/passwordless-sign-in/); Google and Apple come in later releases. If you bring your own sign in, your backend starts the session itself with a [server key](/docs/start/api-keys/) that holds `auth.read` and `auth.write`:
 
 1. `POST /v1/users` creates the user, with an optional `email`. An email is unique within the project; a second user with the same email answers `409` `user.email_taken`.
 2. `POST /v1/users/{user_id}/sessions` starts a session and answers both tokens. You may pass the user's `ip` and `user_agent` as your backend saw them.
