@@ -96,6 +96,9 @@ test.describe("AC-1: addresses", () => {
       );
     }
     expect(sitemap).toContain("<loc>https://orvano.dev/docs/sdks/dart/</loc>");
+    expect(sitemap).toContain(
+      "<loc>https://orvano.dev/docs/sdks/nextjs/</loc>",
+    );
   });
 });
 
@@ -339,7 +342,8 @@ test.describe("AC-6: the docs home", () => {
   // spec 0011 adds Members and roles; spec 0012 adds Projects and platforms; spec 0013 adds API keys; spec 0014
   // adds Audit log; spec 0016 adds Sessions and tokens after API keys; spec 0017 adds Email after Audit log;
   // spec 0018 adds Email and password sign in after Sessions and tokens; spec 0019 adds SDKs, with TypeScript SDK, last;
-  // spec 0020 adds Dart SDK after it; spec 0021 adds Magic link and passcode sign in after Email and password sign in.
+  // spec 0020 adds Dart SDK after it; spec 0021 adds Magic link and passcode sign in after Email and password sign in;
+  // spec 0023 adds Next.js after TypeScript SDK.
   test("the sidebar starts with Start here, holding Overview, Check your server, First run, Members and roles, Projects and platforms, API keys, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Audit log and Email, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
@@ -375,6 +379,7 @@ test.describe("AC-6: the docs home", () => {
       "Rate limits",
       "Contract",
       "TypeScript SDK",
+      "Next.js",
       "Dart SDK",
     ]);
   });

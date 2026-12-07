@@ -420,6 +420,9 @@ importers:
       '@types/node':
         specifier: ^26
         version: 26.6.11
+      '@types/react':
+        specifier: ^19
+        version: 19.3.3
       eslint:
         specifier: ^10.15.0
         version: 10.15.0(jiti@2.7.0)
@@ -429,9 +432,15 @@ importers:
       globals:
         specifier: ^17.14.0
         version: 17.14.0
+      next:
+        specifier: 16.4.6
+        version: 16.4.6(@babel/core@7.29.13)(@playwright/test@1.65.1)(@types/node@26.6.11)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       orvano:
         specifier: workspace:*
         version: link:../sdks/ts/orvano
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

@@ -19,10 +19,11 @@ interface Props {
 // One line per language. A new language adds its extension here and its folder under samples/.
 const languages: Record<string, string> = {
   ".ts": "ts",
+  ".tsx": "tsx",
   ".dart": "dart",
 };
 
-const samples = import.meta.glob<string>("/samples/**/*.{ts,dart}", {
+const samples = import.meta.glob<string>("/samples/**/*.{ts,tsx,dart}", {
   query: "?raw",
   import: "default",
   eager: true,

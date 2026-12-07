@@ -1,0 +1,133 @@
+---
+title: Next.js
+description: Use Orvano in a Next.js App Router app. Sign users in with Server Actions, keep the session in httpOnly cookies, read data in Server Components, and call Orvano from client components.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The `orvano` package has helpers for Next.js 16 and later with the App Router. The session lives in two httpOnly cookies that no script on your pages can read, so a cross site scripting bug cannot steal it. Your Server Components read data as the signed in user, your Server Actions sign users in and out, and your client components call Orvano straight from the browser with a short lived access token.
+
+| Import               | For                                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `orvano/next`        | Server code: `createServerClient`, `createRouteHandlers` and the `<OrvanoProvider>` for layouts |
+| `orvano/next/proxy`  | Your `proxy.ts`: `orvanoProxy`, which keeps the cookies fresh                                   |
+| `orvano/next/client` | Client components: `useOrvano` and `useSession`                                                 |
+
+A sample app in the repository, `examples/next`, puts every piece below together.
+
+## Install
+
+The package is not on npm yet: it is published with Orvano's first release. Once it is, install it in your Next.js app with:
+
+```bash
+npm install orvano
+```
+
+Then set two variables, for example in `.env.local`:
+
+```dotenv
+NEXT_PUBLIC_ORVANO_URL=https://orvano.example.com
+NEXT_PUBLIC_ORVANO_PROJECT=prj_01hzy...
+```
+
+`NEXT_PUBLIC_ORVANO_URL` is the address the browser calls. If your server reaches Orvano by another address (`http://orvano:8080` inside Docker Compose, say), set `ORVANO_URL` too: the server helpers use it first, and the browser never sees it. Next writes `NEXT_PUBLIC_` values into the build, so set them before `next build`.
+
+Register your app's origin as a [web platform](/docs/start/projects-and-platforms/) of the project, so the browser may call Orvano and Orvano accepts your email link addresses.
+
+## The proxy
+
+Add `proxy.ts` beside your `app/` folder. Before a page renders, it checks the access token cookie and, when it is missing or has less than a minute left, refreshes the session and writes both cookies again:
+
+<Sample file="next/proxy.ts" />
+
+The `matcher` must be written out as a literal, because Next reads it when it builds your app. It skips Next's own assets and files with an extension.
+
+The proxy passes over prefetches (a refresh whose answer the router drops would lose the new tokens) and requests to the route handlers below. If Orvano does not answer within 3 seconds, the request goes on with the old cookies, and that process waits 5 seconds before it tries that session again. When Orvano says the session has ended, the proxy deletes both cookies and the page renders signed out.
+
+If your proxy also redirects, rewrites or handles locales, do that in `respond`. It gets the request headers with the fresh cookies; pass them on, and the proxy adds the cookies to whatever response you build:
+
+<Sample file="next/proxy-respond.ts" />
+
+## The route handlers
+
+Your client components get their access token from a route in your app. Add one file:
+
+<Sample file="next/route.ts" />
+
+It answers `POST /api/orvano/token` and `POST /api/orvano/sign-out`, and only to pages of your own site (a request from another site gets `403` `sdk.cross_site_request`). If your app sets a Next `basePath`, or you put the file elsewhere, pass the path the browser fetches as `apiPath` to `createRouteHandlers` and to `<OrvanoProvider>`, for example `apiPath: "/docs/api/orvano"`.
+
+## The provider
+
+Wrap your app in `<OrvanoProvider>` in the root layout. It reads `NEXT_PUBLIC_ORVANO_URL` and `NEXT_PUBLIC_ORVANO_PROJECT`, reads no cookie, so static pages stay static, and makes one browser client for your client components:
+
+<Sample file="next/layout.tsx" />
+
+## Read data in Server Components
+
+`createServerClient()` answers a client that calls Orvano as the user of the current request, with the access token from the cookie:
+
+<Sample file="next/page.tsx" />
+
+`session.get()` answers `{ user, session }`, or `null` when no one is signed in. Within one render, every call for the same token shares one request. `session.getAccessToken()` answers the cookie's token for your own API.
+
+Server Components never refresh the session: the proxy did that before the page rendered. A call that still finds the token expired throws `auth.token_expired`. Never call `createServerClient` inside `"use cache"`: it reads the request's cookies, and a cached result would show one user's data to another.
+
+## Sign in and out in Server Actions
+
+Sign in, sign up, password reset and sign out run on the server, in a Server Action or a Route Handler, where Next lets the helpers write cookies:
+
+<Sample file="next/actions.ts" />
+
+Every answer that starts a session writes both cookies before the call returns, and answers `access_token` and `refresh_token` as `null`. So a Server Action can return the result to the page without sending a token to the browser. In a Server Component, where Next refuses to write cookies, such a call throws `sdk.cookies_read_only`.
+
+`session.signOut()` ends the session at Orvano and always deletes both cookies. With `{ everywhere: true }` it ends every session of the user, and throws when Orvano could not confirm that, so you can tell the user other devices may still be signed in.
+
+## Email links
+
+Magic link, verification and password reset emails link to your app with `orvano_token` and `orvano_action` in the address. Point the `redirect_url` of a magic link at a landing page that signs in only when the user presses a button. Mail scanners open links to check them, and a page that signed in on opening would spend the link for them:
+
+<Sample file="next/confirm-page.tsx" />
+
+`handleEmailLink` reads the token from a form, a URL, `URLSearchParams` or a page's `searchParams`. For a magic link it signs in and writes the cookies; for `verify_email` it verifies the email; for a password reset it answers `{ action, token }` for your reset form. It answers `null` when there is no token.
+
+## Client components
+
+`useOrvano()` answers the browser client, with every client method, and `useSession()` answers `{ status, user, session }`, where `status` is `loading`, `signed_in` or `signed_out`:
+
+<Sample file="next/client-session.tsx" />
+
+The browser client holds an access token in memory only. When a call needs one, it asks your token route, which refreshes the session when needed and answers a token with the user and session. It asks again after the page loads, when the window gains focus after a minute, on every navigation, and when Orvano says the session ended.
+
+- After `session.signOut()`, call `router.refresh()` so your Server Components render without the cookies.
+- After a Server Action that signs in or out without navigating, call `useOrvano().session.refresh()` so `useSession()` catches up. An action that redirects needs nothing: the provider asks again on the new path.
+- `useSession()` answers `loading` while the page renders on the server, and the browser client sends nothing there: calling it during server rendering throws `sdk.browser_only`.
+
+The provider follows navigation with `usePathname()`. If you turn on `cacheComponents`, put dynamic parts of your layout inside `<Suspense>` as Next asks; the provider itself needs nothing more.
+
+### What the browser client refuses
+
+The browser client refuses every sign in, sign up, password reset and token refresh, and `auth.endSession` and `auth.endSessions`, with `OrvanoError` code `sdk.server_only`, before sending anything. Their answers hold the refresh token, which must only ever reach the cookies; and a session the browser ended itself would leave the cookies behind. Use a Server Action, or `session.signOut()`. Sends that hold no secret, such as `auth.sendMagicLink` or `auth.sendPasswordReset`, work from the browser.
+
+## Things to know
+
+**The server's address.** Sign ins, sign ups and refreshes go from your Next.js server to Orvano, so Orvano counts them by your server's address, not the user's: the [rate limit](/docs/api/rate-limits/) for callers with no sign in (`Api__RateLimits__Anonymous`, 120 a minute by default) is shared by all your users, and sessions record your server's address. Raise the limit to fit your traffic. The helpers send the user's `User-Agent`, so sessions still name the browser.
+
+**Local development.** Both cookies are `Secure` with the `__Host-` prefix. Chrome and Firefox keep such cookies on `http://localhost`; Safari does not, so run `next dev --experimental-https` there.
+
+**Caching.** A response that refreshed the session carries `Cache-Control: private, no-store`, so a CDN never stores one user's cookies. Never cache a response that has `Set-Cookie` in your own code either.
+
+**The security model.** The refresh token lives only in an httpOnly cookie and travels only between your server and Orvano. The access token reaches the browser's memory for at most its lifetime (15 minutes by default) and is never stored. Cookies are `SameSite=Lax`, and the route handlers answer only your own pages. Orvano checks every token itself; the helpers read a token's expiry only to decide when to refresh.
+
+**Server keys.** For work that is not done as a user (an admin page, a job), use `createAdminClient` from `orvano/server` with a server key, as the [TypeScript SDK](/docs/sdks/typescript/) page shows. Keep the key in a server only variable, never one starting with `NEXT_PUBLIC_`.
+
+## Errors
+
+The helpers throw the same `OrvanoError` classes as the [TypeScript SDK](/docs/sdks/typescript/#errors). Errors the helpers make themselves carry a `code`:
+
+| Code                      | When                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `sdk.server_only`         | The browser client refused a call that runs on the server                                 |
+| `sdk.browser_only`        | The browser client was called while the page rendered on the server                       |
+| `sdk.cookies_read_only`   | A sign in or sign out ran where Next refuses to write cookies, such as a Server Component |
+| `sdk.session_unavailable` | Orvano could not refresh or read the session, or could not confirm a sign out everywhere  |
+| `sdk.cross_site_request`  | Another site called your route handlers                                                   |
