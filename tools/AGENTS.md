@@ -15,8 +15,8 @@ Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGe
 | `Orvano.SdkGen/Output/` | Writes, removes or compares the owned folders |
 | `Orvano.SdkGen.Tests/` | Reader, catalog, naming, output, command and surface wall tests |
 | `fixtures/sdk-contract/` | A small fixture contract that reaches every construct the generator accepts; `--fixture` writes from it |
-| `Orvano.SdkTestServer/` | Starts Postgres 17, Mailpit (Testcontainers) and the OIDC stub, runs `Orvano.Host` on a free `127.0.0.1` port pointed at the stub, provisions it through the public API (both OAuth providers saved) and writes `.sdk-test-server.json` |
-| `Orvano.OidcStub/` | A class library: a Kestrel OpenID provider on `127.0.0.1` serving `/google` and `/apple` (discovery, JWKS, `/authorize` that approves at once as the set `Account`, `/token` that checks the client secret or the Apple JWT, PKCE and `redirect_uri`), with `StubFault`s for each failure the callback handles |
+| `Orvano.SdkTestServer/` | Starts Postgres 17, Mailpit (Testcontainers) and the OIDC stub, runs `Orvano.Host` on a free `127.0.0.1` port pointed at the stub, provisions it through the public API (both OAuth providers saved with their native client IDs, and the `ios` and `android` platforms `com.orvano.example`, spec 0025) and writes `.sdk-test-server.json` |
+| `Orvano.OidcStub/` | A class library: a Kestrel OpenID provider on `127.0.0.1` serving `/google` and `/apple` (discovery, JWKS, `/authorize` that approves at once as the set `Account`, `/token` that checks the client secret or the Apple JWT, PKCE and `redirect_uri`), with `StubFault`s for each failure the callback handles; `/{google|apple}/native_token` mints the ID token a native sheet would give (spec 0025) |
 
 ## Commands
 

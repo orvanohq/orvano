@@ -46,7 +46,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 23 | Magic link & email passcode | M2 | done |
 | 24 | Google & Apple sign in | M2 | done |
 | 25 | Next.js helpers | M2 | done |
-| 26 | Flutter SDK | M2 | in-progress |
+| 26 | Flutter SDK | M2 | done |
 | 27 | Auth abuse protection | M2 | planned |
 | 28 | User management & labels | M2 | planned |
 | 29 | Permission engine & RLS | M3 | planned |
