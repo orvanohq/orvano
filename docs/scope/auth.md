@@ -55,6 +55,7 @@ Sign in with Google or Apple, with account linking by verified email.
 ### 27. Auth abuse protection · needs a decision · Beta
 Rate limits on the endpoints attackers hammer, and the settings page that controls them.
 **Done when:** sign in, sign up, magic link and passcode sends are limited per IP and per email, answering `429` with `Retry-After`; the console security settings page shows and changes the limits and password rules.
+**From spec 0023:** apps that sign users in from their server (Next.js through `orvano/next`) reach Orvano from one address; add a trusted way for a server key to name the end user's IP, so limits and session IPs see the real user.
 - [ ] Design it (spec): `/architect auth abuse protection`
 
 ### 28. User management & labels · needs a decision · Beta
