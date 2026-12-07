@@ -73,12 +73,13 @@ On a server, never make a `createClient` client at module scope: its session wou
 
 ## Email links
 
-Verification and password reset emails link to your app with `orvano_token` and `orvano_action` added to the address. On the page the link opens, call `client.handleEmailLink()`. It removes both parameters from the address bar first, then:
+Verification, password reset and [magic link](/docs/start/passwordless-sign-in/) emails link to your app with `orvano_token` and `orvano_action` added to the address. On the page the link opens, call `client.handleEmailLink()`. It removes both parameters from the address bar first, then:
 
 | `action`         | What happens                                                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `verify_email`   | Verifies the email and answers `{ action, user }`                                                                                 |
 | `reset_password` | Answers `{ action, token }`: ask for a new password, then call `auth.resetPassword({ token, password })`, which signs the user in |
+| `magic_link`     | Signs the user in and answers `{ action, user }`                                                                                  |
 
 It answers `null` when the address holds no link, and calling it twice for the same address (React runs effects twice in development) answers the same result.
 
