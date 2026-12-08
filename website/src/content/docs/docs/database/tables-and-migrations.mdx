@@ -1,0 +1,132 @@
+---
+title: Tables and migrations
+description: Create and change your project's tables with migrations you plan, read and then apply, with nine column types, indexes and relations.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every project has its own Postgres schema. You give it tables by writing a **migration**: a list of typed operations such as "create table `posts`" or "add a `title` column". Orvano turns them into SQL itself, so you never send raw SQL, and nothing changes until you apply the plan.
+
+A migration has two steps:
+
+1. **Plan.** Orvano checks the operations against the current schema and answers the SQL it would run, any warnings, and a migration ID. Nothing in your tables changes yet.
+2. **Apply.** Orvano plans again against the schema as it is now, and if the SQL is still the same, runs it in one transaction. Either every statement runs, or none does.
+
+A developer or admin plans, applies and discards; a viewer can read the schema and the migrations. The examples use `https://orvano.example.com`, and every call names its project in the `Orvano-Project` header.
+
+<Sample file="typescript/plan-and-apply-migration.ts" />
+
+## What every table has
+
+Each table starts with four columns you cannot change or drop:
+
+| Column       | Type     | What it holds                                                                |
+| ------------ | -------- | ---------------------------------------------------------------------------- |
+| `id`         | uuid     | The primary key, a time ordered UUIDv7 made for you on insert                |
+| `created_at` | datetime | When the row was made                                                        |
+| `updated_at` | datetime | When the row last changed, kept current by Orvano on every update            |
+| `owner_id`   | uuid     | Empty for now; the user who owns the row, used by access rules (coming soon) |
+
+Row level security is on for every table, and no rule allows anything yet. So for now only your server side code, through the project's owner role, reads and writes rows. Access rules arrive in a later release and build on `owner_id`.
+
+## Column types
+
+| Type       | Stored as                                     | Default you can give                                        |
+| ---------- | --------------------------------------------- | ----------------------------------------------------------- |
+| `text`     | `text`                                        | A string up to 1,000 characters                             |
+| `integer`  | `bigint`                                      | A whole number, such as `42`                                |
+| `decimal`  | `numeric`, no rounding                        | A string of digits, such as `"12.50"`                       |
+| `boolean`  | `boolean`                                     | `true` or `false`                                           |
+| `datetime` | `timestamptz`                                 | `"now"`, or a time with an offset: `"2026-12-08T10:00:00Z"` |
+| `json`     | `jsonb`                                       | Any JSON value except `null`                                |
+| `enum`     | `text` that must be one of `values`           | One of its `values`                                         |
+| `file`     | `uuid` (linked to Storage in a later release) | None                                                        |
+| `relation` | `uuid` pointing at another table's `id`       | None                                                        |
+
+A column is optional unless you set `required: true`. Adding a required column to a table that already holds rows needs a default.
+
+## Operations
+
+| `type`          | Fields                                                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `create_table`  | `table`                                                                                                              |
+| `rename_table`  | `table`, `new_name`                                                                                                  |
+| `drop_table`    | `table`                                                                                                              |
+| `add_column`    | `table`, `column`, `column_type`, and as needed `required`, `default`, `values`, `references`, `on_delete`, `unique` |
+| `rename_column` | `table`, `column`, `new_name`                                                                                        |
+| `alter_column`  | `table`, `column`, and one or more of `required`, `default`, `drop_default: true`, `values`, `on_delete`             |
+| `drop_column`   | `table`, `column`                                                                                                    |
+| `create_index`  | `table`, `columns` (1 to 8), `unique`                                                                                |
+| `drop_index`    | `table`, `index`                                                                                                     |
+
+Names are lowercase letters, digits and underscores, start with a letter and are at most 63 characters. A few are kept for Orvano: tables named `tables`, `migrations`, `schema`, `transactions` or `types`, the four system columns, and anything starting with `orvano_` or `pg_`.
+
+Operations run in order, so a later one sees an earlier one: create `authors`, then create `posts` with a relation to it, in one migration.
+
+### Relations
+
+A `relation` column names its target in `references`: another table, one made earlier in the same migration, or its own table. `on_delete` says what happens to this row when the target row is deleted:
+
+- `restrict` (the default): the delete is refused while rows point at it.
+- `cascade`: these rows are deleted too.
+- `set_null`: the column is cleared. A required column cannot use it.
+
+Every relation column gets its own index. You cannot drop a table that another table still points at; drop or change the pointing column first, earlier in the same migration if you like.
+
+### Indexes
+
+Indexes are named for you: `posts_title_idx`, or `posts_title_key` when unique. Very long names are shortened with a short hash so they fit Postgres's 63 character limit. Set `unique: true` on `add_column` or `create_index` to refuse duplicates. A `json` column cannot be indexed.
+
+## Read the plan before you apply
+
+A plan lists `warnings`, each with the operation's position, a `kind`, the `target` and a message:
+
+| Kind          | Means                                                                              |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `destructive` | A table or column and all its data will be dropped                                 |
+| `breaking`    | A rename, or enum values removed: apps that use the old name or value stop working |
+| `may_fail`    | It depends on your data, such as a unique index over duplicates                    |
+| `locks`       | The table is locked for reads and writes while the migration runs                  |
+
+A plan that drops something sets `destructive: true` and lists each dropped name in `confirm`, such as `posts` or `posts.title`. Apply then needs exactly that list back:
+
+```json
+{ "confirm": ["posts.title"] }
+```
+
+Anything else, a missing name or an extra one, answers `422` `db.confirmation_required`, and nothing runs. Dropping something you made earlier in the same migration needs no confirmation.
+
+## When apply refuses or fails
+
+- **The schema moved on.** Another migration was applied after you planned: `409` `db.plan_stale`. A plan read with `GET` shows `stale: true`. Plan again.
+- **Two applies at once.** One runs; the other gets `db.plan_stale`, or `409` `db.apply_in_progress` with `Retry-After`.
+- **A statement fails**, for example a unique index over duplicates or `required` on a column that holds empty values: `422` `db.migration_failed`. The one entry in `errors` names the statement (`sql[3]`), its Postgres error code, and Postgres's message. Everything rolls back: the tables, the schema version and the plan are as they were, so you can fix the data and apply the same plan again.
+- **The plan expired.** A plan lives 24 hours: `409` `db.migration_expired`. Plan again, or discard it.
+
+A plan with a mistake in its shape (a bad name, an unknown type, a default of the wrong type) answers `400` `request.validation_failed`; one that does not fit the schema (a missing table, a name already taken) answers `422` `db.migration_invalid`. Both list every problem at once, each naming its field, such as `operations[2].column`.
+
+## Try it first
+
+Send `Orvano-Dry-Run: true` on the plan to see the plan without storing it. On apply, a dry run runs every statement for real and then rolls back, so it catches a statement that would fail on your data; the SQL it ran is in `effects.sql`. See [Dry runs](/docs/api/dry-runs/).
+
+`Idempotency-Key` works on plan, apply and discard: a retry answers the first result. See [Safe retries](/docs/api/idempotency/).
+
+## Read the schema and the history
+
+```http
+GET /v1/db/schema
+GET /v1/db/tables/posts
+GET /v1/db/migrations?status=planned
+GET /v1/db/migrations/mig_01jf8k2m4q0000000000000000
+DELETE /v1/db/migrations/mig_01jf8k2m4q0000000000000000
+```
+
+The schema has a `version`, which goes up by one with each applied migration, and every table with its columns and indexes (system ones marked `system`). The migration list is newest first and [paged](/docs/api/pagination/); `status` is `planned`, `applied` or `expired`. Applied migrations stay in the history for good. Planned ones you no longer need can be discarded, and those expired for over a week are removed for you.
+
+## Limits
+
+- 500 tables per project, 100 columns per table besides the four system ones, 32 indexes per table.
+- 500 operations per migration, 100 values per enum, 200,000 characters of SQL per migration.
+- 100 open plans per project. Stale and expired plans do not count.
+
+Changing a column's type, and building an index without locking the table, are not supported yet.

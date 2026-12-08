@@ -129,7 +129,7 @@ One permission language across database, storage and functions, compiled to Post
 
 ### Config as code
 
-`orvano.json` at the app's repo root declares tables, buckets, functions, sites, webhooks, messaging topics and auth settings. Database changes live in `orvano/migrations/*.sql` (or generated from the JSON). `orvano plan` shows a diff; `orvano apply` executes it. The console writes to the same model and can export it, so a project created by clicking can be pulled into Git.
+`orvano.json` at the app's repo root declares tables, buckets, functions, sites, webhooks, messaging topics and auth settings. Database changes are typed migration operations, planned and applied through the API; `orvano/migrations/` holds them as operation lists with their SQL preview beside, not hand written SQL (spec 0028). `orvano plan` shows a diff; `orvano apply` executes it. The console writes to the same model and can export it, so a project created by clicking can be pulled into Git.
 
 ## Service designs
 
@@ -154,13 +154,13 @@ Status: **locked** for v1.
 
 Status: **locked** for v1.
 
-- **Model:** a table is a real Postgres table in the project's schema, with automatic `id` (UUIDv7), `created_at` and `updated_at`. Column types: text, integer, decimal, boolean, datetime, json, enum, file (storage reference), relation (one-to-many foreign key).
+- **Model:** a table is a real Postgres table in the project's schema, with automatic `id` (UUIDv7), `created_at`, `updated_at` and `owner_id`. Column types: text, integer (64 bit), decimal, boolean, datetime, json, enum (text with a check), file (storage reference), relation (one-to-many foreign key). No column type changes in v1 (spec 0028).
 - **Indexes:** single, composite and unique.
 - **API:** auto-generated REST per table: `GET /v1/db/{table}?filter=&sort=&select=&limit=&cursor=`, `GET /v1/db/{table}/{id}`, `POST`, `PATCH`, `DELETE`, plus bulk insert. Filters: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `contains` (case-insensitive), `is_null`. Sorting, cursor pagination and an optional total count. The filter grammar is a small typed AST parsed in .NET and turned into parameterized SQL, never string concatenation.
 - **Relations:** `select=*,author(name,avatar)` expands foreign keys one level deep. Many-to-many is modelled with a join table.
 - **Permissions:** table-level rules per action (`any`, `guests`, `users`, `user:<id>`, `label:<label>`) plus an owner rule ("only the row's owner", via an `owner_id` column set automatically on create). Compiled to Postgres RLS. Each request runs in a transaction with `SET LOCAL role` and `SET LOCAL orvano.claims`.
 - **Transactions:** server-side only (server API keys and functions) through `POST /v1/db/transactions`. Client SDKs do single writes and bulk inserts.
-- **Schema changes:** only through migrations (console, CLI or MCP each create one). Each has `plan` (SQL preview, destructive-change warning) and `apply`. Dropping a column or table always needs an explicit confirmation; for agents it goes to the approval queue.
+- **Schema changes:** only through migrations (console, CLI or MCP each create one). Each has `plan` (SQL preview, destructive-change warning) and `apply`; a plan has an ID, expires after 24 hours, and goes stale when the schema moves on (spec 0028). Dropping a column or table always needs an explicit confirmation; for agents it goes to the approval queue.
 - **Typed clients:** `orvano types` generates Dart and TypeScript models.
 - **Backups:** nightly `pg_dump` to local disk or S3 with configurable retention; `orvano db backup` and `orvano db restore` in the CLI.
 - **Console:** spreadsheet-style table editor, schema editor, migration history with diffs, read-only SQL console (SELECT only, run in a read-only transaction with a statement timeout).
