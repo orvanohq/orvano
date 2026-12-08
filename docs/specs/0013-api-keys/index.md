@@ -9,6 +9,8 @@
 
 > Amended 2026-12-05 by [spec 0016](../0016-sessions-tokens/index.md): the handoff and the follow up are done: `UserTokenIdentifyStage` at order 120 takes a bearer that is not `ork_` or `ora_`, and `Orvano-Project` stays required on `client` operations.
 
+> Amended 2026-12-08 by [spec 0030](../0030-permission-engine-rls/index.md): the `admin` scope is read by `ICallerDatabase` through `PermissionScopes.Admin` (`"admin"`); feature 38 adds it to agent tokens. It is not in `ApiScopes.All`, since a key bypasses rules anyway. Handed row 29 is done: an `api_key` caller runs as `prj_<s>_owner` after its scope check.
+
 ## Summary
 
 This spec gives a project server keys: long random secrets (`ork_…`) that a backend sends as a bearer token (a secret in the `Authorization` header) to call Orvano without a person signed in. A key is shown once, stored only as a hash, bound to one project, limited to an explicit list of scopes (named permissions such as `database.read`), and can expire, be revoked, or be rolled (replaced by a new key while the old one keeps working for a grace period). Keys skip permission rules, so the scope list is the only limit on them; that is why every `client` and `server` endpoint must name the one scope it needs, and a test fails the build when one does not. For building, this means one table, one narrow database function, one new pipeline stage, three new steps in the existing `Authorize` stage, seven endpoints and an API keys section on the console Settings page.

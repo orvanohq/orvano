@@ -94,7 +94,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `server/src/Modules/Orvano.Modules.Database/` | `set_rules` in `MigrationOperation` (`Rules`), `OperationValidator`, `MigrationPlanner` (statements, warnings, `no_change`), `Schema/SchemaDocument.cs` (`TableModel.Rules`), `SchemaEndpoints` bodies |
 | `server/src/Orvano.Contracts/IEndUserClaims.cs` | `ToClaimsJson()` removed |
 | `server/src/Orvano.ServiceDefaults/Extensions.cs` | `Orvano.Permissions` in `OrvanoMeters` |
-| `server/tests/` | `PermissionUnitTests` (principals, compiler, evaluator), `Orvano.IntegrationTests/Permission*Tests.cs` (`PermissionThreadTests`, `PermissionRulesTests`, `PermissionIsolationTests`, `PermissionEquivalenceTests`, `PermissionCallerTests`), probe endpoints `/v1/test/rows/{table}` in `Support/ProbeEndpoints.cs`, `Orvano.ArchitectureTests/TenantAccessAllowListTests.cs` (extends `DdlAllowListTests`) |
+| `server/tests/` | `PermissionUnitTests` (principals, compiler, evaluator), `Orvano.IntegrationTests/Permission*Tests.cs` (`PermissionThreadTests`, `PermissionRulesTests`, `PermissionIsolationTests`, `PermissionEquivalenceTests`, `PermissionCallerTests`), probe endpoints `/v1/test/rows/{table}` in `Support/PermissionTestSupport.cs`, `Orvano.ArchitectureTests/TenantAccessAllowListTests.cs` (extends `DdlAllowListTests`) |
 | `contract/`, `sdks/` | Regenerated |
 | `website/src/content/docs/docs/database/permissions.mdx`, `website/samples/typescript/set-table-rules.ts`, `website/astro.config.mjs`, `website/tests/docs.spec.ts` | Docs page after Tables and migrations in the Database group, its sample, the sidebar test |
 
@@ -360,7 +360,7 @@ Meter `Orvano.Permissions`: `orvano.permissions.transactions` (counter, tags `ac
 
 ## Follow-up
 
-- [ ] Amend `docs/design/spec.md` (Permissions, Database), specs 0005, 0013, 0016, 0027 and 0028 as in *Where this spec changes earlier documents* (in `/develop`'s close)
+- [x] Amend `docs/design/spec.md` (Permissions, Database), specs 0005, 0013, 0016, 0027 and 0028 as in *Where this spec changes earlier documents* (in `/develop`'s close)
 - [x] Add "Rules on other columns" to the Database scope's Deferred list
 - [x] Cross check (another model) applied: the label expression (`@>`, not `ANY` over a subquery), the ownership guard trigger and the two owner evaluator for updates, the guest mark ignoring the console cookie and its behaviour at every anonymous check, members only on management endpoints, `project.mismatch` and `project.required`, `needs_read`, precise warning rules, the unique index, upsert and `RETURNING` limits, `orvano_rls` ordering, ownership and privileges, claims trimmed to `type`, `uid`, `labels`, pool reset to `''`
 - [ ] `/sync`: the `ICallerDatabase` rule in root `AGENTS.md`, the `Permissions/` folder and `orvano_rls` in `server/AGENTS.md`
