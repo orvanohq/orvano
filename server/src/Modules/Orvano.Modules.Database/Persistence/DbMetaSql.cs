@@ -28,7 +28,11 @@ internal static class DbMetaSql
 
     public static NpgsqlParameter NullableInteger(int? value) => new() { Value = value is { } v ? v : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer };
 
-    public static NpgsqlParameter Json(string value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Jsonb };
+    /// <summary>
+    /// A <c>json</c> value, kept as the exact text written. Not <c>jsonb</c>: that reorders object keys and rewrites
+    /// numbers, so a stored JSON default would render different SQL when apply plans again (spec 0028, AC-16).
+    /// </summary>
+    public static NpgsqlParameter Json(string value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Json };
 
     public static NpgsqlParameter TextArray(IReadOnlyList<string> values) => new() { Value = values.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text };
 

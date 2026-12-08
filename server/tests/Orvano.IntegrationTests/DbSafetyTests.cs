@@ -189,6 +189,52 @@ public sealed class DbSafetyTests(PostgresFixture postgres) : IClassFixture<Post
     }
 
     [Fact]
+    public async Task A_table_locked_elsewhere_fails_the_apply_on_the_lock_timeout_and_changes_nothing()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        await client.MigrateAsync(admin, project, CreateTable("posts"));
+        var plan = await client.PlannedAsync(admin, project, AddColumn("posts", "title", "text"));
+
+        await using var holder = new Npgsql.NpgsqlConnection(postgres.SuperuserFor(owner));
+        await holder.OpenAsync(Cancel);
+        await using var hold = await holder.BeginTransactionAsync(Cancel);
+        await using (var lockTable = new Npgsql.NpgsqlCommand($"LOCK TABLE \"{project}\".\"posts\" IN ACCESS SHARE MODE", holder, hold))
+        {
+            await lockTable.ExecuteNonQueryAsync(Cancel);
+        }
+
+        var failed = await ProblemAsync(await client.ApplyAsync(admin, project, plan.GetProperty("id").GetString()!), (HttpStatusCode)422, "db.migration_failed");
+        Assert.Equal("55P03", Assert.Single(failed.GetProperty("errors").EnumerateArray()).GetProperty("code").GetString());
+        await hold.RollbackAsync(Cancel);
+
+        Assert.Equal(1, (await client.SchemaAsync(admin, project)).GetProperty("version").GetInt32());
+        Assert.Equal(4, (await ColumnAsync(owner, ColumnsSql, Cancel, project, "posts")).Count);
+        Assert.Equal(2, (await JsonAsync(await client.ApplyAsync(admin, project, plan.GetProperty("id").GetString()!), HttpStatusCode.OK, Cancel)).GetProperty("version").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_json_default_postgres_would_reorder_or_rewrite_still_applies_as_planned()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+
+        // jsonb sorts keys by length and rewrites 1e2 as 100; the stored plan must keep the text, or apply sees a new plan.
+        var @default = JsonDocument.Parse("""{"qq": "a'b\\c $$;", "n": [1, 2.50, 1e2], "\u00fc": null}""").RootElement;
+        var plan = await client.PlannedAsync(admin, project, CreateTable("things"), AddColumn("things", "j", "json", @default: @default));
+        var applied = await JsonAsync(await client.ApplyAsync(admin, project, plan.GetProperty("id").GetString()!), HttpStatusCode.OK, Cancel);
+
+        Assert.Equal(1, applied.GetProperty("version").GetInt32());
+        Assert.Equal(["True"], await AsRoleAsync(host, project, "owner",
+            """INSERT INTO things DEFAULT VALUES RETURNING j = '{"qq": "a''b\\c $$;", "n": [1, 2.50, 100], "ü": null}'::jsonb"""));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM db_meta.migrations WHERE status = 'applied'", Cancel));
+    }
+
+    [Fact]
     public async Task Dry_runs_store_nothing_and_an_apply_dry_run_reports_the_sql_it_ran()
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel);

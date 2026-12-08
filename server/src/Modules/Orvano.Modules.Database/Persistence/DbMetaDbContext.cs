@@ -26,7 +26,7 @@ internal sealed class DbMetaDbContext(DbContextOptions<DbMetaDbContext> options)
             entity.ToTable("schemas", table => table.HasCheckConstraint("ck_schemas_version", "version >= 0"));
             entity.HasKey(s => s.ProjectId);
             entity.Property(s => s.ProjectId).ValueGeneratedNever();
-            entity.Property(s => s.Document).HasColumnType("jsonb").IsRequired();
+            entity.Property(s => s.Document).HasColumnType("json").IsRequired();
         });
 
         modelBuilder.Entity<MigrationRow>(entity =>
@@ -43,9 +43,9 @@ internal sealed class DbMetaDbContext(DbContextOptions<DbMetaDbContext> options)
             entity.HasKey(m => m.Id);
             entity.Property(m => m.Id).ValueGeneratedNever();
             entity.Property(m => m.Status).IsRequired();
-            entity.Property(m => m.Operations).HasColumnType("jsonb").IsRequired();
+            entity.Property(m => m.Operations).HasColumnType("json").IsRequired();
             entity.Property(m => m.Statements).IsRequired();
-            entity.Property(m => m.Warnings).HasColumnType("jsonb").IsRequired();
+            entity.Property(m => m.Warnings).HasColumnType("json").IsRequired();
             entity.Property(m => m.Confirm).IsRequired();
             entity.Property(m => m.Tables).IsRequired();
             entity.Property(m => m.PlannedByType).IsRequired();

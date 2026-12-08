@@ -12,8 +12,8 @@ using Orvano.Modules.Database.Persistence;
 namespace Orvano.Modules.Database.Persistence.Migrations
 {
     [DbContext(typeof(DbMetaDbContext))]
-    [Migration("20261208184925_InitialDbMeta")]
-    partial class InitialDbMeta
+    [Migration("20261208191829_InitialDbMeta")]
+    internal partial class InitialDbMeta
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -71,7 +71,7 @@ namespace Orvano.Modules.Database.Persistence.Migrations
 
                     b.Property<string>("Operations")
                         .IsRequired()
-                        .HasColumnType("jsonb")
+                        .HasColumnType("json")
                         .HasColumnName("operations");
 
                     b.Property<Guid?>("PlannedById")
@@ -116,7 +116,7 @@ namespace Orvano.Modules.Database.Persistence.Migrations
 
                     b.Property<string>("Warnings")
                         .IsRequired()
-                        .HasColumnType("jsonb")
+                        .HasColumnType("json")
                         .HasColumnName("warnings");
 
                     b.HasKey("Id")
@@ -156,7 +156,7 @@ namespace Orvano.Modules.Database.Persistence.Migrations
 
                     b.Property<string>("Document")
                         .IsRequired()
-                        .HasColumnType("jsonb")
+                        .HasColumnType("json")
                         .HasColumnName("document");
 
                     b.Property<DateTimeOffset>("UpdatedAt")

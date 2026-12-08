@@ -24,9 +24,9 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                     project_id = table.Column<Guid>(type: "uuid", nullable: false),
                     status = table.Column<string>(type: "text", nullable: false),
                     description = table.Column<string>(type: "text", nullable: true),
-                    operations = table.Column<string>(type: "jsonb", nullable: false),
+                    operations = table.Column<string>(type: "json", nullable: false),
                     statements = table.Column<string[]>(type: "text[]", nullable: false),
-                    warnings = table.Column<string>(type: "jsonb", nullable: false),
+                    warnings = table.Column<string>(type: "json", nullable: false),
                     confirm = table.Column<string[]>(type: "text[]", nullable: false),
                     tables = table.Column<string[]>(type: "text[]", nullable: false),
                     base_version = table.Column<int>(type: "integer", nullable: false),
@@ -59,7 +59,7 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                 {
                     project_id = table.Column<Guid>(type: "uuid", nullable: false),
                     version = table.Column<int>(type: "integer", nullable: false),
-                    document = table.Column<string>(type: "jsonb", nullable: false),
+                    document = table.Column<string>(type: "json", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
