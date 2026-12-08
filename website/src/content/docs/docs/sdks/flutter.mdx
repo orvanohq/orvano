@@ -12,12 +12,11 @@ The `orvano_flutter` package wraps the [Dart SDK](/docs/sdks/dart/) for a Flutte
 - emailed links (verify email, magic link, reset password) handled as they open your app,
 - `OrvanoProvider` and `AuthStateBuilder`, so your screens follow the sign in state.
 
-It needs Flutter 3.44 or later. The package is not on pub.dev yet; until it is, depend on it by path from a checkout of the Orvano repository:
+It needs Flutter 3.44 or later. Add it from pub.dev, naming the version that matches your server (every [release](/docs/start/install-a-release/) publishes the SDK with the same version as the server images). Name it even while you want the newest: pub.dev also holds an older stable `0.2.0` from before Orvano's alpha, which a plain `flutter pub add orvano_flutter` would pick.
 
 ```yaml title="pubspec.yaml"
 dependencies:
-  orvano_flutter:
-    path: ../orvano/sdks/dart/orvano_flutter
+  orvano_flutter: ^0.3.0-alpha.1
 ```
 
 `package:orvano_flutter/orvano_flutter.dart` exports everything `package:orvano/orvano.dart` does, so you import only this one. It never exports the server library: an app holds no key.

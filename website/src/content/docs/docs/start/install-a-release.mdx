@@ -1,0 +1,95 @@
+---
+title: Install a release
+description: Run a released version of Orvano on your own server with Docker Compose, pin it, upgrade it and roll it back.
+---
+
+Each Orvano release comes with a small bundle: the Compose file, the Caddyfile and a settings file already set to that version. Your server downloads the published images for it. You need no copy of the source and you build nothing.
+
+## What you need
+
+- A Linux server with Docker Engine and Docker Compose v2.
+- Ports 80 and 443 open to the internet, and a domain whose DNS points at the server (or `localhost` to try it on your own machine).
+- About 2 GB of free memory for Orvano, Postgres and Caddy.
+
+Every release is on the [releases page](https://github.com/orvanohq/orvano/releases). The commands below use `0.3.0-alpha.1`; put the version you want in its place.
+
+## Download and check the bundle
+
+```bash
+VERSION=0.3.0-alpha.1
+curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/orvano-deploy-$VERSION.tar.gz"
+curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`sha256sum` prints `orvano-deploy-0.3.0-alpha.1.tar.gz: OK` when the file is the one the release published. On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS` instead.
+
+Unpack it. You get a folder named `orvano` with three files:
+
+```bash
+tar -xzf "orvano-deploy-$VERSION.tar.gz" && cd orvano
+```
+
+## Configure it
+
+Create your settings file from the example, with a database password and a master key. The master key protects the secrets Orvano stores, so back it up apart from the database (see [Secrets encryption](/docs/concepts/secrets-encryption/)):
+
+```bash
+cp .env.example .env
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> .env
+echo "ORVANO_MASTER_KEY=$(openssl rand -base64 32)" >> .env
+```
+
+Then set your domain in `.env`, so Caddy gets a certificate for it:
+
+```dotenv
+ORVANO_DOMAIN=orvano.example.com
+```
+
+Leave it unset to serve `localhost` with a certificate from Caddy's own local authority. `.env.example` explains every other setting.
+
+## Start it
+
+```bash
+docker compose up -d --wait
+```
+
+Compose pulls `ghcr.io/orvanohq/orvano` and `ghcr.io/orvanohq/orvano-executor` at your version, then returns once all four services are healthy. Check it through Caddy:
+
+```bash
+curl https://orvano.example.com/healthz
+```
+
+It answers `{"status":"ok"}`. Then claim your instance: [First run](/docs/start/first-run/) shows how to find the setup token in the logs and create the admin.
+
+## Pin, upgrade and roll back
+
+The `ORVANO_VERSION` line in `.env` is your pin: Compose runs exactly that version until you change it.
+
+```dotenv
+ORVANO_VERSION=0.3.0-alpha.1
+```
+
+To upgrade, read the release notes for the new version first and back up your database:
+
+```bash
+docker compose exec -T postgres pg_dump -U orvano --no-owner orvano > "orvano-$(date +%F).sql"
+```
+
+Then set the new version in `.env` and pull:
+
+```bash
+docker compose pull && docker compose up -d --wait
+```
+
+Orvano updates its database schema when it starts. A new release can also change `compose.yaml` or the Caddyfile; when its notes say so, download its bundle and copy your `.env` into the new folder instead.
+
+To roll back, a schema update is not undone by an older version, so restore the backup you took before the upgrade, set `ORVANO_VERSION` back to the version you ran before, and start again. Never run an older version against a database a newer one has already updated.
+
+## Prereleases
+
+While Orvano is in its alpha, every release is a prerelease such as `0.3.0-alpha.1`, and no image has the `latest` tag yet. Pin an exact version. Once stable versions exist, `latest`, `0` and `0.3` follow the newest stable release, but pinning an exact version stays the safe choice for a server.
+
+## The command line tool
+
+Each release also carries the `orvano` command line tool for Linux, macOS and Windows on x64 and arm64, as `orvano-cli-<version>-<platform>` archives listed in the same `SHA256SUMS`. The binaries are not code signed yet: macOS and Windows warn the first time you run one.

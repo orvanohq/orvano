@@ -7,12 +7,11 @@ import Sample from "@/components/Sample.astro";
 
 The `orvano` Dart package calls every `client` and `server` endpoint for you. It keeps the user's session, refreshes it before it runs out, retries a call only when that is safe, and turns every failure into one typed exception. It runs on the Dart VM, in Flutter and on the web, with Dart 3.8 or later.
 
-The package is not on pub.dev yet. Until it is, depend on it by path from a checkout of the Orvano repository:
+Add it from pub.dev. Orvano is in alpha, so only prerelease versions exist, and you name the one that matches your server (every [release](/docs/start/install-a-release/) publishes the SDK with the same version as the server images):
 
 ```yaml title="pubspec.yaml"
 dependencies:
-  orvano:
-    path: ../orvano/sdks/dart/orvano
+  orvano: ^0.3.0-alpha.1
 ```
 
 The package has two entry points, and you pick one by what your code holds:

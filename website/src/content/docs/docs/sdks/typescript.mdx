@@ -16,11 +16,13 @@ It has two entry points:
 
 ## Install
 
-The package is not on npm yet: it is published with Orvano's first release. Once it is, install it with:
+Orvano is in alpha, so the package is published under the `next` tag, and you install it by naming that tag:
 
 ```bash
-npm install orvano
+npm install orvano@next
 ```
+
+Use the version that matches your server: every [release](/docs/start/install-a-release/) publishes the SDK with the same version as the server images. Once a stable version exists, `npm install orvano` installs it.
 
 In React Native, also install `react-native-get-random-values` and import it once before the SDK, so the SDK can make idempotency keys.
 
