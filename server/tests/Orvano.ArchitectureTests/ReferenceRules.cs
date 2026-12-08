@@ -20,6 +20,7 @@ public static class ReferenceRules
     private const string IntegrationTests = "Orvano.IntegrationTests";
     private const string SdkGen = "Orvano.SdkGen";
     private const string SdkGenTests = "Orvano.SdkGen.Tests";
+    private const string CliTests = "Orvano.Cli.Tests";
     private const string SdkTestServer = "Orvano.SdkTestServer";
     private const string OidcStub = "Orvano.OidcStub";
     private const string ModulePrefix = "Orvano.Modules.";
@@ -180,6 +181,12 @@ public static class ReferenceRules
 
                         // Spec 0015, AC-21: the generator's own tests call the tool in process.
                         if (name == SdkGenTests && reference == SdkGen)
+                        {
+                            continue;
+                        }
+
+                        // Spec 0031, AC-19: the CLI's tests run its commands in process.
+                        if (name == CliTests && reference == Cli)
                         {
                             continue;
                         }

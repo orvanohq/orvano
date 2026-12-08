@@ -1,0 +1,84 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+namespace Orvano.Cli.Core;
+
+/// <summary>
+/// Where everything the CLI prints goes (spec 0031, AC-7). Plain text: the result on stdout; prompts, progress,
+/// notices and errors on stderr. With <c>--json</c>: exactly one JSON document on stdout on success and nothing on
+/// failure, and exactly one JSON error object on stderr on failure; notices are left out so stderr stays parseable.
+/// No color and no terminal escape codes either way.
+/// </summary>
+internal sealed class Output(CliHost host, bool json)
+{
+    public bool Json { get; } = json;
+
+    /// <summary>The command's result: JSON on stdout, or the text <paramref name="text"/> writes there.</summary>
+    public void Result<T>(T value, JsonTypeInfo<T> typeInfo, Action<TextWriter> text)
+    {
+        if (Json)
+        {
+            host.Out.WriteLine(JsonSerializer.Serialize(value, typeInfo));
+        }
+        else
+        {
+            text(host.Out);
+        }
+
+        host.Out.Flush();
+    }
+
+    /// <summary>A line for the person at the terminal, on stderr. Left out with <c>--json</c>.</summary>
+    public void Notice(string line)
+    {
+        if (!Json)
+        {
+            host.Error.WriteLine(line);
+            host.Error.Flush();
+        }
+    }
+
+    /// <summary>A line on stderr that shows with <c>--json</c> too (prompts and the device code are for a person).</summary>
+    public void Prompt(string line)
+    {
+        host.Error.Write(line);
+        host.Error.Flush();
+    }
+
+    /// <summary>One JSON line on stderr (the device prompt with <c>--json</c>).</summary>
+    public void PromptJson<T>(T value, JsonTypeInfo<T> typeInfo)
+    {
+        host.Error.WriteLine(JsonSerializer.Serialize(value, typeInfo));
+        host.Error.Flush();
+    }
+
+    /// <summary>The error, on stderr: the JSON error object, or the text form of spec 0031, "Output".</summary>
+    public void Error(CliException error)
+    {
+        if (Json)
+        {
+            var body = new ErrorBody(error.Code, error.Title, error.Status, error.Detail, error.Hint, error.Errors, error.RequestId, error.DocsUrl);
+            host.Error.WriteLine(JsonSerializer.Serialize(new ErrorOutput(body, error.ExitCode), CliJsonContext.Default.ErrorOutput));
+        }
+        else
+        {
+            host.Error.WriteLine($"Error: {error.Detail} ({error.Code})");
+            foreach (var field in error.Errors)
+            {
+                host.Error.WriteLine($"  {field.Field}: {field.Code}{(string.IsNullOrEmpty(field.Detail) ? "" : $" ({field.Detail})")}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(error.Hint))
+            {
+                host.Error.WriteLine($"Hint: {error.Hint}");
+            }
+
+            if (error.RequestId is not null)
+            {
+                host.Error.WriteLine($"Request: {error.RequestId}");
+            }
+        }
+
+        host.Error.Flush();
+    }
+}

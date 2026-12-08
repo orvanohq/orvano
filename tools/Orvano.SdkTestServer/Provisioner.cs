@@ -126,6 +126,29 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
         return new Provisioned(project, secret, forwarding);
     }
 
+    /// <summary>
+    /// Mints a CLI login the way <c>orvano login</c> does (spec 0031): start, approve as the admin, exchange. The CLI
+    /// integration suite signs in with it through <c>orvano login --token</c>.
+    /// </summary>
+    public async Task<string> MintCliTokenAsync(CancellationToken cancellationToken)
+    {
+        using var started = await SendAsync(HttpMethod.Post, "/v1/account/cli_logins", new JsonObject { ["client_name"] = "SDK tests" }, null, cancellationToken);
+        await ExpectAsync(started, HttpStatusCode.OK, "POST /v1/account/cli_logins");
+        var start = await started.Content.ReadFromJsonAsync<JsonObject>(cancellationToken)
+            ?? throw new InvalidOperationException("POST /v1/account/cli_logins answered no body.");
+        var userCode = (string?)start["user_code"] ?? throw new InvalidOperationException("The CLI sign in has no user_code.");
+
+        using (var approved = await SendAsync(HttpMethod.Post, $"/v1/account/cli_logins/{userCode}/approve", null, null, cancellationToken))
+        {
+            await ExpectAsync(approved, HttpStatusCode.OK, $"POST /v1/account/cli_logins/{userCode}/approve");
+        }
+
+        using var exchanged = await SendAsync(HttpMethod.Post, "/v1/account/cli_logins/exchange", new JsonObject { ["device_code"] = (string?)start["device_code"] }, null, cancellationToken);
+        await ExpectAsync(exchanged, HttpStatusCode.OK, "POST /v1/account/cli_logins/exchange");
+        return (string?)(await exchanged.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["token"]
+            ?? throw new InvalidOperationException("The exchange answered no token.");
+    }
+
     private const string ForwardScope = "auth.forward_client_ip";
 
     private async Task<string> CreateKeyAsync(string project, string name, string[] scopes, CancellationToken cancellationToken)

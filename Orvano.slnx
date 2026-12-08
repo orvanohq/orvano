@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/cli/">
     <Project Path="cli/Orvano.Cli/Orvano.Cli.csproj" />
+    <Project Path="cli/Orvano.Cli.Tests/Orvano.Cli.Tests.csproj" />
   </Folder>
   <Folder Name="/server/" />
   <Folder Name="/server/src/">

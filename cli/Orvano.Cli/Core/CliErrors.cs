@@ -1,0 +1,159 @@
+namespace Orvano.Cli.Core;
+
+/// <summary>The fixed exit codes (spec 0031, AC-8). Scripts rely on them, so they never change.</summary>
+internal static class ExitCodes
+{
+    public const int Done = 0;
+    public const int Failed = 1;
+    public const int Usage = 2;
+    public const int NotSignedIn = 3;
+    public const int Forbidden = 4;
+    public const int NotFound = 5;
+    public const int Invalid = 6;
+    public const int Conflict = 7;
+    public const int ConfirmationRequired = 8;
+    public const int Unavailable = 9;
+    public const int Interrupted = 130;
+
+    /// <summary>The exit code for a problem the API answered with.</summary>
+    public static int ForProblem(int status, string code) => code switch
+    {
+        "db.migration_failed" => Failed,
+        "db.confirmation_required" => ConfirmationRequired,
+        _ => status switch
+        {
+            401 => NotSignedIn,
+            403 => Forbidden,
+            404 => NotFound,
+            400 or 422 => Invalid,
+            409 => Conflict,
+            429 or 502 or 503 or 504 => Unavailable,
+            _ => Failed,
+        },
+    };
+}
+
+/// <summary>One bad field, as the API names it, or a line the CLI wrote in its place (a file and operation).</summary>
+/// <param name="Field">The field, such as <c>operations[2].column</c>, or a mapped place such as <c>20261208120000_add_posts.json, operation 2, column</c>.</param>
+/// <param name="Code">What is wrong, such as <c>column_exists</c>.</param>
+/// <param name="Detail">A readable sentence.</param>
+internal sealed record CliFieldError(string Field, string Code, string Detail);
+
+/// <summary>
+/// Any failure the CLI reports: one of its own (<c>cli.</c> codes, no status) or a problem the API answered with
+/// (its code, status and request ID kept). <see cref="Program"/> turns it into the error output and the exit code.
+/// </summary>
+internal sealed class CliException(
+    string code,
+    string detail,
+    string? hint,
+    int exitCode,
+    int? status = null,
+    string? requestId = null,
+    string? docsUrl = null,
+    string? title = null,
+    IReadOnlyList<CliFieldError>? errors = null,
+    int? retryAfter = null) : Exception(detail)
+{
+    public string Code { get; } = code;
+
+    public string Detail { get; } = detail;
+
+    public string? Hint { get; } = hint;
+
+    public int ExitCode { get; } = exitCode;
+
+    public int? Status { get; } = status;
+
+    public string? RequestId { get; } = requestId;
+
+    public string? DocsUrl { get; } = docsUrl;
+
+    public string Title { get; } = title ?? code;
+
+    public IReadOnlyList<CliFieldError> Errors { get; } = errors ?? [];
+
+    /// <summary>The API's <c>Retry-After</c> in seconds, when it sent one.</summary>
+    public int? RetryAfter { get; } = retryAfter;
+
+    /// <summary>Whether this is a problem the API answered with, rather than one of the CLI's own.</summary>
+    public bool FromApi => Status is not null;
+
+    /// <summary>The same error with other field lines (the precheck maps API fields to files).</summary>
+    public CliException WithErrors(IReadOnlyList<CliFieldError> errors) =>
+        new(Code, Detail, Hint, ExitCode, Status, RequestId, DocsUrl, Title, errors, RetryAfter);
+
+    /// <summary>The same error with another code and exit code, keeping the API's request ID.</summary>
+    public CliException As(string code, string detail, string? hint, int exitCode) =>
+        new(code, detail, hint, exitCode, null, RequestId, null, null, Errors, RetryAfter);
+}
+
+/// <summary>The CLI's own errors (spec 0031, "CLI error codes"), each with its fixed exit code and a hint.</summary>
+internal static class CliErrors
+{
+    public static CliException Usage(string detail, string? hint = "Run orvano --help to see the commands and options.") =>
+        new("cli.usage", detail, hint, ExitCodes.Usage);
+
+    public static CliException InputRequired(string detail, string flag) =>
+        new("cli.input_required", detail, $"The CLI is not interactive here. Pass {flag}.", ExitCodes.Usage);
+
+    public static CliException NoInstance(string? hint = null) =>
+        new("cli.no_instance", "No Orvano instance is set for this command.", hint ?? "Run orvano login --url https://your-orvano.example.com, or set ORVANO_URL.", ExitCodes.Usage);
+
+    public static CliException UrlInvalid(string url) =>
+        new("cli.url_invalid", $"{url} is not an Orvano instance address.", "Use the address you open the console at, such as https://orvano.example.com, with no path.", ExitCodes.Usage);
+
+    public static CliException HttpsRequired(string url) =>
+        new("cli.https_required", $"{url} uses plain HTTP, which would send your token unencrypted.", "Use https://. Plain HTTP works only on localhost, *.localhost, 127.0.0.1 and ::1.", ExitCodes.Usage);
+
+    public static CliException NotSignedIn(string url) =>
+        new("cli.not_signed_in", $"You are not signed in to {url}.", $"Run orvano login --url {url}, or set ORVANO_TOKEN.", ExitCodes.NotSignedIn);
+
+    public static CliException TokenUnsupported(string source) =>
+        new("cli.token_unsupported", $"The token in {source} is not a CLI login token.",
+            "The CLI takes only CLI login tokens (orl_ followed by 48 characters). An API key (ork_) cannot call the management API. Run orvano login --print-token to make one for CI.",
+            ExitCodes.Usage);
+
+    public static CliException NotLinked() =>
+        new("cli.not_linked", "No project is chosen for this command.", "Run orvano link in your project's folder, or pass --project or set ORVANO_PROJECT.", ExitCodes.Usage);
+
+    public static CliException ProjectNotFound(string project, string? requestId = null) =>
+        new("cli.project_not_found", $"No project matches {project}.", "Check the name or ID with orvano link, which lists your projects.", ExitCodes.NotFound, requestId: requestId);
+
+    public static CliException ProjectAmbiguous(string name, IEnumerable<string> ids) =>
+        new("cli.project_ambiguous", $"More than one project is named {name}: {string.Join(", ", ids)}.", "Pass the project ID (prj_...) instead of its name.", ExitCodes.Usage);
+
+    public static CliException MigrationFileInvalid(string file, string detail) =>
+        new("cli.migration_file_invalid", $"{file}: {detail}", "A migration file is named <yyyyMMddHHmmss>_<name>.json and holds {\"operations\": [ ... ]} with at most 500 operations.", ExitCodes.Usage);
+
+    public static CliException MigrationExists(string path) =>
+        new("cli.migration_exists", $"{path} already exists.", "Pick another name, or wait a second and run the command again.", ExitCodes.Usage);
+
+    public static CliException ConfirmationRequired(IReadOnlyList<string> names, string command) =>
+        new("cli.confirmation_required", $"These migrations drop data, so they need your confirmation: {string.Join(", ", names)}.", $"Run {command}", ExitCodes.ConfirmationRequired);
+
+    public static CliException ConfigInvalid(string path, string detail) =>
+        new("cli.config_invalid", $"{path} cannot be read: {detail}", "Fix the file, or delete it and run orvano login again.", ExitCodes.Failed);
+
+    public static CliException Network(string url, string? hint = null) =>
+        new("cli.network", $"Could not reach {url}.", hint ?? "Check the address and your connection, then try again.", ExitCodes.Unavailable);
+
+    public static CliException Timeout(string url, string? hint = null) =>
+        new("cli.timeout", $"{url} did not answer in time.", hint ?? "Try again. If it keeps happening, check the server's logs.", ExitCodes.Unavailable);
+
+    public static CliException LoginExpired() =>
+        new("cli.login_expired", "The sign in request expired before it was approved.", "Run orvano login again and approve the code in the console within its time.", ExitCodes.NotSignedIn);
+
+    public static CliException LoginDenied() =>
+        new("cli.login_denied", "The sign in was denied in the console.", "If that was a mistake, run orvano login again.", ExitCodes.NotSignedIn);
+
+    public static CliException InstanceUnclaimed(string url) =>
+        new("cli.instance_unclaimed", $"{url} has not been set up yet, so nobody can sign in.", $"Open {url}/console/setup/ to claim it first.", ExitCodes.Usage);
+
+    public static CliException Interrupted() =>
+        new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);
+
+    public static CliException Unexpected(string detail, int? status = null, string? requestId = null) =>
+        new("cli.unexpected", detail, "Check that the address is an Orvano instance and that the CLI and server versions match.", ExitCodes.Failed,
+            requestId: requestId, title: status is { } s ? $"HTTP {s}" : null);
+}
