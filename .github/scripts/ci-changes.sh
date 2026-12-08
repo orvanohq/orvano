@@ -66,7 +66,7 @@ while IFS= read -r path; do
 
   # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/).
   case "$path" in
-    server/* | cli/* | tools/* | contract/* | sdks/*) dotnet=true ;;
+    server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/*) dotnet=true ;;
   esac
   if dotnet_root "$path"; then dotnet=true; fi
 
@@ -89,11 +89,11 @@ while IFS= read -r path; do
     sdks/dart/* | examples/flutter/* | website/samples/flutter/* | .github/scripts/setup-flutter.sh) flutter=true ;;
   esac
 
-  # SDK integration tests (Dart, TypeScript and the Next.js sample): the SDKs, the sample, the server they talk to
-  # and the tool that starts it.
+  # SDK integration tests (Dart, TypeScript, the Next.js sample and the CLI): the SDKs, the sample, the CLI, the
+  # server they talk to and the tool that starts it.
   case "$path" in
     examples/flutter/*) ;;
-    sdks/dart/* | sdks/ts/* | examples/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
+    sdks/dart/* | sdks/ts/* | examples/* | cli/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then sdk_integration=true; fi
 

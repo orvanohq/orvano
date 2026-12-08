@@ -143,6 +143,9 @@ dotnet_diagnostic.CA1707.severity = none
 [tools/Orvano.SdkGen.Tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
 
+[cli/Orvano.Cli.Tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+
 [Caddyfile]
 indent_style = tab
 

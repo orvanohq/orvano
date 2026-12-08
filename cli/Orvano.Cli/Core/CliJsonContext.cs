@@ -1,0 +1,200 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Orvano.Cli.Core;
+
+// ---- What the API answers and takes (spec 0031 and the contract). Only the fields the CLI reads. -----------------
+
+internal sealed record SetupStatus(bool Claimed);
+
+internal sealed record CliLoginStartRequest(string ClientName);
+
+internal sealed record CliLoginStart(string DeviceCode, string UserCode, string VerificationUrl, DateTimeOffset ExpiresAt, int ExpiresIn, int Interval);
+
+internal sealed record CliLoginExchangeRequest(string DeviceCode);
+
+internal sealed record SessionTimes(string Id, string Kind, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset IdleExpiresAt, DateTimeOffset ExpiresAt);
+
+internal sealed record SessionAccount(string Id, string Email, string Name);
+
+internal sealed record SessionOrganization(string Id, string Name, string Slug);
+
+internal sealed record SessionBody(SessionTimes Session, SessionAccount Account, SessionOrganization? Organization, string? Role, string Access);
+
+internal sealed record CliLoginToken(
+    string? Token,
+    int SessionsEnded,
+    IReadOnlyList<string> EndedClientNames,
+    SessionTimes Session,
+    SessionAccount Account,
+    SessionOrganization? Organization,
+    string? Role,
+    string Access);
+
+internal sealed record ProjectBody(string Id, string Name);
+
+internal sealed record ProjectPage(IReadOnlyList<ProjectBody> Data, string? NextCursor);
+
+internal sealed record MigrationWarning(int Operation, string Kind, string Target, string Message);
+
+internal sealed record MigrationBody(
+    string Id,
+    string Status,
+    string? Description,
+    IReadOnlyList<string> Sql,
+    IReadOnlyList<MigrationWarning> Warnings,
+    IReadOnlyList<string> Confirm,
+    long? Version,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? AppliedAt);
+
+internal sealed record MigrationPage(IReadOnlyList<MigrationBody> Data, string? NextCursor);
+
+internal sealed record PlanMigrationRequest(string? Description, IReadOnlyList<JsonElement> Operations);
+
+internal sealed record ApplyMigrationRequest(IReadOnlyList<string> Confirm);
+
+internal sealed record SchemaBody(long Version);
+
+/// <summary>What a dry run answers instead of the real response (spec 0006).</summary>
+internal sealed record DryRunEnvelope(bool DryRun, int Status, JsonElement? Result);
+
+/// <summary>A problem body, read leniently: a field the server left out stays null.</summary>
+internal sealed record ApiProblem(string? Code, string? Title, int? Status, string? Detail, string? Hint, string? DocsUrl, string? RequestId, IReadOnlyList<ApiFieldError>? Errors);
+
+internal sealed record ApiFieldError(string? In, string? Field, string? Code, string? Detail);
+
+// ---- The CLI's own files ------------------------------------------------------------------------------------------
+
+/// <summary><c>credentials.json</c> (spec 0031, "Files").</summary>
+internal sealed class CredentialsFile
+{
+    public int Version { get; set; } = 1;
+
+    public string? DefaultUrl { get; set; }
+
+    public Dictionary<string, StoredCredential> Instances { get; set; } = new(StringComparer.Ordinal);
+}
+
+internal sealed record StoredCredential(string Token, string? SessionId, string? AccountEmail, DateTimeOffset? ExpiresAt, DateTimeOffset SavedAt);
+
+/// <summary><c>.orvano/link.json</c>.</summary>
+internal sealed record LinkFile(int Version, string Url, string ProjectId, string ProjectName);
+
+/// <summary>A migration file's body: exactly an <c>operations</c> array.</summary>
+internal sealed record MigrationFileBody(IReadOnlyList<JsonElement> Operations);
+
+// ---- What the CLI prints with --json (spec 0031, "Output") --------------------------------------------------------
+
+internal sealed record ErrorBody(string Code, string Title, int? Status, string Detail, string? Hint, IReadOnlyList<CliFieldError> Errors, string? RequestId, string? DocsUrl);
+
+internal sealed record ErrorOutput(ErrorBody Error, int ExitCode);
+
+internal sealed record DevicePrompt(string UserCode, string VerificationUrl, DateTimeOffset ExpiresAt, bool BrowserOpened);
+
+internal sealed record ProjectRef(string Id, string? Name);
+
+internal sealed record LoginResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    string Url,
+    SessionAccount? Account,
+    SessionOrganization? Organization,
+    string? Role,
+    string? Access,
+    SessionTimes? Session,
+    bool Saved,
+    int SessionsEnded,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Token);
+
+internal sealed record LogoutResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    string? Url,
+    bool Revoked,
+    bool Removed);
+
+internal sealed record WhoamiResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    string Url,
+    string Credential,
+    SessionAccount Account,
+    SessionOrganization? Organization,
+    string? Role,
+    string Access,
+    SessionTimes Session,
+    ProjectRef? Project);
+
+internal sealed record LinkResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    string Url,
+    ProjectRef Project,
+    string Path);
+
+internal sealed record MigrateNewResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    string Path,
+    string Name);
+
+internal sealed record AppliedFile(string File, string MigrationId, long? Version, IReadOnlyList<MigrationWarning> Warnings, bool OutOfOrder);
+
+internal sealed record MigrateUpResult(ProjectRef Project, IReadOnlyList<AppliedFile> Applied, long SchemaVersion);
+
+internal sealed record PendingFile(string File, int Operations);
+
+internal sealed record FileWarning(string File, int Operation, string Kind, string Target, string Message);
+
+internal sealed record MigrateUpCheckResult(bool DryRun, ProjectRef Project, IReadOnlyList<PendingFile> Pending, IReadOnlyList<string> Sql, IReadOnlyList<FileWarning> Warnings, IReadOnlyList<string> Confirm);
+
+internal sealed record FileStatus(string File, string State, bool OutOfOrder, string? MigrationId, long? Version, DateTimeOffset? AppliedAt);
+
+internal sealed record RemoteOnly(string MigrationId, string? Description, long? Version, DateTimeOffset? AppliedAt);
+
+internal sealed record MigrateStatusResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    long SchemaVersion,
+    int Pending,
+    IReadOnlyList<FileStatus> Migrations,
+    IReadOnlyList<RemoteOnly> RemoteOnly);
+
+/// <summary>
+/// Every type the CLI reads or writes as JSON, through source generation (Native AOT has no reflection based JSON).
+/// Names are <c>snake_case</c> like the API's.
+/// </summary>
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
+    DictionaryKeyPolicy = JsonKnownNamingPolicy.Unspecified,
+    UseStringEnumConverter = true)]
+[JsonSerializable(typeof(SetupStatus))]
+[JsonSerializable(typeof(CliLoginStartRequest))]
+[JsonSerializable(typeof(CliLoginStart))]
+[JsonSerializable(typeof(CliLoginExchangeRequest))]
+[JsonSerializable(typeof(CliLoginToken))]
+[JsonSerializable(typeof(SessionBody))]
+[JsonSerializable(typeof(ProjectPage))]
+[JsonSerializable(typeof(MigrationPage))]
+[JsonSerializable(typeof(MigrationBody))]
+[JsonSerializable(typeof(PlanMigrationRequest))]
+[JsonSerializable(typeof(ApplyMigrationRequest))]
+[JsonSerializable(typeof(SchemaBody))]
+[JsonSerializable(typeof(DryRunEnvelope))]
+[JsonSerializable(typeof(ApiProblem))]
+[JsonSerializable(typeof(CredentialsFile))]
+[JsonSerializable(typeof(LinkFile))]
+[JsonSerializable(typeof(MigrationFileBody))]
+[JsonSerializable(typeof(ErrorOutput))]
+[JsonSerializable(typeof(DevicePrompt))]
+[JsonSerializable(typeof(LoginResult))]
+[JsonSerializable(typeof(LogoutResult))]
+[JsonSerializable(typeof(WhoamiResult))]
+[JsonSerializable(typeof(LinkResult))]
+[JsonSerializable(typeof(MigrateNewResult))]
+[JsonSerializable(typeof(MigrateUpResult))]
+[JsonSerializable(typeof(MigrateUpCheckResult))]
+[JsonSerializable(typeof(MigrateStatusResult))]
+internal sealed partial class CliJsonContext : JsonSerializerContext;
+
+/// <summary>An answer with no body (<c>204</c>).</summary>
+internal sealed record NoContent
+{
+    public static NoContent Value { get; } = new();
+}

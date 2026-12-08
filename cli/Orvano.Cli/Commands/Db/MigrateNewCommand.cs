@@ -1,0 +1,59 @@
+using System.CommandLine;
+using System.Globalization;
+using System.Text;
+using Orvano.Cli.Core;
+
+namespace Orvano.Cli.Commands.Db;
+
+/// <summary>
+/// <c>orvano db migrate new &lt;name&gt;</c> (spec 0031, AC-15): writes an empty migration file and prints its path.
+/// Calls no server.
+/// </summary>
+internal static class MigrateNewCommand
+{
+    private static readonly Argument<string> Name = new("name") { Description = "What the migration does, such as add_posts: lowercase letters, digits and underscores." };
+
+    public static Command Create(CliHost host)
+    {
+        var command = new Command("new", "Write an empty migration file, orvano/migrations/<time>_<name>.json, to fill with operations.") { Name };
+        command.SetAction(Cli.Action(host, Run));
+        return command;
+    }
+
+    private static Task Run(CliContext context, ParseResult parse, CancellationToken cancellationToken)
+    {
+        var name = parse.GetValue(Name)!;
+        if (!MigrationFiles.NameShape().IsMatch(name))
+        {
+            throw CliErrors.Usage($"{name} is not a migration name.", "Use 1 to 63 lowercase letters, digits and underscores, starting with a letter or digit, such as add_posts.");
+        }
+
+        var stamp = context.Host.Time.GetUtcNow().UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+        var folder = context.Root.MigrationsFolder;
+        var path = Path.Combine(folder, $"{stamp}_{name}.json");
+        if (File.Exists(path))
+        {
+            throw CliErrors.MigrationExists(path);
+        }
+
+        if (!context.DryRun)
+        {
+            Directory.CreateDirectory(folder);
+            try
+            {
+                using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+                stream.Write(Encoding.UTF8.GetBytes("{\n  \"operations\": []\n}\n"));
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                throw CliErrors.MigrationExists(path);
+            }
+        }
+
+        var result = new MigrateNewResult(context.DryRun ? true : null, path, name);
+        context.Output.Result(result, CliJsonContext.Default.MigrateNewResult, text => text.WriteLine(context.DryRun
+            ? $"Dry run: would write {path}. Nothing was written."
+            : $"Wrote {path}. Add operations to it, then run orvano db migrate up."));
+        return Task.CompletedTask;
+    }
+}

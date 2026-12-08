@@ -21,4 +21,8 @@
     <ProjectReference Include="..\..\server\src\Orvano.Wire\Orvano.Wire.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.Cli.Tests" />
+  </ItemGroup>
+
 </Project>

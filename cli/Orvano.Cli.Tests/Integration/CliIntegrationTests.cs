@@ -1,0 +1,169 @@
+using System.Text.Json.Nodes;
+using Orvano.Cli.Core;
+
+namespace Orvano.Cli.Tests.Integration;
+
+/// <summary>
+/// The CLI against a real Orvano (spec 0031, AC-19): <c>tools/Orvano.SdkTestServer</c> writes
+/// <c>.sdk-test-server.json</c> with a CLI token minted through the device flow. Without the file the suite skips,
+/// unless <c>ORVANO_TEST_SERVER</c> names it, as CI does, and then a missing file fails.
+/// </summary>
+public sealed class CliIntegrationTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "orvano-cli-integration", Guid.NewGuid().ToString("N"));
+    private readonly SocketsHttpHandler _handler = new() { AllowAutoRedirect = false };
+
+    public CliIntegrationTests()
+    {
+        Directory.CreateDirectory(Work);
+    }
+
+    private string Work => Path.Combine(_root, "work");
+
+    private string Migrations => Path.Combine(Work, "orvano", "migrations");
+
+    public void Dispose()
+    {
+        _handler.Dispose();
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task Sign_in_link_migrate_and_sign_out_against_a_real_server()
+    {
+        var server = Server();
+        var url = server["url"]!.GetValue<string>();
+        var project = server["project"]!.GetValue<string>();
+        var token = server["cli_token"]?.GetValue<string>() ?? throw new InvalidOperationException("The test server file has no cli_token. Restart tools/Orvano.SdkTestServer.");
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var table = $"cli_{suffix}";
+
+        // login --token and whoami (AC-12, AC-13).
+        var (code, output, error) = await RunAsync("login", "--url", url, "--token", token, "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal(url, Json(output)["url"]!.GetValue<string>());
+        (code, output, error) = await RunAsync("whoami", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal("admin@sdk-tests.localhost", Json(output)["account"]!["email"]!.GetValue<string>());
+        Assert.Equal("cli", Json(output)["session"]!["kind"]!.GetValue<string>());
+
+        // link (AC-14).
+        (code, output, error) = await RunAsync("link", "--project", project, "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal(project, Json(output)["project"]!["id"]!.GetValue<string>());
+
+        // new, then status shows it pending (AC-15, AC-16).
+        (code, output, error) = await RunAsync("db", "migrate", "new", $"{table}_create", "--json");
+        Assert.True(code == 0, error);
+        var created = Json(output)["path"]!.GetValue<string>();
+        await File.WriteAllTextAsync(created, $$"""
+            {"operations":[{"type":"create_table","table":"{{table}}"},{"type":"add_column","table":"{{table}}","column":"title","column_type":"text"}]}
+            """, TestContext.Current.CancellationToken);
+        (code, output, error) = await RunAsync("db", "migrate", "status", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal("pending", Mine(Json(output), table).Single()["state"]!.GetValue<string>());
+
+        // up applies it (AC-17).
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--json");
+        Assert.True(code == 0, error);
+        var applied = Assert.Single(Json(output)["applied"]!.AsArray());
+        Assert.Equal(Path.GetFileName(created), applied!["file"]!.GetValue<string>());
+        Assert.NotNull(applied["version"]);
+
+        // A drop is refused without --confirm, then applied with it.
+        await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235959_{table}_drop.json"),
+            $$"""{"operations":[{"type":"drop_column","table":"{{table}}","column":"title"}]}""", TestContext.Current.CancellationToken);
+        (code, _, error) = await RunAsync("db", "migrate", "up", "--json");
+        Assert.Equal(8, code);
+        Assert.Equal($"Run orvano db migrate up --confirm {table}.title", Json(error)["error"]!["hint"]!.GetValue<string>());
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--confirm", $"{table}.title", "--json");
+        Assert.True(code == 0, error);
+        Assert.Single(Json(output)["applied"]!.AsArray());
+
+        // An out of order file and a remote only migration.
+        await File.WriteAllTextAsync(Path.Combine(Migrations, $"20000101000000_{table}_late.json"),
+            $$"""{"operations":[{"type":"create_table","table":"{{table}}_late"}]}""", TestContext.Current.CancellationToken);
+        File.Delete(created);
+        (code, output, error) = await RunAsync("db", "migrate", "status", "--json");
+        Assert.True(code == 0, error);
+        var status = Json(output);
+        var late = Mine(status, table).Single(f => f["file"]!.GetValue<string>().EndsWith("_late.json", StringComparison.Ordinal));
+        Assert.Equal("pending", late["state"]!.GetValue<string>());
+        Assert.True(late["out_of_order"]!.GetValue<bool>());
+        Assert.Contains(status["remote_only"]!.AsArray(), r => r!["description"]?.GetValue<string>() == Path.GetFileNameWithoutExtension(created));
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--json");
+        Assert.True(code == 0, error);
+        Assert.True(Json(output)["applied"]![0]!["out_of_order"]!.GetValue<bool>());
+
+        // logout revokes, then whoami is signed out (AC-13).
+        (code, output, error) = await RunAsync("logout", "--json");
+        Assert.True(code == 0, error);
+        Assert.True(Json(output)["revoked"]!.GetValue<bool>());
+        (code, _, _) = await RunAsync("whoami", "--json");
+        Assert.Equal(3, code);
+    }
+
+    private static IEnumerable<JsonNode> Mine(JsonNode status, string table) =>
+        status["migrations"]!.AsArray().Select(f => f!).Where(f => f["file"]!.GetValue<string>().Contains(table, StringComparison.Ordinal));
+
+    private static JsonNode Json(string text) => JsonNode.Parse(text.Trim().Split('\n')[^1])!;
+
+    private async Task<(int Code, string Out, string Error)> RunAsync(params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var host = new CliHost
+        {
+            Out = output,
+            Error = error,
+            In = new StringReader(""),
+            InputIsTerminal = false,
+            GetEnvironment = name => name == "ORVANO_CONFIG_DIR" ? Path.Combine(_root, "config") : null,
+            WorkingDirectory = Work,
+            HomeDirectory = _root,
+            MachineName = "cli-integration",
+            Time = TimeProvider.System,
+            Delay = (wait, cancellationToken) => Task.Delay(wait, cancellationToken),
+            Handler = _handler,
+            OpenBrowser = _ => false,
+            Jitter = () => TimeSpan.Zero,
+            NewIdempotencyKey = () => Guid.NewGuid().ToString(),
+        };
+        var code = await Cli.RunAsync(args, host, TestContext.Current.CancellationToken, handleCtrlC: false);
+        return (code, output.ToString(), error.ToString());
+    }
+
+    private static JsonNode Server()
+    {
+        var named = Environment.GetEnvironmentVariable("ORVANO_TEST_SERVER");
+        var path = named is { Length: > 0 } ? named : Path.Combine(RepoRoot(), ".sdk-test-server.json");
+        if (!File.Exists(path))
+        {
+            if (named is { Length: > 0 })
+            {
+                Assert.Fail($"ORVANO_TEST_SERVER names {path}, which does not exist. Start tools/Orvano.SdkTestServer first.");
+            }
+
+            Assert.Skip("No .sdk-test-server.json. Start tools/Orvano.SdkTestServer to run the CLI integration suite.");
+        }
+
+        return JsonNode.Parse(File.ReadAllText(path))!;
+    }
+
+    private static string RepoRoot()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Orvano.slnx")))
+        {
+            root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("No repo root above the test folder.");
+        }
+
+        return root;
+    }
+}
