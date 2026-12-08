@@ -4,7 +4,7 @@ Typed, Postgres native tables with an automatic REST API, migrations and a table
 
 ## M3 (Phase 1: Foundation)
 
-### 30. Tables & migrations · in-progress
+### 30. Tables & migrations · done
 Tables are real Postgres tables, and every schema change is a migration you can preview before it runs.
 **Done when:** a table lives in the project schema with automatic `id`, `created_at` and `updated_at`; the 9 column types (the file type is wired up in M4), single, composite and unique indexes, and one to many relations work; every schema change has a plan (SQL preview, destructive change warning) and an apply; a drop needs explicit confirmation.
 Spec [0028](../specs/0028-tables-migrations/index.md) · code in `server/src/Modules/Orvano.Modules.Database/`
@@ -15,7 +15,7 @@ Spec [0028](../specs/0028-tables-migrations/index.md) · code in `server/src/Mod
   - [x] Warnings, `confirm`, both error layers and limits (AC-9, AC-10, AC-19)
   - [x] Staleness, failure atomicity, dry runs, discard and the reads (AC-11 to AC-14)
   - [x] Close: project delete, trim, metrics, contract and SDKs, docs, amendments (AC-17, AC-18, AC-20)
-- [ ] Verify it: `/check verify tables & migrations`
+- [x] Verify it: `/check verify tables & migrations`
 
 ### 31. Rows API · needs a decision · Beta
 The automatic REST API for each table. It turns caller input into SQL, so it gets the stricter tier.
