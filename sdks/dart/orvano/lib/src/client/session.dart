@@ -192,6 +192,8 @@ final class _Held {
     }
     // A user stored before spec 0022 has no identities; the list is only display data.
     rawUser.putIfAbsent('identities', () => <Object?>[]);
+    // A user stored before spec 0027 has no block state; a blocked user's session ends, so a held one is not blocked.
+    rawUser.putIfAbsent('blocked', () => false);
     return _Held(
       AuthSession(
         accessToken: accessToken,
@@ -813,6 +815,10 @@ Map<String, Object?> userToJson(User user) => <String, Object?>{
         'last_sign_in_at': identity.lastSignInAt.toUtc().toIso8601String(),
       },
   ],
+  'blocked': user.blocked,
+  'blocked_at': user.blockedAt?.toUtc().toIso8601String(),
+  'last_sign_in_at': user.lastSignInAt?.toUtc().toIso8601String(),
+  'password_changed_at': user.passwordChangedAt?.toUtc().toIso8601String(),
 };
 
 /// The wire JSON of a [UserSession], as [userToJson].
