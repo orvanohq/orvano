@@ -56,7 +56,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 33 | Table editor | M3 | planned |
 | 34 | Schema, permissions & migrations pages | M3 | planned |
 | 35 | Read only SQL console | M3 | planned |
-| 36 | CLI core | M3 | planned |
+| 36 | CLI core | M3 | in-progress |
 | 37 | Typed models & SDK queries | M3 | planned |
 | 38 | Agent tokens | M3 | planned |
 | 39 | MCP server v0 | M3 | planned |
