@@ -4549,8 +4549,32 @@
               }
             }
           },
+          "401": {
+            "description": "api_key.expired, api_key.invalid, api_key.revoked",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "auth.oauth_email_unverified, auth.oauth_no_account",
+            "description": "auth.oauth_email_unverified, auth.oauth_no_account, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -4622,7 +4646,7 @@
             }
           },
           "429": {
-            "description": "auth.token_lookups_limited",
+            "description": "api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -4674,6 +4698,10 @@
           }
         },
         "x-orvano-errors": [
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
           "auth.busy",
           "auth.id_token_invalid",
           "auth.identity_conflict",
@@ -4681,7 +4709,9 @@
           "auth.oauth_no_account",
           "auth.oauth_provider_disabled",
           "auth.oauth_provider_unavailable",
+          "auth.scope_required",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],

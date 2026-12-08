@@ -176,7 +176,7 @@ export class AuthService {
    * Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithIdToken(
     provider: string,
@@ -658,7 +658,7 @@ export class AuthDryRun {
    * Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithIdToken(
     provider: string,
