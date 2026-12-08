@@ -65,7 +65,7 @@ internal static class IdTokenSignInEndpoint
             .WithSummary("Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.IdTokenInvalid, AuthErrors.OAuthProviderDisabled,
                 AuthErrors.OAuthProviderUnavailable, AuthErrors.OAuthEmailUnverified, AuthErrors.OAuthNoAccount, AuthErrors.IdentityConflict,
-                CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+                AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
     }
 
     private static async Task<Results<Created<UserTokensBody>, ProblemResult>> SignInAsync(
@@ -100,7 +100,8 @@ internal static class IdTokenSignInEndpoint
 /// <summary>
 /// The native ID token sign in (spec 0025): checks the token against the provider's keys, its saved audiences and the
 /// app's nonce (<see cref="ProviderClient.CheckNativeAsync"/>), records it in <c>auth.used_id_tokens</c> so it works
-/// once, and ends in <see cref="OAuthIdentityStep"/>, the find, join or create step spec 0022's sign in uses.
+/// once, and ends in <see cref="OAuthIdentityStep"/>, the find, join or create step spec 0022's sign in uses. Like every
+/// sign in, it counts against <c>sign_in_per_ip</c> first (spec 0026, AC-4).
 /// </summary>
 internal sealed partial class IdTokenSignIn(
     TenantContextHolder tenant,
@@ -108,7 +109,7 @@ internal sealed partial class IdTokenSignIn(
     IProjectDirectory projects,
     SessionStarter starter,
     ProviderClient providers,
-    OAuthGate gate,
+    Security.AuthLimiter authLimits,
     OAuthIdentityStep step,
     IDryRunContext dryRun,
     AuthMetrics metrics,
@@ -153,6 +154,12 @@ internal sealed partial class IdTokenSignIn(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(limiter);
         var ip = tenant.ClientIp;
+        if (await authLimits.CheckAsync(project.ProjectId, Security.AuthLimitNames.SignInPerIp, null, ip, null, cancellationToken).ConfigureAwait(false) is { } limited)
+        {
+            Count(provider, "limited");
+            return limited;
+        }
+
         if (!limiter.Allows(ip))
         {
             Count(provider, "limited");
@@ -173,11 +180,6 @@ internal sealed partial class IdTokenSignIn(
         {
             Count(provider, "refused");
             return OAuthFlowAnswers.Disabled(provider);
-        }
-
-        if (await gate.CheckAsync(project.ProjectId, provider, ip, cancellationToken).ConfigureAwait(false) is { } gated)
-        {
-            return gated;
         }
 
         var check = await providers.CheckNativeAsync(settings, request.IdToken, request.Nonce, request.Name, cancellationToken).ConfigureAwait(false);

@@ -3,6 +3,8 @@
 **Date**: 2026-12-06
 **Status**: Accepted
 
+> Amended 2026-12-08 by [spec 0026](../0026-auth-abuse-protection/index.md): the limits feature 27 adds count the ID token sign in against `sign_in_per_ip`, first, before the `"user_tokens"` limiter (`429` `auth.rate_limited` with `Retry-After`). It does not go through `OAuthGate`, which counts only the Google and Apple starts (`oauth_start_per_ip`).
+
 ## Summary
 
 This spec builds `orvano_flutter`, the package a Flutter app adds to use Orvano. It keeps the user's tokens in the phone's secure storage (the iOS keychain, the Android keystore), signs in with Google and Apple through the phone's own sign in sheets, falls back to a browser tab that returns to the app where no native sheet exists (Apple on Android), hands emailed links (magic link, verify, reset) to the Dart SDK, and gives a widget, `AuthStateBuilder`, that rebuilds when the user signs in or out. Native sign in needs one new server endpoint that checks a Google or Apple ID token (a signed statement from the provider saying who the person is) and signs the user in, each token only once; the browser fallback needs the server to accept the app's own URL scheme as a return address. A sample app in `examples/flutter/` signs in on iOS and Android, and a new CI job analyzes, tests and builds it.
