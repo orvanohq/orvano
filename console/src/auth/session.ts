@@ -20,6 +20,11 @@ export const inviteRoute = "/invite/";
 export const forgotPasswordRoute = "/forgot-password/";
 export const resetPasswordRoute = "/reset-password/";
 export const projectsRoute = "/";
+/**
+ * The CLI sign in approval page (spec 0031): it needs a session like any console page, but any session may approve,
+ * whatever its access, so the gate never swaps it for "finishing setup" or "no access".
+ */
+export const deviceRoute = "/device/";
 
 export const basePath = "/console";
 
@@ -56,6 +61,10 @@ export function isOpenPath(pathname: string): boolean {
   return [inviteRoute, forgotPasswordRoute, resetPasswordRoute].some(
     (route) => path === normalisePath(route),
   );
+}
+
+export function isDevicePath(pathname: string): boolean {
+  return normalisePath(pathname) === normalisePath(deviceRoute);
 }
 
 export function isEntryPath(pathname: string): boolean {
