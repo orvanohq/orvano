@@ -23359,6 +23359,16 @@
               "null",
               "string"
             ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TableRulesChange"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -24544,7 +24554,8 @@
         "required": [
           "name",
           "columns",
-          "indexes"
+          "indexes",
+          "rules"
         ],
         "type": "object",
         "properties": {
@@ -24561,6 +24572,87 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/IndexModel"
+            }
+          },
+          "rules": {
+            "$ref": "#/components/schemas/TableRules"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TableRules": {
+        "required": [
+          "read",
+          "create",
+          "update",
+          "delete"
+        ],
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "create": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "delete": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "TableRulesChange": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "create": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "delete": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
             }
           }
         },

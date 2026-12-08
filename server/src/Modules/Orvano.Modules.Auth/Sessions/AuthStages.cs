@@ -66,6 +66,9 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
 
     public bool IgnoresSession => Endpoint.Metadata.GetMetadata<IgnoresSessionMetadata>() is not null;
 
+    /// <summary>The endpoint also serves guests (spec 0030): no cookie is read, and no caller is allowed through.</summary>
+    public bool AllowsGuests => Endpoint.Metadata.GetMetadata<AllowsGuestsMetadata>() is not null;
+
     public bool ChecksPublicOrigin => Endpoint.Metadata.GetMetadata<PublicOriginMetadata>() is not null;
 
     public bool RequiresSession => Endpoint.Metadata.GetMetadata<RequiresSessionMetadata>() is not null;
@@ -111,7 +114,7 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
             return Task.CompletedTask;
         });
 
-        if (tenant.IsSet || endpoint.SignsIn || endpoint.IgnoresSession || (endpoint.IsAnonymous && HttpMethods.IsGet(context.Request.Method)))
+        if (tenant.IsSet || endpoint.SignsIn || endpoint.IgnoresSession || endpoint.AllowsGuests || (endpoint.IsAnonymous && HttpMethods.IsGet(context.Request.Method)))
         {
             await next(context).ConfigureAwait(false);
             return;
@@ -275,6 +278,13 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
                 }
 
                 await writer.WriteAsync(context, rejected.Error, rejected.Detail, headers: headers).ConfigureAwait(false);
+                return;
+            }
+
+            // Spec 0030: with no credential at all, an endpoint that allows guests runs for a guest.
+            if (endpoint.AllowsGuests)
+            {
+                await next(context).ConfigureAwait(false);
                 return;
             }
 

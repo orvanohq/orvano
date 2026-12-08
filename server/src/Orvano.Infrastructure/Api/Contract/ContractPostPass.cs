@@ -41,6 +41,7 @@ internal static partial class ContractPostPass
         RemoveExtension(document, ContractSchemaTransformer.OmitNullExtension);
         RemoveExtension(document, ContractOperationTransformer.ErrorStatusesExtension);
         RemoveExtension(document, ContractOperationTransformer.AnonymousExtension);
+        RemoveExtension(document, ContractOperationTransformer.GuestsExtension);
         RemoveExtension(document, ContractOperationTransformer.ProjectExtension);
         RemoveExtension(document, ContractOperationTransformer.IgnoresIdempotencyExtension);
         Order(document);
@@ -242,7 +243,11 @@ internal static partial class ContractPostPass
     {
         var anonymous = operation[ContractOperationTransformer.AnonymousExtension] is not null;
         var keyed = IsKeySurface(operation);
-        operation["security"] = anonymous ? new JsonArray() : new JsonArray(new JsonObject { [keyed ? BearerScheme : SessionScheme] = new JsonArray() });
+        operation["security"] = anonymous ? new JsonArray()
+            : operation[ContractOperationTransformer.GuestsExtension] is not null
+                // Spec 0030, AC-8: no credential (a guest) or a bearer token.
+                ? new JsonArray(new JsonObject(), new JsonObject { [BearerScheme] = new JsonArray() })
+                : new JsonArray(new JsonObject { [keyed ? BearerScheme : SessionScheme] = new JsonArray() });
         if (!anonymous && !keyed && ApiPaths.IsMutating(method.ToUpperInvariant()))
         {
             var parameters = operation["parameters"] as JsonArray ?? [];

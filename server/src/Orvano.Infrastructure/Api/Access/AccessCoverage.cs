@@ -18,13 +18,33 @@ public static class AccessCoverage
         foreach (var endpoint in sources.SelectMany(s => s.Endpoints).OfType<RouteEndpoint>())
         {
             var route = "/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/');
-            if (!ApiPaths.IsV1(route) || endpoint.Metadata.GetMetadata<SurfaceMetadata>()?.Surface != ApiSurface.Management)
+            var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [];
+            var name = $"{string.Join(",", methods)} {route}";
+            var surface = endpoint.Metadata.GetMetadata<SurfaceMetadata>()?.Surface;
+            if (ApiPaths.IsV1(route) && endpoint.Metadata.GetMetadata<AllowsGuestsMetadata>() is not null)
+            {
+                // Spec 0030, AC-8: guests reach only client endpoints that act in a project, and a guest mark is not anonymity.
+                if (surface != ApiSurface.Client)
+                {
+                    violations.Add($"{name} allows guests but is not a client endpoint. Only client endpoints may carry .AllowsGuests().");
+                }
+
+                if (endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is not null)
+                {
+                    violations.Add($"{name} carries both .AllowsGuests() and .AllowAnonymous(). Keep .AllowsGuests() only.");
+                }
+
+                if (endpoint.Metadata.GetMetadata<RequiresProjectMetadata>() is null)
+                {
+                    violations.Add($"{name} allows guests but does not act in a project. Add .RequiresProject().");
+                }
+            }
+
+            if (!ApiPaths.IsV1(route) || surface != ApiSurface.Management)
             {
                 continue;
             }
 
-            var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [];
-            var name = $"{string.Join(",", methods)} {route}";
             var marks = AccessConventions.MarksOf(endpoint.Metadata);
             if (marks.Count == 0)
             {

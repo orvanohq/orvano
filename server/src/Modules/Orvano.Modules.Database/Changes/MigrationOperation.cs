@@ -11,7 +11,7 @@ internal sealed record MigrationOperation
 {
     /// <summary>
     /// <c>create_table</c>, <c>rename_table</c>, <c>drop_table</c>, <c>add_column</c>, <c>rename_column</c>,
-    /// <c>alter_column</c>, <c>drop_column</c>, <c>create_index</c> or <c>drop_index</c>.
+    /// <c>alter_column</c>, <c>drop_column</c>, <c>create_index</c>, <c>drop_index</c> or <c>set_rules</c>.
     /// </summary>
     [Required]
     public required string Type { get; init; }
@@ -61,6 +61,39 @@ internal sealed record MigrationOperation
 
     /// <summary>The index name, for <c>drop_index</c>.</summary>
     public string? Index { get; init; }
+
+    /// <summary>
+    /// The permission rules, for <c>set_rules</c> (spec 0030): each action left out or null keeps its list, an empty
+    /// list allows nothing. A plan answers all four lists.
+    /// </summary>
+    public TableRulesChange? Rules { get; init; }
+}
+
+/// <summary>
+/// The rules a <c>set_rules</c> operation sets (spec 0030, AC-1): for each action, the principals that may do it
+/// (<c>any</c>, <c>guests</c>, <c>users</c>, <c>owner</c>, <c>user:usr_…</c>, <c>label:&lt;label&gt;</c>), at most 50.
+/// Null keeps the action's current list; an empty list allows nothing.
+/// </summary>
+internal sealed record TableRulesChange
+{
+    /// <summary>Who may read rows.</summary>
+    public IReadOnlyList<string>? Read { get; init; }
+
+    /// <summary>Who may create rows.</summary>
+    public IReadOnlyList<string>? Create { get; init; }
+
+    /// <summary>Who may update rows; they must also be allowed to read them.</summary>
+    public IReadOnlyList<string>? Update { get; init; }
+
+    /// <summary>Who may delete rows; they must also be allowed to read them.</summary>
+    public IReadOnlyList<string>? Delete { get; init; }
+
+    /// <summary>All four lists of <paramref name="rules"/>, as a plan answers them.</summary>
+    public static TableRulesChange From(Schema.TableRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        return new() { Read = rules.Read, Create = rules.Create, Update = rules.Update, Delete = rules.Delete };
+    }
 }
 
 /// <summary>The body of <c>migration.plan</c>.</summary>
@@ -96,7 +129,8 @@ internal static class OperationTypes
     public const string DropColumn = "drop_column";
     public const string CreateIndex = "create_index";
     public const string DropIndex = "drop_index";
+    public const string SetRules = "set_rules";
 
     public static IReadOnlyList<string> All { get; } =
-        [CreateTable, RenameTable, DropTable, AddColumn, RenameColumn, AlterColumn, DropColumn, CreateIndex, DropIndex];
+        [CreateTable, RenameTable, DropTable, AddColumn, RenameColumn, AlterColumn, DropColumn, CreateIndex, DropIndex, SetRules];
 }

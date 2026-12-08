@@ -34,6 +34,9 @@ public static class ApiTestHost
     /// <summary>The peer address the request comes from.</summary>
     public const string PeerHeader = "X-Test-Peer";
 
+    /// <summary>Spec 0030: the caller's scopes, comma separated (an agent's <c>admin</c>); without it the caller holds no scope list.</summary>
+    public const string ScopesHeader = "X-Test-Scopes";
+
     /// <summary>A database address nothing listens on, for tests that never reach Postgres.</summary>
     public const string UnreachableDatabase = "Host=127.0.0.1;Port=1;Database=orvano;Username=orvano;Password=unused";
 
@@ -135,6 +138,11 @@ public static class ApiTestHost
             if (ApiRoles.TryParse(role, out var parsed))
             {
                 context.Features.Set(new CallerRole(parsed));
+            }
+
+            if (context.Request.Headers.TryGetValue(ScopesHeader, out var scopes))
+            {
+                context.Features.Set(new CallerScopes(new HashSet<string>(scopes.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal)));
             }
         }
 

@@ -122,6 +122,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>A temporary extension: the endpoint is marked <c>AllowAnonymous</c>. <see cref="ContractPostPass"/> turns it into <c>security: []</c>.</summary>
     internal const string AnonymousExtension = "x-orvano-anonymous";
 
+    /// <summary>A temporary extension: the endpoint is marked <c>AllowsGuests</c> (spec 0030). <see cref="ContractPostPass"/> turns it into <c>security: [{}, {"bearer": []}]</c>.</summary>
+    internal const string GuestsExtension = "x-orvano-guests";
+
     /// <summary>The lowest role that may call the operation (spec 0011). Kept in the contract.</summary>
     internal const string RoleExtension = "x-orvano-role";
 
@@ -146,6 +149,11 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (metadata.OfType<Microsoft.AspNetCore.Authorization.IAllowAnonymous>().Any())
         {
             operation.Extensions[AnonymousExtension] = new JsonNodeExtension(JsonValue.Create(true));
+        }
+
+        if (metadata.OfType<Access.AllowsGuestsMetadata>().Any())
+        {
+            operation.Extensions[GuestsExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }
 
         // Spec 0011: the lowest role that may call it, so agents and the CLI read the same rule the server enforces.
