@@ -94,9 +94,10 @@ internal static partial class PasswordResetEndpoints
         var recent = user is not null
             && await EmailTokenStore.CreatedAtAsync(connection, transaction, user.Id, EmailTokenKinds.PasswordReset, cancellationToken).ConfigureAwait(false) is { } created
             && now - created < ResendAfter;
-        if (user is null || recent)
+        if (user is null || recent || user.Blocked)
         {
-            // The same answer for an unknown email and a request inside 5 minutes, with nothing written.
+            // The same answer for an unknown email, a request inside 5 minutes and a blocked user (spec 0027 AC-7),
+            // with nothing written.
             await idempotency.MarkCommittedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
             await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
             return TypedResults.Accepted((string?)null);

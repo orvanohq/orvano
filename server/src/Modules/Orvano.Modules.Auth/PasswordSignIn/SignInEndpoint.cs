@@ -149,8 +149,21 @@ internal static partial class SignInEndpoint
             await upgrade.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var started = await starter.StartInAsync(connection, transaction, project.OrganizationId, current, UserSession.PasswordMethod,
-            tenant.ClientIp, PasswordFlow.UserAgent(context), now, cancellationToken).ConfigureAwait(false);
+        UserSessionStart started;
+        try
+        {
+            started = await starter.StartInAsync(connection, transaction, project.OrganizationId, current, UserSession.PasswordMethod,
+                tenant.ClientIp, PasswordFlow.UserAgent(context), now, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ApiException exception) when (SessionStarter.IsBlocked(exception))
+        {
+            // Spec 0027, AC-7: the password was right, so the attempt is no failure: its count goes, nothing else changes.
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await throttle.ClearAsync(project.ProjectId, emailKey, cancellationToken).ConfigureAwait(false);
+            Count(metrics, dryRun, "blocked");
+            throw;
+        }
+
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
 
         // As spec 0010's sign in: a proven password clears the count, also in a dry run.

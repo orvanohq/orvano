@@ -80,7 +80,8 @@ internal sealed partial class PasswordlessSender(
         }
 
         var user = await UserSessionRows.ReadUserByEmailAsync(connection, transaction, email.Normalized, forUpdate: false, cancellationToken).ConfigureAwait(false);
-        if (user is null && !send.CreateUser)
+        // Spec 0027 AC-7: a blocked user gets the same answer and nothing is sent or stored.
+        if ((user is null && !send.CreateUser) || user is { Blocked: true })
         {
             // The same answer as a send, with nothing stored or queued.
             await idempotency.MarkCommittedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);

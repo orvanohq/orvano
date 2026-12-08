@@ -193,6 +193,31 @@ public sealed class OAuthSignInTests(PostgresFixture postgres, OidcStubFixture o
 
     private TestSession? _admin;
 
+    // covers: spec 0027 AC-7
+    [Fact]
+    public async Task A_blocked_user_is_refused_by_the_code_and_the_native_token_and_only_the_code_is_spent()
+    {
+        var (host, owner, client, project, key, stub) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        var user = UserOf(await client.SignInWithOAuthAsync(stub, project, "google", Cancel)).UserId;
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, user, new { blocked = true }, Cancel)).StatusCode);
+
+        var pkce = Pkce.New();
+        var code = await client.AuthorizeAsync(stub, project, "google", pkce, Cancel);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(OAuthSignIn(project, code, pkce.Verifier), Cancel), HttpStatusCode.Forbidden, "auth.user_blocked");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
+
+        var (idToken, nonce) = NativeToken(stub, "google");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(IdTokenSignIn(project, "google", idToken, nonce), Cancel), HttpStatusCode.Forbidden, "auth.user_blocked");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.used_id_tokens", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.user_sessions", Cancel));
+
+        // Unblocked, the same native token works: the refusal recorded nothing.
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, user, new { blocked = false }, Cancel)).StatusCode);
+        Assert.Equal(user, UserOf(await JsonAsync(await client.SendAsync(IdTokenSignIn(project, "google", idToken, nonce), Cancel), HttpStatusCode.Created, Cancel)).UserId);
+    }
+
     private async Task<(OrvanoAppFactory Host, string Owner, HttpClient Client, string Project, string Key, OidcStub.OidcStub Stub)> StartAsync(StubAccount? account = null)
     {
         var stub = oidc.Reset(account);
