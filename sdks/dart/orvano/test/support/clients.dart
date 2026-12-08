@@ -76,6 +76,10 @@ Map<String, Object?> userJson({
   'created_at': '2026-12-06T12:00:00Z',
   'updated_at': '2026-12-06T12:00:00Z',
   'identities': <Object?>[],
+  'blocked': false,
+  'blocked_at': null,
+  'last_sign_in_at': null,
+  'password_changed_at': null,
 };
 
 Map<String, Object?> sessionJson({
