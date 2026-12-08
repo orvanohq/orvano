@@ -6,7 +6,7 @@ import type { EmailMessage } from "@orvano/management";
 import { expect, page as pageOf, test } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 
-const auth = projectPath("/project/auth/");
+const auth = projectPath("/project/auth/emails/");
 
 function email(overrides: Partial<EmailMessage>): EmailMessage {
   return {

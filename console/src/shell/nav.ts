@@ -202,11 +202,21 @@ export type SubNavItem = {
 };
 
 /**
- * The Auth area's sub pages, in tab order (spec 0026, AC-17). The rail's Auth item stays current on each. Feature 28
- * adds Users and Sign in methods here.
+ * The Auth area's sub pages, in tab order (spec 0026, AC-17; spec 0027, AC-17): Users is the landing tab, then Sign in
+ * methods, Emails and Security. The rail's Auth item stays current on each.
  */
 export const authNav = {
-  emails: { label: "Emails", title: "Auth emails", route: "/project/auth/" },
+  users: { label: "Users", title: "Auth users", route: "/project/auth/" },
+  signInMethods: {
+    label: "Sign in methods",
+    title: "Sign in methods",
+    route: "/project/auth/sign-in-methods/",
+  },
+  emails: {
+    label: "Emails",
+    title: "Auth emails",
+    route: "/project/auth/emails/",
+  },
   security: {
     label: "Security",
     title: "Auth security",
@@ -216,9 +226,16 @@ export const authNav = {
 
 export const authNavItems: readonly SubNavItem[] = Object.values(authNav);
 
-/** The sub pages of each rail item that has them, by the item's route. */
+/** One user of the project (spec 0027, AC-18): under Auth, opened from the Users tab, not a tab itself. */
+export const authUserPage = {
+  label: "User",
+  title: "Auth user",
+  route: "/project/auth/user/",
+} as const satisfies SubNavItem;
+
+/** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
 const subNav: Record<string, readonly SubNavItem[]> = {
-  [serviceNav.auth.route]: authNavItems,
+  [serviceNav.auth.route]: [...authNavItems, authUserPage],
 };
 
 /** The service rail's link back to Projects. It is never the current item. */

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
-import { AuthPage } from "@/auth-email/auth-page";
-import { serviceNav } from "@/shell/nav";
+import { authNav } from "@/shell/nav";
+import { UsersPage } from "@/users/users-page";
 
-export const metadata: Metadata = { title: serviceNav.auth.title };
+export const metadata: Metadata = { title: authNav.users.title };
 
 export default function Page() {
-  return <AuthPage />;
+  return <UsersPage />;
 }
