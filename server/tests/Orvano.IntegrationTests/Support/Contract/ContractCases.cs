@@ -328,6 +328,51 @@ public static class ContractCases
             ["security_settings.get"] = async (c, ct) => await SecuritySettingsCaseAsync(c, HttpMethod.Get, null, ct),
             ["security_settings.update"] = async (c, ct) => await SecuritySettingsCaseAsync(c, HttpMethod.Patch,
                 new { limits = new { sign_in_per_ip = new { max = 60, window_seconds = 300 }, email_per_ip = (object?)null }, sign_in_lock = new { max_failures = 10, window_seconds = 900 }, password_min_length = 12, breached_password_check = false }, ct),
+            // Spec 0027: user management, on the server key twins and the console twins, and the sign in switches.
+            ["user.list"] = async (c, ct) =>
+            {
+                var (project, key, _) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Get, "/v1/users?search=example&limit=10", key, project), ct);
+            },
+            ["user.update"] = async (c, ct) =>
+            {
+                var (project, key, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Patch, $"/v1/users/{user.UserId}", key, project, new { labels = new[] { "pro" }, blocked = true }), ct);
+            },
+            ["user.delete"] = async (c, ct) =>
+            {
+                var (project, key, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/users/{user.UserId}", key, project), ct);
+            },
+            ["user.list_sessions"] = async (c, ct) =>
+            {
+                var (project, key, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Get, $"/v1/users/{user.UserId}/sessions", key, project), ct);
+            },
+            ["user.end_session"] = async (c, ct) =>
+            {
+                var (project, key, user) = await SignedInCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/users/{user.UserId}/sessions/{user.SessionId}", key, project), ct);
+            },
+            ["user.delete_identity"] = async (c, ct) =>
+            {
+                var (project, key, user, identity) = await IdentityCaseAsync(c, ct);
+                return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/users/{user}/identities/{identity}", key, project), ct);
+            },
+            ["auth_user.list"] = async (c, ct) => await AuthUserCaseAsync(c, HttpMethod.Get, _ => "?blocked=false&limit=5", null, ct),
+            ["auth_user.get"] = async (c, ct) => await AuthUserCaseAsync(c, HttpMethod.Get, u => $"/{u.UserId}", null, ct),
+            ["auth_user.update"] = async (c, ct) => await AuthUserCaseAsync(c, HttpMethod.Patch, u => $"/{u.UserId}", new { labels = new[] { "beta" } }, ct),
+            ["auth_user.delete"] = async (c, ct) => await AuthUserCaseAsync(c, HttpMethod.Delete, u => $"/{u.UserId}", null, ct),
+            ["auth_user.list_sessions"] = async (c, ct) => await AuthUserCaseAsync(c, HttpMethod.Get, u => $"/{u.UserId}/sessions", null, ct),
+            ["auth_user.end_sessions"] = async (c, ct) => await AuthUserCaseAsync(c, HttpMethod.Delete, u => $"/{u.UserId}/sessions", null, ct),
+            ["auth_user.end_session"] = async (c, ct) => await AuthUserCaseAsync(c, HttpMethod.Delete, u => $"/{u.UserId}/sessions/{u.SessionId}", null, ct),
+            ["auth_user.delete_identity"] = async (c, ct) =>
+            {
+                var (project, _, user, identity) = await IdentityCaseAsync(c, ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/auth/users/{user}/identities/{identity}", await c.AdminAsync(ct), project), ct);
+            },
+            ["sign_in_methods.get"] = async (c, ct) => await SignInMethodsCaseAsync(c, HttpMethod.Get, null, ct),
+            ["sign_in_methods.update"] = async (c, ct) => await SignInMethodsCaseAsync(c, HttpMethod.Patch, new { magic_link = false, sign_up = false }, ct),
             ["auth.start_oauth"] = async (c, ct) =>
             {
                 var project = await OAuthCaseAsync(c, ct);
@@ -624,6 +669,29 @@ public static class ContractCases
         }
 
         await transaction.CommitAsync(ct);
+    }
+
+    private static async Task<HttpResponseMessage> AuthUserCaseAsync(ContractCaseContext c, HttpMethod method, Func<TestUser, string> path, object? body, CancellationToken ct)
+    {
+        var (project, _, user) = await SignedInCaseAsync(c, ct);
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/auth/users" + path(user), await c.AdminAsync(ct), project, body), ct);
+    }
+
+    // A user who signed in with Google through the stub, and an email so the identity is not the last way in.
+    private static async Task<(string Project, string Key, string User, string Identity)> IdentityCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var project = await OAuthCaseAsync(c, ct);
+        var (_, key) = await c.Client.CreateKeyAsync(await c.AdminAsync(ct), project, ct, [Orvano.Wire.Api.ApiScopes.AuthRead, Orvano.Wire.Api.ApiScopes.AuthWrite]);
+        var tokens = await c.Client.SignInWithOAuthAsync(c.Stub, project, "google", ct);
+        var user = tokens.GetProperty("user");
+        return (project, key, user.GetProperty("id").GetString()!, user.GetProperty("identities")[0].GetProperty("id").GetString()!);
+    }
+
+    private static async Task<HttpResponseMessage> SignInMethodsCaseAsync(ContractCaseContext c, HttpMethod method, object? body, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(method, "/v1/auth/sign_in_methods", admin, project, body), ct);
     }
 
     private static async Task<(string Project, string Key, TestUser User)> SignedInCaseAsync(ContractCaseContext c, CancellationToken ct)

@@ -53,7 +53,7 @@ public sealed class MagicLinkTests(PostgresFixture postgres, MailpitFixture mail
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(WithUser(HttpMethod.Get, "/v1/auth/session", signedIn.AccessToken, project), Cancel)).StatusCode);
 
         // user.created (no password), user.email_verified via magic_link and the session, each named by the new user.
-        Assert.Equal(["{\"has_email\": true, \"has_password\": false}"], await ColumnAsync(owner, "SELECT (diff->'after')::text FROM core.audit_events WHERE action = 'user.created'", Cancel));
+        Assert.Equal(["{\"labels\": [], \"has_email\": true, \"has_password\": false}"], await ColumnAsync(owner, "SELECT (diff->'after')::text FROM core.audit_events WHERE action = 'user.created'", Cancel));
         Assert.Equal(["magic_link"], await ColumnAsync(owner, "SELECT payload->>'via' FROM core.outbox_events WHERE type = 'user.email_verified'", Cancel));
         Assert.Equal(3L, await ScalarAsync<long>(owner,
             "SELECT count(*) FROM core.outbox_events WHERE type IN ('user.created', 'user.email_verified', 'user_session.created') AND actor_type = 'user' AND core.typeid('usr', actor_id) = $1",

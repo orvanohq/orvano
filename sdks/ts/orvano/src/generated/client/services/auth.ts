@@ -71,7 +71,7 @@ export class AuthService {
   /**
    * Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   sendMagicLink(
     body: SendMagicLinkRequest,
@@ -97,7 +97,7 @@ export class AuthService {
    * Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithMagicLink(
     body: MagicLinkSignInRequest,
@@ -123,7 +123,7 @@ export class AuthService {
    * Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithOauth(
     body: OAuthSignInRequest,
@@ -176,7 +176,7 @@ export class AuthService {
    * Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithIdToken(
     provider: string,
@@ -202,7 +202,7 @@ export class AuthService {
   /**
    * Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   sendPasscode(
     body: SendPasscodeRequest,
@@ -228,7 +228,7 @@ export class AuthService {
    * Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.passcode_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.method_disabled`, `auth.passcode_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithPasscode(
     body: PasscodeSignInRequest,
@@ -278,7 +278,7 @@ export class AuthService {
   /**
    * Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   sendPasswordReset(
     body: PasswordRecoveryRequest,
@@ -304,7 +304,7 @@ export class AuthService {
    * Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   resetPassword(
     body: PasswordResetRequest,
@@ -330,7 +330,7 @@ export class AuthService {
    * Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_in_throttled`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.invalid_credentials`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_in_throttled`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithPassword(
     body: PasswordSignInRequest,
@@ -356,7 +356,7 @@ export class AuthService {
    * Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
    */
   signUpWithPassword(
     body: PasswordSignUpRequest,
@@ -553,7 +553,7 @@ export class AuthDryRun {
   /**
    * Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   sendMagicLink(
     body: SendMagicLinkRequest,
@@ -579,7 +579,7 @@ export class AuthDryRun {
    * Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithMagicLink(
     body: MagicLinkSignInRequest,
@@ -605,7 +605,7 @@ export class AuthDryRun {
    * Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.identity_conflict`, `auth.oauth_code_invalid`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithOauth(
     body: OAuthSignInRequest,
@@ -658,7 +658,7 @@ export class AuthDryRun {
    * Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.id_token_invalid`, `auth.identity_conflict`, `auth.oauth_email_unverified`, `auth.oauth_no_account`, `auth.oauth_provider_disabled`, `auth.oauth_provider_unavailable`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithIdToken(
     provider: string,
@@ -684,7 +684,7 @@ export class AuthDryRun {
   /**
    * Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   sendPasscode(
     body: SendPasscodeRequest,
@@ -710,7 +710,7 @@ export class AuthDryRun {
    * Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.passcode_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.method_disabled`, `auth.passcode_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithPasscode(
     body: PasscodeSignInRequest,
@@ -760,7 +760,7 @@ export class AuthDryRun {
   /**
    * Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   sendPasswordReset(
     body: PasswordRecoveryRequest,
@@ -786,7 +786,7 @@ export class AuthDryRun {
    * Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_token_invalid`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   resetPassword(
     body: PasswordResetRequest,
@@ -812,7 +812,7 @@ export class AuthDryRun {
    * Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.invalid_credentials`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_in_throttled`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.invalid_credentials`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_in_throttled`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   signInWithPassword(
     body: PasswordSignInRequest,
@@ -838,7 +838,7 @@ export class AuthDryRun {
    * Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.
    *
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_not_configured`, `auth.rate_limited`, `auth.scope_required`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.email_not_configured`, `auth.method_disabled`, `auth.rate_limited`, `auth.scope_required`, `auth.sign_up_disabled`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
    */
   signUpWithPassword(
     body: PasswordSignUpRequest,

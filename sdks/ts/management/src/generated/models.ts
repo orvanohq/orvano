@@ -524,6 +524,14 @@ export type SignInLockInput = {
   window_seconds: number | null;
 };
 
+export type SignInMethods = {
+  password: boolean;
+  magic_link: boolean;
+  passcode: boolean;
+  sign_up: boolean;
+  updated_at: string | null;
+};
+
 export type SignInRequest = {
   email: string;
   password: SecretValue;
@@ -624,6 +632,13 @@ export type UpdateSecuritySettingsRequest = {
   breached_password_check?: boolean | null;
 };
 
+export type UpdateSignInMethodsRequest = {
+  password?: boolean | null;
+  magic_link?: boolean | null;
+  passcode?: boolean | null;
+  sign_up?: boolean | null;
+};
+
 export type UpdateSmtpSettingsRequest = {
   host?: string | null;
   port?: number | null;
@@ -634,4 +649,54 @@ export type UpdateSmtpSettingsRequest = {
   from_name?: string | null;
 };
 
+export type UpdateUserRequest = {
+  email?: string | null;
+  email_verified?: boolean | null;
+  password?: string | null;
+  labels?: string[];
+  blocked?: boolean | null;
+};
+
+export type User = {
+  id: UserId;
+  project_id: ProjectId;
+  email: string | null;
+  email_verified: boolean;
+  email_verified_at: string | null;
+  has_password: boolean;
+  labels: string[];
+  created_at: string;
+  updated_at: string;
+  identities: UserIdentity[];
+  blocked: boolean;
+  blocked_at: string | null;
+  last_sign_in_at: string | null;
+  password_changed_at: string | null;
+};
+
 export type UserId = `usr_${string}`;
+
+export type UserIdentity = {
+  id: UserIdentityId;
+  provider: string;
+  email: string | null;
+  name: string | null;
+  created_at: string;
+  last_sign_in_at: string;
+};
+
+export type UserIdentityId = `idn_${string}`;
+
+export type UserSession = {
+  id: UserSessionId;
+  user_id: UserId;
+  sign_in_method: string;
+  ip: string | null;
+  user_agent: string | null;
+  created_at: string;
+  last_refreshed_at: string;
+  idle_expires_at: string;
+  expires_at: string;
+};
+
+export type UserSessionId = `uss_${string}`;

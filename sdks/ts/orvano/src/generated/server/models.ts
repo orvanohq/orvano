@@ -21,9 +21,18 @@ export type ApiKeyId = `key_${string}`;
 
 export type CreateUserRequest = {
   email?: string | null;
+  labels?: string[] | null;
 };
 
 export type CreateUserSessionRequest = {
   ip?: string | null;
   user_agent?: string | null;
+};
+
+export type UpdateUserRequest = {
+  email?: string | null;
+  email_verified?: boolean | null;
+  password?: string | null;
+  labels?: string[];
+  blocked?: boolean | null;
 };

@@ -44,7 +44,7 @@ public sealed class PasswordSignInTests(PostgresFixture postgres) : IClassFixtur
         var userGuid = Wire.Ids.UserId.Parse(userId, null).Value;
         Assert.Equal(["signing_key.created", "user.created", "user_session.created"],
             (await ColumnAsync(owner, "SELECT type FROM core.outbox_events WHERE actor_type = 'user' AND actor_id = $1 ORDER BY type", Cancel, userGuid)));
-        Assert.Equal(["{\"has_email\": true, \"has_password\": true}"], await ColumnAsync(owner, "SELECT (diff->'after')::text FROM core.audit_events WHERE action = 'user.created'", Cancel));
+        Assert.Equal(["{\"labels\": [], \"has_email\": true, \"has_password\": true}"], await ColumnAsync(owner, "SELECT (diff->'after')::text FROM core.audit_events WHERE action = 'user.created'", Cancel));
         Assert.Equal(["password"], await ColumnAsync(owner, "SELECT diff->'after'->>'sign_in_method' FROM core.audit_events WHERE action = 'user_session.created'", Cancel));
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE diff::text ILIKE '%ada@example%'", Cancel));
 

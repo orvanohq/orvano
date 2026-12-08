@@ -32,7 +32,8 @@ internal static class UserAdminEndpoints
         users.MapGet("", ListAsync)
             .RequiresScope(ApiScopes.AuthRead)
             .WithName("user.list")
-            .WithSummary("List the project's users, newest first. Search by user ID or part of the email, and filter by label or blocked.");
+            .WithSummary("List the project's users, newest first. Search by user ID or part of the email, and filter by label or blocked.")
+            .WithErrors(ProjectCodes);
 
         users.MapPatch("/{user_id}", UpdateAsync)
             .RequiresScope(ApiScopes.AuthWrite)
@@ -71,7 +72,8 @@ internal static class UserAdminEndpoints
         users.MapGet("", ListAsync)
             .RequiresRole(ApiRole.Viewer)
             .WithName("auth_user.list")
-            .WithSummary("List the project's users, newest first. Search by user ID or part of the email, and filter by label or blocked.");
+            .WithSummary("List the project's users, newest first. Search by user ID or part of the email, and filter by label or blocked.")
+            .WithErrors(ProjectCodes);
 
         users.MapGet("/{user_id}", GetAsync)
             .RequiresRole(ApiRole.Viewer)

@@ -167,4 +167,14 @@ export type OrvanoErrorCode =
   | "signing_key.limit_reached"
   /** Signing key not found */
   | "signing_key.not_found"
+  /** Email already in use */
+  | "user.email_taken"
+  /** Identity not found */
+  | "user.identity_not_found"
+  /** Last way to sign in */
+  | "user.last_sign_in_method"
+  /** User not found */
+  | "user.not_found"
+  /** Session not found */
+  | "user_session.not_found"
   | (string & {});

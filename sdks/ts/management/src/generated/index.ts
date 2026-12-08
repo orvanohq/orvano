@@ -7,6 +7,7 @@ import { AccountService } from "./services/account.ts";
 import { ApiKeyService } from "./services/api-key.ts";
 import { AuditEventsService } from "./services/audit-events.ts";
 import { AuthTemplateService } from "./services/auth-template.ts";
+import { AuthUserService } from "./services/auth-user.ts";
 import { EmailMessageService } from "./services/email-message.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { MemberService } from "./services/member.ts";
@@ -17,6 +18,7 @@ import { ProjectService } from "./services/project.ts";
 import { SchemaService } from "./services/schema.ts";
 import { SecuritySettingsService } from "./services/security-settings.ts";
 import { SetupService } from "./services/setup.ts";
+import { SignInMethodsService } from "./services/sign-in-methods.ts";
 import { SigningKeyService } from "./services/signing-key.ts";
 import { SmtpSettingsService } from "./services/smtp-settings.ts";
 import { TableService } from "./services/table.ts";
@@ -26,6 +28,7 @@ export * from "./services/account.ts";
 export * from "./services/api-key.ts";
 export * from "./services/audit-events.ts";
 export * from "./services/auth-template.ts";
+export * from "./services/auth-user.ts";
 export * from "./services/email-message.ts";
 export * from "./services/invitation.ts";
 export * from "./services/member.ts";
@@ -36,6 +39,7 @@ export * from "./services/project.ts";
 export * from "./services/schema.ts";
 export * from "./services/security-settings.ts";
 export * from "./services/setup.ts";
+export * from "./services/sign-in-methods.ts";
 export * from "./services/signing-key.ts";
 export * from "./services/smtp-settings.ts";
 export * from "./services/table.ts";
@@ -48,6 +52,8 @@ export type ManagementServices = {
   readonly apiKey: ApiKeyService;
   readonly auditEvents: AuditEventsService;
   readonly securitySettings: SecuritySettingsService;
+  readonly signInMethods: SignInMethodsService;
+  readonly authUser: AuthUserService;
   readonly migration: MigrationService;
   readonly schema: SchemaService;
   readonly table: TableService;
@@ -71,6 +77,8 @@ export function createManagementServices(transport: Transport): ManagementServic
     apiKey: new ApiKeyService(transport),
     auditEvents: new AuditEventsService(transport),
     securitySettings: new SecuritySettingsService(transport),
+    signInMethods: new SignInMethodsService(transport),
+    authUser: new AuthUserService(transport),
     migration: new MigrationService(transport),
     schema: new SchemaService(transport),
     table: new TableService(transport),
