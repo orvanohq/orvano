@@ -122,10 +122,10 @@ Prefixed, sortable IDs (`usr_01JF…`, TypeID/UUIDv7 under the prefix). The pref
 
 One permission language across database, storage and functions, compiled to Postgres RLS where possible.
 
-- Principals: `any`, `guests`, `users`, `user:<id>`, `label:<label>`. Teams come later.
-- Actions: `read`, `create`, `update`, `delete`.
-- Rules live at table/bucket level, plus an owner rule ("only the row's or file's owner"). Server API keys bypass rules; agent tokens never do unless the token has the `admin` scope.
-- Policies can reference row columns (`owner_id = auth.uid()`), which compile straight into RLS `USING` clauses.
+- Principals: `any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`. `guests` means a caller with no app user, so an agent token without the `admin` scope matches it. Teams come later.
+- Actions: `read`, `create`, `update`, `delete`. Update and delete also need read.
+- Rules live at table/bucket level, plus an owner rule ("only the row's or file's owner"). Server API keys and project members (gated by their role) bypass rules; agent tokens never do unless the token has the `admin` scope.
+- Rules change through the `set_rules` migration operation. The owner rule compiles to `owner_id = orvano_rls.uid()` in the RLS `USING` clause (the claim functions live in `orvano_rls`, not `auth`); in v1 only `owner_id` is compared with the caller (spec 0030).
 
 ### Config as code
 
@@ -158,7 +158,7 @@ Status: **locked** for v1.
 - **Indexes:** single, composite and unique.
 - **API:** auto-generated REST per table: `GET /v1/db/{table}?filter=&sort=&select=&limit=&cursor=`, `GET /v1/db/{table}/{id}`, `POST`, `PATCH`, `DELETE`, plus bulk insert. Filters: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `contains` (case-insensitive), `is_null`. Sorting, cursor pagination and an optional total count. The filter grammar is a small typed AST parsed in .NET and turned into parameterized SQL, never string concatenation.
 - **Relations:** `select=*,author(name,avatar)` expands foreign keys one level deep. Many-to-many is modelled with a join table.
-- **Permissions:** table-level rules per action (`any`, `guests`, `users`, `user:<id>`, `label:<label>`) plus an owner rule ("only the row's owner", via an `owner_id` column set automatically on create). Compiled to Postgres RLS. Each request runs in a transaction with `SET LOCAL role` and `SET LOCAL orvano.claims`.
+- **Permissions:** table-level rules per action (`any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`), where `owner` means "only the row's owner", via an `owner_id` column set on create. Stored in the schema document and set by the `set_rules` migration operation; compiled to Postgres RLS. Each request runs through `ICallerDatabase`, in a transaction with `SET LOCAL role` and `SET LOCAL orvano.claims` (spec 0030).
 - **Transactions:** server-side only (server API keys and functions) through `POST /v1/db/transactions`. Client SDKs do single writes and bulk inserts.
 - **Schema changes:** only through migrations (console, CLI or MCP each create one). Each has `plan` (SQL preview, destructive-change warning) and `apply`; a plan has an ID, expires after 24 hours, and goes stale when the schema moves on (spec 0028). Dropping a column or table always needs an explicit confirmation; for agents it goes to the approval queue.
 - **Typed clients:** `orvano types` generates Dart and TypeScript models.

@@ -3,6 +3,8 @@
 **Date**: 2026-12-08
 **Status**: Accepted
 
+> Amended 2026-12-08 by [spec 0030](../0030-permission-engine-rls/index.md): `EndUserClaims.ToClaimsJson()` is removed; `CallerClaims` in `Orvano.Infrastructure/Permissions/` builds `orvano.claims` from `IEndUserClaims`. Handed row 29 is done: `label:<label>` matches `labels` exactly, and a request without `EndUserClaims` is a guest, a key, an agent or an account.
+
 ## Summary
 
 This spec lets a project's developers manage their app's users: list and search them, open one, change their email, password and labels, block and unblock them, end their sessions, remove a Google or Apple account from them, and delete them. Every one of these works from a server key (for the app's own backend) and from the console: each user action is mapped twice, once per caller, over one shared handler. Labels are short lowercase tags such as `admin` or `pro`; they ride in the access token as a `labels` claim for the app to read, and Orvano reads them fresh on every request for its own permission checks (feature 29). A new Sign in methods page turns email and password, magic link and passcode on and off, can close new sign ups, and holds the Google and Apple setup.

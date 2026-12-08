@@ -147,12 +147,12 @@ One permission language for database, storage, functions and realtime, compiled 
 Builds on spec 0028: every table already has `owner_id`, row level security on (not forced) with no policies, and per table grants to the project's `api` role; the schema document lives in `db_meta.schemas`, so table rules become a migration operation here.
 Spec [0030](../specs/0030-permission-engine-rls/index.md) · code in `server/src/Orvano.Infrastructure/Permissions/`, `server/src/Modules/Orvano.Modules.Database/`
 - [x] Design it (spec): `/architect permission engine & rls`
-- [ ] Build it: `/develop permission engine & rls`
-  - [ ] The thread: rule model, `orvano_rls` runtime and owner guard, `set_rules`, the caller runner and probes, two users isolated (AC-1, AC-4, AC-6, AC-7, AC-9)
-  - [ ] Every principal, shape rules, merge, `needs_read`, rename and drop (AC-2, AC-3, AC-5)
-  - [ ] Guests and the caller matrix: `.AllowsGuests()`, agents, `admin`, members, keys, the architecture test, metrics (AC-7, AC-8, AC-10, AC-16)
-  - [ ] Evaluator and equivalence, fresh labels, warnings, dry run and the adversarial suite (AC-11 to AC-15)
-  - [ ] Close: contract, SDKs, docs page and sample, amendments (AC-16)
+- [x] Build it: `/develop permission engine & rls`
+  - [x] The thread: rule model, `orvano_rls` runtime and owner guard, `set_rules`, the caller runner and probes, two users isolated (AC-1, AC-4, AC-6, AC-7, AC-9)
+  - [x] Every principal, shape rules, merge, `needs_read`, rename and drop (AC-2, AC-3, AC-5)
+  - [x] Guests and the caller matrix: `.AllowsGuests()`, agents, `admin`, members, keys, the architecture test, metrics (AC-7, AC-8, AC-10, AC-16)
+  - [x] Evaluator and equivalence, fresh labels, warnings, dry run and the adversarial suite (AC-11 to AC-15)
+  - [x] Close: contract, SDKs, docs page and sample, amendments (AC-16)
 - [ ] Verify it: `/check verify permission engine & rls`
 - [ ] Test it: `/test permission engine & rls`
 

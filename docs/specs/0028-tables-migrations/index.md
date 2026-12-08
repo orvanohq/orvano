@@ -3,6 +3,8 @@
 **Date**: 2026-12-08
 **Status**: Accepted
 
+> Amended 2026-12-08 by [spec 0030](../0030-permission-engine-rls/index.md): *Operations* adds `set_rules` (`table`, `rules` with `read`, `create`, `update`, `delete`; a list left out keeps its value, `[]` empties it; errors `table_not_found`, `needs_read`, `no_change`), *Warnings* adds the `exposes` kind and `breaking` covers lost principals, and each table in the *Schema document* carries `rules` (four lists, empty for a new table). Handed row 29 is done; the foreign key caveat (cascades and relation checks run as the table owner) is documented and handed on to feature 31.
+
 ## Summary
 
 This spec adds the Database module and its first job: real Postgres tables in each project's own schema, changed only through migrations. You describe a change as a short list of typed operations (create a table, add a column, add an index, drop a column and so on); Orvano checks it against the project's current schema, writes the SQL itself, and stores it as a planned migration with a preview, warnings and the names you must confirm before anything is dropped. Applying the plan runs that SQL in one transaction as the project's `owner` role, so it either all happens or none of it does. Every table gets `id`, `created_at`, `updated_at` and `owner_id` automatically, and row level security (the database filtering rows per caller) on with no rules yet, so the permission engine (feature 29) and the Rows API (feature 31) build straight on top.
