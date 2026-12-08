@@ -4,7 +4,7 @@ const project = "prj_01jf8k2m4q0000000000000000";
 
 type Warning = {
   operation: number;
-  kind: "destructive" | "breaking" | "may_fail" | "locks";
+  kind: "destructive" | "breaking" | "may_fail" | "locks" | "exposes";
   target: string;
   message: string;
 };

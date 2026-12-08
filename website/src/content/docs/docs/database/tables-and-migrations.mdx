@@ -20,14 +20,14 @@ A developer or admin plans, applies and discards; a viewer can read the schema a
 
 Each table starts with four columns you cannot change or drop:
 
-| Column       | Type     | What it holds                                                                |
-| ------------ | -------- | ---------------------------------------------------------------------------- |
-| `id`         | uuid     | The primary key, a time ordered UUIDv7 made for you on insert                |
-| `created_at` | datetime | When the row was made                                                        |
-| `updated_at` | datetime | When the row last changed, kept current by Orvano on every update            |
-| `owner_id`   | uuid     | Empty for now; the user who owns the row, used by access rules (coming soon) |
+| Column       | Type     | What it holds                                                                         |
+| ------------ | -------- | ------------------------------------------------------------------------------------- |
+| `id`         | uuid     | The primary key, a time ordered UUIDv7 made for you on insert                         |
+| `created_at` | datetime | When the row was made                                                                 |
+| `updated_at` | datetime | When the row last changed, kept current by Orvano on every update                     |
+| `owner_id`   | uuid     | The app user who owns the row, or empty; the `owner` rule compares it with the caller |
 
-Row level security is on for every table, and no rule allows anything yet. So for now only your server side code, through the project's owner role, reads and writes rows. Access rules arrive in a later release and build on `owner_id`.
+Row level security is on for every table, and a new table allows nothing to app users and guests until you give it rules with a `set_rules` operation. Your server side code, with an API key, always reads and writes every row. See [Permissions](/docs/database/permissions/).
 
 ## Column types
 
@@ -58,6 +58,7 @@ A column is optional unless you set `required: true`. Adding a required column t
 | `drop_column`   | `table`, `column`                                                                                                    |
 | `create_index`  | `table`, `columns` (1 to 8), `unique`                                                                                |
 | `drop_index`    | `table`, `index`                                                                                                     |
+| `set_rules`     | `table`, `rules` (see [Permissions](/docs/database/permissions/))                                                    |
 
 Names are lowercase letters, digits and underscores, start with a letter and are at most 63 characters. A few are kept for Orvano: tables named `tables`, `migrations`, `schema`, `transactions` or `types`, the four system columns, and anything starting with `orvano_` or `pg_`.
 
@@ -81,12 +82,13 @@ Indexes are named for you: `posts_title_idx`, or `posts_title_key` when unique. 
 
 A plan lists `warnings`, each with the operation's position, a `kind`, the `target` and a message:
 
-| Kind          | Means                                                                              |
-| ------------- | ---------------------------------------------------------------------------------- |
-| `destructive` | A table or column and all its data will be dropped                                 |
-| `breaking`    | A rename, or enum values removed: apps that use the old name or value stop working |
-| `may_fail`    | It depends on your data, such as a unique index over duplicates                    |
-| `locks`       | The table is locked for reads and writes while the migration runs                  |
+| Kind          | Means                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `destructive` | A table or column and all its data will be dropped                                                   |
+| `breaking`    | A rename, enum values removed, or a rule that takes access away: apps that relied on it stop working |
+| `may_fail`    | It depends on your data, such as a unique index over duplicates                                      |
+| `locks`       | The table is locked for reads and writes while the migration runs                                    |
+| `exposes`     | A rule now lets anyone, or signed out visitors, read or change the table's rows                      |
 
 A plan that drops something sets `destructive: true` and lists each dropped name in `confirm`, such as `posts` or `posts.title`. Apply then needs exactly that list back:
 
