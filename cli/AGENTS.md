@@ -27,7 +27,7 @@ dotnet publish cli/Orvano.Cli -c Release -r <rid>   # needs clang (Linux), Xcode
 ## Gotchas
 
 - With the .NET SDK 10.0.100 the AOT compiler package carries a known high severity advisory (NU1903). Install SDK 10.0.404 or later and raise `global.json` to clear it.
-- Native builds for every platform arrive with feature 40; in M0 only your own platform is checked.
+- The release workflow (spec 0029) builds the binary for `linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, `win-x64` and `win-arm64` on native runners and fails unless `orvano --version` prints exactly the tag's version; the archives (binary plus `LICENSE`) go on the GitHub Release, unsigned until features 73 and 98.
 
 ## Agent skills
 
@@ -36,5 +36,6 @@ dotnet publish cli/Orvano.Cli -c Release -r <rid>   # needs clang (Linux), Xcode
 ## Related specs
 
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
+- [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the six native builds and the release archives
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

@@ -58,6 +58,7 @@ Stored in `docs/specs/`. Format: `docs/specs/NNNN-title.md`, or a folder with `i
 - Lint and format: `.editorconfig`, built in .NET analyzers at the latest recommended level, `dotnet format`; ESLint (Next config) and Prettier for `console/` and `website/`.
 - Before each commit: format and lint the staged files only. The full build, typecheck and tests run in CI.
 - CI: GitHub Actions in `.github/workflows/` on every push to main and every pull request: build, the contract check (`contract export --check`), lint, test, `pnpm -r build`, both container images (amd64 and arm64, not pushed) and the Compose smoke test (`deploy/smoke-test.sh`). A pull request runs only the jobs its changed files need: `.github/scripts/ci-changes.sh` maps paths to jobs, so a new input of a job (a file a build or test reads) goes in its list there. A skipped job counts as passed, so the job names stay the required checks' names.
+- Releases (spec 0029): a `vX.Y.Z[-pre]` tag runs `.github/workflows/release.yml`, which builds everything with that one version and publishes only after approval in the `release` environment; a manual run or a pull request touching the release files is a dry run. The scripts are `.github/scripts/release-*.sh` (tests: `bash .github/scripts/release-test.sh`), the CI job `release-check` lints every workflow with `actionlint`, and `RELEASING.md` is the maintainer runbook. The repo keeps `0.3.0-dev` and the SDK manifests `0.0.0`; released numbers live only in tags and registries.
 
 ## Git
 

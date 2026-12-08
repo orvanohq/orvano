@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Orvano SDK packages, MIT licensed, none published yet. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The TypeScript core that sends requests and keeps sessions is in `ts/orvano/src/core/` (feature 21, spec 0019); the Dart core is in `dart/orvano/lib/src/client/` (feature 22, spec 0020). Each package's README maps its folders.
+The Orvano SDK packages, MIT licensed. A release tag publishes `orvano` to npm and `orvano` and `orvano_flutter` to pub.dev, all with the release's version (spec 0029); `@orvano/management` is never published. Each package is a hand written core folder (the seam) plus generated folders written by `tools/Orvano.SdkGen` from `contract/` (feature 17, [spec 0015](../docs/specs/0015-sdk-generator/index.md)). The TypeScript core that sends requests and keeps sessions is in `ts/orvano/src/core/` (feature 21, spec 0019); the Dart core is in `dart/orvano/lib/src/client/` (feature 22, spec 0020). Each package's README maps its folders.
 
 | Package | Path | What it is |
 |---|---|---|
@@ -47,6 +47,7 @@ cd sdks/dart/orvano_flutter && flutter pub get && flutter analyze --fatal-infos 
 - In `dart/orvano_flutter/lib/src/` (spec 0025): `orvano_flutter.dart` (`OrvanoFlutter.initialize`, the sign in methods, one sign in at a time), `secure_session_storage.dart` (key `orvano.session.<project>`), `nonce.dart` (the raw nonce goes to Orvano, its hex SHA-256 to the sheet), `link_results.dart`, `widgets.dart` (`AuthStateBuilder`, `OrvanoProvider`), `errors.dart` (`OrvanoSignInException`) and `seams.dart` (`PluginSeams`, the one place the plugins are called; tests replace it, the library never exports it).
 - `orvano_flutter`'s floor is Flutter 3.44 (`flutter: ">=3.44.0"`). CI runs the `flutter` job ("Flutter SDK analyze, test and build": format, analyze and test the package, analyze the sample and `website/samples/flutter/`, build the sample's debug APK) and the `flutter-floor` job ("Flutter SDK on Flutter 3.44"); `ci-changes.sh` sets `flutter` for `sdks/dart/`, `examples/flutter/` and `website/samples/flutter/`.
 - Flutter package tests run with no device: the fakes in `test/support/fakes.dart` (a fake server `http.Client`, secure storage, Google, Apple and the browser) stand in through `PluginSeams` and the platform interfaces.
+- The committed manifests stay unpublishable: `version` `0.0.0`, `private: true` (npm) and `publish_to: none` (pub), and `orvano_flutter` depends on `orvano` by path. `.github/scripts/release-stamp.sh` sets the version, `orvanoSdkVersion`, `orvano: ^<version>` and a `CHANGELOG.md` entry on copies at release time and fails when a line it expects is missing, so a change to those lines goes with a change to the script. The `release-check` CI job runs `npm publish --dry-run` and `dart pub publish --dry-run` on the stamped copies (spec 0029).
 - The `orvano` image copies `sdks/ts` because the console imports `@orvano/management` (`deploy/orvano.Dockerfile`).
 
 ## Agent skills
@@ -66,5 +67,6 @@ Declined: the Dart MCP server (`dart mcp-server`)
 - [0023 Next.js helpers](../docs/specs/0023-nextjs-helpers/index.md)
 - [0025 Flutter SDK](../docs/specs/0025-flutter-sdk/index.md) (`orvano_flutter`, `signInWithIdToken`)
 - [0026 Auth abuse protection](../docs/specs/0026-auth-abuse-protection/index.md) (`forwarding.ts`, `auth.rate_limited` and its `retryAfter`)
+- [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): publishing to npm and pub.dev, the stamped versions
 
 _Drafted by /sync from the introducing change, worth a quick human pass._
