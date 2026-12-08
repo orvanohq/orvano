@@ -56,7 +56,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 33 | Table editor | M3 | planned |
 | 34 | Schema, permissions & migrations pages | M3 | planned |
 | 35 | Read only SQL console | M3 | planned |
-| 36 | CLI core | M3 | in-progress |
+| 36 | CLI core | M3 | done |
 | 37 | Typed models & SDK queries | M3 | planned |
 | 38 | Agent tokens | M3 | planned |
 | 39 | MCP server v0 | M3 | planned |
@@ -140,7 +140,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Email](email.md): features 19, 64, 65, 102 · 2 of 4 done
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 0 of 11 done
 - [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 4 of 6 done
-- [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 0 of 6 done
+- [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 1 of 6 done
 - [Console](console.md): features 5, 86 to 89 · 1 of 5 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 1 of 4 done
 - [Operations & release](operations.md): features 40, 41, 93 to 101 · 1 of 11 done
