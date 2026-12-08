@@ -244,7 +244,7 @@ Not limited by this spec (accepted): email verify (`"user_tokens"` counts its mi
 |---|---|
 | Deferred: per project lifetimes and code length | Per project values for `Auth:UserSessions`, `Auth:UserEmails`, `Auth:Passwordless`, `Auth:OAuth` lifetimes and the passcode length, as Security page rows |
 | Deferred: redirect path rules | Optional allowed paths per web platform for `redirect_url` (specs 0018, 0022) |
-| 28. User management & labels | Adds Users and Sign in methods as `authNav` entries |
+| 28. User management & labels | Adds Users and Sign in methods as `authNav` entries. Done by spec 0027 (AC-17): Users is the landing tab, and Emails moved to `/console/project/auth/emails/` |
 
 ## Build plan
 

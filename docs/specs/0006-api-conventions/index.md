@@ -23,6 +23,8 @@
 
 > Amended 2026-12-07 by [spec 0024](../0024-console-account-emails/index.md): *Configuration required* gains one required setting: `Api:PublicUrl` (Compose `ORVANO_PUBLIC_URL`, by default `https://` and `ORVANO_DOMAIN`), an absolute `https` URL, or `http` for a loopback host, with no user info, query, fragment or path, read through the `PublicUrl` service whenever a link leaves the instance. Startup stops without it; the host commands do not need it.
 
+> Amended 2026-12-08 by [spec 0027](../0027-user-management-labels/index.md): an endpoint still has exactly one surface tag, but one action may be mapped twice, once per surface, over one shared handler: the user actions are `server` endpoints under `/v1/users/…` for keys and `management` twins under `/v1/auth/users/…` (operations `auth_user.*`) for the console.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.

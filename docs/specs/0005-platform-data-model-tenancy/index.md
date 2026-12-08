@@ -25,6 +25,8 @@
 
 > Amended 2026-12-06 by [spec 0017](../0017-smtp-auth-emails/index.md): the prefix registry adds `eml` (`EmailId`, kind "email", "an email", owner Email). The `email` schema holds `smtp_settings` (instance data, no project wall), and `auth_templates` and `messages` behind the project wall.
 
+> Amended 2026-12-08 by [spec 0027](../0027-user-management-labels/index.md): `auth.users` adds `blocked_at` and `last_sign_in_at` (both nullable) and the check `ck_users_labels` (at most 20 labels, no `NULL` entry, each matching `^[a-z0-9][a-z0-9_-]{0,35}$`).
+
 > Amended 2026-12-08 by [spec 0028](../0028-tables-migrations/index.md): the prefix registry adds `mig` (`MigrationId`, kind "migration", "a migration", owner Database). Feature 30 runs only SQL Orvano writes from validated input, under the project's `owner` role through `TenantAccess.Bypass` and only from `MigrationApplier`, so the raw SQL rule holds with no new login; the raw SQL wall moves to feature 35, which must design it before any caller SQL runs. Per table grants to `prj_<s>_api` with row level security on (enabled, not forced, no policies yet), and the UUIDv7 default (`orvano_uuid_v7()` in each project schema), are done.
 
 ## Summary

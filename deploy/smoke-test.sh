@@ -393,6 +393,18 @@ access_token="$(jq -r .access_token "$WORK/api.body")"
   && "$(jq -r .code "$WORK/api.body")" == auth.session_ended ]] || fail "the signed out token was not refused as auth.session_ended: $(cat "$WORK/api.body")"
 pass "POST /v1/users and /v1/users/{id}/sessions -> 201, GET /v1/auth/session -> 200, refresh -> 200, sign out, then 401 auth.session_ended"
 
+# Spec 0027: label the user with the server key and find it by label, then read the sign in methods as the admin,
+# all through Caddy.
+[[ "$(api PATCH "/v1/users/$user_id" -H "Authorization: Bearer $auth_key" -H 'Content-Type: application/json' -d '{"labels":["smoke"]}')" == 200 ]] \
+  || fail "the label update did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(api GET '/v1/users?label=smoke' -H "Authorization: Bearer $auth_key")" == 200 \
+  && "$(jq -r '[.data[].id] | join(",")' "$WORK/api.body")" == "$user_id" ]] || fail "the label filter did not find the user: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/auth/sign_in_methods -H "Cookie: __Host-orvano_session=$session" -H "Orvano-Project: $project_id")" == 200 ]] \
+  || fail "the sign in methods read did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r '[.password, .magic_link, .passcode, .sign_up, .updated_at] | @csv' "$WORK/api.body")" == 'true,true,true,true,' ]] \
+  || fail "the sign in methods are not the defaults: $(cat "$WORK/api.body")"
+pass "PATCH /v1/users/{id} labels -> 200, GET /v1/users?label= finds it, GET /v1/auth/sign_in_methods -> 200 with every method on"
+
 # Spec 0017, AC-22: save SMTP settings pointing at a Mailpit on the stack's edge network, send a test email through
 # Caddy, and find it in Mailpit. The tag matches the AppHost's and the tests' MailpitContainer.
 MAILPIT_IMAGE=axllent/mailpit:v1.34.1

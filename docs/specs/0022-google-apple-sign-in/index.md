@@ -369,7 +369,7 @@ Per project credentials come through the API, not settings. Prerequisites for a 
 | 25. Next.js helpers | A route that lands `orvano_action=oauth` server side, keeps the verifier in an `httpOnly` cookie set at the start, and sets the session cookies |
 | 26. Flutter SDK | Native Google and Apple sign in: a `client` endpoint that takes a native ID token (with the app's bundle ID or Android client as extra audiences on the provider row) and ends in `OAuthSignIn`'s find, join or create step and its errors; custom URL scheme redirects for the web flow on `ios` and `android` platforms if wanted |
 | 27. Auth abuse protection | Per IP limits on starts in `OAuthGate.CheckAsync`; per project lifetimes; per path redirect rules. Settled by spec 0026: `OAuthGate.CheckAsync` counts `oauth_start_per_ip` and the code sign in counts `sign_in_per_ip`; lifetimes and per path rules move to the Auth scope's Deferred list |
-| 28. User management & labels | The Sign in methods page on the four `management` endpoints (showing `callback_url`); identities on the user page; connecting and disconnecting a provider while signed in, with a guard against removing the last sign in method; a blocked user's provider sign in refused; showing a password set before the email was verified |
+| 28. User management & labels | The Sign in methods page on the four `management` endpoints (showing `callback_url`); identities on the user page; connecting and disconnecting a provider while signed in, with a guard against removing the last sign in method; a blocked user's provider sign in refused; showing a password set before the email was verified. Done by spec 0027 (AC-7, AC-10, AC-18, AC-19): the Sign in methods page, identities on the user page, admin removal with the last method guard, the blocked refusal, the unproven password note. Connecting and disconnecting while signed in moved to the auth Deferred list (spec 0027) |
 | More providers (deferred) | `ProviderClient` and the `provider` checks are the seam; a new provider adds its discovery URL, its client secret rule and its claim reading |
 
 ## Build plan
@@ -409,7 +409,7 @@ Tracer Bullet: step 1 runs one thin thread from a saved Google provider through 
 ## Follow-up
 
 - [x] Apply the amendments under *Where this spec changes earlier documents* (build step 7).
-- [ ] Connecting and disconnecting a provider while signed in, with a last method guard (with feature 28).
+- [x] Connecting and disconnecting a provider while signed in, with a last method guard (with feature 28). Moved to the auth Deferred list as "Self service provider linking" (spec 0027); spec 0027 adds admin removal with the guard.
 - [x] Native ID token sign in on the server (feature 26, spec 0025).
 - [ ] Next.js: feature 25 shipped without an OAuth helper, so a Next.js app starts the flow and lands the code through `createServerClient()` and keeps the verifier itself; an `orvano/next` helper that keeps the verifier in an `httpOnly` cookie set at the start (the handoff in *Interactions*) is still owed.
 - [ ] An email telling a user that a new sign in method joined their account, which needs a new template kind (spec 0017).

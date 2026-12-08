@@ -293,7 +293,7 @@ No new server setting. The developer saves `native_client_ids` on each provider 
 | Feature | What it takes over |
 |---|---|
 | 27. Auth abuse protection | Limits for the ID token endpoint through `OAuthGate` |
-| 28. User management and sign in methods page | Edits `native_client_ids` on the provider page |
+| 28. User management and sign in methods page | Edits `native_client_ids` on the provider page. Done by spec 0027 (AC-19): on the Google and Apple cards of the Sign in methods page |
 | 40. Release pipeline | Publishes `orvano_flutter` (removes `publish_to: none`) |
 | 49, 50. Realtime | Realtime `Stream`s on `OrvanoFlutter` |
 | A later Flutter web and desktop spec | `startOAuth` with a page redirect on the web, desktop storage and browser flow |
@@ -335,4 +335,4 @@ Tracer Bullet: first one thin thread from a stub minted Apple token through the 
 
 - [ ] Flutter web and desktop: the page redirect flow, storage and the browser flow there (a later spec).
 - [ ] Clear a session restored after an iOS reinstall, if users report it (a first run flag).
-- [ ] A console field for `native_client_ids` on feature 28's Sign in methods page.
+- [x] A console field for `native_client_ids` on feature 28's Sign in methods page. Done by spec 0027.

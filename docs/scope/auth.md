@@ -82,12 +82,12 @@ The console pages for a project's users, plus the labels that permissions later 
 **From spec 0025:** the Google and Apple setup also edits each provider's `native_client_ids` (the iOS and Android client IDs, the app bundle IDs).
 Spec [0027](../specs/0027-user-management-labels/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/Users/`, `SignInMethods/`
 - [x] Design it (spec): `/architect user management & labels`
-- [ ] Build it: `/develop user management & labels`
-  - [ ] The thread: labels set by a key, in the token and read fresh, with the console twin (AC-2 to AC-4, AC-11)
-  - [ ] Users on both surfaces: list and search, block and every sign in refusal, sessions, email and password edits, delete, identities (AC-1, AC-5 to AC-10, AC-15)
-  - [ ] Sign in methods: switches, sign up switch, the gate in every flow (AC-12 to AC-14)
-  - [ ] Console: Users page, user page, Sign in methods page (AC-17 to AC-19)
-  - [ ] Close: marks, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-16, AC-20 to AC-22)
+- [x] Build it: `/develop user management & labels`
+  - [x] The thread: labels set by a key, in the token and read fresh, with the console twin (AC-2 to AC-4, AC-11)
+  - [x] Users on both surfaces: list and search, block and every sign in refusal, sessions, email and password edits, delete, identities (AC-1, AC-5 to AC-10, AC-15)
+  - [x] Sign in methods: switches, sign up switch, the gate in every flow (AC-12 to AC-14)
+  - [x] Console: Users page, user page, Sign in methods page (AC-17 to AC-19)
+  - [x] Close: marks, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-16, AC-20 to AC-22)
 - [ ] Verify it: `/check verify user management & labels`
 - [ ] Test it: `/test user management & labels`
 
@@ -103,3 +103,5 @@ Spec [0027](../specs/0027-user-management-labels/index.md) · code in `server/sr
 - **Per project lifetimes and code length**: per project values for session, link, code and OAuth flow lifetimes and the passcode length on the Security page (from spec 0026)
 - **Redirect path rules**: optional allowed paths per web platform for `redirect_url` (from specs 0018, 0022 and 0026)
 - **Sliding window auth limits**: replace the fixed windows if a burst across a window boundary shows up in practice (from spec 0026)
+- **Self service provider linking**: a signed in user connects or disconnects Google and Apple themselves (from specs 0022 and 0027)
+- **User data export**: hand a user, or an admin for a user, everything Orvano stores about them (from specs 0016 and 0027)

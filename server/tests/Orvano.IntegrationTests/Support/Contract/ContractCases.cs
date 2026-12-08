@@ -18,8 +18,13 @@ public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Cl
     /// <summary>Claims the instance through the checking client and returns the session.</summary>
     public Task<TestSession> ClaimAsync(CancellationToken cancellationToken) => Factory.ClaimAsync(cancellationToken);
 
-    /// <summary>Claims the instance and runs the setup pipeline, so the session's account is the admin member.</summary>
-    public Task<TestSession> AdminAsync(CancellationToken cancellationToken) => Factory.ClaimAsAdminAsync(cancellationToken);
+    private TestSession? _admin;
+
+    /// <summary>
+    /// Claims the instance and runs the setup pipeline, so the session's account is the admin member. A case may ask more
+    /// than once: the first call claims, later ones answer the same session.
+    /// </summary>
+    public async Task<TestSession> AdminAsync(CancellationToken cancellationToken) => _admin ??= await Factory.ClaimAsAdminAsync(cancellationToken);
 
     /// <summary>Invites and accepts a second person with <paramref name="role"/>, runs the member pipeline, and answers their member ID.</summary>
     public Task<string> SecondMemberAsync(TestSession admin, string role, CancellationToken cancellationToken) => Factory.SecondMemberAsync(admin, role, cancellationToken);

@@ -307,7 +307,7 @@ The helpers log nothing (the core's rule). Errors carry `requestId` and `operati
 |---|---|
 | 24. Google & Apple sign in | On the web the provider's redirect lands on an app page whose Server Action calls the sign in method on `createServerClient()` (sign in only on the server); no `orvano/next` change is expected |
 | 27. Auth abuse protection | Trusted forwarding of the end user's address from a server rendered app (a server key may name the client IP), so limits and session IPs see the real user. Done by spec 0026 (AC-16): `ORVANO_FORWARDING_KEY` or `forwardingKey`, with `clientIp` and `trustedProxyHops` |
-| 28. User management & labels | An authenticated call with a secret answer is allowed in the browser; one that answers a token body is not stored there (AC-14) |
+| 28. User management & labels | An authenticated call with a secret answer is allowed in the browser; one that answers a token body is not stored there (AC-14). Done by spec 0027 (AC-21): no new operation is `client` or has a secret answer, so the browser client needs no change |
 | 40. Release pipeline | Publishes the three `next` entries with the rest; the optional peers need no install for non Next users |
 | 52. Realtime in the SDKs | The browser client's `session.getAccessToken()` feeds the WebSocket |
 | `orvano init --template next` (CLI) and the `orvano-auth-nextjs` agent skill | Start from `examples/next` |
