@@ -415,7 +415,7 @@ jobs:
           context: .
           file: deploy/orvano.Dockerfile
           platforms: linux/amd64,linux/arm64
-          build-args: VERSION=0.1.0-dev
+          build-args: VERSION=0.3.0-dev
           push: false
           cache-from: type=gha,scope=orvano
           cache-to: type=gha,mode=max,scope=orvano
@@ -436,7 +436,7 @@ jobs:
           context: .
           file: deploy/orvano-executor.Dockerfile
           platforms: linux/amd64,linux/arm64
-          build-args: VERSION=0.1.0-dev
+          build-args: VERSION=0.3.0-dev
           push: false
           cache-from: type=gha,scope=orvano-executor
           cache-to: type=gha,mode=max,scope=orvano-executor
