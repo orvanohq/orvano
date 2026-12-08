@@ -23,18 +23,63 @@ public sealed record InstanceClaimed(AccountId AccountId, string OrganizationNam
 /// <summary>The payload of the <c>account.signed_in</c> event.</summary>
 /// <param name="AccountId">The account.</param>
 /// <param name="SessionId">The new session.</param>
-/// <param name="SessionsEnded">Sessions ended by this sign in: one replaced by it, and one pushed out by the cap.</param>
-public sealed record AccountSignedIn(AccountId AccountId, AccountSessionId SessionId, int SessionsEnded)
+/// <param name="SessionsEnded">Sessions ended by this sign in: one replaced by it, and those pushed out by the cap.</param>
+/// <param name="Via"><c>console</c> for a console session, <c>cli</c> for a CLI login (spec 0031).</param>
+/// <param name="ClientName">The CLI's client name, such as <c>orvano CLI on mbp</c>; <see langword="null"/> for the console.</param>
+/// <param name="EndedClientNames">The client names of the CLI logins the cap ended; empty for the console.</param>
+public sealed record AccountSignedIn(AccountId AccountId, AccountSessionId SessionId, int SessionsEnded, string Via, string? ClientName, IReadOnlyList<string> EndedClientNames)
 {
     /// <summary>The event type and audit action: <c>account.signed_in</c>.</summary>
     public const string Type = "account.signed_in";
 
+    /// <summary>The <see cref="Via"/> of a console sign in.</summary>
+    public const string ViaConsole = "console";
+
+    /// <summary>The <see cref="Via"/> of a CLI sign in (spec 0031).</summary>
+    public const string ViaCli = "cli";
+
+    /// <summary>A console sign in.</summary>
+    public static AccountSignedIn Console(AccountId accountId, AccountSessionId sessionId, int sessionsEnded) =>
+        new(accountId, sessionId, sessionsEnded, ViaConsole, null, []);
+
     /// <summary>The event's definition, registered by the Auth module.</summary>
     public static EventDefinition<AccountSignedIn> Definition { get; } = new(
         Type,
-        "Someone signed in to the console",
-        "Sent when an account signs in to the console or claims the instance, and a new session starts.",
+        "Someone signed in to the console or the CLI",
+        "Sent when an account signs in to the console, claims the instance, or a CLI it approved receives its token (via cli), and a new session starts.",
         OrvanoJsonContext.Default.AccountSignedIn);
+}
+
+/// <summary>The payload of the <c>cli_login.approved</c> event (spec 0031).</summary>
+/// <param name="AccountId">The account that approved the CLI sign in, which the CLI will act as.</param>
+/// <param name="ClientName">The client name the CLI sent, such as <c>orvano CLI on mbp</c>.</param>
+public sealed record CliLoginApproved(AccountId AccountId, string ClientName)
+{
+    /// <summary>The event type and audit action: <c>cli_login.approved</c>.</summary>
+    public const string Type = "cli_login.approved";
+
+    /// <summary>The event's definition, registered by the Auth module.</summary>
+    public static EventDefinition<CliLoginApproved> Definition { get; } = new(
+        Type,
+        "A CLI sign in was approved",
+        "Sent when a person signed in to the console approves a CLI sign in request. The CLI receives its token when it next polls, which sends account.signed_in.",
+        OrvanoJsonContext.Default.CliLoginApproved);
+}
+
+/// <summary>The payload of the <c>cli_login.denied</c> event (spec 0031).</summary>
+/// <param name="AccountId">The account that denied the CLI sign in.</param>
+/// <param name="ClientName">The client name the CLI sent.</param>
+public sealed record CliLoginDenied(AccountId AccountId, string ClientName)
+{
+    /// <summary>The event type and audit action: <c>cli_login.denied</c>.</summary>
+    public const string Type = "cli_login.denied";
+
+    /// <summary>The event's definition, registered by the Auth module.</summary>
+    public static EventDefinition<CliLoginDenied> Definition { get; } = new(
+        Type,
+        "A CLI sign in was denied",
+        "Sent when a person signed in to the console denies a CLI sign in request. The CLI gets auth.cli_login_denied and no token.",
+        OrvanoJsonContext.Default.CliLoginDenied);
 }
 
 /// <summary>The payload of the <c>account.signed_out</c> event.</summary>

@@ -33,6 +33,20 @@ export type OrvanoErrorCode =
   | "audit_event.query_timeout"
   /** Too many sign ins at once */
   | "auth.busy"
+  /** CLI sign in already decided */
+  | "auth.cli_login_decided"
+  /** CLI sign in denied */
+  | "auth.cli_login_denied"
+  /** CLI sign in not found */
+  | "auth.cli_login_not_found"
+  /** CLI sign in not approved yet */
+  | "auth.cli_login_pending"
+  /** Polling too fast */
+  | "auth.cli_login_slow_down"
+  /** Too many CLI sign ins */
+  | "auth.cli_login_throttled"
+  /** CLI token not valid */
+  | "auth.cli_token_invalid"
   /** Request not from the console */
   | "auth.csrf_failed"
   /** Not allowed */

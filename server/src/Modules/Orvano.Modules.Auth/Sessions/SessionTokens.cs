@@ -52,7 +52,7 @@ internal sealed class SessionTokens(NpgsqlDataSource database, IOptions<AuthOpti
     private const string Lookup = """
         SELECT s.id, s.account_id, s.created_at, s.last_seen_at, s.expires_at, a.email, a.name, a.created_at, a.pending_role
         FROM auth.account_sessions s JOIN auth.accounts a ON a.id = s.account_id
-        WHERE s.token_hash = $1
+        WHERE s.token_hash = $1 AND s.kind = 'console'
         """;
 
     public static NewSessionToken Create()

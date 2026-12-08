@@ -32,7 +32,7 @@ export class ProjectService {
    * List the organization's projects, newest first.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   list(
     params: ProjectListParams = {},
@@ -69,7 +69,7 @@ export class ProjectService {
    * Create a project: its own database schema, roles and, a moment later, its signing key.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`.
    */
   create(
     body: CreateProjectRequest,
@@ -95,7 +95,7 @@ export class ProjectService {
    * Get one project.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`.
    */
   get(
     projectId: ProjectId,
@@ -120,7 +120,7 @@ export class ProjectService {
    * Rename a project. Its ID never changes.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`, `project.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`, `project.not_found`.
    */
   update(
     projectId: ProjectId,
@@ -147,7 +147,7 @@ export class ProjectService {
    * Delete a project for good: its data, platforms, database roles and keys. It cannot be undone.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.busy`, `project.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.busy`, `project.not_found`.
    */
   delete(
     projectId: ProjectId,
@@ -181,7 +181,7 @@ export class ProjectDryRun {
    * Create a project: its own database schema, roles and, a moment later, its signing key.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`.
    */
   create(
     body: CreateProjectRequest,
@@ -207,7 +207,7 @@ export class ProjectDryRun {
    * Rename a project. Its ID never changes.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`, `project.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.name_taken`, `project.not_found`.
    */
   update(
     projectId: ProjectId,
@@ -234,7 +234,7 @@ export class ProjectDryRun {
    * Delete a project for good: its data, platforms, database roles and keys. It cannot be undone.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.busy`, `project.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.busy`, `project.not_found`.
    */
   delete(
     projectId: ProjectId,

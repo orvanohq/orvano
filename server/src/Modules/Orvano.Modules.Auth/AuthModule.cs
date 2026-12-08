@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Auth.AccountReset;
 using Orvano.Modules.Auth.Accounts;
+using Orvano.Modules.Auth.CliLogins;
 using Orvano.Modules.Auth.Invitations;
 using Orvano.Modules.Auth.OAuth;
 using Orvano.Modules.Auth.Passwordless;
@@ -114,11 +115,18 @@ public static class AuthModule
         services.AddSingleton<SignInMethods.SignInMethodsCache>();
         services.AddScoped<SignInMethods.SignInGate>();
 
-        services.AddErrors([.. AuthErrors.All, .. CredentialErrors.TokenRefusals]);
+        // Spec 0031: the CLI's device code sign in and its logins.
+        services.AddSingleton<CliSessionLookup>();
+        services.AddSingleton<CliLoginThrottle>();
+        services.AddScoped<CliLoginDecider>();
+
+        services.AddErrors([.. AuthErrors.All, .. CredentialErrors.TokenRefusals, .. CredentialErrors.CliRefusals]);
         services.AddEvents(
             InstanceClaimed.Definition,
             AccountSignedIn.Definition,
             AccountSignedOut.Definition,
+            CliLoginApproved.Definition,
+            CliLoginDenied.Definition,
             AccountUpdated.Definition,
             AccountPasswordChanged.Definition,
             AccountPasswordReset.Definition,
@@ -167,6 +175,8 @@ public static class AuthModule
 
         // After any test stage (order 0), so a caller a test already set is kept (spec 0010, "Identify", step 1).
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<IdentifyStage>(), order: 100);
+        // Spec 0031: CLI login tokens, after the cookie stage (so a cookie wins) and before the user token stage.
+        services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<CliTokenIdentifyStage>(), order: 110);
         // Spec 0016: after the cookie stage, before the key stage (150) and the project stage (200).
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<UserTokenIdentifyStage>(), order: 120);
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<AuthorizeStage>(), order: 100);
@@ -190,6 +200,7 @@ public static class AuthModule
         SessionEndpoints.Map(account);
         UpdateAccountEndpoint.Map(account);
         AccountResetEndpoints.Map(account);
+        CliLoginEndpoints.Map(account);
         InvitationEndpoints.Map(v1.MapGroup("/invitations").WithSurface(Wire.Api.ApiSurface.Management));
         AcceptEndpoints.Map(v1.MapGroup("/invitation").WithSurface(Wire.Api.ApiSurface.Management));
         UserEndpoints.Map(v1.MapGroup("/users").WithSurface(Wire.Api.ApiSurface.Server).RequiresProject());

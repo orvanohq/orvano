@@ -129,8 +129,8 @@ events:
         - "expires_at"
       additionalProperties: false
   - type: "account.signed_in"
-    summary: "Someone signed in to the console"
-    description: "Sent when an account signs in to the console or claims the instance, and a new session starts."
+    summary: "Someone signed in to the console or the CLI"
+    description: "Sent when an account signs in to the console, claims the instance, or a CLI it approved receives its token (via cli), and a new session starts."
     resource: null
     payload:
       type: "object"
@@ -143,10 +143,23 @@ events:
           pattern: "^ses_[0-9a-hjkmnp-tv-z]{26}$"
         sessions_ended:
           type: "integer"
+        via:
+          type: "string"
+        client_name:
+          type:
+            - "string"
+            - "null"
+        ended_client_names:
+          type: "array"
+          items:
+            type: "string"
       required:
         - "account_id"
         - "session_id"
         - "sessions_ended"
+        - "via"
+        - "client_name"
+        - "ended_client_names"
       additionalProperties: false
   - type: "account.signed_out"
     summary: "Someone signed out of the console"
@@ -342,6 +355,38 @@ events:
         - "project_id"
         - "kind"
         - "changed"
+      additionalProperties: false
+  - type: "cli_login.approved"
+    summary: "A CLI sign in was approved"
+    description: "Sent when a person signed in to the console approves a CLI sign in request. The CLI receives its token when it next polls, which sends account.signed_in."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        client_name:
+          type: "string"
+      required:
+        - "account_id"
+        - "client_name"
+      additionalProperties: false
+  - type: "cli_login.denied"
+    summary: "A CLI sign in was denied"
+    description: "Sent when a person signed in to the console denies a CLI sign in request. The CLI gets auth.cli_login_denied and no token."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        account_id:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        client_name:
+          type: "string"
+      required:
+        - "account_id"
+        - "client_name"
       additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"

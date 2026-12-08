@@ -278,13 +278,53 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     last_seen_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ip = table.Column<IPAddress>(type: "inet", nullable: true),
-                    user_agent = table.Column<string>(type: "text", nullable: true)
+                    user_agent = table.Column<string>(type: "text", nullable: true),
+                    kind = table.Column<string>(type: "text", nullable: false, defaultValue: "console"),
+                    client_name = table.Column<string>(type: "text", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_account_sessions", x => x.id);
+                    table.CheckConstraint("ck_account_sessions_client_name", "(kind = 'cli') = (client_name IS NOT NULL) AND (client_name IS NULL OR char_length(client_name) BETWEEN 1 AND 100)");
+                    table.CheckConstraint("ck_account_sessions_kind", "kind IN ('console', 'cli')");
                     table.ForeignKey(
                         name: "fk_account_sessions_accounts_account_id",
+                        column: x => x.account_id,
+                        principalSchema: "auth",
+                        principalTable: "accounts",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "cli_logins",
+                schema: "auth",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    device_code_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    user_code_hash = table.Column<byte[]>(type: "bytea", nullable: false),
+                    status = table.Column<string>(type: "text", nullable: false),
+                    account_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    client_name = table.Column<string>(type: "text", nullable: false),
+                    client_ip = table.Column<IPAddress>(type: "inet", nullable: true),
+                    user_agent = table.Column<string>(type: "text", nullable: true),
+                    interval_seconds = table.Column<int>(type: "integer", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    last_polled_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    decided_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_cli_logins", x => x.id);
+                    table.CheckConstraint("ck_cli_logins_client_name", "char_length(client_name) BETWEEN 1 AND 100");
+                    table.CheckConstraint("ck_cli_logins_decision", "(status = 'pending') = (account_id IS NULL AND decided_at IS NULL)");
+                    table.CheckConstraint("ck_cli_logins_hashes", "octet_length(device_code_hash) = 32 AND octet_length(user_code_hash) = 32");
+                    table.CheckConstraint("ck_cli_logins_interval", "interval_seconds BETWEEN 1 AND 60");
+                    table.CheckConstraint("ck_cli_logins_status", "status IN ('pending', 'approved', 'denied')");
+                    table.ForeignKey(
+                        name: "fk_cli_logins_accounts_account_id",
                         column: x => x.account_id,
                         principalSchema: "auth",
                         principalTable: "accounts",
@@ -451,10 +491,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "ix_account_sessions_account_id_created_at",
+                name: "ix_account_sessions_account_id_kind_created_at",
                 schema: "auth",
                 table: "account_sessions",
-                columns: new[] { "account_id", "created_at" });
+                columns: new[] { "account_id", "kind", "created_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_account_sessions_token_hash",
@@ -476,6 +516,40 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                 table: "accounts",
                 column: "pending_role",
                 filter: "pending_role IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_cli_logins_account_id",
+                schema: "auth",
+                table: "cli_logins",
+                column: "account_id",
+                filter: "account_id IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_cli_logins_device_code_hash",
+                schema: "auth",
+                table: "cli_logins",
+                column: "device_code_hash",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_cli_logins_expires_at",
+                schema: "auth",
+                table: "cli_logins",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_cli_logins_pending_client_ip",
+                schema: "auth",
+                table: "cli_logins",
+                column: "client_ip",
+                filter: "status = 'pending'");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_cli_logins_user_code_hash",
+                schema: "auth",
+                table: "cli_logins",
+                column: "user_code_hash",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_email_tokens_project_id",
@@ -703,12 +777,17 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
         {
             migrationBuilder.Sql("DROP FUNCTION auth.find_oauth_flow(bytea);");
             migrationBuilder.Sql("DROP FUNCTION auth.find_user_session(bytea);");
+
             migrationBuilder.DropTable(
                 name: "account_password_resets",
                 schema: "auth");
 
             migrationBuilder.DropTable(
                 name: "account_sessions",
+                schema: "auth");
+
+            migrationBuilder.DropTable(
+                name: "cli_logins",
                 schema: "auth");
 
             migrationBuilder.DropTable(

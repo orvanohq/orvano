@@ -13,7 +13,7 @@ namespace Orvano.Modules.Auth.Sessions;
 /// <c>member</c> when the account belongs to the organization; <c>pending</c> while it waits to become a member (right
 /// after the claim or an accepted invitation); <c>none</c> when it was removed and has no access left (spec 0011).
 /// </param>
-/// <param name="CsrfToken">Send it as <c>Orvano-Csrf</c> on every change. <see langword="null"/> in a dry run.</param>
+/// <param name="CsrfToken">Send it as <c>Orvano-Csrf</c> on every change. <see langword="null"/> in a dry run and for a CLI login, which sends no cookie.</param>
 internal sealed record SessionBody(SessionTimes Session, SessionAccount Account, SessionOrganization? Organization, string? Role, string Access, string? CsrfToken)
 {
     public const string AccessMember = "member";
@@ -21,11 +21,11 @@ internal sealed record SessionBody(SessionTimes Session, SessionAccount Account,
     public const string AccessNone = "none";
 
     public static SessionBody From(AccountSessionId sessionId, DateTimeOffset createdAt, DateTimeOffset lastSeenAt, DateTimeOffset expiresAt, TimeSpan idleTimeout,
-        SessionAccount account, AccountMembership? membership, string? pendingRole, string? csrfToken)
+        SessionAccount account, AccountMembership? membership, string? pendingRole, string? csrfToken, string kind = AccountSessionKinds.Console)
     {
         var idle = lastSeenAt + idleTimeout;
         return new SessionBody(
-            new SessionTimes(sessionId, createdAt, lastSeenAt, idle < expiresAt ? idle : expiresAt, expiresAt),
+            new SessionTimes(sessionId, kind, createdAt, lastSeenAt, idle < expiresAt ? idle : expiresAt, expiresAt),
             account,
             membership is null ? null : new SessionOrganization(membership.OrganizationId, membership.OrganizationName, membership.OrganizationSlug),
             membership?.Role,
@@ -36,11 +36,12 @@ internal sealed record SessionBody(SessionTimes Session, SessionAccount Account,
 
 /// <summary>When a session started, was last used, and ends.</summary>
 /// <param name="Id">The session.</param>
+/// <param name="Kind"><c>console</c> for a console session, <c>cli</c> for a CLI login (spec 0031).</param>
 /// <param name="CreatedAt">When it started.</param>
 /// <param name="LastSeenAt">When it was last used, written at most every 5 minutes.</param>
 /// <param name="IdleExpiresAt">When it ends if it is not used again.</param>
 /// <param name="ExpiresAt">When it ends however much it is used.</param>
-internal sealed record SessionTimes(AccountSessionId Id, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset IdleExpiresAt, DateTimeOffset ExpiresAt);
+internal sealed record SessionTimes(AccountSessionId Id, string Kind, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset IdleExpiresAt, DateTimeOffset ExpiresAt);
 
 /// <summary>The signed in account.</summary>
 /// <param name="Id">The account.</param>

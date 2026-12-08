@@ -127,14 +127,23 @@ internal sealed class Account
     public void UpgradeHash(string passwordHash) => PasswordHash = passwordHash;
 }
 
+/// <summary>The kinds of <see cref="AccountSession"/> (spec 0031): a console session or a CLI login.</summary>
+internal static class AccountSessionKinds
+{
+    public const string Console = "console";
+    public const string Cli = "cli";
+}
+
 /// <summary>
-/// One console session (spec 0010). The database holds only the SHA-256 of its token. It lives until
-/// <see cref="ExpiresAt"/>, and until <see cref="LastSeenAt"/> plus the idle timeout.
+/// One console session (spec 0010) or CLI login (spec 0031). The database holds only the SHA-256 of its token. It lives
+/// until <see cref="ExpiresAt"/>, and until <see cref="LastSeenAt"/> plus its kind's idle timeout.
 /// </summary>
 internal sealed class AccountSession
 {
-    private AccountSession(AccountSessionId id, AccountId accountId, byte[] tokenHash, DateTimeOffset createdAt, DateTimeOffset expiresAt, IPAddress? ip, string? userAgent)
+    private AccountSession(AccountSessionId id, AccountId accountId, byte[] tokenHash, DateTimeOffset createdAt, DateTimeOffset expiresAt, IPAddress? ip, string? userAgent, string kind, string? clientName)
     {
+        Kind = kind;
+        ClientName = clientName;
         Id = id;
         AccountId = accountId;
         TokenHash = tokenHash;
@@ -163,9 +172,20 @@ internal sealed class AccountSession
 
     public string? UserAgent { get; private set; }
 
+    /// <summary><see cref="AccountSessionKinds.Console"/> or <see cref="AccountSessionKinds.Cli"/>.</summary>
+    public string Kind { get; private set; }
+
+    /// <summary>The CLI's client name; <see langword="null"/> for a console session.</summary>
+    public string? ClientName { get; private set; }
+
     public static AccountSession Start(AccountId accountId, byte[] tokenHash, DateTimeOffset now, TimeSpan lifetime, IPAddress? ip, string? userAgent) =>
-        new(AccountSessionId.New(), accountId, tokenHash, now, now + lifetime, ip,
-            userAgent is { Length: > MaxUserAgentLength } ? userAgent[..MaxUserAgentLength] : userAgent);
+        new(AccountSessionId.New(), accountId, tokenHash, now, now + lifetime, ip, Cut(userAgent), AccountSessionKinds.Console, null);
+
+    /// <summary>A CLI login (spec 0031): an <c>orl_</c> token's session, approved in the console.</summary>
+    public static AccountSession StartCli(AccountId accountId, byte[] tokenHash, DateTimeOffset now, TimeSpan lifetime, IPAddress? ip, string? userAgent, string clientName) =>
+        new(AccountSessionId.New(), accountId, tokenHash, now, now + lifetime, ip, Cut(userAgent), AccountSessionKinds.Cli, clientName);
+
+    private static string? Cut(string? userAgent) => userAgent is { Length: > MaxUserAgentLength } ? userAgent[..MaxUserAgentLength] : userAgent;
 }
 
 /// <summary>The one row that marks the instance as claimed (spec 0010, "Claim record"). Written once, never changed.</summary>

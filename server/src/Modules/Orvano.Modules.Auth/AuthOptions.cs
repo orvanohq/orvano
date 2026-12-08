@@ -43,6 +43,12 @@ internal sealed class AuthOptions
     /// <summary>The auth limits (spec 0026): <c>Auth:Limits:</c>.</summary>
     public LimitSettings Limits { get; set; } = new();
 
+    /// <summary>CLI logins, the sessions the <c>orvano</c> CLI holds (spec 0031): <c>Auth:CliSessions:</c>.</summary>
+    public CliSessionSettings CliSessions { get; set; } = new();
+
+    /// <summary>The CLI's device code sign in requests (spec 0031): <c>Auth:CliLogins:</c>.</summary>
+    public CliLoginSettings CliLogins { get; set; } = new();
+
     /// <summary>Extra origins the CSRF check accepts, each an absolute <c>http</c> or <c>https</c> origin. For the AppHost's console dev server only.</summary>
     public IList<string> AllowedOrigins { get; } = [];
 
@@ -56,6 +62,27 @@ internal sealed class AuthOptions
         public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(30);
 
         public int MaxPerAccount { get; set; } = 50;
+    }
+
+    internal sealed class CliSessionSettings
+    {
+        /// <summary>A CLI login not used for this long ends: 1 to 90 days, 30 days by default.</summary>
+        public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromDays(30);
+
+        /// <summary>A CLI login ends this long after it began: at least the idle timeout, at most 365 days, 90 days by default.</summary>
+        public TimeSpan Lifetime { get; set; } = TimeSpan.FromDays(90);
+
+        /// <summary>CLI logins one account may hold; the least recently used ends past it. 1 to 100.</summary>
+        public int MaxPerAccount { get; set; } = 20;
+    }
+
+    internal sealed class CliLoginSettings
+    {
+        /// <summary>How long a sign in request waits for its approval: 2 to 30 minutes, 10 by default.</summary>
+        public TimeSpan Lifetime { get; set; } = TimeSpan.FromMinutes(10);
+
+        /// <summary>The polling interval the CLI starts with: 1 to 30 seconds, 5 by default.</summary>
+        public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
     }
 
     internal sealed class UserSessionSettings
@@ -249,6 +276,33 @@ internal sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (sessions.MaxPerAccount is < 1 or > 1_000)
         {
             errors.Add("The setting Auth:Sessions:MaxPerAccount must be between 1 and 1000.");
+        }
+
+        var cli = options.CliSessions;
+        if (cli.IdleTimeout < TimeSpan.FromDays(1) || cli.IdleTimeout > TimeSpan.FromDays(90))
+        {
+            errors.Add("The setting Auth:CliSessions:IdleTimeout must be between 1.00:00:00 and 90.00:00:00.");
+        }
+
+        if (cli.Lifetime < cli.IdleTimeout || cli.Lifetime < TimeSpan.FromDays(1) || cli.Lifetime > TimeSpan.FromDays(365))
+        {
+            errors.Add("The setting Auth:CliSessions:Lifetime must be at least Auth:CliSessions:IdleTimeout and between 1.00:00:00 and 365.00:00:00.");
+        }
+
+        if (cli.MaxPerAccount is < 1 or > 100)
+        {
+            errors.Add("The setting Auth:CliSessions:MaxPerAccount must be between 1 and 100.");
+        }
+
+        var cliLogins = options.CliLogins;
+        if (cliLogins.Lifetime < TimeSpan.FromMinutes(2) || cliLogins.Lifetime > TimeSpan.FromMinutes(30))
+        {
+            errors.Add("The setting Auth:CliLogins:Lifetime must be between 00:02:00 and 00:30:00.");
+        }
+
+        if (cliLogins.PollInterval < TimeSpan.FromSeconds(1) || cliLogins.PollInterval > TimeSpan.FromSeconds(30) || cliLogins.PollInterval.Ticks % TimeSpan.TicksPerSecond != 0)
+        {
+            errors.Add("The setting Auth:CliLogins:PollInterval must be a whole number of seconds between 00:00:01 and 00:00:30.");
         }
 
         var users = options.UserSessions;

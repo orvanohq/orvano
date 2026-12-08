@@ -195,7 +195,7 @@ internal static partial class AcceptEndpoints
             sessions.SetCaller(account, organization?.Id);
             await sessions.WriteEventAsync(transaction, InvitationAccepted.Definition, new InvitationAccepted(invitation.Id, account.Id, invitation.Role.ToName()), now, cancellationToken).ConfigureAwait(false);
             await InvitationEndpoints.WriteAuditAsync(db, audit, tenant, transaction, InvitationAccepted.Type, invitation, "before", now, cancellationToken).ConfigureAwait(false);
-            await sessions.WriteEventAsync(transaction, AccountSignedIn.Definition, new AccountSignedIn(account.Id, started.Session.Id, ended + started.CapEvicted), now, cancellationToken).ConfigureAwait(false);
+            await sessions.WriteEventAsync(transaction, AccountSignedIn.Definition, AccountSignedIn.Console(account.Id, started.Session.Id, ended + started.CapEvicted), now, cancellationToken).ConfigureAwait(false);
             await sessions.WriteAuditAsync(transaction, AccountSignedIn.Type, account.Id, null, now, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 

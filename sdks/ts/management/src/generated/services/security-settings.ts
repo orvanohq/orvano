@@ -23,7 +23,7 @@ export class SecuritySettingsService {
    * Get the project's auth limits, failed sign in lock and password rules, each with whether it is the instance default.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   get(options: CallOptions & { project: ProjectId }): Promise<SecuritySettings> {
     return this.#transport.request<SecuritySettings>(
@@ -46,7 +46,7 @@ export class SecuritySettingsService {
    * Change the project's auth limits, failed sign in lock or password rules. Only the settings sent change; null resets one to the instance default.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   update(
     body: UpdateSecuritySettingsRequest = {},
@@ -82,7 +82,7 @@ export class SecuritySettingsDryRun {
    * Change the project's auth limits, failed sign in lock or password rules. Only the settings sent change; null resets one to the instance default.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   update(
     body: UpdateSecuritySettingsRequest = {},

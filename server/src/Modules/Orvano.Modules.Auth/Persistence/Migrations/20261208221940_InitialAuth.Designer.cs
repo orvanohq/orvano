@@ -14,7 +14,7 @@ using Orvano.Modules.Auth.Persistence;
 namespace Orvano.Modules.Auth.Persistence.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-    [Migration("20261208184450_InitialAuth")]
+    [Migration("20261208221940_InitialAuth")]
     partial class InitialAuth
     {
         /// <inheritdoc />
@@ -97,6 +97,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<string>("ClientName")
+                        .HasColumnType("text")
+                        .HasColumnName("client_name");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -108,6 +112,13 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.Property<IPAddress>("Ip")
                         .HasColumnType("inet")
                         .HasColumnName("ip");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("console")
+                        .HasColumnName("kind");
 
                     b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
@@ -129,10 +140,15 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_account_sessions_token_hash");
 
-                    b.HasIndex("AccountId", "CreatedAt")
-                        .HasDatabaseName("ix_account_sessions_account_id_created_at");
+                    b.HasIndex("AccountId", "Kind", "CreatedAt")
+                        .HasDatabaseName("ix_account_sessions_account_id_kind_created_at");
 
-                    b.ToTable("account_sessions", "auth");
+                    b.ToTable("account_sessions", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_account_sessions_client_name", "(kind = 'cli') = (client_name IS NOT NULL) AND (client_name IS NULL OR char_length(client_name) BETWEEN 1 AND 100)");
+
+                            t.HasCheckConstraint("ck_account_sessions_kind", "kind IN ('console', 'cli')");
+                        });
                 });
 
             modelBuilder.Entity("Orvano.Modules.Auth.Domain.InstanceClaimRow", b =>
@@ -299,6 +315,100 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.ToTable("account_password_resets", "auth", t =>
                         {
                             t.HasCheckConstraint("ck_account_password_resets_token_hash", "octet_length(token_hash) = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.CliLoginRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<IPAddress>("ClientIp")
+                        .HasColumnType("inet")
+                        .HasColumnName("client_ip");
+
+                    b.Property<string>("ClientName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("client_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<byte[]>("DeviceCodeHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("device_code_hash");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int>("IntervalSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("interval_seconds");
+
+                    b.Property<DateTimeOffset?>("LastPolledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_polled_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UserAgent")
+                        .HasColumnType("text")
+                        .HasColumnName("user_agent");
+
+                    b.Property<byte[]>("UserCodeHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("user_code_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cli_logins");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_cli_logins_account_id")
+                        .HasFilter("account_id IS NOT NULL");
+
+                    b.HasIndex("ClientIp")
+                        .HasDatabaseName("ix_cli_logins_pending_client_ip")
+                        .HasFilter("status = 'pending'");
+
+                    b.HasIndex("DeviceCodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cli_logins_device_code_hash");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_cli_logins_expires_at");
+
+                    b.HasIndex("UserCodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cli_logins_user_code_hash");
+
+                    b.ToTable("cli_logins", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_cli_logins_client_name", "char_length(client_name) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_cli_logins_decision", "(status = 'pending') = (account_id IS NULL AND decided_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_cli_logins_hashes", "octet_length(device_code_hash) = 32 AND octet_length(user_code_hash) = 32");
+
+                            t.HasCheckConstraint("ck_cli_logins_interval", "interval_seconds BETWEEN 1 AND 60");
+
+                            t.HasCheckConstraint("ck_cli_logins_status", "status IN ('pending', 'approved', 'denied')");
                         });
                 });
 
@@ -1010,6 +1120,15 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_account_password_resets_accounts_account_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.CliLoginRow", b =>
+                {
+                    b.HasOne("Orvano.Modules.Auth.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_cli_logins_accounts_account_id");
                 });
 
             modelBuilder.Entity("Orvano.Modules.Auth.Persistence.EmailTokenRow", b =>

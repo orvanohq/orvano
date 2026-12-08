@@ -76,14 +76,23 @@ public static class CredentialErrors
         "This address sent many tokens that do not exist. Fix the token your code sends, then wait Retry-After seconds.",
         SessionDocs);
 
+    /// <summary><c>auth.cli_token_invalid</c>: the <c>orl_</c> token is malformed, unknown, ended or expired (spec 0031).</summary>
+    public static readonly ErrorDefinition CliTokenInvalid = new("auth.cli_token_invalid", 401, "CLI token not valid",
+        "The `Authorization` header holds a CLI login token (`orl_...`) that is malformed, matches no CLI login of this server, or belongs to one that ended: signed out, signed out everywhere, ended by a password change or reset, idle too long, or past its lifetime.",
+        "Run orvano login to sign the CLI in again.",
+        "/docs/cli/reference/");
+
     /// <summary>The four answers to a refused key, declared on every operation that needs a caller.</summary>
     public static IReadOnlyList<ErrorDefinition> KeyRefusals { get; } = [ApiKeyInvalid, ApiKeyRevoked, ApiKeyExpired, ApiKeyLookupsLimited];
 
     /// <summary>The four answers to a refused access token (spec 0016), declared on every operation that needs a caller.</summary>
     public static IReadOnlyList<ErrorDefinition> TokenRefusals { get; } = [TokenInvalid, TokenExpired, SessionEnded, TokenLookupsLimited];
 
-    /// <summary>Every answer to a refused credential: the key refusals and the token refusals.</summary>
-    public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals];
+    /// <summary>The answer to a refused CLI login token (spec 0031), declared on every operation that needs a caller.</summary>
+    public static IReadOnlyList<ErrorDefinition> CliRefusals { get; } = [CliTokenInvalid];
+
+    /// <summary>Every answer to a refused credential: the key, token and CLI token refusals.</summary>
+    public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals, .. CliRefusals];
 
     /// <summary>
     /// The answers to a refused forwarding key (spec 0026, AC-14), declared on every <c>client</c> and <c>server</c>

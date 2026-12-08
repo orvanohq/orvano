@@ -92,6 +92,20 @@ public sealed class RequiresSessionMetadata
 }
 
 /// <summary>
+/// Marks a <see cref="RequiresSessionMetadata"/> endpoint a CLI login may call too (spec 0031): only reading and ending
+/// the caller's own session. Every other <c>.RequiresSession()</c> endpoint refuses a CLI login.
+/// </summary>
+public sealed class AllowsCliLoginMetadata
+{
+    /// <summary>The one instance.</summary>
+    public static readonly AllowsCliLoginMetadata Instance = new();
+
+    private AllowsCliLoginMetadata()
+    {
+    }
+}
+
+/// <summary>
 /// The caller's role in the organization, set by the <c>Identify</c> stage from the membership read on this very
 /// request. Absent when the caller holds no membership. Nothing caches it, so a role change applies on the next request.
 /// </summary>
@@ -121,6 +135,14 @@ public static class AccessConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(RequiresSessionMetadata.Instance);
+    }
+
+    /// <summary>A <c>.RequiresSession()</c> endpoint a CLI login may call too (spec 0031).</summary>
+    public static TBuilder AllowsCliLogin<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(AllowsCliLoginMetadata.Instance);
     }
 
     /// <summary>

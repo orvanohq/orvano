@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Auth.AccountReset;
+using Orvano.Modules.Auth.CliLogins;
 using Orvano.Modules.Auth.Domain;
 using Orvano.Modules.Auth.Passwords;
 using Orvano.Modules.Auth.Setup;
@@ -52,14 +53,16 @@ internal static partial class SessionEndpoints
 
         account.MapGet("/session", GetSessionAsync)
             .RequiresSession()
+            .AllowsCliLogin()
             .WithSecretResponse()
             .WithName("account.get_session")
-            .WithSummary("Get the signed in account, its organization and the CSRF token for changes.");
+            .WithSummary("Get the signed in account, its organization and the CSRF token for changes (null for a CLI login).");
 
         account.MapDelete("/session", SignOutAsync)
             .RequiresSession()
+            .AllowsCliLogin()
             .WithName("account.delete_session")
-            .WithSummary("Sign out of this session.")
+            .WithSummary("Sign out of this session, or end this CLI login.")
             .WithErrors(AuthErrors.CsrfFailed);
 
         account.MapDelete("/sessions", SignOutEverywhereAsync)
@@ -167,7 +170,7 @@ internal static partial class SessionEndpoints
 
             sessions.SetCaller(account, membership?.OrganizationId);
             await sessions.WriteEventAsync(transaction, AccountSignedIn.Definition,
-                new AccountSignedIn(account.Id, started.Session.Id, replacedCount + started.CapEvicted), signedInAt, cancellationToken).ConfigureAwait(false);
+                AccountSignedIn.Console(account.Id, started.Session.Id, replacedCount + started.CapEvicted), signedInAt, cancellationToken).ConfigureAwait(false);
             await sessions.WriteAuditAsync(transaction, AccountSignedIn.Type, account.Id, null, signedInAt, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -213,6 +216,14 @@ internal static partial class SessionEndpoints
 
     private static async Task<Ok<SessionBody>> GetSessionAsync(HttpContext http, IMembershipDirectory members, SessionIssuer sessions, CancellationToken cancellationToken)
     {
+        if (http.Features.Get<CliCaller>()?.Session is { } cli)
+        {
+            // Spec 0031: a CLI login reads its own session; it has no CSRF token, since it sends no cookie.
+            var cliMembership = await members.FindByAccountAsync(cli.AccountId, cancellationToken).ConfigureAwait(false);
+            return TypedResults.Ok(SessionBody.From(cli.SessionId, cli.CreatedAt, cli.LastSeenAt, cli.ExpiresAt, sessions.Settings.CliSessions.IdleTimeout,
+                new SessionAccount(cli.AccountId, cli.Email, cli.Name, cli.AccountCreatedAt), cliMembership, cli.PendingRole, null, AccountSessionKinds.Cli));
+        }
+
         var session = Caller(http);
         var membership = await members.FindByAccountAsync(session.AccountId, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(SessionBody.From(session.SessionId, session.CreatedAt, session.LastSeenAt, session.ExpiresAt, sessions.Settings.Sessions.IdleTimeout,
@@ -227,8 +238,28 @@ internal static partial class SessionEndpoints
 
     private static async Task<NoContent> EndSessionsAsync(HttpContext http, SessionIssuer sessions, IDryRunContext dryRun, AuthMetrics metrics, TimeProvider time, bool all, CancellationToken cancellationToken)
     {
-        var session = Caller(http);
         var now = time.GetUtcNow();
+        if (!all && http.Features.Get<CliCaller>()?.Session is { } cli)
+        {
+            // Spec 0031: orvano logout ends this CLI login only, and touches no cookie.
+            int cliEnded;
+            await using (var transaction = await sessions.Db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cliEnded = await sessions.EndAsync(cli.SessionId, cancellationToken).ConfigureAwait(false);
+                await sessions.WriteEventAsync(transaction, AccountSignedOut.Definition, new AccountSignedOut(cli.AccountId, false, cliEnded), now, cancellationToken).ConfigureAwait(false);
+                await sessions.WriteAuditAsync(transaction, AccountSignedOut.Type, cli.AccountId, null, now, cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!dryRun.Active)
+            {
+                metrics.SessionsEnded("cli_sign_out", cliEnded);
+            }
+
+            return ApiResults.NoContent();
+        }
+
+        var session = Caller(http);
         int ended;
         await using (var transaction = await sessions.Db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {

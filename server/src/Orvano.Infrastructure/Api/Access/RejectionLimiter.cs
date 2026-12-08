@@ -9,8 +9,8 @@ namespace Orvano.Infrastructure.Api.Access;
 /// <c>Identify</c> runs before the rate limit, so without this a caller sending random cookies or keys would cost one
 /// lookup per request with nothing counting it. Each client address (an IPv6 address counted by its <c>/64</c>, like
 /// the rate limit) may have <see cref="MaxRejectedPerWindow"/> refused lookups per <see cref="Window"/>; past that its
-/// credentials are not looked up until the window ends. Registered as four keyed singletons, <see cref="Cookies"/>,
-/// <see cref="ApiKeys"/>, <see cref="UserTokens"/> (spec 0016) and <see cref="AccountTokens"/> (spec 0024), each with
+/// credentials are not looked up until the window ends. Registered as five keyed singletons, <see cref="Cookies"/>,
+/// <see cref="ApiKeys"/>, <see cref="UserTokens"/> (spec 0016), <see cref="AccountTokens"/> (spec 0024) and <see cref="CliTokens"/> (spec 0031), each with
 /// its own counts.
 /// </summary>
 public sealed class RejectionLimiter(TimeProvider time)
@@ -26,6 +26,9 @@ public sealed class RejectionLimiter(TimeProvider time)
 
     /// <summary>The key of the console account token limiter: password reset links (spec 0024).</summary>
     public const string AccountTokens = "account_tokens";
+
+    /// <summary>The key of the CLI login token limiter (spec 0031).</summary>
+    public const string CliTokens = "cli_tokens";
 
     /// <summary>Refused lookups allowed per address per window.</summary>
     public const int MaxRejectedPerWindow = 60;

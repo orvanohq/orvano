@@ -65,6 +65,7 @@ public static class ApiServiceCollectionExtensions
         services.AddKeyedSingleton(Access.RejectionLimiter.ApiKeys, (provider, _) => new Access.RejectionLimiter(provider.GetRequiredService<TimeProvider>()));
         services.AddKeyedSingleton(Access.RejectionLimiter.UserTokens, (provider, _) => new Access.RejectionLimiter(provider.GetRequiredService<TimeProvider>()));
         services.AddKeyedSingleton(Access.RejectionLimiter.AccountTokens, (provider, _) => new Access.RejectionLimiter(provider.GetRequiredService<TimeProvider>()));
+        services.AddKeyedSingleton(Access.RejectionLimiter.CliTokens, (provider, _) => new Access.RejectionLimiter(provider.GetRequiredService<TimeProvider>()));
         services.AddErrors([.. PlatformErrors.All]);
         services.AddSingleton(provider => new ErrorCatalog(provider.GetServices<ErrorRegistration>()));
         services.AddSingleton<ProblemWriter>();

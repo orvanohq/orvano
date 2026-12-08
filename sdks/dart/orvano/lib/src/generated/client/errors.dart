@@ -18,6 +18,9 @@ abstract final class OrvanoErrorCodes {
   /// Too many sign ins at once
   static const String authBusy = 'auth.busy';
 
+  /// CLI token not valid
+  static const String authCliTokenInvalid = 'auth.cli_token_invalid';
+
   /// Current password is wrong
   static const String authCurrentPasswordWrong = 'auth.current_password_wrong';
 
