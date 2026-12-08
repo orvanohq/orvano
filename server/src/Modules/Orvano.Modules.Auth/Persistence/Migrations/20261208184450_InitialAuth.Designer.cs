@@ -14,7 +14,7 @@ using Orvano.Modules.Auth.Persistence;
 namespace Orvano.Modules.Auth.Persistence.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-    [Migration("20261208065418_InitialAuth")]
+    [Migration("20261208184450_InitialAuth")]
     partial class InitialAuth
     {
         /// <inheritdoc />
@@ -528,6 +528,38 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Auth.Persistence.SignInMethodsRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<bool>("MagicLink")
+                        .HasColumnType("boolean")
+                        .HasColumnName("magic_link");
+
+                    b.Property<bool>("Passcode")
+                        .HasColumnType("boolean")
+                        .HasColumnName("passcode");
+
+                    b.Property<bool>("Password")
+                        .HasColumnType("boolean")
+                        .HasColumnName("password");
+
+                    b.Property<bool>("SignUp")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sign_up");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ProjectId")
+                        .HasName("pk_sign_in_methods");
+
+                    b.ToTable("sign_in_methods", "auth");
+                });
+
             modelBuilder.Entity("Orvano.Modules.Auth.Persistence.SignInTokenRow", b =>
                 {
                     b.Property<Guid>("ProjectId")
@@ -871,6 +903,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("BlockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blocked_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -894,6 +930,10 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                         .HasColumnName("labels")
                         .HasDefaultValueSql("'{}'");
 
+                    b.Property<DateTimeOffset?>("LastSignInAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sign_in_at");
+
                     b.Property<DateTimeOffset?>("PasswordChangedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("password_changed_at");
@@ -913,8 +953,9 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_users");
 
-                    b.HasIndex("ProjectId")
-                        .HasDatabaseName("ix_users_project_id");
+                    b.HasIndex(new[] { "ProjectId", "CreatedAt", "Id" }, "ix_users_project_created")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_users_project_created");
 
                     b.HasIndex(new[] { "ProjectId", "EmailNormalized" }, "ix_users_project_id_email_normalized")
                         .IsUnique()
@@ -924,6 +965,8 @@ namespace Orvano.Modules.Auth.Persistence.Migrations
                     b.ToTable("users", "auth", t =>
                         {
                             t.HasCheckConstraint("ck_users_email_normalized", "(email IS NULL) = (email_normalized IS NULL)");
+
+                            t.HasCheckConstraint("ck_users_labels", "cardinality(labels) <= 20 AND array_position(labels, NULL) IS NULL AND array_to_string(labels, ' ') ~ '^([a-z0-9][a-z0-9_-]{0,35}( |$))*$'");
 
                             t.HasCheckConstraint("ck_users_password_changed_at", "(password_hash IS NULL) = (password_changed_at IS NULL)");
 

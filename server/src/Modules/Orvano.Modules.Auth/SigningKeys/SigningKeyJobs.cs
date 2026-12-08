@@ -179,6 +179,7 @@ internal sealed class ForgetProjectJob(
     private const string DeleteIdentities = "DELETE FROM auth.user_identities WHERE project_id = $1";
     private const string DeleteUsers = "DELETE FROM auth.users WHERE project_id = $1";
     private const string DeleteSecuritySettings = "DELETE FROM auth.security_settings WHERE project_id = $1";
+    private const string DeleteSignInMethods = "DELETE FROM auth.sign_in_methods WHERE project_id = $1";
 
     private const string Delete = "DELETE FROM auth.signing_keys WHERE project_id = $1 RETURNING id, algorithm";
 
@@ -191,7 +192,7 @@ internal sealed class ForgetProjectJob(
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
 
-        foreach (var statement in new[] { DeleteSessions, DeleteEmailTokens, DeleteSignInFailures, DeleteSignInTokens, DeleteOAuthFlows, DeleteOAuthProviders, DeleteUsedIdTokens, DeleteIdentities, DeleteUsers, DeleteSecuritySettings })
+        foreach (var statement in new[] { DeleteSessions, DeleteEmailTokens, DeleteSignInFailures, DeleteSignInTokens, DeleteOAuthFlows, DeleteOAuthProviders, DeleteUsedIdTokens, DeleteIdentities, DeleteUsers, DeleteSecuritySettings, DeleteSignInMethods })
         {
             await using var command = new NpgsqlCommand(statement, connection, transaction);
             command.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));

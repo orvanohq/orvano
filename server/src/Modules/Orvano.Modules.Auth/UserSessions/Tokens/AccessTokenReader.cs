@@ -28,13 +28,17 @@ internal static class AccessTokenReader
 
     private static readonly string[] RefusedHeaders = ["jku", "jwk", "x5u", "x5c", "crit"];
     private static readonly HashSet<string> Claims = ["iss", "aud", "sub", "sid", "iat", "exp"];
+
+    /// <summary>Spec 0027: a token signed before labels existed has no <c>labels</c> claim, and is read the same.</summary>
+    private const string LabelsClaim = "labels";
     private static readonly JsonWebTokenHandler Handler = new() { MapInboundClaims = false };
 
     /// <summary>
     /// Whether the token has the shape of an Orvano access token: three base64url segments, at most 4096 characters, the
     /// header <c>ES256</c>, <c>JWT</c> and a <c>kid</c> that is a signing key ID with no key hints, and exactly the claims
-    /// <c>iss</c> (<c>orvano</c>), <c>aud</c>, <c>sub</c>, <c>sid</c>, <c>iat</c> and <c>exp</c>, with an <c>iat</c> at
-    /// most 60 seconds in the future.
+    /// <c>iss</c> (<c>orvano</c>), <c>aud</c>, <c>sub</c>, <c>sid</c>, <c>iat</c> and <c>exp</c>, plus optionally
+    /// <c>labels</c> (an array of strings, spec 0027), with an <c>iat</c> at most 60 seconds in the future. Orvano never
+    /// acts on the <c>labels</c> claim: it reads labels fresh with the session.
     /// </summary>
     public static bool TryParse(string? token, DateTimeOffset now, [NotNullWhen(true)] out AccessTokenClaims? claims)
     {
@@ -64,8 +68,9 @@ internal static class AccessTokenReader
                 return false;
             }
 
-            var names = p.EnumerateObject().Select(property => property.Name).ToList();
+            var names = p.EnumerateObject().Select(property => property.Name).Where(name => name != LabelsClaim).ToList();
             if (names.Count != Claims.Count || names.Distinct(StringComparer.Ordinal).Count() != names.Count || !names.All(Claims.Contains)
+                || !LabelsWellFormed(p)
                 || Text(p, "iss") != AccessTokenIssuer.Issuer
                 || !ProjectId.TryParse(Text(p, "aud"), null, out var aud)
                 || !UserId.TryParse(Text(p, "sub"), null, out var sub)
@@ -109,6 +114,26 @@ internal static class AccessTokenReader
         };
         var result = await Handler.ValidateTokenAsync(claims.Token, parameters).ConfigureAwait(false);
         return result.IsValid;
+    }
+
+    private static bool LabelsWellFormed(JsonElement payload)
+    {
+        var count = 0;
+        foreach (var property in payload.EnumerateObject())
+        {
+            if (property.Name != LabelsClaim)
+            {
+                continue;
+            }
+
+            count++;
+            if (property.Value.ValueKind != JsonValueKind.Array || property.Value.EnumerateArray().Any(label => label.ValueKind != JsonValueKind.String))
+            {
+                return false;
+            }
+        }
+
+        return count <= 1;
     }
 
     private static string? Text(JsonElement element, string name) =>

@@ -56,6 +56,13 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
 
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
 
+    /// <summary>The index the users list walks (spec 0027).</summary>
+    public const string UserListIndex = "ix_users_project_created";
+
+    /// <summary>Spec 0027, AC-4: the labels check, over the stored array.</summary>
+    public const string UserLabelsCheck =
+        "cardinality(labels) <= 20 AND array_position(labels, NULL) IS NULL AND array_to_string(labels, ' ') ~ '^([a-z0-9][a-z0-9_-]{0,35}( |$))*$'";
+
     public DbSet<User> Users => Set<User>();
 
     public DbSet<UserSession> UserSessions => Set<UserSession>();
@@ -164,12 +171,15 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
                 // Spec 0018: a password needs an email, and its change time is set exactly when it is.
                 table.HasCheckConstraint("ck_users_password_email", "password_hash IS NULL OR email IS NOT NULL");
                 table.HasCheckConstraint("ck_users_password_changed_at", "(password_hash IS NULL) = (password_changed_at IS NULL)");
+                // Spec 0027: at most 20 labels, none NULL, each a lowercase slug (the app keeps them sorted and unique).
+                table.HasCheckConstraint("ck_users_labels", UserLabelsCheck);
             });
             entity.HasKey(u => u.Id);
             entity.Property(u => u.Id).ValueGeneratedNever();
             entity.Property(u => u.Labels).HasDefaultValueSql("'{}'").IsRequired();
             entity.HasIndex(u => new { u.ProjectId, u.EmailNormalized }, UserEmailIndex).IsUnique().HasFilter("email_normalized IS NOT NULL").HasDatabaseName(UserEmailIndex);
-            entity.HasIndex(u => u.ProjectId);
+            // Spec 0027: the users list walks the project's users newest first.
+            entity.HasIndex(u => new { u.ProjectId, u.CreatedAt, u.Id }, UserListIndex).IsDescending(false, true, true).HasDatabaseName(UserListIndex);
         });
 
         modelBuilder.Entity<UserSession>(entity =>
@@ -247,6 +257,13 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
                 table.HasCheckConstraint("ck_security_settings_overrides", "jsonb_typeof(overrides) = 'object'"));
             entity.HasKey(s => s.ProjectId);
             entity.Property(s => s.Overrides).HasColumnType("jsonb").IsRequired();
+        });
+
+        // Spec 0027: each project's sign in method switches; no row means every method and sign ups are on.
+        modelBuilder.Entity<SignInMethodsRow>(entity =>
+        {
+            entity.ToTable("sign_in_methods");
+            entity.HasKey(s => s.ProjectId);
         });
 
         // Spec 0022: each project's Google and Apple credentials, the secret only as ISecretProtector output.
@@ -395,6 +412,22 @@ internal sealed class SecuritySettingsRow
     public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
 
     public required string Overrides { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A row of <c>auth.sign_in_methods</c> (spec 0027). Written only by raw SQL; the model is for the migration.</summary>
+internal sealed class SignInMethodsRow
+{
+    public Orvano.Wire.Ids.ProjectId ProjectId { get; set; }
+
+    public bool Password { get; set; }
+
+    public bool MagicLink { get; set; }
+
+    public bool Passcode { get; set; }
+
+    public bool SignUp { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
 }

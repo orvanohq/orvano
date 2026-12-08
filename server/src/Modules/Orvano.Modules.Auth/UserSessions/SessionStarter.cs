@@ -84,6 +84,19 @@ internal sealed partial class SessionStarter(
         var projectId = user.ProjectId;
         var evicted = new List<UserSessionId>();
 
+        // Spec 0027, AC-7: a blocked user starts no session. Thrown before any eviction or write, so the caller's
+        // transaction rolls back whole, and the token or link that got here stays as it was.
+        if (user.Blocked)
+        {
+            if (!dryRun.Active)
+            {
+                metrics.SignInRefused(SignInRefusals.UserBlocked);
+                LogBlocked(logger, user.Id, projectId);
+            }
+
+            throw new ApiException(AuthErrors.UserBlocked, "The app's operator blocked this account.");
+        }
+
         // At the cap, the sessions least recently refreshed go first, so the new one fits.
         var existing = await UserSessionRows.LockUserSessionsAsync(connection, transaction, user.Id, cancellationToken).ConfigureAwait(false);
         foreach (var old in existing.Take(Math.Max(0, existing.Count - settings.MaxPerUser + 1)))
@@ -111,13 +124,17 @@ internal sealed partial class SessionStarter(
         };
         await UserSessionRows.InsertAsync(connection, transaction, session, cancellationToken).ConfigureAwait(false);
         await UserSessionRows.WriteCreatedAsync(outbox, audit, connection, transaction, organizationId, session, cancellationToken).ConfigureAwait(false);
+
+        // Spec 0027, AC-15: rides on user_session.created (a named exception), updated_at untouched.
+        await UserSessionRows.SetLastSignInAsync(connection, transaction, user.Id, now, cancellationToken).ConfigureAwait(false);
+        user.SignedIn(now);
         await OAuth.UserIdentityStore.LoadAsync(connection, transaction, user, cancellationToken).ConfigureAwait(false);
 
         AccessToken? access = null;
         if (!dryRun.Active && key is not null)
         {
             var privateKey = await signer.OpenAsync(protector, projectId, key, cancellationToken).ConfigureAwait(false);
-            access = AccessTokenIssuer.Sign(privateKey, key.Id, projectId, user.Id, session.Id, now, settings.AccessTokenLifetime);
+            access = AccessTokenIssuer.Sign(privateKey, key.Id, projectId, user.Id, session.Id, user.Labels, now, settings.AccessTokenLifetime);
         }
 
         return new UserSessionStart(session, access, refreshToken, evicted, now);
@@ -192,6 +209,9 @@ internal sealed partial class SessionStarter(
     [LoggerMessage(Level = LogLevel.Information, Message = "Started the session {SessionId} for the user {UserId} in the project {ProjectId}")]
     private static partial void LogStarted(ILogger logger, UserSessionId sessionId, UserId userId, ProjectId projectId);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refused a session for the blocked user {UserId} in the project {ProjectId}")]
+    private static partial void LogBlocked(ILogger logger, UserId userId, ProjectId projectId);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Ended the session {SessionId} of the user {UserId} ({Reason})")]
     internal static partial void LogEnded(ILogger logger, UserSessionId sessionId, UserId userId, string reason);
 }
@@ -211,6 +231,20 @@ internal static class EndReasons
     /// <summary>Spec 0018: a password change ended the user's other sessions.</summary>
     public const string PasswordChanged = "password_changed";
 
-    /// <summary>Spec 0021: a passwordless sign in cleared a password set before the email was proven, ending every older session.</summary>
+    /// <summary>Spec 0021: a passwordless sign in cleared a password set before the email was proven, ending every older session. Spec 0027: also an admin clearing the password.</summary>
     public const string PasswordCleared = "password_cleared";
+
+    /// <summary>Spec 0027: a server key or console member set the user's password.</summary>
+    public const string PasswordSet = "password_set";
+
+    /// <summary>Spec 0027: a server key or console member blocked the user.</summary>
+    public const string Blocked = "blocked";
+}
+
+/// <summary>The <c>reason</c> tag of <c>orvano.auth.sign_in_refusals</c> (spec 0027).</summary>
+internal static class SignInRefusals
+{
+    public const string UserBlocked = "user_blocked";
+    public const string MethodDisabled = "method_disabled";
+    public const string SignUpDisabled = "sign_up_disabled";
 }

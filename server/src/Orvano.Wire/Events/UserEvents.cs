@@ -45,7 +45,7 @@ public sealed record UserSessionCreated(UserSessionId SessionId, UserId UserId, 
 /// <param name="ProjectId">The project.</param>
 /// <param name="Reason">
 /// Why it ended: <c>signed_out</c>, <c>signed_out_everywhere</c>, <c>ended_by_server</c>, <c>refresh_token_reused</c>,
-/// <c>evicted</c>, <c>password_reset</c>, <c>password_changed</c> or <c>password_cleared</c>. An expired session is removed with no event.
+/// <c>evicted</c>, <c>password_reset</c>, <c>password_changed</c>, <c>password_cleared</c>, <c>password_set</c> or <c>blocked</c>. An expired session is removed with no event.
 /// </param>
 public sealed record UserSessionEnded(UserSessionId SessionId, UserId UserId, ProjectId ProjectId, string Reason)
 {
@@ -56,7 +56,7 @@ public sealed record UserSessionEnded(UserSessionId SessionId, UserId UserId, Pr
     public static EventDefinition<UserSessionEnded> Definition { get; } = new(
         Type,
         "A user session ended",
-        "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, or a passwordless sign in that cleared a password set before the email was verified. Its access tokens are refused from the next request.",
+        "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, a passwordless sign in that cleared a password set before the email was verified, a server key or console member setting or clearing the password, or blocking the user. Its access tokens are refused from the next request.",
         OrvanoJsonContext.Default.UserSessionEnded);
 }
 

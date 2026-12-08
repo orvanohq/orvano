@@ -37,6 +37,8 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _idTokenSignIns;
     private readonly Counter<long> _limitRefusals;
     private readonly Counter<long> _limitEvictions;
+    private readonly Counter<long> _userChanges;
+    private readonly Counter<long> _signInRefusals;
 
     public AuthMetrics(IMeterFactory meterFactory)
     {
@@ -72,7 +74,19 @@ internal sealed class AuthMetrics
         _idTokenSignIns = meter.CreateCounter<long>("orvano.auth.id_token_sign_ins", description: "Native Google and Apple ID token sign ins, by provider and outcome: success, invalid, refused or limited (spec 0025).");
         _limitRefusals = meter.CreateCounter<long>("orvano.auth.limit_refusals", description: "Auth requests refused by an auth limit, by limit (spec 0026).");
         _limitEvictions = meter.CreateCounter<long>("orvano.auth.limit_evictions", description: "Auth limit keys evicted because the limit tracked its most keys, by limit (spec 0026).");
+        _userChanges = meter.CreateCounter<long>("orvano.auth.user_changes", description: "Changes to users by a server key or a console member, by change (spec 0027).");
+        _signInRefusals = meter.CreateCounter<long>("orvano.auth.sign_in_refusals", description: "Sign ins and sign ups refused for a blocked user, a turned off method or closed sign ups, by reason (spec 0027).");
     }
+
+    public void UserChanged(string change, int count = 1)
+    {
+        if (count > 0)
+        {
+            _userChanges.Add(count, new KeyValuePair<string, object?>("change", change));
+        }
+    }
+
+    public void SignInRefused(string reason) => _signInRefusals.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     public void LimitRefused(string limit) => _limitRefusals.Add(1, new KeyValuePair<string, object?>("limit", limit));
 

@@ -40,6 +40,15 @@ internal sealed partial class UserSignInThrottle(
     /// <summary>The throttle key of a typed or stored email: spec 0010's <see cref="SignInThrottle.KeyFor"/>.</summary>
     public static string KeyFor(string? email) => SignInThrottle.KeyFor(email);
 
+    /// <summary>Spec 0027: deletes the email's count in the caller's transaction (an email change or a user delete).</summary>
+    public static async Task DeleteInAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, string emailKey, CancellationToken cancellationToken)
+    {
+        await using var delete = new NpgsqlCommand(Clear, connection, transaction);
+        delete.Parameters.Add(SignInThrottle.Text(emailKey));
+        delete.Parameters.Add(SigningKeyJobs.Uuid(projectId.Value));
+        await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Counts one attempt for the email in the project. Nothing holds the connection while the request hashes.</summary>
     public async Task<Reservation> ReserveAsync(ProjectId projectId, string emailKey, CancellationToken cancellationToken)
     {

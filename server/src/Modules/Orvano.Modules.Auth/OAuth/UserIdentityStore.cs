@@ -35,6 +35,49 @@ internal static class UserIdentityStore
         user.UseIdentities(identities);
     }
 
+    /// <summary>Spec 0027: loads the identities of every user of a page into them, oldest first, with one query.</summary>
+    public static async Task LoadManyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<User> users, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+        if (users.Count == 0)
+        {
+            return;
+        }
+
+        await using var command = new NpgsqlCommand($"SELECT {Columns} FROM auth.user_identities WHERE user_id = ANY($1) ORDER BY created_at, id", connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = users.Select(u => u.Id.Value).ToArray(), NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid });
+        var byUser = new Dictionary<UserId, List<UserIdentity>>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var identity = Read(reader);
+                if (!byUser.TryGetValue(identity.UserId, out var list))
+                {
+                    byUser[identity.UserId] = list = [];
+                }
+
+                list.Add(identity);
+            }
+        }
+
+        foreach (var user in users)
+        {
+            user.UseIdentities(byUser.TryGetValue(user.Id, out var list) ? list : []);
+        }
+    }
+
+    /// <summary>Spec 0027: deletes one identity of the user, answering the deleted one or <see langword="null"/>.</summary>
+    public static async Task<UserIdentity?> DeleteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, UserId userId, UserIdentityId identityId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"DELETE FROM auth.user_identities WHERE id = $1 AND user_id = $2 RETURNING {Columns}", connection, transaction);
+        command.Parameters.Add(UserSessionRows.Uuid(identityId.Value));
+        command.Parameters.Add(UserSessionRows.Uuid(userId.Value));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
+    }
+
     /// <summary>The identity of this provider and subject (the wall picks the project), optionally locked, or <see langword="null"/>.</summary>
     public static async Task<UserIdentity?> FindBySubjectAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string provider, string subject,
         bool forUpdate, CancellationToken cancellationToken)
