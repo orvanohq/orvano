@@ -61,6 +61,38 @@ public static class ContractCases
             ["account.delete_sessions"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Delete, "/v1/account/sessions", await c.ClaimAsync(ct)), ct),
             ["account.update"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Patch, "/v1/account", await c.ClaimAsync(ct), new { name = "Grace Admin" }), ct),
 
+            // Spec 0031: the CLI's device code sign in.
+            ["cli_login.start"] = (c, ct) => c.Client.SendAsync(CliTestSupport.StartCliLogin(), ct),
+            ["cli_login.get"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var started = await c.Client.StartCliLoginAsync(ct);
+                return await c.Client.SendAsync(CliTestSupport.LookUp(admin, started.UserCode), ct);
+            },
+            ["cli_login.approve"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var started = await c.Client.StartCliLoginAsync(ct);
+                return await c.Client.SendAsync(CliTestSupport.Decide(admin, started.UserCode), ct);
+            },
+            ["cli_login.deny"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var started = await c.Client.StartCliLoginAsync(ct);
+                return await c.Client.SendAsync(CliTestSupport.Decide(admin, started.UserCode, "deny"), ct);
+            },
+            ["cli_login.exchange"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var started = await c.Client.StartCliLoginAsync(ct);
+                using (var approved = await c.Client.SendAsync(CliTestSupport.Decide(admin, started.UserCode), ct))
+                {
+                    approved.EnsureSuccessStatusCode();
+                }
+
+                return await c.Client.SendAsync(CliTestSupport.Exchange(started.DeviceCode), ct);
+            },
+
             // Spec 0011.
             ["member.list"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/members", await c.AdminAsync(ct)), ct),
             ["member.update"] = async (c, ct) =>

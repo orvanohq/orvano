@@ -250,8 +250,43 @@ internal static class AuthErrors
     public static IReadOnlyList<ErrorDefinition> UserAdminCodes { get; } =
         [UserBlocked, MethodDisabled, SignUpDisabled, UserSessionNotFound, UserIdentityNotFound, UserLastSignInMethod];
 
+    private const string CliDocs = "/docs/cli/reference/";
+
+    public static readonly ErrorDefinition CliLoginNotFound = new("auth.cli_login_not_found", 404, "CLI sign in not found",
+        "No CLI sign in request has this code, or it expired, was already used, or was ended because the account's password changed. A request lives 10 minutes unless the instance changed it.",
+        "Run orvano login again to get a new code.",
+        CliDocs);
+
+    public static readonly ErrorDefinition CliLoginDecided = new("auth.cli_login_decided", 409, "CLI sign in already decided",
+        "This CLI sign in request was already approved or denied. A decision is final.",
+        "Run orvano login again if you need a new code.",
+        CliDocs);
+
+    public static readonly ErrorDefinition CliLoginPending = new("auth.cli_login_pending", 409, "CLI sign in not approved yet",
+        "Nobody has approved or denied this CLI sign in request in the console yet. Ask again after `Retry-After` seconds.",
+        "Approve the code in the console, then poll again after Retry-After seconds.",
+        CliDocs);
+
+    public static readonly ErrorDefinition CliLoginSlowDown = new("auth.cli_login_slow_down", 429, "Polling too fast",
+        "This CLI sign in request was polled sooner than its interval allows, so its interval grew by 5 seconds. `Retry-After` holds the new interval.",
+        "Wait Retry-After seconds between polls.",
+        CliDocs);
+
+    public static readonly ErrorDefinition CliLoginDenied = new("auth.cli_login_denied", 403, "CLI sign in denied",
+        "Someone denied this CLI sign in request in the console, so it gives no token.",
+        "If that was a mistake, run orvano login again and approve the new code.",
+        CliDocs);
+
+    public static readonly ErrorDefinition CliLoginThrottled = new("auth.cli_login_throttled", 429, "Too many CLI sign ins",
+        "Too many CLI sign in requests are waiting from this address or on this instance, or this account looked up too many codes that do not exist. The detail says which.",
+        "Wait for the number of seconds in Retry-After, then try again. Check that you typed the code your terminal shows.",
+        CliDocs);
+
+    /// <summary>Every CLI sign in code (spec 0031).</summary>
+    public static IReadOnlyList<ErrorDefinition> CliLoginCodes { get; } = [CliLoginNotFound, CliLoginDecided, CliLoginPending, CliLoginSlowDown, CliLoginDenied, CliLoginThrottled];
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [.. OAuthCodes, .. UserAdminCodes, EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
+        [.. CliLoginCodes, .. OAuthCodes, .. UserAdminCodes, EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
         RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
         RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, RateLimited, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired, AccountEmailNotConfigured, AccountResetTokenInvalid];
 }

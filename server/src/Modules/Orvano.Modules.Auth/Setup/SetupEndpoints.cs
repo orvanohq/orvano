@@ -190,7 +190,7 @@ internal static partial class SetupEndpoints
             sessions.SetCaller(account, null);
             await sessions.WriteEventAsync(transaction, InstanceClaimed.Definition, new InstanceClaimed(account.Id, organizationName), now, cancellationToken).ConfigureAwait(false);
             await sessions.WriteAuditAsync(transaction, InstanceClaimed.Type, account.Id, null, now, cancellationToken).ConfigureAwait(false);
-            await sessions.WriteEventAsync(transaction, AccountSignedIn.Definition, new AccountSignedIn(account.Id, started.Session.Id, started.CapEvicted), now, cancellationToken).ConfigureAwait(false);
+            await sessions.WriteEventAsync(transaction, AccountSignedIn.Definition, AccountSignedIn.Console(account.Id, started.Session.Id, started.CapEvicted), now, cancellationToken).ConfigureAwait(false);
             await sessions.WriteAuditAsync(transaction, AccountSignedIn.Type, account.Id, null, now, cancellationToken).ConfigureAwait(false);
 
             // In a dry run the commit point rolls back: nothing is kept, and the token stays.

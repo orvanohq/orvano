@@ -43,7 +43,7 @@ export class AuthUserService {
    * List the project's users, newest first. Search by user ID or part of the email, and filter by label or blocked.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   list(
     params: AuthUserListParams = {},
@@ -84,7 +84,7 @@ export class AuthUserService {
    * Get one of the project's users.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
    */
   get(
     userId: UserId,
@@ -110,7 +110,7 @@ export class AuthUserService {
    * Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
    */
   update(
     userId: UserId,
@@ -138,7 +138,7 @@ export class AuthUserService {
    * Delete a user with their sessions, email links, sign in codes and Google or Apple accounts.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
    */
   delete(
     userId: UserId,
@@ -164,7 +164,7 @@ export class AuthUserService {
    * Remove one of the user's Google or Apple accounts. A user with no email keeps at least one.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
    */
   deleteIdentity(
     userId: UserId,
@@ -191,7 +191,7 @@ export class AuthUserService {
    * List the user's live sessions, newest first.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
    */
   listSessions(
     userId: UserId,
@@ -231,7 +231,7 @@ export class AuthUserService {
    * End every session of the user. Their tokens are refused from the next request.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
    */
   endSessions(
     userId: UserId,
@@ -257,7 +257,7 @@ export class AuthUserService {
    * End one session of the user. Its tokens are refused from the next request.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
    */
   endSession(
     userId: UserId,
@@ -293,7 +293,7 @@ export class AuthUserDryRun {
    * Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
    */
   update(
     userId: UserId,
@@ -321,7 +321,7 @@ export class AuthUserDryRun {
    * Delete a user with their sessions, email links, sign in codes and Google or Apple accounts.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
    */
   delete(
     userId: UserId,
@@ -347,7 +347,7 @@ export class AuthUserDryRun {
    * Remove one of the user's Google or Apple accounts. A user with no email keeps at least one.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
    */
   deleteIdentity(
     userId: UserId,
@@ -374,7 +374,7 @@ export class AuthUserDryRun {
    * End every session of the user. Their tokens are refused from the next request.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`.
    */
   endSessions(
     userId: UserId,
@@ -400,7 +400,7 @@ export class AuthUserDryRun {
    * End one session of the user. Its tokens are refused from the next request.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
    */
   endSession(
     userId: UserId,

@@ -27,7 +27,13 @@ internal static class AuthJobs
 /// </summary>
 internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOptions<AuthOptions> options, AuthMetrics metrics, TimeProvider time, ILogger<TrimSessionsJob> logger) : IJobHandler<NoPayload>
 {
-    private const string TrimSessions = "DELETE FROM auth.account_sessions WHERE expires_at <= $1 OR last_seen_at <= $1 - $2";
+    // Each kind with its own idle timeout (spec 0031): $2 for console sessions, $3 for CLI logins.
+    private const string TrimSessions = """
+        DELETE FROM auth.account_sessions
+        WHERE expires_at <= $1
+           OR (kind = 'console' AND last_seen_at <= $1 - $2)
+           OR (kind = 'cli' AND last_seen_at <= $1 - $3)
+        """;
 
     private const string TrimFailures = """
         DELETE FROM auth.sign_in_failures
@@ -48,6 +54,7 @@ internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOption
         {
             command.Parameters.Add(new NpgsqlParameter { Value = now, NpgsqlDbType = NpgsqlDbType.TimestampTz });
             command.Parameters.Add(new NpgsqlParameter { Value = settings.Sessions.IdleTimeout, NpgsqlDbType = NpgsqlDbType.Interval });
+            command.Parameters.Add(new NpgsqlParameter { Value = settings.CliSessions.IdleTimeout, NpgsqlDbType = NpgsqlDbType.Interval });
             sessions = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -74,10 +81,18 @@ internal sealed partial class TrimSessionsJob(NpgsqlDataSource database, IOption
         }
         while (deleted == AccountReset.AccountResetStore.TrimBatchSize);
 
+        int cliLogins = 0;
+        do
+        {
+            deleted = await CliLogins.CliLoginStore.TrimBatchAsync(connection, now, cancellationToken).ConfigureAwait(false);
+            cliLogins += deleted;
+        }
+        while (deleted == CliLogins.CliLoginStore.TrimBatchSize);
+
         metrics.SessionsEnded("expired", sessions);
-        LogTrimmed(logger, sessions, failures, invitations, resets);
+        LogTrimmed(logger, sessions, failures, invitations, resets, cliLogins);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Sessions} expired console sessions, {Failures} old sign in counters, {Invitations} invitations expired over 30 days ago and {Resets} expired password reset links")]
-    private static partial void LogTrimmed(ILogger logger, int sessions, int failures, int invitations, int resets);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trimmed {Sessions} expired console sessions and CLI logins, {Failures} old sign in counters, {Invitations} invitations expired over 30 days ago, {Resets} expired password reset links and {CliLogins} CLI sign in requests expired over a day ago")]
+    private static partial void LogTrimmed(ILogger logger, int sessions, int failures, int invitations, int resets, int cliLogins);
 }

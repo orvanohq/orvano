@@ -42,6 +42,7 @@ internal static partial class ContractPostPass
         RemoveExtension(document, ContractOperationTransformer.ErrorStatusesExtension);
         RemoveExtension(document, ContractOperationTransformer.AnonymousExtension);
         RemoveExtension(document, ContractOperationTransformer.GuestsExtension);
+        RemoveExtension(document, ContractOperationTransformer.ConsoleOnlyExtension);
         RemoveExtension(document, ContractOperationTransformer.ProjectExtension);
         RemoveExtension(document, ContractOperationTransformer.IgnoresIdempotencyExtension);
         Order(document);
@@ -158,6 +159,14 @@ internal static partial class ContractPostPass
             ["description"] = "A server key (ork_...) of the project, or an end user's access token (an ES256 JWT from a session), sent as Authorization: Bearer <token>. A key may call client and server operations, each only with the scope in x-orvano-scope; an access token may call only client operations. A server rendered app may also send Orvano-Forwarding-Key (a key holding only auth.forward_client_ip) with Orvano-Client-Ip (the end user's IPv4 or IPv6 address) on any client or server operation in a project, so limits and sessions see the end user's address.",
         };
 
+        // Spec 0031: a CLI login, on the management operations it may call.
+        Child(components, "securitySchemes")[CliLoginScheme] = new JsonObject
+        {
+            ["type"] = "http",
+            ["scheme"] = "bearer",
+            ["description"] = "A CLI login token (orl_...), from orvano login, sent as Authorization: Bearer <token>. It acts as the account that approved it, with that account's role, on management operations only, and needs no Orvano-Csrf header.",
+        };
+
         var parameters = Child(components, "parameters");
         parameters["Csrf"] = new JsonObject
         {
@@ -236,6 +245,8 @@ internal static partial class ContractPostPass
 
     private const string BearerScheme = "bearer";
 
+    private const string CliLoginScheme = "cliLogin";
+
     // Spec 0010: an anonymous operation needs no credentials (security: []); any other needs a caller: a console session
     // on management operations, where a change carries the CSRF header, and a server key on client and server ones
     // (spec 0013).
@@ -243,11 +254,14 @@ internal static partial class ContractPostPass
     {
         var anonymous = operation[ContractOperationTransformer.AnonymousExtension] is not null;
         var keyed = IsKeySurface(operation);
+        var consoleOnly = operation[ContractOperationTransformer.ConsoleOnlyExtension] is not null;
         operation["security"] = anonymous ? new JsonArray()
             : operation[ContractOperationTransformer.GuestsExtension] is not null
                 // Spec 0030, AC-8: no credential (a guest) or a bearer token.
                 ? new JsonArray(new JsonObject(), new JsonObject { [BearerScheme] = new JsonArray() })
-                : new JsonArray(new JsonObject { [keyed ? BearerScheme : SessionScheme] = new JsonArray() });
+            : keyed ? new JsonArray(new JsonObject { [BearerScheme] = new JsonArray() })
+            : consoleOnly ? new JsonArray(new JsonObject { [SessionScheme] = new JsonArray() })
+            : new JsonArray(new JsonObject { [SessionScheme] = new JsonArray() }, new JsonObject { [CliLoginScheme] = new JsonArray() });
         if (!anonymous && !keyed && ApiPaths.IsMutating(method.ToUpperInvariant()))
         {
             var parameters = operation["parameters"] as JsonArray ?? [];

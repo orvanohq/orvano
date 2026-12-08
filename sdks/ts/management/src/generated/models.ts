@@ -131,6 +131,45 @@ export type ClaimRequest = {
   organization_name: string;
 };
 
+export type CliLoginExchangeRequest = {
+  device_code: string;
+};
+
+export type CliLoginRequest = {
+  user_code: string;
+  client_name: string;
+  client_ip: string | null;
+  approver_ip: string | null;
+  created_at: string;
+  expires_at: string;
+  status: string;
+};
+
+export type CliLoginStart = {
+  device_code: string;
+  user_code: string;
+  verification_url: string;
+  expires_at: string;
+  expires_in: number;
+  interval: number;
+};
+
+export type CliLoginStartRequest = {
+  client_name: string;
+};
+
+export type CliLoginToken = {
+  token: string | null;
+  sessions_ended: number;
+  ended_client_names: string[];
+  session: SessionTimes;
+  account: SessionAccount;
+  organization: SessionOrganization | null;
+  role: string | null;
+  access: string;
+  csrf_token: string | null;
+};
+
 export type ColumnModel = {
   name: string;
   type: ColumnType | (string & {});
@@ -504,6 +543,7 @@ export type SessionOrganization = {
 
 export type SessionTimes = {
   id: AccountSessionId;
+  kind: string;
   created_at: string;
   last_seen_at: string;
   idle_expires_at: string;

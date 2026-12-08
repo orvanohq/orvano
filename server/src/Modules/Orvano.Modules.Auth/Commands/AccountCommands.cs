@@ -300,6 +300,8 @@ internal static class AccountCommands
             await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        // Spec 0031: the account's CLI sign in requests first, then every session, CLI logins included.
+        await CliLogins.CliLoginStore.DeleteForAccountAsync(connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
         int ended;
         await using (var delete = new NpgsqlCommand("DELETE FROM auth.account_sessions WHERE account_id = $1", connection, transaction))
         {

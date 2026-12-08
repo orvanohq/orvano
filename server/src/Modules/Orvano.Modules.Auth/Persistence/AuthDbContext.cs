@@ -54,6 +54,9 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
 
     public DbSet<AccountPasswordResetRow> AccountPasswordResets => Set<AccountPasswordResetRow>();
 
+    /// <summary>The CLI's device code sign in requests (spec 0031).</summary>
+    public DbSet<CliLoginRow> CliLogins => Set<CliLoginRow>();
+
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
 
     /// <summary>The index the users list walks (spec 0027).</summary>
@@ -91,14 +94,45 @@ internal sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : O
 
         modelBuilder.Entity<AccountSession>(entity =>
         {
-            entity.ToTable("account_sessions");
+            entity.ToTable("account_sessions", table =>
+            {
+                // Spec 0031: a console session or a CLI login; only a CLI login carries a client name.
+                table.HasCheckConstraint("ck_account_sessions_kind", "kind IN ('console', 'cli')");
+                table.HasCheckConstraint("ck_account_sessions_client_name", "(kind = 'cli') = (client_name IS NOT NULL) AND (client_name IS NULL OR char_length(client_name) BETWEEN 1 AND 100)");
+            });
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).ValueGeneratedNever();
             entity.Property(s => s.TokenHash).IsRequired();
             entity.Property(s => s.Ip).HasColumnType("inet");
+            entity.Property(s => s.Kind).IsRequired().HasDefaultValue(AccountSessionKinds.Console);
             entity.HasOne<Account>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(s => s.TokenHash).IsUnique();
-            entity.HasIndex(s => new { s.AccountId, s.CreatedAt });
+            entity.HasIndex(s => new { s.AccountId, s.Kind, s.CreatedAt });
+        });
+
+        modelBuilder.Entity<CliLoginRow>(entity =>
+        {
+            entity.ToTable("cli_logins", table =>
+            {
+                table.HasCheckConstraint("ck_cli_logins_status", "status IN ('pending', 'approved', 'denied')");
+                table.HasCheckConstraint("ck_cli_logins_decision", "(status = 'pending') = (account_id IS NULL AND decided_at IS NULL)");
+                table.HasCheckConstraint("ck_cli_logins_hashes", "octet_length(device_code_hash) = 32 AND octet_length(user_code_hash) = 32");
+                table.HasCheckConstraint("ck_cli_logins_client_name", "char_length(client_name) BETWEEN 1 AND 100");
+                table.HasCheckConstraint("ck_cli_logins_interval", "interval_seconds BETWEEN 1 AND 60");
+            });
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Id).ValueGeneratedNever();
+            entity.Property(c => c.DeviceCodeHash).IsRequired();
+            entity.Property(c => c.UserCodeHash).IsRequired();
+            entity.Property(c => c.Status).IsRequired();
+            entity.Property(c => c.ClientName).IsRequired();
+            entity.Property(c => c.ClientIp).HasColumnType("inet");
+            entity.HasOne<Account>().WithMany().HasForeignKey(c => c.AccountId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(c => c.DeviceCodeHash).IsUnique();
+            entity.HasIndex(c => c.UserCodeHash).IsUnique();
+            entity.HasIndex(c => c.ClientIp).HasFilter("status = 'pending'").HasDatabaseName("ix_cli_logins_pending_client_ip");
+            entity.HasIndex(c => c.AccountId).HasFilter("account_id IS NOT NULL").HasDatabaseName("ix_cli_logins_account_id");
+            entity.HasIndex(c => c.ExpiresAt);
         });
 
         modelBuilder.Entity<InstanceClaimRow>(entity =>
@@ -350,6 +384,39 @@ internal sealed class AccountPasswordResetRow
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// A row of <c>auth.cli_logins</c> (spec 0031): one CLI sign in request, holding only the hashes of its codes. Read and
+/// written only by raw SQL in <c>CliLogins/</c>; the model is for the migration and the bulk deletes.
+/// </summary>
+internal sealed class CliLoginRow
+{
+    public Guid Id { get; set; }
+
+    public required byte[] DeviceCodeHash { get; set; }
+
+    public required byte[] UserCodeHash { get; set; }
+
+    public required string Status { get; set; }
+
+    public Orvano.Wire.Ids.AccountId? AccountId { get; set; }
+
+    public required string ClientName { get; set; }
+
+    public System.Net.IPAddress? ClientIp { get; set; }
+
+    public string? UserAgent { get; set; }
+
+    public int IntervalSeconds { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    public DateTimeOffset? LastPolledAt { get; set; }
+
+    public DateTimeOffset? DecidedAt { get; set; }
 }
 
 /// <summary>A row of <c>auth.email_tokens</c> (spec 0018). Written only by raw SQL; the model is for the migration.</summary>

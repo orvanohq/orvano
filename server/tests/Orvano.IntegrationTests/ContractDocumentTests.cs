@@ -36,7 +36,7 @@ public sealed class ContractDocumentTests
         var paths = document["paths"]!.AsObject().Select(p => p.Key).ToList();
         Assert.All(paths, path => Assert.StartsWith("/v1/", path, StringComparison.Ordinal));
         Assert.Equal(
-            ["/v1/account", "/v1/account/password/recovery", "/v1/account/password/reset", "/v1/account/session", "/v1/account/sessions", "/v1/api_key", "/v1/api_keys", "/v1/api_keys/{api_key_id}", "/v1/api_keys/{api_key_id}/roll", "/v1/audit_events", "/v1/audit_events/{audit_event_id}", "/v1/auth/email/verification", "/v1/auth/email/verify", "/v1/auth/magic_link", "/v1/auth/magic_link/sign_in", "/v1/auth/oauth/sign_in", "/v1/auth/oauth/{provider}", "/v1/auth/oauth/{provider}/id_token",
+            ["/v1/account", "/v1/account/cli_logins", "/v1/account/cli_logins/exchange", "/v1/account/cli_logins/{user_code}", "/v1/account/cli_logins/{user_code}/approve", "/v1/account/cli_logins/{user_code}/deny", "/v1/account/password/recovery", "/v1/account/password/reset", "/v1/account/session", "/v1/account/sessions", "/v1/api_key", "/v1/api_keys", "/v1/api_keys/{api_key_id}", "/v1/api_keys/{api_key_id}/roll", "/v1/audit_events", "/v1/audit_events/{audit_event_id}", "/v1/auth/email/verification", "/v1/auth/email/verify", "/v1/auth/magic_link", "/v1/auth/magic_link/sign_in", "/v1/auth/oauth/sign_in", "/v1/auth/oauth/{provider}", "/v1/auth/oauth/{provider}/id_token",
             "/v1/auth/passcode", "/v1/auth/passcode/sign_in", "/v1/auth/password/change", "/v1/auth/password/recovery", "/v1/auth/password/reset", "/v1/auth/password/sign_in", "/v1/auth/password/sign_up", "/v1/auth/projects/{project_id}/jwks", "/v1/auth/security_settings", "/v1/auth/session", "/v1/auth/sessions", "/v1/auth/sessions/refresh", "/v1/auth/sign_in_methods", "/v1/auth/users", "/v1/auth/users/{user_id}", "/v1/auth/users/{user_id}/identities/{identity_id}", "/v1/auth/users/{user_id}/sessions", "/v1/auth/users/{user_id}/sessions/{session_id}",
             "/v1/contract/errors", "/v1/contract/events", "/v1/contract/openapi", "/v1/db/migrations", "/v1/db/migrations/{migration_id}", "/v1/db/migrations/{migration_id}/apply", "/v1/db/schema", "/v1/db/tables/{table}", "/v1/email/account_messages", "/v1/email/auth_templates", "/v1/email/auth_templates/{kind}", "/v1/email/auth_templates/{kind}/test", "/v1/email/messages", "/v1/email/smtp", "/v1/email/smtp/test", "/v1/invitation", "/v1/invitation/accept", "/v1/invitations",
             "/v1/invitations/{invitation_id}", "/v1/members", "/v1/members/{member_id}", "/v1/oauth_providers", "/v1/oauth_providers/{provider}", "/v1/platforms", "/v1/platforms/{platform_id}", "/v1/projects", "/v1/projects/{project_id}", "/v1/setup", "/v1/setup/claim", "/v1/signing_keys", "/v1/signing_keys/{signing_key_id}", "/v1/users", "/v1/users/{user_id}", "/v1/users/{user_id}/identities/{identity_id}", "/v1/users/{user_id}/sessions", "/v1/users/{user_id}/sessions/{session_id}"],
@@ -58,9 +58,13 @@ public sealed class ContractDocumentTests
 
         var scheme = document["components"]!["securitySchemes"]!["session"]!;
         Assert.Equal(("apiKey", "cookie", "__Host-orvano_session"), (scheme["type"]!.GetValue<string>(), scheme["in"]!.GetValue<string>(), scheme["name"]!.GetValue<string>()));
-        Assert.Equal(["bearer", "session"], document["components"]!["securitySchemes"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["bearer", "cliLogin", "session"], document["components"]!["securitySchemes"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
         var bearer = document["components"]!["securitySchemes"]!["bearer"]!;
         Assert.Equal(("http", "bearer"), (bearer["type"]!.GetValue<string>(), bearer["scheme"]!.GetValue<string>()));
+        // Spec 0031: a CLI login is a bearer token too, offered on every management operation a CLI login may call.
+        var cliLogin = document["components"]!["securitySchemes"]!["cliLogin"]!;
+        Assert.Equal(("http", "bearer"), (cliLogin["type"]!.GetValue<string>(), cliLogin["scheme"]!.GetValue<string>()));
+        string[] consoleOnly = ["account.delete_sessions", "account.update", "cli_login.approve", "cli_login.deny", "cli_login.get"];
         var csrf = document["components"]!["parameters"]!["Csrf"]!;
         Assert.Equal(("Orvano-Csrf", "header"), (csrf["name"]!.GetValue<string>(), csrf["in"]!.GetValue<string>()));
 
@@ -70,7 +74,7 @@ public sealed class ContractDocumentTests
         Assert.All(operations.Values, o => Assert.Null(o.Operation["x-orvano-anonymous"]));
         Assert.DoesNotContain("x-orvano-anonymous", document.ToJsonString(), StringComparison.Ordinal);
 
-        string[] anonymous = ["account.create_session", "account.reset_password", "account.send_password_reset", "auth.get_jwks", "auth.refresh_session", "auth.reset_password", "auth.send_magic_link", "auth.send_passcode", "auth.send_password_reset", "auth.sign_in_with_id_token", "auth.sign_in_with_magic_link", "auth.sign_in_with_oauth", "auth.sign_in_with_passcode", "auth.sign_in_with_password", "auth.sign_up_with_password", "auth.start_oauth", "auth.verify_email", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "setup.claim", "setup.get_status"];
+        string[] anonymous = ["account.create_session", "account.reset_password", "account.send_password_reset", "auth.get_jwks", "auth.refresh_session", "auth.reset_password", "auth.send_magic_link", "auth.send_passcode", "auth.send_password_reset", "auth.sign_in_with_id_token", "auth.sign_in_with_magic_link", "auth.sign_in_with_oauth", "auth.sign_in_with_passcode", "auth.sign_in_with_password", "auth.sign_up_with_password", "auth.start_oauth", "auth.verify_email", "cli_login.exchange", "cli_login.start", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "setup.claim", "setup.get_status"];
         Assert.Equal(anonymous, operations.Values.Where(o => o.Operation["security"]!.AsArray().Count == 0).Select(o => o.Id).Order(StringComparer.Ordinal));
         foreach (var (id, method, operation) in operations.Values)
         {
@@ -80,13 +84,13 @@ public sealed class ContractDocumentTests
             var expectCsrf = !anonymous.Contains(id) && !keyed && method is "post" or "patch" or "delete";
             if (!anonymous.Contains(id))
             {
-                Assert.Equal(keyed ? """[{"bearer":[]}]""" : """[{"session":[]}]""", security.ToJsonString());
+                Assert.Equal(keyed ? """[{"bearer":[]}]""" : consoleOnly.Contains(id) ? """[{"session":[]}]""" : """[{"session":[]},{"cliLogin":[]}]""", security.ToJsonString());
             }
 
             Assert.True(expectCsrf == parameters.Contains("#/components/parameters/Csrf"), $"{id}: Orvano-Csrf expected {expectCsrf}");
         }
 
-        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update", "api_key.create", "api_key.revoke", "api_key.roll", "api_key.update", "auth_template.reset", "auth_template.test", "auth_template.update", "auth_user.delete", "auth_user.delete_identity", "auth_user.end_session", "auth_user.end_sessions", "auth_user.update", "invitation.create", "invitation.revoke", "member.remove",
+        Assert.Equal(["account.delete_session", "account.delete_sessions", "account.update", "api_key.create", "api_key.revoke", "api_key.roll", "api_key.update", "auth_template.reset", "auth_template.test", "auth_template.update", "auth_user.delete", "auth_user.delete_identity", "auth_user.end_session", "auth_user.end_sessions", "auth_user.update", "cli_login.approve", "cli_login.deny", "invitation.create", "invitation.revoke", "member.remove",
             "member.update", "migration.apply", "migration.discard", "migration.plan", "oauth_provider.delete", "oauth_provider.update", "platform.create", "platform.delete", "platform.update", "project.create", "project.delete", "project.update", "security_settings.update", "sign_in_methods.update", "signing_key.revoke", "signing_key.rotate", "smtp_settings.delete", "smtp_settings.test", "smtp_settings.update"], operations.Values.Where(o => (o.Operation["parameters"] as JsonArray ?? []).Any(p => p!["$ref"]?.GetValue<string>() == "#/components/parameters/Csrf")).Select(o => o.Id).Order(StringComparer.Ordinal));
     }
 

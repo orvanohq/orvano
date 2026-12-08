@@ -182,6 +182,13 @@ public sealed class ApiStartupTests
             ["user.identity_not_found"] = 404,
             ["user.last_sign_in_method"] = 409,
             ["user_session.not_found"] = 404,
+            ["auth.cli_login_decided"] = 409,
+            ["auth.cli_login_denied"] = 403,
+            ["auth.cli_login_not_found"] = 404,
+            ["auth.cli_login_pending"] = 409,
+            ["auth.cli_login_slow_down"] = 429,
+            ["auth.cli_login_throttled"] = 429,
+            ["auth.cli_token_invalid"] = 401,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

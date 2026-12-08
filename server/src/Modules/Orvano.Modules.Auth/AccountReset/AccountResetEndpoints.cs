@@ -270,7 +270,7 @@ internal static partial class AccountResetEndpoints
                 new AccountPasswordReset(account.Id, ended, AccountPasswordReset.ViaEmail), now, cancellationToken).ConfigureAwait(false);
             await sessions.WriteAuditAsync(transaction, AccountPasswordReset.Type, account.Id, ResetDiff(AccountPasswordReset.ViaEmail, ended), now, cancellationToken).ConfigureAwait(false);
             await sessions.WriteEventAsync(transaction, AccountSignedIn.Definition,
-                new AccountSignedIn(account.Id, started.Session.Id, replacedCount + started.CapEvicted), now, cancellationToken).ConfigureAwait(false);
+                AccountSignedIn.Console(account.Id, started.Session.Id, replacedCount + started.CapEvicted), now, cancellationToken).ConfigureAwait(false);
             await sessions.WriteAuditAsync(transaction, AccountSignedIn.Type, account.Id, null, now, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }

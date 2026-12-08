@@ -15,6 +15,8 @@ export type OrvanoErrorCode =
   | "api_key.revoked"
   /** Too many sign ins at once */
   | "auth.busy"
+  /** CLI token not valid */
+  | "auth.cli_token_invalid"
   /** Current password is wrong */
   | "auth.current_password_wrong"
   /** Email already verified */

@@ -73,6 +73,9 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
 
     public bool RequiresSession => Endpoint.Metadata.GetMetadata<RequiresSessionMetadata>() is not null;
 
+    /// <summary>A <c>.RequiresSession()</c> endpoint a CLI login may call too (spec 0031).</summary>
+    public bool AllowsCliLogin => Endpoint.Metadata.GetMetadata<AllowsCliLoginMetadata>() is not null;
+
     /// <summary>The lowest role the endpoint allows, or <see langword="null"/> when it carries no role mark.</summary>
     public ApiRole? RequiredRole => Endpoint.Metadata.GetMetadata<RequiresRoleMetadata>()?.Role;
 
@@ -323,7 +326,22 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             return;
         }
 
-        if (endpoint.RequiresSession && caller is null)
+        // Spec 0031: a CLI login is the console in a terminal: management endpoints only, and of /v1/account only its
+        // own session. It sends no cookie, so the CSRF and Origin steps above never apply to it.
+        var cli = context.Features.Get<CliLogins.CliCaller>();
+        if (cli is not null && endpoint.Surface != ApiSurface.Management)
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "A CLI login may call only management endpoints.").ConfigureAwait(false);
+            return;
+        }
+
+        if (endpoint.RequiresSession && cli is not null && !endpoint.AllowsCliLogin)
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "A CLI login may not call this endpoint. Use the console.").ConfigureAwait(false);
+            return;
+        }
+
+        if (endpoint.RequiresSession && caller is null && cli is null)
         {
             await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "Only a person signed in to the console may call this endpoint.").ConfigureAwait(false);
             return;

@@ -33,7 +33,7 @@ export class ApiKeyService {
    * List the project's keys, newest first: live ones only, or all of them with status=all.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   list(
     params: ApiKeyListParams = {},
@@ -73,7 +73,7 @@ export class ApiKeyService {
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   create(
     body: CreateApiKeyRequest,
@@ -100,7 +100,7 @@ export class ApiKeyService {
    * Get one of the project's keys, in any state. Never its secret.
    *
    * Needs the role viewer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.revoked`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   get(
     apiKeyId: ApiKeyId,
@@ -126,7 +126,7 @@ export class ApiKeyService {
    * Rename a key. Its scopes and expiry never change.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   update(
     apiKeyId: ApiKeyId,
@@ -154,7 +154,7 @@ export class ApiKeyService {
    * Revoke a key: the very next request with it is refused. The key stays in the list with status=all.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   revoke(
     apiKeyId: ApiKeyId,
@@ -181,7 +181,7 @@ export class ApiKeyService {
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.already_rolled`, `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.already_rolled`, `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   roll(
     apiKeyId: ApiKeyId,
@@ -219,7 +219,7 @@ export class ApiKeyDryRun {
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   create(
     body: CreateApiKeyRequest,
@@ -246,7 +246,7 @@ export class ApiKeyDryRun {
    * Rename a key. Its scopes and expiry never change.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   update(
     apiKeyId: ApiKeyId,
@@ -274,7 +274,7 @@ export class ApiKeyDryRun {
    * Revoke a key: the very next request with it is refused. The key stays in the list with status=all.
    *
    * Needs the role developer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   revoke(
     apiKeyId: ApiKeyId,
@@ -301,7 +301,7 @@ export class ApiKeyDryRun {
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.already_rolled`, `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `api_key.already_rolled`, `api_key.expired`, `api_key.invalid`, `api_key.limit_reached`, `api_key.lookups_limited`, `api_key.not_found`, `api_key.not_live`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   roll(
     apiKeyId: ApiKeyId,

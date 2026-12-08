@@ -48,7 +48,7 @@ internal sealed class EndUserClaimsHolder : IEndUserClaims
 /// Stage 6, order 120, between the cookie stage and the key stage (spec 0016, "User token identify"): turns
 /// <c>Authorization: Bearer &lt;access token&gt;</c> into a user caller of the token's project. It answers nothing
 /// itself; a refused token leaves a <see cref="RejectedCredential"/> that <c>Authorize</c> answers after the rate limit
-/// counted the request. A caller already set, an anonymous endpoint, and an <c>ork_</c> or <c>ora_</c> token pass
+/// counted the request. A caller already set, an anonymous endpoint, and an <c>ork_</c>, <c>ora_</c> or <c>orl_</c> token pass
 /// untouched. Checks run cheapest first: the shape, then <c>exp</c>, then the cached key, then the limiter, then one read.
 /// </summary>
 internal sealed partial class UserTokenIdentifyStage(
@@ -168,7 +168,7 @@ internal sealed partial class UserTokenIdentifyStage(
 
     /// <summary>
     /// The token of exactly one <c>Authorization</c> value of the form <c>Bearer &lt;token&gt;</c> (the scheme in any
-    /// case), when it is not a server key (<c>ork_</c>) or agent token (<c>ora_</c>). Anything else belongs to other stages.
+    /// case), when it is not a server key (<c>ork_</c>), agent token (<c>ora_</c>) or CLI login token (<c>orl_</c>, spec 0031). Anything else belongs to other stages.
     /// </summary>
     internal static string? ReadToken(HttpRequest request)
     {
@@ -184,7 +184,7 @@ internal sealed partial class UserTokenIdentifyStage(
 
         var token = value[Bearer.Length..];
         return token.Contains(' ', StringComparison.Ordinal)
-            || token.StartsWith("ork_", StringComparison.Ordinal) || token.StartsWith("ora_", StringComparison.Ordinal)
+            || token.StartsWith("ork_", StringComparison.Ordinal) || token.StartsWith("ora_", StringComparison.Ordinal) || token.StartsWith("orl_", StringComparison.Ordinal)
             ? null
             : token;
     }
