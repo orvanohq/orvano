@@ -141,11 +141,20 @@ Spec [0014](../specs/0014-audit-log/index.md) · code in `server/src/Orvano.Infr
 
 ## M3 (Phase 1: Foundation)
 
-### 29. Permission engine & RLS · needs a decision · Beta
+### 29. Permission engine & RLS · in-progress · Beta
 One permission language for database, storage, functions and realtime, compiled to Postgres row level security. Every later service reuses it.
 **Done when:** rules for `any`, `guests`, `users`, `user:<id>` and `label:<label>` across read, create, update and delete, plus the owner rule, compile to RLS; every tenant request runs in a transaction under the project role with the caller's claims; server keys bypass rules; agent tokens do not unless they hold the `admin` scope; tests prove one user cannot read or change another user's rows.
 Builds on spec 0028: every table already has `owner_id`, row level security on (not forced) with no policies, and per table grants to the project's `api` role; the schema document lives in `db_meta.schemas`, so table rules become a migration operation here.
-- [ ] Design it (spec): `/architect permission engine & rls`
+Spec [0030](../specs/0030-permission-engine-rls/index.md) · code in `server/src/Orvano.Infrastructure/Permissions/`, `server/src/Modules/Orvano.Modules.Database/`
+- [x] Design it (spec): `/architect permission engine & rls`
+- [ ] Build it: `/develop permission engine & rls`
+  - [ ] The thread: rule model, `orvano_rls` runtime and owner guard, `set_rules`, the caller runner and probes, two users isolated (AC-1, AC-4, AC-6, AC-7, AC-9)
+  - [ ] Every principal, shape rules, merge, `needs_read`, rename and drop (AC-2, AC-3, AC-5)
+  - [ ] Guests and the caller matrix: `.AllowsGuests()`, agents, `admin`, members, keys, the architecture test, metrics (AC-7, AC-8, AC-10, AC-16)
+  - [ ] Evaluator and equivalence, fresh labels, warnings, dry run and the adversarial suite (AC-11 to AC-15)
+  - [ ] Close: contract, SDKs, docs page and sample, amendments (AC-16)
+- [ ] Verify it: `/check verify permission engine & rls`
+- [ ] Test it: `/test permission engine & rls`
 
 ## M5 (Phase 2: Core services)
 

@@ -56,4 +56,5 @@ Generated row types and the chained query style in the SDKs, so app code is type
 - **Read replicas**: extra databases for reads
 - **Branching**: a copy of a database per branch
 - **Column type changes**: changing a column's type in place (spec 0028 drops and adds instead)
+- **Rules on other columns**: an owner rule on a column other than `owner_id` (spec 0030)
 - **Concurrent index builds**: building an index on a big table without blocking writes (spec 0028 builds inside the migration's transaction)
