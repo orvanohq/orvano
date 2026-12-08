@@ -7,6 +7,8 @@
 
 > Amended 2026-12-06 by [spec 0022](../0022-google-apple-sign-in/index.md): the client adds `startOAuth({ provider, redirectUrl, createUser?, navigate? })`, which keeps a PKCE verifier in the client's storage under `orvano.oauth.<project>`; `handleEmailLink` handles `orvano_action=oauth` (with `orvano_token`, or with `orvano_error`, which it also removes from the address) and answers `{ action: "oauth", user }` or `{ action: "oauth", error }`.
 
+> Amended 2026-12-08 by [spec 0029](../0029-release-pipeline/index.md): the release stamps the version and removes `private` and `publish_to: none` on copies on the runner, never in the repo, so the committed manifests keep `0.0.0` and stay unpublishable by hand. The npm package is packed with `pnpm pack` (which applies `publishConfig`) and the tarball is published with npm trusted publishing and provenance; the Dart packages publish to pub.dev over OIDC, `orvano_flutter` depending on `orvano: ^<version>`. The README and docs install lines now point to npm (`orvano@next`) and pub.dev.
+
 ## Summary
 
 This spec builds the hand written heart of the `orvano` npm package: the transport that every generated method calls (spec 0015's seam). It sends requests with nothing but `fetch`, adds the project and the credential, makes one idempotency key per call and reuses it on every safe retry, and turns problem answers into one typed error class. `createClient()` keeps a user's session (by default in `localStorage` in a browser, in memory elsewhere), stores the tokens any sign in answers with, refreshes the access token before it runs out or when the server says it expired, and signs out locally when the session ends. `createAdminClient()` from `orvano/server` uses a server key and refuses to run in a browser or a React Native app. For building, this means a new `src/core/` in `sdks/ts/orvano`, a `dist/` build with publishing fields, ESLint for both SDK packages, the console moved fully onto `@orvano/management` with its hand written types deleted, a Node integration suite run against a real Orvano through the shared SDK test server, and a docs page.
@@ -345,5 +347,5 @@ Tracer Bullet: first one thin thread from `createClient` through a real sign in 
 
 - [ ] Feature 22 (spec 0020): the shared test server; this feature's integration step waits for it on `main`.
 - [ ] `/sync`: record in `sdks/AGENTS.md` the core layout, the commands (`build`, `lint`, `test:dist`, `test:integration`), shape detection, the reserved names `session` and `handleEmailLink`, the `sdk.` error area, and the five operation IDs the core names.
-- [ ] Feature 40: publish with `pnpm publish` (only pnpm applies `publishConfig.exports`); `test:dist` checks the packed manifest.
+- [x] Feature 40 (spec 0029): the release packs with `pnpm pack`, which applies `publishConfig.exports`, checks the packed manifest, and publishes that tarball.
 - [ ] Feature 22 (spec 0020): the shared test server provisions SMTP to its Mailpit, which the verification link test needs.

@@ -60,7 +60,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 37 | Typed models & SDK queries | M3 | planned |
 | 38 | Agent tokens | M3 | planned |
 | 39 | MCP server v0 | M3 | planned |
-| 40 | Release pipeline | M3 | in-progress |
+| 40 | Release pipeline | M3 | done |
 | 41 | Gate: private alpha | M3 | planned |
 | 42 | Buckets & files | M4 | planned |
 | 43 | Storage permissions & signed URLs | M4 | planned |
@@ -143,7 +143,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 0 of 6 done
 - [Console](console.md): features 5, 86 to 89 · 1 of 5 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 1 of 4 done
-- [Operations & release](operations.md): features 40, 41, 93 to 101 · 0 of 11 done
+- [Operations & release](operations.md): features 40, 41, 93 to 101 · 1 of 11 done
 
 ## Planning notes
 

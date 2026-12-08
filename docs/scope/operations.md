@@ -4,7 +4,7 @@ Shipping and running Orvano: the release pipeline, install, upgrades, backups, t
 
 ## M3 (Phase 1: Foundation)
 
-### 40. Release pipeline · in-progress
+### 40. Release pipeline · done
 Tagged releases that a fresh server can pull. The private alpha needs it.
 **Done when:** a tagged release builds the `orvano` and `orvano-executor` images for x64 and arm64 and pushes them to the registry with SemVer tags; prerelease SDK packages publish from the same workflow; a fresh server can pull and run a tagged release.
 Spec [0029](../specs/0029-release-pipeline/index.md) · code in `.github/workflows/release.yml`, `.github/scripts/release-*.sh`
@@ -14,7 +14,7 @@ Spec [0029](../specs/0029-release-pipeline/index.md) · code in `.github/workflo
   - [x] The workflow's dry run path: tag check, candidate images, CLI for six platforms, SDK packages, collected files (AC-4, AC-6, AC-15, AC-18)
   - [x] The tag path: smoke test pull mode on both processors, approval, promotion, npm and pub.dev publishing, the GitHub Release, the fresh server check (AC-5, AC-7 to AC-11, AC-13, AC-14)
   - [x] The CI release check, the docs page, SDK install lines and `RELEASING.md` (AC-16, AC-19)
-- [ ] Verify it: `/check verify release pipeline`
+- [x] Verify it: `/check verify release pipeline`
 
 ### 41. Gate: private alpha · needs a decision
 The gate that closes Phase 1: a todo app on a fresh server.
