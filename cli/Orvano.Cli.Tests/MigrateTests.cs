@@ -236,6 +236,8 @@ public sealed class MigrateTests : IDisposable
         var apply = Assert.Single(_cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_d/apply"));
         Assert.Equal(["old", "users.nickname"], apply.Json!["confirm"]!.AsArray().Select(c => c!.GetValue<string>()));
         Assert.Contains("Applied 20261201000000_drop.json as mig_d, version 8.", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("Applying 20261201000000_drop.json...", _cli.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Applied", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("Warning: operation 0: Drops the table old", _cli.Out, StringComparison.Ordinal);
     }
 
@@ -288,8 +290,9 @@ public sealed class MigrateTests : IDisposable
         Assert.Equal(1, await _cli.RunAsync("db", "migrate", "up"));
 
         Assert.Single(_cli.Api.To(HttpMethod.Delete, "/v1/db/migrations/mig_b"));
-        Assert.Contains("Applied 20261201000000_a.json.", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains("Applied before this failure, and still applied: 20261201000000_a.json.", _cli.Error, StringComparison.Ordinal);
         Assert.Contains("(db.migration_failed)", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains("Discarded the plan for 20261202000000_b.json.", _cli.Error, StringComparison.Ordinal);
     }
 
     [Fact]

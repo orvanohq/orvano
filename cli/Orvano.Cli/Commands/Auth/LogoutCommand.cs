@@ -32,7 +32,7 @@ internal static class LogoutCommand
                 Remove(context, file, instance.Url);
             }
 
-            Print(context, new LogoutResult(dryRun, instance.Url, false, stored));
+            Print(context, new LogoutResult(dryRun, instance.Url, false, stored), local: true);
             return;
         }
 
@@ -91,10 +91,19 @@ internal static class LogoutCommand
         context.Config.Save(file);
     }
 
-    private static void Print(CliContext context, LogoutResult result) =>
+    private static void Print(CliContext context, LogoutResult result, bool local = false) =>
         context.Output.Result(result, CliJsonContext.Default.LogoutResult, text =>
         {
             var prefix = result.DryRun == true ? "Dry run: would have " : "";
+            if (local)
+            {
+                // --local never calls the server, so say nothing about the login's state there.
+                text.WriteLine(result.Removed
+                    ? $"{(prefix.Length > 0 ? prefix + "removed" : "Removed")} the saved token for {result.Url} from {context.Config.FilePath}. The CLI login stays valid on the server until it ends or you sign out everywhere in the console."
+                    : $"Nothing to do: no saved CLI login for {result.Url}.");
+                return;
+            }
+
             if (!result.Revoked && !result.Removed)
             {
                 text.WriteLine(result.DryRun == true

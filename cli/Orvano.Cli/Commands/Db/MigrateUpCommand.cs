@@ -100,8 +100,17 @@ internal static partial class MigrateUpCommand
                 context.Output.Notice($"Warning: {file.File.File} sorts before a migration the project already applied. Applying it anyway.");
             }
 
-            done.Add(await ApplyAsync(context, api, project, file, confirmed, cancellationToken).ConfigureAwait(false));
-            context.Output.Notice($"Applied {file.File.File}.");
+            // Progress on stderr before each file; the summary on stdout says what was applied.
+            context.Output.Notice($"Applying {file.File.File}...");
+            try
+            {
+                done.Add(await ApplyAsync(context, api, project, file, confirmed, cancellationToken).ConfigureAwait(false));
+            }
+            catch (CliException) when (done.Count > 0)
+            {
+                context.Output.Notice($"Applied before this failure, and still applied: {string.Join(", ", done.Select(d => d.File))}.");
+                throw;
+            }
         }
 
         var schemaVersion = await DbCommands.SchemaVersionAsync(api, project, cancellationToken).ConfigureAwait(false);
@@ -174,25 +183,36 @@ internal static partial class MigrateUpCommand
                 new CallOptions { Project = project.Id, Timeout = ApiClient.ApplyTimeout }, cancellationToken).ConfigureAwait(false);
             return new AppliedFile(file.File.File, result.Id, result.Version, plan.Warnings, file.OutOfOrder);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
-            await DiscardAsync(api, project, plan.Id).ConfigureAwait(false);
+            var discarded = await DiscardAsync(api, project, plan.Id).ConfigureAwait(false);
+            if (e is CliException { Code: "db.migration_failed" })
+            {
+                // The server's hint offers to apply the same plan again; the CLI plans each file afresh instead.
+                context.Output.Notice(discarded
+                    ? $"Discarded the plan for {file.File.File}. Fix what the error names, then run orvano db migrate up again."
+                    : $"Could not discard the plan {plan.Id} for {file.File.File}; it expires on its own. Fix what the error names, then run orvano db migrate up again.");
+            }
+
             throw;
         }
     }
 
     // Best effort: a plan that is not discarded expires on its own (spec 0028).
-    private static async Task DiscardAsync(ApiClient api, ProjectRef project, string id)
+    private static async Task<bool> DiscardAsync(ApiClient api, ProjectRef project, string id)
     {
         try
         {
             await api.DeleteAsync($"/v1/db/migrations/{Uri.EscapeDataString(id)}", new CallOptions { Project = project.Id, Retry = false }, CancellationToken.None).ConfigureAwait(false);
+            return true;
         }
         catch (CliException)
         {
+            return false;
         }
         catch (NotSentException)
         {
+            return false;
         }
     }
 
