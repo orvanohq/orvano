@@ -48,7 +48,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 25 | Next.js helpers | M2 | done |
 | 26 | Flutter SDK | M2 | done |
 | 27 | Auth abuse protection | M2 | done |
-| 28 | User management & labels | M2 | planned |
+| 28 | User management & labels | M2 | in-progress |
 | 29 | Permission engine & RLS | M3 | planned |
 | 30 | Tables & migrations | M3 | done |
 | 31 | Rows API | M3 | planned |
