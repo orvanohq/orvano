@@ -76,11 +76,20 @@ Spec [0026](../specs/0026-auth-abuse-protection/index.md) · code in `server/src
 - [x] Verify it: `/check verify auth abuse protection`
 - [x] Test it: `/test auth abuse protection`
 
-### 28. User management & labels · needs a decision · Beta
+### 28. User management & labels · Beta · in-progress
 The console pages for a project's users, plus the labels that permissions later match on.
 **Done when:** the console Users page lists and searches users, opens a user, blocks and unblocks, deletes, and revokes sessions; labels can be set by server keys or the console and appear in the user's claims; the sign in methods page turns methods on and off and holds the Google and Apple setup.
 **From spec 0025:** the Google and Apple setup also edits each provider's `native_client_ids` (the iOS and Android client IDs, the app bundle IDs).
-- [ ] Design it (spec): `/architect user management & labels`
+Spec [0027](../specs/0027-user-management-labels/index.md) · code in `server/src/Modules/Orvano.Modules.Auth/Users/`, `SignInMethods/`
+- [x] Design it (spec): `/architect user management & labels`
+- [ ] Build it: `/develop user management & labels`
+  - [ ] The thread: labels set by a key, in the token and read fresh, with the console twin (AC-2 to AC-4, AC-11)
+  - [ ] Users on both surfaces: list and search, block and every sign in refusal, sessions, email and password edits, delete, identities (AC-1, AC-5 to AC-10, AC-15)
+  - [ ] Sign in methods: switches, sign up switch, the gate in every flow (AC-12 to AC-14)
+  - [ ] Console: Users page, user page, Sign in methods page (AC-17 to AC-19)
+  - [ ] Close: marks, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-16, AC-20 to AC-22)
+- [ ] Verify it: `/check verify user management & labels`
+- [ ] Test it: `/test user management & labels`
 
 ## Deferred
 - **Teams and roles**: groups of end users as a permission principal
