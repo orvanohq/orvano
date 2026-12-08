@@ -76,6 +76,18 @@ public sealed class SessionCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Logout_local_text_says_the_login_stays_valid_and_never_that_it_ended()
+    {
+        _cli.SignIn();
+
+        Assert.Equal(0, await _cli.RunAsync("logout", "--local"));
+
+        Assert.Contains("Removed the saved token", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("stays valid on the server", _cli.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("already ended", _cli.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Logout_local_dry_run_reports_and_keeps_the_file()
     {
         _cli.SignIn();
