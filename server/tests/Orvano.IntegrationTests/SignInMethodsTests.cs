@@ -165,4 +165,30 @@ public sealed class SignInMethodsTests(PostgresFixture postgres, MailpitFixture 
         await client.SignInWithMagicLinkAsync(project, link, Cancel);
         Assert.Equal(3L, await CountAsync(owner, "SELECT count(*) FROM auth.users"));
     }
+
+    // covers: AC-20
+    [Fact]
+    public async Task Deleting_the_project_removes_its_row_and_keeps_the_others()
+    {
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.Consumers().RunConsumerOnceAsync("auth_projects", Cancel);
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var other = await client.CreateProjectIdAsync(admin, "Other", Cancel);
+        foreach (var id in new[] { project, other })
+        {
+            await SwitchAsync(client, admin, id, new { sign_up = false });
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{project}", admin), Cancel)).StatusCode);
+        await host.Relay().RelayOnceAsync(Cancel);
+        await host.Consumers().RunConsumerOnceAsync("auth_projects", Cancel);
+        for (var i = 0; i < 4; i++)
+        {
+            await host.Jobs().RunJobsOnceAsync(Cancel);
+        }
+
+        Assert.Equal([other], await ColumnAsync(owner, "SELECT core.typeid('prj', project_id) FROM auth.sign_in_methods", Cancel));
+    }
 }
