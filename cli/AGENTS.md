@@ -9,13 +9,18 @@ The `orvano` command line tool: one native binary compiled ahead of time (Native
 | File | Owns |
 |---|---|
 | `Orvano.Cli/Orvano.Cli.csproj` | `AssemblyName` `orvano`, `PublishAot`, no `RuntimeIdentifier` (passed at publish) |
-| `Orvano.Cli/Program.cs` | The root command; `orvano --version` prints the `<Version>` from `Directory.Build.props` |
+| `Orvano.Cli/Program.cs` | The entry point: runs `Cli.RunAsync` with the real `CliHost`; `orvano --version` prints the `<Version>` from `Directory.Build.props` |
+| `Orvano.Cli/Cli.cs` | The command tree and the one place every failure becomes its error output and exit code (spec 0031) |
+| `Orvano.Cli/Core/` | Shared parts: `CliHost` (stdio, environment, clock, HTTP handler, browser; the seam tests replace), `CliContext`, `ApiClient` (User-Agent, retries, idempotency keys, timeouts), `CliErrors` and `ExitCodes`, `Output` (`--json` on stdout, errors and prompts on stderr), `ConfigStore` (`credentials.json`), `ProjectRoot` (`.orvano/link.json`), `InstanceUrl`, `CliJsonContext` |
+| `Orvano.Cli/Commands/<Area>/` | One class per command, folder by feature: `Auth/` (`login`, `logout`, `whoami`), `Link/`, `Db/` (`db migrate new\|up\|status`, `MigrationFiles`) |
+| `Orvano.Cli.Tests/` | Unit tests through `Cli.RunAsync` with a test `CliHost` and `Support/FakeApi`; `Integration/CliIntegrationTests` runs the native flow against `tools/Orvano.SdkTestServer` |
 
 ## Commands
 
 ```bash
 dotnet run --project cli/Orvano.Cli -- --version
 dotnet publish cli/Orvano.Cli -c Release -r <rid>   # needs clang (Linux), Xcode tools (macOS) or MSVC (Windows)
+dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class runs only when ORVANO_TEST_SERVER or .sdk-test-server.json exists
 ```
 
 ## Conventions
@@ -23,6 +28,9 @@ dotnet publish cli/Orvano.Cli -c Release -r <rid>   # needs clang (Linux), Xcode
 - Reference `Orvano.Wire` only. Nothing else under `server/` may reach this MIT binary; the architecture tests enforce it.
 - Everything must be trim and AOT safe: no reflection based JSON (use the `System.Text.Json` source generator context from `Orvano.Wire`), no runtime code generation. A publish with IL trim or AOT warnings is a failure.
 - Command output follows the design system's voice: plain, second person, sentence case, no emoji.
+- Every command follows spec 0031's rules: `--json` puts one JSON document on stdout and errors as one JSON object on stderr; `--dry-run` changes nothing locally or on the server; no prompt and no browser when stdin is not a terminal, `CI` is set or `--no-input` is passed (missing input is `cli.input_required`); exit codes are classes (`1` other failures, `2` usage, `3` not signed in, `4` forbidden, `5` not found, `6` invalid, `7` conflict, `8` confirmation, `9` unavailable, `130` interrupted). The CLI's own error codes start with `cli.`; a new one goes on `/docs/cli/reference/`.
+- Throw `CliException` (built in `CliErrors`) and let `Cli.cs` print it; never write an error or exit from a command. Read stdio, environment, time and HTTP only through `CliHost`, so tests drive the real command code.
+- `Orvano.Cli.Tests` is the one project allowed to reference the `Orvano.Cli` executable (`ReferenceRules`); the CLI integration test runs last in CI's `sdk-integration` job, since its logout revokes the server's `cli_token`.
 
 ## Gotchas
 
@@ -37,5 +45,6 @@ dotnet publish cli/Orvano.Cli -c Release -r <rid>   # needs clang (Linux), Xcode
 
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
 - [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the six native builds and the release archives
+- [0031 CLI core](../docs/specs/0031-cli-core/index.md): `login`, `logout`, `whoami`, `link`, `db migrate`, and the rules every command follows
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
