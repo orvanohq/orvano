@@ -70,6 +70,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0024 Console account emails](../docs/specs/0024-console-account-emails/index.md): the `/docs/start/account-emails/` page and `samples/typescript/invite-by-email.ts`
 - [0025 Flutter SDK](../docs/specs/0025-flutter-sdk/index.md): the `/docs/sdks/flutter/` page and `samples/flutter/`
 - [0026 Auth abuse protection](../docs/specs/0026-auth-abuse-protection/index.md): the `/docs/start/abuse-protection/` page and `samples/next/rate-limited-sign-in.ts`
+- [0028 Tables and migrations](../docs/specs/0028-tables-migrations/index.md): the `/docs/database/tables-and-migrations/` page and `samples/typescript/plan-and-apply-migration.ts`
 - [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the `/docs/start/install-a-release/` page and the SDK install lines
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

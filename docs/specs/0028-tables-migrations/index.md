@@ -1,7 +1,7 @@
 # 0028. Tables and migrations: typed operations planned into stored, previewable migrations that run as the project's owner role
 
 **Date**: 2026-12-08
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -110,7 +110,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 |---|---|---|
 | `project_id` | `uuid` | Primary key; no foreign key across schemas |
 | `version` | `integer` not null | 0 when made, plus 1 per applied migration |
-| `document` | `jsonb` not null | The tables, as in *Schema document* below |
+| `document` | `json` not null | The tables, as in *Schema document* below |
 | `updated_at` | `timestamptz` not null | The last apply |
 
 A project has no row until its first apply; reads treat a missing row as version 0 with no tables and `updated_at` `null`. The apply inserts it (`ON CONFLICT DO NOTHING`) before locking it.
@@ -123,9 +123,9 @@ A project has no row until its first apply; reads treat a missing row as version
 | `project_id` | `uuid` not null | Index `(project_id, created_at DESC, id DESC)` for the history |
 | `status` | `text` not null | `planned` or `applied` (check). `expired` is never stored; it is a planned row past `expires_at` |
 | `description` | `text` null | 1 to 200 characters, from the request |
-| `operations` | `jsonb` not null | The normalized operations |
+| `operations` | `json` not null | The normalized operations, kept as the exact text written: `jsonb` would reorder keys and rewrite numbers in a JSON default, so apply would plan different SQL |
 | `statements` | `text[]` not null | The SQL, in run order, shown as `sql`; never executed from here |
-| `warnings` | `jsonb` not null | The warning list |
+| `warnings` | `json` not null | The warning list |
 | `confirm` | `text[]` not null | Names a drop needs; empty when none. `destructive` is `cardinality(confirm) > 0` |
 | `tables` | `text[]` not null | The table names the operations touch (old and new names of a rename), sorted |
 | `base_version` | `integer` not null | The schema version it was planned on |
@@ -423,6 +423,6 @@ Meter `Orvano.Database`: `orvano.db.migrations` (counter, tag `outcome`: `planne
 
 ## Follow-up
 
-- [ ] Amend `docs/design/spec.md` (Config as code, Database), spec 0005 (handed row 30, the line 498 warning, the raw SQL wall Follow-up, prefix registry) and spec 0012 as in *Where this spec changes earlier documents* (in `/develop`'s close)
-- [ ] Add "Column type changes" and "Concurrent index builds" to the Database scope's Deferred list, and the raw SQL wall to row 35
-- [ ] `/sync`: the outbox exception for `db.migrations.trim`, the new module's row in `server/AGENTS.md`
+- [x] Amend `docs/design/spec.md` (Config as code, Database), spec 0005 (handed row 30, the line 498 warning, the raw SQL wall Follow-up, prefix registry) and spec 0012 as in *Where this spec changes earlier documents* (in `/develop`'s close)
+- [x] Add "Column type changes" and "Concurrent index builds" to the Database scope's Deferred list, and the raw SQL wall to row 35
+- [x] `/sync`: the outbox exception for `db.migrations.trim`, the new module's row in `server/AGENTS.md`
