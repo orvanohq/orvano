@@ -130,7 +130,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
 - [Platform core](platform.md): features 7 to 16, 29, 59 · 10 of 12 done
-- [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 3 of 6 done
+- [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 6 of 6 done
 - [Database](database.md): features 30 to 35, 37 · 1 of 7 done
 - [Storage](storage.md): features 42 to 48 · 0 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 0 of 5 done
