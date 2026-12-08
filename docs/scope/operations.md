@@ -4,10 +4,17 @@ Shipping and running Orvano: the release pipeline, install, upgrades, backups, t
 
 ## M3 (Phase 1: Foundation)
 
-### 40. Release pipeline · needs a decision
+### 40. Release pipeline · in-progress
 Tagged releases that a fresh server can pull. The private alpha needs it.
 **Done when:** a tagged release builds the `orvano` and `orvano-executor` images for x64 and arm64 and pushes them to the registry with SemVer tags; prerelease SDK packages publish from the same workflow; a fresh server can pull and run a tagged release.
-- [ ] Design it (spec): `/architect release pipeline`
+Spec [0029](../specs/0029-release-pipeline/index.md) · code in `.github/workflows/release.yml`, `.github/scripts/release-*.sh`
+- [x] Design it (spec): `/architect release pipeline`
+- [ ] Build it: `/develop release pipeline`
+  - [ ] The release scripts: version and tag rules, the gate, stamping, the deploy bundle and their tests, the Dart package fixes, `0.3.0-dev` (AC-1 to AC-3, AC-8, AC-12, AC-17, AC-20)
+  - [ ] The workflow's dry run path: tag check, candidate images, CLI for six platforms, SDK packages, collected files (AC-4, AC-6, AC-15, AC-18)
+  - [ ] The tag path: smoke test pull mode on both processors, approval, promotion, npm and pub.dev publishing, the GitHub Release, the fresh server check (AC-5, AC-7 to AC-11, AC-13, AC-14)
+  - [ ] The CI release check, the docs page, SDK install lines and `RELEASING.md` (AC-16, AC-19)
+- [ ] Verify it: `/check verify release pipeline`
 
 ### 41. Gate: private alpha · needs a decision
 The gate that closes Phase 1: a todo app on a fresh server.
@@ -68,3 +75,4 @@ The gate that closes Phase 3: the public self hosted release.
 - **External pen test**: an outside security test, planned before a cloud launch
 - **Kubernetes and Helm**: a deployment target for larger teams
 - **Hosted cloud**: a managed Orvano from the same images
+- **Candidate image cleanup**: remove old `sha-` candidate tags from GHCR (from spec 0029)
