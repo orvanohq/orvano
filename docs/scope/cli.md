@@ -4,10 +4,19 @@ The `orvano` native binary: a thin core in M3, then config as code, the full com
 
 ## M3 (Phase 1: Foundation)
 
-### 36. CLI core · needs a decision
+### 36. CLI core · in-progress · Beta
 The thinnest CLI thread: sign in, link a folder, run migrations. It sets the rules every later command follows.
 **Done when:** the native binary supports `login` (browser device code, or `--token` for CI), `logout`, `whoami`, `link` and `db migrate new|up|status`; every command honors `--json`, `--dry-run`, non interactive mode and documented exit codes, and prints the API's `hint` on errors.
-- [ ] Design it (spec): `/architect cli core`
+Spec [0031](../specs/0031-cli-core/index.md) · code in `cli/Orvano.Cli/` and `server/src/Modules/Orvano.Modules.Auth/CliLogins/`
+- [x] Design it (spec): `/architect cli core`
+- [ ] Build it: `/develop cli core`
+  - [ ] The thread: device code sign in end to end, the CLI login caller, `login` and `whoami` (AC-1 to AC-4, AC-7, AC-11, AC-13)
+  - [ ] Server hardening and the console approval page (AC-1 to AC-6)
+  - [ ] The CLI rules: `--json`, exit codes, non interactive, `--dry-run`, retries, `login --token`, `logout` (AC-7 to AC-13, AC-18)
+  - [ ] `link` and `db migrate new|up|status` (AC-14 to AC-17)
+  - [ ] Close: SDK test server token, CLI integration suite, contract and SDKs, docs, amendments (AC-19)
+- [ ] Verify it: `/check verify cli core`
+- [ ] Test it: `/test cli core`
 
 ## M6 (Phase 2: Core services)
 
