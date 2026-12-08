@@ -11,6 +11,8 @@
 
 > Amended 2026-12-06 by [spec 0017](../0017-smtp-auth-emails/index.md): `Orvano.Modules.Email` is built (`AddEmailModule`, `MapEmailEndpoints`), and `MailKit` joins `Directory.Packages.props`.
 
+> Amended 2026-12-08 by [spec 0029](../0029-release-pipeline/index.md): `<Version>` in `Directory.Build.props` is now `0.3.0-dev`, because pub.dev already holds `orvano_flutter` 0.2.0 from an earlier repo; the first release is `v0.3.0-alpha.1`, and the release workflow overrides the version from the tag. The feature 40 handoff is done: the CLI is built with Native AOT on six GitHub hosted runners (`linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, `win-x64`, `win-arm64`) and attached to the GitHub Release; the install channels stay with feature 73.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.

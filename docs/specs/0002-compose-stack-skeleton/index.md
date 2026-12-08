@@ -7,6 +7,8 @@
 
 > Amended 2026-12-05 (CI path filters, no spec): CI builds both images and runs the smoke job on every push to main and on every pull request that changes what the images copy or the stack uses (`server/src`, `console`, `sdks/ts`, `deploy`, `contract`, the root build and workspace files, `.dockerignore`, or the CI itself). A pull request that changes none of them skips both jobs, and a skipped job counts as passed. `.github/scripts/ci-changes.sh` holds the path lists. AC-10 and "every change" below read with this in mind.
 
+> Amended 2026-12-08 by [spec 0029](../0029-release-pipeline/index.md): feature 40 publishes both images to GHCR, so `compose.yaml` alone can pull a released version (the deploy bundle on each GitHub Release holds it, the Caddyfile and `.env.example`). `deploy/smoke-test.sh` also runs in pull mode: with `ORVANO_SMOKE_IMAGE_TAG` set it pulls that tag and never reads `compose.build.yaml`; the release runs it against the candidate images on both processors. The CI image build args and `.env.example` say `0.3.0-dev`.
+
 ## Summary
 
 This spec designs the first real thread through an Orvano deployment. Caddy answers HTTPS in front, `orvano` serves a liveness check (`/healthz`, "is the process up") and a readiness check (`/readyz`, "can it reach Postgres"), Postgres 17 sits behind it, and an executor placeholder answers its own health check beside it. The self hoster file names images only, a second file adds the build steps, and CI starts the whole stack on every change. For building, this means two Dockerfiles, two Compose files, one Caddyfile, a small amount of shared health and logging code, and the first integration test project.
@@ -286,7 +288,7 @@ Ordered as a tracer bullet: step 1 is the thinnest thread from the internet edge
 - [ ] Feature 5 (console shell): add the Node stage that builds the console into `deploy/orvano.Dockerfile`, and serve it at `/console`.
 - [ ] Feature 7 (platform data model): separate database logins for schema changes and runtime, migrations at startup, and whether the AppHost Postgres gets a data volume.
 - [ ] Feature 8 (API conventions): forwarded headers and which proxy is trusted (nothing reads the client address or scheme yet), and rate limits on the public health endpoints.
-- [ ] Feature 40 (release pipeline): publish both images, set `VERSION` from the git tag, and keep `ORVANO_VERSION` in `.env.example` in step.
+- [x] Feature 40 (release pipeline, spec 0029): publish both images, set `VERSION` from the git tag, and keep `ORVANO_VERSION` in `.env.example` in step.
 - [ ] Feature 54 (function sandbox): `docker-socket-proxy`, how the `orvano` to executor channel is authenticated, the real protocol, and the executor's outbound network access (the `executor` network is closed to the outside today).
 - [ ] Feature 83 (custom domains and HTTPS): a custom Caddy build with a DNS plugin for the wildcard certificate, on demand TLS and the `ask` endpoint.
 - [ ] Feature 93 (install script): `DATABASE_URL` for an external Postgres, an ACME contact email, and writing these files to `/opt/orvano`.
