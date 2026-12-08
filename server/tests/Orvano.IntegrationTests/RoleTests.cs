@@ -62,6 +62,32 @@ public sealed class RoleCoverageTests
         Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/two carries 2 access marks", StringComparison.Ordinal));
         Assert.Contains(violations, v => v.StartsWith("POST /v1/planted/viewer lets a viewer make a change", StringComparison.Ordinal));
     }
+
+    // covers: spec 0030, AC-8
+    [Fact]
+    public async Task A_guest_mark_off_a_client_endpoint_beside_anonymous_or_without_a_project_is_reported()
+    {
+        await using var bad = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase, configureServices: s => s.AddV1Endpoints(v1 =>
+        {
+            v1.MapGet("/planted/guest_server", () => "x").WithName("planted.guest_server").WithSurface(ApiSurface.Server)
+                .AllowsGuests().RequiresProject().RequiresScope(ApiScopes.DatabaseRead);
+            v1.MapGet("/planted/guest_anonymous", () => "x").WithName("planted.guest_anonymous").WithSurface(ApiSurface.Client)
+                .AllowsGuests().AllowAnonymous().RequiresProject();
+            v1.MapGet("/planted/guest_no_project", () => "x").WithName("planted.guest_no_project").WithSurface(ApiSurface.Client)
+                .AllowsGuests().RequiresScope(ApiScopes.DatabaseRead);
+            v1.MapGet("/planted/guest_fine", () => "x").WithName("planted.guest_fine").WithSurface(ApiSurface.Client)
+                .AllowsGuests().RequiresProject().RequiresScope(ApiScopes.DatabaseRead);
+        }));
+        var sources = bad.Services.GetRequiredService<IEnumerable<EndpointDataSource>>();
+
+        var violations = AccessCoverage.Check(sources);
+
+        Assert.Equal(3, violations.Count);
+        Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/guest_server allows guests but is not a client endpoint", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/guest_anonymous carries both .AllowsGuests() and .AllowAnonymous()", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/guest_no_project allows guests but does not act in a project", StringComparison.Ordinal));
+        Assert.DoesNotContain(ScopeCoverage.Check(sources), v => v.Contains("guest_fine", StringComparison.Ordinal));
+    }
 }
 
 /// <summary>The role steps of the <c>Authorize</c> stage (spec 0011, AC-2).</summary>

@@ -153,8 +153,8 @@ Spec [0030](../specs/0030-permission-engine-rls/index.md) · code in `server/src
   - [x] Guests and the caller matrix: `.AllowsGuests()`, agents, `admin`, members, keys, the architecture test, metrics (AC-7, AC-8, AC-10, AC-16)
   - [x] Evaluator and equivalence, fresh labels, warnings, dry run and the adversarial suite (AC-11 to AC-15)
   - [x] Close: contract, SDKs, docs page and sample, amendments (AC-16)
-- [ ] Verify it: `/check verify permission engine & rls`
-- [ ] Test it: `/test permission engine & rls`
+- [x] Verify it: `/check verify permission engine & rls`
+- [x] Test it: `/test permission engine & rls`
 
 ## M5 (Phase 2: Core services)
 
