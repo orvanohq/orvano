@@ -470,6 +470,10 @@ final class User {
     required this.createdAt,
     required this.updatedAt,
     required this.identities,
+    required this.blocked,
+    required this.blockedAt,
+    required this.lastSignInAt,
+    required this.passwordChangedAt,
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
@@ -484,6 +488,10 @@ final class User {
         createdAt: DateTime.parse(json['created_at'] as String),
         updatedAt: DateTime.parse(json['updated_at'] as String),
         identities: (json['identities'] as List<Object?>).map((e) => UserIdentity.fromJson(e as Map<String, Object?>)).toList(),
+        blocked: json['blocked'] as bool,
+        blockedAt: json['blocked_at'] == null ? null : DateTime.parse(json['blocked_at'] as String),
+        lastSignInAt: json['last_sign_in_at'] == null ? null : DateTime.parse(json['last_sign_in_at'] as String),
+        passwordChangedAt: json['password_changed_at'] == null ? null : DateTime.parse(json['password_changed_at'] as String),
       );
 
   final String id;
@@ -506,6 +514,14 @@ final class User {
 
   final List<UserIdentity> identities;
 
+  final bool blocked;
+
+  final DateTime? blockedAt;
+
+  final DateTime? lastSignInAt;
+
+  final DateTime? passwordChangedAt;
+
   @override
   bool operator ==(Object other) =>
       other is User &&
@@ -518,7 +534,11 @@ final class User {
       jsonEquals(labels, other.labels) &&
       createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
       updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch &&
-      jsonEquals(identities, other.identities);
+      jsonEquals(identities, other.identities) &&
+      blocked == other.blocked &&
+      blockedAt?.microsecondsSinceEpoch == other.blockedAt?.microsecondsSinceEpoch &&
+      lastSignInAt?.microsecondsSinceEpoch == other.lastSignInAt?.microsecondsSinceEpoch &&
+      passwordChangedAt?.microsecondsSinceEpoch == other.passwordChangedAt?.microsecondsSinceEpoch;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -532,6 +552,10 @@ final class User {
         createdAt.microsecondsSinceEpoch,
         updatedAt.microsecondsSinceEpoch,
         jsonHash(identities),
+        blocked,
+        blockedAt?.microsecondsSinceEpoch,
+        lastSignInAt?.microsecondsSinceEpoch,
+        passwordChangedAt?.microsecondsSinceEpoch,
       ]);
 }
 

@@ -31,6 +31,8 @@ export type OrvanoErrorCode =
   | "auth.identity_conflict"
   /** Email or password is wrong */
   | "auth.invalid_credentials"
+  /** Sign in method turned off */
+  | "auth.method_disabled"
   /** Sign in cancelled */
   | "auth.oauth_cancelled"
   /** Sign in code not valid */
@@ -65,12 +67,16 @@ export type OrvanoErrorCode =
   | "auth.session_ended"
   /** Too many failed sign ins */
   | "auth.sign_in_throttled"
+  /** Sign ups closed */
+  | "auth.sign_up_disabled"
   /** Access token expired */
   | "auth.token_expired"
   /** Access token not valid */
   | "auth.token_invalid"
   /** Too many unknown tokens */
   | "auth.token_lookups_limited"
+  /** Account blocked */
+  | "auth.user_blocked"
   /** Console not built */
   | "console.not_built"
   /** Invalid dry run header */

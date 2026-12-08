@@ -42,6 +42,9 @@ abstract final class OrvanoErrorCodes {
   /// Email or password is wrong
   static const String authInvalidCredentials = 'auth.invalid_credentials';
 
+  /// Sign in method turned off
+  static const String authMethodDisabled = 'auth.method_disabled';
+
   /// Sign in cancelled
   static const String authOauthCancelled = 'auth.oauth_cancelled';
 
@@ -93,6 +96,9 @@ abstract final class OrvanoErrorCodes {
   /// Too many failed sign ins
   static const String authSignInThrottled = 'auth.sign_in_throttled';
 
+  /// Sign ups closed
+  static const String authSignUpDisabled = 'auth.sign_up_disabled';
+
   /// Access token expired
   static const String authTokenExpired = 'auth.token_expired';
 
@@ -101,6 +107,9 @@ abstract final class OrvanoErrorCodes {
 
   /// Too many unknown tokens
   static const String authTokenLookupsLimited = 'auth.token_lookups_limited';
+
+  /// Account blocked
+  static const String authUserBlocked = 'auth.user_blocked';
 
   /// Console not built
   static const String consoleNotBuilt = 'console.not_built';

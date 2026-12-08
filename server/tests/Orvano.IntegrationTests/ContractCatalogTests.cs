@@ -95,7 +95,7 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(1, errors["version"]!.GetValue<int>());
         Assert.Equal(ErrorDefinition.TypeBase, errors["type_base"]!.GetValue<string>());
-        Assert.Equal(101, entries.Count);
+        Assert.Equal(107, entries.Count);
         Assert.Equal(codes.Order(StringComparer.Ordinal), codes);
         Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Projects.ProjectsErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Audit.AuditErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Api.Access.CredentialErrors.TokenRefusals.Select(d => d.Code)).Concat(Orvano.Modules.Email.EmailErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Database.DatabaseErrors.All.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
         Assert.All(entries, e =>
@@ -119,9 +119,9 @@ public sealed class ContractCatalogTests
         Assert.Equal(
             ["account.deleted", "account.password_changed", "account.password_reset", "account.password_reset_requested", "account.signed_in", "account.signed_out", "account.updated",
              "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
-             "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "migration.applied", "migration.discarded", "migration.planned", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated",
-             "project.created", "project.deleted", "project.renamed", "security_settings.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
-             "user.created", "user.email_verified", "user.identity_linked", "user.password_changed", "user.password_reset_requested", "user.verification_requested", "user_session.created", "user_session.ended"],
+             "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "migration.applied", "migration.discarded", "migration.planned", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated", "project.created",
+             "project.deleted", "project.renamed", "security_settings.updated", "sign_in_methods.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated", "user.created", "user.deleted", "user.email_verified", "user.identity_linked", "user.identity_removed", "user.password_changed", "user.password_reset_requested", "user.updated",
+             "user.verification_requested", "user_session.created", "user_session.ended"],
             all.Select(e => e!["type"]!.GetValue<string>()));
         var entry = all.Single(e => e!["type"]!.GetValue<string>() == "project.created")!;
 
@@ -148,9 +148,9 @@ public sealed class ContractCatalogTests
         Assert.Equal(
             ["account.deleted", "account.password_changed", "account.password_reset", "account.password_reset_requested", "account.signed_in", "account.signed_out", "account.updated",
              "api_key.created", "api_key.renamed", "api_key.revoked", "api_key.rolled", "audit_log.trimmed", "auth_template.reset", "auth_template.updated", "instance.claimed",
-             "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "migration.applied", "migration.discarded", "migration.planned", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated",
-             "probe.created", "project.created", "project.deleted", "project.renamed", "security_settings.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated",
-             "user.created", "user.email_verified", "user.identity_linked", "user.password_changed", "user.password_reset_requested", "user.verification_requested", "user_session.created", "user_session.ended"],
+             "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "migration.applied", "migration.discarded", "migration.planned", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated", "probe.created",
+             "project.created", "project.deleted", "project.renamed", "security_settings.updated", "sign_in_methods.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated", "user.created", "user.deleted", "user.email_verified", "user.identity_linked", "user.identity_removed", "user.password_changed", "user.password_reset_requested",
+             "user.updated", "user.verification_requested", "user_session.created", "user_session.ended"],
             events["events"]!.AsArray().Select(e => e!["type"]!.GetValue<string>()));
         Assert.Contains("probe.name_taken", errors["errors"]!.AsArray().Select(e => e!["code"]!.GetValue<string>()));
         Assert.Equal(StatusCodes.Status200OK, (int)(await client.GetAsync("/v1/contract/errors", Cancel)).StatusCode);

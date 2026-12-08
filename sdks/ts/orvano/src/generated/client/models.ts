@@ -166,6 +166,10 @@ export type User = {
   created_at: string;
   updated_at: string;
   identities: UserIdentity[];
+  blocked: boolean;
+  blocked_at: string | null;
+  last_sign_in_at: string | null;
+  password_changed_at: string | null;
 };
 
 export type UserId = `usr_${string}`;
