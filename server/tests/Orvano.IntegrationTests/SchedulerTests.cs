@@ -39,6 +39,7 @@ public sealed class SchedulerTests(PostgresFixture postgres) : IClassFixture<Pos
              "auth.sessions.trim|code|30 3 * * *|UTC|auth.sessions.trim|{}|true|2026-11-30 03:30:00+00",
              "auth.signing_keys.trim|code|7 * * * *|UTC|auth.signing_keys.trim|{}|true|2026-11-29 12:07:00+00",
              "auth.user_sessions.trim|code|40 3 * * *|UTC|auth.user_sessions.trim|{}|true|2026-11-30 03:40:00+00",
+             "db.migrations.trim|code|40 3 * * *|UTC|db.migrations.trim|{}|true|2026-11-30 03:40:00+00",
              "email.messages.trim|code|50 3 * * *|UTC|email.messages.trim|{}|true|2026-11-30 03:50:00+00",
              "events.trim|code|*/10 * * * *|UTC|events.trim|{}|true|2026-11-29 12:10:00+00", "kept.data|data", "pipeline.trim_dead|code|17 * * * *|UTC|pipeline.trim_dead|{}|true|2026-11-29 12:17:00+00"],
             await ColumnAsync(owner, """
