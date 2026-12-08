@@ -4,10 +4,18 @@ Typed, Postgres native tables with an automatic REST API, migrations and a table
 
 ## M3 (Phase 1: Foundation)
 
-### 30. Tables & migrations · needs a decision
+### 30. Tables & migrations · in-progress
 Tables are real Postgres tables, and every schema change is a migration you can preview before it runs.
 **Done when:** a table lives in the project schema with automatic `id`, `created_at` and `updated_at`; the 9 column types (the file type is wired up in M4), single, composite and unique indexes, and one to many relations work; every schema change has a plan (SQL preview, destructive change warning) and an apply; a drop needs explicit confirmation.
-- [ ] Design it (spec): `/architect tables & migrations`
+Spec [0028](../specs/0028-tables-migrations/index.md) · code in `server/src/Modules/Orvano.Modules.Database/`
+- [x] Design it (spec): `/architect tables & migrations`
+- [ ] Build it: `/develop tables & migrations`
+  - [ ] The thread: `db_meta`, `create_table` and text columns, plan, apply and `schema.get` under the owner role (AC-1 to AC-3, AC-14 to AC-16)
+  - [ ] Types, defaults, indexes, relations and every operation (AC-4 to AC-8)
+  - [ ] Warnings, `confirm`, both error layers and limits (AC-9, AC-10, AC-19)
+  - [ ] Staleness, failure atomicity, dry runs, discard and the reads (AC-11 to AC-14)
+  - [ ] Close: project delete, trim, metrics, contract and SDKs, docs, amendments (AC-17, AC-18, AC-20)
+- [ ] Verify it: `/check verify tables & migrations`
 
 ### 31. Rows API · needs a decision · Beta
 The automatic REST API for each table. It turns caller input into SQL, so it gets the stricter tier.
@@ -31,7 +39,7 @@ The console tabs for changing a table's shape and rules, with every change shown
 
 ### 35. Read only SQL console · needs a decision
 A place to run queries against a project without any risk of changing data.
-**Done when:** a member can run `SELECT` statements in a read only transaction with a statement timeout; anything that writes is refused; results show in a grid.
+**Done when:** a member can run `SELECT` statements in a read only transaction with a statement timeout; anything that writes is refused; results show in a grid. It builds the raw SQL wall of spec 0005 (a login per project) first, handed here by spec 0028.
 - [ ] Design it (spec): `/architect read only sql console`
 
 ### 37. Typed models & SDK queries · needs a decision
@@ -47,3 +55,5 @@ Generated row types and the chained query style in the SDKs, so app code is type
 - **Client side transactions**: several writes from an app in one go
 - **Read replicas**: extra databases for reads
 - **Branching**: a copy of a database per branch
+- **Column type changes**: changing a column's type in place (spec 0028 drops and adds instead)
+- **Concurrent index builds**: building an index on a big table without blocking writes (spec 0028 builds inside the migration's transaction)
