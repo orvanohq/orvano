@@ -6,6 +6,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Core;
 using Orvano.Modules.Auth.SigningKeys;
+using Orvano.Modules.Auth.Users.Admin;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.UserSessions;
@@ -86,6 +87,12 @@ internal sealed class SessionEnder(
         }
 
         metrics.UserSessionsEnded(reason, ended.Count);
+        if (reason == EndReasons.EndedByServer && ended.Count > 0)
+        {
+            // Spec 0027: a key or a console member ending a user's sessions is an admin change.
+            metrics.UserChanged(UserChangeNames.SessionsEnded);
+        }
+
         foreach (var sessionId in ended)
         {
             SessionStarter.LogEnded(logger, sessionId, userId, reason);

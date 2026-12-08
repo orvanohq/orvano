@@ -289,6 +289,6 @@ None. The settings cache reuses spec 0026's 30 second lifetime.
 
 ## Follow-up
 
-- [ ] Add "Self service provider linking" and "User data export" to the auth Deferred list (in this feature's close).
+- [x] Add "Self service provider linking" and "User data export" to the auth Deferred list (in this feature's close).
 - [x] Cross check (another model) applied: per flow rules for blocked users, closed methods and sign ups; dry runs, actors and error order; the old and new address cleanups; delete by address for email rows; the labels check against `NULL`; spec 0023's and spec 0016's handed rows; AC-20 split into three.
 - [ ] Revisit an email search index (`pg_trgm`) when a project's user count makes the list slow.

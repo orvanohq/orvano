@@ -176,6 +176,12 @@ public sealed class ApiStartupTests
             ["db.migration_failed"] = 422,
             ["db.table_not_found"] = 404,
             ["db.limit_reached"] = 409,
+            ["auth.user_blocked"] = 403,
+            ["auth.method_disabled"] = 403,
+            ["auth.sign_up_disabled"] = 403,
+            ["user.identity_not_found"] = 404,
+            ["user.last_sign_in_method"] = 409,
+            ["user_session.not_found"] = 404,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));

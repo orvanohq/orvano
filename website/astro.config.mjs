@@ -45,6 +45,7 @@ export default defineConfig({
             { slug: "docs/start/password-sign-in" },
             { slug: "docs/start/passwordless-sign-in" },
             { slug: "docs/start/google-and-apple-sign-in" },
+            { slug: "docs/start/users-and-labels" },
             { slug: "docs/start/abuse-protection" },
             { slug: "docs/start/audit-log" },
             { slug: "docs/start/email" },

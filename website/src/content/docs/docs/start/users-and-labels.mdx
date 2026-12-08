@@ -1,0 +1,88 @@
+---
+title: Users and labels
+description: Find, change, block and delete your app's users from the console or a server key, give them labels your app can read, and choose which sign in methods your project offers.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every person who signs in to your app is a **user** of one project. You can look after them from two places: the console, for answering a support request by hand, and a server key, for doing the same from your own backend. Both do exactly the same things and both write to the [audit log](/docs/start/audit-log/).
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## In the console
+
+Open the project and go to **Auth**. The first tab, **Users**, lists the project's users, newest first. Search by user ID or by any part of an email, pick a label, or show only active or only blocked users. The search and filters stay in the page address, so you can share a link to them.
+
+Open a user to see their ID, email and whether it is verified, how they sign in, their labels, their Google or Apple accounts and their live sessions. From there developers and admins can:
+
+- add or remove labels,
+- change the email, mark it verified or not,
+- set a new password or clear it,
+- remove a Google or Apple account,
+- end one session or all of them,
+- block or unblock the user,
+- delete the user, after typing their email (or their ID, when they have no email) to confirm.
+
+Viewers see everything with the controls off.
+
+## From your backend
+
+A server key with the `auth.read` scope lists users and their sessions; one with `auth.write` also changes, blocks and deletes them. This sample does each step once:
+
+<Sample file="typescript/manage-users.ts" />
+
+The same operations sit behind these endpoints, which take `Orvano-Project` like every project call:
+
+| Endpoint                                     | Does                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `GET /v1/users`                              | Lists users, newest first. `search`, `label` and `blocked=true` or `false` narrow it |
+| `PATCH /v1/users/{user_id}`                  | Changes any of `email`, `email_verified`, `password`, `labels` and `blocked`         |
+| `DELETE /v1/users/{user_id}`                 | Deletes the user                                                                     |
+| `GET /v1/users/{user_id}/sessions`           | Lists the user's live sessions                                                       |
+| `DELETE /v1/users/{user_id}/sessions/{id}`   | Ends one session                                                                     |
+| `DELETE /v1/users/{user_id}/identities/{id}` | Removes one Google or Apple account                                                  |
+
+`PATCH` changes only the fields you send. A body that changes nothing writes nothing.
+
+## Labels
+
+A label is a short tag you give a user, such as `pro`, `beta` or `admin`. It is 1 to 36 characters: lowercase letters, digits, `_` and `-`, starting with a letter or digit. A user holds at most 20. Sending `labels` replaces the whole set; send `[]` to clear it. Orvano keeps them sorted, without duplicates, and refuses an uppercase label rather than changing it for you.
+
+Every access token carries the user's labels in a `labels` claim, so your app can read them without a call:
+
+```json
+{
+  "sub": "usr_01jexample…",
+  "sid": "uss_01jexample…",
+  "labels": ["beta", "pro"]
+}
+```
+
+The claim is a snapshot: after you change a user's labels, their current token keeps the old ones until it is refreshed, at most 15 minutes later. Orvano's own checks never wait for that. Each request reads the user's labels fresh, so removing `admin` takes effect on the user's very next request. With 20 long labels a token grows by about 800 bytes; keep that in mind if your app stores tokens in cookies.
+
+## Blocking a user
+
+Blocking ends every session of the user at once: their next request answers `auth.session_ended` and their refresh token stops working. While blocked, every way to sign in answers `403` `auth.user_blocked`, even with the right password, and a magic link, passcode or password reset email is quietly not sent. A wrong password still answers `401` as before, so a block tells a stranger nothing.
+
+Unblocking lets the user sign in again. It brings no session back.
+
+## Changing an email or a password
+
+- A new email is unverified until the user proves it (unless you mark it verified in the same change). Old verification and reset links stop working.
+- Marking an email verified keeps a password set before it. The console warns you when a password was set before the email was verified, because whoever set it may not own the inbox; **Clear password** removes it.
+- A user with a password must keep an email (`password_needs_email`), and a password or a verified mark needs an email (`email_required`).
+- Setting or clearing a password ends every session of the user. A new password follows your project's [password rules](/docs/start/abuse-protection/).
+
+## Deleting a user
+
+Deleting removes the user with their sessions, links, sign in codes and Google or Apple accounts, and the records of the emails Orvano sent them. It cannot be undone. Signing up again with the same email makes a new user with a new ID.
+
+## Sign in methods
+
+The **Sign in methods** tab chooses how people may sign in to this project:
+
+- **Email and password**, **Magic link** and **Passcode** each turn on or off. A method that is off answers `403` `auth.method_disabled` before anything is counted or sent.
+- **New sign ups** can close. Existing users still sign in; anything that would create a user answers `403` `auth.sign_up_disabled`, and a magic link or passcode asked for by an unknown email is quietly not sent. A server key can still create users.
+- **Google** and **Apple** have a card each, with their own on and off switch, the client details from [Google and Apple sign in](/docs/start/google-and-apple-sign-in/) and the callback address to copy.
+
+Turning a method off ends no session. A change applies to the next request.

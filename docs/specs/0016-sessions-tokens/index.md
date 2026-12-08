@@ -17,6 +17,8 @@
 
 > Amended 2026-12-06 by [spec 0025](../0025-flutter-sdk/index.md): the feature 26 row is done: `orvano_flutter` keeps the session, refresh token included, in the iOS keychain or Android's encrypted storage. `auth.forget_project` also removes the project's `auth.used_id_tokens`, and the daily `auth.user_sessions.trim` deletes used ID tokens a minute after they expire, writing no event.
 
+> Amended 2026-12-08 by [spec 0027](../0027-user-management-labels/index.md): the claims are `iss`, `aud`, `sub`, `sid`, `labels`, `iat`, `exp`; `labels` is the user's labels at sign in or refresh (a sorted array, `[]` when none), and the reader accepts a token without it. The row 28 is done. User deletion is done there; user data export moved to the auth Deferred list (spec 0027).
+
 ## Summary
 
 This spec builds the session every end user sign in method will end in. Signing in gives two tokens: a short lived access token (a JWT, a signed JSON note that says who the user is, valid for 15 minutes, signed with the project's own ES256 key) and a long lived refresh token (a random secret, stored only as a hash, swapped for a new one on every use). Orvano checks the session behind every access token on each request, so signing out works at once; a refresh token used twice ends the whole session, except inside a 10 second grace that keeps two browser tabs from signing each other out. Because no sign in method exists yet, a server key can create a user and start a session for them (useful forever for custom sign in from your own backend); each project's signing key can be rotated with a 20 minute overlap, and a public JWKS endpoint (the list of public keys) lets any backend check the tokens itself. For building, this means two new tables and a changed one, one new pipeline stage, thirteen endpoints, a console section and a docs page.
@@ -464,7 +466,7 @@ Constants: the key overlap's extra 5 minutes, 5 keys per project, 60 refused loo
 | 25. Next.js helpers | Owns the `httpOnly` cookie clause, to the cookie contract under *Tokens and formats* |
 | 26. Flutter SDK | Stores the refresh token in secure storage |
 | 27. Auth abuse protection | Per project overrides of `Auth:UserSessions` on the security settings page. Moved by spec 0026 to the Auth scope's Deferred list ("Per project lifetimes and code length") |
-| 28. User management & labels | List, search, block (a blocked user's refresh and access are refused), delete (cascades sessions), revoke sessions in the console over `user.end_sessions`; labels into the claims. Audit rows hold no end user email (this spec), so deleting a user needs no audit scrub |
+| 28. User management & labels | List, search, block (a blocked user's refresh and access are refused), delete (cascades sessions), revoke sessions in the console over `user.end_sessions`; labels into the claims. Audit rows hold no end user email (this spec), so deleting a user needs no audit scrub. Done by spec 0027 (AC-1, AC-7 to AC-9, AC-11): a block ends every session, so access and refresh are refused at once, and every sign in refuses while blocked |
 | 29. Permission engine | Reads `sub`, `aud` and later claims from the user caller; a user caller runs under the project's `_api` role |
 | 49, 50. Realtime | A socket opened with a user token must close when `user_session.ended` arrives for its session and when its access token's `exp` passes |
 | Operations | Alerts on `orvano.auth.user_tokens.rejected{reason=refresh_reused}` |
