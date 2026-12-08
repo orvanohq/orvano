@@ -76,7 +76,7 @@ Spec [0026](../specs/0026-auth-abuse-protection/index.md) · code in `server/src
 - [x] Verify it: `/check verify auth abuse protection`
 - [x] Test it: `/test auth abuse protection`
 
-### 28. User management & labels · Beta · in-progress
+### 28. User management & labels · Beta · done
 The console pages for a project's users, plus the labels that permissions later match on.
 **Done when:** the console Users page lists and searches users, opens a user, blocks and unblocks, deletes, and revokes sessions; labels can be set by server keys or the console and appear in the user's claims; the sign in methods page turns methods on and off and holds the Google and Apple setup.
 **From spec 0025:** the Google and Apple setup also edits each provider's `native_client_ids` (the iOS and Android client IDs, the app bundle IDs).
@@ -89,7 +89,7 @@ Spec [0027](../specs/0027-user-management-labels/index.md) · code in `server/sr
   - [x] Console: Users page, user page, Sign in methods page (AC-17 to AC-19)
   - [x] Close: marks, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-16, AC-20 to AC-22)
 - [x] Verify it: `/check verify user management & labels`
-- [ ] Test it: `/test user management & labels`
+- [x] Test it: `/test user management & labels`
 
 ## Deferred
 - **Teams and roles**: groups of end users as a permission principal

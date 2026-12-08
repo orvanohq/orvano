@@ -1,7 +1,7 @@
 # 0027. User management and labels
 
 **Date**: 2026-12-08
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
