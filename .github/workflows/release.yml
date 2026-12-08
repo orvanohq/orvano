@@ -1,0 +1,563 @@
+# Releases (spec 0029). A pushed v* tag (v0.3.0-alpha.1, v0.3.0) builds and checks everything, pushes the two images
+# only under the candidate tag sha-<commit>, smoke tests the pulled candidate on amd64 and arm64, then waits in the
+# "release" environment for a reviewer. After approval it promotes the images to their version tags, publishes npm and
+# pub.dev through OIDC (no stored secret), creates the GitHub Release, and checks that a fresh server pulls and runs it.
+#
+# A manual run (version input) and a pull request that changes the release files are dry runs: the same builds and
+# publish dry runs with nothing pushed or published, and every file uploaded as the artifact release-<version>.
+# RELEASING.md is the runbook. The repo only allows actions pinned to a full commit SHA; the version is in the comment.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to dry run, without the v (0.3.0-alpha.1). Nothing is pushed or published."
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/scripts/release-*
+
+permissions:
+  contents: read
+
+# Tag runs share one group and are never cancelled. A newer dry run on the same ref cancels an older one.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release-publish' || format('release-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  prepare:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      image_tags: ${{ steps.resolve.outputs.image_tags }}
+      npm_dist_tag: ${{ steps.resolve.outputs.npm_dist_tag }}
+      make_latest: ${{ steps.resolve.outputs.make_latest }}
+    steps:
+      # Full history and every tag: the tag rules compare with the existing v* tags, the gate needs origin/main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The raw tag or input reaches the script only through the environment; every later job reads these outputs.
+      - name: Resolve the version
+        id: resolve
+        env:
+          RELEASE_EVENT: ${{ github.event_name }}
+          RELEASE_RAW: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+          RELEASE_RUN_NUMBER: ${{ github.run_number }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          .github/scripts/release-version.sh resolve | tee -a "$GITHUB_OUTPUT"
+          {
+            echo '### Release'
+            echo '```'
+            .github/scripts/release-version.sh resolve
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+      - name: Check the commit is on main and main's CI passed on it
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: .github/scripts/release-version.sh gate
+
+  # A tag run: build both platforms and push only the candidate tag. Skipped for a version already promoted, so a
+  # rerun never points a published version at new bytes.
+  images:
+    name: Image ${{ matrix.image }}
+    needs: prepare
+    if: ${{ needs.prepare.outputs.dry_run == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        image: [orvano, orvano-executor]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The default driver cannot build several platforms. No QEMU: the final stage has no RUN step.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Check whether this version is already published
+        id: existing
+        env:
+          IMAGE: ghcr.io/orvanohq/${{ matrix.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "$IMAGE:$VERSION already exists; building nothing." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >>"$GITHUB_OUTPUT"
+          fi
+      # Provenance and SBOM stay off until feature 98 turns them on deliberately.
+      - name: Build and push the candidate
+        if: ${{ steps.existing.outputs.skip == 'false' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/${{ matrix.image }}.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ needs.prepare.outputs.version }}
+          push: true
+          tags: ghcr.io/orvanohq/${{ matrix.image }}:sha-${{ needs.prepare.outputs.sha }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # A dry run: the same build with no registry access.
+  images-dry-run:
+    name: Image ${{ matrix.image }} (dry run)
+    needs: prepare
+    if: ${{ needs.prepare.outputs.dry_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        image: [orvano, orvano-executor]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build without pushing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/${{ matrix.image }}.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ needs.prepare.outputs.version }}
+          push: false
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+
+  smoke:
+    name: Smoke test (${{ matrix.arch }})
+    needs: [prepare, images]
+    if: ${{ needs.prepare.outputs.dry_run == 'false' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Pulls the candidate from GHCR and builds nothing. Prints every container log when it fails.
+      - name: Run deploy/smoke-test.sh on the candidate
+        env:
+          ORVANO_SMOKE_IMAGE_TAG: sha-${{ needs.prepare.outputs.sha }}
+        run: deploy/smoke-test.sh
+
+  cli:
+    name: CLI ${{ matrix.rid }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, runner: ubuntu-latest }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm }
+          - { rid: osx-arm64, runner: macos-latest }
+          - { rid: osx-x64, runner: macos-15-intel }
+          - { rid: win-x64, runner: windows-latest }
+          - { rid: win-arm64, runner: windows-11-arm }
+    defaults:
+      run:
+        shell: bash
+    env:
+      RID: ${{ matrix.rid }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Native AOT links with clang on Linux.
+      - name: Install the native toolchain
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo apt-get update -q && sudo apt-get install -yq clang zlib1g-dev
+      - name: Publish
+        run: dotnet publish cli/Orvano.Cli -c Release -r "$RID" -p:Version="$VERSION" -o out
+      - name: Check the version and package it
+        run: |
+          ext=""
+          [[ "$RUNNER_OS" == Windows ]] && ext=".exe"
+          actual="$("out/orvano$ext" --version | tr -d '\r')"
+          if [[ "$actual" != "$VERSION" ]]; then
+            echo "orvano --version printed '$actual', expected '$VERSION'" >&2
+            exit 1
+          fi
+          name="orvano-cli-$VERSION-$RID"
+          mkdir -p "dist/$name"
+          cp "out/orvano$ext" "dist/$name/"
+          cp cli/LICENSE "dist/$name/"
+          cd dist
+          case "$RUNNER_OS" in
+            Windows)
+              if command -v 7z >/dev/null; then
+                7z a -tzip "$name.zip" "$name" >/dev/null
+              else
+                pwsh -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
+              fi
+              ;;
+            Linux)
+              chmod 0755 "$name/orvano"
+              tar -czf "$name.tar.gz" --owner=0 --group=0 --numeric-owner "$name"
+              ;;
+            macOS)
+              chmod 0755 "$name/orvano"
+              tar -czf "$name.tar.gz" --uid 0 --gid 0 "$name"
+              ;;
+          esac
+          rm -rf "$name"
+          ls -l
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  packages:
+    name: SDK packages and deploy bundle
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      NPM_DIST_TAG: ${{ needs.prepare.outputs.npm_dist_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Set up Flutter
+        run: .github/scripts/setup-flutter.sh 3.47.9
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # Builds dist/ and checks the packed package as npm would get it (spec 0019, AC-16), in the checkout.
+      - name: Build and check the npm package
+        run: |
+          pnpm --filter orvano build
+          pnpm --filter orvano test:dist
+      - name: Stamp the packages
+        run: .github/scripts/release-stamp.sh "$VERSION" "$RUNNER_TEMP/stamp"
+      # The Dart archives are made before any pub get, so they hold no .dart_tool, lock file or dry run override.
+      - name: Pack the packages
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          (cd "$RUNNER_TEMP/stamp/npm/orvano" && pnpm pack --pack-destination "$out")
+          for package in orvano orvano_flutter; do
+            archive="$out/$package-$VERSION.tar.gz"
+            [[ "$package" == orvano ]] && archive="$out/orvano-dart-$VERSION.tar.gz"
+            tar -czf "$archive" -C "$RUNNER_TEMP/stamp/dart" --exclude=pubspec_overrides.yaml "$package"
+          done
+          ls -l "$out"
+      - name: Check the npm tarball
+        run: |
+          tgz="$RUNNER_TEMP/out/orvano-$VERSION.tgz"
+          manifest="$(tar -xzOf "$tgz" package/package.json)"
+          jq -e --arg v "$VERSION" '
+            .version == $v
+            and (has("private") | not)
+            and .publishConfig.provenance == true
+            and ([.types, (.exports | .. | strings)] | all(startswith("./dist/")))
+          ' <<<"$manifest" >/dev/null || { echo "The packed package.json is wrong:" >&2; echo "$manifest" >&2; exit 1; }
+          npm publish --dry-run --provenance=false --tag "$NPM_DIST_TAG" "$tgz"
+      - name: Dry run the Dart packages
+        run: |
+          for package in orvano orvano_flutter; do
+            (cd "$RUNNER_TEMP/stamp/dart/$package" && dart pub get && dart pub publish --dry-run)
+          done
+      - name: Build the deploy bundle
+        run: .github/scripts/release-bundle.sh "$VERSION" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  collect:
+    name: Collect the release files
+    needs: [prepare, cli, packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: release
+      # The checksums cover the eight release assets only, not the npm and Dart packages.
+      - name: Write SHA256SUMS
+        working-directory: release
+        run: |
+          shopt -s nullglob
+          assets=(orvano-cli-* orvano-deploy-*.tar.gz)
+          [[ ${#assets[@]} -eq 7 ]] || { echo "Expected 7 assets, found ${#assets[@]}: ${assets[*]}" >&2; exit 1; }
+          sha256sum "${assets[@]}" >SHA256SUMS
+          cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.prepare.outputs.version }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # Waits for a required reviewer of the "release" environment. npm and pub.dev accept this job's OIDC token only.
+  publish:
+    name: Publish
+    needs: [prepare, images, smoke, collect]
+    if: ${{ needs.prepare.outputs.dry_run == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      IMAGE_TAGS: ${{ needs.prepare.outputs.image_tags }}
+      NPM_DIST_TAG: ${{ needs.prepare.outputs.npm_dist_tag }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+      MAKE_LATEST: ${{ needs.prepare.outputs.make_latest }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .nvmrc
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.prepare.outputs.version }}
+          path: ${{ runner.temp }}/release
+      - name: Check the files
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          sha256sum --check SHA256SUMS
+          tar -xzf "orvano-dart-$VERSION.tar.gz"
+          tar -xzf "orvano_flutter-$VERSION.tar.gz"
+          echo "## Published v$VERSION" >>"$GITHUB_STEP_SUMMARY"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Images first, because the fresh server check needs them. A later failure is fixed by rerunning the job.
+      - name: Promote the images
+        run: |
+          digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
+          for image in orvano orvano-executor; do
+            repo="ghcr.io/orvanohq/$image"
+            candidate="$(digest_of "$repo:sha-$SHA")"
+            [[ "$candidate" == sha256:* ]] || { echo "No candidate $repo:sha-$SHA" >&2; exit 1; }
+            if existing="$(digest_of "$repo:$VERSION" 2>/dev/null)" && [[ "$existing" == sha256:* ]]; then
+              if [[ "$existing" != "$candidate" ]]; then
+                echo "$repo:$VERSION already points at $existing, not the candidate $candidate. Nothing changed." >&2
+                exit 1
+              fi
+              echo "- $repo:$VERSION already published ($existing), skipped" >>"$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            args=()
+            for tag in $IMAGE_TAGS; do args+=(-t "$repo:$tag"); done
+            docker buildx imagetools create "${args[@]}" "$repo@$candidate"
+            published="$(digest_of "$repo:$VERSION")"
+            [[ "$published" == "$candidate" ]] || { echo "$repo:$VERSION is $published, expected $candidate" >&2; exit 1; }
+            echo "- $repo: $IMAGE_TAGS ($candidate)" >>"$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Trusted publishing: npm trades this job's OIDC token for a one time publish token. Provenance comes from
+      # publishConfig.provenance.
+      - name: Publish to npm
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          npm_version="$(npm --version)"
+          if [[ "$(printf '%s\n11.5.1\n' "$npm_version" | sort -V | head -n1)" != 11.5.1 ]]; then
+            echo "npm $npm_version is too old for trusted publishing (11.5.1 or later)" >&2
+            exit 1
+          fi
+          if [[ "$(npm view "orvano@$VERSION" version 2>/dev/null || true)" == "$VERSION" ]]; then
+            echo "- npm orvano@$VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            npm publish "orvano-$VERSION.tgz" --tag "$NPM_DIST_TAG" --access public
+            echo "- npm orvano@$VERSION under $NPM_DIST_TAG" >>"$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Set up Flutter
+        run: .github/scripts/setup-flutter.sh 3.47.9
+      # Automated publishing: pub.dev accepts an OIDC token whose audience is https://pub.dev, from a tag matching
+      # v{{version}} in the "release" environment. A token lasts minutes, so each publish fetches its own.
+      - name: Publish to pub.dev
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          exists() { [[ "$(curl -s -o /dev/null -w '%{http_code}' "https://pub.dev/api/packages/$1/versions/$VERSION")" == 200 ]]; }
+          publish() {
+            local token
+            token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://pub.dev" | jq -r .value)"
+            echo "::add-mask::$token"
+            export PUB_TOKEN="$token"
+            dart pub token add https://pub.dev --env-var PUB_TOKEN
+            (cd "$1" && dart pub publish --force)
+          }
+          if exists orvano; then
+            echo "- pub.dev orvano $VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            publish orvano
+            echo "- pub.dev orvano $VERSION" >>"$GITHUB_STEP_SUMMARY"
+          fi
+          for _ in $(seq 1 30); do exists orvano && break; sleep 10; done
+          exists orvano || { echo "pub.dev does not show orvano $VERSION after 5 minutes" >&2; exit 1; }
+          if exists orvano_flutter; then
+            echo "- pub.dev orvano_flutter $VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            publish orvano_flutter
+            echo "- pub.dev orvano_flutter $VERSION" >>"$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Create the GitHub Release
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          assets=(orvano-deploy-"$VERSION".tar.gz orvano-cli-"$VERSION"-* SHA256SUMS)
+          [[ ${#assets[@]} -eq 8 ]] || { echo "Expected 8 assets, found ${#assets[@]}" >&2; exit 1; }
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "${assets[@]}" --clobber
+            echo "- GitHub Release v$VERSION existed, assets replaced" >>"$GITHUB_STEP_SUMMARY"
+          else
+            flags=(--verify-tag --generate-notes --title "v$VERSION" "--latest=$MAKE_LATEST")
+            [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
+            gh release create "v$VERSION" "${flags[@]}" "${assets[@]}"
+            echo "- GitHub Release v$VERSION" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+  # A runner with no registry login does what a self hoster does: download the bundle, pull, start.
+  fresh-server:
+    name: Fresh server check
+    needs: [prepare, publish]
+    if: ${{ needs.prepare.outputs.dry_run == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASES: https://github.com/${{ github.repository }}/releases/download
+    # Works in the empty workspace (no checkout): only what a self hoster downloads.
+    steps:
+      - name: Download and verify the bundle
+        run: |
+          curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/orvano-deploy-$VERSION.tar.gz"
+          curl -fsSL --retry 3 -O "$RELEASES/v$VERSION/SHA256SUMS"
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar -xzf "orvano-deploy-$VERSION.tar.gz"
+          cp orvano/.env.example orvano/.env
+          printf 'POSTGRES_PASSWORD=%s\nORVANO_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" >>orvano/.env
+      - name: Pull with no registry login
+        working-directory: orvano
+        run: |
+          for attempt in 1 2 3; do
+            if output="$(docker compose pull --quiet 2>&1)"; then exit 0; fi
+            echo "$output" >&2
+            if grep -qiE 'denied|unauthorized' <<<"$output"; then
+              echo "The anonymous pull was refused: make ghcr.io/orvanohq/orvano and orvano-executor public (RELEASING.md)." >&2
+            fi
+            ((attempt < 3)) && sleep 10
+          done
+          exit 1
+      - name: Start and check it
+        working-directory: orvano
+        run: |
+          docker compose up -d --wait --wait-timeout 300
+          body=""
+          for _ in $(seq 1 30); do
+            body="$(curl -sk --max-time 5 https://localhost/healthz | jq -c . 2>/dev/null || true)"
+            [[ "$body" == '{"status":"ok"}' ]] && break
+            sleep 2
+          done
+          [[ "$body" == '{"status":"ok"}' ]] || { echo "https://localhost/healthz answered '$body'" >&2; exit 1; }
+          for service in orvano orvano-executor; do
+            label="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$(docker compose ps -q "$service")")"
+            [[ "$label" == "$VERSION" ]] || { echo "$service runs version '$label', expected $VERSION" >&2; exit 1; }
+          done
+          echo "A fresh server pulled and started v$VERSION." >>"$GITHUB_STEP_SUMMARY"
+      - name: Print the logs
+        if: ${{ failure() }}
+        run: if [[ -d orvano ]]; then (cd orvano && docker compose logs --no-color) || true; fi
+      - name: Remove the stack
+        if: ${{ always() }}
+        run: if [[ -d orvano ]]; then (cd orvano && docker compose down -v --remove-orphans) || true; fi

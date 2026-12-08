@@ -35,6 +35,7 @@ jobs:
       console_e2e: ${{ steps.pick.outputs.console_e2e }}
       docs_e2e: ${{ steps.pick.outputs.docs_e2e }}
       images: ${{ steps.pick.outputs.images }}
+      release: ${{ steps.pick.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -452,3 +453,46 @@ jobs:
       # Starts the whole stack through Caddy over HTTPS. Prints every container log when it fails.
       - name: Run deploy/smoke-test.sh
         run: deploy/smoke-test.sh
+
+  # The release machinery (spec 0029, AC-16): every workflow through actionlint with shellcheck, the release scripts'
+  # own tests, and the npm and Dart publish dry runs on stamped copies, so a change that would break a release shows
+  # here. A new job; it is not one of the required checks unless branch protection adds it.
+  release-check:
+    name: Release scripts and workflow lint
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.release == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image bundles shellcheck; pinned by digest (actionlint 1.7.12).
+      - name: Lint the workflows
+        run: >-
+          docker run --rm -v "$PWD:/repo" --workdir /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      - name: Test the release scripts
+        run: .github/scripts/release-test.sh
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Set up Flutter
+        run: .github/scripts/setup-flutter.sh 3.47.9
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Stamp a test version
+        env:
+          VERSION: 0.0.0-ci.${{ github.run_number }}
+        run: |
+          pnpm --filter orvano build
+          .github/scripts/release-stamp.sh "$VERSION" "$RUNNER_TEMP/stamp"
+          (cd "$RUNNER_TEMP/stamp/npm/orvano" && pnpm pack --pack-destination "$RUNNER_TEMP")
+          npm publish --dry-run --provenance=false --tag next "$RUNNER_TEMP/orvano-$VERSION.tgz"
+      - name: Dry run the Dart packages
+        run: |
+          for package in orvano orvano_flutter; do
+            (cd "$RUNNER_TEMP/stamp/dart/$package" && dart pub get && dart pub publish --dry-run)
+          done
