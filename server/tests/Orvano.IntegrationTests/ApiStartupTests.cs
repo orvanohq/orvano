@@ -166,6 +166,16 @@ public sealed class ApiStartupTests
             ["auth.oauth_no_account"] = 403,
             ["auth.oauth_cancelled"] = 400,
             ["auth.oauth_failed"] = 502,
+            ["db.migration_invalid"] = 422,
+            ["db.migration_not_found"] = 404,
+            ["db.migration_not_planned"] = 409,
+            ["db.migration_expired"] = 409,
+            ["db.plan_stale"] = 409,
+            ["db.apply_in_progress"] = 409,
+            ["db.confirmation_required"] = 422,
+            ["db.migration_failed"] = 422,
+            ["db.table_not_found"] = 404,
+            ["db.limit_reached"] = 409,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));
