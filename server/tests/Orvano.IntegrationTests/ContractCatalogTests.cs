@@ -95,7 +95,7 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(1, errors["version"]!.GetValue<int>());
         Assert.Equal(ErrorDefinition.TypeBase, errors["type_base"]!.GetValue<string>());
-        Assert.Equal(90, entries.Count);
+        Assert.Equal(91, entries.Count);
         Assert.Equal(codes.Order(StringComparer.Ordinal), codes);
         Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Projects.ProjectsErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Audit.AuditErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Api.Access.CredentialErrors.TokenRefusals.Select(d => d.Code)).Concat(Orvano.Modules.Email.EmailErrors.All.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
         Assert.All(entries, e =>
