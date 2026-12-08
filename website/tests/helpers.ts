@@ -27,6 +27,8 @@ export const themes: readonly Theme[] = ["light", "dark"];
 export const pages = [
   ["the docs home", "/docs/"],
   ["Check your server", "/docs/start/check-your-server/"],
+  ["CLI quickstart", "/docs/cli/quickstart/"],
+  ["CLI reference", "/docs/cli/reference/"],
   ["IDs", "/docs/concepts/ids/"],
   ["Project isolation", "/docs/concepts/project-isolation/"],
   ["Events", "/docs/concepts/events/"],

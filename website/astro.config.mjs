@@ -60,6 +60,13 @@ export default defineConfig({
           ],
         },
         {
+          label: "CLI",
+          items: [
+            { slug: "docs/cli/quickstart" },
+            { slug: "docs/cli/reference" },
+          ],
+        },
+        {
           label: "Concepts",
           items: [
             { slug: "docs/concepts/ids" },

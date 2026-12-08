@@ -1,0 +1,101 @@
+---
+title: CLI quickstart
+description: Install the orvano command line tool, sign in by approving it in the console, link a folder to a project, and keep your tables in step with migration files.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The `orvano` command line tool signs in to your Orvano instance, links a folder to a project, and applies [migrations](/docs/database/tables-and-migrations/) from files you keep in your repository. It is one native binary with no runtime to install.
+
+## Install it
+
+Each release carries the CLI for Linux, macOS and Windows on x64 and arm64, as `orvano-cli-<version>-<platform>` archives listed in the release's `SHA256SUMS` (see [Install a release](/docs/start/install-a-release/)). On Linux x64, for example:
+
+```bash
+VERSION=0.3.0-alpha.1
+curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/orvano-cli-$VERSION-linux-x64.tar.gz"
+tar -xzf "orvano-cli-$VERSION-linux-x64.tar.gz"
+sudo mv "orvano-cli-$VERSION-linux-x64/orvano" /usr/local/bin/
+orvano --version
+```
+
+The binaries are not code signed yet, so macOS and Windows warn the first time you run one. Package managers come in a later release.
+
+## Sign in
+
+```bash
+orvano login --url https://orvano.example.com
+```
+
+The CLI prints a short code such as `BCDF-GHJK` and opens `https://orvano.example.com/console/device/` in your browser. Sign in to the console there if you are not already, type the code, check the CLI's name and address, and choose **Approve**. The terminal then says who you are signed in as.
+
+What you approve is a **CLI login**: your own account, with your console role, in a terminal. It ends after 30 days without use and after 90 days at most, and you can end it with `orvano logout`, by signing out everywhere, or by changing your password. The token is saved in `~/.config/orvano/credentials.json` (owner only), and the URL becomes your default, so later commands need no `--url`.
+
+Over SSH or anywhere without a browser, add `--no-browser` and open the printed link on any device. The CLI only opens a browser when the console's address matches the URL you gave; if a proxy rewrites it, open the link yourself after checking it.
+
+## Link a folder to a project
+
+Run this at the root of your app's repository:
+
+```bash
+orvano link
+```
+
+Pick a project from the list, or pass `--project <name or prj_ ID>`. The CLI writes `.orvano/link.json` (and a `.gitignore` beside it, so it stays out of git), and every project command run in this folder or below uses that project.
+
+## Write a migration
+
+```bash
+orvano db migrate new add_posts
+```
+
+This writes an empty file such as `orvano/migrations/20261208120000_add_posts.json`. Fill in the operations, exactly as the [migration API](/docs/database/tables-and-migrations/) takes them:
+
+<Sample file="cli/20261208120000_add_posts.json" />
+
+Commit the `orvano/migrations/` folder: the files are your schema's history, applied in name order.
+
+## Check and apply
+
+```bash
+orvano db migrate status
+orvano db migrate up
+```
+
+`status` lists each file as applied or pending. `up` checks every pending file against the project first, shows what it will do, asks before applying, and then plans and applies each file in order. It stops at the first failure; the files before it stay applied, and the next `up` carries on from there. Add `--dry-run` to see the SQL and warnings without applying anything.
+
+A migration that drops a table or column deletes data, so `up` needs you to name each drop:
+
+```bash
+orvano db migrate up --confirm old_posts --confirm users.nickname
+```
+
+When a name is missing, `up` stops before applying anything (exit code `8`) and prints the exact command to run.
+
+## Use it in CI
+
+A CI job cannot approve a code in a browser, so make a token for it once, from your own machine:
+
+```bash
+orvano login --url https://orvano.example.com --print-token --name "ci deploy"
+```
+
+The CLI prints the token instead of saving it. Store it as a CI secret named `ORVANO_TOKEN`, and set `ORVANO_URL` and `ORVANO_PROJECT` beside it:
+
+```bash
+orvano db migrate up --confirm old_posts
+```
+
+With `CI` set, the CLI never prompts. A CI token is a CLI login like any other: it carries your role, so treat it like your console password, give it its own `--name` so you can recognize it, and expect to replace it within 90 days. The CLI refuses to send `ORVANO_TOKEN` to an address it read only from a repository's `.orvano/link.json`, so a cloned repository cannot point your secret at another server.
+
+## Sign out
+
+```bash
+orvano logout
+```
+
+This ends the CLI login on the server and removes the saved token. If the server cannot be reached, `orvano logout --local` removes the token from this machine only.
+
+If you run Orvano behind your own proxy, set `Api__TrustedProxies` so the sign in throttle (10 waiting codes per address) sees each client's real address rather than the proxy's.
+
+The [CLI reference](/docs/cli/reference/) lists every option, exit code and error code.

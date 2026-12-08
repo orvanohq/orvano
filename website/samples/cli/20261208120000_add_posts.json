@@ -1,0 +1,41 @@
+{
+  "operations": [
+    { "type": "create_table", "table": "authors" },
+    {
+      "type": "add_column",
+      "table": "authors",
+      "column": "name",
+      "column_type": "text",
+      "required": true
+    },
+    { "type": "create_table", "table": "posts" },
+    {
+      "type": "add_column",
+      "table": "posts",
+      "column": "title",
+      "column_type": "text",
+      "required": true
+    },
+    {
+      "type": "add_column",
+      "table": "posts",
+      "column": "status",
+      "column_type": "enum",
+      "values": ["draft", "published"],
+      "default": "draft"
+    },
+    {
+      "type": "add_column",
+      "table": "posts",
+      "column": "author_id",
+      "column_type": "relation",
+      "references": "authors",
+      "on_delete": "cascade"
+    },
+    {
+      "type": "create_index",
+      "table": "posts",
+      "columns": ["status", "created_at"]
+    }
+  ]
+}
