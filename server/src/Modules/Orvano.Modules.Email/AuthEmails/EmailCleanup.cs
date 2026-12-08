@@ -45,6 +45,37 @@ internal sealed class EmailProjectsConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>
+/// <c>email_users</c> (spec 0027, AC-8): when <c>user.deleted</c> arrives, deletes that user's <c>email.messages</c> rows
+/// (by user ID, or sent to the payload's address ignoring case) in the consumer's transaction, under the project's wall.
+/// Database work only, safe to repeat. A named exception: no event.
+/// </summary>
+internal sealed class EmailUsersConsumer : IEventConsumer
+{
+    public string Name => "email_users";
+
+    public IReadOnlyCollection<EventDefinition>? Types { get; } = [UserDeleted.Definition];
+
+    public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(context);
+        foreach (var recorded in events)
+        {
+            if (recorded.Event.Type != UserDeleted.Type)
+            {
+                continue;
+            }
+
+            var deleted = recorded.Event.Payload.Deserialize(OrvanoJsonContext.Default.UserDeleted)
+                ?? throw new InvalidOperationException($"The event {recorded.Event.Id} has no user.deleted payload.");
+            await EmailSql.UseProjectAsync(context.Connection, context.Transaction, deleted.ProjectId, cancellationToken).ConfigureAwait(false);
+            await EmailMessageStore.DeleteUserAsync(context.Connection, context.Transaction, deleted.ProjectId, deleted.UserId, deleted.Email, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary>
 /// <c>email.forget_project</c>: deletes a deleted project's templates and email rows in one transaction under its wall.
 /// No event. It does not hold the project: the project is already gone.
 /// </summary>

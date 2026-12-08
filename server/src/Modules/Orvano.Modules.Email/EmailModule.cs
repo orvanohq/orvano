@@ -46,6 +46,7 @@ public static class EmailModule
         services.AddScoped<IAccountEmails, AccountEmails.AccountEmails>();
         services.AddJob<SendAccountEmailPayload, SendAccountEmailJob>(EmailJobs.SendAccount);
         services.AddEventConsumer<EmailProjectsConsumer>();
+        services.AddEventConsumer<EmailUsersConsumer>();
         services.AddJob<EmailProjectRef, ForgetProjectJob>(EmailJobs.ForgetProject);
         services.AddJob<NoPayload, TrimMessagesJob>(EmailJobs.TrimMessages);
         services.AddSchedule(EmailJobs.TrimMessages.Kind, EmailJobs.TrimCron, EmailJobs.TrimMessages, NoPayload.Value);
