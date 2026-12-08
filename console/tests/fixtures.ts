@@ -20,6 +20,7 @@ export { expect } from "@playwright/test";
 export const signedIn: Session = {
   session: {
     id: "ses_01jf8k2m4q0000000000000000",
+    kind: "console",
     created_at: "2026-12-01T10:00:00.000000Z",
     last_seen_at: "2026-12-01T10:00:00.000000Z",
     idle_expires_at: "2026-12-08T10:00:00.000000Z",
