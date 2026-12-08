@@ -142,7 +142,9 @@ public static class UserProbes
         users.MapGet("/whoami", Whoami).WithSurface(ApiSurface.Client).RequiresNoScope().RequiresProject();
         users.MapPost("/write", WriteAsync).WithSurface(ApiSurface.Client).RequiresNoScope().RequiresProject();
         // Spec 0027: the request's end user claims, as feature 29 will read them.
-        users.MapGet("/claims", (IEndUserClaims claims) => Results.Text(claims.Current?.ToClaimsJson() ?? "null", "application/json"))
+        users.MapGet("/claims", (IEndUserClaims claims) => claims.Current is { } c
+                ? Results.Ok(new { sub = c.UserId.ToString(), sid = c.SessionId.ToString(), labels = c.Labels })
+                : Results.Text("null", "application/json"))
             .WithSurface(ApiSurface.Client).RequiresNoScope().RequiresProject();
     }
 

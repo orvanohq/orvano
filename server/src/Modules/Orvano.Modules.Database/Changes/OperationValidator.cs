@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Errors;
 
@@ -31,6 +32,7 @@ internal static partial class OperationValidator
         [OperationTypes.DropColumn] = ["table", "column"],
         [OperationTypes.CreateIndex] = ["table", "columns", "unique"],
         [OperationTypes.DropIndex] = ["table", "index"],
+        [OperationTypes.SetRules] = ["table", "rules"],
     };
 
     /// <summary>Checks the request's shape; an empty list means it may go to the planner.</summary>
@@ -132,6 +134,46 @@ internal static partial class OperationValidator
             case OperationTypes.DropIndex:
                 Name(errors, path + ".index", operation.Index, required: true);
                 break;
+            case OperationTypes.SetRules:
+                CheckRules(errors, path + ".rules", operation.Rules);
+                break;
+        }
+    }
+
+    // Spec 0030, AC-2: every principal parses, none repeats, at most 50 per list, and at least one list is sent.
+    private static void CheckRules(List<FieldError> errors, string path, TableRulesChange? rules)
+    {
+        if (rules is null || (rules.Read is null && rules.Create is null && rules.Update is null && rules.Delete is null))
+        {
+            Add(errors, path, "required", "Send rules with at least one of read, create, update or delete.");
+            return;
+        }
+
+        foreach (var (name, list) in new[] { ("read", rules.Read), ("create", rules.Create), ("update", rules.Update), ("delete", rules.Delete) })
+        {
+            if (list is null)
+            {
+                continue;
+            }
+
+            if (list.Count > Principal.MaxPerList)
+            {
+                Add(errors, $"{path}.{name}", "too_long", $"A rule lists at most {Principal.MaxPerList} principals.");
+                continue;
+            }
+
+            var seen = new HashSet<Principal>();
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (!Principal.TryParse(list[i], out var principal, out var error))
+                {
+                    Add(errors, $"{path}.{name}[{i}]", "invalid_value", error);
+                }
+                else if (!seen.Add(principal))
+                {
+                    Add(errors, $"{path}.{name}[{i}]", "duplicate", $"The principal '{principal}' is listed twice.");
+                }
+            }
         }
     }
 
@@ -334,6 +376,7 @@ internal static partial class OperationValidator
         ("unique", operation.Unique is not null),
         ("columns", operation.Columns is not null),
         ("index", operation.Index is not null),
+        ("rules", operation.Rules is not null),
     ];
 
     private static void Add(List<FieldError> errors, string field, string code, string detail)

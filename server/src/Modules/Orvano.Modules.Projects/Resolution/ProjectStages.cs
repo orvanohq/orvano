@@ -78,8 +78,10 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
         }
 
         // Spec 0016: an anonymous endpoint with no caller (the session refresh) reads the project by ID, in any
-        // organization, and leaves it for the handler without setting a caller.
-        if (!tenant.IsSet && context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        // organization, and leaves it for the handler without setting a caller. Spec 0030: so does a guest on an
+        // endpoint that allows guests.
+        if (!tenant.IsSet && (context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null
+            || context.GetEndpoint()?.Metadata.GetMetadata<AllowsGuestsMetadata>() is not null))
         {
             var found = await ReadOwnerAsync(context, projectId).ConfigureAwait(false);
             if (found is not { } anyOrganization)

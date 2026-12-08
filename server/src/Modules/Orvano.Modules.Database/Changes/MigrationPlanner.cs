@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Errors;
 
@@ -11,7 +12,7 @@ internal sealed record PlanTarget(string Schema, string ApiRole);
 
 /// <summary>One warning of a plan (spec 0028, "Warnings and confirmation").</summary>
 /// <param name="Operation">The position of the operation it is about, from 0.</param>
-/// <param name="Kind"><c>destructive</c>, <c>breaking</c>, <c>may_fail</c> or <c>locks</c>.</param>
+/// <param name="Kind"><c>destructive</c>, <c>breaking</c>, <c>may_fail</c>, <c>locks</c> or <c>exposes</c> (spec 0030).</param>
 /// <param name="Target">The table, <c>table.column</c> or index it is about.</param>
 /// <param name="Message">What could go wrong, for people.</param>
 internal sealed record MigrationWarning(int Operation, string Kind, string Target, string Message);
@@ -48,6 +49,7 @@ internal static class MigrationPlanner
     private const string Breaking = "breaking";
     private const string MayFail = "may_fail";
     private const string Locks = "locks";
+    private const string Exposes = "exposes";
 
     /// <summary>Plans already shape checked operations. Answers the plan, or every schema error (up to 100).</summary>
     public static (PlanResult? Plan, IReadOnlyList<FieldError> Errors) Plan(SchemaDocument document, IReadOnlyList<MigrationOperation> operations, PlanTarget target)
@@ -75,8 +77,10 @@ internal static class MigrationPlanner
         return (run.Result(), []);
     }
 
-    private sealed class WorkTable(int key, string name, bool isNew, List<ColumnModel> columns, List<IndexModel> indexes)
+    private sealed class WorkTable(int key, string name, bool isNew, List<ColumnModel> columns, List<IndexModel> indexes, PermissionRules rules)
     {
+        public PermissionRules Rules { get; set; } = rules;
+
         public int Key { get; } = key;
 
         public string Name { get; set; } = name;
@@ -119,7 +123,7 @@ internal static class MigrationPlanner
         public Run(SchemaDocument document, PlanTarget target)
         {
             _target = target;
-            _tables = [.. document.Tables.Select(t => new WorkTable(_nextKey++, t.Name, false, [.. t.Columns], [.. t.Indexes]))];
+            _tables = [.. document.Tables.Select(t => new WorkTable(_nextKey++, t.Name, false, [.. t.Columns], [.. t.Indexes], t.Rules.ToPermissionRules()))];
         }
 
         public List<FieldError> Errors { get; } = [];
@@ -136,7 +140,7 @@ internal static class MigrationPlanner
                 .ToList();
             var document = new SchemaDocument([.. _tables
                 .OrderBy(t => t.Name, StringComparer.Ordinal)
-                .Select(t => new TableModel(t.Name, [.. t.Columns], [.. t.Indexes.OrderBy(i => i.Name, StringComparer.Ordinal)]))]);
+                .Select(t => new TableModel(t.Name, [.. t.Columns], [.. t.Indexes.OrderBy(i => i.Name, StringComparer.Ordinal)], TableRules.From(t.Rules)))]);
             return new PlanResult(_normalized, Statements, _warnings, confirm, [.. _touched], document);
         }
 
@@ -173,6 +177,9 @@ internal static class MigrationPlanner
                     break;
                 case OperationTypes.DropIndex:
                     DropIndex(position, path, operation.Table!, operation.Index!);
+                    break;
+                case OperationTypes.SetRules:
+                    normalized = SetRules(position, path, operation);
                     break;
                 default:
                     throw new InvalidOperationException($"The operation type '{operation.Type}' reached the planner unchecked.");
@@ -214,7 +221,7 @@ internal static class MigrationPlanner
                 return;
             }
 
-            var table = new WorkTable(_nextKey++, name, true, [.. SystemColumns()], [new IndexModel(ownerIndex, ["owner_id"], false, true)]);
+            var table = new WorkTable(_nextKey++, name, true, [.. SystemColumns()], [new IndexModel(ownerIndex, ["owner_id"], false, true)], PermissionRules.Empty);
             _tables.Add(table);
             if (!_functions)
             {
@@ -862,6 +869,98 @@ internal static class MigrationPlanner
 
         private WorkTable? Find(string name) => _tables.FirstOrDefault(t => t.Name == name);
 
+        // Spec 0030, "Flows": merge the sent lists over the table's rules, refuse rules that cannot allow anything or
+        // change nothing, warn, then drop and create the four policies and the owner guard.
+        private MigrationOperation SetRules(int position, string path, MigrationOperation operation)
+        {
+            var name = operation.Table!;
+            var table = Find(name);
+            if (table is null)
+            {
+                Error(path + ".table", "table_not_found", $"There is no table {name}.");
+                return operation;
+            }
+
+            var before = table.Rules;
+            var change = operation.Rules!;
+            var after = PermissionRules.Of(Merge(change.Read, before.Read), Merge(change.Create, before.Create),
+                Merge(change.Update, before.Update), Merge(change.Delete, before.Delete));
+            if (after.Read.Count == 0)
+            {
+                foreach (var (action, field) in new[] { (PermissionAction.Update, "update"), (PermissionAction.Delete, "delete") })
+                {
+                    if (after.For(action).Count > 0)
+                    {
+                        Error($"{path}.rules.{field}", "needs_read",
+                            $"Nobody may read {name}, so a {field} rule could never allow anything. Give read to the same callers.");
+                    }
+                }
+
+                if (after.Update.Count > 0 || after.Delete.Count > 0)
+                {
+                    return operation;
+                }
+            }
+
+            if (Actions.All(a => before.For(a.Action).SequenceEqual(after.For(a.Action))))
+            {
+                Error(path, "no_change", $"The rules of {name} already look like this.");
+                return operation;
+            }
+
+            Lock(position, table);
+            RuleWarnings(position, table, before, after);
+            table.Rules = after;
+            Statements.AddRange(RuleCompiler.Statements(Q(name), SqlText.Quote(_target.ApiRole), after));
+            return operation with { Rules = TableRulesChange.From(TableRules.From(after)) };
+        }
+
+        // Spec 0030, AC-13: exposes when an action gains any or guests; on an existing table, breaking when an action
+        // loses a principal (unless it now holds any), and for update and delete when read loses one.
+        private void RuleWarnings(int position, WorkTable table, PermissionRules before, PermissionRules after)
+        {
+            foreach (var (action, verb) in Actions)
+            {
+                var gained = after.For(action).Except(before.For(action)).ToList();
+                if (gained.Any(p => p.Kind == PrincipalKind.Any))
+                {
+                    Warn(position, Exposes, table.Name, $"Lets anyone, signed out visitors included, {verb} {table.Name}.");
+                }
+                else if (gained.Any(p => p.Kind == PrincipalKind.Guests))
+                {
+                    Warn(position, Exposes, table.Name, $"Lets signed out visitors and agents without admin {verb} {table.Name}.");
+                }
+            }
+
+            if (table.IsNew)
+            {
+                return;
+            }
+
+            var lostRead = LostBy(before, after, PermissionAction.Read);
+            foreach (var (action, verb) in Actions)
+            {
+                var lost = LostBy(before, after, action);
+                if (lost.Count > 0)
+                {
+                    Warn(position, Breaking, table.Name, $"Callers matched by {string.Join(", ", lost)} lose {verb} on {table.Name}.");
+                }
+                else if (action is PermissionAction.Update or PermissionAction.Delete && lostRead.Count > 0 && after.For(action).Count > 0)
+                {
+                    Warn(position, Breaking, table.Name,
+                        $"Callers matched by {string.Join(", ", lostRead)} lose read on {table.Name}, and with it {verb}, which needs read.");
+                }
+            }
+        }
+
+        private static List<Principal> LostBy(PermissionRules before, PermissionRules after, PermissionAction action) =>
+            after.For(action).Any(p => p.Kind == PrincipalKind.Any) ? [] : [.. before.For(action).Except(after.For(action))];
+
+        private static IEnumerable<Principal> Merge(IReadOnlyList<string>? sent, IReadOnlyList<Principal> current) =>
+            sent is null ? current : sent.Select(text => Principal.TryParse(text, out var principal, out var error)
+                ? principal
+                : throw new InvalidOperationException("A principal reached the planner unchecked: " + error));
+
         /// <summary>Whether a name already names a table, primary key or index in the schema, leaving one table out.</summary>
         private bool Taken(string name, WorkTable? except) =>
             _tables.Where(t => t != except).Any(t => t.RelationNames().Contains(name, StringComparer.Ordinal));
@@ -874,6 +973,14 @@ internal static class MigrationPlanner
                 Warn(position, Locks, table.Name, $"Blocks reads and writes on {table.Name} while the migration runs.");
             }
         }
+
+        private static readonly (PermissionAction Action, string Verb)[] Actions =
+        [
+            (PermissionAction.Read, "read"),
+            (PermissionAction.Create, "create"),
+            (PermissionAction.Update, "update"),
+            (PermissionAction.Delete, "delete"),
+        ];
 
         private void Warn(int position, string kind, string target, string message) => _warnings.Add(new MigrationWarning(position, kind, target, message));
 

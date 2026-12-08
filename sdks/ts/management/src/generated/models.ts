@@ -354,6 +354,7 @@ export type MigrationOperation = {
   unique?: boolean | null;
   columns?: string[] | null;
   index?: string | null;
+  rules?: TableRulesChange | null;
 };
 
 export type MigrationWarning = {
@@ -564,6 +565,21 @@ export type TableModel = {
   name: string;
   columns: ColumnModel[];
   indexes: IndexModel[];
+  rules: TableRules;
+};
+
+export type TableRules = {
+  read: string[];
+  create: string[];
+  update: string[];
+  delete: string[];
+};
+
+export type TableRulesChange = {
+  read?: string[] | null;
+  create?: string[] | null;
+  update?: string[] | null;
+  delete?: string[] | null;
 };
 
 export type TemplateVariable = {

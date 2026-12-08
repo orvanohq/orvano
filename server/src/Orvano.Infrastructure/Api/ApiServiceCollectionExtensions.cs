@@ -99,6 +99,9 @@ public static class ApiServiceCollectionExtensions
         services.AddHostedService<IdempotencySweepService>();
 
         services.AddDryRunContext();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<Permissions.PermissionsMetrics>();
+        services.AddScoped<Permissions.ICallerDatabase, Permissions.CallerDatabase>();
         services.AddOrvanoContract();
         return services;
     }

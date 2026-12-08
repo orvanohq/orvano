@@ -1,4 +1,3 @@
-using Orvano.Contracts;
 using Orvano.Modules.Auth.Users;
 using Orvano.Modules.Auth.Users.Admin;
 using Orvano.Wire.Ids;
@@ -74,15 +73,5 @@ public sealed class UserAdminUnitTests
         Assert.False(UserListFilter.TryRead(new string('a', 255), null, null, out _, out _));
         Assert.False(UserListFilter.TryRead(null, "Pro", null, out _, out _));
         Assert.False(UserListFilter.TryRead(null, null, "yes", out _, out _));
-    }
-
-    // covers: AC-11 (the claims JSON)
-    [Fact]
-    public void End_user_claims_render_with_the_token_names()
-    {
-        var user = UserId.New();
-        var session = UserSessionId.New();
-        Assert.Equal($$"""{"sub":"{{user}}","sid":"{{session}}","labels":["admin","pro"]}""", new EndUserClaims(user, session, ["admin", "pro"]).ToClaimsJson());
-        Assert.Equal($$"""{"sub":"{{user}}","sid":"{{session}}","labels":[]}""", new EndUserClaims(user, session, []).ToClaimsJson());
     }
 }

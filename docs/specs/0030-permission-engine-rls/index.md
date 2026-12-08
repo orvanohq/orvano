@@ -1,7 +1,7 @@
 # 0030. Permission engine and RLS: table rules in the schema document, compiled into four fixed row level security policies, and one caller runner for every tenant request
 
 **Date**: 2026-12-08
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

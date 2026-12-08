@@ -8,7 +8,7 @@ namespace Orvano.Infrastructure.Database;
 
 /// <summary>
 /// The database startup steps (spec 0005, "Startup steps"), run in order while holding one advisory lock: ensure the
-/// app login, harden the database, migrate <c>core</c> then each module, apply grants, run each module's startup task,
+/// app login, harden the database, migrate <c>core</c> then each module, apply grants, ensure the <c>orvano_rls</c> permission functions (spec 0030), run each module's startup task,
 /// then mark the database ready. A connection problem is retried from step 1 with backoff; anything else logs at
 /// <c>Critical</c>, sets the exit code to 1 and stops the process.
 /// </summary>
@@ -82,6 +82,8 @@ internal sealed partial class DatabaseBootstrapService(
         await DatabaseGrants.HardenAsync(connection, owner.Logins, cancellationToken).ConfigureAwait(false);
         await migrations.RunAsync(connection, cancellationToken).ConfigureAwait(false);
         await DatabaseGrants.ApplyAsync(connection, owner.Logins, registry.Registrations, cancellationToken).ConfigureAwait(false);
+        await Permissions.RlsRuntime.EnsureAsync(connection, owner.Logins, cancellationToken).ConfigureAwait(false);
+        LogRlsRuntime(logger);
 
         foreach (var registration in registry.Registrations)
         {
@@ -131,6 +133,9 @@ internal sealed partial class DatabaseBootstrapService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The database is ready: logins, migrations and grants are in place")]
     private static partial void LogReady(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The permission functions in orvano_rls are in place")]
+    private static partial void LogRlsRuntime(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Postgres is not reachable yet, trying the startup steps again in {Seconds} seconds: {Reason}")]
     private static partial void LogRetry(ILogger logger, double seconds, string reason);

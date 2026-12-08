@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Orvano.Infrastructure.Permissions;
 
 namespace Orvano.Modules.Database.Schema;
 
@@ -76,11 +77,76 @@ internal sealed record ColumnModel(
 /// <param name="System">Whether Orvano made it for <c>owner_id</c> or a relation column; it goes only with that column.</param>
 internal sealed record IndexModel(string Name, IReadOnlyList<string> Columns, bool Unique, bool System);
 
+/// <summary>
+/// A table's permission rules (spec 0030): who may read, create, update and delete its rows under rules. Each list is
+/// normalized (no repeats, in the stored order) and may be empty, which allows nothing.
+/// </summary>
+internal sealed record TableRules
+{
+    /// <summary>Creates the rules. A list stored as null (never written, but read defensively) reads as empty.</summary>
+    public TableRules(IReadOnlyList<string> read, IReadOnlyList<string> create, IReadOnlyList<string> update, IReadOnlyList<string> delete)
+    {
+        Read = read ?? [];
+        Create = create ?? [];
+        Update = update ?? [];
+        Delete = delete ?? [];
+    }
+
+    /// <summary>No rule: nothing is allowed under rules.</summary>
+    public static TableRules Empty { get; } = new([], [], [], []);
+
+    /// <summary>Who may read rows.</summary>
+    public IReadOnlyList<string> Read { get; init; }
+
+    /// <summary>Who may create rows.</summary>
+    public IReadOnlyList<string> Create { get; init; }
+
+    /// <summary>Who may update rows (they must also read them).</summary>
+    public IReadOnlyList<string> Update { get; init; }
+
+    /// <summary>Who may delete rows (they must also read them).</summary>
+    public IReadOnlyList<string> Delete { get; init; }
+
+    /// <summary>The rules as the permission engine's model. Throws when a stored entry no longer parses (fail closed).</summary>
+    public PermissionRules ToPermissionRules() => PermissionRules.Parse(Read, Create, Update, Delete);
+
+    /// <summary>The stored form of <paramref name="rules"/>.</summary>
+    public static TableRules From(PermissionRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        return new([.. rules.Read.Select(p => p.ToString())], [.. rules.Create.Select(p => p.ToString())],
+            [.. rules.Update.Select(p => p.ToString())], [.. rules.Delete.Select(p => p.ToString())]);
+    }
+}
+
 /// <summary>One table of the project.</summary>
-/// <param name="Name">The table name.</param>
-/// <param name="Columns">Its columns, the four system ones first.</param>
-/// <param name="Indexes">Its indexes, by name.</param>
-internal sealed record TableModel(string Name, IReadOnlyList<ColumnModel> Columns, IReadOnlyList<IndexModel> Indexes);
+internal sealed record TableModel
+{
+    /// <summary>Creates a table entry. A document stored before spec 0030 has no <c>rules</c>, which reads as empty.</summary>
+    /// <param name="name">The table name.</param>
+    /// <param name="columns">Its columns, the four system ones first.</param>
+    /// <param name="indexes">Its indexes, by name.</param>
+    /// <param name="rules">Its permission rules.</param>
+    public TableModel(string name, IReadOnlyList<ColumnModel> columns, IReadOnlyList<IndexModel> indexes, TableRules? rules = null)
+    {
+        Name = name;
+        Columns = columns;
+        Indexes = indexes;
+        Rules = rules ?? TableRules.Empty;
+    }
+
+    /// <summary>The table name.</summary>
+    public string Name { get; init; }
+
+    /// <summary>Its columns, the four system ones first.</summary>
+    public IReadOnlyList<ColumnModel> Columns { get; init; }
+
+    /// <summary>Its indexes, by name.</summary>
+    public IReadOnlyList<IndexModel> Indexes { get; init; }
+
+    /// <summary>Its permission rules (spec 0030): four lists, each empty when nothing is allowed.</summary>
+    public TableRules Rules { get; init; }
+}
 
 /// <summary>Every table of one project, as stored in <c>db_meta.schemas.document</c>.</summary>
 /// <param name="Tables">The tables, by name.</param>
