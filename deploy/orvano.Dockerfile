@@ -39,6 +39,7 @@ COPY server/src/Orvano.ServiceDefaults/Orvano.ServiceDefaults.csproj server/src/
 COPY server/src/Modules/Orvano.Modules.Email/Orvano.Modules.Email.csproj server/src/Modules/Orvano.Modules.Email/
 COPY server/src/Modules/Orvano.Modules.Auth/Orvano.Modules.Auth.csproj server/src/Modules/Orvano.Modules.Auth/
 COPY server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj server/src/Modules/Orvano.Modules.Projects/
+COPY server/src/Modules/Orvano.Modules.Database/Orvano.Modules.Database.csproj server/src/Modules/Orvano.Modules.Database/
 COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
 RUN dotnet restore server/src/Orvano.Host/Orvano.Host.csproj -a $TARGETARCH
 
