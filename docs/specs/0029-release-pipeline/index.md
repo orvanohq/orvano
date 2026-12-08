@@ -1,7 +1,7 @@
 # 0029. Release pipeline
 
 **Date**: 2026-12-08
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

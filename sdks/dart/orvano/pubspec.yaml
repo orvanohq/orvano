@@ -1,7 +1,10 @@
 name: orvano
-description: The Orvano Dart SDK. Not published yet.
+description: The Orvano Dart SDK for Dart servers, command line tools and Flutter, with sign in, sessions and every client and server service of the Orvano API.
 version: 0.0.0
 publish_to: none
+homepage: https://orvano.dev
+repository: https://github.com/orvanohq/orvano/tree/main/sdks/dart/orvano
+issue_tracker: https://github.com/orvanohq/orvano/issues
 
 environment:
   sdk: ^3.8.0

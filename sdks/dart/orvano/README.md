@@ -1,6 +1,6 @@
 # orvano
 
-The pure Dart Orvano SDK, for Dart servers, Dart command line tools and as the base of the Flutter SDK. It runs on the Dart VM, in Flutter and on the web, with Dart 3.8 or later. **Not published yet**: depend on it by path from a checkout of this repo. How to use it: the [Dart SDK docs page](../../../website/src/content/docs/docs/sdks/dart.mdx) ([spec 0020](../../../docs/specs/0020-dart-sdk-core/index.md)).
+The pure Dart Orvano SDK, for Dart servers, Dart command line tools and as the base of the Flutter SDK. It runs on the Dart VM, in Flutter and on the web, with Dart 3.8 or later. Add it with `dart pub add orvano` (during the alpha, `dart pub add orvano:^0.3.0-alpha.1`; its version follows Orvano's). How to use it: the [Dart SDK docs page](../../../website/src/content/docs/docs/sdks/dart.mdx) ([spec 0020](../../../docs/specs/0020-dart-sdk-core/index.md)).
 
 `package:orvano/orvano.dart` exports `Orvano`, the client for an app: it signs a user in, keeps and refreshes the session and sends the user's access token. `package:orvano/server.dart` exports `OrvanoServer`, which sends a server key and never adopts a session. Both export the seam, the generated services and the `OrvanoException` family.
 

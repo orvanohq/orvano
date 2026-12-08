@@ -6,6 +6,10 @@
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
 # AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018 and AC-15 of spec 0021. Waits are poll loops with a deadline, never fixed sleeps.
+#
+# Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
+# ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
+# candidate tag (sha-<commit>); log in to ghcr.io first while the packages are private.
 set -euo pipefail
 
 # Runner variables must not hide a missing setting: start again without them.
@@ -13,12 +17,16 @@ if [[ -z "${ORVANO_SMOKE_CLEAN_ENV:-}" ]]; then
   exec env -u POSTGRES_PASSWORD -u ORVANO_VERSION -u ORVANO_DOMAIN -u ORVANO_MASTER_KEY -u ORVANO_MASTER_KEY_FILE \
     -u ORVANO_PREVIOUS_MASTER_KEYS -u ORVANO_SETUP_TOKEN -u ORVANO_PUBLIC_URL ORVANO_SMOKE_CLEAN_ENV=1 bash "$0" "$@"
 fi
+# ORVANO_SMOKE_IMAGE_TAG is the smoke test's own setting, so the clean restart above keeps it.
 
 cd "$(dirname "$0")"
 
 PROJECT=orvano-smoke
 NOKEY_PROJECT=orvano-smoke-nokey
-VERSION=0.1.0-dev
+VERSION="${ORVANO_SMOKE_IMAGE_TAG:-0.3.0-dev}"
+# The Compose files: the build file only when the images are built here.
+COMPOSE_FILES=(-f compose.yaml)
+[[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]] || COMPOSE_FILES+=(-f compose.build.yaml)
 ORVANO_SERVICES=(orvano orvano-executor)
 ALL_SERVICES=(caddy orvano orvano-executor postgres)
 MAILPIT="${PROJECT}-mailpit"
@@ -46,7 +54,7 @@ now_ms() {
 }
 
 compose() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml -f compose.build.yaml "$@"
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" "$@"
 }
 
 # A second stack with no master key, images only (they are built by then).
@@ -102,7 +110,7 @@ printf 'ORVANO_VERSION=%s\n' "$VERSION" >"$WORK/only-version.env"
 printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)" >"$WORK/only-password.env"
 for missing in POSTGRES_PASSWORD ORVANO_VERSION; do
   [[ $missing == POSTGRES_PASSWORD ]] && file="$WORK/only-version.env" || file="$WORK/only-password.env"
-  if output="$(docker compose -p "$PROJECT" --env-file "$file" -f compose.yaml -f compose.build.yaml config --quiet 2>&1)"; then
+  if output="$(docker compose -p "$PROJECT" --env-file "$file" "${COMPOSE_FILES[@]}" config --quiet 2>&1)"; then
     fail "compose config passed without $missing"
   fi
   grep -q "$missing" <<<"$output" || fail "the error does not name $missing: $output"
@@ -124,7 +132,18 @@ pass ".env.example documents ORVANO_SETUP_TOKEN with no value"
 # ---------------------------------------------------------------------------------------------------------
 step "AC-1: the stack starts with four healthy services"
 printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" >"$ENV_FILE"
-compose up --build --wait --wait-timeout 300 --quiet-pull
+if [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
+  # Pull mode: the published images, never a build. Docker Hub can refuse a pull for a while, so try three times.
+  for attempt in 1 2 3; do
+    if compose pull --quiet; then break; fi
+    ((attempt < 3)) || fail "could not pull the images of $VERSION"
+    sleep 10
+  done
+  compose up --no-build --wait --wait-timeout 300
+  pass "pulled ghcr.io/orvanohq/orvano:$VERSION and orvano-executor:$VERSION, built nothing"
+else
+  compose up --build --wait --wait-timeout 300 --quiet-pull
+fi
 for service in "${ALL_SERVICES[@]}"; do
   state="$(compose ps --format json "$service" | jq -rs '.[0] | "\(.State) \(.Health)"')"
   [[ "$state" == "running healthy" ]] || fail "$service is '$state'"

@@ -1,6 +1,6 @@
 # orvano
 
-The Orvano TypeScript SDK, for browsers, React Native, Node 22 and later, Bun, Deno and edge workers. It signs users in, keeps and refreshes their session, retries what is safe to retry, and throws one error class with a stable `code`. It needs nothing beyond `fetch`. **Not published yet**: it reaches npm with Orvano's first release (feature 40). The full guide is [the TypeScript SDK page](https://orvano.dev/docs/sdks/typescript/).
+The Orvano TypeScript SDK, for browsers, React Native, Node 22 and later, Bun, Deno and edge workers. It signs users in, keeps and refreshes their session, retries what is safe to retry, and throws one error class with a stable `code`. It needs nothing beyond `fetch`. Install it with `npm install orvano@next` while Orvano is in its alpha (the `next` tag holds the newest prerelease). The full guide is [the TypeScript SDK page](https://orvano.dev/docs/sdks/typescript/).
 
 ## Quick start
 
