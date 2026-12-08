@@ -239,6 +239,43 @@ public sealed class IdTokenSignInTests(PostgresFixture postgres, OidcStubFixture
         Assert.True(limited.Headers.Contains("Retry-After"));
     }
 
+    // covers: spec 0026 AC-4
+    [Fact]
+    public async Task Like_every_sign_in_it_counts_sign_in_per_ip_before_any_read_and_never_oauth_start_per_ip()
+    {
+        var (host, owner, client, project, _, stub) = await StartAsync(more: new Dictionary<string, string>
+        {
+            ["Auth:Limits:Enabled"] = "true",
+            ["Auth:Limits:Defaults:SignInPerIp:Max"] = "2",
+            ["Auth:Limits:Defaults:OAuthStartPerIp:Max"] = "1",
+        });
+        await using var _h = host;
+        using var _c = client;
+        const string Peer = "203.0.113.93";
+
+        // A malformed body is refused before the limit and counts nothing.
+        await ApiTestHost.ProblemAsync(await client.SendAsync(IdTokenSignIn(project, "google", "", NewNonce(), peer: Peer), Cancel), HttpStatusCode.BadRequest,
+            "request.validation_failed");
+        for (var i = 0; i < 2; i++)
+        {
+            await ProblemDetailAsync(client, IdTokenSignIn(project, "google", "not.a.jwt", NewNonce(), peer: Peer), "signature");
+        }
+
+        var (idToken, nonce) = NativeToken(stub, "google");
+        using (var limited = await client.SendAsync(IdTokenSignIn(project, "google", idToken, nonce, peer: Peer), Cancel))
+        {
+            await ApiTestHost.ProblemAsync(limited, HttpStatusCode.TooManyRequests, "auth.rate_limited");
+            Assert.True(limited.Headers.Contains("Retry-After"));
+        }
+
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.used_id_tokens", Cancel));
+
+        // The same token from another address still works, and a second sign in from there passes an oauth_start_per_ip of 1.
+        await JsonAsync(await client.SendAsync(IdTokenSignIn(project, "google", idToken, nonce, peer: "203.0.113.94"), Cancel), HttpStatusCode.Created, Cancel);
+        var (second, secondNonce) = NativeToken(stub, "google");
+        await JsonAsync(await client.SendAsync(IdTokenSignIn(project, "google", second, secondNonce, peer: "203.0.113.94"), Cancel), HttpStatusCode.Created, Cancel);
+    }
+
     [Fact]
     public async Task A_disabled_provider_is_answered_before_any_check()
     {
@@ -318,10 +355,11 @@ public sealed class IdTokenSignInTests(PostgresFixture postgres, OidcStubFixture
         }
     }
 
-    private async Task<(OrvanoAppFactory Host, string Owner, HttpClient Client, string Project, string Key, OidcStub.OidcStub Stub)> StartAsync(StubAccount? account = null)
+    private async Task<(OrvanoAppFactory Host, string Owner, HttpClient Client, string Project, string Key, OidcStub.OidcStub Stub)> StartAsync(StubAccount? account = null,
+        IReadOnlyDictionary<string, string>? more = null)
     {
         var stub = oidc.Reset(account);
-        var (host, owner, admin) = await StartWithOAuthAsync(postgres, stub, Cancel);
+        var (host, owner, admin) = await StartWithOAuthAsync(postgres, stub, Cancel, more);
         _admin = admin;
         var client = host.Client();
         var (project, key) = await client.OAuthProjectAsync(admin, Cancel);

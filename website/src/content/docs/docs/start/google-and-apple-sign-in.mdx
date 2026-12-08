@@ -151,6 +151,7 @@ services:
 | `auth.oauth_no_account`           | 403    | No user has the email, and the sign in was started with `create_user: false`                                                                     |
 | `auth.oauth_provider_disabled`    | 409    | The provider is not set up, or turned off                                                                                                        |
 | `auth.identity_conflict`          | 409    | The user with this email already signed in with another account of the same provider                                                             |
+| `auth.rate_limited`               | 429    | Too many starts or sign ins from this address; try again after `Retry-After` ([limits](/docs/start/abuse-protection/))                           |
 | `auth.token_lookups_limited`      | 429    | This address sent many codes or callbacks that do not exist                                                                                      |
 | `auth.busy`                       | 503    | The sign in lost a race with another change to the same user; send it again                                                                      |
 | `auth.oauth_provider_unavailable` | 503    | Orvano could not reach the provider; try again after `Retry-After`                                                                               |
