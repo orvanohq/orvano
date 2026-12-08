@@ -1,0 +1,94 @@
+---
+title: Permissions
+description: Decide who may read, create, update and delete each table's rows with a few words per action, enforced by Postgres row level security.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every table has four **rules**: who may `read`, `create`, `update` and `delete` its rows. Each rule is a list of principals, such as `["owner", "label:admin"]`. Orvano compiles the rules into Postgres row level security, so the database itself filters rows for each caller: a row a caller may not read is simply not there for them.
+
+A new table has four empty lists, so app users and guests can do nothing with it until you give it rules. Your server code, with an API key, always reaches every row.
+
+<Sample file="typescript/set-table-rules.ts" />
+
+## Principals
+
+| Principal       | Matches                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `any`           | Every caller, signed in or not                                                               |
+| `guests`        | A caller with no app user: a signed out visitor, or a coding agent without the `admin` scope |
+| `users`         | Any signed in app user                                                                       |
+| `owner`         | The user whose ID is in the row's `owner_id`. A row with no owner matches no one             |
+| `user:usr_…`    | One app user, by ID. A user that does not exist, or was deleted, never matches               |
+| `label:<label>` | A user who holds the [label](/docs/start/users-and-labels/) right now, such as `label:pro`   |
+
+A list holds at most 50 principals, and a caller matches the rule when it matches any one of them. `users` is as open as sign up: if anyone may sign up, anyone may become a user.
+
+Labels count on the very next request. Orvano reads them with the session on every call, never from the access token, so removing `pro` from a user closes `label:pro` rows to them at once, even with a token issued before.
+
+## Who rules apply to
+
+| Caller                                         | Rules                                                                  |
+| ---------------------------------------------- | ---------------------------------------------------------------------- |
+| An app user with an access token               | Applied, as that user with their labels                                |
+| A guest (no credential at all)                 | Applied, as `guests`                                                   |
+| A coding agent token without the `admin` scope | Applied, as `guests`                                                   |
+| A server API key                               | Skipped: its scopes are the only limit                                 |
+| A console member (the table editor)            | Skipped: their role is the only limit (viewers read, developers write) |
+| A coding agent token with the `admin` scope    | Skipped                                                                |
+
+## Set the rules
+
+Rules change through a migration, so you see the SQL and the warnings before anything changes. Add a `set_rules` operation:
+
+```json
+{
+  "type": "set_rules",
+  "table": "posts",
+  "rules": {
+    "read": ["any"],
+    "create": ["users"],
+    "update": ["owner", "label:admin"],
+    "delete": ["owner", "label:admin"]
+  }
+}
+```
+
+Each action is optional. Leaving one out (or sending `null`) keeps its current list, and `[]` empties it. The plan answers the operation with all four lists filled in, so you see the rules exactly as they will be. `GET /v1/db/schema` and `GET /v1/db/tables/{table}` answer every table's `rules`.
+
+Lists are stored in one order (`any`, `guests`, `users`, `owner`, then `user:` and `label:` entries sorted), without repeats.
+
+A plan refuses rules that could never work:
+
+- A principal that is not one of the six forms, written in another case, or holding a quote or a semicolon: `400` `request.validation_failed`, naming it (`operations[0].rules.read[1]`).
+- A table that does not exist at that point of the migration: `422` `db.migration_invalid`, entry `table_not_found`.
+- Rules equal to the current ones: entry `no_change`.
+- An `update` or `delete` rule while `read` is empty: entry `needs_read`. Updating or deleting a row always needs reading it too.
+
+Renaming a table keeps its rules; dropping it removes them.
+
+## Warnings
+
+Besides `locks`, which every rule change on an existing table shows, a plan warns:
+
+- `exposes` when an action gains `any` or `guests`: "Lets anyone, signed out visitors included, read posts." Read it before you apply.
+- `breaking` when an action loses a principal (unless it now holds `any`), and for update and delete when read loses a principal they relied on.
+
+Neither needs a confirmation; the plan just tells you.
+
+## Owners
+
+`owner_id` is set when a row is created, to the user who creates it or to no one, and under rules it never changes afterwards:
+
+- `create: ["owner"]` lets a signed in user create rows they own. `create: ["users"]` also lets them create rows with no owner.
+- A create that names another user as owner is refused.
+- An update that changes `owner_id` is refused, even for a caller the update rule allows (such as `label:admin`). Your server code, with an API key, may move a row to another owner.
+
+Updating and deleting a row also need the read rule, so a caller only ever changes rows they can see.
+
+## Good to know
+
+- Rules are per table, and the owner rule compares only `owner_id`. Rules on other columns come later.
+- A unique index reveals that a value exists, even in a row the caller cannot read: a create with a taken value fails. Keep unique indexes off values that must stay secret.
+- A relation's `cascade` deletes child rows as the database owner, including rows the caller cannot see.
+- A table with no rules is closed: app users and guests see nothing and can change nothing.

@@ -54,7 +54,10 @@ export default defineConfig({
         },
         {
           label: "Database",
-          items: [{ slug: "docs/database/tables-and-migrations" }],
+          items: [
+            { slug: "docs/database/tables-and-migrations" },
+            { slug: "docs/database/permissions" },
+          ],
         },
         {
           label: "Concepts",
