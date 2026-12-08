@@ -3569,7 +3569,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -3674,6 +3674,7 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.email_not_configured",
+          "auth.method_disabled",
           "auth.rate_limited",
           "auth.scope_required",
           "project.mismatch",
@@ -3800,7 +3801,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, auth.user_blocked, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, auth.sign_up_disabled, auth.user_blocked, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -3906,8 +3907,10 @@
           "api_key.revoked",
           "auth.busy",
           "auth.email_token_invalid",
+          "auth.method_disabled",
           "auth.rate_limited",
           "auth.scope_required",
+          "auth.sign_up_disabled",
           "auth.token_lookups_limited",
           "auth.user_blocked",
           "project.mismatch",
@@ -4034,7 +4037,7 @@
             }
           },
           "403": {
-            "description": "auth.oauth_email_unverified, auth.oauth_no_account, auth.scope_required, auth.user_blocked, project.mismatch",
+            "description": "auth.oauth_email_unverified, auth.oauth_no_account, auth.scope_required, auth.sign_up_disabled, auth.user_blocked, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -4170,6 +4173,7 @@
           "auth.oauth_provider_disabled",
           "auth.rate_limited",
           "auth.scope_required",
+          "auth.sign_up_disabled",
           "auth.token_lookups_limited",
           "auth.user_blocked",
           "project.mismatch",
@@ -4576,7 +4580,7 @@
             }
           },
           "403": {
-            "description": "auth.oauth_email_unverified, auth.oauth_no_account, auth.scope_required, auth.user_blocked, project.mismatch",
+            "description": "auth.oauth_email_unverified, auth.oauth_no_account, auth.scope_required, auth.sign_up_disabled, auth.user_blocked, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -4713,6 +4717,7 @@
           "auth.oauth_provider_unavailable",
           "auth.rate_limited",
           "auth.scope_required",
+          "auth.sign_up_disabled",
           "auth.token_lookups_limited",
           "auth.user_blocked",
           "project.mismatch",
@@ -4818,7 +4823,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -4923,6 +4928,7 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.email_not_configured",
+          "auth.method_disabled",
           "auth.rate_limited",
           "auth.scope_required",
           "project.mismatch",
@@ -5049,7 +5055,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, auth.user_blocked, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, auth.sign_up_disabled, auth.user_blocked, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -5154,9 +5160,11 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.busy",
+          "auth.method_disabled",
           "auth.passcode_invalid",
           "auth.rate_limited",
           "auth.scope_required",
+          "auth.sign_up_disabled",
           "auth.token_lookups_limited",
           "auth.user_blocked",
           "project.mismatch",
@@ -5530,7 +5538,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -5635,6 +5643,7 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.email_not_configured",
+          "auth.method_disabled",
           "auth.rate_limited",
           "auth.scope_required",
           "project.mismatch",
@@ -5761,7 +5770,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, auth.user_blocked, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, auth.user_blocked, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -5867,6 +5876,7 @@
           "api_key.revoked",
           "auth.busy",
           "auth.email_token_invalid",
+          "auth.method_disabled",
           "auth.rate_limited",
           "auth.scope_required",
           "auth.token_lookups_limited",
@@ -5995,7 +6005,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, auth.user_blocked, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, auth.user_blocked, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -6101,6 +6111,7 @@
           "api_key.revoked",
           "auth.busy",
           "auth.invalid_credentials",
+          "auth.method_disabled",
           "auth.rate_limited",
           "auth.scope_required",
           "auth.sign_in_throttled",
@@ -6229,7 +6240,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, project.mismatch",
+            "description": "auth.method_disabled, auth.scope_required, auth.sign_up_disabled, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -6359,8 +6370,10 @@
           "api_key.revoked",
           "auth.busy",
           "auth.email_not_configured",
+          "auth.method_disabled",
           "auth.rate_limited",
           "auth.scope_required",
+          "auth.sign_up_disabled",
           "project.mismatch",
           "project.not_found",
           "project.required",
@@ -7648,6 +7661,409 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ]
+      }
+    },
+    "/v1/auth/sign_in_methods": {
+      "get": {
+        "tags": [
+          "sign_in_methods"
+        ],
+        "summary": "Get which email sign in methods are on and whether new sign ups are open in the project. Google and Apple keep their own switch on their provider.",
+        "operationId": "sign_in_methods.get",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInMethodsBody"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-errors": [
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.not_found",
+          "project.required"
+        ],
+        "x-orvano-sdk": {
+          "group": "sign_in_methods",
+          "method": "get",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "sign_in_methods"
+        ],
+        "summary": "Turn email and password, magic link or passcode sign in on or off, or open or close new sign ups. Only the switches sent change; sessions already started keep working.",
+        "operationId": "sign_in_methods.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSignInMethodsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInMethodsBody"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/Idempotency-Replayed"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.csrf_failed, auth.role_required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-errors": [
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.csrf_failed",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.not_found",
+          "project.required"
+        ],
+        "x-orvano-sdk": {
+          "group": "sign_in_methods",
+          "method": "update",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           },
           {
             "$ref": "#/components/parameters/DryRun"
@@ -23818,6 +24234,38 @@
         },
         "additionalProperties": false
       },
+      "SignInMethodsBody": {
+        "required": [
+          "password",
+          "magic_link",
+          "passcode",
+          "sign_up",
+          "updated_at"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "boolean"
+          },
+          "magic_link": {
+            "type": "boolean"
+          },
+          "passcode": {
+            "type": "boolean"
+          },
+          "sign_up": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "SignInRequest": {
         "required": [
           "email",
@@ -24305,6 +24753,36 @@
         },
         "additionalProperties": false
       },
+      "UpdateSignInMethodsRequest": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "magic_link": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "passcode": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "sign_up": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateSmtpSettingsRequest": {
         "type": "object",
         "properties": {
@@ -24760,6 +25238,9 @@
     },
     {
       "name": "setup"
+    },
+    {
+      "name": "sign_in_methods"
     },
     {
       "name": "signing_key"

@@ -36,7 +36,7 @@ internal static partial class PasswordlessEndpoints
             .RequiresProject()
             .WithName("auth.send_magic_link")
             .WithSummary("Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited, AuthErrors.MethodDisabled);
 
         auth.MapPost("/magic_link/sign_in", SignInWithMagicLinkAsync)
             .AllowAnonymous()
@@ -45,14 +45,14 @@ internal static partial class PasswordlessEndpoints
             .WithName("auth.sign_in_with_magic_link")
             .WithSummary("Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy,
-                AuthErrors.UserBlocked);
+                AuthErrors.UserBlocked, AuthErrors.MethodDisabled, AuthErrors.SignUpDisabled);
 
         auth.MapPost("/passcode", SendPasscodeAsync)
             .AllowAnonymous()
             .RequiresProject()
             .WithName("auth.send_passcode")
             .WithSummary("Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited, AuthErrors.MethodDisabled);
 
         auth.MapPost("/passcode/sign_in", SignInWithPasscodeAsync)
             .AllowAnonymous()
@@ -61,7 +61,7 @@ internal static partial class PasswordlessEndpoints
             .WithName("auth.sign_in_with_passcode")
             .WithSummary("Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.PasscodeInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy,
-                AuthErrors.UserBlocked);
+                AuthErrors.UserBlocked, AuthErrors.MethodDisabled, AuthErrors.SignUpDisabled);
     }
 
     private static async Task<Results<Accepted, ProblemResult>> SendMagicLinkAsync(
@@ -99,6 +99,7 @@ internal static partial class PasswordlessEndpoints
         NpgsqlDataSource database,
         [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
         AuthLimiter authLimits,
+        SignInMethods.SignInGate methods,
         PasswordlessSignIn signIn,
         IDryRunContext dryRun,
         AuthMetrics metrics,
@@ -114,6 +115,11 @@ internal static partial class PasswordlessEndpoints
         if (!EmailToken.TryParse(request.Token, out var token))
         {
             return PasswordlessFlow.Invalid(metrics, dryRun, Kind);
+        }
+
+        if (await methods.CheckMethodAsync(project.ProjectId, SignInMethods.SignInMethodNames.MagicLink, cancellationToken).ConfigureAwait(false) is { } off)
+        {
+            return off;
         }
 
         var ip = tenant.ClientIp;
@@ -177,6 +183,7 @@ internal static partial class PasswordlessEndpoints
         IKeyedHash keyedHash,
         [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
         AuthLimiter authLimits,
+        SignInMethods.SignInGate methods,
         PasswordlessSignIn signIn,
         IDryRunContext dryRun,
         AuthMetrics metrics,
@@ -193,6 +200,11 @@ internal static partial class PasswordlessEndpoints
         if (!UserEmail.TryCreate(request.Email, out var email, out _) || !Passcode.TryNormalize(request.Code, out var code))
         {
             return PasswordlessFlow.Invalid(metrics, dryRun, Kind);
+        }
+
+        if (await methods.CheckMethodAsync(project.ProjectId, SignInMethods.SignInMethodNames.Passcode, cancellationToken).ConfigureAwait(false) is { } off)
+        {
+            return off;
         }
 
         var ip = tenant.ClientIp;

@@ -43,6 +43,7 @@ internal abstract record IdentityStepResult
 /// </summary>
 internal sealed partial class OAuthIdentityStep(
     SessionStarter starter,
+    SignInMethods.SignInGate methods,
     IOutboxWriter outbox,
     IAuditWriter audit,
     ChangeCommitter committer,
@@ -166,6 +167,13 @@ internal sealed partial class OAuthIdentityStep(
         {
             return new IdentityStepResult.Refused("no_account",
                 AuthErrors.OAuthNoAccount.Problem($"No user has this {Title(provider)} account or its email, and this sign in does not create one."));
+        }
+
+        // Spec 0027, AC-14: closed sign ups refuse a new user; the code sign in deletes its flow, as for no_account.
+        if (!await methods.AllowsSignUpAsync(project.ProjectId, cancellationToken).ConfigureAwait(false))
+        {
+            methods.Refused(SignInRefusals.SignUpDisabled, provider, project.ProjectId);
+            return new IdentityStepResult.Refused("sign_up_disabled", SignInMethods.SignInGate.SignUpClosed());
         }
 
         if (actorExists)

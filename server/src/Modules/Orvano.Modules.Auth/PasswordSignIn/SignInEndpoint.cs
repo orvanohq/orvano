@@ -38,6 +38,7 @@ internal static partial class SignInEndpoint
         PasswordHashGate hashes,
         UserSignInThrottle throttle,
         Security.AuthLimiter limiter,
+        SignInMethods.SignInGate methods,
         SessionStarter starter,
         ChangeCommitter committer,
         IDryRunContext dryRun,
@@ -49,6 +50,12 @@ internal static partial class SignInEndpoint
         if (PasswordFlow.Anonymous(context, tenant) is not { } project)
         {
             return PasswordFlow.NoCredentials();
+        }
+
+        // Spec 0027, AC-13: the switch, from the cache, before anything counts.
+        if (await methods.CheckMethodAsync(project.ProjectId, SignInMethods.SignInMethodNames.Password, cancellationToken).ConfigureAwait(false) is { } off)
+        {
+            return off;
         }
 
         // Spec 0026: the per address limit before the failure lock, so auth.rate_limited wins over auth.sign_in_throttled.

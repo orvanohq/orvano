@@ -252,6 +252,30 @@ public sealed class OAuthSignInTests(PostgresFixture postgres, OidcStubFixture o
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.user_identities", Cancel));
     }
 
+    // covers: spec 0027 AC-14
+    [Fact]
+    public async Task Closed_sign_ups_refuse_a_new_provider_user_on_both_routes_but_join_an_existing_one()
+    {
+        var (host, owner, client, project, key, stub) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        await JsonAsync(await client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/auth/sign_in_methods", _admin!, project, new { sign_up = false }), Cancel),
+            HttpStatusCode.OK, Cancel);
+
+        var pkce = Pkce.New();
+        var code = await client.AuthorizeAsync(stub, project, "google", pkce, Cancel);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(OAuthSignIn(project, code, pkce.Verifier), Cancel), HttpStatusCode.Forbidden, "auth.sign_up_disabled");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.oauth_flows", Cancel));
+        var (idToken, nonce) = NativeToken(stub, "apple");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(IdTokenSignIn(project, "apple", idToken, nonce), Cancel), HttpStatusCode.Forbidden, "auth.sign_up_disabled");
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.users", Cancel));
+
+        // A verified user with the email is joined as before.
+        var existing = await client.CreateUserIdAsync(key, project, Cancel, stub.Account.Email);
+        Assert.Equal(HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, existing, new { email_verified = true }, Cancel)).StatusCode);
+        Assert.Equal(existing, UserOf(await JsonAsync(await client.SendAsync(IdTokenSignIn(project, "apple", idToken, nonce), Cancel), HttpStatusCode.Created, Cancel)).UserId);
+    }
+
     private async Task<(OrvanoAppFactory Host, string Owner, HttpClient Client, string Project, string Key, OidcStub.OidcStub Stub)> StartAsync(StubAccount? account = null)
     {
         var stub = oidc.Reset(account);

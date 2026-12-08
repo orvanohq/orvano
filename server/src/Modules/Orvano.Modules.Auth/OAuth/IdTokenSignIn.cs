@@ -65,7 +65,8 @@ internal static class IdTokenSignInEndpoint
             .WithSummary("Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.IdTokenInvalid, AuthErrors.OAuthProviderDisabled,
                 AuthErrors.OAuthProviderUnavailable, AuthErrors.OAuthEmailUnverified, AuthErrors.OAuthNoAccount, AuthErrors.IdentityConflict,
-                AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy, AuthErrors.UserBlocked);
+                AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy, AuthErrors.UserBlocked,
+                AuthErrors.SignUpDisabled);
     }
 
     private static async Task<Results<Created<UserTokensBody>, ProblemResult>> SignInAsync(

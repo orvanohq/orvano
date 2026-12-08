@@ -28,7 +28,8 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_up_with_password")
             .WithSummary("Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited, AuthErrors.Busy,
+                AuthErrors.MethodDisabled, AuthErrors.SignUpDisabled);
 
         auth.MapPost("/password/sign_in", SignInEndpoint.HandleAsync)
             .AllowAnonymous()
@@ -37,7 +38,7 @@ internal static class PasswordEndpoints
             .WithName("auth.sign_in_with_password")
             .WithSummary("Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.InvalidCredentials, AuthErrors.SignInThrottled, AuthErrors.RateLimited, AuthErrors.Busy,
-                AuthErrors.UserBlocked);
+                AuthErrors.UserBlocked, AuthErrors.MethodDisabled);
 
         auth.MapPost("/password/change", ChangePasswordEndpoint.HandleAsync)
             .RequiresNoScope()
@@ -52,7 +53,7 @@ internal static class PasswordEndpoints
             .RequiresProject()
             .WithName("auth.send_password_reset")
             .WithSummary("Email a password reset link to the user with this email. The answer is the same whether or not a user has the email, and one user gets at most one reset email every 5 minutes.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailNotConfigured, AuthErrors.RateLimited, AuthErrors.MethodDisabled);
 
         auth.MapPost("/password/reset", PasswordResetEndpoints.ResetAsync)
             .AllowAnonymous()
@@ -61,7 +62,7 @@ internal static class PasswordEndpoints
             .WithName("auth.reset_password")
             .WithSummary("Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy,
-                AuthErrors.UserBlocked);
+                AuthErrors.UserBlocked, AuthErrors.MethodDisabled);
 
         auth.MapPost("/email/verification", EmailVerificationEndpoints.SendAsync)
             .RequiresNoScope()

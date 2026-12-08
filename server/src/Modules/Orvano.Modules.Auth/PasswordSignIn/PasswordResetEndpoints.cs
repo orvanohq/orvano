@@ -42,6 +42,7 @@ internal static partial class PasswordResetEndpoints
         IProjectDirectory projects,
         IAuthEmails emails,
         Passwordless.SignInEmailGate gate,
+        SignInMethods.SignInGate methods,
         IOutboxWriter outbox,
         IAuditWriter audit,
         IdempotencyClaim idempotency,
@@ -66,6 +67,12 @@ internal static partial class PasswordResetEndpoints
         if (!RedirectLink.TryBuild(request.RedirectUrl, projects, project.ProjectId, token, EmailTokenKinds.ActionOf(EmailTokenKinds.PasswordReset), out var link, out var refusal))
         {
             return EmailLinkFlow.LinkRefused(refusal);
+        }
+
+        // Spec 0027, AC-13: the switch, from the cache, before the limits count.
+        if (await methods.CheckMethodAsync(project.ProjectId, SignInMethods.SignInMethodNames.Password, cancellationToken).ConfigureAwait(false) is { } off)
+        {
+            return off;
         }
 
         // Spec 0026, AC-7: the send limits, before SMTP and any read.
@@ -129,6 +136,7 @@ internal static partial class PasswordResetEndpoints
         [FromKeyedServices(RejectionLimiter.UserTokens)] RejectionLimiter limiter,
         Security.AuthLimiter authLimits,
         Security.SecuritySettingsCache security,
+        SignInMethods.SignInGate methods,
         SessionStarter starter,
         IOutboxWriter outbox,
         IAuditWriter audit,
@@ -148,6 +156,11 @@ internal static partial class PasswordResetEndpoints
         if (!EmailToken.TryParse(request.Token, out var token))
         {
             return EmailVerificationEndpoints.Invalid(metrics, dryRun, Kind);
+        }
+
+        if (await methods.CheckMethodAsync(project.ProjectId, SignInMethods.SignInMethodNames.Password, cancellationToken).ConfigureAwait(false) is { } off)
+        {
+            return off;
         }
 
         var ip = tenant.ClientIp;
