@@ -351,6 +351,24 @@ public static class ContractCases
             ["auth_template.update"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Patch, "/magic_link", new { subject = "Sign in to {{app_name}}" }, ct),
             ["auth_template.reset"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Delete, "/magic_link", null, ct, customize: true),
             ["auth_template.test"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Post, "/magic_link/test", null, ct, dryRun: true),
+            // Spec 0028: tables and migrations, each against a project holding one applied table.
+            ["schema.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/schema", admin, project), ct),
+            ["table.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/posts", admin, project), ct),
+            ["migration.list"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/migrations", admin, project), ct),
+            ["migration.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/migrations/{planned}", admin, project), ct),
+            ["migration.plan"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/migrations", admin, project, new
+            {
+                description = "Add authors",
+                operations = new object[]
+                {
+                    DbTestSupport.CreateTable("authors"),
+                    DbTestSupport.AddColumn("authors", "name", "text", required: true, @default: "Anonymous"),
+                    DbTestSupport.AddColumn("posts", "author_id", "relation", references: "authors", onDelete: "set_null"),
+                    DbTestSupport.Op("drop_column", "posts", new { column = "title" }),
+                },
+            }), ct),
+            ["migration.apply"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/db/migrations/{planned}/apply", admin, project, new { }), ct),
+            ["migration.discard"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/db/migrations/{planned}", admin, project), ct),
             ["email_message.list"] = EmailMessageCaseAsync,
             ["account_email.list"] = AccountEmailCaseAsync,
             ["account.send_password_reset"] = async (c, ct) =>
@@ -400,6 +418,19 @@ public static class ContractCases
     }
 
     /// <summary>Lists one failed email row, added as the app login under the project's wall, so every field is checked.</summary>
+    private static Task<HttpResponseMessage> DbCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct) =>
+        DbCaseAsync(c, (admin, project, _) => request(admin, project), ct);
+
+    /// <summary>A project with <c>posts</c> applied and a second migration planned, then the case's call.</summary>
+    private static async Task<HttpResponseMessage> DbCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        await c.Client.MigrateAsync(admin, project, DbTestSupport.CreateTable("posts"), DbTestSupport.AddColumn("posts", "title", "text", unique: true));
+        var planned = await c.Client.PlannedAsync(admin, project, DbTestSupport.AddColumn("posts", "body", "text"));
+        return await c.Client.SendAsync(request(admin, project, planned.GetProperty("id").GetString()!), ct);
+    }
+
     private static async Task<HttpResponseMessage> EmailMessageCaseAsync(ContractCaseContext c, CancellationToken ct)
     {
         var admin = await c.AdminAsync(ct);

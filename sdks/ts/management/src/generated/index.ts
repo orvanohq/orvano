@@ -10,13 +10,16 @@ import { AuthTemplateService } from "./services/auth-template.ts";
 import { EmailMessageService } from "./services/email-message.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { MemberService } from "./services/member.ts";
+import { MigrationService } from "./services/migration.ts";
 import { OauthProviderService } from "./services/oauth-provider.ts";
 import { PlatformService } from "./services/platform.ts";
 import { ProjectService } from "./services/project.ts";
+import { SchemaService } from "./services/schema.ts";
 import { SecuritySettingsService } from "./services/security-settings.ts";
 import { SetupService } from "./services/setup.ts";
 import { SigningKeyService } from "./services/signing-key.ts";
 import { SmtpSettingsService } from "./services/smtp-settings.ts";
+import { TableService } from "./services/table.ts";
 
 export * from "./services/account-email.ts";
 export * from "./services/account.ts";
@@ -26,13 +29,16 @@ export * from "./services/auth-template.ts";
 export * from "./services/email-message.ts";
 export * from "./services/invitation.ts";
 export * from "./services/member.ts";
+export * from "./services/migration.ts";
 export * from "./services/oauth-provider.ts";
 export * from "./services/platform.ts";
 export * from "./services/project.ts";
+export * from "./services/schema.ts";
 export * from "./services/security-settings.ts";
 export * from "./services/setup.ts";
 export * from "./services/signing-key.ts";
 export * from "./services/smtp-settings.ts";
+export * from "./services/table.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
 
@@ -42,6 +48,9 @@ export type ManagementServices = {
   readonly apiKey: ApiKeyService;
   readonly auditEvents: AuditEventsService;
   readonly securitySettings: SecuritySettingsService;
+  readonly migration: MigrationService;
+  readonly schema: SchemaService;
+  readonly table: TableService;
   readonly accountEmail: AccountEmailService;
   readonly authTemplate: AuthTemplateService;
   readonly emailMessage: EmailMessageService;
@@ -62,6 +71,9 @@ export function createManagementServices(transport: Transport): ManagementServic
     apiKey: new ApiKeyService(transport),
     auditEvents: new AuditEventsService(transport),
     securitySettings: new SecuritySettingsService(transport),
+    migration: new MigrationService(transport),
+    schema: new SchemaService(transport),
+    table: new TableService(transport),
     accountEmail: new AccountEmailService(transport),
     authTemplate: new AuthTemplateService(transport),
     emailMessage: new EmailMessageService(transport),

@@ -226,7 +226,7 @@ internal static partial class MigrationEndpoints
 
     private static async Task<Results<Ok<MigrationBody>, ProblemResult>> ApplyAsync(
         [FromRoute(Name = "migration_id")] MigrationId migrationId,
-        ApplyMigrationRequest? request,
+        ApplyMigrationRequest request,
         ITenantContext tenant,
         NpgsqlDataSource database,
         MigrationApplier applier,
@@ -248,7 +248,7 @@ internal static partial class MigrationEndpoints
             return refusal;
         }
 
-        var sent = (request?.Confirm ?? []).ToHashSet(StringComparer.Ordinal);
+        var sent = (request.Confirm ?? []).ToHashSet(StringComparer.Ordinal);
         if (!sent.SetEquals(record!.Confirm))
         {
             return record.Confirm.Count == 0

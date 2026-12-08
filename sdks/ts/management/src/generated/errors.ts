@@ -65,6 +65,26 @@ export type OrvanoErrorCode =
   | "auth.token_lookups_limited"
   /** Console not built */
   | "console.not_built"
+  /** Another change holds the schema */
+  | "db.apply_in_progress"
+  /** Confirm what this migration drops */
+  | "db.confirmation_required"
+  /** Too many open plans */
+  | "db.limit_reached"
+  /** The plan expired */
+  | "db.migration_expired"
+  /** A statement failed, so nothing changed */
+  | "db.migration_failed"
+  /** The operations do not fit the schema */
+  | "db.migration_invalid"
+  /** No such migration */
+  | "db.migration_not_found"
+  /** The migration was already applied */
+  | "db.migration_not_planned"
+  /** The schema changed since this plan */
+  | "db.plan_stale"
+  /** No such table */
+  | "db.table_not_found"
   /** Invalid dry run header */
   | "dry_run.invalid"
   /** The email could not be sent */

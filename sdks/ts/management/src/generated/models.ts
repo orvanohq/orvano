@@ -59,6 +59,10 @@ export type ApiKey = {
 
 export type ApiKeyId = `key_${string}`;
 
+export type ApplyMigrationRequest = {
+  confirm?: string[] | null;
+};
+
 export type AuditActor = {
   type: AuditActorType | (string & {});
   id: string | null;
@@ -126,6 +130,29 @@ export type ClaimRequest = {
   password: SecretValue;
   organization_name: string;
 };
+
+export type ColumnModel = {
+  name: string;
+  type: ColumnType | (string & {});
+  required: boolean;
+  default: unknown;
+  values: string[] | null;
+  references: string | null;
+  on_delete: OnDelete | (string & {}) | null;
+  system: boolean;
+};
+
+export type ColumnType =
+  | "text"
+  | "integer"
+  | "decimal"
+  | "boolean"
+  | "datetime"
+  | "json"
+  | "enum"
+  | "file"
+  | "relation"
+  | "uuid";
 
 export type CreateApiKeyRequest = {
   name: string;
@@ -203,6 +230,13 @@ export type EmailMessage = {
   created_at: string;
   updated_at: string;
   sent_at: string | null;
+};
+
+export type IndexModel = {
+  name: string;
+  columns: string[];
+  unique: boolean;
+  system: boolean;
 };
 
 export type Invitation = {
@@ -283,6 +317,52 @@ export type Member = {
 
 export type MemberId = `mem_${string}`;
 
+export type Migration = {
+  id: MigrationId;
+  status: string;
+  stale: boolean;
+  description: string | null;
+  operations: MigrationOperation[];
+  sql: string[];
+  warnings: MigrationWarning[];
+  confirm: string[];
+  destructive: boolean;
+  tables: string[];
+  base_version: number;
+  version: number | null;
+  planned_by: AuditActor;
+  applied_by: AuditActor | null;
+  created_at: string;
+  expires_at: string;
+  applied_at: string | null;
+};
+
+export type MigrationId = `mig_${string}`;
+
+export type MigrationOperation = {
+  type: string;
+  table?: string | null;
+  new_name?: string | null;
+  column?: string | null;
+  column_type?: string | null;
+  required?: boolean | null;
+  default?: unknown;
+  drop_default?: boolean | null;
+  values?: string[] | null;
+  references?: string | null;
+  on_delete?: string | null;
+  unique?: boolean | null;
+  columns?: string[] | null;
+  index?: string | null;
+};
+
+export type MigrationWarning = {
+  operation: number;
+  kind: string;
+  target: string;
+  message: string;
+};
+
 export type NewApiKey = {
   id: ApiKeyId;
   project_id: ProjectId;
@@ -313,11 +393,18 @@ export type OAuthProvider = {
   updated_at: string | null;
 };
 
+export type OnDelete = "restrict" | "cascade" | "set_null";
+
 export type OrganizationId = `org_${string}`;
 
 export type PasswordMinLength = {
   value: number;
   is_default: boolean;
+};
+
+export type PlanMigrationRequest = {
+  description?: string | null;
+  operations: MigrationOperation[];
 };
 
 export type Platform = {
@@ -360,6 +447,12 @@ export type RollApiKeyRequest = {
 
 export type RotateSigningKeyRequest = {
   revoke_previous?: boolean;
+};
+
+export type Schema = {
+  version: number;
+  updated_at: string | null;
+  tables: TableModel[];
 };
 
 export type SecretValue = string;
@@ -457,6 +550,12 @@ export type SmtpSettings = {
   from_address: string | null;
   from_name: string | null;
   updated_at: string | null;
+};
+
+export type TableModel = {
+  name: string;
+  columns: ColumnModel[];
+  indexes: IndexModel[];
 };
 
 export type TemplateVariable = {

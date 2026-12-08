@@ -37,12 +37,30 @@ internal static partial class ContractPostPass
         Tags(document);
         Prune(document, schemas);
         CloseAndRequire(document, schemas);
+        CloseNamedEnums(schemas);
         RemoveExtension(document, ContractSchemaTransformer.OmitNullExtension);
         RemoveExtension(document, ContractOperationTransformer.ErrorStatusesExtension);
         RemoveExtension(document, ContractOperationTransformer.AnonymousExtension);
         RemoveExtension(document, ContractOperationTransformer.ProjectExtension);
         RemoveExtension(document, ContractOperationTransformer.IgnoresIdempotencyExtension);
         Order(document);
+    }
+
+    // A named enum is generated from its first use, so a nullable first use (OnDelete? in spec 0028) leaves null in the
+    // enum list. A named schema states only its values: every nullable use already wraps the reference in oneOf with
+    // a null branch, so the null comes out of the list here.
+    private static void CloseNamedEnums(JsonObject schemas)
+    {
+        foreach (var (_, node) in schemas)
+        {
+            if (node is JsonObject { } schema && schema["enum"] is JsonArray values && values.Any(v => v is null))
+            {
+                foreach (var nil in values.Where(v => v is null).ToList())
+                {
+                    values.Remove(nil);
+                }
+            }
+        }
     }
 
     // The shared components were added whole by the document transformer, each with its nested types inline. Every
