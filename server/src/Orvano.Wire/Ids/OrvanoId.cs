@@ -47,6 +47,7 @@ public static class OrvanoId
         Describe<UserSessionId>(),
         Describe<UserIdentityId>(),
         Describe<EmailId>(),
+        Describe<MigrationId>(),
     ];
 
     /// <summary>

@@ -1,0 +1,58 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Database.Changes;
+using Orvano.Modules.Database.Cleanup;
+using Orvano.Modules.Database.Persistence;
+using Orvano.Modules.Database.Schema;
+using Orvano.Wire.Api;
+using Orvano.Wire.Events;
+
+namespace Orvano.Modules.Database;
+
+/// <summary>The Database module's two public entry points (spec 0028).</summary>
+public static class DatabaseModule
+{
+    /// <summary>
+    /// Registers the module: the <c>Database:Migrations</c> settings (checked at startup), its DbContext on the
+    /// <c>db_meta</c> schema, the migration applier, the project delete consumer and job, the daily trim of expired
+    /// plans, its events, errors and meter.
+    /// </summary>
+    public static IServiceCollection AddDatabaseModule(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<DatabaseModuleOptions>().BindConfiguration(DatabaseModuleOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<DatabaseModuleOptions>, DatabaseModuleOptionsValidator>();
+        services.AddOrvanoDbContext<DbMetaDbContext>(DbMetaDbContext.Schema);
+        services.AddMetrics();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<DatabaseMetrics>();
+        services.AddScoped<MigrationApplier>();
+        services.AddEventConsumer<DbProjectsConsumer>();
+        services.AddJob<DbProjectRef, ForgetProjectJob>(DatabaseJobs.ForgetProject);
+        services.AddJob<NoPayload, TrimMigrationsJob>(DatabaseJobs.TrimMigrations);
+        services.AddSchedule(DatabaseJobs.TrimMigrations.Kind, DatabaseJobs.TrimCron, DatabaseJobs.TrimMigrations, NoPayload.Value);
+
+        services.AddErrors([.. DatabaseErrors.All]);
+        services.AddEvents(MigrationPlanned.Definition, MigrationApplied.Definition, MigrationDiscarded.Definition);
+        return services;
+    }
+
+    /// <summary>Maps <c>/v1/db/schema</c>, <c>/v1/db/tables/{table}</c> and <c>/v1/db/migrations</c>, tagged <c>management</c>, in the project.</summary>
+    public static IEndpointRouteBuilder MapDatabaseEndpoints(this RouteGroupBuilder v1)
+    {
+        ArgumentNullException.ThrowIfNull(v1);
+        var db = v1.MapGroup("/db").WithSurface(ApiSurface.Management).RequiresProject();
+        SchemaEndpoints.MapSchema(db);
+        MigrationEndpoints.Map(db.MapGroup("/migrations"));
+        return v1;
+    }
+}
