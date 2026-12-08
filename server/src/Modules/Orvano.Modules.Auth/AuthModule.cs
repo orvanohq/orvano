@@ -110,6 +110,10 @@ public static class AuthModule
         services.AddSingleton<AuthLimiter>();
         services.AddHostedService<AuthLimitSweepService>();
 
+        // Spec 0027: each project's sign in switches behind a short cache, and the gate every flow asks.
+        services.AddSingleton<SignInMethods.SignInMethodsCache>();
+        services.AddScoped<SignInMethods.SignInGate>();
+
         services.AddErrors([.. AuthErrors.All, .. CredentialErrors.TokenRefusals]);
         services.AddEvents(
             InstanceClaimed.Definition,
@@ -173,7 +177,8 @@ public static class AuthModule
     /// Maps <c>/v1/setup</c>, <c>/v1/account</c>, <c>/v1/invitations</c> and <c>/v1/invitation</c> (tagged
     /// <c>management</c>: console only, in no SDK), and spec 0016's <c>/v1/users</c> (<c>server</c>), <c>/v1/auth</c>
     /// (<c>client</c>) and <c>/v1/signing_keys</c> (<c>management</c>); spec 0022's <c>/v1/oauth_providers</c>
-    /// (<c>management</c>), spec 0026's <c>/v1/auth/security_settings</c> (<c>management</c>), and on <paramref name="root"/>
+    /// (<c>management</c>), spec 0026's <c>/v1/auth/security_settings</c> and spec 0027's <c>/v1/auth/users</c> and
+    /// <c>/v1/auth/sign_in_methods</c> (<c>management</c>), and on <paramref name="root"/>
     /// the Google and Apple callback, outside <c>/v1</c>.
     /// </summary>
     public static IEndpointRouteBuilder MapAuthEndpoints(this RouteGroupBuilder v1, IEndpointRouteBuilder root)
@@ -198,6 +203,7 @@ public static class AuthModule
         OAuthProviderEndpoints.Map(v1.MapGroup("/oauth_providers").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         OAuthCallbackEndpoint.Map(root);
         Users.Admin.UserAdminEndpoints.MapManagement(v1.MapGroup("/auth/users").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
+        SignInMethods.SignInMethodsEndpoints.Map(v1.MapGroup("/auth/sign_in_methods").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         SecuritySettingsEndpoints.Map(v1.MapGroup("/auth/security_settings").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         return v1;

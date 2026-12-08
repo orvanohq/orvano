@@ -39,6 +39,7 @@ internal sealed partial class PasswordlessSender(
     IProjectDirectory projects,
     IAuthEmails emails,
     SignInEmailGate gate,
+    SignInMethods.SignInGate methods,
     IOutboxWriter outbox,
     IAuditWriter audit,
     IdempotencyClaim idempotency,
@@ -57,6 +58,13 @@ internal sealed partial class PasswordlessSender(
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(email);
         ArgumentNullException.ThrowIfNull(send);
+        // Spec 0027, AC-13: the switch, from the cache, before the limits count.
+        var method = send.Kind == SignInTokenKinds.MagicLink ? SignInMethods.SignInMethodNames.MagicLink : SignInMethods.SignInMethodNames.Passcode;
+        if (await methods.CheckMethodAsync(project.ProjectId, method, cancellationToken).ConfigureAwait(false) is { } off)
+        {
+            return off;
+        }
+
         // Spec 0026: the limits count before the SMTP check, so the answer says nothing more to a caller over them.
         if (await gate.CheckAsync(project.ProjectId, email.Normalized, send.Kind, tenant.ClientIp, cancellationToken).ConfigureAwait(false) is { } refused)
         {
@@ -80,8 +88,10 @@ internal sealed partial class PasswordlessSender(
         }
 
         var user = await UserSessionRows.ReadUserByEmailAsync(connection, transaction, email.Normalized, forUpdate: false, cancellationToken).ConfigureAwait(false);
-        // Spec 0027 AC-7: a blocked user gets the same answer and nothing is sent or stored.
-        if ((user is null && !send.CreateUser) || user is { Blocked: true })
+        // Spec 0027: a blocked user (AC-7), and a new email while sign ups are closed (AC-14), get the same answer
+        // and nothing is sent or stored.
+        if ((user is null && (!send.CreateUser || !await methods.AllowsSignUpAsync(project.ProjectId, cancellationToken).ConfigureAwait(false)))
+            || user is { Blocked: true })
         {
             // The same answer as a send, with nothing stored or queued.
             await idempotency.MarkCommittedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);

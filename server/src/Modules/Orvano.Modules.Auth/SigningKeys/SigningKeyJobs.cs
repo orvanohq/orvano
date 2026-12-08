@@ -167,6 +167,7 @@ internal sealed class ForgetProjectJob(
     Orvano.Modules.Auth.UserSessions.Tokens.PublicKeyCache publicKeys,
     SigningKeySigner signer,
     Orvano.Modules.Auth.Security.SecuritySettingsCache securitySettings,
+    Orvano.Modules.Auth.SignInMethods.SignInMethodsCache signInMethods,
     TimeProvider time) : IJobHandler<ProjectRef>
 {
     private const string DeleteSessions = "DELETE FROM auth.user_sessions WHERE project_id = $1";
@@ -222,6 +223,7 @@ internal sealed class ForgetProjectJob(
         publicKeys.Forget(projectId);
         signer.Forget(projectId);
         securitySettings.Drop(projectId);
+        signInMethods.Drop(projectId);
     }
 }
 

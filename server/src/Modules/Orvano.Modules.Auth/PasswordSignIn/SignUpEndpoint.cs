@@ -36,6 +36,7 @@ internal static partial class SignUpEndpoint
         PasswordPolicy policy,
         Security.AuthLimiter limiter,
         Security.SecuritySettingsCache security,
+        SignInMethods.SignInGate methods,
         PasswordHashGate hashes,
         IAuthEmails emails,
         IOptions<AuthOptions> options,
@@ -70,6 +71,17 @@ internal static partial class SignUpEndpoint
             {
                 return EmailLinkFlow.LinkRefused(linkRefusal);
             }
+        }
+
+        // Spec 0027, AC-13 and AC-14: the switches, from the cache, before the limits count.
+        if (await methods.CheckMethodAsync(project.ProjectId, SignInMethods.SignInMethodNames.Password, cancellationToken).ConfigureAwait(false) is { } off)
+        {
+            return off;
+        }
+
+        if (await methods.CheckSignUpAsync(project.ProjectId, SignInMethods.SignInMethodNames.Password, cancellationToken).ConfigureAwait(false) is { } closed)
+        {
+            return closed;
         }
 
         if (await limiter.CheckAsync(project.ProjectId, Security.AuthLimitNames.SignUpPerIp, Security.AuthLimitNames.SignUpPerEmail, tenant.ClientIp, email.Normalized,

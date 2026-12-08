@@ -29,6 +29,7 @@ internal sealed partial class PasswordlessSignIn(
     NpgsqlDataSource database,
     IProjectDirectory projects,
     SessionStarter starter,
+    SignInMethods.SignInGate methods,
     UserSignInThrottle throttle,
     IOutboxWriter outbox,
     IAuditWriter audit,
@@ -91,6 +92,12 @@ internal sealed partial class PasswordlessSignIn(
             if (!row.CreateUser || !UserEmail.TryCreate(row.Email, out var email, out _) || email.Normalized != row.EmailNormalized)
             {
                 return Refuse(limiter, method);
+            }
+
+            // Spec 0027, AC-14: closed sign ups keep the token and count nothing.
+            if (await methods.CheckSignUpAsync(project.ProjectId, method, cancellationToken).ConfigureAwait(false) is { } closed)
+            {
+                return closed;
             }
 
             // The new user, already the actor, names user.created, user.email_verified and user_session.created.
