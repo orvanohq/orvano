@@ -139,7 +139,18 @@ internal sealed class OAuthSignIn(
             case IdentityStepResult.SignedIn signedIn:
                 // The code is spent; the session starts.
                 await OAuthFlowStore.DeleteByCodeAsync(main, tx, code.Hash, cancellationToken).ConfigureAwait(false);
-                return await step.FinishAsync(context, main, tx, project, provider, signedIn, ip, now, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    return await step.FinishAsync(context, main, tx, project, provider, signedIn, ip, now, cancellationToken).ConfigureAwait(false);
+                }
+                catch (ApiException exception) when (SessionStarter.IsBlocked(exception))
+                {
+                    // Spec 0027 AC-7: a blocked user gets nothing from this flow; the link and proof roll back, the
+                    // code is spent in its own statement so it cannot be replayed.
+                    await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    await DeleteFlowAsync(project.ProjectId, code.Hash, cancellationToken).ConfigureAwait(false);
+                    throw;
+                }
             default:
                 return step.Raced(provider);
         }

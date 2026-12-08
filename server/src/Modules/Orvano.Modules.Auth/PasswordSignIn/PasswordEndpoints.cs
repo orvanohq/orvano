@@ -36,7 +36,8 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_in_with_password")
             .WithSummary("Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.InvalidCredentials, AuthErrors.SignInThrottled, AuthErrors.RateLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.InvalidCredentials, AuthErrors.SignInThrottled, AuthErrors.RateLimited, AuthErrors.Busy,
+                AuthErrors.UserBlocked);
 
         auth.MapPost("/password/change", ChangePasswordEndpoint.HandleAsync)
             .RequiresNoScope()
@@ -59,7 +60,8 @@ internal static class PasswordEndpoints
             .WithSecretResponse()
             .WithName("auth.reset_password")
             .WithSummary("Set a new password with the token from a reset link. Every session of the user ends, the email counts as verified, and the user is signed in on a new session.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy,
+                AuthErrors.UserBlocked);
 
         auth.MapPost("/email/verification", EmailVerificationEndpoints.SendAsync)
             .RequiresNoScope()

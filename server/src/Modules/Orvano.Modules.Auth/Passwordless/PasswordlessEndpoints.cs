@@ -44,7 +44,8 @@ internal static partial class PasswordlessEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_in_with_magic_link")
             .WithSummary("Sign in with the token from a magic link. It works once; the user is created on first use, and their email counts as verified.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.EmailTokenInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy,
+                AuthErrors.UserBlocked);
 
         auth.MapPost("/passcode", SendPasscodeAsync)
             .AllowAnonymous()
@@ -59,7 +60,8 @@ internal static partial class PasswordlessEndpoints
             .WithSecretResponse()
             .WithName("auth.sign_in_with_passcode")
             .WithSummary("Sign in with an email and the code sent to it. A code works once and ends after 5 wrong tries; the user is created on first use, and their email counts as verified.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.PasscodeInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.PasscodeInvalid, AuthErrors.RateLimited, CredentialErrors.TokenLookupsLimited, AuthErrors.Busy,
+                AuthErrors.UserBlocked);
     }
 
     private static async Task<Results<Accepted, ProblemResult>> SendMagicLinkAsync(

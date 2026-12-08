@@ -204,6 +204,9 @@ internal sealed partial class SessionStarter(
             access is null ? null : refresh?.Reveal(), UserSessionBody.From(session, settings.IdleTimeout), UserBody.From(user));
     }
 
+    /// <summary>Whether <paramref name="exception"/> is the blocked user refusal <see cref="StartInAsync"/> throws (spec 0027, AC-7).</summary>
+    public static bool IsBlocked(ApiException exception) => exception?.Definition == AuthErrors.UserBlocked;
+
     public static ProblemResult UserNotFound(UserId userId) => AuthErrors.UserNotFound.Problem($"The project has no user with the ID {userId}.");
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Started the session {SessionId} for the user {UserId} in the project {ProjectId}")]

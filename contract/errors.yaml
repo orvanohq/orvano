@@ -222,6 +222,13 @@ errors:
     default_hint: "Check the email and the password. A lost password is reset on the server with the account reset-password command."
     docs_path: "/docs/start/first-run/"
     type: "https://orvano.dev/errors/auth.invalid_credentials"
+  - code: "auth.method_disabled"
+    status: 403
+    title: "Sign in method turned off"
+    description: "This project turned this sign in method off (email and password, magic link or passcode). Nothing was counted or sent."
+    default_hint: "Turn it on in the console's Sign in methods page, or sign in another way."
+    docs_path: "/docs/start/users-and-labels/"
+    type: "https://orvano.dev/errors/auth.method_disabled"
   - code: "auth.oauth_cancelled"
     status: 400
     title: "Sign in cancelled"
@@ -348,6 +355,13 @@ errors:
     default_hint: "Wait for the number of seconds in Retry-After, then sign in again."
     docs_path: "/docs/start/first-run/"
     type: "https://orvano.dev/errors/auth.sign_in_throttled"
+  - code: "auth.sign_up_disabled"
+    status: 403
+    title: "Sign ups closed"
+    description: "This project closed new sign ups, and this request would have created a user. Existing users still sign in."
+    default_hint: "New accounts are closed for this app; a developer can open them on the Sign in methods page."
+    docs_path: "/docs/start/users-and-labels/"
+    type: "https://orvano.dev/errors/auth.sign_up_disabled"
   - code: "auth.token_expired"
     status: 401
     title: "Access token expired"
@@ -369,6 +383,13 @@ errors:
     default_hint: "This address sent many tokens that do not exist. Fix the token your code sends, then wait Retry-After seconds."
     docs_path: "/docs/start/sessions/"
     type: "https://orvano.dev/errors/auth.token_lookups_limited"
+  - code: "auth.user_blocked"
+    status: 403
+    title: "Account blocked"
+    description: "The app's operator blocked this user, so no sign in method starts a session for them. Sent only after the credential itself checked out; nothing was counted or changed."
+    default_hint: "The app's operator blocked this account; contact them."
+    docs_path: "/docs/start/users-and-labels/"
+    type: "https://orvano.dev/errors/auth.user_blocked"
   - code: "console.not_built"
     status: 503
     title: "Console not built"
@@ -754,6 +775,20 @@ errors:
     default_hint: "A user of this project already has this email. Get that user instead."
     docs_path: "/docs/start/sessions/"
     type: "https://orvano.dev/errors/user.email_taken"
+  - code: "user.identity_not_found"
+    status: 404
+    title: "Identity not found"
+    description: "The user has no Google or Apple account with this ID."
+    default_hint: "Get the user to see their identities; identity IDs start with `idn_`."
+    docs_path: "/docs/start/users-and-labels/"
+    type: "https://orvano.dev/errors/user.identity_not_found"
+  - code: "user.last_sign_in_method"
+    status: 409
+    title: "Last way to sign in"
+    description: "This is the user's only way to sign in: they have no email, and this is their last Google or Apple account."
+    default_hint: "Give the user an email first, then remove the account."
+    docs_path: "/docs/start/users-and-labels/"
+    type: "https://orvano.dev/errors/user.last_sign_in_method"
   - code: "user.not_found"
     status: 404
     title: "User not found"
@@ -761,3 +796,10 @@ errors:
     default_hint: "Check the user ID; it starts with `usr_`."
     docs_path: "/docs/start/sessions/"
     type: "https://orvano.dev/errors/user.not_found"
+  - code: "user_session.not_found"
+    status: 404
+    title: "Session not found"
+    description: "The user has no live session with this ID: it ended, expired, or belongs to another user."
+    default_hint: "List the user's sessions to find a live one; session IDs start with `uss_`."
+    docs_path: "/docs/start/users-and-labels/"
+    type: "https://orvano.dev/errors/user_session.not_found"

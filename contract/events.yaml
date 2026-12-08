@@ -832,6 +832,30 @@ events:
         - "before"
         - "after"
       additionalProperties: false
+  - type: "sign_in_methods.updated"
+    summary: "A project's sign in methods changed"
+    description: "Sent when a member turns email and password, magic link or passcode sign in on or off, or opens or closes new sign ups, on the console's Sign in methods page. Only the switches that changed are named, with their values before and after."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+        before:
+          type: "object"
+        after:
+          type: "object"
+      required:
+        - "project_id"
+        - "changed"
+        - "before"
+        - "after"
+      additionalProperties: false
   - type: "signing_key.created"
     summary: "A project's signing key was made"
     description: "Sent when a project gets a new ES256 key for signing tokens: a moment after `project.created`, on each rotation, and when a session start finds the project without a current key."
@@ -973,6 +997,31 @@ events:
         - "project_id"
         - "email"
       additionalProperties: false
+  - type: "user.deleted"
+    summary: "A user was deleted"
+    description: "Sent when a server key or a console member deletes a user. Their sessions, email links, sign in codes and Google or Apple accounts go with them, with no event of their own; the Email module then deletes the emails sent to them. Its audit row holds only the number of sessions ended, never the email."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        email:
+          type:
+            - "string"
+            - "null"
+        sessions_ended:
+          type: "integer"
+      required:
+        - "user_id"
+        - "project_id"
+        - "email"
+        - "sessions_ended"
+      additionalProperties: false
   - type: "user.email_verified"
     summary: "A user verified their email"
     description: "Sent when a user proves their email: from a verification link, by completing a password reset, by signing in with a magic link or a passcode, or by a Google or Apple sign in whose provider verified the email. It proves the inbox, not who set the password."
@@ -1019,6 +1068,30 @@ events:
         - "identity_id"
         - "provider"
         - "new_user"
+      additionalProperties: false
+  - type: "user.identity_removed"
+    summary: "A Google or Apple account was removed from a user"
+    description: "Sent when a server key or a console member removes one of a user's Google or Apple accounts. A later sign in with that account links again under the usual rules."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        identity_id:
+          type: "string"
+          pattern: "^idn_[0-9a-hjkmnp-tv-z]{26}$"
+        provider:
+          type: "string"
+      required:
+        - "user_id"
+        - "project_id"
+        - "identity_id"
+        - "provider"
       additionalProperties: false
   - type: "user.password_changed"
     summary: "A user's password changed"
@@ -1067,6 +1140,36 @@ events:
         - "project_id"
         - "email_id"
         - "expires_at"
+      additionalProperties: false
+  - type: "user.updated"
+    summary: "A user was changed"
+    description: "Sent when a server key or a console member changes a user: their labels, email, verified state, password, or blocks or unblocks them. `changed` names what changed. Never carries the email or the password; its audit row says only that the email changed and whether a password was set or cleared."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+        labels:
+          type: "array"
+          items:
+            type: "string"
+        blocked:
+          type: "boolean"
+      required:
+        - "user_id"
+        - "project_id"
+        - "changed"
+        - "labels"
+        - "blocked"
       additionalProperties: false
   - type: "user.verification_requested"
     summary: "A verification email was queued"
@@ -1119,7 +1222,7 @@ events:
       additionalProperties: false
   - type: "user_session.ended"
     summary: "A user session ended"
-    description: "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, or a passwordless sign in that cleared a password set before the email was verified. Its access tokens are refused from the next request."
+    description: "Sent when a session ends before it expires: a sign out, a sign out everywhere, a server key ending the user's sessions, a refresh token used twice, the oldest session evicted at the cap, a password reset or change, a passwordless sign in that cleared a password set before the email was verified, a server key or console member setting or clearing the password, or blocking the user. Its access tokens are refused from the next request."
     resource: null
     payload:
       type: "object"
