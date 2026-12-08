@@ -522,6 +522,62 @@ events:
         - "from"
         - "to"
       additionalProperties: false
+  - type: "migration.applied"
+    summary: "A schema migration was applied"
+    description: "Sent when a planned migration ran: the project's tables changed and the schema version moved up by one. Anything that caches the schema reads it again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        migration_id:
+          type: "string"
+          pattern: "^mig_[0-9a-hjkmnp-tv-z]{26}$"
+        version:
+          type: "integer"
+        tables:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "migration_id"
+        - "version"
+        - "tables"
+      additionalProperties: false
+  - type: "migration.discarded"
+    summary: "A planned migration was discarded"
+    description: "Sent when a developer throws away a planned or expired migration that was never applied."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        migration_id:
+          type: "string"
+          pattern: "^mig_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "migration_id"
+      additionalProperties: false
+  - type: "migration.planned"
+    summary: "A schema migration was planned"
+    description: "Sent when a developer plans a migration: Orvano checked the operations against the schema and stored the SQL, warnings and names to confirm. Nothing in the database changed yet."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        migration_id:
+          type: "string"
+          pattern: "^mig_[0-9a-hjkmnp-tv-z]{26}$"
+        base_version:
+          type: "integer"
+        destructive:
+          type: "boolean"
+        operation_count:
+          type: "integer"
+      required:
+        - "migration_id"
+        - "base_version"
+        - "destructive"
+        - "operation_count"
+      additionalProperties: false
   - type: "oauth_provider.deleted"
     summary: "A sign in provider was removed"
     description: "Sent when a member removes the project's Google or Apple sign in settings. Users can no longer sign in with that provider; their identities stay."
