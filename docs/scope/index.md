@@ -49,7 +49,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 26 | Flutter SDK | M2 | done |
 | 27 | Auth abuse protection | M2 | done |
 | 28 | User management & labels | M2 | done |
-| 29 | Permission engine & RLS | M3 | in-progress |
+| 29 | Permission engine & RLS | M3 | done |
 | 30 | Tables & migrations | M3 | done |
 | 31 | Rows API | M3 | planned |
 | 32 | Server transactions | M3 | planned |
@@ -129,7 +129,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 Each area has its own file with the feature sections. Numbers are the build order from the table above.
 
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
-- [Platform core](platform.md): features 7 to 16, 29, 59 · 10 of 12 done
+- [Platform core](platform.md): features 7 to 16, 29, 59 · 11 of 12 done
 - [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 6 of 6 done
 - [Database](database.md): features 30 to 35, 37 · 1 of 7 done
 - [Storage](storage.md): features 42 to 48 · 0 of 7 done

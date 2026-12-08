@@ -73,5 +73,6 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0027 User management and labels](../docs/specs/0027-user-management-labels/index.md): the `/docs/start/users-and-labels/` page and `samples/typescript/manage-users.ts`
 - [0028 Tables and migrations](../docs/specs/0028-tables-migrations/index.md): the `/docs/database/tables-and-migrations/` page and `samples/typescript/plan-and-apply-migration.ts`
 - [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the `/docs/start/install-a-release/` page and the SDK install lines
+- [0030 Permission engine and RLS](../docs/specs/0030-permission-engine-rls/index.md): the `/docs/database/permissions/` page and `samples/typescript/set-table-rules.ts`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

@@ -141,7 +141,7 @@ Spec [0014](../specs/0014-audit-log/index.md) · code in `server/src/Orvano.Infr
 
 ## M3 (Phase 1: Foundation)
 
-### 29. Permission engine & RLS · in-progress · Beta
+### 29. Permission engine & RLS · done · Beta
 One permission language for database, storage, functions and realtime, compiled to Postgres row level security. Every later service reuses it.
 **Done when:** rules for `any`, `guests`, `users`, `user:<id>` and `label:<label>` across read, create, update and delete, plus the owner rule, compile to RLS; every tenant request runs in a transaction under the project role with the caller's claims; server keys bypass rules; agent tokens do not unless they hold the `admin` scope; tests prove one user cannot read or change another user's rows.
 Builds on spec 0028: every table already has `owner_id`, row level security on (not forced) with no policies, and per table grants to the project's `api` role; the schema document lives in `db_meta.schemas`, so table rules become a migration operation here.
