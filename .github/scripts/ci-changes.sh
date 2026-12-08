@@ -8,12 +8,12 @@
 # Try it locally: git diff --name-only origin/main... | .github/scripts/ci-changes.sh
 set -euo pipefail
 
-dotnet=false web=false dart=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false
+dotnet=false web=false dart=false flutter=false sdk_integration=false console_e2e=false docs_e2e=false images=false release=false
 
 if [[ "${1:-}" == --all ]]; then
-  dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true
-  printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
-    "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
+  dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
+  printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
+    "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"
   exit 0
 fi
 
@@ -38,7 +38,7 @@ while IFS= read -r path; do
   case "$path" in
     # The CI itself: run everything.
     .github/workflows/* | .github/scripts/ci-changes.sh | .gitattributes)
-      dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true
+      dotnet=true web=true dart=true flutter=true sdk_integration=true console_e2e=true docs_e2e=true images=true release=true
       continue
       ;;
   esac
@@ -56,6 +56,10 @@ while IFS= read -r path; do
     esac
     case "$path" in
       website/*) docs_e2e=true ;;
+    esac
+    # The published packages carry their README and CHANGELOG (the release check's publish dry runs).
+    case "$path" in
+      sdks/*) release=true ;;
     esac
     continue
   fi
@@ -111,7 +115,13 @@ while IFS= read -r path; do
     server/src/* | console/* | sdks/ts/* | examples/next/package.json | deploy/* | contract/* | .dockerignore) images=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
+  # The release scripts and the publish dry runs (spec 0029, AC-16): the scripts, what they stamp or bundle, and
+  # the CLI and version they build.
+  case "$path" in
+    .github/* | deploy/* | sdks/* | cli/* | Directory.Build.props) release=true ;;
+  esac
+  if node_root "$path"; then release=true; fi
 done
 
-printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\n' \
-  "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images"
+printf 'dotnet=%s\nweb=%s\ndart=%s\nflutter=%s\nsdk_integration=%s\nconsole_e2e=%s\ndocs_e2e=%s\nimages=%s\nrelease=%s\n' \
+  "$dotnet" "$web" "$dart" "$flutter" "$sdk_integration" "$console_e2e" "$docs_e2e" "$images" "$release"
