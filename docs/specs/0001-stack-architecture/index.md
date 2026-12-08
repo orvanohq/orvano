@@ -13,6 +13,8 @@
 
 > Amended 2026-12-08 by [spec 0029](../0029-release-pipeline/index.md): `<Version>` in `Directory.Build.props` is now `0.3.0-dev`, because pub.dev already holds `orvano_flutter` 0.2.0 from an earlier repo; the first release is `v0.3.0-alpha.1`, and the release workflow overrides the version from the tag. The feature 40 handoff is done: the CLI is built with Native AOT on six GitHub hosted runners (`linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, `win-x64`, `win-arm64`) and attached to the GitHub Release; the install channels stay with feature 73.
 
+> Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): `cli/Orvano.Cli.Tests` exists and may reference the `Orvano.Cli` executable, a case in `ReferenceRules.cs` beside the `Orvano.SdkGen.Tests` one.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.
@@ -114,7 +116,7 @@ orvano/
   console/                     # Next.js static export, npm name @orvano/console (private)
   cli/
     Orvano.Cli/                # the Native AOT binary
-    Orvano.Cli.Tests/          # later, with feature 36
+    Orvano.Cli.Tests/          # unit and integration tests (spec 0031)
     npm/                       # later: the @orvano/cli wrapper (feature 73)
   website/                     # Astro Starlight, npm name @orvano/website (private)
   deploy/                      # Compose file, Caddyfile, Dockerfiles (feature 4 fills it)
@@ -139,10 +141,10 @@ These rules are the architecture. "May reference" is an allow list of repo proje
 | `Orvano.Modules.<Name>` | `Orvano.Wire`, `Orvano.Contracts`, `Orvano.Infrastructure` | Any other module, `Orvano.Host` |
 | `Orvano.Host` | Everything under `server/src/` except `Orvano.AppHost` and `Orvano.Executor` | |
 | `Orvano.Executor` | `Orvano.Wire`, `Orvano.ServiceDefaults` | `Orvano.Contracts`, `Orvano.Infrastructure`, any module (feature 54 may widen this) |
-| `Orvano.Cli` | `Orvano.Wire` | Anything else under `server/` |
+| `Orvano.Cli` | `Orvano.Wire` | Anything else under `server/`. No project but `Orvano.Cli.Tests` references it ([spec 0031](../0031-cli-core/index.md)) |
 | `Orvano.AppHost` | `Orvano.Host`, `Orvano.Executor` as Aspire resources | |
 | `Orvano.SdkGen` | No repo project. It reads the committed contract files only ([spec 0015](../0015-sdk-generator/index.md)) | Anything under `server/` or `cli/`. No project but `Orvano.SdkGen.Tests` references it |
-| Test projects | Library projects they test. Never an executable project, with two exceptions: `Orvano.IntegrationTests` and `Orvano.ContractTests` may reference `Orvano.Host`, to start the real app in memory (added by [spec 0002](../0002-compose-stack-skeleton/index.md)), and `Orvano.SdkGen.Tests` references `Orvano.SdkGen` (added by [spec 0015](../0015-sdk-generator/index.md)) | |
+| Test projects | Library projects they test. Never an executable project, with three exceptions: `Orvano.IntegrationTests` and `Orvano.ContractTests` may reference `Orvano.Host`, to start the real app in memory (added by [spec 0002](../0002-compose-stack-skeleton/index.md)), `Orvano.SdkGen.Tests` references `Orvano.SdkGen` (added by [spec 0015](../0015-sdk-generator/index.md)), and `Orvano.Cli.Tests` references the `Orvano.Cli` executable (added by [spec 0031](../0031-cli-core/index.md)) | |
 | Any project not listed | Nothing under `server/src/` until a spec adds its row | |
 
 `Orvano.Wire` sets `IsAotCompatible` to `true`, because the Native AOT CLI compiles it. Feature 3 gives `server/src/Orvano.Wire/` its own MIT `LICENSE` file.

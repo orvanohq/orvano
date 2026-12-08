@@ -5,6 +5,8 @@
 
 > Amended 2026-12-08 by [spec 0030](../0030-permission-engine-rls/index.md): *Operations* adds `set_rules` (`table`, `rules` with `read`, `create`, `update`, `delete`; a list left out keeps its value, `[]` empties it; errors `table_not_found`, `needs_read`, `no_change`), *Warnings* adds the `exposes` kind and `breaking` covers lost principals, and each table in the *Schema document* carries `rules` (four lists, empty for a new table). Handed row 29 is done; the foreign key caveat (cascades and relation checks run as the table owner) is documented and handed on to feature 31.
 
+> Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): feature 36 builds `db migrate new|up|status` over `orvano/migrations/*.json`, matching a file to an applied migration by `description`. `orvano plan` and `orvano apply` (the diff of `orvano.json`) stay with feature 66.
+
 ## Summary
 
 This spec adds the Database module and its first job: real Postgres tables in each project's own schema, changed only through migrations. You describe a change as a short list of typed operations (create a table, add a column, add an index, drop a column and so on); Orvano checks it against the project's current schema, writes the SQL itself, and stores it as a planned migration with a preview, warnings and the names you must confirm before anything is dropped. Applying the plan runs that SQL in one transaction as the project's `owner` role, so it either all happens or none of it does. Every table gets `id`, `created_at`, `updated_at` and `owner_id` automatically, and row level security (the database filtering rows per caller) on with no rules yet, so the permission engine (feature 29) and the Rows API (feature 31) build straight on top.
@@ -392,7 +394,7 @@ Meter `Orvano.Database`: `orvano.db.migrations` (counter, tag `outcome`: `planne
 | 31. Rows API | Reads `db_meta.schemas` (cache by `version`) for columns and types; sets `owner_id` on create; must never write `id`, `created_at`, `updated_at` (the `api` role's grant is table wide, so the Rows API is the guard); the reserved table names keep `/v1/db/{table}` free of collisions |
 | 34. Schema pages | Plan, read and apply through these operations; "type the name" sends `confirm`; history is `migration.list` with `operations` and `sql` as the diff |
 | 35. SQL console | Builds the raw SQL wall of spec 0005 (a login per project) before running caller SQL |
-| 36. CLI | `orvano plan` diffs `orvano.json` against `schema.get` into operations, plans, and writes the operations and SQL to `orvano/migrations/`; `orvano apply` applies by ID |
+| 36. CLI | Done in spec 0031: `db migrate new\|up\|status` over `orvano/migrations/*.json`, matching a file to an applied migration by `description`. `orvano plan` (it diffs `orvano.json` against `schema.get` into operations, plans, and writes the operations and SQL to `orvano/migrations/`) and `orvano apply` (applies by ID) stay with feature 66 |
 | 37. Typed models | Generates row types from `schema.get` |
 | 39 and the approval queue | `plan_migration` and `apply_migration` wrap these operations; a destructive plan goes to the approval queue by its ID |
 | M4 Storage | Wires the `file` type (`uuid` holding a file ID) |

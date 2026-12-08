@@ -11,6 +11,8 @@
 
 > Amended 2026-12-08 by [spec 0030](../0030-permission-engine-rls/index.md): the `admin` scope is read by `ICallerDatabase` through `PermissionScopes.Admin` (`"admin"`); feature 38 adds it to agent tokens. It is not in `ApiScopes.All`, since a key bypasses rules anyway. Handed row 29 is done: an `api_key` caller runs as `prj_<s>_owner` after its scope check.
 
+> Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): the handoff row 36 is settled and moved. A CLI in CI uses a CLI login token, never a key. `orvano keys` moves to feature 67.
+
 ## Summary
 
 This spec gives a project server keys: long random secrets (`ork_…`) that a backend sends as a bearer token (a secret in the `Authorization` header) to call Orvano without a person signed in. A key is shown once, stored only as a hash, bound to one project, limited to an explicit list of scopes (named permissions such as `database.read`), and can expire, be revoked, or be rolled (replaced by a new key while the old one keeps working for a grace period). Keys skip permission rules, so the scope list is the only limit on them; that is why every `client` and `server` endpoint must name the one scope it needs, and a test fails the build when one does not. For building, this means one table, one narrow database function, one new pipeline stage, three new steps in the existing `Authorize` stage, seven endpoints and an API keys section on the console Settings page.
@@ -485,7 +487,7 @@ The largest grace period (7 days) and the refused lookup limit (60 per minute pe
 | 18. Sessions & tokens | Its own bearer branch in `Identify` for tokens that do not start with `ork_` or `ora_`. A user caller sets no `CallerScopes`. Each of its `client` endpoints carries one scope mark. It decides whether `Orvano-Project` stays required in the contract for `client` operations, now that a key may leave it out |
 | 28 and every service feature | Marks each `client` and `server` endpoint with one scope from `ApiScopes`. A new scope name is a change to this spec |
 | 29. Permission engine & RLS | A caller whose actor type is `api_key` runs under the project's owner role and skips permission rules. The scope check has already happened |
-| 36. CLI core | `orvano keys` over these endpoints. Which credential a CLI in CI uses is its decision |
+| 67. Full CLI command set (was 36, moved by spec 0031) | `orvano keys` over these endpoints. Which credential a CLI in CI uses was settled by spec 0031: a CLI login token, never a key |
 | 38. Agent tokens | Its `ora_` branch sets `CallerScopes` and uses `RejectedCredential`, `RejectionLimiter` and `project.mismatch`. Agents may call `management` endpoints, so the "key on management" step tests the actor type, not `CallerScopes`. It decides how the `admin` scope fits the list |
 | Functions | The short lived server key a function run gets. It may need keys made by `system`, which this spec does not build |
 | MCP and the approval queue | "Rotate keys" maps to `api_key.roll` |

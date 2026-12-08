@@ -112,6 +112,7 @@ Everything hangs off a three-level tree: Organization → Project → resources.
 | Platform (client app) | type (`web`, `ios` or `android`; the framework is not stored, spec 0012), exact origin, bundle id or package name | Allowed origins for CORS and OAuth redirects |
 | API key | `ork_…`, scopes, project, expiry | Server keys. Shown once, stored hashed. Sixteen fixed scopes (`read` and `write` per service); only the name can change; a roll replaces a key with a grace period (spec 0013) |
 | Agent token | `ora_…`, scopes, project, expiry (default 8h), dry-run-only flag, issuing human | Issued to MCP clients via OAuth; every action is audit-logged with the agent's name |
+| CLI login | `orl_…`, the approving account, its role | The CLI's token, approved in the console. Ends after 30 days idle and 90 days at most; revocable; ended by sign out everywhere (spec 0031) |
 | Audit event | actor (user/key/agent), action, target, diff, ip, time | Immutable; shown in the console; kept for ever unless `Audit:Retention` is set (at least 90 days); reading by agents arrives with agent tokens (spec 0014) |
 
 ### IDs and naming
@@ -375,9 +376,9 @@ Status: **locked** for v1. `orvano` is a single native binary built with .NET 10
 
 | Command | Purpose |
 | --- | --- |
-| `orvano login` / `logout` / `whoami` | Browser device-code login against a given instance URL; `--token` for CI |
+| `orvano login` / `logout` / `whoami` | Browser device code login against a given instance URL, approved at `/console/device/`; stores a CLI login (`orl_`, 30 days idle, 90 days at most); `--token` and `ORVANO_TOKEN` take that token, printed for CI by `login --print-token` (spec 0031) |
 | `orvano init [--template flutter\|next\|dart] [--agent]` | Link a folder to a project, write `orvano.json`, install skills and MCP config |
-| `orvano link` | Point the folder at another project (e.g. `myapp-prod`) |
+| `orvano link` | Point the folder at another project (e.g. `myapp-prod`); writes `.orvano/link.json` (spec 0031) |
 | `orvano dev` | Run a full local Orvano in Docker with dev defaults: no HTTPS, a fake SMTP inbox at `/mail`, seeded admin |
 | `orvano plan` / `orvano apply` | Diff `orvano.json` and migrations against the linked project, then apply |
 | `orvano db migrate new\|up\|status`, `orvano db pull` | Migration workflow; pull a dashboard-made schema into files |
@@ -393,7 +394,7 @@ Status: **locked** for v1. `orvano` is a single native binary built with .NET 10
 | `orvano context` | Print a compact project summary for AI chats |
 | `orvano server init\|upgrade\|backup\|restore\|status` | Instance admin on the self-hosted server |
 
-Rules for every command: `--json` output for scripts and agents; `--dry-run` on every mutation; non-interactive when `CI=true` or stdin is not a TTY; exit codes documented; errors print the API's `hint`. Commands that call the API are generated from the contract; workflow commands (`init`, `dev`, `plan`, `apply`, `deploy`) are hand-written.
+Rules for every command: `--json` output for scripts and agents; `--dry-run` on every mutation; non-interactive when `CI=true` or stdin is not a TTY; exit codes documented; errors print the API's `hint`. Commands that call the API are generated from the contract; workflow commands (`init`, `dev`, `plan`, `apply`, `deploy`) are hand-written. The exit codes and the CLI's own `cli.` error codes are on `/docs/cli/reference/`; `login`, `logout`, `whoami`, `link` and `db migrate` are hand written too (spec 0031).
 
 ## Dashboard (Orvano Console)
 

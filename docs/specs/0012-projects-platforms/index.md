@@ -15,6 +15,8 @@
 
 > Amended 2026-12-08 by [spec 0028](../0028-tables-migrations/index.md): the Database module joins the modules that forget a project: its consumer `db_projects` queues `db.forget_project`, which deletes the project's `db_meta.schemas` and `db_meta.migrations` rows (the schema itself is dropped by `DeleteAsync`). Plan, apply and discard call `HoldAsync` first.
 
+> Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): the handoff row 36 moves to feature 67. `orvano projects` and `orvano platforms` arrive with the full CLI command set.
+
 ## Summary
 
 This spec turns the project provisioner of spec 0005 into a real product surface: members create, list, open, rename and delete projects from the API and the console, and register the client apps (platforms) that may call each project. Deleting a project is final and happens in one database transaction, because that is the simplest thing that is always correct and the backup is the safety net. A project scoped request names its project in the `Orvano-Project` header, web platforms are exact origins (with any port allowed on `localhost`) that drive CORS (the browser rule for which sites may read an API's answers), and the Auth module makes each project's signing key when it hears `project.created`. For building, this means five project endpoints, five platform endpoints, two new tables, one new pipeline stage, and the first two real console pages after Members.
@@ -486,7 +488,7 @@ No new environment variable and no change to `deploy/.env.example` or the AppHos
 | 29 to 31. Permissions and rows | A tenant statement that fails because its schema or role is gone answers `project.not_found`. May add a project lookup cache if profiling asks for one |
 | Every module with project rows | Consumes `project.deleted` and removes its rows in a job. Any job for a project calls `IProjectDirectory.HoldAsync` first, as the app login and before any `SET ROLE` to a project role, and stops when it is `false` |
 | Storage, Functions, Sites | Remove files, containers and deployments when `project.deleted` arrives |
-| 36. CLI core | `orvano projects` and `orvano platforms` over these endpoints |
+| 67. Full CLI command set (was 36, moved by spec 0031) | `orvano projects` and `orvano platforms` over these endpoints |
 | 86. Overview, and Operations | The health badge and the usage numbers on the cards; the update banner |
 | MCP and the CLI agent setup | The "Connect your AI agent" card on the Projects page |
 | Config as code | The `orvano.json` export on Settings; platforms in `orvano.json` |

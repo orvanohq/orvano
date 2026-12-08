@@ -23,11 +23,13 @@ Spec [0031](../specs/0031-cli-core/index.md) · code in `cli/Orvano.Cli/` and `s
 ### 66. Config as code · needs a decision
 A project fully described by `orvano.json` plus migration files, so people and agents never drift apart.
 **Done when:** `orvano.json` plus migrations describe tables, buckets, functions, webhooks, email topics and auth settings; `orvano plan` shows the diff against the linked project and `orvano apply` executes it; `orvano db pull` and the console export bring a project made by clicking into files; applying the same files to a second project gives the same setup.
+Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 - [ ] Design it (spec): `/architect config as code`
 
 ### 67. Full CLI command set
 The remaining commands, generated from the contract and following the rules set by the CLI core.
 **Done when:** the `functions`, `storage`, `secrets`, `webhooks`, `logs` and `context` commands work and follow the CLI rules. The `sites` commands arrive with M8.
+Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 - [ ] Build it: `/develop full cli command set`
 
 ### 68. Local dev stack · needs a decision
@@ -38,9 +40,11 @@ The remaining commands, generated from the contract and following the rules set 
 ### 71. Project init & templates · needs a decision
 `orvano init`: link a folder, start from a template, and set an agent up in one step.
 **Done when:** `orvano init` links a folder and writes `orvano.json`; `--template flutter|next|dart` starts from the public `templates` repo; `--agent` installs the skills, writes the MCP config for the detected editor and drops an `AGENTS.md` template.
+Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 - [ ] Design it (spec): `/architect project init & templates`
 
 ### 73. CLI distribution
 Get the binary onto people's machines through the channels the spec names.
 **Done when:** the CLI installs through `npx @orvano/cli`, the Homebrew tap, Scoop and winget; the release workflow builds every platform binary and updates each channel; `orvano --version` matches the release.
+Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 - [ ] Build it: `/develop cli distribution`

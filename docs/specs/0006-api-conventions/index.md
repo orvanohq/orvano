@@ -25,6 +25,8 @@
 
 > Amended 2026-12-08 by [spec 0027](../0027-user-management-labels/index.md): an endpoint still has exactly one surface tag, but one action may be mapped twice, once per surface, over one shared handler: the user actions are `server` endpoints under `/v1/users/…` for keys and `management` twins under `/v1/auth/users/…` (operations `auth_user.*`) for the console.
 
+> Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): "A CLI login" in the surface table is a caller with `Authorization: Bearer orl_…`. It may call `management` endpoints only.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
@@ -357,7 +359,7 @@ When any entry exists the filter returns `request.validation_failed` with `detai
   |---|---|---|
   | `client` | A user token, an API key, an agent token | Client and server SDKs |
   | `server` | An API key, an agent token | Server SDKs only |
-  | `management` | An account session, a CLI login, an agent token | None. Console, CLI and MCP only |
+  | `management` | An account session, a CLI login (`Authorization: Bearer orl_…`, spec 0031), an agent token | None. Console, CLI and MCP only |
 
 - **Names**: literal path segments match `^[a-z][a-z0-9_]*$`. A route or query parameter sets its wire name with `[FromRoute(Name = "project_id")]` or `[FromQuery(Name = "...")]`, and that name is `snake_case`.
 - **Methods**: `GET`, `POST`, `PATCH`, `DELETE`. `GET` and `DELETE` take no JSON body.
