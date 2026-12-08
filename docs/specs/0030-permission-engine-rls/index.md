@@ -1,7 +1,7 @@
 # 0030. Permission engine and RLS: table rules in the schema document, compiled into four fixed row level security policies, and one caller runner for every tenant request
 
 **Date**: 2026-12-08
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -363,4 +363,4 @@ Meter `Orvano.Permissions`: `orvano.permissions.transactions` (counter, tags `ac
 - [x] Amend `docs/design/spec.md` (Permissions, Database), specs 0005, 0013, 0016, 0027 and 0028 as in *Where this spec changes earlier documents* (in `/develop`'s close)
 - [x] Add "Rules on other columns" to the Database scope's Deferred list
 - [x] Cross check (another model) applied: the label expression (`@>`, not `ANY` over a subquery), the ownership guard trigger and the two owner evaluator for updates, the guest mark ignoring the console cookie and its behaviour at every anonymous check, members only on management endpoints, `project.mismatch` and `project.required`, `needs_read`, precise warning rules, the unique index, upsert and `RETURNING` limits, `orvano_rls` ordering, ownership and privileges, claims trimmed to `type`, `uid`, `labels`, pool reset to `''`
-- [ ] `/sync`: the `ICallerDatabase` rule in root `AGENTS.md`, the `Permissions/` folder and `orvano_rls` in `server/AGENTS.md`
+- [x] `/sync`: the `ICallerDatabase` rule in root `AGENTS.md`, the `Permissions/` folder and `orvano_rls` in `server/AGENTS.md`
