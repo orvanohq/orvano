@@ -87,6 +87,7 @@ public sealed class OrvanoIdTests
     [Theory]
     [InlineData("ork_01h455vb4pex5vsknk084sn02q")]
     [InlineData("ora_anything")]
+    [InlineData("orl_anything")]
     public void A_secret_is_flagged_and_never_described_with_its_value(string text)
     {
         Assert.False(OrvanoId.TryParse<ProjectId>(text, out _, out var error));
