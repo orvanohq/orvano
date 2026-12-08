@@ -145,8 +145,8 @@ test.describe("stub pages and titles", () => {
     });
   }
 
-  // Settings is a real page since spec 0012 (tests/project-settings.spec.ts) and Auth since spec 0017
-  // (tests/auth-email.spec.ts).
+  // Settings is a real page since spec 0012 (tests/project-settings.spec.ts) and Auth since spec 0017; its landing
+  // tab is Users since spec 0027 (tests/users.spec.ts).
   for (const item of serviceNavItems.filter(
     (i) => i.route !== "/project/settings/" && i.route !== "/project/auth/",
   )) {

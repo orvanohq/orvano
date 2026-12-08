@@ -13,7 +13,7 @@ import {
 } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 
-const auth = projectPath("/project/auth/");
+const auth = projectPath("/project/auth/emails/");
 const magicLink = sampleTemplates.templates[1]!;
 
 async function axe(page: Page) {
@@ -38,7 +38,7 @@ test.describe("auth, email templates", () => {
     api,
   }) => {
     await page.goto(auth);
-    await expect(page).toHaveTitle("Auth · Orvano");
+    await expect(page).toHaveTitle("Auth emails · Orvano");
     const s = section(page);
     await expect(s.getByRole("tab")).toHaveText([
       "Verification",

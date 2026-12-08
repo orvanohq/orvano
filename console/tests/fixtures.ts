@@ -4,10 +4,13 @@ import type {
   AuthTemplate,
   AuthTemplateList,
   Member,
+  OAuthProvider,
   Project,
   SecuritySettings,
   Session,
+  SignInMethods,
   SmtpSettings,
+  User,
 } from "@orvano/management";
 import type { FieldProblem, Page as ApiPage } from "orvano";
 
@@ -132,6 +135,61 @@ export const sampleSecurity: SecuritySettings = {
   updated_at: "2026-12-06T10:00:00.000000Z",
 };
 
+/** One user of `sampleProject` (spec 0027): a verified email, a password, one label and a Google account. */
+export const sampleUser: User = {
+  id: "usr_01jf8k2m4q0000000000000001",
+  project_id: "prj_01jf8k2m4q0000000000000000",
+  email: "grace@users.example.com",
+  email_verified: true,
+  email_verified_at: "2026-12-02T10:00:00.000000Z",
+  has_password: true,
+  labels: ["pro"],
+  created_at: "2026-12-02T09:00:00.000000Z",
+  updated_at: "2026-12-02T10:00:00.000000Z",
+  identities: [
+    {
+      id: "idn_01jf8k2m4q0000000000000001",
+      provider: "google",
+      email: "grace@users.example.com",
+      name: "Grace Hopper",
+      created_at: "2026-12-03T09:00:00.000000Z",
+      last_sign_in_at: "2026-12-05T09:00:00.000000Z",
+    },
+  ],
+  blocked: false,
+  blocked_at: null,
+  last_sign_in_at: "2026-12-05T09:00:00.000000Z",
+  password_changed_at: "2026-12-02T11:00:00.000000Z",
+};
+
+/** `GET /v1/auth/sign_in_methods` before any change (spec 0027, AC-12): every switch on. */
+export const sampleSignInMethods: SignInMethods = {
+  password: true,
+  magic_link: true,
+  passcode: true,
+  sign_up: true,
+  updated_at: null,
+};
+
+/** A provider before any save (spec 0022, AC-1). */
+export function unconfiguredProvider(
+  provider: "google" | "apple",
+): OAuthProvider {
+  return {
+    provider,
+    configured: false,
+    enabled: false,
+    client_id: null,
+    apple_team_id: null,
+    apple_key_id: null,
+    native_client_ids: [],
+    has_secret: false,
+    callback_url: `http://localhost:3100/auth/oauth/${provider}/callback`,
+    created_at: null,
+    updated_at: null,
+  };
+}
+
 /** `GET /v1/email/auth_templates` with the four defaults and SMTP set up (spec 0017, AC-7). */
 export const sampleTemplates: AuthTemplateList = {
   templates: [
@@ -210,6 +268,31 @@ export class ApiMock {
     ["GET /v1/email/messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/auth/security_settings", [{ status: 200, body: sampleSecurity }]],
+    ["GET /v1/auth/users", [{ status: 200, body: page([]) }]],
+    [
+      `GET /v1/auth/users/${sampleUser.id}`,
+      [{ status: 200, body: sampleUser }],
+    ],
+    [
+      `GET /v1/auth/users/${sampleUser.id}/sessions`,
+      [{ status: 200, body: page([]) }],
+    ],
+    [
+      "GET /v1/auth/sign_in_methods",
+      [{ status: 200, body: sampleSignInMethods }],
+    ],
+    [
+      "GET /v1/oauth_providers",
+      [
+        {
+          status: 200,
+          body: page([
+            unconfiguredProvider("google"),
+            unconfiguredProvider("apple"),
+          ]),
+        },
+      ],
+    ],
   ]);
 
   set(key: string, ...answers: Answer[]) {

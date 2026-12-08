@@ -94,7 +94,7 @@ test.describe("auth, security settings (spec 0026, AC-17)", () => {
     ).toBe(sampleProject.id);
 
     await tabs.getByRole("link", { name: "Emails" }).click();
-    await expect(page).toHaveTitle("Auth · Orvano");
+    await expect(page).toHaveTitle("Auth emails · Orvano");
     await expect(
       page
         .getByRole("navigation", { name: "Auth pages" })

@@ -6,6 +6,12 @@ import { hydrated, path, projectPath } from "./helpers";
 const pages = [
   ["projects", path("/")],
   ["a project stub", projectPath("/project/database/")],
+  ["auth users", projectPath("/project/auth/")],
+  [
+    "one user",
+    `${projectPath("/project/auth/user/")}&user=usr_01jf8k2m4q0000000000000001`,
+  ],
+  ["sign in methods", projectPath("/project/auth/sign-in-methods/")],
   ["the kit", path("/kit/")],
 ] as const;
 

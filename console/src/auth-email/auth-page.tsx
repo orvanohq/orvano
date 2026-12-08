@@ -11,8 +11,8 @@ import { RecentEmailsSection } from "./recent-emails-section";
 const item = serviceNav.auth;
 
 /**
- * `/console/project/auth/` (spec 0017, AC-20): the auth emails, the first of the Auth tabs (spec 0026). The guard has
- * already loaded the project.
+ * `/console/project/auth/emails/` (spec 0017, AC-20): the auth emails, an Auth tab (spec 0026) that moved off the
+ * landing route when Users took it (spec 0027). The guard has already loaded the project.
  */
 export function AuthPage() {
   const project = useGuardedProjectId();

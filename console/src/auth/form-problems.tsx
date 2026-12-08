@@ -65,6 +65,31 @@ export function applyProblem<T extends FieldValues>(
   return { title: error.detail, body: error.hint };
 }
 
+/**
+ * The `fields` map of {@link applyProblem} for the fields a problem names, through `resolve`: for a server that names
+ * an item (`labels[3]`, `native_client_ids.0`) where the form has one field for the whole list.
+ */
+export function fieldsOf<T extends FieldValues>(
+  error: unknown,
+  resolve: (field: string) => Path<T> | undefined,
+): Record<string, Path<T>> {
+  const fields: Record<string, Path<T>> = {};
+  if (error instanceof OrvanoApiError) {
+    for (const e of error.errors) {
+      const path = resolve(e.field);
+      if (path !== undefined) {
+        fields[e.field] = path;
+      }
+    }
+  }
+  return fields;
+}
+
+/** A field name without its item index: `labels[3]` and `labels.3` read as `labels`. */
+export function baseField(field: string): string {
+  return field.replace(/(\[\d+\]|\.\d+)+$/, "");
+}
+
 /** The form level alert: announced at once, with the problem's title and what to do. */
 export function FormAlert({ message }: { message: FormMessage | null }) {
   return (
