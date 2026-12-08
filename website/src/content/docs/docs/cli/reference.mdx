@@ -1,0 +1,169 @@
+---
+title: CLI reference
+description: Every orvano command, global option, environment variable, exit code and error code, the JSON output, the files the CLI keeps, and how it chooses a server, a token and a project.
+---
+
+This page is the full reference for the `orvano` command line tool. Start with the [CLI quickstart](/docs/cli/quickstart/) if you are new to it.
+
+## Commands
+
+| Command                        | What it does                                                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `orvano login`                 | Signs in by approving a code in the console. `--token <token>` (or `--token -` for stdin) signs in with a token instead. |
+| `orvano logout`                | Ends the CLI login on the server and removes the saved token. `--local` only removes the token.                          |
+| `orvano whoami`                | Shows the server, account, organization, role, token source, when the login ends, and the linked project.                |
+| `orvano link`                  | Links the folder to a project by writing `.orvano/link.json`.                                                            |
+| `orvano db migrate new <name>` | Writes an empty migration file. Calls no server.                                                                         |
+| `orvano db migrate status`     | Lists each migration file as applied or pending, and applied migrations with no file.                                    |
+| `orvano db migrate up`         | Checks, then plans and applies every pending file in name order.                                                         |
+
+`login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, and `--yes` to skip the question before applying.
+
+## Global options and environment variables
+
+| Option                   | Variable            | What it does                                                                                |
+| ------------------------ | ------------------- | ------------------------------------------------------------------------------------------- |
+| `--url <url>`            | `ORVANO_URL`        | The server, such as `https://orvano.example.com`                                            |
+| `--project <id or name>` | `ORVANO_PROJECT`    | The project, by `prj_` ID or exact name                                                     |
+|                          | `ORVANO_TOKEN`      | A CLI login token to use instead of the saved one. Never saved.                             |
+| `--json`                 |                     | Prints the result as one JSON document on stdout, and an error as one JSON object on stderr |
+| `--dry-run`              |                     | Checks everything and changes nothing, on the server or on disk                             |
+| `--no-input`             |                     | Never prompts and never opens a browser                                                     |
+|                          | `ORVANO_CONFIG_DIR` | Where `credentials.json` lives                                                              |
+|                          | `CI`                | Any value but empty, `0` or `false` makes the CLI non interactive                           |
+
+A flag beats its variable. `--version` and `--help` work on every command.
+
+## Choosing the server, token and project
+
+- **Server:** `--url`, then `ORVANO_URL`, then the link file's `url`, then the default saved by your last login. The URL is reduced to `scheme://host[:port]`. Plain `http` works only for `localhost`, `*.localhost`, `127.0.0.1` and `::1`.
+- **Token:** `ORVANO_TOKEN`, then the token saved for that exact URL. Only CLI login tokens (`orl_` followed by 48 characters) are accepted; an API key or anything else is refused before any request is sent. `ORVANO_TOKEN` is never sent to a URL that came only from the link file.
+- **Project:** `--project`, then `ORVANO_PROJECT`, then the link file when its `url` matches the server in use. A name must match exactly one project.
+
+## Non interactive mode
+
+The CLI is non interactive with `--no-input`, with `CI` set, or when stdin is not a terminal. It then never prompts and never opens a browser, and a command that needs an answer exits `2` with `cli.input_required`, whose hint names the flag to pass. `--json` alone keeps prompts, on stderr.
+
+## Output
+
+Without `--json`, results go to stdout as plain text, and prompts, notices and errors go to stderr. No output uses color or escape codes. An error prints as:
+
+```text
+Error: The plan does not fit the current schema. (db.migration_invalid)
+  20261208120000_add_posts.json, operation 2, column: column_exists
+Hint: Fix every entry in errors and send the request again.
+Request: req_01jf8k2m4q0000000000000000
+```
+
+With `--json`, stdout holds exactly one JSON document on success and nothing on failure:
+
+| Command                   | Result                                                                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login`                   | `url`, `account`, `organization`, `role`, `access`, `session`, `saved`, `sessions_ended`, and `token` with `--print-token`                     |
+| `logout`                  | `url`, `revoked`, `removed`                                                                                                                    |
+| `whoami`                  | `url`, `credential` (`stored` or `env`), `account`, `organization`, `role`, `access`, `session`, `project`                                     |
+| `link`                    | `url`, `project` (`id`, `name`), `path`                                                                                                        |
+| `db migrate new`          | `path`, `name`                                                                                                                                 |
+| `db migrate status`       | `project`, `schema_version`, `pending`, `migrations` (`file`, `state`, `out_of_order`, `migration_id`, `version`, `applied_at`), `remote_only` |
+| `db migrate up`           | `project`, `applied` (`file`, `migration_id`, `version`, `warnings`, `out_of_order`), `schema_version`                                         |
+| `db migrate up --dry-run` | `dry_run`, `project`, `pending`, `sql`, `warnings` (`file`, `operation`, ...), `confirm`                                                       |
+
+A dry run's result also carries `"dry_run": true`. During `login` the code prompt is one JSON line on stderr: `user_code`, `verification_url`, `expires_at`, `browser_opened`. An error is one JSON object on stderr:
+
+```json
+{
+  "error": {
+    "code": "cli.not_linked",
+    "title": "cli.not_linked",
+    "status": null,
+    "detail": "No project is chosen for this command.",
+    "hint": "Run orvano link in your project's folder, or pass --project or set ORVANO_PROJECT.",
+    "errors": [],
+    "request_id": null,
+    "docs_url": null
+  },
+  "exit_code": 2
+}
+```
+
+`status`, `request_id` and `docs_url` are `null` for the CLI's own errors. An error from the server keeps its own `code`, `title`, `status`, `hint`, field `errors` and `request_id`.
+
+## Dry runs
+
+| Command                       | With `--dry-run`                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `login`                       | Checks the server is set up (and a given `--token`); starts and saves nothing               |
+| `logout`                      | Sends the sign out as a dry run and keeps the token; `--local` reports what it would remove |
+| `link`                        | Checks the project and writes nothing                                                       |
+| `db migrate new`              | Prints the path it would write                                                              |
+| `db migrate up`               | Runs only the check and prints its SQL, warnings and the names to confirm                   |
+| `whoami`, `db migrate status` | Change nothing anyway                                                                       |
+
+## Exit codes
+
+| Code  | Meaning                                                                                                                                                                                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`   | Done                                                                                                                                                                                                   |
+| `1`   | Failed for another reason: an unexpected answer, an unlisted `4xx`, a server error other than `502` to `504`, `db.migration_failed`                                                                    |
+| `2`   | Usage: a bad flag or argument, missing input when non interactive, not linked, no server URL, a bad migration file, an unsupported token, plain HTTP, an unclaimed instance, an ambiguous project name |
+| `3`   | Not signed in: no token, any `401`, a sign in denied or expired                                                                                                                                        |
+| `4`   | Forbidden: any `403`; `auth.role_required` names the role you need                                                                                                                                     |
+| `5`   | Not found: any `404`, or no project with that name or ID                                                                                                                                               |
+| `6`   | Invalid: `400` or `422`                                                                                                                                                                                |
+| `7`   | Conflict: `409`, including `db.apply_in_progress` after its retries                                                                                                                                    |
+| `8`   | Confirmation required: a drop not named with `--confirm`                                                                                                                                               |
+| `9`   | Unavailable: no connection, a timeout, `429`, `502`, `503` or `504`, after retries                                                                                                                     |
+| `130` | Interrupted, or you answered no                                                                                                                                                                        |
+
+## CLI error codes
+
+| Code                         | Exit | Hint                                                                                   |
+| ---------------------------- | ---- | -------------------------------------------------------------------------------------- |
+| `cli.usage`                  | 2    | Run `orvano --help` to see the commands and options                                    |
+| `cli.input_required`         | 2    | Pass the flag the message names                                                        |
+| `cli.no_instance`            | 2    | Run `orvano login --url https://...`, or set `ORVANO_URL`                              |
+| `cli.url_invalid`            | 2    | Give the server's address alone, such as `https://orvano.example.com`                  |
+| `cli.https_required`         | 2    | Use `https`; plain `http` works only on `localhost`                                    |
+| `cli.not_signed_in`          | 3    | Run `orvano login`, or set `ORVANO_TOKEN`                                              |
+| `cli.token_unsupported`      | 2    | Only CLI login tokens work here; make one with `orvano login --print-token`            |
+| `cli.not_linked`             | 2    | Run `orvano link`, or pass `--project`                                                 |
+| `cli.project_not_found`      | 5    | Check the name or ID; `orvano link` lists your projects                                |
+| `cli.project_ambiguous`      | 2    | Pass the project's `prj_` ID instead of its name                                       |
+| `cli.migration_file_invalid` | 2    | Name files `<yyyyMMddHHmmss>_<name>.json` holding `{"operations": [...]}`, at most 500 |
+| `cli.migration_exists`       | 2    | Pick another name, or wait a second                                                    |
+| `cli.confirmation_required`  | 8    | Run the printed command, which names each drop with `--confirm`                        |
+| `cli.config_invalid`         | 1    | Fix `credentials.json`, or delete it and sign in again                                 |
+| `cli.network`                | 9    | Check the address and your connection, then try again                                  |
+| `cli.timeout`                | 9    | Try again; check the server's logs if it keeps happening                               |
+| `cli.login_expired`          | 3    | Run `orvano login` again and approve the code in time (10 minutes by default)          |
+| `cli.login_denied`           | 3    | Run `orvano login` again if denying was a mistake                                      |
+| `cli.instance_unclaimed`     | 2    | Open `<url>/console/setup/` to set the server up first                                 |
+| `cli.interrupted`            | 130  | None                                                                                   |
+| `cli.unexpected`             | 1    | Check the address is an Orvano server and that the CLI and server versions match       |
+
+The server's own codes for CLI sign in (`auth.cli_login_*` and `auth.cli_token_invalid`) are on the [errors page](/docs/api/errors/).
+
+## Retries and timeouts
+
+Reads, and changes sent with an `Idempotency-Key`, are retried up to twice on no connection, `502`, `503`, `504`, and a `429` or `db.apply_in_progress` whose `Retry-After` is 30 seconds or less, reusing the same key, so a retry never runs a change twice. A request times out after 30 seconds, an apply after 11 minutes. Every request carries `User-Agent: orvano-cli/<version> (<os>; <arch>)`.
+
+## Files
+
+| File                                             | What it holds                                                                                       |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `credentials.json`                               | Your saved tokens, keyed by server URL, and the default URL. Owner only (`0600` in a `0700` folder) |
+| `.orvano/link.json`                              | The linked `url`, `project_id` and `project_name`, with a `.gitignore` beside it                    |
+| `orvano/migrations/<yyyyMMddHHmmss>_<name>.json` | One migration: `{"operations": [...]}`. Other files in the folder are ignored                       |
+
+`credentials.json` lives in `ORVANO_CONFIG_DIR`, else `$XDG_CONFIG_HOME/orvano`, else `~/.config/orvano` on Linux and macOS, and `%APPDATA%\orvano` on Windows. The CLI warns when the file or folder can be read by others. The project folder is the nearest folder, from where you run the command upwards, that holds `.orvano/` or `orvano/`.
+
+## How migration files map to the server
+
+A file is applied when the project has an applied migration whose description is the file's name without `.json`; `up` plans each file with that description. `status` flags a pending file that sorts before an applied one as out of order (`up` applies it anyway, with a warning), and lists applied migrations that match no file as remote only. Before applying anything, `up` checks all pending files in one dry run plan and counts the drops each file's own plan will ask you to confirm.
+
+## Security notes
+
+- A CLI login carries your full console role. Anyone holding the token can do what you can in the console until it ends, so keep `credentials.json` and any `ORVANO_TOKEN` secret like a password.
+- The saved token is only as safe as your user account on that machine. End a login you no longer trust with `orvano logout`, or end every login with **Sign out everywhere** in the console.
+- A CLI login ends after 30 days without use and after 90 days at most. An account holds at most 20; a new one ends the least recently used.
+- The approval page never fills in a code from a link, so a shared link cannot approve anything: you type the code your own terminal shows.
