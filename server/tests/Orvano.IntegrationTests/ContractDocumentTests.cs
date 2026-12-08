@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Contract;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Paging;
@@ -272,6 +273,21 @@ public sealed class ContractDocumentTests
         Assert.Contains("Two types are both named 'Thing'", exception.Message, StringComparison.Ordinal);
         Assert.Contains(typeof(ClashA.Thing).FullName!, exception.Message, StringComparison.Ordinal);
         Assert.Contains(typeof(ClashB.Thing).FullName!, exception.Message, StringComparison.Ordinal);
+    }
+
+    // covers: spec 0030, AC-8 (a guest endpoint takes no credential or a bearer token)
+    [Fact]
+    public async Task A_guest_endpoint_takes_no_credential_or_a_bearer_and_names_the_project_header()
+    {
+        await using var host = Create(UnreachableDatabase, withProbes: false, configureServices: s => s.AddV1Endpoints(v1 =>
+            v1.MapGet("/guest_rows", () => TypedResults.Ok(new OrderA("a"))).WithName("guest_rows.list").WithSummary("List rows.")
+                .WithSurface(ApiSurface.Client).AllowsGuests().RequiresProject().RequiresScope(ApiScopes.DatabaseRead)));
+
+        var operation = (await BuildAsync(host))["paths"]!["/v1/guest_rows"]!["get"]!.AsObject();
+
+        Assert.Equal("""[{},{"bearer":[]}]""", operation["security"]!.ToJsonString());
+        Assert.DoesNotContain(operation, p => p.Key.StartsWith("x-orvano-guests", StringComparison.Ordinal));
+        Assert.Contains("#/components/parameters/Project", operation["parameters"]!.AsArray().Select(p => p!["$ref"]?.GetValue<string>()));
     }
 
     private static void MapBad(RouteGroupBuilder v1, string kind)

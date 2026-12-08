@@ -220,6 +220,35 @@ public sealed class PermissionIsolationTests(PostgresFixture postgres) : IClassF
         Assert.Equal(("operations", "limit_reached"), (refused.GetProperty("errors")[0].GetProperty("field").GetString(), refused.GetProperty("errors")[0].GetProperty("code").GetString()));
     }
 
+    // covers: AC-9 (cross project), AC-10
+    [Fact]
+    public async Task A_project_never_reaches_another_projects_rows_whatever_its_rules_say()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (first, firstKey) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]), "Cross one");
+        var (second, secondKey) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]), "Cross two");
+        await client.CreatedRowAsync(firstKey, first, "first only");
+        await client.CreatedRowAsync(secondKey, second, "second only");
+
+        // Arrange done: a guest in each project sees only that project's rows, though both tables are open to anyone.
+        Assert.Equal(["first only"], await client.TitlesAsync(null, first));
+        Assert.Equal(["second only"], await client.TitlesAsync(null, second));
+
+        // A key of one project naming the other is refused before any SQL runs.
+        await ProblemAsync(await client.SendAsync(ListRows(firstKey, second), Cancel), HttpStatusCode.Forbidden, "project.mismatch");
+
+        // Under the first project's roles, rules or bypass, the second project's table is out of reach.
+        var database = TenantDatabaseOf(host.Services);
+        foreach (var access in new[] { TenantAccess.Rules, TenantAccess.Bypass })
+        {
+            await using var transaction = await database.BeginAsync(ProjectId.Parse(first, null), access, CallerClaims.Of(new PermissionCaller(CallerKind.Guest, null, [], false)), Cancel);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => ScalarInAsync(transaction, $"SELECT count(*)::text FROM \"{second}\".\"notes\""));
+            Assert.Equal("42501", error.SqlState);
+        }
+    }
+
     private static async Task<string?> ScalarInAsync(TenantTransaction transaction, string sql)
     {
         await using var command = new NpgsqlCommand(sql, transaction.Connection, transaction.Transaction);

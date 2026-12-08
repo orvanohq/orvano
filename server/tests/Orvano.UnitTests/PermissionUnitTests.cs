@@ -54,6 +54,11 @@ public sealed class PermissionUnitTests
     [InlineData("label:abcdefghijklmnopqrstuvwxyz0123456789x")]
     [InlineData("user:usr_nope")]
     [InlineData("user:")]
+    [InlineData("label:pr\u043E")]
+    [InlineData("label:\uFF50\uFF52\uFF4F")]
+    [InlineData("label:pro\u0000")]
+    [InlineData("any\u200B")]
+    [InlineData("label:pro\u0027--")]
     public void A_bad_principal_is_refused_with_a_reason(string? text)
     {
         Assert.False(Principal.TryParse(text, out _, out var error));
