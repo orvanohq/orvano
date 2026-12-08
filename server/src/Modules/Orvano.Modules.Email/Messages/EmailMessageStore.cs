@@ -63,6 +63,11 @@ internal static class EmailMessageStore
 
     private const string DeleteProject = "DELETE FROM email.messages WHERE project_id = $1";
 
+    private const string DeleteUser = """
+        DELETE FROM email.messages
+        WHERE project_id = $1 AND (user_id = $2 OR ($3::text IS NOT NULL AND lower(to_address) = lower($3::text)))
+        """;
+
     private const string Trim = """
         DELETE FROM email.messages WHERE id IN (
           SELECT id FROM email.messages WHERE project_id = $1 AND created_at < $2 LIMIT $3)
@@ -165,6 +170,20 @@ internal static class EmailMessageStore
     {
         await using var command = new NpgsqlCommand(DeleteProject, connection, transaction);
         command.Parameters.Add(EmailSql.Uuid(projectId.Value));
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Deletes a deleted user's rows (spec 0027, AC-8): those naming the user, and those sent to the address, compared
+    /// ignoring case. The caller has set the project wall.
+    /// </summary>
+    public static async Task<int> DeleteUserAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, UserId userId, string? email,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(DeleteUser, connection, transaction);
+        command.Parameters.Add(EmailSql.Uuid(projectId.Value));
+        command.Parameters.Add(EmailSql.Uuid(userId.Value));
+        command.Parameters.Add(new NpgsqlParameter { Value = (object?)email ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text });
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

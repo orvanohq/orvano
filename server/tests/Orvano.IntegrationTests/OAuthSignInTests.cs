@@ -218,6 +218,40 @@ public sealed class OAuthSignInTests(PostgresFixture postgres, OidcStubFixture o
         Assert.Equal(user, UserOf(await JsonAsync(await client.SendAsync(IdTokenSignIn(project, "google", idToken, nonce), Cancel), HttpStatusCode.Created, Cancel)).UserId);
     }
 
+    // covers: spec 0027 AC-10
+    [Fact]
+    public async Task An_admin_removes_an_identity_but_never_the_last_way_in_and_the_provider_links_again()
+    {
+        var (host, owner, client, project, key, stub) = await StartAsync();
+        await using var _h = host;
+        using var _c = client;
+        var tokens = await client.SignInWithOAuthAsync(stub, project, "google", Cancel);
+        var user = UserOf(tokens).UserId;
+        var identity = tokens.GetProperty("user").GetProperty("identities")[0].GetProperty("id").GetString()!;
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/users/{user}/identities/{Orvano.Wire.Ids.UserIdentityId.New()}", key, project), Cancel),
+            HttpStatusCode.NotFound, "user.identity_not_found");
+
+        // With no email the identity is the only way in.
+        Assert.Equal(HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, user, new { email = (string?)null }, Cancel)).StatusCode);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/users/{user}/identities/{identity}", key, project), Cancel),
+            HttpStatusCode.Conflict, "user.last_sign_in_method");
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.user_identities", Cancel));
+
+        // With an email back, it goes.
+        Assert.Equal(HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, user, new { email = stub.Account.Email }, Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Delete, $"/v1/users/{user}/identities/{identity}", key, project), Cancel)).StatusCode);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.user_identities", Cancel));
+        Assert.Equal(["google"], await ColumnAsync(owner, "SELECT payload->>'provider' FROM core.outbox_events WHERE type = 'user.identity_removed'", Cancel));
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.audit_events WHERE action = 'user.identity_removed'", Cancel));
+
+        // A new address arrives unverified; verified again, Google joins the user by it and links anew (spec 0022).
+        Assert.Equal(HttpStatusCode.OK, (await client.UpdateUserAsync(key, project, user, new { email_verified = true }, Cancel)).StatusCode);
+        Assert.Equal(user, UserOf(await client.SignInWithOAuthAsync(stub, project, "google", Cancel)).UserId);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM auth.user_identities", Cancel));
+    }
+
     private async Task<(OrvanoAppFactory Host, string Owner, HttpClient Client, string Project, string Key, OidcStub.OidcStub Stub)> StartAsync(StubAccount? account = null)
     {
         var stub = oidc.Reset(account);
