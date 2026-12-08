@@ -88,7 +88,7 @@ Spec [0027](../specs/0027-user-management-labels/index.md) · code in `server/sr
   - [x] Sign in methods: switches, sign up switch, the gate in every flow (AC-12 to AC-14)
   - [x] Console: Users page, user page, Sign in methods page (AC-17 to AC-19)
   - [x] Close: marks, leaks, metrics, contract and SDKs, docs, smoke test, amendments (AC-16, AC-20 to AC-22)
-- [ ] Verify it: `/check verify user management & labels`
+- [x] Verify it: `/check verify user management & labels`
 - [ ] Test it: `/test user management & labels`
 
 ## Deferred
