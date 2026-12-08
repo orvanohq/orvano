@@ -18,7 +18,9 @@ internal sealed record FoundRefreshToken(UserSessionId SessionId, ProjectId Proj
 /// <param name="SessionUserId">The session's user, or <see langword="null"/> when no session has the <c>sid</c>.</param>
 /// <param name="LastRefreshedAt">The session's last refresh.</param>
 /// <param name="ExpiresAt">The session's absolute limit.</param>
-internal sealed record AccessTokenRows(string? PublicJwk, DateTimeOffset? KeyRetiresAt, UserId? SessionUserId, DateTimeOffset LastRefreshedAt, DateTimeOffset ExpiresAt);
+/// <param name="Labels">The session user's labels as stored now (spec 0027), empty when there is no session.</param>
+internal sealed record AccessTokenRows(string? PublicJwk, DateTimeOffset? KeyRetiresAt, UserId? SessionUserId, DateTimeOffset LastRefreshedAt, DateTimeOffset ExpiresAt,
+    IReadOnlyList<string> Labels);
 
 /// <summary>
 /// The reads behind user tokens (spec 0016). It is the only caller of <c>auth.find_user_session</c>, the one read of
@@ -29,10 +31,11 @@ internal sealed class UserSessionLookup(NpgsqlDataSource database)
     private const string Find = "SELECT id, project_id, user_id, matched FROM auth.find_user_session($1)";
 
     private const string ReadForToken = """
-        SELECT k.public_jwk::text, k.retires_at, s.user_id, s.last_refreshed_at, s.expires_at
+        SELECT k.public_jwk::text, k.retires_at, s.user_id, s.last_refreshed_at, s.expires_at, u.labels
         FROM (SELECT 1) AS one
         LEFT JOIN auth.signing_keys k ON k.id = $1
         LEFT JOIN auth.user_sessions s ON s.id = $2
+        LEFT JOIN auth.users u ON u.id = s.user_id
         """;
 
     /// <summary>The session whose current or previous refresh token has this hash, or <see langword="null"/>.</summary>
@@ -46,7 +49,7 @@ internal sealed class UserSessionLookup(NpgsqlDataSource database)
             : null;
     }
 
-    /// <summary>One statement under the project's wall: the signing key by <c>kid</c> and the session by <c>sid</c>.</summary>
+    /// <summary>One statement under the project's wall: the signing key by <c>kid</c>, the session by <c>sid</c> and its user's labels.</summary>
     public async Task<AccessTokenRows> ReadForTokenAsync(ProjectId projectId, SigningKeyId kid, UserSessionId sid, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -64,7 +67,8 @@ internal sealed class UserSessionLookup(NpgsqlDataSource database)
                 reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1),
                 reader.IsDBNull(2) ? null : UserId.From(reader.GetGuid(2)),
                 reader.IsDBNull(3) ? default : reader.GetFieldValue<DateTimeOffset>(3),
-                reader.IsDBNull(4) ? default : reader.GetFieldValue<DateTimeOffset>(4));
+                reader.IsDBNull(4) ? default : reader.GetFieldValue<DateTimeOffset>(4),
+                reader.IsDBNull(5) ? [] : reader.GetFieldValue<string[]>(5));
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

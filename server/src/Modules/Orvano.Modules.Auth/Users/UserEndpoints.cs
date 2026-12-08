@@ -30,6 +30,8 @@ internal static partial class UserEndpoints
 {
     public static void Map(RouteGroupBuilder users)
     {
+        Admin.UserAdminEndpoints.MapServer(users);
+
         users.MapPost("", CreateAsync)
             .RequiresScope(ApiScopes.AuthWrite)
             .WithName("user.create")
@@ -47,7 +49,7 @@ internal static partial class UserEndpoints
             .WithSecretResponse()
             .WithName("user.create_session")
             .WithSummary("Start a session for a user your backend has already checked (custom sign in). The answer holds the user's access token and refresh token; hand them to the user's app.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserNotFound);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserNotFound, AuthErrors.UserBlocked);
 
         users.MapDelete("/{user_id}/sessions", EndSessionsAsync)
             .RequiresScope(ApiScopes.AuthWrite)
@@ -68,14 +70,26 @@ internal static partial class UserEndpoints
         ILogger<UserEndpointsLog> logger,
         CancellationToken cancellationToken)
     {
+        var errors = new List<FieldError>();
         UserEmail? email = null;
         if (request.Email is not null && !UserEmail.TryCreate(request.Email, out email, out var reason))
         {
-            return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "email", "invalid_format", reason));
+            errors.Add(new FieldError("body", "email", "invalid_format", reason));
+        }
+
+        IReadOnlyList<string>? labels = null;
+        if (request.Labels is { } given && !UserLabels.TryNormalize(given, "labels", out labels, out var labelError))
+        {
+            errors.Add(labelError);
+        }
+
+        if (errors.Count > 0)
+        {
+            return PlatformErrors.ValidationFailed.Problem([.. errors]);
         }
 
         var (projectId, organizationId) = Tenant(tenant);
-        var user = User.Create(projectId, email, time.GetUtcNow());
+        var user = User.Create(projectId, email, time.GetUtcNow(), labels: labels);
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await SigningKeyJobs.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
@@ -156,7 +170,7 @@ internal static partial class UserEndpoints
         await outbox.WriteAsync(connection, transaction, UserCreated.Definition, organizationId, user.ProjectId, null,
             new UserCreated(user.Id, user.ProjectId, user.Email), user.CreatedAt, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, transaction, new AuditEntry(UserCreated.Type, "user", user.Id.ToString(),
-            AuditDiff.Of(null, [("has_email", user.Email is not null), ("has_password", user.PasswordHash is not null)]), organizationId, user.ProjectId, user.CreatedAt),
+            AuditDiff.Of(null, [("has_email", user.Email is not null), ("has_password", user.PasswordHash is not null), ("labels", user.Labels)]), organizationId, user.ProjectId, user.CreatedAt),
             cancellationToken).ConfigureAwait(false);
     }
 

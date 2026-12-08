@@ -87,6 +87,7 @@ public static class AuthModule
         services.AddScoped<SessionStarter>();
         services.AddScoped<SessionRefresher>();
         services.AddScoped<SessionEnder>();
+        services.AddScoped<Users.Admin.UserAdmin>();
 
         // Spec 0021: magic links and passcodes.
         services.AddSingleton<SignInEmailGate>();
@@ -138,7 +139,14 @@ public static class AuthModule
             UserIdentityLinked.Definition,
             OAuthProviderUpdated.Definition,
             OAuthProviderDeleted.Definition,
-            SecuritySettingsUpdated.Definition);
+            SecuritySettingsUpdated.Definition,
+            UserUpdated.Definition,
+            UserDeleted.Definition,
+            UserIdentityRemoved.Definition,
+            SignInMethodsUpdated.Definition);
+
+        services.AddScoped<UserSessions.Identify.EndUserClaimsHolder>();
+        services.AddScoped<IEndUserClaims>(provider => provider.GetRequiredService<UserSessions.Identify.EndUserClaimsHolder>());
 
         services.AddEventConsumer<AuthMembersConsumer>();
         services.AddEventConsumer<AuthProjectsConsumer>();
@@ -189,6 +197,7 @@ public static class AuthModule
         IdTokenSignInEndpoint.Map(auth);
         OAuthProviderEndpoints.Map(v1.MapGroup("/oauth_providers").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         OAuthCallbackEndpoint.Map(root);
+        Users.Admin.UserAdminEndpoints.MapManagement(v1.MapGroup("/auth/users").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         SecuritySettingsEndpoints.Map(v1.MapGroup("/auth/security_settings").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         SigningKeyEndpoints.Map(v1.MapGroup("/signing_keys").WithSurface(Wire.Api.ApiSurface.Management).RequiresProject());
         return v1;

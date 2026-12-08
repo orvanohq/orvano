@@ -45,6 +45,10 @@ public static class UserTestSupport
         return (project, key);
     }
 
+    /// <summary>Spec 0027: changes a user with a server key and answers the response.</summary>
+    public static Task<HttpResponseMessage> UpdateUserAsync(this HttpClient client, string key, string project, string user, object body, CancellationToken cancellationToken) =>
+        client.SendAsync(WithKey(HttpMethod.Patch, $"/v1/users/{user}", key, project, body), cancellationToken);
+
     /// <summary>Creates a user with a server key and answers the body.</summary>
     public static async Task<JsonElement> CreateUserAsync(this HttpClient client, string key, string project, CancellationToken cancellationToken, string? email = null) =>
         await JsonAsync(await client.SendAsync(WithKey(HttpMethod.Post, "/v1/users", key, project, new { email }), cancellationToken), HttpStatusCode.Created, cancellationToken);
@@ -137,6 +141,9 @@ public static class UserProbes
         var users = v1.MapGroup("/test/users").ExcludeFromDescription();
         users.MapGet("/whoami", Whoami).WithSurface(ApiSurface.Client).RequiresNoScope().RequiresProject();
         users.MapPost("/write", WriteAsync).WithSurface(ApiSurface.Client).RequiresNoScope().RequiresProject();
+        // Spec 0027: the request's end user claims, as feature 29 will read them.
+        users.MapGet("/claims", (IEndUserClaims claims) => Results.Text(claims.Current?.ToClaimsJson() ?? "null", "application/json"))
+            .WithSurface(ApiSurface.Client).RequiresNoScope().RequiresProject();
     }
 
     private static IResult Whoami(ITenantContext tenant, HttpContext context) =>

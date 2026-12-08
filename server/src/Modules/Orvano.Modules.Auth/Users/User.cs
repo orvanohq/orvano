@@ -49,7 +49,7 @@ internal sealed class User
 
     public string? EmailNormalized { get; private set; }
 
-    /// <summary>Always empty in this feature (feature 28 sets labels).</summary>
+    /// <summary>The user's labels (spec 0027): sorted (ordinal), unique, each a <see cref="UserLabels"/> slug.</summary>
     public List<string> Labels { get; private set; } = [];
 
     /// <summary>The Argon2id PHC string of the user's password (spec 0018), or <see langword="null"/> when the user has none.</summary>
@@ -60,6 +60,12 @@ internal sealed class User
 
     /// <summary>When the email was proven by a link or a reset (spec 0018), or <see langword="null"/>.</summary>
     public DateTimeOffset? EmailVerifiedAt { get; private set; }
+
+    /// <summary>When the user was blocked (spec 0027), or <see langword="null"/> while active.</summary>
+    public DateTimeOffset? BlockedAt { get; private set; }
+
+    /// <summary>When a session last started for the user (spec 0027), or <see langword="null"/>.</summary>
+    public DateTimeOffset? LastSignInAt { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -77,8 +83,11 @@ internal sealed class User
 
     /// <summary>Rebuilds a stored user.</summary>
     public static User FromRow(UserId id, ProjectId projectId, string? email, string? emailNormalized, List<string> labels, string? passwordHash,
-        DateTimeOffset? passwordChangedAt, DateTimeOffset? emailVerifiedAt, DateTimeOffset createdAt, DateTimeOffset updatedAt) => new()
+        DateTimeOffset? passwordChangedAt, DateTimeOffset? emailVerifiedAt, DateTimeOffset? blockedAt, DateTimeOffset? lastSignInAt,
+        DateTimeOffset createdAt, DateTimeOffset updatedAt) => new()
         {
+            BlockedAt = blockedAt,
+            LastSignInAt = lastSignInAt,
             Id = id,
             ProjectId = projectId,
             Email = email,
@@ -92,17 +101,19 @@ internal sealed class User
         };
 
     /// <summary>A new user. <paramref name="id"/> is given when the caller needs it first (sign up sets the actor to it).</summary>
-    public static User Create(ProjectId projectId, UserEmail? email, DateTimeOffset now, UserId? id = null, string? passwordHash = null) => new()
-    {
-        Id = id ?? UserId.New(),
-        ProjectId = projectId,
-        Email = email?.Value,
-        EmailNormalized = email?.Normalized,
-        PasswordHash = passwordHash,
-        PasswordChangedAt = passwordHash is null ? null : now,
-        CreatedAt = now,
-        UpdatedAt = now,
-    };
+    public static User Create(ProjectId projectId, UserEmail? email, DateTimeOffset now, UserId? id = null, string? passwordHash = null,
+        IReadOnlyList<string>? labels = null) => new()
+        {
+            Id = id ?? UserId.New(),
+            Labels = labels is null ? [] : [.. labels],
+            ProjectId = projectId,
+            Email = email?.Value,
+            EmailNormalized = email?.Normalized,
+            PasswordHash = passwordHash,
+            PasswordChangedAt = passwordHash is null ? null : now,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
 
     /// <summary>Sets a new password hash (a reset or a change).</summary>
     public void SetPassword(string hash, DateTimeOffset now)
@@ -136,4 +147,76 @@ internal sealed class User
         EmailVerifiedAt ??= now;
         UpdatedAt = now;
     }
+
+    /// <summary>Whether the user is blocked (spec 0027).</summary>
+    public bool Blocked => BlockedAt is not null;
+
+    /// <summary>Replaces the labels with a set <see cref="UserLabels.TryNormalize"/> made; answers whether they changed.</summary>
+    public bool ReplaceLabels(IReadOnlyList<string> labels, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        if (Labels.SequenceEqual(labels, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        Labels = [.. labels];
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>
+    /// Changes the email (spec 0027, AC-5), or removes it with <see langword="null"/>; answers whether it changed. A real
+    /// change clears the verified time; the caller sets it again when the same request says so.
+    /// </summary>
+    public bool ChangeEmail(UserEmail? email, DateTimeOffset now)
+    {
+        if (string.Equals(EmailNormalized, email?.Normalized, StringComparison.Ordinal))
+        {
+            // The same address written another way (its case, say): shown as given, still the proven address.
+            if (string.Equals(Email, email?.Value, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            Email = email?.Value;
+            UpdatedAt = now;
+            return true;
+        }
+
+        Email = email?.Value;
+        EmailNormalized = email?.Normalized;
+        EmailVerifiedAt = null;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>Marks the email proven or not (spec 0027, an admin's call); answers whether it changed.</summary>
+    public bool SetEmailVerified(bool verified, DateTimeOffset now)
+    {
+        if (verified == EmailVerifiedAt is not null)
+        {
+            return false;
+        }
+
+        EmailVerifiedAt = verified ? now : null;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>Blocks or unblocks the user (spec 0027, AC-7); answers whether it changed.</summary>
+    public bool SetBlocked(bool blocked, DateTimeOffset now)
+    {
+        if (blocked == Blocked)
+        {
+            return false;
+        }
+
+        BlockedAt = blocked ? now : null;
+        UpdatedAt = now;
+        return true;
+    }
+
+    /// <summary>Records a session start (spec 0027, AC-15). <see cref="UpdatedAt"/> does not move.</summary>
+    public void SignedIn(DateTimeOffset now) => LastSignInAt = now;
 }

@@ -19,7 +19,7 @@ public sealed class AccessTokenTests(PostgresFixture postgres) : IClassFixture<P
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task The_token_has_the_es256_header_and_exactly_six_claims_and_verifies_with_the_jwks_key_in_a_standard_library()
+    public async Task The_token_has_the_es256_header_and_exactly_seven_claims_and_verifies_with_the_jwks_key_in_a_standard_library()
     {
         var (host, _, admin) = await StartWithUsersAsync(postgres, Cancel);
         await using var _h = host;
@@ -36,7 +36,10 @@ public sealed class AccessTokenTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Equal("JWT", (string?)header["typ"]);
         var kid = (string)header["kid"]!;
         Assert.StartsWith("sgk_", kid, StringComparison.Ordinal);
-        Assert.Equal(["aud", "exp", "iat", "iss", "sid", "sub"], claims.Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["aud", "exp", "iat", "iss", "labels", "sid", "sub"], claims.Select(p => p.Key).Order(StringComparer.Ordinal));
+        // Spec 0027, AC-11: the labels claim sits between sid and iat, an empty array for a user with none.
+        Assert.Equal(["iss", "aud", "sub", "sid", "labels", "iat", "exp"], claims.Select(p => p.Key));
+        Assert.Empty(claims["labels"]!.AsArray());
         Assert.Equal("orvano", (string?)claims["iss"]);
         Assert.Equal(project, (string?)claims["aud"]);
         Assert.Equal(user.UserId, (string?)claims["sub"]);
@@ -91,6 +94,10 @@ public sealed class AccessTokenTests(PostgresFixture postgres) : IClassFixture<P
         future["iat"] = now + 120;
         var extra = Claims();
         extra["role"] = "admin";
+        var labelsText = Claims();
+        labelsText["labels"] = "admin";
+        var labelsNumbers = Claims();
+        labelsNumbers["labels"] = new JsonArray(1, 2);
         var damaged = user.AccessToken[..^4] + (user.AccessToken[^4] == 'A' ? "BBBB" : "AAAA");
         using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
@@ -105,6 +112,8 @@ public sealed class AccessTokenTests(PostgresFixture postgres) : IClassFixture<P
             Es256(Header(), wrongAud, signer),
             Es256(Header(), future, signer),
             Es256(Header(), extra, signer),
+            Es256(Header(), labelsText, signer),
+            Es256(Header(), labelsNumbers, signer),
             Es256(Header(), Claims(), stranger),
             damaged,
         ];

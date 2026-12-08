@@ -24,6 +24,27 @@ namespace Orvano.Modules.Auth.UserSessions.Identify;
 internal sealed record UserCaller(UserSessionId SessionId, UserId UserId);
 
 /// <summary>
+/// The request's <see cref="IEndUserClaims"/> (spec 0027, AC-11), scoped to the request: set once by the user token
+/// stage, <see langword="null"/> for every other caller.
+/// </summary>
+internal sealed class EndUserClaimsHolder : IEndUserClaims
+{
+    /// <inheritdoc />
+    public EndUserClaims? Current { get; private set; }
+
+    public void Set(EndUserClaims claims)
+    {
+        ArgumentNullException.ThrowIfNull(claims);
+        if (Current is not null)
+        {
+            throw new InvalidOperationException("The end user claims are set once per request.");
+        }
+
+        Current = claims;
+    }
+}
+
+/// <summary>
 /// Stage 6, order 120, between the cookie stage and the key stage (spec 0016, "User token identify"): turns
 /// <c>Authorization: Bearer &lt;access token&gt;</c> into a user caller of the token's project. It answers nothing
 /// itself; a refused token leaves a <see cref="RejectedCredential"/> that <c>Authorize</c> answers after the rate limit
@@ -43,7 +64,7 @@ internal sealed partial class UserTokenIdentifyStage(
 {
     private const string Bearer = "Bearer ";
 
-    public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
+    public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant, EndUserClaimsHolder endUser)
     {
         if (ApiPaths.MatchedV1Endpoint(context) is not { } endpoint
             || tenant.IsSet
@@ -140,6 +161,8 @@ internal sealed partial class UserTokenIdentifyStage(
         // Spec 0016: a user actor carries no name, so the append only audit log never holds an end user's email.
         tenant.Set(new Actor(ActorType.User, claims.UserId.Value, null), project.OrganizationId, claims.ProjectId);
         context.Features.Set(new UserCaller(claims.SessionId, claims.UserId));
+        // Spec 0027: the labels come from the user row read with the session, never from the token's own claim.
+        endUser.Set(new EndUserClaims(claims.UserId, claims.SessionId, rows.Labels));
         await next(context).ConfigureAwait(false);
     }
 

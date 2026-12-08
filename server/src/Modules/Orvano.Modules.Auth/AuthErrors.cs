@@ -215,8 +215,43 @@ internal static class AuthErrors
         [OAuthProviderDisabled, OAuthProviderUnavailable, OAuthStateInvalid, OAuthCodeInvalid, OAuthEmailUnverified, IdentityConflict, OAuthNoAccount, OAuthCancelled, OAuthFailed,
         IdTokenInvalid];
 
+    private const string UsersDocs = "/docs/start/users-and-labels/";
+
+    public static readonly ErrorDefinition UserBlocked = new("auth.user_blocked", 403, "Account blocked",
+        "The app's operator blocked this user, so no sign in method starts a session for them. Sent only after the credential itself checked out; nothing was counted or changed.",
+        "The app's operator blocked this account; contact them.",
+        UsersDocs);
+
+    public static readonly ErrorDefinition MethodDisabled = new("auth.method_disabled", 403, "Sign in method turned off",
+        "This project turned this sign in method off (email and password, magic link or passcode). Nothing was counted or sent.",
+        "Turn it on in the console's Sign in methods page, or sign in another way.",
+        UsersDocs);
+
+    public static readonly ErrorDefinition SignUpDisabled = new("auth.sign_up_disabled", 403, "Sign ups closed",
+        "This project closed new sign ups, and this request would have created a user. Existing users still sign in.",
+        "New accounts are closed for this app; a developer can open them on the Sign in methods page.",
+        UsersDocs);
+
+    public static readonly ErrorDefinition UserSessionNotFound = new("user_session.not_found", 404, "Session not found",
+        "The user has no live session with this ID: it ended, expired, or belongs to another user.",
+        "List the user's sessions to find a live one; session IDs start with `uss_`.",
+        UsersDocs);
+
+    public static readonly ErrorDefinition UserIdentityNotFound = new("user.identity_not_found", 404, "Identity not found",
+        "The user has no Google or Apple account with this ID.",
+        "Get the user to see their identities; identity IDs start with `idn_`.",
+        UsersDocs);
+
+    public static readonly ErrorDefinition UserLastSignInMethod = new("user.last_sign_in_method", 409, "Last way to sign in",
+        "This is the user's only way to sign in: they have no email, and this is their last Google or Apple account.",
+        "Give the user an email first, then remove the account.",
+        UsersDocs);
+
+    public static IReadOnlyList<ErrorDefinition> UserAdminCodes { get; } =
+        [UserBlocked, MethodDisabled, SignUpDisabled, UserSessionNotFound, UserIdentityNotFound, UserLastSignInMethod];
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [.. OAuthCodes, EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
+        [.. OAuthCodes, .. UserAdminCodes, EmailTokenInvalid, PasscodeInvalid, EmailNotConfigured, EmailAlreadyVerified, UserCurrentPasswordWrong, PasswordNotSet, UserEmailMissing,
         RefreshTokenInvalid, RefreshTokenReused, UserNotFound, UserEmailTaken, SigningKeyNotFound, SigningKeyCurrent, SigningKeyLimitReached,
         RoleRequired, ScopeRequired, InvitationNotFound, InvitationInvalid, InvitationExpired, InvitationEmailTaken, SetupTokenInvalid, SetupAlreadyClaimed, InvalidCredentials, SignInThrottled, RateLimited, CsrfFailed, CurrentPasswordWrong, Busy, HttpsRequired, AccountEmailNotConfigured, AccountResetTokenInvalid];
 }
