@@ -1,7 +1,7 @@
 # 0031. CLI core: a browser device code sign in that mints a revocable CLI login, and the rules every command follows
 
 **Date**: 2026-12-08
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
