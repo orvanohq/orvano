@@ -52,6 +52,10 @@ export default defineConfig({
           ],
         },
         {
+          label: "Database",
+          items: [{ slug: "docs/database/tables-and-migrations" }],
+        },
+        {
           label: "Concepts",
           items: [
             { slug: "docs/concepts/ids" },

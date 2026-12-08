@@ -9,12 +9,12 @@ Tables are real Postgres tables, and every schema change is a migration you can 
 **Done when:** a table lives in the project schema with automatic `id`, `created_at` and `updated_at`; the 9 column types (the file type is wired up in M4), single, composite and unique indexes, and one to many relations work; every schema change has a plan (SQL preview, destructive change warning) and an apply; a drop needs explicit confirmation.
 Spec [0028](../specs/0028-tables-migrations/index.md) · code in `server/src/Modules/Orvano.Modules.Database/`
 - [x] Design it (spec): `/architect tables & migrations`
-- [ ] Build it: `/develop tables & migrations`
-  - [ ] The thread: `db_meta`, `create_table` and text columns, plan, apply and `schema.get` under the owner role (AC-1 to AC-3, AC-14 to AC-16)
-  - [ ] Types, defaults, indexes, relations and every operation (AC-4 to AC-8)
-  - [ ] Warnings, `confirm`, both error layers and limits (AC-9, AC-10, AC-19)
-  - [ ] Staleness, failure atomicity, dry runs, discard and the reads (AC-11 to AC-14)
-  - [ ] Close: project delete, trim, metrics, contract and SDKs, docs, amendments (AC-17, AC-18, AC-20)
+- [x] Build it: `/develop tables & migrations`
+  - [x] The thread: `db_meta`, `create_table` and text columns, plan, apply and `schema.get` under the owner role (AC-1 to AC-3, AC-14 to AC-16)
+  - [x] Types, defaults, indexes, relations and every operation (AC-4 to AC-8)
+  - [x] Warnings, `confirm`, both error layers and limits (AC-9, AC-10, AC-19)
+  - [x] Staleness, failure atomicity, dry runs, discard and the reads (AC-11 to AC-14)
+  - [x] Close: project delete, trim, metrics, contract and SDKs, docs, amendments (AC-17, AC-18, AC-20)
 - [ ] Verify it: `/check verify tables & migrations`
 
 ### 31. Rows API · needs a decision · Beta
