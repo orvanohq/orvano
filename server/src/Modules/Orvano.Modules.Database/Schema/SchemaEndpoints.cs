@@ -1,0 +1,74 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Npgsql;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Modules.Database.Changes;
+using Orvano.Modules.Database.Persistence;
+
+namespace Orvano.Modules.Database.Schema;
+
+/// <summary>The project's schema: every table with its columns and indexes.</summary>
+/// <param name="Version">The schema version: 0 before any migration, plus 1 per applied migration.</param>
+/// <param name="UpdatedAt">When the last migration was applied, or <see langword="null"/> at version 0.</param>
+/// <param name="Tables">The tables, by name. Each starts with its system columns id, created_at, updated_at and owner_id.</param>
+internal sealed record SchemaBody(int Version, DateTimeOffset? UpdatedAt, IReadOnlyList<TableModel> Tables);
+
+/// <summary><c>/v1/db/schema</c> and <c>/v1/db/tables/{table}</c> (spec 0028, AC-14), for any member of the project.</summary>
+internal static class SchemaEndpoints
+{
+    public static void MapSchema(RouteGroupBuilder db)
+    {
+        db.MapGet("/schema", GetSchemaAsync)
+            .RequiresRole(ApiRole.Viewer)
+            .WithName("schema.get")
+            .WithSummary("Get the project's schema: its version and every table with its columns and indexes.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+
+        db.MapGet("/tables/{table}", GetTableAsync)
+            .RequiresRole(ApiRole.Viewer)
+            .WithName("table.get")
+            .WithSummary("Get one table of the project with its columns and indexes.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound);
+    }
+
+    private static async Task<Ok<SchemaBody>> GetSchemaAsync(ITenantContext tenant, NpgsqlDataSource database, CancellationToken cancellationToken)
+    {
+        var schema = await ReadAsync(tenant, database, cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(new SchemaBody(schema.Version, schema.UpdatedAt, schema.Document.Tables));
+    }
+
+    private static async Task<Results<Ok<TableModel>, ProblemResult>> GetTableAsync(
+        [FromRoute(Name = "table")] string table,
+        ITenantContext tenant,
+        NpgsqlDataSource database,
+        CancellationToken cancellationToken)
+    {
+        if (!SqlText.IsName(table))
+        {
+            return NotFound(table);
+        }
+
+        var schema = await ReadAsync(tenant, database, cancellationToken).ConfigureAwait(false);
+        return schema.Document.Find(table) is { } found ? TypedResults.Ok(found) : NotFound(table);
+    }
+
+    private static async Task<StoredSchema> ReadAsync(ITenantContext tenant, NpgsqlDataSource database, CancellationToken cancellationToken)
+    {
+        var projectId = tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return schema;
+    }
+
+    private static ProblemResult NotFound(string table) =>
+        DatabaseErrors.TableNotFound.Problem(SqlText.IsName(table) ? $"This project has no table {table}." : "This project has no table with that name.");
+}

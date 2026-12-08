@@ -1,0 +1,102 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+
+namespace Orvano.Modules.Database.Changes;
+
+/// <summary>
+/// One schema change (spec 0028, "Operations"): a <c>type</c> plus the fields that type takes. Every other field must be
+/// left out or <see langword="null"/>. A plan answers each operation with every field, <see langword="null"/> where unused.
+/// </summary>
+internal sealed record MigrationOperation
+{
+    /// <summary>
+    /// <c>create_table</c>, <c>rename_table</c>, <c>drop_table</c>, <c>add_column</c>, <c>rename_column</c>,
+    /// <c>alter_column</c>, <c>drop_column</c>, <c>create_index</c> or <c>drop_index</c>.
+    /// </summary>
+    [Required]
+    public required string Type { get; init; }
+
+    /// <summary>The table the operation works on. Every type takes it.</summary>
+    public string? Table { get; init; }
+
+    /// <summary>The new name, for <c>rename_table</c> and <c>rename_column</c>.</summary>
+    public string? NewName { get; init; }
+
+    /// <summary>The column, for <c>add_column</c>, <c>rename_column</c>, <c>alter_column</c> and <c>drop_column</c>.</summary>
+    public string? Column { get; init; }
+
+    /// <summary>
+    /// The column's type, for <c>add_column</c>: <c>text</c>, <c>integer</c>, <c>decimal</c>, <c>boolean</c>,
+    /// <c>datetime</c>, <c>json</c>, <c>enum</c>, <c>file</c> or <c>relation</c>.
+    /// </summary>
+    public string? ColumnType { get; init; }
+
+    /// <summary>Whether the column refuses <c>null</c>. <c>add_column</c> defaults to false; in <c>alter_column</c>, null leaves it.</summary>
+    public bool? Required { get; init; }
+
+    /// <summary>
+    /// The default as JSON of the column's type: a string for text, enum, decimal (its digits) and datetime (ISO 8601
+    /// with an offset, or <c>"now"</c>), a whole number for integer, true or false, or any JSON value for json. Null
+    /// means none (in <c>alter_column</c>, unchanged). File and relation columns take none.
+    /// </summary>
+    public JsonElement? Default { get; init; }
+
+    /// <summary>In <c>alter_column</c> only: true removes the default. Not together with <c>default</c>.</summary>
+    public bool? DropDefault { get; init; }
+
+    /// <summary>An enum column's allowed values: 1 to 100 distinct strings.</summary>
+    public IReadOnlyList<string>? Values { get; init; }
+
+    /// <summary>The table a relation column points at.</summary>
+    public string? References { get; init; }
+
+    /// <summary>What a relation does when the row it points at is deleted: <c>restrict</c> (default), <c>cascade</c> or <c>set_null</c>.</summary>
+    public string? OnDelete { get; init; }
+
+    /// <summary>Whether the column (<c>add_column</c>) or the index (<c>create_index</c>) refuses duplicates. Defaults to false.</summary>
+    public bool? Unique { get; init; }
+
+    /// <summary>The columns of a <c>create_index</c>, in order: 1 to 8.</summary>
+    public IReadOnlyList<string>? Columns { get; init; }
+
+    /// <summary>The index name, for <c>drop_index</c>.</summary>
+    public string? Index { get; init; }
+}
+
+/// <summary>The body of <c>migration.plan</c>.</summary>
+internal sealed class PlanMigrationRequest
+{
+    /// <summary>A note for people, 1 to 200 characters.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The changes, in the order they run: 1 to 500 operations.</summary>
+    [Required]
+    public required IReadOnlyList<MigrationOperation> Operations { get; init; }
+}
+
+/// <summary>The body of <c>migration.apply</c>.</summary>
+internal sealed class ApplyMigrationRequest
+{
+    /// <summary>
+    /// The names the plan's <c>confirm</c> lists (<c>posts</c>, <c>posts.title</c>), exactly, in any order. Needed only
+    /// when the plan drops something.
+    /// </summary>
+    public IReadOnlyList<string>? Confirm { get; init; }
+}
+
+/// <summary>The operation types, by wire name.</summary>
+internal static class OperationTypes
+{
+    public const string CreateTable = "create_table";
+    public const string RenameTable = "rename_table";
+    public const string DropTable = "drop_table";
+    public const string AddColumn = "add_column";
+    public const string RenameColumn = "rename_column";
+    public const string AlterColumn = "alter_column";
+    public const string DropColumn = "drop_column";
+    public const string CreateIndex = "create_index";
+    public const string DropIndex = "drop_index";
+
+    public static IReadOnlyList<string> All { get; } =
+        [CreateTable, RenameTable, DropTable, AddColumn, RenameColumn, AlterColumn, DropColumn, CreateIndex, DropIndex];
+}

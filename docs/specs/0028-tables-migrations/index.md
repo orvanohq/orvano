@@ -1,7 +1,7 @@
 # 0028. Tables and migrations: typed operations planned into stored, previewable migrations that run as the project's owner role
 
 **Date**: 2026-12-08
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

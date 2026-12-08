@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Auth;
+using Orvano.Modules.Database;
 using Orvano.Modules.Email;
 using Orvano.Modules.Projects;
 
@@ -62,6 +63,7 @@ builder.Services.AddAuthModule(builder.Configuration);
 // SMTP settings, the auth email templates and the queued auth emails (spec 0017). After Projects and Auth, whose
 // directories it reads.
 builder.Services.AddEmailModule();
+builder.Services.AddDatabaseModule();
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseBootstrapCheck>(DatabaseBootstrapCheck.Name, tags: [ReadinessTag.Ready])
@@ -95,6 +97,7 @@ var v1 = app.MapV1();
 v1.MapProjectsEndpoints();
 v1.MapAuthEndpoints(app);
 v1.MapEmailEndpoints();
+v1.MapDatabaseEndpoints();
 
 if (contract.Options is { } export)
 {
