@@ -61,7 +61,7 @@ docker compose -f compose.yaml -f compose.build.yaml exec orvano dotnet Orvano.H
 
 It asks for the new password twice, without showing it. `account list` prints the accounts. See [First run](https://orvano.dev/docs/start/first-run/) for more.
 
-Until the release pipeline publishes the images (feature 40), `compose.yaml` on its own cannot pull them, so you need the clone and the build file.
+The steps here build the images from a clone, which is what contributors and CI do. To run a released version instead, pulling the published images with no clone and no build, follow [Install a release](https://orvano.dev/docs/start/install-a-release/): it uses `compose.yaml` on its own, so drop `-f compose.build.yaml` from every command here.
 
 To stop the stack, keeping your data and certificates:
 

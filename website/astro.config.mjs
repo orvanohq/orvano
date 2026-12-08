@@ -35,6 +35,7 @@ export default defineConfig({
           label: "Start here",
           items: [
             { slug: "docs" },
+            { slug: "docs/start/install-a-release" },
             { slug: "docs/start/check-your-server" },
             { slug: "docs/start/first-run" },
             { slug: "docs/start/members-and-roles" },
