@@ -12802,6 +12802,14 @@
         },
         "x-orvano-role": "developer",
         "x-orvano-agent-scope": "database.write",
+        "x-mcp": {
+          "tool": "plan_migration",
+          "title": "Plan a migration",
+          "description": "Plan a change to the project's tables. Nothing changes yet: the answer is the plan with its id (mig_...), the SQL, warnings and confirm (names a destructive plan drops). Read the warnings, then call apply_migration with the id.\nSend operations, run in order, each an object with type and its fields:\n- create_table: table. Makes the table with the system columns id, created_at, updated_at and owner_id; add your columns with add_column.\n- add_column: table, column, column_type (text, integer, decimal, boolean, datetime, json, enum, file or relation), optional required (true refuses null), unique, default (JSON of the column's type; \"now\" for datetime), values (for enum), references and on_delete (restrict, cascade or set_null, for relation).\n- rename_table: table, new_name. rename_column: table, column, new_name.\n- alter_column: table, column, then required, default or drop_default.\n- drop_column: table, column. drop_table: table. Both are destructive.\n- create_index: table, columns (1 to 8), optional unique. drop_index: table, index.\n- set_rules: table, rules { read, create, update, delete } (see set_table_permissions).\nNames are lowercase snake_case. A new table is closed to everyone but admins until rules open it.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false
+        },
         "x-orvano-errors": [
           "agent_token.dry_run_only",
           "agent_token.expired",
@@ -13564,6 +13572,14 @@
         },
         "x-orvano-role": "developer",
         "x-orvano-agent-scope": "database.write",
+        "x-mcp": {
+          "tool": "apply_migration",
+          "title": "Apply a migration",
+          "description": "Apply a planned migration by its id (mig_...) from plan_migration or set_table_permissions. It runs in one transaction and answers the applied migration. A plan that drops data (destructive) or changes permission rules is refused with agent.approval_required unless your token may apply it: a person then applies it from the console or with orvano db migrate up. A plan made before another migration applied is stale: plan it again. After applying, call describe_schema to see the result.",
+          "read_only": false,
+          "destructive": true,
+          "idempotent": false
+        },
         "x-orvano-errors": [
           "agent.approval_required",
           "agent_token.dry_run_only",
@@ -13775,6 +13791,14 @@
         },
         "x-orvano-role": "viewer",
         "x-orvano-agent-scope": "database.read",
+        "x-mcp": {
+          "tool": "describe_schema",
+          "title": "Describe the schema",
+          "description": "Read the project's database schema: its version and every table with its columns (name, type, required, unique, default, enum values, relation target), its indexes and its permission rules (who may read, create, update and delete rows). Every table has the system columns id, created_at, updated_at and owner_id. Call this before you plan a migration or query rows, so you use real table and column names. To change the schema, call plan_migration and then apply_migration.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
         "x-orvano-errors": [
           "agent_token.expired",
           "agent_token.invalid",
@@ -14493,6 +14517,14 @@
         },
         "x-orvano-role": "viewer",
         "x-orvano-agent-scope": "database.read",
+        "x-mcp": {
+          "tool": "query_rows",
+          "title": "Query rows",
+          "description": "Read rows of one table, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). An agent token without admin reads as a guest, so it sees only rows the table's read rule allows to guests.\nfilter: conditions joined by commas, each column.op.value, with op eq, neq, gt, gte, lt, lte, contains, in.(a,b) or is_null.true; quote a value holding , ( ) or \" in double quotes. Example: done.eq.false,title.contains.milk\nsort: up to 3 columns separated by commas, - before a column for descending. Example: -created_at\nselect: the fields to answer, separated by commas: column names, * for all, and related rows one level deep as column(fields).\nUse describe_schema first for the column names.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
         "x-orvano-errors": [
           "agent_token.expired",
           "agent_token.invalid",
@@ -15141,6 +15173,14 @@
         },
         "x-orvano-role": "developer",
         "x-orvano-agent-scope": "database.write",
+        "x-mcp": {
+          "tool": "insert_rows",
+          "title": "Insert rows",
+          "description": "Insert 1 to 1,000 rows into one table in one transaction: every row is checked first, then all are inserted or none. Send rows as a list of objects keyed by column name; leave out id, created_at, updated_at and owner_id. A required column without a default must be sent. An agent token without admin writes as a guest, so the table's create rule must allow guests. Answers the new rows in input order. Use select to choose the answered fields.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false
+        },
         "x-orvano-errors": [
           "agent_token.dry_run_only",
           "agent_token.expired",
@@ -16368,6 +16408,305 @@
         ]
       }
     },
+    "/v1/db/tables/{table}/rules": {
+      "post": {
+        "tags": [
+          "table"
+        ],
+        "summary": "Plan new permission rules for one table: a migration with one set_rules operation. Apply it with migration.apply.",
+        "operationId": "table.plan_rules",
+        "parameters": [
+          {
+            "name": "table",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRulesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationBody"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotency-Replayed": {
+                "$ref": "#/components/headers/Idempotency-Replayed"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "db.limit_reached",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "db.migration_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "database.write",
+        "x-mcp": {
+          "tool": "set_table_permissions",
+          "title": "Plan table permissions",
+          "description": "Plan new permission rules for one table. This only plans: it answers a migration (mig_...) holding one set_rules operation, with warnings such as exposes (the rule opens rows to the public) and breaking (callers lose access). Read them, then call apply_migration with the id. Send any of read, create, update and delete, each a list of principals: any (everyone), guests (callers with no user), users (any signed in user), owner (the user in the row's owner_id), user:usr_... (one user) or label:<label> (users with that label). Left out keeps that rule; an empty list allows nobody. update and delete also need read. Applying rule changes needs a token with admin; otherwise a person applies the plan.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false
+        },
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "db.limit_reached",
+          "db.migration_invalid",
+          "project.mismatch",
+          "project.not_found",
+          "project.required"
+        ],
+        "x-orvano-sdk": {
+          "group": "table",
+          "method": "plan_rules",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      }
+    },
     "/v1/db/types": {
       "get": {
         "tags": [
@@ -16539,6 +16878,14 @@
         },
         "x-orvano-role": "viewer",
         "x-orvano-agent-scope": "database.read",
+        "x-mcp": {
+          "tool": "generate_types",
+          "title": "Generate row types",
+          "description": "Generate the project's row types from its live schema, so the code you write uses real table and column names and types. Pass lang ts for a TypeScript file or dart for a Dart file. The answer holds file_name (orvano-types.ts or orvano_types.dart), schema_version and content, the whole file: write content to that file in the app, replacing the old one. Call it again after every applied migration. It is the same file orvano types writes.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
         "x-orvano-errors": [
           "agent_token.expired",
           "agent_token.invalid",
@@ -24465,6 +24812,219 @@
         ]
       }
     },
+    "/v1/project/overview": {
+      "get": {
+        "tags": [
+          "project"
+        ],
+        "summary": "Get an overview of the project for an agent or a person: the project, the caller, the URLs, the tables in short and next steps.",
+        "operationId": "project.get_overview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOverviewBody"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "none",
+        "x-mcp": {
+          "tool": "get_project_overview",
+          "title": "Project overview",
+          "description": "Start here. Answers the project you work in, who you are (your token's name, scopes, whether it may only dry run, when it expires, and your issuer's role), the API, MCP and console URLs, a short list of the tables with their columns and permission rules (when your token may read the database), and next steps. Call it first, and again when you are unsure what you may do.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true
+        },
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.role_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required"
+        ],
+        "x-orvano-sdk": {
+          "group": "project",
+          "method": "get_overview",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ]
+      }
+    },
     "/v1/projects": {
       "get": {
         "tags": [
@@ -31719,6 +32279,187 @@
         "pattern": "^org_[0-9a-hjkmnp-tv-z]{26}$",
         "type": "string"
       },
+      "OverviewCaller": {
+        "required": [
+          "type",
+          "id",
+          "name",
+          "role",
+          "scopes",
+          "dry_run_only",
+          "expires_at"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scopes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "dry_run_only": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OverviewDatabase": {
+        "required": [
+          "version",
+          "updated_at",
+          "tables"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewTable"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OverviewProject": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ProjectId"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OverviewRules": {
+        "required": [
+          "read",
+          "create",
+          "update",
+          "delete"
+        ],
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "create": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "delete": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OverviewTable": {
+        "required": [
+          "name",
+          "columns",
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "$ref": "#/components/schemas/OverviewRules"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OverviewUrls": {
+        "required": [
+          "api",
+          "mcp",
+          "console"
+        ],
+        "type": "object",
+        "properties": {
+          "api": {
+            "type": "string"
+          },
+          "mcp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "console": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PasscodeSignInRequest": {
         "required": [
           "email",
@@ -31839,6 +32580,54 @@
             "items": {
               "$ref": "#/components/schemas/MigrationOperation"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanRulesRequest": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "create": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "delete": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false
@@ -32012,6 +32801,44 @@
       "ProjectId": {
         "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$",
         "type": "string"
+      },
+      "ProjectOverviewBody": {
+        "required": [
+          "project",
+          "caller",
+          "urls",
+          "database",
+          "next_steps"
+        ],
+        "type": "object",
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/OverviewProject"
+          },
+          "caller": {
+            "$ref": "#/components/schemas/OverviewCaller"
+          },
+          "urls": {
+            "$ref": "#/components/schemas/OverviewUrls"
+          },
+          "database": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OverviewDatabase"
+              }
+            ]
+          },
+          "next_steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "PublicJwk": {
         "required": [

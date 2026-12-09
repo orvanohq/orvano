@@ -23,6 +23,10 @@ internal sealed record DbTypes(string Lang, int SchemaVersion, string FileName, 
 /// <summary><c>GET /v1/db/types</c> (spec 0036, AC-1): the project's row types in TypeScript or Dart.</summary>
 internal static class TypeEndpoints
 {
+    private const string GenerateTypesTool = """
+        Generate the project's row types from its live schema, so the code you write uses real table and column names and types. Pass lang ts for a TypeScript file or dart for a Dart file. The answer holds file_name (orvano-types.ts or orvano_types.dart), schema_version and content, the whole file: write content to that file in the app, replacing the old one. Call it again after every applied migration. It is the same file orvano types writes.
+        """;
+
     public static void Map(RouteGroupBuilder db)
     {
         db.MapGet("/types", GetTypesAsync)
@@ -30,7 +34,8 @@ internal static class TypeEndpoints
             .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("schema.types")
             .WithSummary("Generate the project's row types from its live schema, as a TypeScript (lang=ts) or Dart (lang=dart) file. This is what `orvano types` writes.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound)
+            .McpTool("generate_types", "Generate row types", GenerateTypesTool);
     }
 
     private static async Task<Results<Ok<DbTypes>, ProblemResult>> GetTypesAsync(
