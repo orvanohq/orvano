@@ -5,6 +5,8 @@
 
 > Amended 2026-12-09 on rebasing onto [spec 0032](../0032-rows-api/index.md): the seven management row twins (`table_row.list`, `table_row.get`, `table_row.count` with `database.read`; `table_row.create`, `table_row.create_many`, `table_row.update`, `table_row.delete` with `database.write`) also carry `.AllowsAgents(...)`, so AC-10's list is fifteen operations and `orvano db rows` works with an agent token. An agent on a twin runs under the rules unless it holds `admin`, exactly as on the client row endpoints.
 
+> Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): `schema.types` carries `.AllowsAgents(ApiScopes.DatabaseRead)`, so AC-10's list grows by one operation and an agent (or the MCP `generate_types` tool) can generate types.
+
 ## Summary
 
 This spec gives coding agents their own credential, so an agent never holds a server key or a person's CLI login. A person (a developer or admin) issues an agent token (`ora_…`) for one project, with a name (the agent's name), a list of scopes (named permissions such as `database.write`), an expiry (8 hours by default, 30 days at most) and an optional "dry run only" flag. The token is shown once, stored only as a hash, and can be revoked at any time. Every call it makes is checked twice: against its own scopes, and against the issuing person's current role, so it never does more than that person could do today. Without the `admin` scope it obeys the table permission rules like a signed out visitor. Every change it makes is written to the audit log under the agent's name. Building it means a new `Ai` module with one table, one pipeline stage, a few changes to the `Authorize` stage, seven endpoints, a console section, CLI commands, SDK support and a docs page.

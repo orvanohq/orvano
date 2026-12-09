@@ -7,6 +7,8 @@
 
 > Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): handoff row 38 is done: `ora_` tokens are accepted by `login --token`, `ORVANO_TOKEN` and the saved credential (`^(orl|ora)_[0-9a-hjkmnp-tv-z]{48}$`); `whoami`, `logout`, `link` and `db migrate` work with one, bound to its own project (another one answers `cli.project_mismatch`), and the commands that need a person answer `cli.agent_token_not_allowed`. `orvano agent-tokens create|list|revoke` manages tokens, and the CLI quickstart offers an agent token for CI jobs that only add tables and columns (a drop still needs a person's CLI login).
 
+> Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): the CLI gains `orvano types --lang ts|dart [--out <file>]` (hand written over `schema.types`) and the code `cli.input_invalid` (exit `6`), answered when `--out` names a folder.
+
 ## Summary
 
 This spec gives the `orvano` binary its first real commands: `login`, `logout`, `whoami`, `link` and `db migrate new|up|status`. It also fixes the rules every later command follows: `--json` output, `--dry-run`, a non interactive mode, documented exit codes, and the API's `hint` on every error. Signing in works like the GitHub CLI. The CLI shows a short code, you approve it in the console in your browser, and the CLI receives its own token. That token is a "CLI login": tied to your account, carrying your role, ending after 30 idle days or 90 days at most, and revocable at any time. CI uses the same kind of token, printed once by `orvano login --print-token`. Building it means a few new Auth endpoints, one console approval page, the CLI itself, and docs. Because it mints a credential with your full console role, this feature runs at the Beta tier (`/check verify`, then `/test`).

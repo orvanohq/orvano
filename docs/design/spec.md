@@ -164,7 +164,7 @@ Status: **locked** for v1.
 - **Permissions:** table-level rules per action (`any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`), where `owner` means "only the row's owner", via an `owner_id` column set on create. Stored in the schema document and set by the `set_rules` migration operation; compiled to Postgres RLS. Each request runs through `ICallerDatabase`, in a transaction with `SET LOCAL role` and `SET LOCAL orvano.claims` (spec 0030).
 - **Transactions:** server-side only (server API keys and functions) through `POST /v1/db/transactions`. Client SDKs do single writes and bulk inserts.
 - **Schema changes:** only through migrations (console, CLI or MCP each create one). Each has `plan` (SQL preview, destructive-change warning) and `apply`; a plan has an ID, expires after 24 hours, and goes stale when the schema moves on (spec 0028). Dropping a column or table always needs an explicit confirmation; for agents it goes to the approval queue.
-- **Typed clients:** `orvano types` generates Dart and TypeScript models.
+- **Typed clients:** `orvano types` generates Dart and TypeScript models from the schema document through `GET /v1/db/types`, the one generator the MCP tool shares (spec 0036).
 - **Backups:** nightly `pg_dump` to local disk or S3 with configurable retention; `orvano db backup` and `orvano db restore` in the CLI.
 - **Console:** spreadsheet-style table editor (rows edited in a side sheet; inline cell editing is deferred, spec 0037), schema editor, migration history with diffs, read-only SQL console (SELECT only, run in a read-only transaction with a statement timeout).
 - **Later:** per-row permission lists, aggregations, many-to-many helpers, vector and full-text search, client-side transactions, read replicas, branching.
@@ -370,7 +370,7 @@ export default async function Page() {
 }
 ```
 
-Typed tables: `orvano types --lang dart|ts` generates row types, so `from<Post>('posts')` is fully typed. Versioning is SemVer per package, with one compatibility table mapping SDK versions to API versions.
+Typed tables: `orvano types --lang dart|ts` generates row types. In TypeScript `createClient<Database>(...)` makes `db.from('posts')` infer every column and narrow the row to the `select` it names (`from<Post>('posts')` still works alone); in Dart `db.table(Tables.posts).where(Tables.posts.published.eq(true))` builds typed queries and `db.from('posts')` builds them on maps (spec 0036). Versioning is SemVer per package, with one compatibility table mapping SDK versions to API versions.
 
 ## CLI
 
@@ -385,7 +385,7 @@ Status: **locked** for v1. `orvano` is a single native binary built with .NET 10
 | `orvano plan` / `orvano apply` | Diff `orvano.json` and migrations against the linked project, then apply |
 | `orvano db migrate new\|up\|status`, `orvano db pull` | Migration workflow; pull a dashboard-made schema into files |
 | `orvano db rows list\|get\|count\|insert\|update\|delete` | Read and change a table's rows as a project member |
-| `orvano types --lang dart\|ts\|cs --out <dir>` | Generate typed models |
+| `orvano types --lang dart\|ts [--out <file>]` | Generate typed models (stdout by default; `cs` comes later, spec 0036) |
 | `orvano functions create\|deploy\|invoke\|logs` | Function lifecycle |
 | `orvano sites deploy\|list\|promote\|rollback` | Hosting |
 | `orvano storage ls\|cp\|rm` | Files |
