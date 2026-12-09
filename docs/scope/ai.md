@@ -16,7 +16,7 @@ Spec [0033](../specs/0033-agent-tokens/index.md)
   - [x] Surfaces: contract and SDKs, console section, CLI (AC-2, AC-22 to AC-25)
   - [x] Close: docs page and sample, smoke test, amendments, metrics (AC-26)
 - [x] Verify it: `/check verify agent tokens`
-- [ ] Test it: `/test agent tokens`
+- [x] Test it: `/test agent tokens`
 
 ### 39. MCP server v0 · needs a decision
 The first agent thread: an MCP server inside the API with the discover and database tools.
