@@ -15,7 +15,7 @@ Spec [0033](../specs/0033-agent-tokens/index.md)
   - [x] The safety rules: issuer cap, permission rules, dry run only, apply refusals, own audit events, ending (AC-11, AC-13 to AC-15, AC-17 to AC-19)
   - [x] Surfaces: contract and SDKs, console section, CLI (AC-2, AC-22 to AC-25)
   - [x] Close: docs page and sample, smoke test, amendments, metrics (AC-26)
-- [ ] Verify it: `/check verify agent tokens`
+- [x] Verify it: `/check verify agent tokens`
 - [ ] Test it: `/test agent tokens`
 
 ### 39. MCP server v0 · needs a decision
