@@ -32,10 +32,18 @@ The spreadsheet style page for browsing and editing rows, the console's most use
 **Done when:** the console shows the table list and a row grid with filter, sort, paging, insert, edit and delete, matching the `TableEditor` mockup; relation and enum cells render properly; empty and error states show.
 - [ ] Design it (spec): `/architect table editor`
 
-### 34. Schema, permissions & migrations pages · needs a decision
+### 34. Schema, permissions & migrations pages · in-progress
 The console tabs for changing a table's shape and rules, with every change shown as a migration first.
 **Done when:** the console can add and change columns, indexes and table rules, each shown as a migration plan before it applies; the migration history lists every migration with its diff; a destructive change asks the person to type the name.
-- [ ] Design it (spec): `/architect schema, permissions & migrations pages`
+Spec [0034](../specs/0034-schema-pages/index.md)
+- [x] Design it (spec): `/architect schema, permissions & migrations pages`
+- [ ] Build it: `/develop schema, permissions & migrations pages`
+  - [ ] The thread: the Database area, the Schema tab and Add column planned, reviewed and applied (AC-1 to AC-3, AC-9, AC-12)
+  - [ ] Columns, tables and indexes: every type and default, edit, drop with typed names, Test run, errors (AC-4 to AC-7, AC-10 to AC-13)
+  - [ ] The Permissions tab (AC-8)
+  - [ ] The Migrations page and sheet (AC-14, AC-15)
+  - [ ] Roles, accessibility, docs and close (AC-16 to AC-18)
+- [ ] Verify it: `/check verify schema, permissions & migrations pages`
 
 ### 35. Read only SQL console · needs a decision
 A place to run queries against a project without any risk of changing data.
