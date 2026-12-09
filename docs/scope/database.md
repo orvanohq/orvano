@@ -36,12 +36,20 @@ Several writes that succeed or fail together, for server keys and functions only
 **Done when:** `POST /v1/db/transactions` runs several writes atomically; a failed step rolls back all of them; client tokens are refused.
 - [ ] Design it (spec): `/architect server transactions`
 
-### 33. Table editor · needs a decision
+### 33. Table editor · in-progress
 The spreadsheet style page for browsing and editing rows, the console's most used screen.
 **Done when:** the console shows the table list and a row grid with filter, sort, paging, insert, edit and delete, matching the `TableEditor` mockup; relation and enum cells render properly; empty and error states show.
 Hand over from spec 0034: the Rows tab goes first in `databaseTabs` (`src/shell/nav.ts`); the landing with `?table=` becomes the grid; table links in the panel point at Rows instead of Schema; row counts join the panel (no endpoint gives them before the Rows API).
 Hand over from spec 0032: the grid reads and writes through the management twins under `/v1/db/tables/{table}/rows` (list, count, get, create, bulk, update, delete; members bypass rules, viewers read, developers change), `select` with expansions for relation cells, and `row.count` for the counts.
-- [ ] Design it (spec): `/architect table editor`
+Spec [0037](../specs/0037-table-editor/index.md) · code in `console/src/database/rows/` and `server/src/Modules/Orvano.Modules.Database/Schema/`
+- [x] Design it (spec): `/architect table editor`
+- [ ] Build it: `/develop table editor`
+  - [ ] The thread: the Rows tab first on the landing route, the grid, paging and the count (AC-1, AC-4, AC-7)
+  - [ ] Cells, relation chips and enum badges; filter and sort chips in the address (AC-5, AC-6, AC-8, AC-9)
+  - [ ] The row sheet: view, insert, edit, every input, the relation picker, errors, delete (AC-10 to AC-16)
+  - [ ] `schema.stats` and the panel's estimated counts (AC-2, AC-3)
+  - [ ] States, roles, accessibility and close: docs, contract and SDKs, amendments (AC-17 to AC-20)
+- [ ] Verify it: `/check verify table editor`
 
 ### 34. Schema, permissions & migrations pages · done
 The console tabs for changing a table's shape and rules, with every change shown as a migration first.
@@ -85,3 +93,8 @@ Generated row types and the chained query style in the SDKs, so app code is type
 - **Optimistic concurrency**: `If-Match` on row updates and deletes (spec 0032)
 - **Events for cascaded changes**: events for rows a cascade deletes or nulls (spec 0032)
 - **A per project limit on concurrent row requests**: so one project cannot take every connection (spec 0032)
+- **Inline cell editing in the grid**: changing a value in place instead of in the row sheet (spec 0037)
+- **CSV import and export**: loading and saving a table's rows as a file from the console (spec 0037)
+- **View rows as an app user**: the grid under a chosen user's rules instead of a member's bypass (spec 0037)
+- **Saved grid views and column choices**: named filters, hidden, reordered or resized columns (spec 0037)
+- **A bulk delete endpoint**: deleting many rows in one request (spec 0037)
