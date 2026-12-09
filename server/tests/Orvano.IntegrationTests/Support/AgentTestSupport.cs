@@ -21,8 +21,8 @@ public static class AgentTestSupport
     }
 
     /// <summary>A request signed with an agent token, and nothing else.</summary>
-    public static HttpRequestMessage AsAgent(HttpMethod method, string path, string? token, string? project = null, object? json = null, bool dryRun = false) =>
-        WithDryRun(KeyTestSupport.WithKey(method, path, token, project, json), dryRun);
+    public static HttpRequestMessage AsAgent(HttpMethod method, string path, string? token, string? project = null, object? json = null, bool dryRun = false, string? peer = null) =>
+        WithDryRun(KeyTestSupport.WithKey(method, path, token, project, json, peer: peer), dryRun);
 
     private static HttpRequestMessage WithDryRun(HttpRequestMessage request, bool dryRun)
     {
