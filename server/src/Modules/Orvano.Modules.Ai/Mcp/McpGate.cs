@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -8,6 +9,7 @@ using Microsoft.Net.Http.Headers;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.InProcess;
+using Orvano.Infrastructure.Api.Requests;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Mcp;
@@ -28,18 +30,25 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!IsMcpEndpoint(context))
+        if (!ApiPaths.IsMcp(context.Request.Path))
         {
             await next(context).ConfigureAwait(false);
             return;
         }
 
+        // Turned off, /mcp answers 404 to every method, before routing could answer 405.
         var settings = options.CurrentValue.Mcp;
         var writer = ProblemWriter.For(context);
         if (!settings.Enabled)
         {
             context.SetEndpoint(null);
             await writer.WriteAsync(context, PlatformErrors.RouteNotFound, $"No route matches {context.Request.Method} {context.Request.Path}.").ConfigureAwait(false);
+            return;
+        }
+
+        if (!IsMcpEndpoint(context))
+        {
+            await next(context).ConfigureAwait(false);
             return;
         }
 
@@ -151,7 +160,15 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
             response.ContentType = type;
         }
 
-        await response.Body.WriteAsync(answer.Body, context.RequestAborted).ConfigureAwait(false);
+        // The problem names the outer request, the one the caller can quote, not the in process check.
+        var body = answer.Body;
+        if (context.Features.Get<RequestContextFeature>() is { } outer && JsonNode.Parse(body) is JsonObject problem && problem.ContainsKey("request_id"))
+        {
+            problem["request_id"] = outer.RequestId.ToString();
+            body = JsonSerializer.SerializeToUtf8Bytes(problem, McpJson.Default.JsonObject);
+        }
+
+        await response.Body.WriteAsync(body, context.RequestAborted).ConfigureAwait(false);
     }
 }
 

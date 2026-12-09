@@ -17,7 +17,6 @@ using Orvano.Modules.Ai.Overview;
 using Orvano.Modules.Ai.Persistence;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
-using Orvano.Wire.Mcp;
 
 namespace Orvano.Modules.Ai;
 
@@ -53,7 +52,6 @@ public static class AiModule
         services.AddSchedule(AiJobs.TrimAgentTokens.Kind, AiJobs.TrimCron, AiJobs.TrimAgentTokens, NoPayload.Value);
 
         // The MCP server at /mcp (spec 0035): its gate stage, the tool catalog and runner, the SDK in stateless mode.
-        services.AddErrors([.. McpErrors.All]);
         McpServerSetup.Add(services);
         return services;
     }

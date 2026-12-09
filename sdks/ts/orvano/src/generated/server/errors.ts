@@ -133,6 +133,14 @@ export type OrvanoErrorCode =
   | "idempotency.response_unavailable"
   /** Internal error */
   | "internal.error"
+  /** Agent token required */
+  | "mcp.agent_token_required"
+  /** Tool arguments invalid */
+  | "mcp.argument_invalid"
+  /** Origin not allowed */
+  | "mcp.origin_forbidden"
+  /** Tool result too large */
+  | "mcp.result_too_large"
   /** Invalid cursor */
   | "pagination.cursor_invalid"
   /** Invalid limit */

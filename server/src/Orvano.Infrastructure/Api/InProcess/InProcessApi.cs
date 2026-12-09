@@ -113,6 +113,11 @@ public sealed class InProcessApi : IDisposable
         ActivityContext parent, CancellationToken cancellationToken)
     {
         using var activity = _activities.StartActivity(ActivityName, ActivityKind.Internal, parent);
+        if (activity is not null && request.Features.TryGetValue(typeof(McpToolCallFeature), out var tool) && tool is McpToolCallFeature mcp)
+        {
+            activity.SetTag("orvano.mcp.tool", mcp.Tool);
+        }
+
         var features = new FeatureCollection();
         var requestFeature = new HttpRequestFeature
         {

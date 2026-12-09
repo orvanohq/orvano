@@ -13,6 +13,8 @@ It starts Postgres 17 and Mailpit with Testcontainers, starts the OIDC stub prov
 {"url":"http://127.0.0.1:<port>","project":"prj_…","server_key":"ork_…","mailpit_url":"http://127.0.0.1:<port>","redirect_url":"http://app.localhost/auth","oauth_providers":"google apple","oidc_url":"http://127.0.0.1:<port>","app_scheme":"com.orvano.example"}
 ```
 
+The file also holds `forwarding_key`, `cli_token`, and three agent tokens: `agent_token` (`database.read`), `agent_token_cli` (`database.read`, `database.write`) and `agent_token_mcp` (`database.read`, `database.write`, `admin`, for the live MCP check of spec 0035).
+
 | Option | What it does |
 |---|---|
 | `--out <file>` | Where to write the file (default `.sdk-test-server.json` at the root, git ignored) |

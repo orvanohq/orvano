@@ -468,6 +468,10 @@ public static class ContractCases
             }), ct),
             ["migration.apply"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/db/migrations/{planned}/apply", admin, project, new { }), ct),
             ["migration.discard"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/db/migrations/{planned}", admin, project), ct),
+            // Spec 0035: the two operations the MCP server adds.
+            ["table.plan_rules"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/tables/posts/rules", admin, project,
+                new { read = new[] { "guests" }, create = new[] { "users" }, description = "Open posts" }), ct),
+            ["project.get_overview"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/project/overview", admin, project), ct),
             ["row.list"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts?limit=1", key, project), ct),
             ["row.count"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts/count", key, project), ct),
             ["row.get"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, $"/v1/db/posts/{row}", key, project), ct),
