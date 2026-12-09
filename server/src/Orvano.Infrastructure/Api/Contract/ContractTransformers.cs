@@ -306,6 +306,9 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
     /// <summary>A temporary extension on an object schema: the properties the server leaves out when they are null.</summary>
     internal const string OmitNullExtension = "x-orvano-omit-null";
 
+    /// <summary>A temporary extension on a <see cref="FreeFormObjectAttribute"/> schema, which the post pass turns into <c>additionalProperties: true</c>.</summary>
+    internal const string FreeFormExtension = "x-orvano-free-form";
+
     private static readonly NullabilityInfoContext Nullability = new();
 
     public async Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
@@ -363,6 +366,26 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
         }
 
         var info = context.JsonTypeInfo;
+
+        // Spec 0032: a list of free form objects (rows) refers to their named schema; the framework drops a converter
+        // type's items.
+        if (info.Kind == JsonTypeInfoKind.Enumerable && info.ElementType is { } element && element.GetCustomAttribute<FreeFormObjectAttribute>() is not null)
+        {
+            schema.Items = await context.GetOrCreateSchemaAsync(element, null, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Spec 0032: an object whose keys are data (a row's columns), not a fixed set of properties.
+        if (info.Type.GetCustomAttribute<FreeFormObjectAttribute>() is not null)
+        {
+            schema.Type = JsonSchemaType.Object;
+            schema.Properties = null;
+            schema.Required = null;
+            schema.AdditionalProperties = null;
+            schema.Extensions ??= new Dictionary<string, IOpenApiExtension>();
+            schema.Extensions[FreeFormExtension] = new JsonNodeExtension(JsonValue.Create(true)!);
+            return;
+        }
 
         // Spec 0009: a secret is a write only password string; its converter hides it from the framework.
         if (info.Type == typeof(SecretValue))
@@ -443,7 +466,7 @@ internal sealed class SchemaNames
             return null;
         }
 
-        if (OrvanoId.FindByType(type) is not null)
+        if (OrvanoId.FindByType(type) is not null || type.GetCustomAttribute<FreeFormObjectAttribute>() is not null)
         {
             name = type.Name;
         }

@@ -37,6 +37,7 @@ internal static partial class ContractPostPass
         Tags(document);
         Prune(document, schemas);
         CloseAndRequire(document, schemas);
+        OpenFreeForms(schemas);
         CloseNamedEnums(schemas);
         RemoveExtension(document, ContractSchemaTransformer.OmitNullExtension);
         RemoveExtension(document, ContractOperationTransformer.ErrorStatusesExtension);
@@ -46,6 +47,18 @@ internal static partial class ContractPostPass
         RemoveExtension(document, ContractOperationTransformer.ProjectExtension);
         RemoveExtension(document, ContractOperationTransformer.IgnoresIdempotencyExtension);
         Order(document);
+    }
+
+    // Spec 0032: a free form object (a row) takes any keys, and says so.
+    private static void OpenFreeForms(JsonObject schemas)
+    {
+        foreach (var (_, node) in schemas)
+        {
+            if (node is JsonObject schema && schema.Remove(ContractSchemaTransformer.FreeFormExtension))
+            {
+                schema["additionalProperties"] = true;
+            }
+        }
     }
 
     // A named enum is generated from its first use, so a nullable first use (OnDelete? in spec 0028) leaves null in the

@@ -32,7 +32,7 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
         "diff IS NULL OR (jsonb_typeof(diff) = 'object' AND diff ? 'before' AND diff ? 'after' AND diff - 'before' - 'after' = '{}'::jsonb " +
         "AND jsonb_typeof(diff -> 'before') IN ('object', 'null') AND jsonb_typeof(diff -> 'after') IN ('object', 'null'))";
 
-    private const string ActorCheck = "actor_type = 'system' OR actor_id IS NOT NULL";
+    private const string ActorCheck = "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL";
 
     public DbSet<OutboxEventRecord> OutboxEvents => Set<OutboxEventRecord>();
 

@@ -32,6 +32,7 @@ envelope:
             - "user"
             - "api_key"
             - "agent"
+            - "anonymous"
         id:
           type:
             - "string"
@@ -387,6 +388,59 @@ events:
       required:
         - "account_id"
         - "client_name"
+      additionalProperties: false
+  - type: "db.row.created"
+    summary: "A row was created"
+    description: "Sent when the Rows API creates a row, once per row of a bulk insert. row holds every column of the new row in the Rows API's wire format; the resource is the table's name."
+    resource: "table"
+    payload:
+      type: "object"
+      properties:
+        table:
+          type: "string"
+        row: {}
+      required:
+        - "table"
+        - "row"
+      additionalProperties: false
+  - type: "db.row.deleted"
+    summary: "A row was deleted"
+    description: "Sent when the Rows API deletes a row. Rows a cascade deletes or sets to null send no event. row holds every column of the deleted row; the resource is the table's name."
+    resource: "table"
+    payload:
+      type: "object"
+      properties:
+        table:
+          type: "string"
+        row: {}
+      required:
+        - "table"
+        - "row"
+      additionalProperties: false
+  - type: "db.row.updated"
+    summary: "A row was updated"
+    description: "Sent when the Rows API updates a row, even when no value changed. row holds every column after the change, changed the columns the request sent, and old_owner_id the owner before it; the resource is the table's name."
+    resource: "table"
+    payload:
+      type: "object"
+      properties:
+        table:
+          type: "string"
+        row: {}
+        changed:
+          type: "array"
+          items:
+            type: "string"
+        old_owner_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "table"
+        - "row"
+        - "changed"
+        - "old_owner_id"
       additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"

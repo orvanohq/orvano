@@ -1,14 +1,17 @@
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
 namespace Orvano.Modules.Database;
 
-/// <summary>The instruments on the <c>Orvano.Database</c> meter (spec 0028, "Observability"). Dry runs are never counted.</summary>
+/// <summary>The instruments on the <c>Orvano.Database</c> meter (spec 0028, "Observability"; spec 0032 adds the row requests). Dry runs of a migration are never counted.</summary>
 internal sealed class DatabaseMetrics
 {
     public const string MeterName = "Orvano.Database";
 
     private readonly Counter<long> _migrations;
     private readonly Histogram<double> _duration;
+    private readonly Counter<long> _rowRequests;
+    private readonly Histogram<double> _rowDuration;
 
     public DatabaseMetrics(IMeterFactory meterFactory)
     {
@@ -16,9 +19,18 @@ internal sealed class DatabaseMetrics
         var meter = meterFactory.Create(MeterName);
         _migrations = meter.CreateCounter<long>("orvano.db.migrations", description: "Migrations by outcome: planned, applied, failed, stale, discarded or trimmed.");
         _duration = meter.CreateHistogram<double>("orvano.db.migration.duration", unit: "s", description: "Time of one apply's statements, by outcome.");
+        _rowRequests = meter.CreateCounter<long>("orvano.db.rows.requests", description: "Rows API requests by operation, access (rules or bypass) and outcome (spec 0032).");
+        _rowDuration = meter.CreateHistogram<double>("orvano.db.rows.duration", unit: "s", description: "Time of one Rows API request, by operation, access and outcome.");
     }
 
     public void Counted(string outcome, long count = 1) => _migrations.Add(count, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void RowRequest(string operation, string access, string outcome, TimeSpan duration)
+    {
+        var tags = new TagList { { "operation", operation }, { "access", access }, { "outcome", outcome } };
+        _rowRequests.Add(1, tags);
+        _rowDuration.Record(duration.TotalSeconds, tags);
+    }
 
     public void Ran(string outcome, TimeSpan duration) => _duration.Record(duration.TotalSeconds, new KeyValuePair<string, object?>("outcome", outcome));
 }

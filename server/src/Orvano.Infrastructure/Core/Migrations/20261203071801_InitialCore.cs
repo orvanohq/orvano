@@ -114,7 +114,7 @@ namespace Orvano.Infrastructure.Core.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_dead_events", x => new { x.consumer, x.event_id });
-                    table.CheckConstraint("ck_dead_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_dead_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                 });
 
             migrationBuilder.CreateTable(
@@ -169,7 +169,7 @@ namespace Orvano.Infrastructure.Core.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_events", x => x.position);
-                    table.CheckConstraint("ck_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                 });
 
             migrationBuilder.CreateTable(
@@ -246,7 +246,7 @@ namespace Orvano.Infrastructure.Core.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_outbox_events", x => x.id);
-                    table.CheckConstraint("ck_outbox_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_outbox_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                     table.CheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
                 });
 

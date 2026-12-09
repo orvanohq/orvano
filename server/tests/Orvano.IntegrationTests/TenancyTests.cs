@@ -566,5 +566,9 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The outbox is broken on purpose.");
+
+        public Task WriteManyAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId,
+            IReadOnlyList<(string? Resource, T Payload)> items, DateTimeOffset occurredAt, bool anonymous, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The outbox is broken on purpose.");
     }
 }

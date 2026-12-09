@@ -25,7 +25,8 @@ public sealed class PageRequest
     /// <summary>The largest <c>limit</c>.</summary>
     public const int MaxLimit = 200;
 
-    private const int MaxCursorLength = 1024;
+    /// <summary>The longest cursor a list takes unless its endpoint says otherwise with <c>WithCursorLimit</c>.</summary>
+    public const int DefaultMaxCursorLength = 1024;
 
     private PageRequest(int limit, JsonElement[]? after, string fingerprint)
     {
@@ -61,7 +62,8 @@ public sealed class PageRequest
         JsonElement[]? after = null;
         if (query.TryGetValue("cursor", out var cursors))
         {
-            after = (cursors.Count == 1 ? Cursor.Decode(cursors[0], fingerprint, MaxCursorLength) : null) ?? throw InvalidCursor();
+            var maxLength = context.GetEndpoint()?.Metadata.GetMetadata<CursorLimitMetadata>()?.MaxLength ?? DefaultMaxCursorLength;
+            after = (cursors.Count == 1 ? Cursor.Decode(cursors[0], fingerprint, maxLength) : null) ?? throw InvalidCursor();
         }
 
         return ValueTask.FromResult<PageRequest?>(new PageRequest(limit, after, fingerprint));
@@ -83,9 +85,9 @@ public sealed class PageRequest
 
     /// <summary>
     /// Builds the page from <see cref="Limit"/> plus one fetched rows: drops the extra row and encodes the last kept
-    /// row's sort keys (strings, numbers, IDs or timestamps) as <c>next_cursor</c>, or null on the last page.
+    /// row's sort keys (strings, numbers, booleans, nulls, IDs or timestamps) as <c>next_cursor</c>, or null on the last page.
     /// </summary>
-    public Page<T> ToPage<T>(IReadOnlyList<T> rows, Func<T, object[]> keys)
+    public Page<T> ToPage<T>(IReadOnlyList<T> rows, Func<T, object?[]> keys)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(keys);
@@ -121,9 +123,26 @@ public sealed class PageRequest
 /// The cursor format: base64url (no padding) of <c>{"v":1,"f":"&lt;fingerprint&gt;","k":[...]}</c>. Opaque and not
 /// signed; the fingerprint ties it to its query.
 /// </summary>
+/// <summary>The longest cursor an endpoint's list takes, set with <see cref="CursorLimits.WithCursorLimit{TBuilder}"/>.</summary>
+/// <param name="MaxLength">The longest cursor in characters.</param>
+public sealed record CursorLimitMetadata(int MaxLength);
+
+/// <summary>Sets a list endpoint's longest cursor (spec 0032: rows page by up to 8 KiB of sort keys).</summary>
+public static class CursorLimits
+{
+    /// <summary>Lets the endpoint's <see cref="PageRequest"/> take cursors up to <paramref name="maxLength"/> characters.</summary>
+    public static TBuilder WithCursorLimit<TBuilder>(this TBuilder builder, int maxLength)
+        where TBuilder : Microsoft.AspNetCore.Builder.IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, PageRequest.DefaultMaxCursorLength);
+        return Microsoft.AspNetCore.Builder.RoutingEndpointConventionBuilderExtensions.WithMetadata(builder, new CursorLimitMetadata(maxLength));
+    }
+}
+
 internal static class Cursor
 {
-    public static string Encode(string fingerprint, object[] keys)
+    public static string Encode(string fingerprint, object?[] keys)
     {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -142,6 +161,9 @@ internal static class Cursor
                     case int or long or short or byte:
                         writer.WriteNumberValue(Convert.ToInt64(key, CultureInfo.InvariantCulture));
                         break;
+                    case bool flag:
+                        writer.WriteBooleanValue(flag);
+                        break;
                     case decimal or double or float:
                         writer.WriteNumberValue(Convert.ToDecimal(key, CultureInfo.InvariantCulture));
                         break;
@@ -149,7 +171,8 @@ internal static class Cursor
                         writer.WriteStringValue(time.ToUniversalTime().ToString(UtcTimestampConverter.Format, CultureInfo.InvariantCulture));
                         break;
                     case null:
-                        throw new ArgumentException("A sort key cannot be null.", nameof(keys));
+                        writer.WriteNullValue();
+                        break;
                     default:
                         writer.WriteStringValue(key.ToString());
                         break;
@@ -184,7 +207,9 @@ internal static class Cursor
             }
 
             var values = keys.EnumerateArray().Select(key => key.Clone()).ToArray();
-            return values.All(key => key.ValueKind is JsonValueKind.String or JsonValueKind.Number) ? values : null;
+            return values.All(key => key.ValueKind is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null)
+                ? values
+                : null;
         }
         catch (JsonException)
         {
