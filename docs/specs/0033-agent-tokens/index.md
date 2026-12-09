@@ -1,7 +1,7 @@
 # 0033. Agent tokens: a project bound, scoped, expiring `ora_` token that a person issues and that never acts beyond that person
 
 **Date**: 2026-12-08
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

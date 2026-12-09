@@ -17,8 +17,11 @@ using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Schema;
+using Orvano.Wire;
+using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
@@ -41,18 +44,21 @@ internal static partial class MigrationEndpoints
     {
         migrations.MapGet("", ListAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("migration.list")
             .WithSummary("List the project's migrations, newest first. Filter by status: planned (and not expired), applied or expired.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
 
         migrations.MapGet("/{migration_id}", GetAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("migration.get")
             .WithSummary("Get one migration: its operations, SQL, warnings, the names to confirm, and whether it is stale or expired.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound);
 
         migrations.MapPost("", PlanAsync)
             .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("migration.plan")
             .WithSummary("Plan a schema change from typed operations. Orvano checks them against the schema and stores the SQL, warnings and names to confirm; nothing runs yet.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationInvalid, DatabaseErrors.LimitReached,
@@ -60,14 +66,16 @@ internal static partial class MigrationEndpoints
 
         migrations.MapPost("/{migration_id}/apply", ApplyAsync)
             .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("migration.apply")
             .WithSummary("Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
                 DatabaseErrors.MigrationExpired, DatabaseErrors.PlanStale, DatabaseErrors.ApplyInProgress, DatabaseErrors.ConfirmationRequired,
-                DatabaseErrors.MigrationFailed, AccessErrors.CsrfFailed);
+                DatabaseErrors.MigrationFailed, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed);
 
         migrations.MapDelete("/{migration_id}", DiscardAsync)
             .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("migration.discard")
             .WithSummary("Discard a planned or expired migration that was never applied.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
@@ -230,7 +238,10 @@ internal static partial class MigrationEndpoints
         ITenantContext tenant,
         NpgsqlDataSource database,
         MigrationApplier applier,
+        IHttpContextAccessor http,
+        DatabaseMetrics metrics,
         TimeProvider time,
+        ILogger<MigrationEndpointsLog> logger,
         CancellationToken cancellationToken)
     {
         var (projectId, organizationId) = TenantOf(tenant);
@@ -246,6 +257,17 @@ internal static partial class MigrationEndpoints
         if (RefusalFor(record, migrationId, time.GetUtcNow()) is { } refusal)
         {
             return refusal;
+        }
+
+        // Spec 0033, AC-15: an agent plans anything, but a person applies a plan that drops data, and, unless the agent
+        // holds admin, a plan that changes permission rules (an agent under rules could otherwise open a table to any).
+        if (tenant.Actor.Type == ActorType.Agent && AgentRefusalFor(record!, http.HttpContext?.CallerScopesOf()) is { } agentRefusal)
+        {
+            metrics.AgentApplyRefused(agentRefusal);
+            LogAgentApplyRefused(logger, migrationId, agentRefusal);
+            return AccessErrors.AgentApprovalRequired.Problem(agentRefusal == "destructive"
+                ? $"The migration {migrationId} drops data ({string.Join(", ", record!.Confirm)}). An agent token may plan it, but a person must apply it."
+                : $"The migration {migrationId} changes permission rules (set_rules), and this agent token does not hold the admin scope. A person must apply it.");
         }
 
         var sent = (request.Confirm ?? []).ToHashSet(StringComparer.Ordinal);
@@ -310,6 +332,22 @@ internal static partial class MigrationEndpoints
         return ApiResults.NoContent();
     }
 
+    /// <summary>
+    /// Why an agent may not apply this plan (spec 0033, AC-15): <c>destructive</c> when it drops data, <c>rules</c> when it
+    /// holds a <c>set_rules</c> operation and the agent lacks <c>admin</c>, else <see langword="null"/>.
+    /// </summary>
+    internal static string? AgentRefusalFor(MigrationRecord record, IReadOnlySet<string>? scopes)
+    {
+        if (record.Confirm.Count > 0)
+        {
+            return "destructive";
+        }
+
+        return scopes?.Contains(PermissionScopes.Admin) != true && MigrationBody.OperationsOf(record.OperationsJson).Any(o => o.Type == OperationTypes.SetRules)
+            ? "rules"
+            : null;
+    }
+
     private static ProblemResult NotFound(MigrationId id) =>
         DatabaseErrors.MigrationNotFound.Problem($"This project has no migration {id}.");
 
@@ -318,6 +356,9 @@ internal static partial class MigrationEndpoints
 
     private static (ProjectId ProjectId, OrganizationId OrganizationId) TenantOf(ITenantContext tenant) =>
         (ProjectOf(tenant), tenant.OrganizationId ?? throw new InvalidOperationException("A caller in a project has an organization."));
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refused an agent's apply of migration {MigrationId}: {Reason}")]
+    private static partial void LogAgentApplyRefused(ILogger logger, MigrationId migrationId, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Planned migration {MigrationId} in project {ProjectId}: {Operations} operations, {Statements} statements")]
     private static partial void LogPlanned(ILogger logger, MigrationId migrationId, ProjectId projectId, int operations, int statements);

@@ -74,6 +74,21 @@ public static class AccessErrors
         "The caller is a valid key of the project, but it does not hold the scope this call needs. The `detail` names the scope. `write` does not include `read`.",
         "Create a key that holds the scope named in detail. Scopes cannot be added to a key.",
         "/docs/start/api-keys/");
+
+    /// <summary><c>agent_token.dry_run_only</c>: a dry run only agent token sent a change without <c>Orvano-Dry-Run: true</c> (spec 0033, AC-14).</summary>
+    public static readonly ErrorDefinition AgentTokenDryRunOnly = new("agent_token.dry_run_only", 403, "This token may only dry run",
+        "The agent token was issued as dry run only: every POST, PATCH and DELETE must carry `Orvano-Dry-Run: true` and is then answered with what it would do, changing nothing. Only revoking the token itself is a real change it may make.",
+        "Resend the request with the header Orvano-Dry-Run: true, or ask the person who issued this token for one that may make changes.",
+        "/docs/start/agent-tokens/");
+
+    /// <summary><c>agent.approval_required</c>: an agent tried to apply a plan a person must apply (spec 0033, AC-15).</summary>
+    public static readonly ErrorDefinition AgentApprovalRequired = new("agent.approval_required", 403, "A person must approve this",
+        "An agent token may plan any migration, but it may not apply a plan that drops data (`destructive: true`), nor, without the `admin` scope, a plan that changes permission rules (`set_rules`). The `detail` names the reason. Nothing ran.",
+        "A person must apply this plan from the console or with orvano db migrate up. The approval queue will let agents request it.",
+        "/docs/start/agent-tokens/");
+
+    /// <summary>The access errors of spec 0033, registered by the Ai module.</summary>
+    public static IReadOnlyList<ErrorDefinition> AgentErrors { get; } = [AgentTokenDryRunOnly, AgentApprovalRequired];
 }
 
 /// <summary>The lowest role that may call the endpoint (spec 0011, AC-1).</summary>

@@ -143,6 +143,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>The scope a key needs to call the operation, or <c>none</c> (spec 0013). Kept in the contract.</summary>
     internal const string ScopeExtension = "x-orvano-scope";
 
+    /// <summary>The scope an agent token needs to call this <c>management</c> operation, or <c>none</c> (spec 0033). Kept in the contract.</summary>
+    internal const string AgentScopeExtension = "x-orvano-agent-scope";
+
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         var description = context.Description;
@@ -216,6 +219,21 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (!anonymous && keySurface && Access.ScopeConventions.ContractValueOf([.. metadata]) is { } scope)
         {
             operation.Extensions[ScopeExtension] = new JsonNodeExtension(JsonValue.Create(scope));
+        }
+
+        // Spec 0033: the scope an agent token needs on a management operation open to agents, or none.
+        var agentScope = anonymous ? null : Access.AgentConventions.ContractValueOf([.. metadata]);
+        if (agentScope is not null)
+        {
+            operation.Extensions[AgentScopeExtension] = new JsonNodeExtension(JsonValue.Create(agentScope));
+        }
+
+        // Spec 0033: a change an agent token can reach may meet its issuer's viewer role or its dry run only flag.
+        if (!anonymous && Orvano.Infrastructure.Api.ApiPaths.IsMutating(method.ToUpperInvariant()) && (keySurface || agentScope is not null)
+            && !metadata.OfType<Access.AgentSelfRevokeMetadata>().Any())
+        {
+            declared.Add(Access.AccessErrors.RoleRequired);
+            declared.Add(Access.AccessErrors.AgentTokenDryRunOnly);
         }
 
         var errors = declared
@@ -369,6 +387,17 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
             {
                 Type = JsonSchemaType.String,
                 Enum = [.. Orvano.Wire.Api.ApiScopes.All.Select(s => (System.Text.Json.Nodes.JsonNode)JsonValue.Create(s)!)],
+            };
+            return;
+        }
+
+        // Spec 0033: the agent scope list as the enum of an agent token create's scopes.
+        if (context.JsonPropertyInfo?.AttributeProvider is PropertyInfo agentScoped && agentScoped.GetCustomAttribute<Access.AgentScopeListAttribute>() is not null)
+        {
+            schema.Items = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String,
+                Enum = [.. Orvano.Wire.Api.AgentScopes.All.Select(s => (System.Text.Json.Nodes.JsonNode)JsonValue.Create(s)!)],
             };
             return;
         }

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Ai module (schema ai): agent tokens (spec 0033), later the MCP server (39), agent OAuth (74) and the approval
+       queue (75). Exposes exactly two public entry points in AiModule.cs; everything else is internal. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
+    <ProjectReference Include="..\..\Orvano.Contracts\Orvano.Contracts.csproj" />
+    <ProjectReference Include="..\..\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.UnitTests" />
+    <InternalsVisibleTo Include="Orvano.IntegrationTests" />
+    <InternalsVisibleTo Include="Orvano.Host" />
+  </ItemGroup>
+
+</Project>

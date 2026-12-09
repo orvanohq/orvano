@@ -170,7 +170,7 @@ internal static partial class ContractPostPass
         {
             ["type"] = "http",
             ["scheme"] = "bearer",
-            ["description"] = "A server key (ork_...) of the project, or an end user's access token (an ES256 JWT from a session), sent as Authorization: Bearer <token>. A key may call client and server operations, each only with the scope in x-orvano-scope; an access token may call only client operations. A server rendered app may also send Orvano-Forwarding-Key (a key holding only auth.forward_client_ip) with Orvano-Client-Ip (the end user's IPv4 or IPv6 address) on any client or server operation in a project, so limits and sessions see the end user's address.",
+            ["description"] = "A server key (ork_...) or an agent token (ora_...) of the project, or an end user's access token (an ES256 JWT from a session), sent as Authorization: Bearer <token>. A key or an agent token may call client and server operations, each only with the scope in x-orvano-scope; an access token may call only client operations. A server rendered app may also send Orvano-Forwarding-Key (a key holding only auth.forward_client_ip) with Orvano-Client-Ip (the end user's IPv4 or IPv6 address) on any client or server operation in a project, so limits and sessions see the end user's address.",
         };
 
         // Spec 0031: a CLI login, on the management operations it may call.
@@ -179,6 +179,14 @@ internal static partial class ContractPostPass
             ["type"] = "http",
             ["scheme"] = "bearer",
             ["description"] = "A CLI login token (orl_...), from orvano login, sent as Authorization: Bearer <token>. It acts as the account that approved it, with that account's role, on management operations only, and needs no Orvano-Csrf header.",
+        };
+
+        // Spec 0033: an agent token, on the management operations open to agents (x-orvano-agent-scope).
+        Child(components, "securitySchemes")[AgentTokenScheme] = new JsonObject
+        {
+            ["type"] = "http",
+            ["scheme"] = "bearer",
+            ["description"] = "An agent token (ora_...) a developer or admin issued for one project, sent as Authorization: Bearer <token>. On management operations it may call only those with x-orvano-agent-scope, holding that scope (none: any live token), and never more than its issuer's current role allows.",
         };
 
         var parameters = Child(components, "parameters");
@@ -261,6 +269,8 @@ internal static partial class ContractPostPass
 
     private const string CliLoginScheme = "cliLogin";
 
+    private const string AgentTokenScheme = "agentToken";
+
     // Spec 0010: an anonymous operation needs no credentials (security: []); any other needs a caller: a console session
     // on management operations, where a change carries the CSRF header, and a server key on client and server ones
     // (spec 0013).
@@ -275,6 +285,9 @@ internal static partial class ContractPostPass
                 ? new JsonArray(new JsonObject(), new JsonObject { [BearerScheme] = new JsonArray() })
             : keyed ? new JsonArray(new JsonObject { [BearerScheme] = new JsonArray() })
             : consoleOnly ? new JsonArray(new JsonObject { [SessionScheme] = new JsonArray() })
+            : operation[ContractOperationTransformer.AgentScopeExtension] is not null
+                // Spec 0033: a management operation open to agents takes an agent token too.
+                ? new JsonArray(new JsonObject { [SessionScheme] = new JsonArray() }, new JsonObject { [CliLoginScheme] = new JsonArray() }, new JsonObject { [AgentTokenScheme] = new JsonArray() })
             : new JsonArray(new JsonObject { [SessionScheme] = new JsonArray() }, new JsonObject { [CliLoginScheme] = new JsonArray() });
         if (!anonymous && !keyed && ApiPaths.IsMutating(method.ToUpperInvariant()))
         {

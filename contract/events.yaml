@@ -199,6 +199,65 @@ events:
         - "account_id"
         - "fields"
       additionalProperties: false
+  - type: "agent_token.created"
+    summary: "An agent token was issued"
+    description: "Sent when a developer or admin issues an agent token for a project. It never carries the token."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        agent_token_id:
+          type: "string"
+          pattern: "^agt_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        scopes:
+          type: "array"
+          items:
+            type: "string"
+        dry_run_only:
+          type: "boolean"
+        expires_at:
+          type: "string"
+          format: "date-time"
+        issued_by:
+          type: "string"
+          pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "agent_token_id"
+        - "project_id"
+        - "name"
+        - "scopes"
+        - "dry_run_only"
+        - "expires_at"
+        - "issued_by"
+      additionalProperties: false
+  - type: "agent_token.revoked"
+    summary: "An agent token was revoked"
+    description: "Sent when a person or the agent itself revokes an agent token, or when its issuer signs out everywhere, changes or resets their password, is deleted or leaves the organization. The very next request with it is refused."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        agent_token_id:
+          type: "string"
+          pattern: "^agt_[0-9a-hjkmnp-tv-z]{26}$"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        reason:
+          type: "string"
+      required:
+        - "agent_token_id"
+        - "project_id"
+        - "name"
+        - "reason"
+      additionalProperties: false
   - type: "api_key.created"
     summary: "An API key was created"
     description: "Sent when a developer or admin creates a server key, and for the new key of a roll. It never carries the secret."
