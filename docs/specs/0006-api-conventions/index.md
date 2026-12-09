@@ -27,6 +27,8 @@
 
 > Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): "A CLI login" in the surface table is a caller with `Authorization: Bearer orl_…`. It may call `management` endpoints only.
 
+> Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): handed row 31 is done. Rows answer a `Page` like every list, and a count is its own endpoint (`row.count`). `PageRequest` and its cursor carry `null` and boolean keys, `ToPage` takes `object?[]`, and the cursor length limit is per call (`WithCursorLimit`, default 1,024, rows 8 KiB). The validation entry codes gain `read_only` (a field the caller may not send). `.WithoutLocation()` marks a `201` that creates many resources and so sends no `Location` (the bulk row insert).
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
@@ -615,7 +617,7 @@ Test only endpoints live in `server/tests/Orvano.IntegrationTests/Support/` and 
 | 12, 15, 18. Sign in, keys, sessions | Register `Identify` and `Authorize` stages, set the caller, enforce the surface table, answer with `auth.required` and `auth.forbidden`, and mark secret responses |
 | 14. Projects & platforms | Resolves the project from `Orvano-Project`. Builds CORS from registered platforms with `ApiHeaders.AllowedRequestHeaders` (`Authorization`, `Content-Type`, `Idempotency-Key`, `Orvano-Dry-Run`, `Orvano-Project`) and `ApiHeaders.ExposedResponseHeaders` (`Orvano-Request-Id`, `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`, `Location`, `Idempotency-Replayed`, `Orvano-Dry-Run`) |
 | 27. Auth abuse protection | Stricter limits per endpoint on top of the tiers. Settled by spec 0026: `auth.rate_limited` per address and per email in the Auth module, after this spec's tiers; forwarded requests also count against their key in a `forward:<key id>` partition at the `Server` tier |
-| 31. Rows API | Filters, sorts and `select` on top of the cursor rules; maps Postgres errors such as a statement timeout to its own codes |
+| 31. Rows API | Done in spec 0032: filters, sorts and `select` on top of the cursor rules; maps Postgres errors such as a statement timeout to its own codes |
 | Storage | Bodies over the JSON limit, the request hash for uploads, its own headers, and recording files in a dry run |
 | Agent tokens (AI) | A token marked dry run only must turn `IDryRunContext.Active` on from the `Identify` stage |
 | MCP server | Brings `/mcp` under the rate limit |

@@ -3,6 +3,8 @@
 **Date**: 2026-12-02
 **Status**: Accepted
 
+> Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): every row create, update and delete writes an audit row (`db.row.created`, `db.row.updated`, `db.row.deleted`, target type `row`); their `diff` names columns and never holds a value. A guest's write is recorded with `actor_type` `anonymous`.
+
 > Updated 2026-12-03 to match the build: `actor_name` holds the actor's name at write time (a person's account name, a key's name), not an email. Besides the removed member row, every diff that held only one side gained the other as `null`: the invitation created, accepted and revoked rows (`InvitationEndpoints.Diff`, `InvitationRevoker`) and the deleted account row (`DeleteAccountJob`). The signing key and data key diffs already held both sides.
 
 ## Summary
