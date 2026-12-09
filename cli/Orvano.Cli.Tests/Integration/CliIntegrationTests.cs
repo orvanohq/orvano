@@ -58,13 +58,21 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.True(code == 0, error);
         Assert.Equal(project, Json(output)["project"]!["id"]!.GetValue<string>());
 
-        // types --out writes what the Next.js sample commits, after the header line (spec 0036, AC-16).
+        // types --out writes exactly what schema.types answers, and its notes types are what the Next.js sample
+        // commits (spec 0036, AC-16). Other tests in this class may leave tables of their own in the shared project
+        // (an agent's drop waits for a person), so only the notes parts are compared with the committed file.
         (code, output, error) = await RunAsync("types", "--lang", "ts", "--out", "orvano-types.ts");
         Assert.True(code == 0, error);
         Assert.StartsWith("Wrote ", output, StringComparison.Ordinal);
         var written = await File.ReadAllTextAsync(Path.Combine(Work, "orvano-types.ts"), TestContext.Current.CancellationToken);
+        (code, output, error) = await RunAsync("types", "--lang", "ts", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal(Json(output)["content"]!.GetValue<string>(), written);
         var committed = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "examples/next/orvano-types.ts"), TestContext.Current.CancellationToken);
-        Assert.Equal(AfterHeader(committed), AfterHeader(written));
+        foreach (var part in NotesParts(committed))
+        {
+            Assert.Contains(part, written, StringComparison.Ordinal);
+        }
 
         // new, then status shows it pending (AC-15, AC-16).
         (code, output, error) = await RunAsync("db", "migrate", "new", $"{table}_create", "--json");
@@ -185,7 +193,16 @@ public sealed class CliIntegrationTests : IDisposable
     private static IEnumerable<JsonNode> Mine(JsonNode status, string table) =>
         status["migrations"]!.AsArray().Select(f => f!).Where(f => f["file"]!.GetValue<string>().Contains(table, StringComparison.Ordinal));
 
-    private static string AfterHeader(string text) => text[(text.IndexOf('\n', StringComparison.Ordinal) + 1)..];
+    // The notes table's block in Database and its three aliases, from a generated TypeScript types file.
+    private static string[] NotesParts(string text)
+    {
+        var start = text.IndexOf("    notes: {\n", StringComparison.Ordinal);
+        var end = text.IndexOf("\n    };\n", start, StringComparison.Ordinal) + "\n    };\n".Length;
+        var aliases = text.IndexOf("/** A row of `notes`. */", StringComparison.Ordinal);
+        var aliasesEnd = text.IndexOf("[\"update\"];\n", aliases, StringComparison.Ordinal) + "[\"update\"];\n".Length;
+        Assert.True(start >= 0 && aliases >= 0, "The committed types file has no notes table.");
+        return [text[start..end], text[aliases..aliasesEnd]];
+    }
 
     private static JsonNode Json(string text) => JsonNode.Parse(text.Trim().Split('\n')[^1])!;
 
