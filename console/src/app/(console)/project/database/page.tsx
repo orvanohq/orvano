@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 
+import { DatabaseLanding } from "@/database/landing";
 import { serviceNav } from "@/shell/nav";
-import { StubPage } from "@/shell/stub-page";
 
-const item = serviceNav.database;
-
-export const metadata: Metadata = { title: item.title };
+export const metadata: Metadata = { title: serviceNav.database.title };
 
 export default function Page() {
-  return <StubPage item={item} />;
+  return <DatabaseLanding />;
 }
