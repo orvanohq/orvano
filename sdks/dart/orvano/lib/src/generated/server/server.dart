@@ -4,12 +4,14 @@ import 'package:orvano/src/core/core.dart';
 
 import '../client/services/auth.dart';
 import '../client/services/contract.dart';
+import '../client/services/row.dart';
 import 'services/api_key.dart';
 import 'services/user.dart';
 
 export '../client/models.dart';
 export '../client/services/auth.dart';
 export '../client/services/contract.dart';
+export '../client/services/row.dart';
 export 'errors.dart';
 export 'models.dart';
 export 'services/api_key.dart';
@@ -22,6 +24,7 @@ base class ServerServices {
       : apiKey = ApiKeyServerService(transport),
         auth = AuthService(transport),
         contract = ContractService(transport),
+        row = RowService(transport),
         user = UserServerService(transport);
 
   final ApiKeyServerService apiKey;
@@ -29,6 +32,8 @@ base class ServerServices {
   final AuthService auth;
 
   final ContractService contract;
+
+  final RowService row;
 
   final UserServerService user;
 }

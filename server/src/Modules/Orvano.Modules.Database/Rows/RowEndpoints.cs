@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -39,7 +40,7 @@ internal static class RowEndpoints
     [
         ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.ColumnNotFound,
         DatabaseErrors.PermissionDenied, DatabaseErrors.UniqueViolation, DatabaseErrors.RelationNotFound, DatabaseErrors.RowLocked,
-        DatabaseErrors.SchemaChanged, DatabaseErrors.QueryTimeout, AccessErrors.CsrfFailed,
+        DatabaseErrors.SchemaChanged, DatabaseErrors.QueryTimeout,
     ];
 
     public static IReadOnlyList<Definition> Definitions { get; } =
@@ -58,7 +59,7 @@ internal static class RowEndpoints
             WriteErrors, b => b.Accepts<DbRow>(Json)),
         new("create_many", "POST", "/bulk", CreateManyAsync, true,
             "Create 1 to 1,000 rows in one transaction: every row is checked first, then all are inserted or none.",
-            WriteErrors, b => b.Accepts<DbRowBulkInsert>(Json)),
+            WriteErrors, b => b.Accepts<DbRowBulkInsert>(Json).WithoutLocation()),
         new("update", "PATCH", "/{row_id}", UpdateAsync, true,
             "Update a row: columns left out stay, columns sent as null are cleared.",
             [.. WriteErrors, DatabaseErrors.RowNotFound], b => b.Accepts<DbRow>(Json)),
@@ -66,7 +67,7 @@ internal static class RowEndpoints
             "Delete a row. A row a restrict relation still points at cannot be deleted.",
             [ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.RowNotFound,
                 DatabaseErrors.PermissionDenied, DatabaseErrors.RowReferenced, DatabaseErrors.RowLocked, DatabaseErrors.SchemaChanged,
-                DatabaseErrors.QueryTimeout, AccessErrors.CsrfFailed]),
+                DatabaseErrors.QueryTimeout]),
     ];
 
     /// <summary>Maps the <c>client</c> endpoints under <c>/v1/db/{table}</c>.</summary>
@@ -75,7 +76,7 @@ internal static class RowEndpoints
         var rows = v1.MapGroup("/db/{table}").WithSurface(ApiSurface.Client).AllowsGuests().RequiresProject();
         foreach (var definition in Definitions)
         {
-            Map(rows, definition, "row.").RequiresScope(definition.Change ? ApiScopes.DatabaseWrite : ApiScopes.DatabaseRead);
+            Map(rows, definition, "row.", definition.Errors).RequiresScope(definition.Change ? ApiScopes.DatabaseWrite : ApiScopes.DatabaseRead);
         }
     }
 
@@ -85,16 +86,17 @@ internal static class RowEndpoints
         var rows = db.MapGroup("/tables/{table}/rows");
         foreach (var definition in Definitions)
         {
-            Map(rows, definition, "table_row.").RequiresRole(definition.Change ? ApiRole.Developer : ApiRole.Viewer);
+            // A console session's change needs Orvano-Csrf (spec 0011).
+            Map(rows, definition, "table_row.", definition.Change ? [.. definition.Errors, AccessErrors.CsrfFailed] : definition.Errors).RequiresRole(definition.Change ? ApiRole.Developer : ApiRole.Viewer);
         }
     }
 
-    private static RouteHandlerBuilder Map(RouteGroupBuilder group, Definition definition, string prefix)
+    private static RouteHandlerBuilder Map(RouteGroupBuilder group, Definition definition, string prefix, ErrorDefinition[] errors)
     {
         var builder = group.MapMethods(definition.Pattern, [definition.Method], definition.Handler)
             .WithName(prefix + definition.Name)
             .WithSummary(definition.Summary)
-            .WithErrors(definition.Errors);
+            .WithErrors(errors);
         definition.Configure?.Invoke(builder);
         builder.AddEndpointFilter(async (context, next) =>
         {
@@ -107,9 +109,9 @@ internal static class RowEndpoints
     private static Task<Ok<Page<DbRow>>> ListAsync(
         [FromRoute(Name = "table")] string table,
         PageRequest page,
-        [FromQuery(Name = "filter")] string? filter,
-        [FromQuery(Name = "sort")] string? sort,
-        [FromQuery(Name = "select")] string? select,
+        [Description("Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.")][FromQuery(Name = "filter")] string? filter,
+        [Description("Up to 3 columns separated by commas, each with a leading - for descending, such as -created_at,title. Rows tie break on id.")][FromQuery(Name = "sort")] string? sort,
+        [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>
@@ -150,7 +152,7 @@ internal static class RowEndpoints
 
     private static Task<Ok<DbRowCount>> CountAsync(
         [FromRoute(Name = "table")] string table,
-        [FromQuery(Name = "filter")] string? filter,
+        [Description("Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.")][FromQuery(Name = "filter")] string? filter,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>
@@ -165,7 +167,7 @@ internal static class RowEndpoints
     private static Task<Ok<DbRow>> GetAsync(
         [FromRoute(Name = "table")] string table,
         [FromRoute(Name = "row_id")] string rowId,
-        [FromQuery(Name = "select")] string? select,
+        [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>
@@ -179,7 +181,7 @@ internal static class RowEndpoints
 
     private static Task<Created<DbRow>> CreateAsync(
         [FromRoute(Name = "table")] string table,
-        [FromQuery(Name = "select")] string? select,
+        [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>
@@ -194,7 +196,7 @@ internal static class RowEndpoints
 
     private static Task<Created<DbRowBulkResult>> CreateManyAsync(
         [FromRoute(Name = "table")] string table,
-        [FromQuery(Name = "select")] string? select,
+        [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>
@@ -210,7 +212,7 @@ internal static class RowEndpoints
     private static Task<Ok<DbRow>> UpdateAsync(
         [FromRoute(Name = "table")] string table,
         [FromRoute(Name = "row_id")] string rowId,
-        [FromQuery(Name = "select")] string? select,
+        [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
         CancellationToken cancellationToken) =>

@@ -117,6 +117,36 @@ abstract final class OrvanoErrorCodes {
   /// Console not built
   static const String consoleNotBuilt = 'console.not_built';
 
+  /// No such column
+  static const String dbColumnNotFound = 'db.column_not_found';
+
+  /// The table's rules do not allow this
+  static const String dbPermissionDenied = 'db.permission_denied';
+
+  /// The query took too long
+  static const String dbQueryTimeout = 'db.query_timeout';
+
+  /// The related row does not exist
+  static const String dbRelationNotFound = 'db.relation_not_found';
+
+  /// Another request holds the row
+  static const String dbRowLocked = 'db.row_locked';
+
+  /// No such row
+  static const String dbRowNotFound = 'db.row_not_found';
+
+  /// Other rows still point at this row
+  static const String dbRowReferenced = 'db.row_referenced';
+
+  /// The table changed during the request
+  static const String dbSchemaChanged = 'db.schema_changed';
+
+  /// No such table
+  static const String dbTableNotFound = 'db.table_not_found';
+
+  /// A row already holds this value
+  static const String dbUniqueViolation = 'db.unique_violation';
+
   /// Invalid dry run header
   static const String dryRunInvalid = 'dry_run.invalid';
 

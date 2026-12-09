@@ -17,7 +17,7 @@ public sealed class ReaderTests
     {
         var contract = ReadReal();
 
-        Assert.Equal(112, contract.Operations.Count);
+        Assert.Equal(126, contract.Operations.Count);
         Assert.All(contract.Operations, o => Assert.Equal($"{o.Group}.{o.Method}", o.Id));
     }
 
@@ -26,7 +26,7 @@ public sealed class ReaderTests
     {
         var contract = ReadFixture();
 
-        Assert.Equal(12, contract.Operations.Count);
+        Assert.Equal(13, contract.Operations.Count);
         Assert.Contains(contract.Operations, o => o.Surface == Surface.Management);
         Assert.Contains(contract.Operations, o => o.Response.Kind == ResponseKind.NoContent);
     }
@@ -86,6 +86,25 @@ public sealed class ReaderTests
         var problems = ReadChanged(d => Schema(d, "Owner")["additionalProperties"] = Parse("""{"type": "string"}"""));
 
         HasProblem(problems, "/components/schemas/Owner/additionalProperties", "");
+    }
+
+    [Fact]
+    public void A_free_form_object_reads_as_a_map()
+    {
+        var contract = ReadFixture();
+
+        Assert.IsType<MapSchema>(contract.Schemas["Reading"]);
+        var record = contract.Operations.Single(o => o.Id == "gauge.record");
+        Assert.Equal("Reading", record.BodySchema);
+        Assert.Equal("Reading", record.Response.SchemaName);
+    }
+
+    [Fact]
+    public void A_free_form_object_with_properties_stops_the_run()
+    {
+        var problems = ReadChanged(d => Schema(d, "Reading")["properties"] = Parse("""{"a": {"type": "string"}}"""));
+
+        HasProblem(problems, "/components/schemas/Reading/additionalProperties", "additionalProperties must be false");
     }
 
     [Fact]

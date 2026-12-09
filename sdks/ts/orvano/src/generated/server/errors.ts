@@ -81,6 +81,26 @@ export type OrvanoErrorCode =
   | "auth.user_blocked"
   /** Console not built */
   | "console.not_built"
+  /** No such column */
+  | "db.column_not_found"
+  /** The table's rules do not allow this */
+  | "db.permission_denied"
+  /** The query took too long */
+  | "db.query_timeout"
+  /** The related row does not exist */
+  | "db.relation_not_found"
+  /** Another request holds the row */
+  | "db.row_locked"
+  /** No such row */
+  | "db.row_not_found"
+  /** Other rows still point at this row */
+  | "db.row_referenced"
+  /** The table changed during the request */
+  | "db.schema_changed"
+  /** No such table */
+  | "db.table_not_found"
+  /** A row already holds this value */
+  | "db.unique_violation"
   /** Invalid dry run header */
   | "dry_run.invalid"
   /** Invalid ID */

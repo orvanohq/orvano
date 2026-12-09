@@ -38,4 +38,32 @@ class GaugeService {
     );
     return json;
   }
+
+  /// Record a reading of the gauge.
+  ///
+  /// Needs the scope widgets.write.
+  Future<Map<String, Object?>> record({
+    required Map<String, Object?> values,
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'gauge.record',
+        method: 'POST',
+        path: '/v1/gauge',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: values,
+        authenticated: true,
+        projectScope: ProjectScope.none,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return json as Map<String, Object?>;
+  }
 }

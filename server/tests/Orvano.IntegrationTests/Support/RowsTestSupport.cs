@@ -69,4 +69,12 @@ public static class RowsTestSupport
     /// <summary>A <c>create_table</c> then columns, as migration operations.</summary>
     public static object[] Table(string table, params (string Name, string Type)[] columns) =>
         [CreateTable(table), .. columns.Select(c => AddColumn(table, c.Name, c.Type))];
+
+    /// <summary>A problem's <c>errors</c> as <c>in field code</c>.</summary>
+    public static List<string> Errors(JsonElement problem) =>
+        [.. problem.GetProperty("errors").EnumerateArray().Select(e => $"{e.GetProperty("in").GetString()} {e.GetProperty("field").GetString()} {e.GetProperty("code").GetString()}")];
+
+    /// <summary>Sends and checks a problem.</summary>
+    public static async Task<JsonElement> RowsProblemAsync(this HttpClient client, HttpRequestMessage request, HttpStatusCode status, string code) =>
+        await ApiTestHost.ProblemAsync(await client.SendAsync(request, Cancel), status, code);
 }

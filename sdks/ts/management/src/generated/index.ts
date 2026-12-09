@@ -22,6 +22,7 @@ import { SetupService } from "./services/setup.ts";
 import { SignInMethodsService } from "./services/sign-in-methods.ts";
 import { SigningKeyService } from "./services/signing-key.ts";
 import { SmtpSettingsService } from "./services/smtp-settings.ts";
+import { TableRowService } from "./services/table-row.ts";
 import { TableService } from "./services/table.ts";
 
 export * from "./services/account-email.ts";
@@ -44,6 +45,7 @@ export * from "./services/setup.ts";
 export * from "./services/sign-in-methods.ts";
 export * from "./services/signing-key.ts";
 export * from "./services/smtp-settings.ts";
+export * from "./services/table-row.ts";
 export * from "./services/table.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
@@ -60,6 +62,7 @@ export type ManagementServices = {
   readonly migration: MigrationService;
   readonly schema: SchemaService;
   readonly table: TableService;
+  readonly tableRow: TableRowService;
   readonly accountEmail: AccountEmailService;
   readonly authTemplate: AuthTemplateService;
   readonly emailMessage: EmailMessageService;
@@ -86,6 +89,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     migration: new MigrationService(transport),
     schema: new SchemaService(transport),
     table: new TableService(transport),
+    tableRow: new TableRowService(transport),
     accountEmail: new AccountEmailService(transport),
     authTemplate: new AuthTemplateService(transport),
     emailMessage: new EmailMessageService(transport),

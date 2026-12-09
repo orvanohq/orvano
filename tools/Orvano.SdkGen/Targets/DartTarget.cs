@@ -314,7 +314,7 @@ internal sealed class DartTarget
     {
         var inner = type is NullableType nullable ? nullable.Inner : type;
         var optional = type is NullableType ? "?" : "";
-        if (isResult || inner is ArrayType or UnknownType)
+        if (isResult || inner is ArrayType or UnknownType || IsMap(inner))
         {
             return ($"jsonEquals({field}, other.{field})", $"jsonHash({field})");
         }
@@ -327,6 +327,8 @@ internal sealed class DartTarget
 
         return ($"{field} == other.{field}", field);
     }
+
+    private bool IsMap(TypeRef type) => type is NamedType named && _model.Schemas[named.SchemaName] is MapSchema;
 
     private bool IsDateTime(TypeRef type) => type switch
     {
@@ -553,6 +555,7 @@ internal sealed class DartTarget
             query.Count == 0 ? Field("query", "const <String, String>{}") : new CallFieldView("query", "<String, String>{", true, query),
             headers.Count == 0 ? Field("headers", "const <String, String>{}") : new CallFieldView("headers", "<String, String>{", true, headers),
             operation.BodySchema is null ? Field("body", "null")
+                : named.FirstOrDefault(n => n.Location == "map") is { } map ? Field("body", map.Entry!)
                 : body.Count == 0 ? Field("body", $"<String, Object?>{{}}")
                 : new CallFieldView("body", "<String, Object?>{", true, body),
             Field("authenticated", Bool(operation.Authenticated)),
@@ -617,6 +620,12 @@ internal sealed class DartTarget
     {
         var result = new List<NamedParameter>();
         var clears = new List<NamedParameter>();
+        if (operation.BodySchema is { } mapSchema && _model.Schemas[mapSchema] is MapSchema)
+        {
+            Claim(taken, "values", "the body", operation);
+            result.Add(new NamedParameter("values", $"required {Map} values", "values", "map", null));
+        }
+
         if (operation.BodySchema is { } bodySchema && _model.Schemas[bodySchema] is ObjectSchema body)
         {
             foreach (var property in body.Properties)
@@ -728,11 +737,11 @@ internal sealed class DartTarget
         switch (operation.Response.Kind)
         {
             case ResponseKind.Model:
-                var model = DartType(new NamedType(operation.Response.SchemaName!), null, null, used);
-                return (model, $"{model}.fromJson({source} as {Map})");
+                var model = new NamedType(operation.Response.SchemaName!);
+                return (DartType(model, null, null, used), Read(model, source, null, null, used, 0));
             case ResponseKind.Page:
-                var item = DartType(new NamedType(operation.Response.SchemaName!), null, null, used);
-                return ($"Page<{item}>", $"Page.fromJson({source} as {Map}, (item) => {item}.fromJson(item as {Map}))");
+                var item = new NamedType(operation.Response.SchemaName!);
+                return ($"Page<{DartType(item, null, null, used)}>", $"Page.fromJson({source} as {Map}, (item) => {Read(item, "item", null, null, used, 0)})");
             case ResponseKind.Unknown:
                 return ("Object?", source);
             default:
@@ -774,6 +783,11 @@ internal sealed class DartTarget
         if (schema is StringSchema str)
         {
             return Scalar(str.Kind);
+        }
+
+        if (schema is MapSchema)
+        {
+            return Map;
         }
 
         MarkUsed(schemaName, used);
@@ -831,6 +845,8 @@ internal sealed class DartTarget
                 return $"{source} as String?";
             case NullableType { Inner: UnknownType }:
                 return source;
+            case NullableType { Inner: NamedType { SchemaName: var m } } when _model.Schemas[m] is MapSchema:
+                return $"{source} as {Map}?";
             case NullableType nullable:
                 return $"{source} == null ? null : {Read(nullable.Inner, source, owner, field, used, depth)}";
             case ScalarType scalar:
@@ -848,6 +864,7 @@ internal sealed class DartTarget
                 return _model.Schemas[named.SchemaName] switch
                 {
                     StringSchema str => Read(new ScalarType(str.Kind), source, owner, field, used, depth),
+                    MapSchema => $"{source} as {Map}",
                     EnumSchema => $"{Named(named.SchemaName, used)}.fromJson({source} as String)",
                     _ => $"{Named(named.SchemaName, used)}.fromJson({source} as {Map})",
                 };
@@ -875,7 +892,7 @@ internal sealed class DartTarget
                 return _model.Schemas[named.SchemaName] switch
                 {
                     StringSchema { Kind: ScalarKind.DateTime } => $"{value}.toUtc().toIso8601String()",
-                    StringSchema => value,
+                    StringSchema or MapSchema => value,
                     EnumSchema => $"{value}.value",
                     _ => $"{value}.toJson()",
                 };

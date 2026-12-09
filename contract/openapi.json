@@ -12596,6 +12596,7 @@
           {
             "name": "filter",
             "in": "query",
+            "description": "Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.",
             "schema": {
               "type": "string"
             }
@@ -12603,6 +12604,7 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Up to 3 columns separated by commas, each with a leading - for descending, such as -created_at,title. Rows tie break on id.",
             "schema": {
               "type": "string"
             }
@@ -12610,6 +12612,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -12877,6 +12880,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -13193,6 +13197,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -13242,9 +13247,6 @@
               },
               "RateLimit-Reset": {
                 "$ref": "#/components/headers/RateLimit-Reset"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
               },
               "Idempotency-Replayed": {
                 "$ref": "#/components/headers/Idempotency-Replayed"
@@ -13509,6 +13511,7 @@
           {
             "name": "filter",
             "in": "query",
+            "description": "Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.",
             "schema": {
               "type": "string"
             }
@@ -13780,6 +13783,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -14050,6 +14054,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -14634,6 +14639,7 @@
           {
             "name": "filter",
             "in": "query",
+            "description": "Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.",
             "schema": {
               "type": "string"
             }
@@ -14641,6 +14647,7 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Up to 3 columns separated by commas, each with a leading - for descending, such as -created_at,title. Rows tie break on id.",
             "schema": {
               "type": "string"
             }
@@ -14648,6 +14655,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -14914,6 +14922,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -15018,7 +15027,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15172,7 +15181,6 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
-          "auth.csrf_failed",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
@@ -15226,6 +15234,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -15272,9 +15281,6 @@
               },
               "RateLimit-Reset": {
                 "$ref": "#/components/headers/RateLimit-Reset"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
               },
               "Idempotency-Replayed": {
                 "$ref": "#/components/headers/Idempotency-Replayed"
@@ -15330,7 +15336,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15484,7 +15490,6 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
-          "auth.csrf_failed",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
@@ -15538,6 +15543,7 @@
           {
             "name": "filter",
             "in": "query",
+            "description": "Conditions joined by commas, each column.op.value: eq, neq, gt, gte, lt, lte, contains, in.(a,b), is_null.true. Quote a value holding , ( ) or \" in double quotes.",
             "schema": {
               "type": "string"
             }
@@ -15808,6 +15814,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -16077,6 +16084,7 @@
           {
             "name": "select",
             "in": "query",
+            "description": "The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).",
             "schema": {
               "type": "string"
             }
@@ -16178,7 +16186,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16332,7 +16340,6 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
-          "auth.csrf_failed",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
@@ -16470,7 +16477,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16600,7 +16607,6 @@
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
-          "auth.csrf_failed",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",

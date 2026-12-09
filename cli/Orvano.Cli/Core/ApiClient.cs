@@ -72,6 +72,11 @@ internal sealed class ApiClient : IDisposable
     public Task<T> PostAsync<TRequest, T>(string path, TRequest body, JsonTypeInfo<TRequest> request, JsonTypeInfo<T> response, CallOptions options, CancellationToken cancellationToken) =>
         SendAsync(HttpMethod.Post, path, body, request, response, options, cancellationToken);
 
+    /// <summary>Sends any method with an optional body, answering the JSON read as <typeparamref name="T"/> (<c>default</c> for a <c>204</c> when <paramref name="response"/> is null).</summary>
+    public Task<T> CallAsync<TRequest, T>(HttpMethod method, string path, TRequest? body, JsonTypeInfo<TRequest>? request, JsonTypeInfo<T>? response, CallOptions options,
+        CancellationToken cancellationToken) =>
+        SendAsync(method, path, body, request, response, options, cancellationToken);
+
     public Task DeleteAsync(string path, CallOptions options, CancellationToken cancellationToken) =>
         SendAsync<object, NoContent>(HttpMethod.Delete, path, null, null, null, options, cancellationToken);
 
