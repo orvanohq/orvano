@@ -67,12 +67,12 @@ export function CellValue({
       return <span className="text-ink tabular-nums">{String(v)}</span>;
     case "boolean":
       return v === true ? (
-        <span className="inline-flex items-center gap-1 text-ink">
+        <span className="inline-flex items-center gap-1 align-middle text-ink">
           <Check aria-hidden="true" className="size-3.5" />
           true
         </span>
       ) : (
-        <span className="inline-flex items-center gap-1 text-ink-muted">
+        <span className="inline-flex items-center gap-1 align-middle text-ink-muted">
           <Minus aria-hidden="true" className="size-3.5" />
           false
         </span>
@@ -84,7 +84,11 @@ export function CellValue({
         <span className={cn(mono, line, "text-ink")}>{JSON.stringify(v)}</span>
       );
     case "enum":
-      return <Badge variant="brand">{String(v)}</Badge>;
+      return (
+        <Badge variant="brand" className="align-middle">
+          {String(v)}
+        </Badge>
+      );
     case "relation": {
       const id = String(v);
       const display = relationDisplay(row, expansion);
@@ -92,7 +96,7 @@ export function CellValue({
         <Badge
           title={id}
           className={cn(
-            "max-w-56",
+            "max-w-56 align-middle",
             display === null && "font-mono text-mono-small",
           )}
         >

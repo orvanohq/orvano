@@ -704,7 +704,7 @@ function RowsGrid({
                       key={id}
                       data-state={openId === id ? "selected" : undefined}
                       onClick={() => onOpen(id)}
-                      className="cursor-pointer data-[state=selected]:bg-brand-subtle"
+                      className="cursor-pointer data-[state=selected]:bg-brand-subtle [&>td]:py-0"
                     >
                       {canChange && (
                         <TableCell
