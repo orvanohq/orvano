@@ -57,7 +57,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 34 | Schema, permissions & migrations pages | M3 | done |
 | 35 | Read only SQL console | M3 | planned |
 | 36 | CLI core | M3 | done |
-| 37 | Typed models & SDK queries | M3 | in-progress |
+| 37 | Typed models & SDK queries | M3 | done |
 | 38 | Agent tokens | M3 | done |
 | 39 | MCP server v0 | M3 | planned |
 | 40 | Release pipeline | M3 | done |
@@ -131,7 +131,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
 - [Platform core](platform.md): features 7 to 16, 29, 59 · 11 of 12 done
 - [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 6 of 6 done
-- [Database](database.md): features 30 to 35, 37 · 1 of 7 done
+- [Database](database.md): features 30 to 35, 37 · 4 of 7 done
 - [Storage](storage.md): features 42 to 48 · 0 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 0 of 5 done
 - [Functions](functions.md): features 54 to 58, 60, 61 · 0 of 7 done
