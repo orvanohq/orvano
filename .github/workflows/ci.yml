@@ -148,10 +148,11 @@ jobs:
       # Hand written files only: the generated folders keep the templates' layout (spec 0015, AC-20), and the files
       # orvano types writes keep the generator's (spec 0036, AC-16).
       - name: Check formatting
-        run: >-
-          dart format --output=none --set-exit-if-changed lib/orvano.dart lib/server.dart lib/src/core lib/src/client
-          lib/src/db test/*.dart test/support test/integration test/db
-          $(find ../../../website/samples/dart -name '*.dart' ! -name orvano_types.dart ! -path '*/.dart_tool/*')
+        run: |
+          dart format --output=none --set-exit-if-changed lib/orvano.dart lib/server.dart lib/src/core lib/src/client \
+            lib/src/db test/*.dart test/support test/integration test/db
+          find ../../../website/samples/dart -name '*.dart' ! -name orvano_types.dart ! -path '*/.dart_tool/*' \
+            -exec dart format --output=none --set-exit-if-changed {} +
       - name: Analyze
         run: dart analyze --fatal-infos
       - name: Test
