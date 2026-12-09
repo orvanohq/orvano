@@ -69,10 +69,18 @@ A place to run queries against a project without any risk of changing data.
 **Done when:** a member can run `SELECT` statements in a read only transaction with a statement timeout; anything that writes is refused; results show in a grid. It builds the raw SQL wall of spec 0005 (a login per project) first, handed here by spec 0028.
 - [ ] Design it (spec): `/architect read only sql console`
 
-### 37. Typed models & SDK queries · needs a decision
+### 37. Typed models & SDK queries · in-progress
 Generated row types and the chained query style in the SDKs, so app code is typed end to end.
 **Done when:** `orvano types --lang dart|ts` writes row types from the live schema; the TypeScript and Dart SDKs offer the chained query style from the spec (`db.from('posts').select(...).eq(...)`), fully typed; the samples compile in CI.
-- [ ] Design it (spec): `/architect typed models & sdk queries`
+Spec [0036](../specs/0036-typed-models-sdk-queries/index.md)
+- [x] Design it (spec): `/architect typed models & sdk queries`
+- [ ] Build it: `/develop typed models & sdk queries`
+  - [ ] The thread: the TypeScript writer, `schema.types`, `ISchemaTypes`, `orvano types`, and a typed `db.from()` on the SDK test server (AC-1, AC-7 to AC-9, AC-11)
+  - [ ] Every kind, the naming rules, escaping, determinism and the goldens (AC-2 to AC-4, AC-6)
+  - [ ] The full TypeScript builder with select narrowing (AC-9 to AC-11, AC-14)
+  - [ ] The Dart writer and both Dart builders (AC-5, AC-6, AC-12 to AC-14)
+  - [ ] Entry points, samples and close: Next.js and Flutter notes, docs, contract, amendments (AC-15 to AC-17)
+- [ ] Verify it: `/check verify typed models & sdk queries`
 
 ## Deferred
 - **Per row permission lists**: rules stored on each row
@@ -98,3 +106,5 @@ Generated row types and the chained query style in the SDKs, so app code is type
 - **View rows as an app user**: the grid under a chosen user's rules instead of a member's bypass (spec 0037)
 - **Saved grid views and column choices**: named filters, hidden, reordered or resized columns (spec 0037)
 - **A bulk delete endpoint**: deleting many rows in one request (spec 0037)
+- **C# types**: `orvano types --lang cs` (spec 0036)
+- **Partial selects into typed Dart rows**: typed Dart rows are full rows; a partial select uses the map builder (spec 0036)
