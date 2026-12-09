@@ -13,7 +13,7 @@ Set up once: start a real Orvano with `dotnet run --project tools/Orvano.SdkTest
 
 ## The tools
 
-- [x] `tools/list` with the read token → `describe_schema`, `get_project_overview`, `query_rows`; with the write token and the admin token → all seven (`admin` adds none) → AC-4, AC-6
+- [x] `tools/list` with the read token → `describe_schema`, `generate_types`, `get_project_overview`, `query_rows`; with the write token and the admin token → all eight (`admin` adds none) → AC-4, AC-6
 - [x] An unknown tool → JSON-RPC error `-32602` "Unknown tool: nope" → AC-8
 - [x] `apply_migration` with `migration_id: ""` → tool error `mcp.argument_invalid` with the field line, nothing sent → AC-5
 - [x] `get_project_overview` with the write token → `caller.type: agent`, its two scopes, `urls.mcp` the server's `/mcp`, the tables `notes` and `todos` → AC-11
@@ -47,7 +47,7 @@ Set up once: start a real Orvano with `dotnet run --project tools/Orvano.SdkTest
 - [x] `contract export --check` and `Orvano.SdkGen -- generate --check` pass; `@orvano/management` has `project.getOverview` and `table.planRules` → AC-16
 - [x] `/docs/start/mcp/` builds with its sample; the docs Playwright suite passes with "MCP server" after "Agent tokens" in the sidebar → AC-16
 - [ ] `deploy/smoke-test.sh` (initialize, tools/list and `get_project_overview` through Caddy): runs in CI's Compose smoke job, not locally → AC-16
-- [ ] `generate_types`: waits for feature 37 (`schema.types`) to reach main; this branch then marks it and pins the eighth tool → AC-13
+- [x] After the rebase onto feature 37: `generate_types` with the read token and `lang: ts` → `orvano-types.ts` for schema version 1 holding `notes`; `lang: dart` → `orvano_types.dart`; `lang: rust` → tool error `request.validation_failed` → AC-13
 
 ## Acceptance-criteria coverage
 
