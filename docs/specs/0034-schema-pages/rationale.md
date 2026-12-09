@@ -15,11 +15,13 @@ Without these pages, every schema change needs hand written operation JSON, and 
 Each dialog (column, table, index, rules) builds its operations and plans them when submitted. One review dialog shows the server's plan and applies, test runs or discards it. The history page reuses the dialog for plans made elsewhere.
 
 **Pros**:
+
 - The review is always the server's own SQL and warnings for exactly what was asked.
 - Small dialogs, each with a clear description in the history.
 - Cancelling leaves nothing behind.
 
 **Cons**:
+
 - A table shaped by hand leaves many migrations and version steps.
 - Each apply makes every other open plan stale.
 
@@ -28,10 +30,12 @@ Each dialog (column, table, index, rules) builds its operations and plans them w
 Edits collect in a tray of pending operations; one "Review changes" plans them together.
 
 **Pros**:
+
 - One migration and one version step for a batch of edits.
 - Closer to how `orvano/migrations/` files hold several operations.
 
 **Cons**:
+
 - The pages must show the schema as it would be after the pending edits, which means simulating the planner in the browser (names, rename effects, drops), and any drift from the server's rules shows wrong state.
 - Errors arrive late, after many edits, and map back to edits made minutes ago.
 - The tray must survive navigation between tabs and tables.
@@ -41,9 +45,11 @@ Edits collect in a tray of pending operations; one "Review changes" plans them t
 A text area for the operation list, with plan and apply buttons.
 
 **Pros**:
+
 - Smallest build; exposes every operation at once.
 
 **Cons**:
+
 - It is the syntax the console exists to hide, and it does nothing for the "add a column" person.
 - Validation is only as good as reading error paths.
 

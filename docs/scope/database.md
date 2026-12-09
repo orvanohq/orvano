@@ -38,10 +38,10 @@ The console tabs for changing a table's shape and rules, with every change shown
 Spec [0034](../specs/0034-schema-pages/index.md)
 - [x] Design it (spec): `/architect schema, permissions & migrations pages`
 - [ ] Build it: `/develop schema, permissions & migrations pages`
-  - [ ] The thread: the Database area, the Schema tab and Add column planned, reviewed and applied (AC-1 to AC-3, AC-9, AC-12)
-  - [ ] Columns, tables and indexes: every type and default, edit, drop with typed names, Test run, errors (AC-4 to AC-7, AC-10 to AC-13)
-  - [ ] The Permissions tab (AC-8)
-  - [ ] The Migrations page and sheet (AC-14, AC-15)
+  - [x] The thread: the Database area, the Schema tab and Add column planned, reviewed and applied (AC-1 to AC-3, AC-9, AC-12)
+  - [x] Columns, tables and indexes: every type and default, edit, drop with typed names, Test run, errors (AC-4 to AC-7, AC-10 to AC-13)
+  - [x] The Permissions tab (AC-8)
+  - [x] The Migrations page and sheet (AC-14, AC-15)
   - [ ] Roles, accessibility, docs and close (AC-16 to AC-18)
 - [ ] Verify it: `/check verify schema, permissions & migrations pages`
 
