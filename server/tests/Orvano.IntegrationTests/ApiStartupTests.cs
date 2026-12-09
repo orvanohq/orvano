@@ -198,6 +198,15 @@ public sealed class ApiStartupTests
             ["auth.cli_login_slow_down"] = 429,
             ["auth.cli_login_throttled"] = 429,
             ["auth.cli_token_invalid"] = 401,
+            ["agent_token.not_found"] = 404,
+            ["agent_token.limit_reached"] = 409,
+            ["agent_token.dry_run_only"] = 403,
+            ["agent.approval_required"] = 403,
+            ["agent_token.invalid"] = 401,
+            ["agent_token.revoked"] = 401,
+            ["agent_token.expired"] = 401,
+            ["agent_token.issuer_inactive"] = 401,
+            ["agent_token.lookups_limited"] = 429,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));
