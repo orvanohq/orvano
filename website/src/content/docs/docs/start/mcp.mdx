@@ -62,15 +62,16 @@ Do not commit a file that holds the token. If one leaks, revoke the token and is
 
 The agent sees only the tools its token's scopes allow. `admin` alone adds none: a token needs `database.read` itself to read.
 
-| Tool                    | Scope            | What it does                                                                      |
-| ----------------------- | ---------------- | --------------------------------------------------------------------------------- |
-| `get_project_overview`  | any              | The project, who the agent is, what it may do, the tables in short and next steps |
-| `describe_schema`       | `database.read`  | Every table with its columns, types, indexes and permission rules                 |
-| `query_rows`            | `database.read`  | Reads rows with `filter`, `sort`, `select`, `limit` and `cursor`                  |
-| `plan_migration`        | `database.write` | Plans a table change and answers the SQL, warnings and what needs confirming      |
-| `apply_migration`       | `database.write` | Applies a plan                                                                    |
-| `insert_rows`           | `database.write` | Inserts 1 to 1,000 rows in one call                                               |
-| `set_table_permissions` | `database.write` | Plans a change to a table's permission rules; a person applies it (see below)     |
+| Tool                    | Scope            | What it does                                                                                             |
+| ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `get_project_overview`  | any              | The project, who the agent is, what it may do, the tables in short and next steps                        |
+| `describe_schema`       | `database.read`  | Every table with its columns, types, indexes and permission rules                                        |
+| `generate_types`        | `database.read`  | Your row types as a TypeScript or Dart file (`lang` `ts` or `dart`), the same file `orvano types` writes |
+| `query_rows`            | `database.read`  | Reads rows with `filter`, `sort`, `select`, `limit` and `cursor`                                         |
+| `plan_migration`        | `database.write` | Plans a table change and answers the SQL, warnings and what needs confirming                             |
+| `apply_migration`       | `database.write` | Applies a plan                                                                                           |
+| `insert_rows`           | `database.write` | Inserts 1 to 1,000 rows in one call                                                                      |
+| `set_table_permissions` | `database.write` | Plans a change to a table's permission rules; a person applies it (see below)                            |
 
 Each tool is an API operation, so its arguments are the operation's path, query and body fields. Every tool that changes something also takes:
 

@@ -29,7 +29,7 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains("get_project_overview", mcp.ServerInstructions ?? "", StringComparison.Ordinal);
 
         var tools = await mcp.ListToolsAsync(cancellationToken: Cancel);
-        Assert.Equal(["apply_migration", "describe_schema", "get_project_overview", "insert_rows", "plan_migration", "query_rows", "set_table_permissions"],
+        Assert.Equal(["apply_migration", "describe_schema", "generate_types", "get_project_overview", "insert_rows", "plan_migration", "query_rows", "set_table_permissions"],
             tools.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         var overview = await mcp.CallToolAsync("get_project_overview", cancellationToken: Cancel);
@@ -84,6 +84,12 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
 
         var schema = await mcp.CallToolAsync("describe_schema", cancellationToken: Cancel);
         Assert.Contains(schema.Structured().GetProperty("tables").EnumerateArray(), t => t.GetProperty("name").GetString() == "todos");
+
+        // generate_types answers feature 37's file from the live schema (AC-13).
+        var types = await mcp.CallToolAsync("generate_types", new Dictionary<string, object?> { ["lang"] = "ts" }, cancellationToken: Cancel);
+        Assert.False(types.IsError, types.Text());
+        Assert.Equal("orvano-types.ts", types.Structured().GetProperty("file_name").GetString());
+        Assert.Contains("todos", types.Structured().GetProperty("content").GetString(), StringComparison.Ordinal);
 
         var audit = await ColumnAsync(owner, "SELECT action || ' ' || actor_type || ' ' || coalesce(actor_name, '-') FROM core.audit_events WHERE action IN ('migration.planned', 'migration.applied', 'db.row.created') ORDER BY occurred_at, id", Cancel);
         Assert.Contains("migration.planned agent Claude Code", audit);
