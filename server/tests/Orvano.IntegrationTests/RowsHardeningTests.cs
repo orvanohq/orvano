@@ -63,7 +63,9 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
         Assert.DoesNotContain(seen, s => !allowed.Contains(s[(s.IndexOf("-> ", StringComparison.Ordinal) + 3)..]));
         Assert.Contains("key POST /v1/db/schema -> 404 db.table_not_found", seen);
         Assert.Contains("key GET /v1/db/schema -> 403 auth.forbidden", seen);
-        Assert.Contains("key GET /v1/db/types -> 404 db.table_not_found", seen);
+        // GET /v1/db/types is schema.types since spec 0036, a management route a key is refused; any other method still reaches no table.
+        Assert.Contains("key GET /v1/db/types -> 403 auth.forbidden", seen);
+        Assert.Contains("key POST /v1/db/types -> 404 db.table_not_found", seen);
         Assert.Contains("member GET /v1/db/tables/migrations/rows -> 404 db.table_not_found", seen);
         Assert.Equal(0, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
     }
