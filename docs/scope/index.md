@@ -51,7 +51,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 28 | User management & labels | M2 | done |
 | 29 | Permission engine & RLS | M3 | done |
 | 30 | Tables & migrations | M3 | done |
-| 31 | Rows API | M3 | planned |
+| 31 | Rows API | M3 | in-progress |
 | 32 | Server transactions | M3 | planned |
 | 33 | Table editor | M3 | planned |
 | 34 | Schema, permissions & migrations pages | M3 | done |

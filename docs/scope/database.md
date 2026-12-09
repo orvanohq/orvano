@@ -17,10 +17,19 @@ Spec [0028](../specs/0028-tables-migrations/index.md) · code in `server/src/Mod
   - [x] Close: project delete, trim, metrics, contract and SDKs, docs, amendments (AC-17, AC-18, AC-20)
 - [x] Verify it: `/check verify tables & migrations`
 
-### 31. Rows API · needs a decision · Beta
+### 31. Rows API · in-progress · Beta
 The automatic REST API for each table. It turns caller input into SQL, so it gets the stricter tier.
 **Done when:** each table has endpoints for list, get, create, update, delete and bulk insert; filters (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `contains`, `is_null`), sort, `select` with relation expansion one level deep, cursor pagination and an optional total count work; every query is parameterized and runs under RLS; `owner_id` is set on create.
-- [ ] Design it (spec): `/architect rows api`
+Spec [0032](../specs/0032-rows-api/index.md)
+- [x] Design it (spec): `/architect rows api`
+- [ ] Build it: `/develop rows api`
+  - [ ] The thread: schema cache, list and create under rules, `owner_id`, closed tables, events with the anonymous actor, the map type (AC-1, AC-4, AC-5, AC-17, AC-18, AC-20, AC-25)
+  - [ ] Every column type, get, update, delete, the error map and relation checks (AC-2, AC-3, AC-6, AC-7, AC-15, AC-16)
+  - [ ] Filters, sort, keyset cursors, count, `select` with expansions and bulk insert (AC-8 to AC-14, AC-22)
+  - [ ] Management twins, routing, dry run, idempotency, the adversarial suite and metrics (AC-19, AC-21, AC-25)
+  - [ ] Close: CLI `db rows`, contract and SDKs, docs, amendments (AC-23, AC-24)
+- [ ] Verify it: `/check verify rows api`
+- [ ] Test it: `/test rows api`
 
 ### 32. Server transactions · needs a decision
 Several writes that succeed or fail together, for server keys and functions only.
