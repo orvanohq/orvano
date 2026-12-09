@@ -25,6 +25,8 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
 
         await using var mcp = await host.McpAsync(token, Cancel);
         Assert.Equal("orvano", mcp.ServerInfo!.Name);
+        // The handshake went through server/discover, so the helper's unbounded probe never stands in for initialize.
+        Assert.Equal("2026-07-28", mcp.NegotiatedProtocolVersion);
         Assert.DoesNotContain("+", mcp.ServerInfo!.Version, StringComparison.Ordinal);
         Assert.Contains("get_project_overview", mcp.ServerInstructions ?? "", StringComparison.Ordinal);
 

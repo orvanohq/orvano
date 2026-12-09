@@ -8,7 +8,7 @@ public static class McpTestSupport
 {
     /// <summary>
     /// Connects the official C# MCP client to <c>/mcp</c> of <paramref name="host"/> with <paramref name="token"/> as its
-    /// bearer, in Streamable HTTP mode. The client runs <c>initialize</c> before it answers.
+    /// bearer, in Streamable HTTP mode. The client runs its <c>server/discover</c> handshake before it answers.
     /// </summary>
     public static async Task<McpClient> McpAsync(this OrvanoAppFactory host, string? token, CancellationToken cancellationToken,
         IDictionary<string, string>? headers = null)
@@ -28,8 +28,17 @@ public static class McpTestSupport
             AdditionalHeaders = all,
             Name = "orvano-tests",
         }, http, loggerFactory: null, ownsHttpClient: true);
-        return await McpClient.CreateAsync(transport, new McpClientOptions { ClientInfo = new Implementation { Name = "orvano-tests", Version = "1.0.0" } },
-            loggerFactory: null, cancellationToken);
+        // The client first probes with server/discover and, by default, gives up on the probe after 5 seconds and falls
+        // back to initialize: a guard for servers that drop unknown methods. Orvano answers server/discover, so the probe
+        // is bounded only by the 60 second connect budget. Under a loaded CI runner the first answer can take over
+        // 5 seconds, and the in memory test server turns the probe's abort into a 499 answer (a real socket would
+        // surface a cancellation), which the client does not fall back from.
+        var options = new McpClientOptions
+        {
+            ClientInfo = new Implementation { Name = "orvano-tests", Version = "1.0.0" },
+            DiscoverProbeTimeout = Timeout.InfiniteTimeSpan,
+        };
+        return await McpClient.CreateAsync(transport, options, loggerFactory: null, cancellationToken);
     }
 
     /// <summary>The structured result of a tool call as JSON.</summary>
