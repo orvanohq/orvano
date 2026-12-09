@@ -1,7 +1,7 @@
 # 0034. Schema, permissions and migrations pages: console tabs where every change is planned, reviewed and then applied
 
 **Date**: 2026-12-08
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

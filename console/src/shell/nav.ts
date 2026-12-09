@@ -233,9 +233,44 @@ export const authUserPage = {
   route: "/project/auth/user/",
 } as const satisfies SubNavItem;
 
+/**
+ * The Database area's sub pages (spec 0034, AC-1): the three table tabs, which take `?table=`, and the Migrations
+ * page. The landing page is the rail item itself. Feature 33 adds Rows as the first table tab.
+ */
+export const databaseNav = {
+  schema: {
+    label: "Schema",
+    title: "Table schema",
+    route: "/project/database/schema/",
+  },
+  permissions: {
+    label: "Permissions",
+    title: "Table permissions",
+    route: "/project/database/permissions/",
+  },
+  indexes: {
+    label: "Indexes",
+    title: "Table indexes",
+    route: "/project/database/indexes/",
+  },
+  migrations: {
+    label: "Migrations",
+    title: "Migrations",
+    route: "/project/database/migrations/",
+  },
+} as const satisfies Record<string, SubNavItem>;
+
+/** The tabs of one table, in order (spec 0034, AC-1). */
+export const databaseTabs: readonly SubNavItem[] = [
+  databaseNav.schema,
+  databaseNav.permissions,
+  databaseNav.indexes,
+];
+
 /** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
 const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.auth.route]: [...authNavItems, authUserPage],
+  [serviceNav.database.route]: Object.values(databaseNav),
 };
 
 /** The service rail's link back to Projects. It is never the current item. */

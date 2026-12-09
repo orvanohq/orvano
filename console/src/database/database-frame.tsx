@@ -1,0 +1,88 @@
+"use client";
+
+import { CheckCircle2, Loader2, X } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { useGuardedProjectId } from "@/shell/project-guard";
+
+import { migrationsHref } from "./routes";
+import {
+  MigrationFlowProvider,
+  useMigrationFlow,
+} from "./review/use-migration-flow";
+import { TablePanel } from "./table-panel";
+
+/**
+ * The Database area's frame (spec 0034, AC-1): the table panel flush with the rail, the change flow every page shares,
+ * and above the page the notice of the last apply and the alert of a change planned from a menu.
+ */
+export function DatabaseFrame({ children }: { children: ReactNode }) {
+  const project = useGuardedProjectId();
+  return (
+    <MigrationFlowProvider project={project}>
+      <div className="-m-6 flex min-h-[calc(100svh-3rem)] flex-col lg:flex-row">
+        <TablePanel project={project} />
+        <div className="flex min-w-0 flex-1 flex-col gap-4 p-6">
+          <FlowMessages project={project} />
+          {children}
+        </div>
+      </div>
+    </MigrationFlowProvider>
+  );
+}
+
+function FlowMessages({ project }: { project: string }) {
+  const flow = useMigrationFlow();
+  return (
+    <>
+      <div role="status" aria-live="polite" className="empty:hidden">
+        {flow.planning ? (
+          <p className="flex items-center gap-2 text-small text-ink-muted">
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            Planning the change…
+          </p>
+        ) : flow.notice ? (
+          <p className="flex items-center gap-2 rounded-md border border-success bg-success-subtle px-3 py-2 text-small text-ink">
+            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+            {flow.notice}
+          </p>
+        ) : null}
+      </div>
+      <div role="alert" aria-live="assertive" className="empty:hidden">
+        {flow.alert && (
+          <div className="flex items-start gap-3 rounded-md border border-danger bg-danger-subtle p-3 text-small text-ink">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="font-semibold">{flow.alert.title}</p>
+              <p>{flow.alert.body}</p>
+              {flow.alert.entries.length > 0 && (
+                <ul className="ml-4 list-disc">
+                  {flow.alert.entries.map((e, i) => (
+                    <li key={i}>{e.detail}</li>
+                  ))}
+                </ul>
+              )}
+              {flow.alert.limitReached && (
+                <Link
+                  href={migrationsHref(project, { status: "planned" })}
+                  className="text-brand-ink underline underline-offset-4"
+                >
+                  See the planned migrations
+                </Link>
+              )}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Dismiss"
+              onClick={flow.dismissAlert}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
