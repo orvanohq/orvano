@@ -75,5 +75,6 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the `/docs/start/install-a-release/` page and the SDK install lines
 - [0030 Permission engine and RLS](../docs/specs/0030-permission-engine-rls/index.md): the `/docs/database/permissions/` page and `samples/typescript/set-table-rules.ts`
 - [0031 CLI core](../docs/specs/0031-cli-core/index.md): the CLI group (`/docs/cli/quickstart/`, `/docs/cli/reference/`) and `samples/cli/`
+- [0032 Rows API](../docs/specs/0032-rows-api/index.md): the `/docs/database/rows/` page and `samples/typescript/query-rows.ts`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
