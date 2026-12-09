@@ -91,6 +91,9 @@ internal sealed partial class TypeScriptTarget
                         dryRunResult && p.WireName == "result" ? " T" : Format(p.Type, open, "  ", used))).ToList();
                     declarations.Add(new DeclarationView(doc, true, model, dryRunResult ? "<T>" : "", "", fields));
                     break;
+                case MapSchema:
+                    declarations.Add(new DeclarationView(doc, false, model, "", " Record<string, unknown>", []));
+                    break;
                 case StringSchema str:
                     var ids = IdPrefixes(str.Pattern);
                     var members = ids is null ? ["string"] : ids.Select(p => $"`{CodeText.TsTemplatePart(p)}_${{string}}`").ToList();

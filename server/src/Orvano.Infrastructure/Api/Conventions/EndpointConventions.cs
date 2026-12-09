@@ -50,6 +50,18 @@ public sealed class IgnoresIdempotencyKeyMetadata
     }
 }
 
+/// <summary>
+/// Marks a <c>201</c> that creates many resources and so sends no <c>Location</c> (spec 0032: the bulk row insert).
+/// </summary>
+public sealed class WithoutLocationMetadata
+{
+    internal static readonly WithoutLocationMetadata Instance = new();
+
+    private WithoutLocationMetadata()
+    {
+    }
+}
+
 /// <summary>The error codes an endpoint can answer, besides the platform codes. The contract lists them (spec 0007).</summary>
 public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Errors);
 
@@ -87,6 +99,14 @@ public static class EndpointConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(IgnoresIdempotencyKeyMetadata.Instance);
+    }
+
+    /// <summary>The endpoint's <c>201</c> sends no <c>Location</c>, since it creates many resources (spec 0032).</summary>
+    public static TBuilder WithoutLocation<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(WithoutLocationMetadata.Instance);
     }
 
     /// <summary>Lists the error codes the endpoint can answer. The platform codes are implied.</summary>

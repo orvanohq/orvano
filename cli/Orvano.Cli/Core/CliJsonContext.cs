@@ -156,6 +156,23 @@ internal sealed record MigrateStatusResult(
     IReadOnlyList<FileStatus> Migrations,
     IReadOnlyList<RemoteOnly> RemoteOnly);
 
+internal sealed record RowPage(IReadOnlyList<JsonElement> Data, string? NextCursor);
+
+internal sealed record RowCount(long Count);
+
+internal sealed record RowBulkRequest(JsonElement Rows);
+
+internal sealed record RowsResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    IReadOnlyList<JsonElement> Data,
+    string? NextCursor);
+
+internal sealed record RowResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Row);
+
+internal sealed record RowCountResult(long Count);
+
 /// <summary>
 /// Every type the CLI reads or writes as JSON, through source generation (Native AOT has no reflection based JSON).
 /// Names are <c>snake_case</c> like the API's.
@@ -191,6 +208,13 @@ internal sealed record MigrateStatusResult(
 [JsonSerializable(typeof(MigrateUpResult))]
 [JsonSerializable(typeof(MigrateUpCheckResult))]
 [JsonSerializable(typeof(MigrateStatusResult))]
+[JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(RowPage))]
+[JsonSerializable(typeof(RowCount))]
+[JsonSerializable(typeof(RowBulkRequest))]
+[JsonSerializable(typeof(RowsResult))]
+[JsonSerializable(typeof(RowResult))]
+[JsonSerializable(typeof(RowCountResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>

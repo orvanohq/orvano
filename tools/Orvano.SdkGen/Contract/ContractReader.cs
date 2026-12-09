@@ -778,7 +778,7 @@ internal sealed partial class ContractReader
         var name = SchemaReference(schema, mediaPointer + "/schema");
         if (name is not null)
         {
-            Expect(name, mediaPointer + "/schema/$ref", s => s is ObjectSchema, $"A body $ref must point to an object schema, and {name} is not one.");
+            Expect(name, mediaPointer + "/schema/$ref", s => s is ObjectSchema or MapSchema, $"A body $ref must point to an object or free form object schema, and {name} is not one.");
         }
 
         return (name, required);
@@ -869,7 +869,7 @@ internal sealed partial class ContractReader
             return null;
         }
 
-        Expect(name, mediaPointer + "/schema/$ref", s => s is ObjectSchema, $"An answer $ref must point to an object schema, and {name} is not one.");
+        Expect(name, mediaPointer + "/schema/$ref", s => s is ObjectSchema or MapSchema, $"An answer $ref must point to an object or free form object schema, and {name} is not one.");
         return new ResponseShape(ResponseKind.Model, name);
     }
 
@@ -997,6 +997,12 @@ internal sealed partial class ContractReader
         var description = OptionalString(_openApi, schema, pointer, "description");
         var type = schema["type"]?.GetValueKind() == JsonValueKind.String ? (string)schema["type"]! : null;
 
+        if (type == "object" && schema["properties"] is null && schema["additionalProperties"]?.GetValueKind() == JsonValueKind.True)
+        {
+            CheckKeys(_openApi, schema, pointer, [.. Annotations, "type", "additionalProperties"], "a map schema");
+            return new MapSchema(name, description);
+        }
+
         if (type == "object" || schema["properties"] is not null)
         {
             CheckKeys(_openApi, schema, pointer, ObjectKeys, "an object schema");
@@ -1029,7 +1035,7 @@ internal sealed partial class ContractReader
         }
 
         RefuseSchemaConstructs(schema, pointer);
-        Problem(_openApi, pointer, "A named schema must be an object, a string or a string enum.");
+        Problem(_openApi, pointer, "A named schema must be an object, a free form object, a string or a string enum.");
         return null;
     }
 

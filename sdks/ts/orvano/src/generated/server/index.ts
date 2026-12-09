@@ -4,11 +4,13 @@ import type { Transport } from "../../core/index.ts";
 
 import { AuthService } from "../client/services/auth.ts";
 import { ContractService } from "../client/services/contract.ts";
+import { RowService } from "../client/services/row.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
 import { UserServerService } from "./services/user.ts";
 
 export * from "../client/services/auth.ts";
 export * from "../client/services/contract.ts";
+export * from "../client/services/row.ts";
 export * from "./services/api-key.ts";
 export * from "./services/user.ts";
 export type * from "../client/models.ts";
@@ -20,6 +22,7 @@ export type ServerServices = {
   readonly apiKey: ApiKeyServerService;
   readonly auth: AuthService;
   readonly contract: ContractService;
+  readonly row: RowService;
   readonly user: UserServerService;
 };
 
@@ -29,6 +32,7 @@ export function createServerServices(transport: Transport): ServerServices {
     apiKey: new ApiKeyServerService(transport),
     auth: new AuthService(transport),
     contract: new ContractService(transport),
+    row: new RowService(transport),
     user: new UserServerService(transport),
   };
 }

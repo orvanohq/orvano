@@ -46,6 +46,7 @@ internal static partial class ContractPostPass
         RemoveExtension(document, ContractOperationTransformer.ConsoleOnlyExtension);
         RemoveExtension(document, ContractOperationTransformer.ProjectExtension);
         RemoveExtension(document, ContractOperationTransformer.IgnoresIdempotencyExtension);
+        RemoveExtension(document, ContractOperationTransformer.WithoutLocationExtension);
         Order(document);
     }
 
@@ -331,7 +332,7 @@ internal static partial class ContractPostPass
             }
 
             var names = new List<string>(StandardHeaders);
-            if (status == "201")
+            if (status == "201" && operation[ContractOperationTransformer.WithoutLocationExtension] is null)
             {
                 names.Add(ApiHeaders.Location);
             }

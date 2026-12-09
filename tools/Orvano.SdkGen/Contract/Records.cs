@@ -73,6 +73,13 @@ internal sealed record PropertyRecord(string WireName, TypeRef Type, bool Requir
 internal sealed record ObjectSchema(string Name, string? Description, IReadOnlyList<PropertyRecord> Properties)
     : SchemaRecord(Name, Description);
 
+/// <summary>
+/// A named free form object (<c>type: object</c>, <c>additionalProperties: true</c>, no properties): a map of JSON
+/// values, such as a row of a project's table (spec 0032).
+/// </summary>
+internal sealed record MapSchema(string Name, string? Description)
+    : SchemaRecord(Name, Description);
+
 /// <summary>A named string schema: a typed ID when its pattern says so, else a plain alias.</summary>
 internal sealed record StringSchema(string Name, string? Description, string? Pattern, ScalarKind Kind)
     : SchemaRecord(Name, Description);

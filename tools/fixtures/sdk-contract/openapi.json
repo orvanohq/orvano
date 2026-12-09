@@ -511,6 +511,58 @@
           "secret_response": false
         },
         "security": []
+      },
+      "post": {
+        "tags": [
+          "gauge"
+        ],
+        "summary": "Record a reading of the gauge.",
+        "operationId": "gauge.record",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reading"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.write",
+        "x-orvano-sdk": {
+          "group": "gauge",
+          "method": "record",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/v1/gadgets/{gadget_id}": {
@@ -1109,6 +1161,11 @@
       "ProjectId": {
         "type": "string",
         "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+      },
+      "Reading": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "A free form reading: any JSON object, read as a map."
       },
       "SprocketBody": {
         "type": "object",

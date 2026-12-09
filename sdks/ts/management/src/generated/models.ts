@@ -233,6 +233,20 @@ export type CreateProjectRequest = {
   name: string;
 };
 
+export type DbRow = Record<string, unknown>;
+
+export type DbRowBulkInsert = {
+  rows: DbRow[];
+};
+
+export type DbRowBulkResult = {
+  data: DbRow[];
+};
+
+export type DbRowCount = {
+  count: number;
+};
+
 export type DryRunEffects = {
   events: DryRunEvent[];
   sql: string[];

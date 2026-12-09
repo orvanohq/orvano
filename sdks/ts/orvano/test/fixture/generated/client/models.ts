@@ -60,6 +60,9 @@ export type Part = {
   count: number;
 };
 
+/** A free form reading: any JSON object, read as a map. */
+export type Reading = Record<string, unknown>;
+
 export type UpdateWidgetRequest = {
   name?: string;
   expires_at?: string | null;

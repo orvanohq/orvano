@@ -31,6 +31,52 @@ final class CurrentUserSession {
       ]);
 }
 
+final class DbRowBulkResult {
+  const DbRowBulkResult({
+    required this.data,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory DbRowBulkResult.fromJson(Map<String, Object?> json) => DbRowBulkResult(
+        data: (json['data'] as List<Object?>).map((e) => e as Map<String, Object?>).toList(),
+      );
+
+  final List<Map<String, Object?>> data;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DbRowBulkResult &&
+      jsonEquals(data, other.data);
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        jsonHash(data),
+      ]);
+}
+
+final class DbRowCount {
+  const DbRowCount({
+    required this.count,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory DbRowCount.fromJson(Map<String, Object?> json) => DbRowCount(
+        count: json['count'] as int,
+      );
+
+  final int count;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DbRowCount &&
+      count == other.count;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        count,
+      ]);
+}
+
 final class DryRunEffects {
   const DryRunEffects({
     required this.events,

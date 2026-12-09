@@ -380,6 +380,7 @@ test.describe("AC-6: the docs home", () => {
       "Account emails",
       "Tables and migrations",
       "Permissions",
+      "Rows",
       "CLI quickstart",
       "CLI reference",
       "IDs",

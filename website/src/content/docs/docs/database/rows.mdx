@@ -1,0 +1,86 @@
+---
+title: Rows
+description: Read and write the rows of every table at once, with filters, sorting, related rows, cursor paging and counts, under your table's rules.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every table you create gets a full set of endpoints straight away: list, get, count, create, bulk create, update and delete. Your app calls them with the SDK as a signed in user or as a guest, your server calls them with an API key, and Postgres row level security applies the table's [rules](/docs/database/permissions/) to every statement.
+
+<Sample file="typescript/query-rows.ts" />
+
+## Endpoints
+
+| Method and path                  | Does                                                    |
+| -------------------------------- | ------------------------------------------------------- |
+| `GET /v1/db/{table}`             | Lists the rows you may read, one page at a time         |
+| `GET /v1/db/{table}/count`       | Counts the rows matching a filter that you may read     |
+| `GET /v1/db/{table}/{row_id}`    | Gets one row                                            |
+| `POST /v1/db/{table}`            | Creates one row and answers `201` with its `Location`   |
+| `POST /v1/db/{table}/bulk`       | Creates 1 to 1,000 rows in one transaction, all or none |
+| `PATCH /v1/db/{table}/{row_id}`  | Updates the columns you send; the rest keep their value |
+| `DELETE /v1/db/{table}/{row_id}` | Deletes one row and answers `204`                       |
+
+Every call names the project in `Orvano-Project`. Reads need the `database.read` scope on a key and changes `database.write`; an app user's access token passes both. A guest (no credential) may call them too, and gets only what the rules give `guests` or `any`. A table that no rule opens to you looks missing: `404` `db.table_not_found`, before anything else is read.
+
+Console members reach the same rows through `/v1/db/tables/{table}/rows` (the table editor and the CLI use these): viewers read, developers change, and rules do not apply to them.
+
+## Values
+
+| Column type                | You read                           | You send                                 |
+| -------------------------- | ---------------------------------- | ---------------------------------------- |
+| `text`, `enum`             | a string                           | a string (an `enum` value from its list) |
+| `integer`                  | a number                           | a whole number within 64 bits            |
+| `decimal`                  | a string, exact, such as `"12.50"` | a string or a number                     |
+| `boolean`                  | `true` or `false`                  | a boolean                                |
+| `datetime`                 | UTC with six fraction digits       | ISO 8601 with an offset or `Z`           |
+| `json`                     | the JSON value                     | any JSON value, nested at most 64 deep   |
+| `relation`, `file`, `id`   | a lowercase UUID                   | a UUID in any case                       |
+| `owner_id`                 | a `usr_` ID or `null`              | only with a key or as a member           |
+| `created_at`, `updated_at` | as `datetime`                      | never                                    |
+
+Orvano sets `id`, `created_at`, `updated_at` and `owner_id`. As an app user, `owner_id` is always you; a guest's rows have no owner. A column you leave out on create takes its default. Every mistake names the field: a misspelt column answers `request.unknown_field` with the closest name in the `hint`, and a wrong value answers `request.validation_failed` with one entry per field (`rows[2].title` in a bulk create).
+
+## Filter
+
+`filter` is one string of conditions joined by commas, all of which must hold: `column.op.value`.
+
+```text
+filter=published.eq.true,created_at.gte.2026-12-01T00:00:00Z
+filter=status.in.(draft,"in review")
+filter=title.contains.orvano
+filter=deleted_at.is_null.true
+```
+
+| Op                       | Works on                                              |
+| ------------------------ | ----------------------------------------------------- |
+| `eq`, `neq`, `in`        | every type but `json`                                 |
+| `gt`, `gte`, `lt`, `lte` | every type but `boolean`, `json`, `owner_id`          |
+| `contains`               | `text`, case insensitive, `%` and `_` taken literally |
+| `is_null`                | every column, with `true` or `false`                  |
+
+Put a value holding `,`, `(`, `)` or `"` in double quotes, with `\"` and `\\` inside. In a URL, send a datetime's `+` as `%2B`. A filter holds at most 20 conditions and 4,096 characters, and an `in` list 1 to 100 values.
+
+## Sort and pages
+
+`sort=-created_at,title` sorts by up to 3 columns, `-` for descending; `id` always breaks ties, so the order is total. Empty values sort last going up and first going down. Lists answer `{ "data": [...], "next_cursor": "..." }`: pass `next_cursor` back as `cursor` (with the same `filter`, `sort` and `select`) for the next page, or let `listAll` in the SDK do it. `limit` is 1 to 200, 50 by default.
+
+## Select and related rows
+
+`select` picks the fields to answer, on every endpoint that answers rows:
+
+```text
+select=id,title
+select=*,author_id(name)
+select=title,writer:author_id(id,name)
+```
+
+`author_id(name)` follows a relation one level and answers the author under `author` (the column name without `_id`), or under a key you choose with `key:column(...)`. The related row is read under your own rules, so one you may not read comes back as `null`. A create that you may make but not read answers only `{ "id": "..." }`.
+
+## Writes and safety
+
+Every change works with `Orvano-Dry-Run: true` (it runs and rolls back, answering the events it would send) and with `Idempotency-Key`. A guest's answers are never stored, so a guest's retried create may create twice. For a big bulk create, `select=id` keeps the stored answer small.
+
+A relation value must name a row that exists and that you may read (`422` `db.relation_not_found`). Deleting a row another table still points at with `restrict` answers `409` `db.row_referenced`. A repeated value in a unique column answers `409` `db.unique_violation`, naming the columns, never the value.
+
+Each create, update and delete writes an event (`db.row.created`, `db.row.updated`, `db.row.deleted`, topic `db.<table>.<change>`) holding the whole row, and an audit row that names the columns, never their values.
