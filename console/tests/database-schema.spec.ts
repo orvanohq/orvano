@@ -465,6 +465,32 @@ test.describe("apply failures (AC-12)", () => {
     await expect.poll(() => api.sent(discardKey(first.id)).length).toBe(1);
   });
 
+  test("while Apply runs, Cancel, Escape and the overlay keep the review open", async ({
+    page,
+    api,
+  }) => {
+    answerPlan(api);
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/v1/db/migrations/*/apply", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await openReview(page);
+    await review(page).getByRole("button", { name: "Apply" }).click();
+    await expect(
+      review(page).getByRole("button", { name: "Cancel" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    await expect(review(page)).toBeVisible();
+    release();
+    await expect(page.getByText("Applied. Schema version 5.")).toBeVisible();
+    await expect(review(page)).toHaveCount(0);
+  });
+
   test("another change running says when to try again", async ({
     page,
     api,
