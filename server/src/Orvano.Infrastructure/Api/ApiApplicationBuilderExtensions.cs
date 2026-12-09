@@ -6,6 +6,7 @@ using Orvano.Infrastructure.Api.Contract;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Idempotency;
+using Orvano.Infrastructure.Api.InProcess;
 using Orvano.Infrastructure.Api.RateLimiting;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Api.Validation;
@@ -28,10 +29,43 @@ public static class ApiApplicationBuilderExtensions
         var stages = app.ApplicationServices.GetServices<ApiStageRegistration>().OrderBy(s => s.Order).ToList();
 
         app.UseForwardedHeaders();                          // 1
+        UseStages(app, stages, inProcess: false);
+
+        // Spec 0035: the same stages again, from stage 2 on, for requests the MCP server runs inside the process. Built on
+        // first use, after every endpoint is mapped; it shares the host's routes.
+        var routes = app as IEndpointRouteBuilder
+            ?? (app.Properties.TryGetValue(GlobalRouteBuilderKey, out var global) ? global as IEndpointRouteBuilder : null);
+        if (routes is not null && app.ApplicationServices.GetService<InProcessApi>() is { } inProcess)
+        {
+            inProcess.Attach(() =>
+            {
+                var branch = app.New();
+                branch.Properties[GlobalRouteBuilderKey] = routes;
+                UseStages(branch, stages, inProcess: true);
+                branch.UseEndpoints(_ => { });
+                return branch.Build();
+            });
+        }
+
+        return app;
+    }
+
+    // The key WebApplication keeps its own route builder under; a branch from New() drops it.
+    private const string GlobalRouteBuilderKey = "__GlobalEndpointRouteBuilder";
+
+    // Stages 2 to 11. An in process branch also refuses, right after routing, an endpoint other than the operation the
+    // request was sent for, so a tool can only ever reach its own operation.
+    private static void UseStages(IApplicationBuilder app, IReadOnlyList<ApiStageRegistration> stages, bool inProcess)
+    {
         app.UseMiddleware<RequestContextMiddleware>();      // 2
         app.UseExceptionHandler();                          // 3
         app.UseMiddleware<StatusProblemsMiddleware>();      // 4
         app.UseRouting();                                   // 5
+        if (inProcess)
+        {
+            app.UseMiddleware<InProcessOperationCheck>();
+        }
+
         foreach (var stage in stages.Where(s => s.Stage == ApiStage.Cors))
         {
             stage.Configure(app);                           // 5a
@@ -51,7 +85,6 @@ public static class ApiApplicationBuilderExtensions
         app.UseMiddleware<JsonBodyMiddleware>();            // 9
         app.UseMiddleware<DryRunMiddleware>();              // 10
         app.UseMiddleware<IdempotencyMiddleware>();         // 11
-        return app;
     }
 
     /// <summary>

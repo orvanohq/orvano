@@ -40,6 +40,7 @@ public static class DatabaseModule
         services.AddSingleton<DatabaseMetrics>();
         services.AddScoped<MigrationApplier>();
         services.AddSingleton<SchemaCache>();
+        services.AddSingleton<Orvano.Contracts.ISchemaOverview, Schema.SchemaOverview>();
         services.AddScoped<RowEngine>();
         services.AddScoped<RowRequests>();
         services.AddSingleton<ISchemaTypes, SchemaTypes>();
@@ -65,6 +66,7 @@ public static class DatabaseModule
         var db = v1.MapGroup("/db").WithSurface(ApiSurface.Management).RequiresProject();
         SchemaEndpoints.MapSchema(db);
         MigrationEndpoints.Map(db.MapGroup("/migrations"));
+        RulesEndpoints.Map(db);
         RowEndpoints.MapManagement(db);
         RowEndpoints.MapClient(v1);
         return v1;

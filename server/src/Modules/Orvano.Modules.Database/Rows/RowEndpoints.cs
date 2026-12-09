@@ -70,6 +70,19 @@ internal static class RowEndpoints
                 DatabaseErrors.QueryTimeout]),
     ];
 
+    // Spec 0035: the MCP tools' descriptions, written for a model.
+    private const string QueryRowsTool = """
+        Read rows of one table, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). An agent token without admin reads as a guest, so it sees only rows the table's read rule allows to guests.
+        filter: conditions joined by commas, each column.op.value, with op eq, neq, gt, gte, lt, lte, contains, in.(a,b) or is_null.true; quote a value holding , ( ) or " in double quotes. Example: done.eq.false,title.contains.milk
+        sort: up to 3 columns separated by commas, - before a column for descending. Example: -created_at
+        select: the fields to answer, separated by commas: column names, * for all, and related rows one level deep as column(fields).
+        Use describe_schema first for the column names.
+        """;
+
+    private const string InsertRowsTool = """
+        Insert 1 to 1,000 rows into one table in one transaction: every row is checked first, then all are inserted or none. Send rows as a list of objects keyed by column name; leave out id, created_at, updated_at and owner_id. A required column without a default must be sent. An agent token without admin writes as a guest, so the table's create rule must allow guests. Answers the new rows in input order. Use select to choose the answered fields.
+        """;
+
     /// <summary>Maps the <c>client</c> endpoints under <c>/v1/db/{table}</c>.</summary>
     public static void MapClient(RouteGroupBuilder v1)
     {
@@ -89,9 +102,19 @@ internal static class RowEndpoints
             // A console session's change needs Orvano-Csrf (spec 0011). An agent token reaches the twins with the same
             // database scope as the client endpoints (spec 0033), so `orvano db rows` works with one.
             var scope = definition.Change ? ApiScopes.DatabaseWrite : ApiScopes.DatabaseRead;
-            Map(rows, definition, "table_row.", definition.Change ? [.. definition.Errors, AccessErrors.CsrfFailed] : definition.Errors)
+            var builder = Map(rows, definition, "table_row.", definition.Change ? [.. definition.Errors, AccessErrors.CsrfFailed] : definition.Errors)
                 .RequiresRole(definition.Change ? ApiRole.Developer : ApiRole.Viewer)
                 .AllowsAgents(scope);
+
+            // Spec 0035: two of the twins are MCP tools.
+            if (definition.Name == "list")
+            {
+                builder.McpTool("query_rows", "Query rows", QueryRowsTool);
+            }
+            else if (definition.Name == "create_many")
+            {
+                builder.McpTool("insert_rows", "Insert rows", InsertRowsTool);
+            }
         }
     }
 

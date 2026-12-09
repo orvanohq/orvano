@@ -40,6 +40,24 @@ internal static partial class MigrationEndpoints
 {
     public const int MaxOpenPlans = 100;
 
+    // Spec 0035: the MCP tools' descriptions, written for a model.
+    private const string PlanMigrationTool = """
+        Plan a change to the project's tables. Nothing changes yet: the answer is the plan with its id (mig_...), the SQL, warnings and confirm (names a destructive plan drops). Read the warnings, then call apply_migration with the id.
+        Send operations, run in order, each an object with type and its fields:
+        - create_table: table. Makes the table with the system columns id, created_at, updated_at and owner_id; add your columns with add_column.
+        - add_column: table, column, column_type (text, integer, decimal, boolean, datetime, json, enum, file or relation), optional required (true refuses null), unique, default (JSON of the column's type; "now" for datetime), values (for enum), references and on_delete (restrict, cascade or set_null, for relation).
+        - rename_table: table, new_name. rename_column: table, column, new_name.
+        - alter_column: table, column, then required, default or drop_default.
+        - drop_column: table, column. drop_table: table. Both are destructive.
+        - create_index: table, columns (1 to 8), optional unique. drop_index: table, index.
+        - set_rules: table, rules { read, create, update, delete } (see set_table_permissions).
+        Names are lowercase snake_case. A new table is closed to everyone but admins until rules open it.
+        """;
+
+    private const string ApplyMigrationTool = """
+        Apply a planned migration by its id (mig_...) from plan_migration or set_table_permissions. It runs in one transaction and answers the applied migration. A plan that drops data (destructive) or changes permission rules is refused with agent.approval_required unless your token may apply it: a person then applies it from the console or with orvano db migrate up. A plan made before another migration applied is stale: plan it again. After applying, call describe_schema to see the result.
+        """;
+
     public static void Map(RouteGroupBuilder migrations)
     {
         migrations.MapGet("", ListAsync)
@@ -62,7 +80,8 @@ internal static partial class MigrationEndpoints
             .WithName("migration.plan")
             .WithSummary("Plan a schema change from typed operations. Orvano checks them against the schema and stores the SQL, warnings and names to confirm; nothing runs yet.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationInvalid, DatabaseErrors.LimitReached,
-                AccessErrors.CsrfFailed);
+                AccessErrors.CsrfFailed)
+            .McpTool("plan_migration", "Plan a migration", PlanMigrationTool);
 
         migrations.MapPost("/{migration_id}/apply", ApplyAsync)
             .RequiresRole(ApiRole.Developer)
@@ -71,7 +90,8 @@ internal static partial class MigrationEndpoints
             .WithSummary("Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
                 DatabaseErrors.MigrationExpired, DatabaseErrors.PlanStale, DatabaseErrors.ApplyInProgress, DatabaseErrors.ConfirmationRequired,
-                DatabaseErrors.MigrationFailed, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed);
+                DatabaseErrors.MigrationFailed, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed)
+            .McpTool("apply_migration", "Apply a migration", ApplyMigrationTool, destructive: true);
 
         migrations.MapDelete("/{migration_id}", DiscardAsync)
             .RequiresRole(ApiRole.Developer)
@@ -170,10 +190,37 @@ internal static partial class MigrationEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return await PlanOperationsAsync(request.Description, request.Operations, static errors => errors, tenant, database, projects, outbox, audit, committer,
+            dryRun, metrics, options, time, logger, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The plan core <c>migration.plan</c> and <c>table.plan_rules</c> share (spec 0035, AC-12): the same checks, limits,
+    /// event, audit row and answer. <paramref name="fields"/> renames the field errors for the caller's body.
+    /// </summary>
+    public static async Task<Results<Created<MigrationBody>, ProblemResult>> PlanOperationsAsync(
+        string? description,
+        IReadOnlyList<MigrationOperation> operations,
+        Func<IReadOnlyList<FieldError>, IReadOnlyList<FieldError>> fields,
+        ITenantContext tenant,
+        NpgsqlDataSource database,
+        IProjectDirectory projects,
+        IOutboxWriter outbox,
+        IAuditWriter audit,
+        ChangeCommitter committer,
+        IDryRunContext dryRun,
+        DatabaseMetrics metrics,
+        IOptions<DatabaseModuleOptions> options,
+        TimeProvider time,
+        ILogger<MigrationEndpointsLog> logger,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var request = new PlanMigrationRequest { Description = description, Operations = operations };
         var shape = OperationValidator.Validate(request.Description, request.Operations);
         if (shape.Count > 0)
         {
-            return PlatformErrors.ValidationFailed.Problem([.. shape]);
+            return PlatformErrors.ValidationFailed.Problem([.. fields(shape)]);
         }
 
         var (projectId, organizationId) = TenantOf(tenant);
@@ -196,7 +243,7 @@ internal static partial class MigrationEndpoints
         var (plan, errors) = MigrationPlanner.Plan(schema.Document, request.Operations, target);
         if (plan is null)
         {
-            return DatabaseErrors.MigrationInvalid.Problem([.. errors]);
+            return DatabaseErrors.MigrationInvalid.Problem([.. fields(errors)]);
         }
 
         var record = new MigrationRecord(

@@ -1,0 +1,185 @@
+using System.Buffers;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.InProcess;
+using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
+using Orvano.Wire.Mcp;
+
+namespace Orvano.Modules.Ai.Mcp;
+
+/// <summary>
+/// The <c>/mcp</c> gate (spec 0035, "MCP surface"), a stage in <c>Identify</c> at order 10 that acts only on a request
+/// routed to <c>/mcp</c>. In order: enabled, method, origin, size, token form, token check. A request it lets through
+/// carries a checked agent token in <see cref="McpCallerState"/>.
+/// </summary>
+internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> options, PublicUrl publicUrl, InProcessApi api)
+{
+    /// <summary>The value of <c>WWW-Authenticate</c> on a refused <c>/mcp</c> request.</summary>
+    public const string Challenge = "Bearer realm=\"orvano\"";
+
+    private const string TokenOperation = "agent_token.get_current";
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        if (!IsMcpEndpoint(context))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var settings = options.CurrentValue.Mcp;
+        var writer = ProblemWriter.For(context);
+        if (!settings.Enabled)
+        {
+            context.SetEndpoint(null);
+            await writer.WriteAsync(context, PlatformErrors.RouteNotFound, $"No route matches {context.Request.Method} {context.Request.Path}.").ConfigureAwait(false);
+            return;
+        }
+
+        // GET and DELETE fall through to the SDK, which answers 405 in stateless mode.
+        if (!HttpMethods.IsPost(context.Request.Method))
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var origin = context.Request.Headers[HeaderNames.Origin].ToString();
+        if (origin.Length > 0 && !IsAllowedOrigin(origin, settings))
+        {
+            await writer.WriteAsync(context, McpErrors.OriginForbidden, "This origin may not call the MCP endpoint.").ConfigureAwait(false);
+            return;
+        }
+
+        if (!await BufferAsync(context, settings.MaxRequestBytes).ConfigureAwait(false))
+        {
+            await writer.WriteAsync(context, PlatformErrors.RequestTooLarge, $"The body is over the limit of {settings.MaxRequestBytes} bytes.").ConfigureAwait(false);
+            return;
+        }
+
+        var authorization = context.Request.Headers.Authorization;
+        if (authorization.Count != 1 || authorization.ToString() is not { } value || !value.StartsWith("Bearer ora_", StringComparison.Ordinal))
+        {
+            await writer.WriteAsync(context, McpErrors.AgentTokenRequired, "Send an agent token as Authorization: Bearer ora_....",
+                headers: new Dictionary<string, string> { [HeaderNames.WWWAuthenticate] = Challenge }).ConfigureAwait(false);
+            return;
+        }
+
+        var answer = await api.SendAsync(context, new InProcessRequest(TokenOperation, HttpMethods.Get, "/v1/agent_token", QueryString.Empty, null,
+            McpHeaders.For(context), MaxResponseBytes: null), context.RequestAborted).ConfigureAwait(false);
+        if (answer.Status != StatusCodes.Status200OK || JsonNode.Parse(answer.Body) is not JsonObject token)
+        {
+            await RelayAsync(context, answer).ConfigureAwait(false);
+            return;
+        }
+
+        context.RequestServices.GetRequiredService<McpCallerState>().Set(token);
+        await next(context).ConfigureAwait(false);
+    }
+
+    private static bool IsMcpEndpoint(HttpContext context) =>
+        ApiPaths.IsMcp(context.Request.Path)
+        && context.GetEndpoint() is RouteEndpoint endpoint
+        && string.Equals("/" + (endpoint.RoutePattern.RawText ?? "").Trim('/'), ApiPaths.Mcp, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsAllowedOrigin(string origin, McpOptions settings)
+    {
+        if (McpOrigins.Normalize(origin) is not { } normalized)
+        {
+            return false;
+        }
+
+        return string.Equals(normalized, McpOrigins.Normalize(publicUrl.Origin), StringComparison.OrdinalIgnoreCase)
+            || settings.AllowedOrigins.Any(allowed => string.Equals(normalized, McpOrigins.Normalize(allowed), StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Reads the whole body into memory before the SDK parses it, so a body over the cap is refused whether or not it
+    // sent Content-Length. False when it is over.
+    private static async Task<bool> BufferAsync(HttpContext context, int limit)
+    {
+        var request = context.Request;
+        if (request.ContentLength > limit)
+        {
+            return false;
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        try
+        {
+            int read;
+            while ((read = await request.Body.ReadAsync(chunk, context.RequestAborted).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > limit)
+                {
+                    return false;
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
+        }
+
+        request.Body = new MemoryStream(buffer.ToArray(), writable: false);
+        return true;
+    }
+
+    // The token check's refusal goes back as the /mcp answer: its status, problem body and the headers a client acts on.
+    private static async Task RelayAsync(HttpContext context, InProcessResponse answer)
+    {
+        var response = context.Response;
+        response.StatusCode = answer.Status;
+        foreach (var name in (string[])[HeaderNames.WWWAuthenticate, HeaderNames.RetryAfter])
+        {
+            if (answer.Headers.TryGetValue(name, out var header))
+            {
+                response.Headers[name] = header;
+            }
+        }
+
+        if (answer.ContentType is { } type)
+        {
+            response.ContentType = type;
+        }
+
+        await response.Body.WriteAsync(answer.Body, context.RequestAborted).ConfigureAwait(false);
+    }
+}
+
+/// <summary>The headers an in process request carries from <c>/mcp</c> (spec 0035, "Argument and header rules"): an allow list.</summary>
+internal static class McpHeaders
+{
+    public static IReadOnlyList<KeyValuePair<string, string>> For(HttpContext outer, string? idempotencyKey = null, bool dryRun = false)
+    {
+        var headers = new List<KeyValuePair<string, string>>
+        {
+            new(HeaderNames.Authorization, outer.Request.Headers.Authorization.ToString()),
+            new(HeaderNames.Accept, "application/json"),
+        };
+        if (outer.Request.Headers.UserAgent.ToString() is { Length: > 0 } agent)
+        {
+            headers.Add(new(HeaderNames.UserAgent, agent));
+        }
+
+        if (dryRun)
+        {
+            headers.Add(new(ApiHeaders.DryRun, "true"));
+        }
+
+        if (idempotencyKey is not null)
+        {
+            headers.Add(new(ApiHeaders.IdempotencyKey, idempotencyKey));
+        }
+
+        return headers;
+    }
+}

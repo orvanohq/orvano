@@ -12,9 +12,12 @@ using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Ai.AgentTokens;
 using Orvano.Modules.Ai.AgentTokens.Ending;
 using Orvano.Modules.Ai.AgentTokens.Identify;
+using Orvano.Modules.Ai.Mcp;
+using Orvano.Modules.Ai.Overview;
 using Orvano.Modules.Ai.Persistence;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
+using Orvano.Wire.Mcp;
 
 namespace Orvano.Modules.Ai;
 
@@ -48,18 +51,26 @@ public static class AiModule
         services.AddJob<AiProjectRef, ForgetProjectJob>(AiJobs.ForgetProject);
         services.AddJob<NoPayload, TrimAgentTokensJob>(AiJobs.TrimAgentTokens);
         services.AddSchedule(AiJobs.TrimAgentTokens.Kind, AiJobs.TrimCron, AiJobs.TrimAgentTokens, NoPayload.Value);
+
+        // The MCP server at /mcp (spec 0035): its gate stage, the tool catalog and runner, the SDK in stateless mode.
+        services.AddErrors([.. McpErrors.All]);
+        McpServerSetup.Add(services);
         return services;
     }
 
     /// <summary>
     /// Maps <c>/v1/agent_tokens</c> (tagged <c>management</c>, in the project the <c>Orvano-Project</c> header names, for
-    /// people only) and <c>/v1/agent_token</c> (tagged <c>server</c>: the calling agent token itself).
+    /// people only), <c>/v1/agent_token</c> (tagged <c>server</c>: the calling agent token itself), the project overview
+    /// <c>/v1/project/overview</c> and, on <paramref name="root"/>, the MCP endpoint <c>/mcp</c> (spec 0035).
     /// </summary>
-    public static IEndpointRouteBuilder MapAiEndpoints(this RouteGroupBuilder v1)
+    public static IEndpointRouteBuilder MapAiEndpoints(this RouteGroupBuilder v1, IEndpointRouteBuilder root)
     {
         ArgumentNullException.ThrowIfNull(v1);
+        ArgumentNullException.ThrowIfNull(root);
         AgentTokenEndpoints.Map(v1.MapGroup("/agent_tokens").WithSurface(ApiSurface.Management).RequiresProject());
         CurrentAgentTokenEndpoints.Map(v1);
+        ProjectOverviewEndpoint.Map(v1.MapGroup("/project").WithSurface(ApiSurface.Management).RequiresProject());
+        McpServerSetup.Map(root);
         return v1;
     }
 }
