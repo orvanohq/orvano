@@ -3,7 +3,11 @@ using System.CommandLine;
 namespace Orvano.Cli.Core;
 
 /// <summary>A token a command will send, and where it came from (<c>env</c> or <c>stored</c>).</summary>
-internal sealed record Credential(string Token, string Source, StoredCredential? Stored);
+internal sealed record Credential(string Token, string Source, StoredCredential? Stored)
+{
+    /// <summary>Whether this is an agent token (<c>ora_</c>, spec 0033) rather than a person's CLI login.</summary>
+    public bool IsAgent => InstanceUrl.IsAgentToken(Token);
+}
 
 /// <summary>The global options every command takes (spec 0031, "Global options"), recursive on the root.</summary>
 internal static class GlobalOptions
@@ -140,7 +144,8 @@ internal sealed class CliContext
             throw CliErrors.TokenUnsupported(Config.FilePath);
         }
 
-        if (stored.ExpiresAt is { } expires && expires - Host.Time.GetUtcNow() < TimeSpan.FromDays(7))
+        // An agent token lives hours, not months: it gets no expiry notice, and an ended one answers 401 (exit 3).
+        if (!InstanceUrl.IsAgentToken(stored.Token) && stored.ExpiresAt is { } expires && expires - Host.Time.GetUtcNow() < TimeSpan.FromDays(7))
         {
             Output.Notice(expires <= Host.Time.GetUtcNow()
                 ? $"Your CLI login for {instance.Url} has ended. Run orvano login to sign in again."
@@ -158,9 +163,22 @@ internal sealed class CliContext
     /// instance in use; none is <c>cli.not_linked</c>. A <c>prj_</c> value is used as is; a name is matched exactly over
     /// every page of <c>project.list</c> (AC-14).
     /// </summary>
-    public async Task<ProjectRef> ResolveProjectAsync(ApiClient api, Instance instance, CancellationToken cancellationToken)
+    public async Task<ProjectRef> ResolveProjectAsync(ApiClient api, Instance instance, CancellationToken cancellationToken, Credential? credential = null)
     {
         var given = ProjectFlag is { Length: > 0 } flag ? flag : Env("ORVANO_PROJECT");
+        if (credential?.IsAgent == true)
+        {
+            // Spec 0033, AC-23: an agent token acts in its own project; a different one named anywhere is a mistake.
+            var current = await CurrentAgentAsync(api, cancellationToken).ConfigureAwait(false);
+            var named = given ?? (Link is { } own && SameUrl(own.Url, instance.Url) ? own.ProjectId : null);
+            if (named is not null && named != current.Project.Id && named != current.Project.Name)
+            {
+                throw CliErrors.ProjectMismatch(named, current.Project.Id);
+            }
+
+            return new ProjectRef(current.Project.Id, current.Project.Name);
+        }
+
         if (given is null)
         {
             if (Link is { } link && SameUrl(link.Url, instance.Url))
@@ -187,6 +205,10 @@ internal sealed class CliContext
             _ => throw CliErrors.ProjectAmbiguous(name, matches.Select(m => m.Id)),
         };
     }
+
+    /// <summary>The agent token the client sends, with its project (<c>agent_token.get_current</c>, spec 0033).</summary>
+    public static Task<CurrentAgentTokenBody> CurrentAgentAsync(ApiClient api, CancellationToken cancellationToken) =>
+        api.GetAsync("/v1/agent_token", CliJsonContext.Default.CurrentAgentTokenBody, cancellationToken);
 
     /// <summary>Every page of <c>project.list</c>.</summary>
     public static async Task<IReadOnlyList<ProjectBody>> ListProjectsAsync(ApiClient api, CancellationToken cancellationToken)

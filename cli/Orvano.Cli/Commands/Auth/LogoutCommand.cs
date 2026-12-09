@@ -49,7 +49,8 @@ internal static class LogoutCommand
         try
         {
             // A dry run sends the same delete with Orvano-Dry-Run: the server checks it and ends nothing.
-            await api.DeleteAsync("/v1/account/session", new CallOptions { DryRun = context.DryRun }, cancellationToken).ConfigureAwait(false);
+            // Spec 0033, AC-23: an agent token revokes itself.
+            await api.DeleteAsync(credential.IsAgent ? "/v1/agent_token" : "/v1/account/session", new CallOptions { DryRun = context.DryRun }, cancellationToken).ConfigureAwait(false);
             revoked = true;
         }
         catch (CliException e) when (e.Status == 401)

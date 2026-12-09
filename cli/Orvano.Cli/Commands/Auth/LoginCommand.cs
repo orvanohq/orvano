@@ -9,7 +9,7 @@ namespace Orvano.Cli.Commands.Auth;
 /// </summary>
 internal static class LoginCommand
 {
-    private static readonly Option<string?> Token = new("--token") { Description = "Sign in with an existing CLI login token (orl_...), or - to read it from stdin. For CI." };
+    private static readonly Option<string?> Token = new("--token") { Description = "Sign in with an existing CLI login token (orl_...) or agent token (ora_...), or - to read it from stdin. For CI and agents." };
     private static readonly Option<string?> Name = new("--name") { Description = "The name the console shows for this CLI. Default: orvano CLI on <host name>." };
     private static readonly Option<bool> NoBrowser = new("--no-browser") { Description = "Print the link and code but do not open a browser." };
     private static readonly Option<bool> PrintToken = new("--print-token") { Description = "Print the new token instead of saving it, to store as a CI secret (ORVANO_TOKEN)." };
@@ -33,7 +33,7 @@ internal static class LoginCommand
             }
         }
 
-        // The shape check comes before any call: an API key or an agent token never leaves this machine.
+        // The shape check comes before any call: an API key never leaves this machine.
         if (token is not null && !InstanceUrl.IsCliToken(token))
         {
             throw CliErrors.TokenUnsupported("--token");
@@ -53,6 +53,37 @@ internal static class LoginCommand
         }
 
         var printToken = parse.GetValue(PrintToken);
+        if (token is not null && InstanceUrl.IsAgentToken(token))
+        {
+            // Spec 0033, AC-23: an agent token is checked against its own endpoint and saved like a CLI login.
+            var agent = await CliContext.CurrentAgentAsync(api, cancellationToken).ConfigureAwait(false);
+            var keep = !context.DryRun && !printToken;
+            if (keep)
+            {
+                var file = context.Config.Load();
+                file.Instances[instance.Url] = new StoredCredential(token, agent.Id, null, agent.ExpiresAt, context.Host.Time.GetUtcNow());
+                file.DefaultUrl = instance.Url;
+                context.Config.Save(file);
+            }
+
+            var result = new AgentLoginResult(context.DryRun ? true : null, instance.Url, "agent", agent, keep, printToken ? token : null);
+            context.Output.Result(result, CliJsonContext.Default.AgentLoginResult, text =>
+            {
+                if (result.Token is not null)
+                {
+                    text.WriteLine(result.Token);
+                    return;
+                }
+
+                text.WriteLine($"Signed in to {result.Url} as the agent {agent.Name}, in project {agent.Project.Name} ({agent.Project.Id}).");
+                text.WriteLine($"Scopes: {string.Join(", ", agent.Scopes)}{(agent.DryRunOnly ? ", dry run only" : "")}.");
+                text.WriteLine(result.Saved
+                    ? $"Saved the token in {context.Config.FilePath}. It ends on {agent.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC."
+                    : "Dry run: the token works, and nothing was saved.");
+            });
+            return;
+        }
+
         if (token is not null)
         {
             var session = await api.GetAsync("/v1/account/session", CliJsonContext.Default.SessionBody, cancellationToken).ConfigureAwait(false);

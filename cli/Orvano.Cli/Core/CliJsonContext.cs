@@ -94,6 +94,85 @@ internal sealed record DevicePrompt(string UserCode, string VerificationUrl, Dat
 
 internal sealed record ProjectRef(string Id, string? Name);
 
+// Spec 0033: agent tokens.
+internal sealed record AgentTokenIssuer(string Id, string? Name);
+
+internal sealed record AgentTokenBody(
+    string Id,
+    string ProjectId,
+    string Name,
+    IReadOnlyList<string> Scopes,
+    bool DryRunOnly,
+    string SecretHint,
+    string Status,
+    AgentTokenIssuer IssuedBy,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? RevokedAt,
+    string? RevokedReason,
+    DateTimeOffset? LastUsedAt,
+    DateTimeOffset CreatedAt);
+
+internal sealed record NewAgentTokenBody(
+    string Id,
+    string ProjectId,
+    string Name,
+    IReadOnlyList<string> Scopes,
+    bool DryRunOnly,
+    string SecretHint,
+    string Status,
+    AgentTokenIssuer IssuedBy,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset CreatedAt,
+    string? Token);
+
+internal sealed record CurrentAgentTokenBody(
+    string Id,
+    ProjectBody Project,
+    string Name,
+    IReadOnlyList<string> Scopes,
+    bool DryRunOnly,
+    string SecretHint,
+    string Status,
+    AgentTokenIssuer IssuedBy,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset CreatedAt);
+
+internal sealed record AgentTokenPage(IReadOnlyList<AgentTokenBody> Data, string? NextCursor);
+
+internal sealed record CreateAgentTokenRequest(
+    string Name,
+    IReadOnlyList<string> Scopes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpiresInSeconds,
+    bool DryRunOnly);
+
+internal sealed record AgentLoginResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    string Url,
+    string Kind,
+    CurrentAgentTokenBody Agent,
+    bool Saved,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Token);
+
+internal sealed record AgentWhoamiResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    string Url,
+    string Kind,
+    string Credential,
+    CurrentAgentTokenBody Agent);
+
+internal sealed record AgentTokenListResult(ProjectRef Project, IReadOnlyList<AgentTokenBody> Data);
+
+internal sealed record AgentTokenCreateResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    NewAgentTokenBody AgentToken);
+
+internal sealed record AgentTokenRevokeResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Id,
+    bool Revoked);
+
 internal sealed record LoginResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
     string Url,
@@ -215,6 +294,15 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(RowsResult))]
 [JsonSerializable(typeof(RowResult))]
 [JsonSerializable(typeof(RowCountResult))]
+[JsonSerializable(typeof(CurrentAgentTokenBody))]
+[JsonSerializable(typeof(AgentTokenPage))]
+[JsonSerializable(typeof(NewAgentTokenBody))]
+[JsonSerializable(typeof(CreateAgentTokenRequest))]
+[JsonSerializable(typeof(AgentLoginResult))]
+[JsonSerializable(typeof(AgentWhoamiResult))]
+[JsonSerializable(typeof(AgentTokenListResult))]
+[JsonSerializable(typeof(AgentTokenCreateResult))]
+[JsonSerializable(typeof(AgentTokenRevokeResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>
