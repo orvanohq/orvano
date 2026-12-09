@@ -423,7 +423,8 @@ export const unauthorized = problem(
 /**
  * Mocks `/v1` for a page (spec 0010, "console/tests"): every page test starts signed in, with the instance claimed.
  * A test sets `answers` per `METHOD /path` before it navigates; an answer may be a list, used in turn and then the
- * last one kept. Every request is recorded with its headers and body.
+ * last one kept. A key with the query string (`METHOD /path?a=b`, as the browser encodes it) wins over the bare one.
+ * Every request is recorded with its headers and body.
  */
 export class ApiMock {
   readonly requests: {
@@ -455,6 +456,7 @@ export class ApiMock {
     ["GET /v1/auth/security_settings", [{ status: 200, body: sampleSecurity }]],
     ["GET /v1/auth/users", [{ status: 200, body: page([]) }]],
     ["GET /v1/db/schema", [{ status: 200, body: emptySchema }]],
+    ["GET /v1/db/schema/stats", [{ status: 200, body: { tables: [] } }]],
     ["GET /v1/db/migrations", [{ status: 200, body: page([]) }]],
     [
       `GET /v1/auth/users/${sampleUser.id}`,
@@ -518,7 +520,8 @@ export class ApiMock {
       body,
     });
 
-    const queue = this.answers.get(key);
+    const queue =
+      this.answers.get(`${key}${url.search}`) ?? this.answers.get(key);
     const answer = queue
       ? queue.length > 1
         ? queue.shift()!

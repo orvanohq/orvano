@@ -1,7 +1,7 @@
 # 0037. Table editor: a Rows tab with a paged grid, filter and sort chips, and a row sheet over the management row twins
 
 **Date**: 2026-12-09
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

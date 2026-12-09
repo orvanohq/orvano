@@ -44,13 +44,17 @@ export type TabProps = {
 
 /**
  * One table's page (spec 0034, AC-1 to AC-3): "Database" over the table name in mono, the table actions, the tab strip
- * and the tab. No `table` replaces the address with the landing page; a table the schema lacks shows "Table not found".
+ * and the tab. No `table` replaces the address with the landing page (never on the Rows tab, which renders only with a
+ * `table`, spec 0037 AC-1); a table the schema lacks shows "Table not found".
  */
 export function TablePage({
   actions,
+  readOnlyNote,
   children,
 }: {
   actions?: (props: TabProps) => ReactNode;
+  /** The viewer's note for this tab; the schema tabs keep the default. */
+  readOnlyNote?: string;
   children: (props: TabProps) => ReactNode;
 }) {
   const project = useGuardedProjectId();
@@ -115,7 +119,7 @@ export function TablePage({
         </div>
       </header>
       <TableTabs project={project} table={table.name} />
-      {!canChange && <ReadOnlyNote />}
+      {!canChange && <ReadOnlyNote text={readOnlyNote} />}
       {children(props)}
     </div>
   );
@@ -137,11 +141,15 @@ function Heading({ name }: { name: string }) {
   );
 }
 
-/** The viewer's note (AC-16). */
-export function ReadOnlyNote() {
+/** The viewer's note (AC-16; spec 0037 AC-18 gives the Rows tab its own words). */
+export function ReadOnlyNote({
+  text = "You have read access. Developers and admins change the schema.",
+}: {
+  text?: string;
+}) {
   return (
     <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
-      You have read access. Developers and admins change the schema.
+      {text}
     </p>
   );
 }

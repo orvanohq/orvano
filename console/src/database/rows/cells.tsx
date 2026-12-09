@@ -1,0 +1,106 @@
+import { Check, Minus } from "lucide-react";
+
+import type { ColumnModel, DbRow } from "@orvano/management";
+
+import { formatTime, formatUtc } from "@/audit-log/audit-events";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+
+import { kindOf, relationDisplay, type Expansion } from "./rows";
+
+const mono = "font-mono text-mono-small";
+const muted = `${mono} text-ink-muted`;
+
+/** Whether `Date` can show the wire time: it parses and its year is 100 or later (AC-5). */
+function showable(iso: string): boolean {
+  const time = new Date(iso);
+  return !Number.isNaN(time.getTime()) && time.getUTCFullYear() >= 100;
+}
+
+/** A time as local time in the audit log's format, with UTC as its title (AC-5). */
+export function TimeValue({ iso }: { iso: string }) {
+  if (!showable(iso)) {
+    return <span className={mono}>{iso}</span>;
+  }
+  return (
+    <time dateTime={iso} title={formatUtc(iso)} className="tabular-nums">
+      {formatTime(iso)}
+    </time>
+  );
+}
+
+/**
+ * One value by its column's type (AC-5, AC-6): `NULL` muted in mono for every type, text on one line (`wrap` lets the
+ * sheet's read only list break it), numbers in tabular figures, a check or dash icon with the word for a boolean, local
+ * time for a datetime, compact JSON in mono, a badge for an enum and a chip with the display value for a relation.
+ */
+export function CellValue({
+  column,
+  row,
+  expansion,
+  wrap = false,
+}: {
+  column: ColumnModel;
+  row: DbRow;
+  expansion?: Expansion;
+  wrap?: boolean;
+}) {
+  const v = row[column.name];
+  const line = wrap ? "break-words whitespace-pre-wrap" : "block truncate";
+  if (v === null || v === undefined) {
+    return <span className={muted}>NULL</span>;
+  }
+  switch (kindOf(column)) {
+    case "text": {
+      const text = String(v);
+      if (text === "") {
+        return <span className={muted}>&quot;&quot;</span>;
+      }
+      return (
+        <span className={cn(line, "text-ink")}>
+          {wrap ? text : text.replace(/[\r\n]+/g, " ")}
+        </span>
+      );
+    }
+    case "integer":
+    case "decimal":
+      return <span className="text-ink tabular-nums">{String(v)}</span>;
+    case "boolean":
+      return v === true ? (
+        <span className="inline-flex items-center gap-1 text-ink">
+          <Check aria-hidden="true" className="size-3.5" />
+          true
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1 text-ink-muted">
+          <Minus aria-hidden="true" className="size-3.5" />
+          false
+        </span>
+      );
+    case "datetime":
+      return <TimeValue iso={String(v)} />;
+    case "json":
+      return (
+        <span className={cn(mono, line, "text-ink")}>{JSON.stringify(v)}</span>
+      );
+    case "enum":
+      return <Badge variant="brand">{String(v)}</Badge>;
+    case "relation": {
+      const id = String(v);
+      const display = relationDisplay(row, expansion);
+      return (
+        <Badge
+          title={id}
+          className={cn(
+            "max-w-56",
+            display === null && "font-mono text-mono-small",
+          )}
+        >
+          <span className="truncate">{display ?? id}</span>
+        </Badge>
+      );
+    }
+    default:
+      return <span className={cn(mono, "text-ink")}>{String(v)}</span>;
+  }
+}

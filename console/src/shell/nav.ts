@@ -234,10 +234,16 @@ export const authUserPage = {
 } as const satisfies SubNavItem;
 
 /**
- * The Database area's sub pages (spec 0034, AC-1): the three table tabs, which take `?table=`, and the Migrations
- * page. The landing page is the rail item itself. Feature 33 adds Rows as the first table tab.
+ * The Database area's sub pages (spec 0034, AC-1): the table tabs, which take `?table=`, and the Migrations page. The
+ * landing page is the rail item itself; with `?table=` the same route is the Rows tab (spec 0037, AC-1), so `rows`
+ * shares the Database entry's route and title.
  */
 export const databaseNav = {
+  rows: {
+    label: "Rows",
+    title: serviceNav.database.title,
+    route: serviceNav.database.route,
+  },
   schema: {
     label: "Schema",
     title: "Table schema",
@@ -260,8 +266,9 @@ export const databaseNav = {
   },
 } as const satisfies Record<string, SubNavItem>;
 
-/** The tabs of one table, in order (spec 0034, AC-1). */
+/** The tabs of one table, in order (spec 0034, AC-1; spec 0037 puts Rows first). */
 export const databaseTabs: readonly SubNavItem[] = [
+  databaseNav.rows,
   databaseNav.schema,
   databaseNav.permissions,
   databaseNav.indexes,
