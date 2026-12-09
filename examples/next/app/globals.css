@@ -81,3 +81,30 @@ dt {
 dd {
   margin: 0;
 }
+
+.notes {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.notes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.notes form {
+  display: inline;
+  margin: 0;
+}
+
+.notes .done {
+  text-decoration: line-through;
+}
+
+.note-state {
+  color: #4d4d4d;
+}

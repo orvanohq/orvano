@@ -86,7 +86,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.types.json",
     "lint": "eslint --max-warnings 0 .",
     "test": "node --test \"test/**/*.test.ts\"",
     "test:dist": "node scripts/test-dist.mjs",

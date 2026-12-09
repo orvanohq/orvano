@@ -1,0 +1,11 @@
+{
+  // Spec 0036, AC-4: the generated types file also compiles under the strictest options an app may turn on. It
+  // imports nothing, so this checks the file alone.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedLocals": true
+  },
+  "include": ["test/types"]
+}
