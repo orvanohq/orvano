@@ -23,16 +23,26 @@ internal static class LinkCommand
         var credential = context.ResolveCredential(instance);
         using var api = context.Api(instance, credential);
 
-        var projects = await CliContext.ListProjectsAsync(api, cancellationToken).ConfigureAwait(false);
         var given = context.ProjectFlag is { Length: > 0 } flag ? flag : context.Env("ORVANO_PROJECT");
         ProjectRef project;
-        if (given is not null)
+        if (credential.IsAgent)
         {
-            project = Pick(projects, given);
+            // Spec 0033, AC-23: an agent token links its own project, and refuses any other.
+            var agent = await CliContext.CurrentAgentAsync(api, cancellationToken).ConfigureAwait(false);
+            if (given is not null && given != agent.Project.Id && given != agent.Project.Name)
+            {
+                throw CliErrors.ProjectMismatch(given, agent.Project.Id);
+            }
+
+            project = new ProjectRef(agent.Project.Id, agent.Project.Name);
+        }
+        else if (given is not null)
+        {
+            project = Pick(await CliContext.ListProjectsAsync(api, cancellationToken).ConfigureAwait(false), given);
         }
         else if (context.Interactive)
         {
-            project = Choose(context, projects);
+            project = Choose(context, await CliContext.ListProjectsAsync(api, cancellationToken).ConfigureAwait(false));
         }
         else
         {

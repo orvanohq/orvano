@@ -236,7 +236,7 @@ public sealed class LoginTests : IDisposable
 
     [Theory]
     [InlineData("ork_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef")]
-    [InlineData("ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef")]
+    [InlineData("ora_0123456789ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEF")]
     [InlineData("orl_0123456789ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEF")]
     [InlineData("orl_short")]
     public async Task A_token_of_another_shape_never_leaves_the_machine(string token)

@@ -69,9 +69,15 @@ internal static partial class InstanceUrl
             || (IPAddress.TryParse(bare, out var address) && (address.Equals(IPAddress.Loopback) || address.Equals(IPAddress.IPv6Loopback)));
     }
 
-    /// <summary>A CLI login token as minted: <c>orl_</c> and 48 lowercase Crockford base32 characters (AC-12).</summary>
+    /// <summary>
+    /// A token the CLI sends (AC-12; spec 0033, AC-23): a CLI login (<c>orl_</c>) or an agent token (<c>ora_</c>),
+    /// each followed by 48 lowercase Crockford base32 characters.
+    /// </summary>
     public static bool IsCliToken(string token) => CliTokenShape().IsMatch(token);
 
-    [GeneratedRegex("^orl_[0-9a-hjkmnp-tv-z]{48}$", RegexOptions.CultureInvariant)]
+    /// <summary>An agent token as issued: <c>ora_</c> and 48 lowercase Crockford base32 characters (spec 0033).</summary>
+    public static bool IsAgentToken(string token) => IsCliToken(token) && token.StartsWith("ora_", StringComparison.Ordinal);
+
+    [GeneratedRegex("^(orl|ora)_[0-9a-hjkmnp-tv-z]{48}$", RegexOptions.CultureInvariant)]
     private static partial Regex CliTokenShape();
 }

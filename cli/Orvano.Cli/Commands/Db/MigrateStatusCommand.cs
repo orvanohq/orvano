@@ -23,7 +23,7 @@ internal static class MigrateStatusCommand
         var instance = context.ResolveInstance();
         var credential = context.ResolveCredential(instance);
         using var api = context.Api(instance, credential);
-        var project = await context.ResolveProjectAsync(api, instance, cancellationToken).ConfigureAwait(false);
+        var project = await context.ResolveProjectAsync(api, instance, cancellationToken, credential).ConfigureAwait(false);
 
         IReadOnlyList<MigrationBody> applied = [];
         long version = 0;

@@ -111,8 +111,18 @@ internal static class CliErrors
 
     public static CliException TokenUnsupported(string source) =>
         new("cli.token_unsupported", $"The token in {source} is not a CLI login token.",
-            "The CLI takes only CLI login tokens (orl_ followed by 48 characters). An API key (ork_) cannot call the management API. Run orvano login --print-token to make one for CI.",
+            "The CLI takes a CLI login token (orl_ followed by 48 characters) or an agent token (ora_ followed by 48 characters). An API key (ork_) cannot call the management API. Run orvano login --print-token to make one for CI.",
             ExitCodes.Usage);
+
+    /// <summary>Spec 0033, AC-23: a command an agent token may not run.</summary>
+    public static CliException AgentTokenNotAllowed(string command) =>
+        new("cli.agent_token_not_allowed", $"orvano {command} cannot run with an agent token.",
+            "This command needs a person's CLI login (orvano login). Agent tokens cannot run it.", ExitCodes.Forbidden);
+
+    /// <summary>Spec 0033, AC-23: an agent token acts only in its own project.</summary>
+    public static CliException ProjectMismatch(string given, string tokenProject) =>
+        new("cli.project_mismatch", $"This agent token belongs to project {tokenProject}, not {given}.",
+            $"Leave the project out, or name {tokenProject}: an agent token acts only in its own project.", ExitCodes.Usage);
 
     public static CliException NotLinked() =>
         new("cli.not_linked", "No project is chosen for this command.", "Run orvano link in your project's folder, or pass --project or set ORVANO_PROJECT.", ExitCodes.Usage);

@@ -124,6 +124,56 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.Equal(3, code);
     }
 
+    [Fact]
+    public async Task An_agent_token_links_its_project_migrates_and_revokes_itself_against_a_real_server()
+    {
+        var server = Server();
+        var url = server["url"]!.GetValue<string>();
+        var project = server["project"]!.GetValue<string>();
+        var token = server["agent_token_cli"]?.GetValue<string>() ?? throw new InvalidOperationException("The test server file has no agent_token_cli. Restart tools/Orvano.SdkTestServer.");
+        var table = $"agent_{Guid.NewGuid().ToString("N")[..10]}";
+
+        // login --token and whoami show the agent (spec 0033, AC-23).
+        var (code, output, error) = await RunAsync("login", "--url", url, "--token", token, "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal("agent", Json(output)["kind"]!.GetValue<string>());
+        (code, output, error) = await RunAsync("whoami", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal("CLI tests", Json(output)["agent"]!["name"]!.GetValue<string>());
+
+        // link with no project links the token's own.
+        (code, output, error) = await RunAsync("link", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal(project, Json(output)["project"]!["id"]!.GetValue<string>());
+
+        // The agent applies an additive migration, but a person must apply one that drops data.
+        Directory.CreateDirectory(Migrations);
+        await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235958_{table}.json"),
+            $$"""{"operations":[{"type":"create_table","table":"{{table}}"},{"type":"add_column","table":"{{table}}","column":"title","column_type":"text"}]}""",
+            TestContext.Current.CancellationToken);
+        (code, output, error) = await RunAsync("db", "migrate", "up", "--json");
+        Assert.True(code == 0, error);
+        Assert.Single(Json(output)["applied"]!.AsArray());
+        await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235959_{table}_drop.json"),
+            $$"""{"operations":[{"type":"drop_column","table":"{{table}}","column":"title"}]}""", TestContext.Current.CancellationToken);
+        (code, _, error) = await RunAsync("db", "migrate", "up", "--confirm", $"{table}.title", "--json");
+        Assert.Equal(4, code);
+        Assert.Equal("agent.approval_required", Json(error)["error"]!["code"]!.GetValue<string>());
+
+        // agent-tokens needs a person.
+        (code, _, error) = await RunAsync("agent-tokens", "list", "--json");
+        Assert.Equal(4, code);
+        Assert.Equal("cli.agent_token_not_allowed", Json(error)["error"]!["code"]!.GetValue<string>());
+
+        // logout revokes the token, then it is refused (exit 3).
+        (code, output, error) = await RunAsync("logout", "--json");
+        Assert.True(code == 0, error);
+        Assert.True(Json(output)["revoked"]!.GetValue<bool>());
+        (code, _, error) = await RunAsync("login", "--url", url, "--token", token, "--json");
+        Assert.Equal(3, code);
+        Assert.Equal("agent_token.revoked", Json(error)["error"]!["code"]!.GetValue<string>());
+    }
+
     private static IEnumerable<JsonNode> Mine(JsonNode status, string table) =>
         status["migrations"]!.AsArray().Select(f => f!).Where(f => f["file"]!.GetValue<string>().Contains(table, StringComparison.Ordinal));
 

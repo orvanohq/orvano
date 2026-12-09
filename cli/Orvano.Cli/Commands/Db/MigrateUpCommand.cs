@@ -37,7 +37,7 @@ internal static partial class MigrateUpCommand
         var instance = context.ResolveInstance();
         var credential = context.ResolveCredential(instance);
         using var api = context.Api(instance, credential);
-        var project = await context.ResolveProjectAsync(api, instance, cancellationToken).ConfigureAwait(false);
+        var project = await context.ResolveProjectAsync(api, instance, cancellationToken, credential).ConfigureAwait(false);
         await DbCommands.InProjectAsync(project, () => UpAsync(context, parse, api, project, files, cancellationToken)).ConfigureAwait(false);
     }
 
