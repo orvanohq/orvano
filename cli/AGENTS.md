@@ -12,7 +12,7 @@ The `orvano` command line tool: one native binary compiled ahead of time (Native
 | `Orvano.Cli/Program.cs` | The entry point: runs `Cli.RunAsync` with the real `CliHost`; `orvano --version` prints the `<Version>` from `Directory.Build.props` |
 | `Orvano.Cli/Cli.cs` | The command tree and the one place every failure becomes its error output and exit code (spec 0031) |
 | `Orvano.Cli/Core/` | Shared parts: `CliHost` (stdio, environment, clock, HTTP handler, browser; the seam tests replace), `CliContext`, `ApiClient` (User-Agent, retries, idempotency keys, timeouts), `CliErrors` and `ExitCodes`, `Output` (`--json` on stdout, errors and prompts on stderr), `ConfigStore` (`credentials.json`), `ProjectRoot` (`.orvano/link.json`), `InstanceUrl`, `CliJsonContext` |
-| `Orvano.Cli/Commands/<Area>/` | One class per command, folder by feature: `Auth/` (`login`, `logout`, `whoami`), `Link/`, `Db/` (`db migrate new\|up\|status`, `MigrationFiles`; `db rows list\|get\|count\|insert\|update\|delete` over the management twins, spec 0032) |
+| `Orvano.Cli/Commands/<Area>/` | One class per command, folder by feature: `Auth/` (`login`, `logout`, `whoami`), `Link/`, `Db/` (`db migrate new\|up\|status`, `MigrationFiles`; `db rows list\|get\|count\|insert\|update\|delete` over the management twins, spec 0032), `AgentTokens/` (`agent-tokens create\|list\|revoke`, spec 0033) |
 | `Orvano.Cli.Tests/` | Unit tests through `Cli.RunAsync` with a test `CliHost` and `Support/FakeApi`; `Integration/CliIntegrationTests` runs the native flow against `tools/Orvano.SdkTestServer` |
 
 ## Commands
@@ -29,6 +29,7 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 - Everything must be trim and AOT safe: no reflection based JSON (use the `System.Text.Json` source generator context from `Orvano.Wire`), no runtime code generation. A publish with IL trim or AOT warnings is a failure.
 - Command output follows the design system's voice: plain, second person, sentence case, no emoji.
 - Every command follows spec 0031's rules: `--json` puts one JSON document on stdout and errors as one JSON object on stderr; `--dry-run` changes nothing locally or on the server; no prompt and no browser when stdin is not a terminal, `CI` is set or `--no-input` is passed (missing input is `cli.input_required`); exit codes are classes (`1` other failures, `2` usage, `3` not signed in, `4` forbidden, `5` not found, `6` invalid, `7` conflict, `8` confirmation, `9` unavailable, `130` interrupted). The CLI's own error codes start with `cli.`; a new one goes on `/docs/cli/reference/`.
+- A saved token or `ORVANO_TOKEN` is either a CLI login (`orl_`) or an agent token (`ora_`, spec 0033), checked by shape before any call. An agent token acts only in its own project (another one is `cli.project_mismatch`), signs out by revoking itself, and a command that needs a person (`agent-tokens`, the `/v1/account` calls) refuses it with `cli.agent_token_not_allowed` (exit `4`); branch on `Credential.IsAgent`.
 - Throw `CliException` (built in `CliErrors`) and let `Cli.cs` print it; never write an error or exit from a command. Read stdio, environment, time and HTTP only through `CliHost`, so tests drive the real command code.
 - `Orvano.Cli.Tests` is the one project allowed to reference the `Orvano.Cli` executable (`ReferenceRules`); the CLI integration test runs last in CI's `sdk-integration` job, since its logout revokes the server's `cli_token`.
 
@@ -47,5 +48,6 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 - [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the six native builds and the release archives
 - [0031 CLI core](../docs/specs/0031-cli-core/index.md): `login`, `logout`, `whoami`, `link`, `db migrate`, and the rules every command follows
 - [0032 Rows API](../docs/specs/0032-rows-api/index.md): `db rows`
+- [0033 Agent tokens](../docs/specs/0033-agent-tokens/index.md): `ora_` tokens in the CLI and `agent-tokens create|list|revoke`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
