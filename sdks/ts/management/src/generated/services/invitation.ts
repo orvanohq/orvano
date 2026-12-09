@@ -90,7 +90,7 @@ export class InvitationService {
    * List every invitation, oldest first, pending and expired.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   list(
     params: InvitationListParams = {},
@@ -128,7 +128,7 @@ export class InvitationService {
    *
    * Needs the role admin.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.email_taken`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.email_taken`.
    */
   create(
     body: CreateInvitationRequest,
@@ -154,7 +154,7 @@ export class InvitationService {
    * Get one invitation.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.not_found`.
    */
   get(
     invitationId: InvitationId,
@@ -179,7 +179,7 @@ export class InvitationService {
    * Revoke an invitation: its link stops working at once.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.not_found`.
    */
   revoke(
     invitationId: InvitationId,
@@ -240,7 +240,7 @@ export class InvitationDryRun {
    *
    * Needs the role admin.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.email_taken`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.email_taken`.
    */
   create(
     body: CreateInvitationRequest,
@@ -266,7 +266,7 @@ export class InvitationDryRun {
    * Revoke an invitation: its link stops working at once.
    *
    * Needs the role admin.
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `invitation.not_found`.
    */
   revoke(
     invitationId: InvitationId,

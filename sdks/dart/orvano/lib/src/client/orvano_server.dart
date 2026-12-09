@@ -6,16 +6,18 @@ import 'http_transport.dart';
 import 'seams.dart';
 import 'validation.dart';
 
-/// The Orvano client for a Dart backend holding a server key (spec 0020, AC-2): every client and server group of
-/// the API. It never adopts a user's session; `user.createSession` hands the tokens to you. Never ship a server key
-/// in an app.
+/// The Orvano client for a Dart backend holding a server key or an agent token (spec 0020, AC-2; spec 0033,
+/// AC-24): every client and server group of the API. It never adopts a user's session; `user.createSession` hands
+/// the tokens to you. Never ship a server key or an agent token in an app.
 final class OrvanoServer extends ServerServices {
-  /// A server client for [project] with [apiKey] (`ork_…`), on the Orvano server at [endpoint]; the other
-  /// parameters work as on `Orvano`. Throws [UnsupportedError] in a program compiled for the web.
+  /// A server client for [project] with exactly one of [apiKey] (`ork_…`) and [agentToken] (`ora_…`), on the
+  /// Orvano server at [endpoint]; the other parameters work as on `Orvano`. Throws [ArgumentError] unless exactly
+  /// one credential is given, and [UnsupportedError] in a program compiled for the web.
   OrvanoServer({
     required String endpoint,
     required String project,
-    required String apiKey,
+    String? apiKey,
+    String? agentToken,
     http.Client? httpClient,
     Duration timeout = const Duration(seconds: 30),
     int maxAttempts = 3,
@@ -25,6 +27,7 @@ final class OrvanoServer extends ServerServices {
            endpoint: endpoint,
            project: project,
            apiKey: apiKey,
+           agentToken: agentToken,
            httpClient: httpClient,
            timeout: timeout,
            maxAttempts: maxAttempts,
@@ -51,7 +54,8 @@ final class OrvanoServer extends ServerServices {
 HttpTransport _serverTransport({
   required String endpoint,
   required String project,
-  required String apiKey,
+  required String? apiKey,
+  required String? agentToken,
   required http.Client? httpClient,
   required Duration timeout,
   required int maxAttempts,
@@ -63,10 +67,15 @@ HttpTransport _serverTransport({
       'OrvanoServer holds a server key, which must never ship in a web app. Use Orvano in the browser.',
     );
   }
+  if ((apiKey == null) == (agentToken == null)) {
+    throw ArgumentError('pass exactly one of apiKey and agentToken');
+  }
   return createHttpTransport(
     endpoint: checkEndpoint(endpoint, allowInsecureHttp: allowInsecureHttp),
     project: checkProject(project),
-    credentials: KeyCredentials(checkApiKey(apiKey)),
+    credentials: KeyCredentials(
+      agentToken != null ? checkAgentToken(agentToken) : checkApiKey(apiKey!),
+    ),
     httpClient: httpClient,
     timeout: checkTimeout(timeout),
     maxAttempts: checkMaxAttempts(maxAttempts),
@@ -78,7 +87,8 @@ HttpTransport _serverTransport({
 OrvanoServer createOrvanoServer({
   required String endpoint,
   required String project,
-  required String apiKey,
+  String? apiKey,
+  String? agentToken,
   http.Client? httpClient,
   Duration timeout = const Duration(seconds: 30),
   int maxAttempts = 3,
@@ -89,6 +99,7 @@ OrvanoServer createOrvanoServer({
     endpoint: endpoint,
     project: project,
     apiKey: apiKey,
+    agentToken: agentToken,
     httpClient: httpClient,
     timeout: timeout,
     maxAttempts: maxAttempts,

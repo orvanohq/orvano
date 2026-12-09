@@ -11,6 +11,24 @@ export type OrvanoErrorCode =
   | "account.email_not_configured"
   /** Reset link not valid */
   | "account.reset_token_invalid"
+  /** A person must approve this */
+  | "agent.approval_required"
+  /** This token may only dry run */
+  | "agent_token.dry_run_only"
+  /** Agent token expired */
+  | "agent_token.expired"
+  /** Agent token not valid */
+  | "agent_token.invalid"
+  /** Issuer no longer a member */
+  | "agent_token.issuer_inactive"
+  /** Too many agent tokens */
+  | "agent_token.limit_reached"
+  /** Too many unknown tokens */
+  | "agent_token.lookups_limited"
+  /** Agent token not found */
+  | "agent_token.not_found"
+  /** Agent token revoked */
+  | "agent_token.revoked"
   /** This key was already rolled */
   | "api_key.already_rolled"
   /** API key expired */
@@ -67,6 +85,8 @@ export type OrvanoErrorCode =
   | "auth.required"
   /** Your role can't do this */
   | "auth.role_required"
+  /** This key lacks a scope */
+  | "auth.scope_required"
   /** Session ended */
   | "auth.session_ended"
   /** Too many failed sign ins */

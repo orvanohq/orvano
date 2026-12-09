@@ -120,6 +120,11 @@ try
     Console.WriteLine($"Step: {step}");
     var cliToken = await provisioner.MintCliTokenAsync(stop.Token);
 
+    step = "issue the agent tokens";
+    Console.WriteLine($"Step: {step}");
+    var agentToken = await provisioner.IssueAgentTokenAsync(provisioned.Project, "SDK tests", ["database.read"], stop.Token);
+    var agentTokenCli = await provisioner.IssueAgentTokenAsync(provisioned.Project, "CLI tests", ["database.read", "database.write"], stop.Token);
+
     step = "write the file";
     var json = JsonSerializer.Serialize(new Dictionary<string, string>
     {
@@ -133,6 +138,8 @@ try
         ["oidc_url"] = oidc.BaseUrl,
         ["app_scheme"] = Provisioner.AppScheme,
         ["cli_token"] = cliToken,
+        ["agent_token"] = agentToken,
+        ["agent_token_cli"] = agentTokenCli,
     });
     await File.WriteAllTextAsync(file, json, stop.Token);
     Console.WriteLine($"Ready: {file}");

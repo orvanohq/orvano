@@ -30,6 +30,8 @@ type TestServer = {
   redirect_url: string;
   /** Set when the server started the stub provider (spec 0022). */
   oauth_providers?: string;
+  /** An agent token holding database.read (spec 0033). */
+  agent_token?: string;
 };
 
 const repoRoot = resolve(
@@ -380,6 +382,24 @@ test(
     const other = userClient();
     await other.auth.signUpWithPassword({ email: newEmail(), password });
     assert.equal((await other.row.count("notes")).count, 0);
+  },
+);
+
+test(
+  "an admin client with an agent token reads itself and its own audit events (spec 0033, AC-24)",
+  { skip },
+  async () => {
+    const { url, project, agent_token } = config();
+    assert.ok(agent_token, "the SDK test server prints an agent_token");
+    const agent = createAdminClient({ url, project, agentToken: agent_token });
+
+    const current = await agent.agentToken.getCurrent();
+    assert.equal(current.name, "SDK tests");
+    assert.equal(current.project.id, project);
+    const events = await agent.agentToken.listAuditEvents();
+    for (const event of events.data) {
+      assert.equal(event.actor.id, current.id);
+    }
   },
 );
 

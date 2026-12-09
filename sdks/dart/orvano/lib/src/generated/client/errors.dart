@@ -3,6 +3,24 @@
 /// The error codes of an Orvano problem answer: every code the calls of this package declare, and every platform
 /// code. A newer server may answer others, so a code stays a [String].
 abstract final class OrvanoErrorCodes {
+  /// This token may only dry run
+  static const String agentTokenDryRunOnly = 'agent_token.dry_run_only';
+
+  /// Agent token expired
+  static const String agentTokenExpired = 'agent_token.expired';
+
+  /// Agent token not valid
+  static const String agentTokenInvalid = 'agent_token.invalid';
+
+  /// Issuer no longer a member
+  static const String agentTokenIssuerInactive = 'agent_token.issuer_inactive';
+
+  /// Too many unknown tokens
+  static const String agentTokenLookupsLimited = 'agent_token.lookups_limited';
+
+  /// Agent token revoked
+  static const String agentTokenRevoked = 'agent_token.revoked';
+
   /// API key expired
   static const String apiKeyExpired = 'api_key.expired';
 
@@ -64,10 +82,12 @@ abstract final class OrvanoErrorCodes {
   static const String authOauthNoAccount = 'auth.oauth_no_account';
 
   /// Sign in method not set up
-  static const String authOauthProviderDisabled = 'auth.oauth_provider_disabled';
+  static const String authOauthProviderDisabled =
+      'auth.oauth_provider_disabled';
 
   /// Provider not reachable
-  static const String authOauthProviderUnavailable = 'auth.oauth_provider_unavailable';
+  static const String authOauthProviderUnavailable =
+      'auth.oauth_provider_unavailable';
 
   /// Sign in expired
   static const String authOauthStateInvalid = 'auth.oauth_state_invalid';
@@ -89,6 +109,9 @@ abstract final class OrvanoErrorCodes {
 
   /// Sign in required
   static const String authRequired = 'auth.required';
+
+  /// Your role can't do this
+  static const String authRoleRequired = 'auth.role_required';
 
   /// This key lacks a scope
   static const String authScopeRequired = 'auth.scope_required';
@@ -166,7 +189,8 @@ abstract final class OrvanoErrorCodes {
   static const String idempotencyKeyReused = 'idempotency.key_reused';
 
   /// Response not available
-  static const String idempotencyResponseUnavailable = 'idempotency.response_unavailable';
+  static const String idempotencyResponseUnavailable =
+      'idempotency.response_unavailable';
 
   /// Internal error
   static const String internalError = 'internal.error';
@@ -202,7 +226,8 @@ abstract final class OrvanoErrorCodes {
   static const String requestUnknownField = 'request.unknown_field';
 
   /// Unsupported media type
-  static const String requestUnsupportedMediaType = 'request.unsupported_media_type';
+  static const String requestUnsupportedMediaType =
+      'request.unsupported_media_type';
 
   /// Validation failed
   static const String requestValidationFailed = 'request.validation_failed';

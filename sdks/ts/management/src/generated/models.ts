@@ -42,6 +42,30 @@ export type AccountResetRequest = {
 
 export type AccountSessionId = `ses_${string}`;
 
+export type AgentToken = {
+  id: AgentTokenId;
+  project_id: ProjectId;
+  name: string;
+  scopes: string[];
+  dry_run_only: boolean;
+  secret_hint: string;
+  status: string;
+  issued_by: AgentTokenIssuer;
+  expires_at: string;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+  last_used_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AgentTokenId = `agt_${string}`;
+
+export type AgentTokenIssuer = {
+  id: AccountId;
+  name: string | null;
+};
+
 export type ApiKey = {
   id: ApiKeyId;
   project_id: ProjectId;
@@ -192,6 +216,31 @@ export type ColumnType =
   | "file"
   | "relation"
   | "uuid";
+
+export type CreateAgentTokenRequest = {
+  name: string;
+  scopes: (
+    | "auth.read"
+    | "auth.write"
+    | "database.read"
+    | "database.write"
+    | "email.read"
+    | "email.write"
+    | "functions.read"
+    | "functions.write"
+    | "realtime.read"
+    | "realtime.write"
+    | "sites.read"
+    | "sites.write"
+    | "storage.read"
+    | "storage.write"
+    | "webhooks.read"
+    | "webhooks.write"
+    | "admin"
+  )[];
+  expires_in_seconds?: number | null;
+  dry_run_only?: boolean | null;
+};
 
 export type CreateApiKeyRequest = {
   name: string;
@@ -415,6 +464,24 @@ export type MigrationWarning = {
   kind: string;
   target: string;
   message: string;
+};
+
+export type NewAgentToken = {
+  id: AgentTokenId;
+  project_id: ProjectId;
+  name: string;
+  scopes: string[];
+  dry_run_only: boolean;
+  secret_hint: string;
+  status: string;
+  issued_by: AgentTokenIssuer;
+  expires_at: string;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+  last_used_at: string | null;
+  created_at: string;
+  updated_at: string;
+  token: string | null;
 };
 
 export type NewApiKey = {

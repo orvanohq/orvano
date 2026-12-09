@@ -39,7 +39,7 @@ internal sealed partial class ContractReader
     private static readonly HashSet<string> ComponentKeys = ["schemas", "parameters", "headers", "responses", "securitySchemes"];
     private static readonly HashSet<string> OperationKeys =
     [
-        "operationId", "summary", "description", "tags", "x-orvano-sdk", "x-orvano-errors", "x-orvano-role", "x-orvano-scope",
+        "operationId", "summary", "description", "tags", "x-orvano-sdk", "x-orvano-errors", "x-orvano-role", "x-orvano-scope", "x-orvano-agent-scope",
         "security", "parameters", "requestBody", "responses",
     ];
 

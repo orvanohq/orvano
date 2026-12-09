@@ -3,13 +3,11 @@
 import 'package:orvano/src/core/core.dart';
 
 final class CurrentUserSession {
-  const CurrentUserSession({
-    required this.session,
-    required this.user,
-  });
+  const CurrentUserSession({required this.session, required this.user});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory CurrentUserSession.fromJson(Map<String, Object?> json) => CurrentUserSession(
+  factory CurrentUserSession.fromJson(Map<String, Object?> json) =>
+      CurrentUserSession(
         session: UserSession.fromJson(json['session'] as Map<String, Object?>),
         user: User.fromJson(json['user'] as Map<String, Object?>),
       );
@@ -25,10 +23,7 @@ final class CurrentUserSession {
       user == other.user;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        session,
-        user,
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[session, user]);
 }
 
 final class DbRowBulkResult {
@@ -86,10 +81,14 @@ final class DryRunEffects {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory DryRunEffects.fromJson(Map<String, Object?> json) => DryRunEffects(
-        events: (json['events'] as List<Object?>).map((e) => DryRunEvent.fromJson(e as Map<String, Object?>)).toList(),
-        sql: (json['sql'] as List<Object?>).map((e) => e as String).toList(),
-        files: (json['files'] as List<Object?>).map((e) => DryRunFile.fromJson(e as Map<String, Object?>)).toList(),
-      );
+    events: (json['events'] as List<Object?>)
+        .map((e) => DryRunEvent.fromJson(e as Map<String, Object?>))
+        .toList(),
+    sql: (json['sql'] as List<Object?>).map((e) => e as String).toList(),
+    files: (json['files'] as List<Object?>)
+        .map((e) => DryRunFile.fromJson(e as Map<String, Object?>))
+        .toList(),
+  );
 
   final List<DryRunEvent> events;
 
@@ -106,23 +105,18 @@ final class DryRunEffects {
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        jsonHash(events),
-        jsonHash(sql),
-        jsonHash(files),
-      ]);
+    jsonHash(events),
+    jsonHash(sql),
+    jsonHash(files),
+  ]);
 }
 
 final class DryRunEvent {
-  const DryRunEvent({
-    required this.type,
-    required this.payload,
-  });
+  const DryRunEvent({required this.type, required this.payload});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory DryRunEvent.fromJson(Map<String, Object?> json) => DryRunEvent(
-        type: json['type'] as String,
-        payload: json['payload'],
-      );
+  factory DryRunEvent.fromJson(Map<String, Object?> json) =>
+      DryRunEvent(type: json['type'] as String, payload: json['payload']);
 
   final String type;
 
@@ -135,23 +129,17 @@ final class DryRunEvent {
       jsonEquals(payload, other.payload);
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        type,
-        jsonHash(payload),
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[type, jsonHash(payload)]);
 }
 
 final class DryRunFile {
-  const DryRunFile({
-    required this.path,
-    required this.change,
-  });
+  const DryRunFile({required this.path, required this.change});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory DryRunFile.fromJson(Map<String, Object?> json) => DryRunFile(
-        path: json['path'] as String,
-        change: json['change'] as String,
-      );
+    path: json['path'] as String,
+    change: json['change'] as String,
+  );
 
   final String path;
 
@@ -159,15 +147,10 @@ final class DryRunFile {
 
   @override
   bool operator ==(Object other) =>
-      other is DryRunFile &&
-      path == other.path &&
-      change == other.change;
+      other is DryRunFile && path == other.path && change == other.change;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        path,
-        change,
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[path, change]);
 }
 
 final class DryRunResult<T> {
@@ -179,12 +162,15 @@ final class DryRunResult<T> {
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory DryRunResult.fromJson(Map<String, Object?> json, T Function(Object? result) readResult) => DryRunResult<T>(
-        dryRun: json['dry_run'] as bool,
-        status: json['status'] as int,
-        result: readResult(json['result']),
-        effects: DryRunEffects.fromJson(json['effects'] as Map<String, Object?>),
-      );
+  factory DryRunResult.fromJson(
+    Map<String, Object?> json,
+    T Function(Object? result) readResult,
+  ) => DryRunResult<T>(
+    dryRun: json['dry_run'] as bool,
+    status: json['status'] as int,
+    result: readResult(json['result']),
+    effects: DryRunEffects.fromJson(json['effects'] as Map<String, Object?>),
+  );
 
   final bool dryRun;
 
@@ -203,12 +189,8 @@ final class DryRunResult<T> {
       effects == other.effects;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        dryRun,
-        status,
-        jsonHash(result),
-        effects,
-      ]);
+  int get hashCode =>
+      Object.hashAll(<Object?>[dryRun, status, jsonHash(result), effects]);
 }
 
 final class ErrorCatalogDocument {
@@ -220,11 +202,14 @@ final class ErrorCatalogDocument {
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory ErrorCatalogDocument.fromJson(Map<String, Object?> json) => ErrorCatalogDocument(
+  factory ErrorCatalogDocument.fromJson(Map<String, Object?> json) =>
+      ErrorCatalogDocument(
         version: json['version'] as int,
         typeBase: json['type_base'] as String,
         problem: json['problem'],
-        errors: (json['errors'] as List<Object?>).map((e) => ErrorCatalogEntry.fromJson(e as Map<String, Object?>)).toList(),
+        errors: (json['errors'] as List<Object?>)
+            .map((e) => ErrorCatalogEntry.fromJson(e as Map<String, Object?>))
+            .toList(),
       );
 
   final int version;
@@ -245,11 +230,11 @@ final class ErrorCatalogDocument {
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        version,
-        typeBase,
-        jsonHash(problem),
-        jsonHash(errors),
-      ]);
+    version,
+    typeBase,
+    jsonHash(problem),
+    jsonHash(errors),
+  ]);
 }
 
 final class ErrorCatalogEntry {
@@ -264,7 +249,8 @@ final class ErrorCatalogEntry {
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory ErrorCatalogEntry.fromJson(Map<String, Object?> json) => ErrorCatalogEntry(
+  factory ErrorCatalogEntry.fromJson(Map<String, Object?> json) =>
+      ErrorCatalogEntry(
         code: json['code'] as String,
         status: json['status'] as int,
         title: json['title'] as String,
@@ -301,14 +287,14 @@ final class ErrorCatalogEntry {
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        code,
-        status,
-        title,
-        description,
-        defaultHint,
-        docsPath,
-        type,
-      ]);
+    code,
+    status,
+    title,
+    description,
+    defaultHint,
+    docsPath,
+    type,
+  ]);
 }
 
 final class EventCatalogDocument {
@@ -319,10 +305,13 @@ final class EventCatalogDocument {
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory EventCatalogDocument.fromJson(Map<String, Object?> json) => EventCatalogDocument(
+  factory EventCatalogDocument.fromJson(Map<String, Object?> json) =>
+      EventCatalogDocument(
         version: json['version'] as int,
         envelope: json['envelope'],
-        events: (json['events'] as List<Object?>).map((e) => EventCatalogEntry.fromJson(e as Map<String, Object?>)).toList(),
+        events: (json['events'] as List<Object?>)
+            .map((e) => EventCatalogEntry.fromJson(e as Map<String, Object?>))
+            .toList(),
       );
 
   final int version;
@@ -339,11 +328,8 @@ final class EventCatalogDocument {
       jsonEquals(events, other.events);
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        version,
-        jsonHash(envelope),
-        jsonHash(events),
-      ]);
+  int get hashCode =>
+      Object.hashAll(<Object?>[version, jsonHash(envelope), jsonHash(events)]);
 }
 
 final class EventCatalogEntry {
@@ -356,7 +342,8 @@ final class EventCatalogEntry {
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory EventCatalogEntry.fromJson(Map<String, Object?> json) => EventCatalogEntry(
+  factory EventCatalogEntry.fromJson(Map<String, Object?> json) =>
+      EventCatalogEntry(
         type: json['type'] as String,
         summary: json['summary'] as String,
         description: json['description'] as String,
@@ -385,48 +372,42 @@ final class EventCatalogEntry {
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        type,
-        summary,
-        description,
-        resource,
-        jsonHash(payload),
-      ]);
+    type,
+    summary,
+    description,
+    resource,
+    jsonHash(payload),
+  ]);
 }
 
 final class Jwks {
-  const Jwks({
-    required this.keys,
-  });
+  const Jwks({required this.keys});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory Jwks.fromJson(Map<String, Object?> json) => Jwks(
-        keys: (json['keys'] as List<Object?>).map((e) => PublicJwk.fromJson(e as Map<String, Object?>)).toList(),
-      );
+    keys: (json['keys'] as List<Object?>)
+        .map((e) => PublicJwk.fromJson(e as Map<String, Object?>))
+        .toList(),
+  );
 
   final List<PublicJwk> keys;
 
   @override
   bool operator ==(Object other) =>
-      other is Jwks &&
-      jsonEquals(keys, other.keys);
+      other is Jwks && jsonEquals(keys, other.keys);
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        jsonHash(keys),
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[jsonHash(keys)]);
 }
 
 final class OAuthStart {
-  const OAuthStart({
-    required this.authorizationUrl,
-    required this.expiresAt,
-  });
+  const OAuthStart({required this.authorizationUrl, required this.expiresAt});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory OAuthStart.fromJson(Map<String, Object?> json) => OAuthStart(
-        authorizationUrl: json['authorization_url'] as String?,
-        expiresAt: DateTime.parse(json['expires_at'] as String),
-      );
+    authorizationUrl: json['authorization_url'] as String?,
+    expiresAt: DateTime.parse(json['expires_at'] as String),
+  );
 
   final String? authorizationUrl;
 
@@ -436,13 +417,14 @@ final class OAuthStart {
   bool operator ==(Object other) =>
       other is OAuthStart &&
       authorizationUrl == other.authorizationUrl &&
-      expiresAt.microsecondsSinceEpoch == other.expiresAt.microsecondsSinceEpoch;
+      expiresAt.microsecondsSinceEpoch ==
+          other.expiresAt.microsecondsSinceEpoch;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        authorizationUrl,
-        expiresAt.microsecondsSinceEpoch,
-      ]);
+    authorizationUrl,
+    expiresAt.microsecondsSinceEpoch,
+  ]);
 }
 
 final class PublicJwk {
@@ -458,14 +440,14 @@ final class PublicJwk {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory PublicJwk.fromJson(Map<String, Object?> json) => PublicJwk(
-        kty: json['kty'] as String,
-        crv: json['crv'] as String,
-        x: json['x'] as String,
-        y: json['y'] as String,
-        kid: json['kid'] as String,
-        alg: json['alg'] as String,
-        use: json['use'] as String,
-      );
+    kty: json['kty'] as String,
+    crv: json['crv'] as String,
+    x: json['x'] as String,
+    y: json['y'] as String,
+    kid: json['kid'] as String,
+    alg: json['alg'] as String,
+    use: json['use'] as String,
+  );
 
   final String kty;
 
@@ -493,15 +475,7 @@ final class PublicJwk {
       use == other.use;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        kty,
-        crv,
-        x,
-        y,
-        kid,
-        alg,
-        use,
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[kty, crv, x, y, kid, alg, use]);
 }
 
 final class User {
@@ -524,21 +498,31 @@ final class User {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory User.fromJson(Map<String, Object?> json) => User(
-        id: json['id'] as String,
-        projectId: json['project_id'] as String,
-        email: json['email'] as String?,
-        emailVerified: json['email_verified'] as bool,
-        emailVerifiedAt: json['email_verified_at'] == null ? null : DateTime.parse(json['email_verified_at'] as String),
-        hasPassword: json['has_password'] as bool,
-        labels: (json['labels'] as List<Object?>).map((e) => e as String).toList(),
-        createdAt: DateTime.parse(json['created_at'] as String),
-        updatedAt: DateTime.parse(json['updated_at'] as String),
-        identities: (json['identities'] as List<Object?>).map((e) => UserIdentity.fromJson(e as Map<String, Object?>)).toList(),
-        blocked: json['blocked'] as bool,
-        blockedAt: json['blocked_at'] == null ? null : DateTime.parse(json['blocked_at'] as String),
-        lastSignInAt: json['last_sign_in_at'] == null ? null : DateTime.parse(json['last_sign_in_at'] as String),
-        passwordChangedAt: json['password_changed_at'] == null ? null : DateTime.parse(json['password_changed_at'] as String),
-      );
+    id: json['id'] as String,
+    projectId: json['project_id'] as String,
+    email: json['email'] as String?,
+    emailVerified: json['email_verified'] as bool,
+    emailVerifiedAt: json['email_verified_at'] == null
+        ? null
+        : DateTime.parse(json['email_verified_at'] as String),
+    hasPassword: json['has_password'] as bool,
+    labels: (json['labels'] as List<Object?>).map((e) => e as String).toList(),
+    createdAt: DateTime.parse(json['created_at'] as String),
+    updatedAt: DateTime.parse(json['updated_at'] as String),
+    identities: (json['identities'] as List<Object?>)
+        .map((e) => UserIdentity.fromJson(e as Map<String, Object?>))
+        .toList(),
+    blocked: json['blocked'] as bool,
+    blockedAt: json['blocked_at'] == null
+        ? null
+        : DateTime.parse(json['blocked_at'] as String),
+    lastSignInAt: json['last_sign_in_at'] == null
+        ? null
+        : DateTime.parse(json['last_sign_in_at'] as String),
+    passwordChangedAt: json['password_changed_at'] == null
+        ? null
+        : DateTime.parse(json['password_changed_at'] as String),
+  );
 
   final String id;
 
@@ -575,34 +559,40 @@ final class User {
       projectId == other.projectId &&
       email == other.email &&
       emailVerified == other.emailVerified &&
-      emailVerifiedAt?.microsecondsSinceEpoch == other.emailVerifiedAt?.microsecondsSinceEpoch &&
+      emailVerifiedAt?.microsecondsSinceEpoch ==
+          other.emailVerifiedAt?.microsecondsSinceEpoch &&
       hasPassword == other.hasPassword &&
       jsonEquals(labels, other.labels) &&
-      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
-      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch &&
+      createdAt.microsecondsSinceEpoch ==
+          other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch ==
+          other.updatedAt.microsecondsSinceEpoch &&
       jsonEquals(identities, other.identities) &&
       blocked == other.blocked &&
-      blockedAt?.microsecondsSinceEpoch == other.blockedAt?.microsecondsSinceEpoch &&
-      lastSignInAt?.microsecondsSinceEpoch == other.lastSignInAt?.microsecondsSinceEpoch &&
-      passwordChangedAt?.microsecondsSinceEpoch == other.passwordChangedAt?.microsecondsSinceEpoch;
+      blockedAt?.microsecondsSinceEpoch ==
+          other.blockedAt?.microsecondsSinceEpoch &&
+      lastSignInAt?.microsecondsSinceEpoch ==
+          other.lastSignInAt?.microsecondsSinceEpoch &&
+      passwordChangedAt?.microsecondsSinceEpoch ==
+          other.passwordChangedAt?.microsecondsSinceEpoch;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        id,
-        projectId,
-        email,
-        emailVerified,
-        emailVerifiedAt?.microsecondsSinceEpoch,
-        hasPassword,
-        jsonHash(labels),
-        createdAt.microsecondsSinceEpoch,
-        updatedAt.microsecondsSinceEpoch,
-        jsonHash(identities),
-        blocked,
-        blockedAt?.microsecondsSinceEpoch,
-        lastSignInAt?.microsecondsSinceEpoch,
-        passwordChangedAt?.microsecondsSinceEpoch,
-      ]);
+    id,
+    projectId,
+    email,
+    emailVerified,
+    emailVerifiedAt?.microsecondsSinceEpoch,
+    hasPassword,
+    jsonHash(labels),
+    createdAt.microsecondsSinceEpoch,
+    updatedAt.microsecondsSinceEpoch,
+    jsonHash(identities),
+    blocked,
+    blockedAt?.microsecondsSinceEpoch,
+    lastSignInAt?.microsecondsSinceEpoch,
+    passwordChangedAt?.microsecondsSinceEpoch,
+  ]);
 }
 
 final class UserIdentity {
@@ -617,13 +607,13 @@ final class UserIdentity {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory UserIdentity.fromJson(Map<String, Object?> json) => UserIdentity(
-        id: json['id'] as String,
-        provider: json['provider'] as String,
-        email: json['email'] as String?,
-        name: json['name'] as String?,
-        createdAt: DateTime.parse(json['created_at'] as String),
-        lastSignInAt: DateTime.parse(json['last_sign_in_at'] as String),
-      );
+    id: json['id'] as String,
+    provider: json['provider'] as String,
+    email: json['email'] as String?,
+    name: json['name'] as String?,
+    createdAt: DateTime.parse(json['created_at'] as String),
+    lastSignInAt: DateTime.parse(json['last_sign_in_at'] as String),
+  );
 
   final String id;
 
@@ -644,18 +634,20 @@ final class UserIdentity {
       provider == other.provider &&
       email == other.email &&
       name == other.name &&
-      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
-      lastSignInAt.microsecondsSinceEpoch == other.lastSignInAt.microsecondsSinceEpoch;
+      createdAt.microsecondsSinceEpoch ==
+          other.createdAt.microsecondsSinceEpoch &&
+      lastSignInAt.microsecondsSinceEpoch ==
+          other.lastSignInAt.microsecondsSinceEpoch;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        id,
-        provider,
-        email,
-        name,
-        createdAt.microsecondsSinceEpoch,
-        lastSignInAt.microsecondsSinceEpoch,
-      ]);
+    id,
+    provider,
+    email,
+    name,
+    createdAt.microsecondsSinceEpoch,
+    lastSignInAt.microsecondsSinceEpoch,
+  ]);
 }
 
 final class UserSession {
@@ -673,16 +665,16 @@ final class UserSession {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory UserSession.fromJson(Map<String, Object?> json) => UserSession(
-        id: json['id'] as String,
-        userId: json['user_id'] as String,
-        signInMethod: json['sign_in_method'] as String,
-        ip: json['ip'] as String?,
-        userAgent: json['user_agent'] as String?,
-        createdAt: DateTime.parse(json['created_at'] as String),
-        lastRefreshedAt: DateTime.parse(json['last_refreshed_at'] as String),
-        idleExpiresAt: DateTime.parse(json['idle_expires_at'] as String),
-        expiresAt: DateTime.parse(json['expires_at'] as String),
-      );
+    id: json['id'] as String,
+    userId: json['user_id'] as String,
+    signInMethod: json['sign_in_method'] as String,
+    ip: json['ip'] as String?,
+    userAgent: json['user_agent'] as String?,
+    createdAt: DateTime.parse(json['created_at'] as String),
+    lastRefreshedAt: DateTime.parse(json['last_refreshed_at'] as String),
+    idleExpiresAt: DateTime.parse(json['idle_expires_at'] as String),
+    expiresAt: DateTime.parse(json['expires_at'] as String),
+  );
 
   final String id;
 
@@ -710,23 +702,27 @@ final class UserSession {
       signInMethod == other.signInMethod &&
       ip == other.ip &&
       userAgent == other.userAgent &&
-      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
-      lastRefreshedAt.microsecondsSinceEpoch == other.lastRefreshedAt.microsecondsSinceEpoch &&
-      idleExpiresAt.microsecondsSinceEpoch == other.idleExpiresAt.microsecondsSinceEpoch &&
-      expiresAt.microsecondsSinceEpoch == other.expiresAt.microsecondsSinceEpoch;
+      createdAt.microsecondsSinceEpoch ==
+          other.createdAt.microsecondsSinceEpoch &&
+      lastRefreshedAt.microsecondsSinceEpoch ==
+          other.lastRefreshedAt.microsecondsSinceEpoch &&
+      idleExpiresAt.microsecondsSinceEpoch ==
+          other.idleExpiresAt.microsecondsSinceEpoch &&
+      expiresAt.microsecondsSinceEpoch ==
+          other.expiresAt.microsecondsSinceEpoch;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        id,
-        userId,
-        signInMethod,
-        ip,
-        userAgent,
-        createdAt.microsecondsSinceEpoch,
-        lastRefreshedAt.microsecondsSinceEpoch,
-        idleExpiresAt.microsecondsSinceEpoch,
-        expiresAt.microsecondsSinceEpoch,
-      ]);
+    id,
+    userId,
+    signInMethod,
+    ip,
+    userAgent,
+    createdAt.microsecondsSinceEpoch,
+    lastRefreshedAt.microsecondsSinceEpoch,
+    idleExpiresAt.microsecondsSinceEpoch,
+    expiresAt.microsecondsSinceEpoch,
+  ]);
 }
 
 final class UserTokens {
@@ -742,14 +738,16 @@ final class UserTokens {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory UserTokens.fromJson(Map<String, Object?> json) => UserTokens(
-        accessToken: json['access_token'] as String?,
-        tokenType: json['token_type'] as String,
-        expiresIn: json['expires_in'] as int,
-        accessTokenExpiresAt: DateTime.parse(json['access_token_expires_at'] as String),
-        refreshToken: json['refresh_token'] as String?,
-        session: UserSession.fromJson(json['session'] as Map<String, Object?>),
-        user: User.fromJson(json['user'] as Map<String, Object?>),
-      );
+    accessToken: json['access_token'] as String?,
+    tokenType: json['token_type'] as String,
+    expiresIn: json['expires_in'] as int,
+    accessTokenExpiresAt: DateTime.parse(
+      json['access_token_expires_at'] as String,
+    ),
+    refreshToken: json['refresh_token'] as String?,
+    session: UserSession.fromJson(json['session'] as Map<String, Object?>),
+    user: User.fromJson(json['user'] as Map<String, Object?>),
+  );
 
   final String? accessToken;
 
@@ -771,19 +769,20 @@ final class UserTokens {
       accessToken == other.accessToken &&
       tokenType == other.tokenType &&
       expiresIn == other.expiresIn &&
-      accessTokenExpiresAt.microsecondsSinceEpoch == other.accessTokenExpiresAt.microsecondsSinceEpoch &&
+      accessTokenExpiresAt.microsecondsSinceEpoch ==
+          other.accessTokenExpiresAt.microsecondsSinceEpoch &&
       refreshToken == other.refreshToken &&
       session == other.session &&
       user == other.user;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        accessToken,
-        tokenType,
-        expiresIn,
-        accessTokenExpiresAt.microsecondsSinceEpoch,
-        refreshToken,
-        session,
-        user,
-      ]);
+    accessToken,
+    tokenType,
+    expiresIn,
+    accessTokenExpiresAt.microsecondsSinceEpoch,
+    refreshToken,
+    session,
+    user,
+  ]);
 }

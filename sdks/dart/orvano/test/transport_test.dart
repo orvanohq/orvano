@@ -114,6 +114,56 @@ void main() {
       );
     });
 
+    test('a bad agent token is refused without repeating it', () {
+      expect(
+        () => OrvanoServer(
+          endpoint: endpoint,
+          project: project,
+          agentToken: 'ora_secret',
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'agentToken')
+              .having(
+                (e) => e.toString(),
+                'text',
+                isNot(contains('ora_secret')),
+              ),
+        ),
+      );
+    });
+
+    test('a server client takes exactly one of a key and an agent token', () {
+      expect(
+        () => OrvanoServer(endpoint: endpoint, project: project),
+        throwsArgumentError,
+      );
+      expect(
+        () => OrvanoServer(
+          endpoint: endpoint,
+          project: project,
+          apiKey: serverKey,
+          agentToken: 'ora_${'a' * 48}',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('a server client sends an agent token as a bearer token', () async {
+      final http = FakeHttp([raw(204)]);
+      final agentToken = 'ora_${'a' * 48}';
+      final agent = createOrvanoServer(
+        endpoint: endpoint,
+        project: project,
+        agentToken: agentToken,
+        httpClient: http,
+        seams: TestWorld().seams(),
+      );
+      await agent.agentToken.revokeCurrent();
+      expect(http.sent.single.header('authorization'), 'Bearer $agentToken');
+      await agent.close();
+    });
+
     test('a server client on the web is refused', () {
       expect(
         () => createOrvanoServer(

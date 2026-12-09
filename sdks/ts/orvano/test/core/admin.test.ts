@@ -37,6 +37,47 @@ test("the admin client checks its options", () => {
   );
 });
 
+test("the admin client takes an agent token instead of a key", async () => {
+  const agentToken = `ora_${"a".repeat(48)}`;
+  const fake = new FakeFetch(json(204, undefined));
+  const admin = createAdminClient({
+    url,
+    project,
+    agentToken,
+    fetch: fake.fetch,
+  });
+  assert.ok("agentToken" in admin);
+  await admin.agentToken.revokeCurrent();
+  assert.equal(
+    fake.requests[0]!.headers["authorization"],
+    `Bearer ${agentToken}`,
+  );
+  assert.equal(fake.requests[0]!.headers["orvano-project"], project);
+});
+
+test("the admin client takes exactly one credential and checks the agent token form without repeating it", () => {
+  const agentToken = `ora_${"a".repeat(48)}`;
+  assert.throws(
+    // @ts-expect-error both credentials at once
+    () => createAdminClient({ url, project, apiKey, agentToken }),
+    /exactly one/,
+  );
+  assert.throws(
+    // @ts-expect-error no credential
+    () => createAdminClient({ url, project }),
+    /exactly one/,
+  );
+  const wrong = "orl_secretvalue";
+  assert.throws(
+    () => createAdminClient({ url, project, agentToken: wrong }),
+    (error: unknown) =>
+      error instanceof TypeError &&
+      error.message ===
+        "The agentToken option must be an agent token (ora_…)." &&
+      !error.message.includes(wrong),
+  );
+});
+
 test("createAdminClient throws in React Native", () => {
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,

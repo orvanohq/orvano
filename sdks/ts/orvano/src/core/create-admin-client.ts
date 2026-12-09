@@ -1,4 +1,5 @@
-// `createAdminClient`: the server client with a server key, for servers only (spec 0019, AC-14).
+// `createAdminClient`: the server client with a server key or an agent token, for servers only (spec 0019, AC-14;
+// spec 0033, AC-24).
 
 import {
   createServerServices,
@@ -8,14 +9,27 @@ import { createTransport } from "./create-transport.ts";
 import { OrvanoError } from "./errors.ts";
 import { isAppRuntime } from "./runtime.ts";
 
-/** The options of `createAdminClient`. */
-export type AdminClientOptions = {
+/** The options of `createAdminClient`: exactly one of `apiKey` and `agentToken`. */
+export type AdminClientOptions = AdminClientBaseOptions &
+  (
+    | {
+        /** A server key (`ork_...`). Keep it in a secret store, never in app code. */
+        readonly apiKey: string;
+        readonly agentToken?: undefined;
+      }
+    | {
+        /** An agent token (`ora_...`) a person issued for this project. Keep it in a secret store, never in app code. */
+        readonly agentToken: string;
+        readonly apiKey?: undefined;
+      }
+  );
+
+/** The options every admin client takes, whatever its credential. */
+export type AdminClientBaseOptions = {
   /** The Orvano instance, such as `"https://orvano.example.com"`. */
   readonly url: string | URL;
-  /** The project the key belongs to. */
+  /** The project the key or agent token belongs to. */
   readonly project: string;
-  /** A server key (`orv_sk_...`). Keep it in a secret store, never in app code. */
-  readonly apiKey: string;
   readonly fetch?: typeof globalThis.fetch;
   /** Retries after the first attempt of a safe call, 0 to 10. Default 2. */
   readonly retries?: number;
@@ -27,16 +41,40 @@ export type AdminClientOptions = {
 export const serverOnlyMessage =
   "orvano/server holds server keys, which never belong in a browser or a mobile app. Use createClient from orvano there, and keep createAdminClient on your server.";
 
-/** Builds a server client with a server key. It keeps no session and stores nothing. */
+/** The form of an agent token: `ora_` and 48 Crockford base32 characters (spec 0033). */
+const agentTokenPattern = /^ora_[0-9a-hjkmnp-tv-z]{48}$/;
+
+/** Builds a server client with a server key or an agent token. It keeps no session and stores nothing. */
 export function createAdminClient(options: AdminClientOptions): ServerServices {
   if (isAppRuntime()) {
     throw new OrvanoError(serverOnlyMessage);
   }
-  if (typeof options.apiKey !== "string" || options.apiKey.trim() === "") {
-    throw new TypeError("The apiKey option must be a server key.");
+  const { apiKey, agentToken } = options as {
+    apiKey?: unknown;
+    agentToken?: unknown;
+  };
+  if ((apiKey === undefined) === (agentToken === undefined)) {
+    throw new TypeError(
+      "Pass exactly one of the apiKey and agentToken options.",
+    );
+  }
+  let secret: string;
+  if (agentToken !== undefined) {
+    // The message never repeats the value: it may be a secret pasted in the wrong place.
+    if (typeof agentToken !== "string" || !agentTokenPattern.test(agentToken)) {
+      throw new TypeError(
+        "The agentToken option must be an agent token (ora_…).",
+      );
+    }
+    secret = agentToken;
+  } else {
+    if (typeof apiKey !== "string" || apiKey.trim() === "") {
+      throw new TypeError("The apiKey option must be a server key.");
+    }
+    secret = apiKey;
   }
 
-  const authorization = { Authorization: `Bearer ${options.apiKey}` };
+  const authorization = { Authorization: `Bearer ${secret}` };
   return createServerServices(
     createTransport({
       url: options.url,

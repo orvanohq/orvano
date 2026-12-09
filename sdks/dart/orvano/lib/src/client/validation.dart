@@ -4,6 +4,7 @@ library;
 
 final RegExp _project = RegExp(r'^prj_[0-9a-hjkmnp-tv-z]{26}$');
 final RegExp _apiKey = RegExp(r'^ork_[0-9a-hjkmnp-tv-z]{48}$');
+final RegExp _agentToken = RegExp(r'^ora_[0-9a-hjkmnp-tv-z]{48}$');
 
 /// The endpoint without a trailing `/`: an absolute `https` URL with no path, query, fragment or user info; `http`
 /// only for a loopback host unless [allowInsecureHttp].
@@ -70,6 +71,17 @@ String checkApiKey(String apiKey) {
     throw ArgumentError('must be a server key that starts with ork_', 'apiKey');
   }
   return apiKey;
+}
+
+/// An agent token, `ora_` and 48 Crockford base32 characters (spec 0033). The message never repeats the token.
+String checkAgentToken(String agentToken) {
+  if (!_agentToken.hasMatch(agentToken)) {
+    throw ArgumentError(
+      'must be an agent token that starts with ora_',
+      'agentToken',
+    );
+  }
+  return agentToken;
 }
 
 /// A positive time limit.
