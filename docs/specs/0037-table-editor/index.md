@@ -1,7 +1,7 @@
 # 0037. Table editor: a Rows tab with a paged grid, filter and sort chips, and a row sheet over the management row twins
 
 **Date**: 2026-12-09
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -332,4 +332,4 @@ None new on the console. `schema.stats` is counted by the API's request metrics;
 - [x] Amend specs 0028 (`schema.stats` beside `schema.get`), 0032 (handed to 33 done), 0034 (handed to 33 done) and `docs/design/spec.md` (Database console line) in `/develop`'s close
 - [x] Add the Deferred items to `docs/scope/database.md` and link this spec from row 33
 - [x] Cross check (another model) applied: the route branching (`DatabaseRoute`), the Rows tab remount key and query settings, `schema.stats` on the app login like `schema.get` (catalog SQL, not tenant SQL) and its test lists, `select` key length and the 2,048 character cap, exact filter strings (`in`, `is_null`, bare values from links, no repair of a `+`, the 4,096 limit), rounded big integers, field error matching, focus on open, close, paging and bulk delete, the bulk delete run (no cancel, `429` reported), the viewer's notes, `pagination.cursor_invalid` back to the first page, mockup parts that do not exist
-- [ ] `/sync`: the Rows tab files and patterns in `console/AGENTS.md`, `schema.stats` in `server/AGENTS.md`
+- [x] `/sync`: the Rows tab files and patterns in `console/AGENTS.md`, `schema.stats` in `server/AGENTS.md`

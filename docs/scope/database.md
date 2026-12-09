@@ -36,7 +36,7 @@ Several writes that succeed or fail together, for server keys and functions only
 **Done when:** `POST /v1/db/transactions` runs several writes atomically; a failed step rolls back all of them; client tokens are refused.
 - [ ] Design it (spec): `/architect server transactions`
 
-### 33. Table editor · in-progress
+### 33. Table editor · done
 The spreadsheet style page for browsing and editing rows, the console's most used screen.
 **Done when:** the console shows the table list and a row grid with filter, sort, paging, insert, edit and delete, matching the `TableEditor` mockup; relation and enum cells render properly; empty and error states show.
 Hand over from spec 0034: the Rows tab goes first in `databaseTabs` (`src/shell/nav.ts`); the landing with `?table=` becomes the grid; table links in the panel point at Rows instead of Schema; row counts join the panel (no endpoint gives them before the Rows API).
