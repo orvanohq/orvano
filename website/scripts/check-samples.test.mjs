@@ -20,7 +20,7 @@ const check = (name) =>
   );
 
 describe("check-samples.mjs", () => {
-  it("passes a clean folder", () => {
+  it("passes a clean folder, whose generated types files no page shows (spec 0036)", () => {
     const result = check("clean");
     assert.equal(result.status, 0, result.stderr);
   });
