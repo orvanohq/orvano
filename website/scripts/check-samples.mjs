@@ -138,6 +138,15 @@ const setupFiles = new Set([
   ".gitignore",
 ]);
 
+/**
+ * The types files `orvano types` writes (spec 0036): samples import them, and they compile with the samples, but no
+ * page shows them whole.
+ */
+const generatedTypes = new Set([
+  "typescript/orvano-types.ts",
+  "dart/orvano_types.dart",
+]);
+
 for await (const sample of walk(samplesRoot)) {
   if (setupFiles.has(path.basename(sample))) continue;
   // Tool output (.dart_tool/ and the like) is never a sample.
@@ -149,7 +158,7 @@ for await (const sample of walk(samplesRoot)) {
   )
     continue;
   const name = path.relative(samplesRoot, sample).split(path.sep).join("/");
-  if (!shown.has(name)) {
+  if (!shown.has(name) && !generatedTypes.has(name)) {
     report(
       sample,
       1,

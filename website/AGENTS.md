@@ -40,7 +40,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - Every service feature ships a docs page with a code sample that CI compiles.
 - Voice follows the design system: plain, second person, sentence case, no exclamation marks.
 - Code a reader might copy goes in a file under `samples/` and onto the page with `<Sample file="typescript/name.ts">`, never a `ts` fence or a direct `<Code>`. Only bash, sh, json, jsonc, yaml, toml, dotenv, http, text, diff and xml (the iOS and Android setup snippets, spec 0025) may be written inline; a new language goes into `check-samples.mjs` on purpose.
-- `Sample.astro` picks a sample's language by its file ending (`.ts`, `.tsx`, `.dart`, `.json`); a new sample language adds its ending there. `check-samples.mjs` treats the setup files (`tsconfig.json`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `.gitignore`) and dot folders (`.dart_tool/`) as no samples.
+- `Sample.astro` picks a sample's language by its file ending (`.ts`, `.tsx`, `.dart`, `.json`); a new sample language adds its ending there. `check-samples.mjs` treats the setup files (`tsconfig.json`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `.gitignore`) and dot folders (`.dart_tool/`) as no samples, and lets the generated types files `typescript/orvano-types.ts` and `dart/orvano_types.dart` (written by `orvano types`, imported by samples, excluded from Prettier, ESLint and `dart format`) go unshown (spec 0036).
 - The error code list on `docs/api/errors.mdx` is generated from `contract/errors.yaml` by `<ErrorList />`; never add a code by hand. A Playwright test fails when a code in the file has no anchor on the page (spec 0007).
 - Every page sits under `src/content/docs/docs/` and gets a sidebar entry in `astro.config.mjs`. Example addresses use `https://orvano.example.com`.
 - Colours only through the token names (`var(--brand)`, `var(--surface-subtle)`); `lint` rejects hex values and colour functions with literals.
@@ -76,5 +76,6 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0030 Permission engine and RLS](../docs/specs/0030-permission-engine-rls/index.md): the `/docs/database/permissions/` page and `samples/typescript/set-table-rules.ts`
 - [0031 CLI core](../docs/specs/0031-cli-core/index.md): the CLI group (`/docs/cli/quickstart/`, `/docs/cli/reference/`) and `samples/cli/`
 - [0032 Rows API](../docs/specs/0032-rows-api/index.md): the `/docs/database/rows/` page and `samples/typescript/query-rows.ts`
+- [0036 Typed models and SDK queries](../docs/specs/0036-typed-models-sdk-queries/index.md): the `/docs/database/typed-queries/` page, `samples/typescript/typed-queries.ts` and `samples/dart/typed_queries.dart`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
