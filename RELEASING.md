@@ -55,8 +55,8 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
 
    `orvano_flutter` already exists on pub.dev, so leave it to the workflow.
 6. Do steps 5 and 6 of the one time setup.
-7. Tag the same commit the dry run used and push the tag (see *Cut a release*). The npm step and the Dart `orvano` step skip, because those versions exist; `orvano_flutter` publishes.
-8. The first tag run pushes the two GHCR packages for the first time, and they start private. When the run waits for approval:
+7. Tag the same commit the dry run used and push the tag (see *Cut a release*). The npm step and the Dart `orvano` step skip, because those versions exist; `orvano_flutter` publishes. If `main` has moved on since the dry run, tag `main`'s tip with the next version (`0.3.0-alpha.2`) instead, so every package comes from one commit. That is what the first release did.
+8. The first tag run pushes the two GHCR packages for the first time, and they start private. A package that already existed before the workflow (the old `orvano` image was pushed by hand) is not linked to the repository, so its push fails with `permission_denied: write_package`: in that package's settings, under "Manage Actions access", add `orvanohq/orvano` with the Write role, then rerun the failed jobs. When the run waits for approval:
    - in each package's settings (Danger Zone), set it public,
    - under "Manage Actions access", check that `orvanohq/orvano` still has write access,
    - then approve the run.
@@ -88,7 +88,7 @@ Push one tag at a time, and wait for its run to finish. GitHub keeps only one wa
 
 ## Rerun a release
 
-Every publish step is safe to repeat: an image tag that already has the tested digest, an npm or pub.dev version that already exists, and an existing GitHub Release are skipped or updated in place. So when a step fails (a registry hiccup, a pub.dev delay), rerun the failed jobs from the Actions page. If an existing image tag points at a different digest, `Publish` stops rather than overwrite it.
+Every publish step is safe to repeat: an image tag that already has the tested digest, an npm or pub.dev version that already exists, and an existing GitHub Release are skipped or updated in place. So when a step fails (a registry hiccup, a pub.dev delay, or a smoke test on a runner whose port 443 is already taken), rerun the failed jobs from the Actions page. Rerunning `Publish` asks for approval in the `release` environment again. If an existing image tag points at a different digest, `Publish` stops rather than overwrite it.
 
 ## After a bad release
 

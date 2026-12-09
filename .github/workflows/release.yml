@@ -482,8 +482,14 @@ jobs:
             publish orvano
             echo "- pub.dev orvano $VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
-          for _ in $(seq 1 30); do exists orvano && break; sleep 10; done
-          exists orvano || { echo "pub.dev does not show orvano $VERSION after 5 minutes" >&2; exit 1; }
+          # orvano_flutter resolves orvano from the package listing, which lags behind the
+          # version endpoint `exists` reads; pub.dev says a new version can take 10 minutes.
+          listed() {
+            curl -fsS -H 'Accept: application/vnd.pub.v2+json' "https://pub.dev/api/packages/$1" |
+              jq -e --arg v "$VERSION" 'any(.versions[]; .version == $v)' >/dev/null
+          }
+          for _ in $(seq 1 60); do listed orvano && break; sleep 10; done
+          listed orvano || { echo "pub.dev does not list orvano $VERSION after 10 minutes" >&2; exit 1; }
           if exists orvano_flutter; then
             echo "- pub.dev orvano_flutter $VERSION already published, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
           else
