@@ -20,11 +20,13 @@ import { LoadFailed, MembersLoading } from "@/members/members-table";
 import { databaseNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
+import { Estimate } from "./estimate";
 import { NewTableDialog } from "./new-table-dialog";
 import { headingId } from "./review/use-migration-flow";
 import { tableHref } from "./routes";
 import { rulesSummary } from "./rules";
 import { useSchema, userColumns } from "./schema";
+import { estimatesOf, useTableStats } from "./stats";
 import { ReadOnlyNote } from "./table-page";
 
 /** The Database landing page (spec 0034, AC-2): every table with its counts and who may read it. */
@@ -32,6 +34,7 @@ export function DatabaseLanding() {
   const project = useGuardedProjectId();
   const schema = useSchema(project);
   const canChange = hasRole(useRole(), "developer");
+  const estimates = estimatesOf(useTableStats(project).data);
 
   return (
     <div className="flex flex-col gap-4">
@@ -69,6 +72,7 @@ export function DatabaseLanding() {
             <TableHeader>
               <TableRow>
                 <TableHead>Table</TableHead>
+                <TableHead className="text-right">Rows</TableHead>
                 <TableHead>Columns</TableHead>
                 <TableHead>Indexes</TableHead>
                 <TableHead>Rules</TableHead>
@@ -80,7 +84,7 @@ export function DatabaseLanding() {
                   <TableCell>
                     <Link
                       href={tableHref(
-                        databaseNav.schema.route,
+                        databaseNav.rows.route,
                         project,
                         table.name,
                       )}
@@ -88,6 +92,11 @@ export function DatabaseLanding() {
                     >
                       {table.name}
                     </Link>
+                  </TableCell>
+                  <TableCell className="text-right text-ink tabular-nums">
+                    {estimates?.has(table.name) && (
+                      <Estimate count={estimates.get(table.name) ?? 0} />
+                    )}
                   </TableCell>
                   <TableCell className="text-ink">
                     {userColumns(table).length}

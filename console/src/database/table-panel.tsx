@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { databaseNav, normalisePath } from "@/shell/nav";
 
+import { Estimate } from "./estimate";
 import { NewTableDialog } from "./new-table-dialog";
 import { tableHref, migrationsHref } from "./routes";
 import { useSchema } from "./schema";
+import { estimatesOf, useTableStats } from "./stats";
 
 /**
  * The table panel of every Database page (spec 0034, AC-1; the `TableEditor` mockup's left column): the tables, New
@@ -27,6 +29,7 @@ export function TablePanel({ project }: { project: string }) {
   const newButton = useRef<HTMLButtonElement>(null);
   const onMigrations = path === databaseNav.migrations.route;
   const tables = schema.data?.tables ?? [];
+  const estimates = estimatesOf(useTableStats(project).data);
 
   return (
     <aside
@@ -66,11 +69,7 @@ export function TablePanel({ project }: { project: string }) {
             return (
               <li key={table.name}>
                 <Link
-                  href={tableHref(
-                    databaseNav.schema.route,
-                    project,
-                    table.name,
-                  )}
+                  href={tableHref(databaseNav.rows.route, project, table.name)}
                   aria-current={isCurrent ? "page" : undefined}
                   className={cn(
                     "flex h-8 items-center rounded-md px-2 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -79,12 +78,27 @@ export function TablePanel({ project }: { project: string }) {
                       : "text-ink hover:bg-surface-subtle",
                   )}
                 >
-                  <span className="truncate">{table.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{table.name}</span>
+                  {estimates?.has(table.name) && (
+                    <span
+                      className={cn(
+                        "shrink-0 pl-2 font-sans text-caption tabular-nums",
+                        isCurrent ? "text-brand-ink" : "text-ink-muted",
+                      )}
+                    >
+                      <Estimate count={estimates.get(table.name) ?? 0} />
+                    </span>
+                  )}
                 </Link>
               </li>
             );
           })}
         </ul>
+      )}
+      {estimates && tables.length > 0 && (
+        <p className="px-2 pt-1 text-caption text-ink-muted">
+          Row counts are estimates.
+        </p>
       )}
       <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
         <Link
