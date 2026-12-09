@@ -3,6 +3,8 @@
 **Date**: 2026-12-09
 **Status**: In Progress
 
+> Amended 2026-12-09 while building: the Dart files are `lib/src/db/query.dart` (`RowQuery`, `TableQuery`, `OrvanoDb`), `table.dart` (`OrvanoTable`, the column classes, `OrvanoFilter`, `OrvanoRelation`, `RowInsert`, `RowUpdate`), `row_json.dart` (`RowJson`, the static read, write, equality and hash helpers the generated file calls, in place of top level `jsonEquals` and `jsonHash`), `encode.dart` and `db.dart` (the exports). The generated Dart file's ignore line is `// ignore_for_file: type=lint, unused_import`, since a schema with no `datetime` or `json` column uses little of the import. A write on a builder that holds filters, an order, a limit or a cursor throws `TypeError` in TypeScript and `StateError` in Dart. A `lang` left out answers the platform's `required` field error, a wrong or repeated one `invalid_value`. Names are claimed in table name order, so `post_inserts` takes `PostInsert` and `posts` gets `PostInsert2`; that case and `post` beside `posts` live in `TypesUnitTests`, not the golden fixture. `sdks/ts/orvano/tsconfig.types.json` compiles the golden under `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature` and `noUnusedLocals` as part of `typecheck`. `ci-changes.sh` maps `examples/flutter/lib/orvano_types.dart` to the `dart` and `sdk_integration` jobs, whose tests import it.
+
 ## Summary
 
 This spec makes app code typed from the database to the screen. Orvano gains one type generator, on the server, that turns a project's live schema into a TypeScript or Dart file of row types; `orvano types --lang ts|dart` prints or writes that file, and the MCP tool `generate_types` (feature 39) calls the same code. Both SDKs gain `db.from('posts').select(...).eq(...)`, a chained query builder (a query you build step by step) that sends the Rows API's `filter`, `sort` and `select` strings (spec 0032). In TypeScript, giving the client the generated `Database` type once makes every table name, column, filter value and selected field checked by the compiler; in Dart, generated table objects do the same.
@@ -98,7 +100,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `sdks/ts/orvano/src/core/db/` | `database.ts` (`GenericDatabase`, kinds, `AnyDatabase`), `query.ts` (the builder), `encode.ts`, `select.ts` (the type level select parser), `db.ts` (`createDb`), `errors.ts` additions (`OrvanoRowHiddenError`) |
 | `sdks/ts/orvano/src/core/create-client.ts`, `create-admin-client.ts`, `src/next/server-client.ts`, `src/next/client/hooks.ts` | The `Database` type argument and `db` |
 | `sdks/ts/orvano/test/db/` and `test/types/orvano-types.ts` | Builder unit tests on the fake transport, type tests (`@ts-expect-error` lines checked by `typecheck`), the golden file |
-| `sdks/dart/orvano/lib/src/db/` | `orvano_db.dart` (`OrvanoDb`), `row_query.dart` (`RowQuery`), `table_query.dart` (`TableQuery`), `table.dart` (`OrvanoTable`, `RowInsert`, `RowUpdate`), `columns.dart` (`OrvanoColumn`, `OrvanoEqColumn`, `OrvanoCompareColumn`, `OrvanoTextColumn`, `OrvanoRelation`), `filter.dart` (`OrvanoFilter`), `encode.dart`; `OrvanoRowHiddenException` in `client/errors.dart` |
+| `sdks/dart/orvano/lib/src/db/` | `query.dart` (`OrvanoDb`, `RowQuery`, `TableQuery`), `table.dart` (`OrvanoTable`, the column classes, `OrvanoFilter`, `OrvanoRelation`, `RowInsert`, `RowUpdate`), `row_json.dart` (`RowJson`), `encode.dart`, `db.dart`; `OrvanoRowHiddenException` in `client/errors.dart` |
 | `sdks/dart/orvano/test/db/` and `test/types/orvano_types.dart` | Unit tests through the fake transport and the golden file |
 | `sdks/dart/orvano_flutter/` | `db` on the client if the package forwards services; its tests |
 | `cli/Orvano.Cli/Commands/Types/TypesCommand.cs` | `orvano types`; tests in `cli/Orvano.Cli.Tests` and the integration class |
@@ -106,7 +108,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `examples/flutter/lib/notes_screen.dart`, `examples/flutter/lib/orvano_types.dart` | The typed notes screen, its types |
 | `website/src/content/docs/docs/database/typed-queries.mdx`, `website/samples/typescript/typed-queries.ts` and `orvano-types.ts`, `website/samples/dart/typed_queries.dart` and `orvano_types.dart`, `website/astro.config.mjs`, `website/tests/docs.spec.ts`, `website/src/content/docs/docs/cli/reference.mdx`, `website/src/content/docs/docs/database/rows.mdx` | The page, its samples and their types, the sidebar and its test, the CLI reference, a link from Rows |
 | `contract/`, `sdks/*/generated/` | Regenerated |
-| `.prettierignore`, the ESLint ignores of `sdks/ts/orvano`, `examples/next` and `website`, `analysis_options.yaml` where a generated Dart file lives | Ignore the committed generated types files (their compile and analyze checks still run). `ci-changes.sh` needs no change: `server/*` and `sdks/*` already set the `dotnet` job (the golden test) and the `sdks/` paths set the TypeScript and Dart jobs |
+| `.prettierignore`, the ESLint ignores of `sdks/ts/orvano`, `examples/next` and `website`, `analysis_options.yaml` where a generated Dart file lives | Ignore the committed generated types files (their compile and analyze checks still run). `ci-changes.sh` maps the Flutter sample's types file to the `dart` and `sdk_integration` jobs (see the amendment above); the rest already map |
 
 ### Data model
 
@@ -374,7 +376,7 @@ No new meter: `schema.types` is a read like `schema.get`, counted by the request
 
 ## Follow-up
 
-- [ ] Amend `docs/design/spec.md` (SDK typed tables, CLI table, Database typed clients) and specs 0019, 0020, 0023, 0025, 0028, 0031, 0032 and 0033 as in *Where this spec changes earlier documents* (in `/develop`'s close)
+- [x] Amend `docs/design/spec.md` (SDK typed tables, CLI table, Database typed clients) and specs 0019, 0020, 0023, 0025, 0028, 0031, 0032 and 0033 as in *Where this spec changes earlier documents* (in `/develop`'s close)
 - [x] Add "C# types (`orvano types --lang cs`)" and "Partial selects into typed Dart rows" to the Database scope's Deferred list
 - [x] Leave a note for the MCP session (feature 39) on the `schema.types` and `ISchemaTypes` seam in the shared notes folder (agreed with that session on 2026-12-09: it adds only the `x-mcp` mark)
 - [x] Cross check (another model) applied: number and decimal encoding, filter value types per kind, `Orvano` prefixed Dart exports (Flutter's `Table` and `Column`), reserved member lists per class kind, enum constant names, the Dart quote and escapes, names derived from the final row name in ordinal order, the `uses` rule and empty words, `clear` on Dart inserts, hidden create detection and `insertMany` results, `all()` from the cursor and `count()` sending only `filter`, the select parser's rules and fallback, schema shapes (self references, system only tables, missing targets), Dart equality and `toJson`, `ISchemaTypes` on a project with no schema, the route and count lists, generated files excluded from formatters, no dry run on the builder, CLI details, the format number and header aware comparisons

@@ -3,6 +3,8 @@
 **Date**: 2026-12-06
 **Status**: Accepted
 
+> Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): `createServerClient<D>()`, `createServerClientWith<D>()` and `useOrvano<D>()` take an optional `Database` type argument and expose `db`; the sample gains a typed notes page (`examples/next/app/notes/`) with its Playwright and axe steps.
+
 ## Summary
 
 This spec builds `orvano/next`, the part of the `orvano` npm package for Next.js apps (App Router, Next 16 and later). The user's tokens live in two `httpOnly` cookies on the app's own host (spec 0016's cookie contract), so page scripts can never read the refresh token. `createServerClient()` calls Orvano as the signed in user from Server Components, Server Actions and Route Handlers; sign in and sign out happen only there. A `proxy.ts` helper refreshes the tokens before they run out, two small route handlers give client components a short lived access token and a sign out, and `<OrvanoProvider>` with `useOrvano()` and `useSession()` serves client components. For building, this means a new `src/next/` folder with three entry points (`orvano/next`, `orvano/next/proxy` and `orvano/next/client`), `next` and `react` as optional peer dependencies, a sample app in `examples/next` tested end to end in CI against a real Orvano, and a docs page.

@@ -80,7 +80,8 @@ while IFS= read -r path; do
 
   # Dart SDK analyze and test, and the Dart 3.8 floor. The docs samples compile against the package.
   case "$path" in
-    sdks/dart/* | website/samples/dart/*) dart=true ;;
+    # The Dart integration test imports the Flutter sample's generated types (spec 0036).
+    sdks/dart/* | website/samples/dart/* | examples/flutter/lib/orvano_types.dart) dart=true ;;
   esac
 
   # Flutter package analyze and test, the sample's analyze and APK build, the docs samples, and the Flutter 3.44
@@ -92,6 +93,7 @@ while IFS= read -r path; do
   # SDK integration tests (Dart, TypeScript, the Next.js sample and the CLI): the SDKs, the sample, the CLI, the
   # server they talk to and the tool that starts it.
   case "$path" in
+    examples/flutter/lib/orvano_types.dart) sdk_integration=true ;;
     examples/flutter/*) ;;
     sdks/dart/* | sdks/ts/* | examples/* | cli/* | server/* | contract/* | tools/Orvano.SdkTestServer/* | tools/Orvano.OidcStub/*) sdk_integration=true ;;
   esac

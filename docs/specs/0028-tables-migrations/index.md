@@ -15,6 +15,8 @@
 
 > Amended 2026-12-09 by [spec 0037](../0037-table-editor/index.md): `schema.stats` (`GET /v1/db/schema/stats`, viewer, `.AllowsAgents(database.read)`) sits beside `schema.get` and answers every table's estimated row count from Postgres statistics, read on the app login from the catalog like `schema.get`.
 
+> Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): handed row 37 is done: `GET /v1/db/types?lang=ts|dart` (`schema.types`) generates row types from the schema document behind `schema.get`.
+
 ## Summary
 
 This spec adds the Database module and its first job: real Postgres tables in each project's own schema, changed only through migrations. You describe a change as a short list of typed operations (create a table, add a column, add an index, drop a column and so on); Orvano checks it against the project's current schema, writes the SQL itself, and stores it as a planned migration with a preview, warnings and the names you must confirm before anything is dropped. Applying the plan runs that SQL in one transaction as the project's `owner` role, so it either all happens or none of it does. Every table gets `id`, `created_at`, `updated_at` and `owner_id` automatically, and row level security (the database filtering rows per caller) on with no rules yet, so the permission engine (feature 29) and the Rows API (feature 31) build straight on top.
