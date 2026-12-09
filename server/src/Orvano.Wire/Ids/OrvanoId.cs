@@ -51,10 +51,11 @@ public static class OrvanoId
     ];
 
     /// <summary>
-    /// Prefixes of secrets (<c>ork</c> for an API key secret, <c>ora</c> for an agent token secret, <c>orr</c> for a refresh token, <c>orl</c> for a CLI login token). Never used for an
-    /// ID, and a value that starts with one is never echoed back in an error.
+    /// Prefixes of secrets (<c>ork</c> for an API key secret, <c>ora</c> for an agent token secret, <c>orr</c> for a refresh
+    /// token, <c>ore</c> for an email link token, <c>orc</c> for a console password reset token, <c>orl</c> for a CLI login
+    /// token). Never used for an ID, and a value that starts with one is never echoed back in an error.
     /// </summary>
-    public static IReadOnlyList<string> SecretPrefixes { get; } = ["ork", "ora", "orr", "orl"];
+    public static IReadOnlyList<string> SecretPrefixes { get; } = ["ork", "ora", "orr", "ore", "orc", "orl"];
 
     /// <summary>Finds the registry entry for a prefix, or <see langword="null"/> when no ID type uses it.</summary>
     public static IdKind? FindByPrefix(ReadOnlySpan<char> prefix)
