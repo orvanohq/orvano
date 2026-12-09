@@ -1,0 +1,169 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
+using System.Net;
+using System.Text.Json;
+using static Orvano.IntegrationTests.AuthTestSupport;
+using static Orvano.IntegrationTests.KeyTestSupport;
+using static Orvano.IntegrationTests.PermissionTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.RowsTestSupport;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>
+/// Spec 0032 under pressure: the routing walk over every reserved name, hostile text in every place a request can put
+/// it, and the rows meter (AC-1, AC-17, AC-19, AC-24).
+/// </summary>
+public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private static readonly string[] Reserved = ["tables", "migrations", "schema", "transactions", "types"];
+
+    private static readonly HttpMethod[] Methods = [HttpMethod.Get, HttpMethod.Post, HttpMethod.Patch, HttpMethod.Delete];
+
+    private static readonly string[] Suffixes = ["", "/count", "/bulk", "/01a25a00-0000-7000-8000-000000000000"];
+
+    private static async Task<string> OutcomeAsync(HttpResponseMessage response)
+    {
+        var text = await response.Content.ReadAsStringAsync(Cancel);
+        var code = text.Length > 0 && text[0] == '{' && JsonDocument.Parse(text).RootElement.TryGetProperty("code", out var c) ? c.GetString() : null;
+        return $"{(int)response.StatusCode} {code}";
+    }
+
+    [Fact]
+    public async Task Every_reserved_name_with_every_method_reaches_no_table_on_either_surface() // covers: AC-1, AC-19
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Table("posts", ("title", "text")));
+
+        var seen = new List<string>();
+        foreach (var name in Reserved)
+        {
+            foreach (var suffix in Suffixes)
+            {
+                foreach (var method in Methods)
+                {
+                    var body = method == HttpMethod.Post || method == HttpMethod.Patch ? new { title = "x" } : null;
+                    var path = $"/v1/db/{name}{suffix}";
+                    var asKey = await OutcomeAsync(await client.SendAsync(ContractCheck.Skip(WithKey(method, path, key, project, body)), Cancel));
+                    var twin = $"/v1/db/tables/{name}/rows{suffix}";
+                    var asMember = await OutcomeAsync(await client.SendAsync(ContractCheck.Skip(InProject(method, twin, admin, project, body)), Cancel));
+                    seen.Add($"key {method} {path} -> {asKey}");
+                    seen.Add($"member {method} {twin} -> {asMember}");
+                }
+            }
+        }
+
+        // A key reaches a management route only to be refused, and a reserved name never opens a table. A method no
+        // route has answers 405. Nothing answers 2xx or 5xx.
+        var allowed = new HashSet<string> { "404 db.table_not_found", "403 auth.forbidden", "405 route.method_not_allowed" };
+        Assert.DoesNotContain(seen, s => !allowed.Contains(s[(s.IndexOf("-> ", StringComparison.Ordinal) + 3)..]));
+        Assert.Contains("key POST /v1/db/schema -> 404 db.table_not_found", seen);
+        Assert.Contains("key GET /v1/db/schema -> 403 auth.forbidden", seen);
+        Assert.Contains("key GET /v1/db/types -> 404 db.table_not_found", seen);
+        Assert.Contains("member GET /v1/db/tables/migrations/rows -> 404 db.table_not_found", seen);
+        Assert.Equal(0, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
+    }
+
+    [Fact]
+    public async Task Tables_named_count_and_bulk_are_reachable_and_literal_segments_win() // covers: AC-1, AC-19
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, [.. Table("count", ("n", "integer")), .. Table("bulk", ("n", "integer"))]);
+
+        var made = await client.InsertAsync(key, project, "count", new { n = 1 });
+        await client.RowsJsonAsync(Rows(HttpMethod.Post, "count/bulk", key, project, new { rows = new[] { new { n = 2 }, new { n = 3 } } }), HttpStatusCode.Created);
+        await client.RowsJsonAsync(Rows(HttpMethod.Post, "bulk/bulk", key, project, new { rows = new[] { new { n = 4 } } }), HttpStatusCode.Created);
+
+        Assert.Equal(3, (await client.ListAsync(key, project, "count")).Count);
+        Assert.Equal(3, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "count/count", key, project))).GetProperty("count").GetInt64());
+        Assert.Equal(1, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "bulk/count", key, project))).GetProperty("count").GetInt64());
+        Assert.Equal(1, (await client.RowsJsonAsync(Rows(HttpMethod.Get, $"count/{made.GetProperty("id").GetString()}", key, project))).GetProperty("n").GetInt32());
+
+        // GET /v1/db/tables/count stays table.get, and the twin reaches the rows of count.
+        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/count", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("count", table.GetProperty("name").GetString());
+        Assert.Equal(3, (await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/count/rows/count", admin, project), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("count").GetInt64());
+    }
+
+    [Fact]
+    public async Task Hostile_text_stays_data_in_values_and_is_refused_as_a_name() // covers: AC-17
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Table("posts", ("title", "text"), ("n", "integer")));
+        string[] hostile = ["'; DROP TABLE posts; --", "\" OR 1=1 --", "$1", "%' OR '%'='", "posts\"; SELECT pg_sleep(5); --", "ç¥žðŸ˜€‮", "\\x00"];
+
+        foreach (var text in hostile)
+        {
+            var row = await client.InsertAsync(key, project, "posts", new { title = text, n = 1 });
+            Assert.Equal(text, row.GetProperty("title").GetString());
+        }
+
+        foreach (var text in hostile)
+        {
+            var quoted = "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+            var found = await client.ListAsync(key, project, "posts?select=title&filter=" + Uri.EscapeDataString("title.eq." + quoted));
+            Assert.Equal(text, Assert.Single(found).GetProperty("title").GetString());
+            Assert.Single(await client.ListAsync(key, project, "posts?select=title&filter=" + Uri.EscapeDataString("title.contains." + quoted)));
+        }
+
+        // As a name, the same text is a syntax error on its own parameter, never SQL.
+        foreach (var text in hostile)
+        {
+            var q = Uri.EscapeDataString(text);
+            Assert.Equal("query filter invalid_value", Assert.Single(Errors(await client.RowsProblemAsync(Rows(HttpMethod.Get, $"posts?filter={q}.eq.1", key, project), HttpStatusCode.BadRequest, "request.validation_failed"))));
+            Assert.Equal("query sort invalid_value", Assert.Single(Errors(await client.RowsProblemAsync(Rows(HttpMethod.Get, $"posts?sort={q}", key, project), HttpStatusCode.BadRequest, "request.validation_failed"))));
+            Assert.Equal("query select invalid_value", Assert.Single(Errors(await client.RowsProblemAsync(Rows(HttpMethod.Get, $"posts?select={q}", key, project), HttpStatusCode.BadRequest, "request.validation_failed"))));
+            await client.RowsProblemAsync(Rows(HttpMethod.Get, Uri.EscapeDataString(text), key, project), HttpStatusCode.NotFound, "db.table_not_found");
+        }
+
+        await client.RowsProblemAsync(RawRows(HttpMethod.Post, "posts", key, project, """{"title\"; DROP TABLE posts; --":"x"}"""), HttpStatusCode.BadRequest, "request.unknown_field");
+        await client.RowsProblemAsync(Rows(HttpMethod.Post, "posts", key, project, new { n = "1; DROP TABLE posts" }), HttpStatusCode.BadRequest, "request.validation_failed");
+
+        Assert.Equal(hostile.Length, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
+    }
+
+    [Fact]
+    public async Task Each_rows_request_is_measured_by_operation_access_and_outcome() // covers: AC-24
+    {
+        var measured = new ConcurrentBag<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name.StartsWith("orvano.db.rows.", StringComparison.Ordinal))
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+            measured.Add(instrument.Name + string.Concat(tags.ToArray().OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $" {t.Key}={t.Value}"))));
+        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+            measured.Add(instrument.Name + (value >= 0 ? string.Concat(tags.ToArray().OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $" {t.Key}={t.Value}")) : " negative")));
+        listener.Start();
+
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["owner"], create: ["users"], update: ["owner"], delete: ["owner"]));
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+
+        await client.InsertAsync(user.AccessToken, project, "notes", new { title = "a" });
+        await client.ListAsync(key, project, "notes");
+        await client.RowsProblemAsync(Rows(HttpMethod.Get, "nope", user.AccessToken, project), HttpStatusCode.NotFound, "db.table_not_found");
+        await client.RowsProblemAsync(Rows(HttpMethod.Get, "notes?filter=nope.eq.1", key, project), HttpStatusCode.BadRequest, "db.column_not_found");
+
+        Assert.Contains("orvano.db.rows.requests access=rules operation=create outcome=ok", measured);
+        Assert.Contains("orvano.db.rows.duration access=rules operation=create outcome=ok", measured);
+        Assert.Contains("orvano.db.rows.requests access=bypass operation=list outcome=ok", measured);
+        Assert.Contains("orvano.db.rows.requests access=rules operation=list outcome=not_found", measured);
+        Assert.Contains("orvano.db.rows.requests access=bypass operation=list outcome=invalid", measured);
+        Assert.DoesNotContain("orvano.db.rows.duration negative", measured);
+    }
+}

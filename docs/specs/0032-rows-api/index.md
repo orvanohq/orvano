@@ -1,7 +1,7 @@
 # 0032. Rows API: one generic row engine behind `/v1/db/{table}`, with a typed filter grammar, keyset cursors and every statement under the caller's rules
 
 **Date**: 2026-12-08
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

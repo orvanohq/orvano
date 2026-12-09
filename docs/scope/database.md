@@ -17,7 +17,7 @@ Spec [0028](../specs/0028-tables-migrations/index.md) · code in `server/src/Mod
   - [x] Close: project delete, trim, metrics, contract and SDKs, docs, amendments (AC-17, AC-18, AC-20)
 - [x] Verify it: `/check verify tables & migrations`
 
-### 31. Rows API · in-progress · Beta
+### 31. Rows API · done · Beta
 The automatic REST API for each table. It turns caller input into SQL, so it gets the stricter tier.
 **Done when:** each table has endpoints for list, get, create, update, delete and bulk insert; filters (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `contains`, `is_null`), sort, `select` with relation expansion one level deep, cursor pagination and an optional total count work; every query is parameterized and runs under RLS; `owner_id` is set on create.
 Spec [0032](../specs/0032-rows-api/index.md) · code in `server/src/Modules/Orvano.Modules.Database/Rows/` and `cli/Orvano.Cli/Commands/Db/RowsCommand.cs`
@@ -28,8 +28,8 @@ Spec [0032](../specs/0032-rows-api/index.md) · code in `server/src/Modules/Orva
   - [x] Filters, sort, keyset cursors, count, `select` with expansions and bulk insert (AC-8 to AC-14, AC-22)
   - [x] Management twins, routing, dry run, idempotency, the adversarial suite and metrics (AC-19, AC-21, AC-25)
   - [x] Close: CLI `db rows`, contract and SDKs, docs, amendments (AC-23, AC-24)
-- [ ] Verify it: `/check verify rows api`
-- [ ] Test it: `/test rows api`
+- [x] Verify it: `/check verify rows api`
+- [x] Test it: `/test rows api`
 
 ### 32. Server transactions · needs a decision
 Several writes that succeed or fail together, for server keys and functions only.
