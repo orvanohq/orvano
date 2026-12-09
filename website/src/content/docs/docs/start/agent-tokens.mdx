@@ -16,7 +16,7 @@ An agent token is checked twice on every call:
 - **Against its own scopes.** The same scopes as [API keys](/docs/start/api-keys/), such as `database.read` and `database.write`, plus `admin`.
 - **Against the person who issued it, today.** The token never does more than that person may do right now. If they become a viewer, the agent can only read. If they leave the organization, delete their account, change or reset their password, or sign out everywhere, their tokens stop working.
 
-An agent token works in its own project only. It can call the client and server API (users, rows, files, and so on, as its scopes allow) and, in the management API, these operations: read the project, read the schema and tables, and list, plan, apply and discard migrations. It can never issue, list or revoke agent tokens, change members, or touch project settings: those stay with people.
+An agent token works in its own project only. It can call the client and server API (users, rows, files, and so on, as its scopes allow) and, in the management API, these operations: read the project, read the schema and tables, list, plan, apply and discard migrations, and read and change rows through the same endpoints as `orvano db rows`. It can never issue, list or revoke agent tokens, change members, or touch project settings: those stay with people.
 
 **Without the `admin` scope, an agent obeys your table permission rules like a signed out visitor**: it sees only rows open to `any` or `guests`. With `admin` it skips every rule, like a server key. Give `admin` only when the agent really needs to see everything.
 

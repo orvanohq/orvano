@@ -67,7 +67,8 @@ public sealed class ContractDocumentTests
         // Spec 0033: an agent token is a bearer token too, offered on every management operation an agent may call.
         var agentToken = document["components"]!["securitySchemes"]!["agentToken"]!;
         Assert.Equal(("http", "bearer"), (agentToken["type"]!.GetValue<string>(), agentToken["scheme"]!.GetValue<string>()));
-        string[] agentOps = ["migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "schema.get", "table.get"];
+        string[] agentOps = ["migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "schema.get", "table.get",
+            "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update"];
         string[] consoleOnly = ["account.delete_sessions", "account.update", "cli_login.approve", "cli_login.deny", "cli_login.get"];
         var csrf = document["components"]!["parameters"]!["Csrf"]!;
         Assert.Equal(("Orvano-Csrf", "header"), (csrf["name"]!.GetValue<string>(), csrf["in"]!.GetValue<string>()));

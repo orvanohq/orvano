@@ -257,6 +257,27 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(AsAgent(HttpMethod.Delete, "/v1/agent_token", dry), Cancel)).StatusCode);
     }
 
+    // covers: AC-10, AC-13
+    [Fact]
+    public async Task An_agent_reads_and_writes_rows_through_the_management_twins_under_its_scopes_and_the_rules()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["users"], create: ["any"]));
+        await client.CreatedRowAsync(key, project, "closed");
+
+        var (_, reader) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read"]);
+        var (_, full) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read", "database.write", "admin"]);
+        Assert.Empty(await TwinTitlesAsync(client, reader));
+        Assert.Equal(["closed"], await TwinTitlesAsync(client, full));
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/tables/notes/rows", reader, json: new { title = "no" }), Cancel),
+            HttpStatusCode.Forbidden, "auth.scope_required");
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/tables/notes/rows", full, json: new { title = "made" }), Cancel), HttpStatusCode.Created, Cancel);
+        Assert.Equal(["closed", "made"], await TwinTitlesAsync(client, full));
+    }
+
     // covers: AC-15
     [Fact]
     public async Task An_agent_plans_but_never_applies_a_drop_and_needs_admin_to_apply_rules()
@@ -328,7 +349,7 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
 
     // covers: AC-10
     [Fact]
-    public async Task Every_agent_mark_of_the_real_host_follows_the_rules_and_exactly_the_eight_operations_carry_one()
+    public async Task Every_agent_mark_of_the_real_host_follows_the_rules_and_exactly_the_fifteen_operations_carry_one()
     {
         await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
         var sources = host.Services.GetRequiredService<IEnumerable<EndpointDataSource>>();
@@ -338,7 +359,8 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
             .Where(e => e.Metadata.GetMetadata<AllowsAgentsMetadata>() is not null)
             .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName)
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "schema.get", "table.get"], marked);
+        Assert.Equal(["migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "schema.get", "table.get",
+            "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update"], marked);
     }
 
     [Fact]
@@ -364,6 +386,10 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
         Assert.Contains(violations, v => v.StartsWith("POST /v1/planted/readchange makes a change and allows agents with the read scope database.read", StringComparison.Ordinal));
         Assert.DoesNotContain(violations, v => v.Contains("/v1/planted/fine", StringComparison.Ordinal));
     }
+
+    private static async Task<List<string>> TwinTitlesAsync(HttpClient client, string token) =>
+        [.. (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/db/tables/notes/rows", token), Cancel), HttpStatusCode.OK, Cancel))
+            .GetProperty("data").EnumerateArray().Select(r => r.GetProperty("title").GetString()!).Order(StringComparer.Ordinal)];
 
     private static async Task<string> PlanAsAgentAsync(HttpClient client, string token, params object[] operations) =>
         (await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/db/migrations", token, json: new { operations }), Cancel), HttpStatusCode.Created, Cancel))
