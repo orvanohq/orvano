@@ -49,7 +49,7 @@ Spec [0037](../specs/0037-table-editor/index.md) · code in `console/src/databas
   - [x] The row sheet: view, insert, edit, every input, the relation picker, errors, delete (AC-10 to AC-16)
   - [x] `schema.stats` and the panel's estimated counts (AC-2, AC-3)
   - [x] States, roles, accessibility and close: docs, contract and SDKs, amendments (AC-17 to AC-20)
-- [ ] Verify it: `/check verify table editor`
+- [x] Verify it: `/check verify table editor`
 
 ### 34. Schema, permissions & migrations pages · done
 The console tabs for changing a table's shape and rules, with every change shown as a migration first.
