@@ -37,6 +37,7 @@ export function useSchema(project: string) {
     queryKey: schemaKey(project),
     queryFn: ({ signal }): Promise<Schema> =>
       management.schema.get({ project: project as ProjectId, signal }),
+    retry: false,
   });
 }
 

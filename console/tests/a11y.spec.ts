@@ -1,11 +1,19 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
 
+import {
+  expect,
+  page as listPage,
+  sampleMigration,
+  sampleSchema,
+  test,
+} from "./fixtures";
+import { answerPlan, migrationsPath, review, tablePath } from "./database";
 import { hydrated, path, projectPath } from "./helpers";
 
 const pages = [
   ["projects", path("/")],
-  ["a project stub", projectPath("/project/database/")],
+  ["a project stub", projectPath("/project/storage/")],
   ["auth users", projectPath("/project/auth/")],
   [
     "one user",
@@ -38,6 +46,97 @@ for (const colorScheme of ["light", "dark"] as const) {
       ).toEqual([]);
     });
   }
+}
+
+async function noViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    results.violations.map((v) => ({
+      id: v.id,
+      nodes: v.nodes.map((n) => n.target),
+    })),
+  ).toEqual([]);
+}
+
+/** A destructive plan: a dropped column with a name to type (spec 0034, AC-17). */
+const dropPlan = sampleMigration({
+  description: "Drop column posts.slug",
+  operations: [{ type: "drop_column", table: "posts", column: "slug" }],
+  sql: ['ALTER TABLE "prj_x"."posts" DROP COLUMN "slug"'],
+  warnings: [
+    {
+      operation: 0,
+      kind: "destructive",
+      target: "posts.slug",
+      message: "Every value in posts.slug is deleted.",
+    },
+  ],
+  confirm: ["posts.slug"],
+  destructive: true,
+});
+
+const databasePages = [
+  ["the database landing", projectPath("/project/database/")],
+  ["the schema tab", tablePath("schema", "posts")],
+  ["the permissions tab", tablePath("permissions", "posts")],
+  ["the indexes tab", tablePath("indexes", "posts")],
+  ["the migrations page", migrationsPath()],
+] as const;
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const [name, url] of databasePages) {
+    test(`axe finds no WCAG A or AA violations on ${name} in ${colorScheme}`, async ({
+      page,
+      api,
+    }) => {
+      api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+      api.set("GET /v1/db/migrations", {
+        status: 200,
+        body: listPage([dropPlan]),
+      });
+      await page.emulateMedia({ colorScheme });
+      await page.goto(url);
+      await hydrated(page);
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-theme",
+        colorScheme,
+      );
+      await noViolations(page);
+    });
+  }
+
+  test(`axe finds no WCAG A or AA violations on the review of a destructive plan in ${colorScheme}`, async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    answerPlan(api, dropPlan);
+    await page.emulateMedia({ colorScheme });
+    await page.goto(tablePath("schema", "posts"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Actions for column slug" }).click();
+    await page.getByRole("menuitem", { name: "Drop" }).click();
+    await expect(review(page)).toBeVisible();
+    await noViolations(page);
+  });
+
+  test(`axe finds no WCAG A or AA violations on the migration sheet in ${colorScheme}`, async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/db/schema", { status: 200, body: sampleSchema });
+    api.set("GET /v1/db/migrations", {
+      status: 200,
+      body: listPage([dropPlan]),
+    });
+    await page.emulateMedia({ colorScheme });
+    await page.goto(migrationsPath(`&migration=${dropPlan.id}`));
+    await hydrated(page);
+    await expect(page.getByRole("dialog", { name: "Migration" })).toBeVisible();
+    await noViolations(page);
+  });
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
