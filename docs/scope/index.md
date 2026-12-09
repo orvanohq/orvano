@@ -58,7 +58,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 35 | Read only SQL console | M3 | planned |
 | 36 | CLI core | M3 | done |
 | 37 | Typed models & SDK queries | M3 | planned |
-| 38 | Agent tokens | M3 | planned |
+| 38 | Agent tokens | M3 | in-progress |
 | 39 | MCP server v0 | M3 | planned |
 | 40 | Release pipeline | M3 | done |
 | 41 | Gate: private alpha | M3 | planned |

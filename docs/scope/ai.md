@@ -4,10 +4,19 @@ What makes Orvano agent first: the MCP server, agent tokens, the approval queue,
 
 ## M3 (Phase 1: Foundation)
 
-### 38. Agent tokens · needs a decision · Beta
+### 38. Agent tokens · in-progress · Beta
 Scoped, expiring tokens for agents, so an agent never holds a root key.
 **Done when:** an agent token (`ora_…`) is bound to one project, scoped, expires (8 hours by default), can be marked dry run only and records the person who issued it; it never bypasses permission rules without the `admin` scope; every action it takes is tagged with the agent's name in the audit log; it can be revoked.
-- [ ] Design it (spec): `/architect agent tokens`
+Spec [0033](../specs/0033-agent-tokens/index.md)
+- [x] Design it (spec): `/architect agent tokens`
+- [ ] Build it: `/develop agent tokens`
+  - [ ] The thread: the Ai module, issue a token, call with it, see the agent in the audit log (AC-1, AC-3, AC-7, AC-9, AC-16, AC-20)
+  - [ ] Manage and refuse: list, get, revoke, limits, refusal codes, the touch, `.AllowsAgents` and coverage (AC-4 to AC-6, AC-8, AC-10, AC-12, AC-21)
+  - [ ] The safety rules: issuer cap, permission rules, dry run only, apply refusals, own audit events, ending (AC-11, AC-13 to AC-15, AC-17 to AC-19)
+  - [ ] Surfaces: contract and SDKs, console section, CLI (AC-2, AC-22 to AC-25)
+  - [ ] Close: docs page and sample, smoke test, amendments, metrics (AC-26)
+- [ ] Verify it: `/check verify agent tokens`
+- [ ] Test it: `/test agent tokens`
 
 ### 39. MCP server v0 · needs a decision
 The first agent thread: an MCP server inside the API with the discover and database tools.
