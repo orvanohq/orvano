@@ -124,6 +124,7 @@ try
     Console.WriteLine($"Step: {step}");
     var agentToken = await provisioner.IssueAgentTokenAsync(provisioned.Project, "SDK tests", ["database.read"], stop.Token);
     var agentTokenCli = await provisioner.IssueAgentTokenAsync(provisioned.Project, "CLI tests", ["database.read", "database.write"], stop.Token);
+    var agentTokenMcp = await provisioner.IssueAgentTokenAsync(provisioned.Project, "MCP checks", ["database.read", "database.write", "admin"], stop.Token);
 
     step = "write the file";
     var json = JsonSerializer.Serialize(new Dictionary<string, string>
@@ -140,6 +141,7 @@ try
         ["cli_token"] = cliToken,
         ["agent_token"] = agentToken,
         ["agent_token_cli"] = agentTokenCli,
+        ["agent_token_mcp"] = agentTokenMcp,
     });
     await File.WriteAllTextAsync(file, json, stop.Token);
     Console.WriteLine($"Ready: {file}");

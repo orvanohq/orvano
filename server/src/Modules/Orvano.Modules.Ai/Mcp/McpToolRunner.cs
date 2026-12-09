@@ -67,18 +67,20 @@ internal sealed partial class McpToolRunner(
                 Features = new Dictionary<Type, object> { [typeof(McpToolCallFeature)] = new McpToolCallFeature(tool.Name) },
             };
 
-            using var timeout = new CancellationTokenSource(settings.ToolTimeout);
+            // The client going away does not stop the call (AC-10a): only the tool timeout does, on the host's clock.
+            using var timeout = new CancellationTokenSource(settings.ToolTimeout, time);
             try
             {
                 var answer = await api.SendAsync(outer, inner, timeout.Token).ConfigureAwait(false);
                 status = answer.Status;
                 requestId = answer.Headers.TryGetValue(ApiHeaders.RequestId, out var id) ? id : null;
-                outcome = McpToolOutcome.From(answer.Status, answer.ContentType, answer.Headers, answer.Body, answer.Truncated, docs);
+                outcome = timeout.IsCancellationRequested
+                    ? TimedOut(settings, requestId, docs)
+                    : McpToolOutcome.From(answer.Status, answer.ContentType, answer.Headers, answer.Body, answer.Truncated, docs);
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
             {
-                outcome = McpToolOutcome.Refused(PlatformErrors.RequestTimeout, $"The tool call ran longer than {settings.ToolTimeout.TotalSeconds:0} seconds and was stopped.",
-                    [], null, docs, McpOutcomeKind.Error);
+                outcome = TimedOut(settings, requestId, docs);
             }
 #pragma warning disable CA1031 // Any failure of the in process run becomes a tool error, never a broken JSON-RPC answer.
             catch (Exception exception)
@@ -99,6 +101,10 @@ internal sealed partial class McpToolRunner(
         LogCalled(logger, tool.Name, kind, status ?? 0, requestId ?? "", outcome.Code ?? "");
         return outcome;
     }
+
+    private static McpToolOutcome TimedOut(McpOptions settings, string? requestId, string docs) =>
+        McpToolOutcome.Refused(PlatformErrors.RequestTimeout, $"The tool call ran longer than {settings.ToolTimeout.TotalSeconds:0} seconds and was stopped.",
+            [], requestId, docs, McpOutcomeKind.Error, "The call took too long and was stopped. A change it made may still have committed: read before you try again.");
 
     [LoggerMessage(Level = LogLevel.Information, Message = "MCP tool {Tool} answered {Outcome} (status {Status}, code {Code}, inner request {InnerRequestId})")]
     private static partial void LogCalled(ILogger logger, string tool, string outcome, int status, string innerRequestId, string code);

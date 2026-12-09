@@ -349,7 +349,7 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
 
     // covers: AC-10
     [Fact]
-    public async Task Every_agent_mark_of_the_real_host_follows_the_rules_and_exactly_the_fifteen_operations_carry_one()
+    public async Task Every_agent_mark_of_the_real_host_follows_the_rules_and_exactly_the_nineteen_operations_carry_one()
     {
         await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
         var sources = host.Services.GetRequiredService<IEnumerable<EndpointDataSource>>();
@@ -359,7 +359,7 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
             .Where(e => e.Metadata.GetMetadata<AllowsAgentsMetadata>() is not null)
             .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName)
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "schema.get", "schema.stats", "schema.types", "table.get",
+        Assert.Equal(["migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",
             "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update"], marked);
     }
 

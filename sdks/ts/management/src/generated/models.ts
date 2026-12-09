@@ -525,6 +525,46 @@ export type OnDelete = "restrict" | "cascade" | "set_null";
 
 export type OrganizationId = `org_${string}`;
 
+export type OverviewCaller = {
+  type: string;
+  id: string;
+  name: string | null;
+  role: string | null;
+  scopes: string[] | null;
+  dry_run_only: boolean | null;
+  expires_at: string | null;
+};
+
+export type OverviewDatabase = {
+  version: number;
+  updated_at: string | null;
+  tables: OverviewTable[];
+};
+
+export type OverviewProject = {
+  id: ProjectId;
+  name: string;
+};
+
+export type OverviewRules = {
+  read: string[];
+  create: string[];
+  update: string[];
+  delete: string[];
+};
+
+export type OverviewTable = {
+  name: string;
+  columns: string[];
+  rules: OverviewRules;
+};
+
+export type OverviewUrls = {
+  api: string;
+  mcp: string | null;
+  console: string;
+};
+
 export type PasswordMinLength = {
   value: number;
   is_default: boolean;
@@ -533,6 +573,14 @@ export type PasswordMinLength = {
 export type PlanMigrationRequest = {
   description?: string | null;
   operations: MigrationOperation[];
+};
+
+export type PlanRulesRequest = {
+  read?: string[] | null;
+  create?: string[] | null;
+  update?: string[] | null;
+  delete?: string[] | null;
+  description?: string | null;
 };
 
 export type Platform = {
@@ -556,6 +604,14 @@ export type Project = {
 };
 
 export type ProjectId = `prj_${string}`;
+
+export type ProjectOverview = {
+  project: OverviewProject;
+  caller: OverviewCaller;
+  urls: OverviewUrls;
+  database: OverviewDatabase | null;
+  next_steps: string[];
+};
 
 export type PublicJwk = {
   kty: string;

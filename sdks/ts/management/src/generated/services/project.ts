@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { CreateProjectRequest, DryRunResult, Project, ProjectId, UpdateProjectRequest } from "../models.ts";
+import type { CreateProjectRequest, DryRunResult, Project, ProjectId, ProjectOverview, UpdateProjectRequest } from "../models.ts";
 
 /** Query parameters of `project.list`. */
 export type ProjectListParams = {
@@ -26,6 +26,29 @@ export class ProjectService {
   /** The same changes as a dry run: nothing is changed, each answers a `DryRunResult`. */
   get dryRun(): ProjectDryRun {
     return this.#dryRun;
+  }
+
+  /**
+   * Get an overview of the project for an agent or a person: the project, the caller, the URLs, the tables in short and next steps.
+   *
+   * Needs the role viewer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   */
+  getOverview(options: CallOptions & { project: ProjectId }): Promise<ProjectOverview> {
+    return this.#transport.request<ProjectOverview>(
+      {
+        operation: "project.get_overview",
+        method: "GET",
+        path: "/v1/project/overview",
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
   }
 
   /**

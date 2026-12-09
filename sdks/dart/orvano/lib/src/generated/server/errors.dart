@@ -195,6 +195,18 @@ abstract final class OrvanoErrorCodes {
   /// Internal error
   static const String internalError = 'internal.error';
 
+  /// Agent token required
+  static const String mcpAgentTokenRequired = 'mcp.agent_token_required';
+
+  /// Tool arguments invalid
+  static const String mcpArgumentInvalid = 'mcp.argument_invalid';
+
+  /// Origin not allowed
+  static const String mcpOriginForbidden = 'mcp.origin_forbidden';
+
+  /// Tool result too large
+  static const String mcpResultTooLarge = 'mcp.result_too_large';
+
   /// Invalid cursor
   static const String paginationCursorInvalid = 'pagination.cursor_invalid';
 

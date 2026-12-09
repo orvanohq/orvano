@@ -167,6 +167,14 @@ export type OrvanoErrorCode =
   | "invitation.invalid"
   /** Invitation not found */
   | "invitation.not_found"
+  /** Agent token required */
+  | "mcp.agent_token_required"
+  /** Tool arguments invalid */
+  | "mcp.argument_invalid"
+  /** Origin not allowed */
+  | "mcp.origin_forbidden"
+  /** Tool result too large */
+  | "mcp.result_too_large"
   /** The last admin can't be removed */
   | "member.last_admin"
   /** Member not found */

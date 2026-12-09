@@ -18,7 +18,7 @@ internal static class AiErrors
         "Revoke tokens you no longer use. A project holds at most 100 live agent tokens unless the instance allows more.",
         Docs);
 
-    /// <summary>Every code the module registers: its own, the agent refusals and the agent access codes.</summary>
+    /// <summary>Every code the module registers: its own, the agent refusals, the agent access codes and the MCP codes (spec 0035).</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [AgentTokenNotFound, AgentTokenLimitReached, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors];
+        [AgentTokenNotFound, AgentTokenLimitReached, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors, .. Orvano.Wire.Mcp.McpErrors.All];
 }

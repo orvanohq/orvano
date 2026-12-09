@@ -46,3 +46,28 @@ public static class McpTestSupport
         return string.Concat(result.Content.OfType<TextContentBlock>().Select(b => b.Text));
     }
 }
+
+/// <summary>Raw requests to <c>/mcp</c>, for the tests that check what the gate answers before the SDK reads anything.</summary>
+public static class McpRaw
+{
+    /// <summary>The body of an <c>initialize</c> request.</summary>
+    public const string Initialize = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"1"}}}""";
+
+    /// <summary>A <c>POST /mcp</c> with the headers a Streamable HTTP client sends, and <paramref name="bearer"/> when given.</summary>
+    public static HttpRequestMessage Post(string? bearer, string body = Initialize, string? origin = null, string? scheme = "Bearer")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+        if (bearer is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", $"{scheme} {bearer}");
+        }
+
+        if (origin is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Origin", origin);
+        }
+
+        return request;
+    }
+}

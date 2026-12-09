@@ -1,0 +1,83 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Wire.Api;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>Where MCP marks may sit and the one route <c>/mcp</c> (spec 0035, AC-1 and AC-4).</summary>
+public sealed class McpConventionTests
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private const string Description = "A probe tool that exists only to test where an MCP mark may sit.";
+
+    // covers: AC-4
+    [Fact]
+    public async Task Every_mark_of_the_real_host_follows_the_rules_and_exactly_the_pinned_operations_are_tools()
+    {
+        await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
+        var sources = host.Services.GetRequiredService<IEnumerable<EndpointDataSource>>();
+        Assert.Empty(McpCoverage.Check(sources));
+
+        var tools = sources.SelectMany(s => s.Endpoints)
+            .Select(e => (Mark: e.Metadata.GetMetadata<McpToolMetadata>(), Name: e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName))
+            .Where(e => e.Mark is not null)
+            .Select(e => $"{e.Mark!.Name} {e.Name}")
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(["apply_migration migration.apply", "describe_schema schema.get", "get_project_overview project.get_overview", "insert_rows table_row.create_many",
+            "plan_migration migration.plan", "query_rows table_row.list", "set_table_permissions table.plan_rules"], tools);
+    }
+
+    // covers: AC-4
+    [Fact]
+    public async Task A_second_mark_an_anonymous_tool_and_a_tool_outside_v1_are_reported()
+    {
+        await using var bad = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase, configureServices: s => s.AddV1Endpoints(v1 =>
+        {
+            var group = v1.MapGroup("/planted").WithSurface(ApiSurface.Management);
+            group.MapGet("/twice", () => "x").RequiresRole(ApiRole.Viewer).RequiresProject().AllowsAgents()
+                .McpTool("probe_one", "Probe", Description).McpTool("probe_two", "Probe", Description);
+            group.MapGet("/open", () => "x").AllowAnonymous().McpTool("probe_open", "Probe", Description);
+            group.MapGet("/fine", () => "x").RequiresRole(ApiRole.Viewer).RequiresProject().AllowsAgents().McpTool("probe_fine", "Probe", Description);
+        }));
+
+        var violations = McpCoverage.Check(bad.Services.GetRequiredService<IEnumerable<EndpointDataSource>>());
+        Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/twice carries 2 MCP marks", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/open is an MCP tool and anonymous", StringComparison.Ordinal));
+        Assert.DoesNotContain(violations, v => v.Contains("/v1/planted/fine", StringComparison.Ordinal));
+        Assert.Throws<ArgumentException>(() => new RouteGroupBuilderProbe().McpTool("Bad Name", "Probe", Description));
+    }
+
+    // covers: AC-1
+    [Fact]
+    public async Task Mcp_is_one_route_outside_v1_and_not_in_the_contract()
+    {
+        await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
+        var outside = host.Services.GetRequiredService<IEnumerable<EndpointDataSource>>().SelectMany(s => s.Endpoints).OfType<RouteEndpoint>()
+            .Select(e => "/" + (e.RoutePattern.RawText ?? "").Trim('/'))
+            .Where(p => p.StartsWith(ApiPaths.Mcp, StringComparison.Ordinal))
+            .Distinct()
+            .ToList();
+        Assert.Equal(["/mcp"], outside);
+        Assert.True(ApiPaths.IsMcp(new PathString("/MCP/")));
+        Assert.False(ApiPaths.IsMcp(new PathString("/mcp/x")));
+
+        using var client = host.Client();
+        var contract = await (await client.GetAsync(new Uri("/v1/contract/openapi", UriKind.Relative), Cancel)).Content.ReadAsStringAsync(Cancel);
+        using var document = JsonDocument.Parse(contract);
+        Assert.DoesNotContain(document.RootElement.GetProperty("paths").EnumerateObject(), p => p.Name.Contains("mcp", StringComparison.Ordinal));
+    }
+
+    private sealed class RouteGroupBuilderProbe : IEndpointConventionBuilder
+    {
+        public void Add(Action<EndpointBuilder> convention)
+        {
+        }
+    }
+}
