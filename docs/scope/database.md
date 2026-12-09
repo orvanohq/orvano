@@ -30,20 +30,21 @@ Several writes that succeed or fail together, for server keys and functions only
 ### 33. Table editor · needs a decision
 The spreadsheet style page for browsing and editing rows, the console's most used screen.
 **Done when:** the console shows the table list and a row grid with filter, sort, paging, insert, edit and delete, matching the `TableEditor` mockup; relation and enum cells render properly; empty and error states show.
+Hand over from spec 0034: the Rows tab goes first in `databaseTabs` (`src/shell/nav.ts`); the landing with `?table=` becomes the grid; table links in the panel point at Rows instead of Schema; row counts join the panel (no endpoint gives them before the Rows API).
 - [ ] Design it (spec): `/architect table editor`
 
-### 34. Schema, permissions & migrations pages · in-progress
+### 34. Schema, permissions & migrations pages · done
 The console tabs for changing a table's shape and rules, with every change shown as a migration first.
 **Done when:** the console can add and change columns, indexes and table rules, each shown as a migration plan before it applies; the migration history lists every migration with its diff; a destructive change asks the person to type the name.
-Spec [0034](../specs/0034-schema-pages/index.md)
+Spec [0034](../specs/0034-schema-pages/index.md) · code in `console/src/database/`
 - [x] Design it (spec): `/architect schema, permissions & migrations pages`
-- [ ] Build it: `/develop schema, permissions & migrations pages`
+- [x] Build it: `/develop schema, permissions & migrations pages`
   - [x] The thread: the Database area, the Schema tab and Add column planned, reviewed and applied (AC-1 to AC-3, AC-9, AC-12)
   - [x] Columns, tables and indexes: every type and default, edit, drop with typed names, Test run, errors (AC-4 to AC-7, AC-10 to AC-13)
   - [x] The Permissions tab (AC-8)
   - [x] The Migrations page and sheet (AC-14, AC-15)
-  - [ ] Roles, accessibility, docs and close (AC-16 to AC-18)
-- [ ] Verify it: `/check verify schema, permissions & migrations pages`
+  - [x] Roles, accessibility, docs and close (AC-16 to AC-18)
+- [x] Verify it: `/check verify schema, permissions & migrations pages`
 
 ### 35. Read only SQL console · needs a decision
 A place to run queries against a project without any risk of changing data.

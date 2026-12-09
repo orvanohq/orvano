@@ -54,7 +54,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 31 | Rows API | M3 | planned |
 | 32 | Server transactions | M3 | planned |
 | 33 | Table editor | M3 | planned |
-| 34 | Schema, permissions & migrations pages | M3 | in-progress |
+| 34 | Schema, permissions & migrations pages | M3 | done |
 | 35 | Read only SQL console | M3 | planned |
 | 36 | CLI core | M3 | done |
 | 37 | Typed models & SDK queries | M3 | planned |

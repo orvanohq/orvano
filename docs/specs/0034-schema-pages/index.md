@@ -1,7 +1,7 @@
 # 0034. Schema, permissions and migrations pages: console tabs where every change is planned, reviewed and then applied
 
 **Date**: 2026-12-08
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -288,6 +288,6 @@ The "In the console" sections: where the pages are, that each change is shown as
 
 ## Follow-up
 
-- [ ] Amend spec 0028 (handed row 34 done) and spec 0030 (feature 34 note done) in `/develop`'s close
-- [ ] Note the hand over on scope row 33 (Rows tab first, landing with `?table=`, row counts)
-- [ ] `/sync`: the `src/database/` row and the review dialog pattern in `console/AGENTS.md`
+- [x] Amend spec 0028 (handed row 34 done) and spec 0030 (feature 34 note done) in `/develop`'s close
+- [x] Note the hand over on scope row 33 (Rows tab first, landing with `?table=`, row counts)
+- [x] `/sync`: the `src/database/` row and the review dialog pattern in `console/AGENTS.md`
