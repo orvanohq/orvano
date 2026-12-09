@@ -5,6 +5,8 @@
 
 > Amended 2026-12-09 by [spec 0033](../0033-agent-tokens/index.md): the management twins carry `.AllowsAgents(...)` with `database.read` for reads and `database.write` for changes, so an agent token (and `orvano db rows` signed in with one) reaches them; without `admin` it runs under the rules.
 
+> Amended 2026-12-09 by [spec 0037](../0037-table-editor/index.md): handed row 33 is done. The console's Rows tab reads and changes rows through the `table_row.*` twins (members skip the rules) and builds the same `filter`, `sort` and `select` strings.
+
 ## Summary
 
 This spec adds the Rows API: the automatic REST endpoints every table gets, so an app can list, read, create, update and delete rows and insert many at once without writing a server. A list takes a small filter language (`status.eq.published,views.gt.10`), a sort, a `select` that can pull in a related row one level deep, a cursor for paging, and a separate count. Orvano turns all of that into parameterized SQL (values sent apart from the SQL text, never pasted in) against the table's schema document, and runs every statement through the caller runner of spec 0030, so Postgres row level security (the database filtering rows per caller) decides what each caller sees. Each change writes a `db.row.*` event and an audit row; the console, the CLI and later the MCP server and server transactions reuse the same engine.

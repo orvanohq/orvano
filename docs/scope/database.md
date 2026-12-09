@@ -43,12 +43,12 @@ Hand over from spec 0034: the Rows tab goes first in `databaseTabs` (`src/shell/
 Hand over from spec 0032: the grid reads and writes through the management twins under `/v1/db/tables/{table}/rows` (list, count, get, create, bulk, update, delete; members bypass rules, viewers read, developers change), `select` with expansions for relation cells, and `row.count` for the counts.
 Spec [0037](../specs/0037-table-editor/index.md) · code in `console/src/database/rows/` and `server/src/Modules/Orvano.Modules.Database/Schema/`
 - [x] Design it (spec): `/architect table editor`
-- [ ] Build it: `/develop table editor`
-  - [ ] The thread: the Rows tab first on the landing route, the grid, paging and the count (AC-1, AC-4, AC-7)
-  - [ ] Cells, relation chips and enum badges; filter and sort chips in the address (AC-5, AC-6, AC-8, AC-9)
-  - [ ] The row sheet: view, insert, edit, every input, the relation picker, errors, delete (AC-10 to AC-16)
-  - [ ] `schema.stats` and the panel's estimated counts (AC-2, AC-3)
-  - [ ] States, roles, accessibility and close: docs, contract and SDKs, amendments (AC-17 to AC-20)
+- [x] Build it: `/develop table editor`
+  - [x] The thread: the Rows tab first on the landing route, the grid, paging and the count (AC-1, AC-4, AC-7)
+  - [x] Cells, relation chips and enum badges; filter and sort chips in the address (AC-5, AC-6, AC-8, AC-9)
+  - [x] The row sheet: view, insert, edit, every input, the relation picker, errors, delete (AC-10 to AC-16)
+  - [x] `schema.stats` and the panel's estimated counts (AC-2, AC-3)
+  - [x] States, roles, accessibility and close: docs, contract and SDKs, amendments (AC-17 to AC-20)
 - [ ] Verify it: `/check verify table editor`
 
 ### 34. Schema, permissions & migrations pages · done
