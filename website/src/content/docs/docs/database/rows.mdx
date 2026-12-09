@@ -77,6 +77,21 @@ select=title,writer:author_id(id,name)
 
 `author_id(name)` follows a relation one level and answers the author under `author` (the column name without `_id`), or under a key you choose with `key:column(...)`. The related row is read under your own rules, so one you may not read comes back as `null`. A create that you may make but not read answers only `{ "id": "..." }`.
 
+## In the console
+
+Open the project, go to **Database** and pick a table: it opens on the **Rows** tab, first beside Schema, Permissions and Indexes. The grid shows the `id` column, your columns in order, then `owner_id`, `created_at` and `updated_at`, each with its type. An empty value shows as `NULL`, an empty text as `""`, a boolean as a mark with the word, an enum as a badge, and a relation as a chip with the related row's display column (its first required, unique text column, else its first text column, else the ID).
+
+- **Filter** adds a condition on one column (equals, contains, greater than, is one of, is empty and so on, by the column's type). Each condition shows as a chip you can remove, and up to 20 combine with AND.
+- **Sort** orders by a column, ascending or descending. A link with up to three sort keys keeps them all.
+- The filter and the sort stay in the page address as the API's own `filter` and `sort` strings, so you can bookmark or share a view.
+- Pages hold 25, 50 or 100 rows. **Next** and **Previous** walk the pages, and the range shows the exact count of matching rows. If the rows changed under a page you held, the grid goes back to the first page and tells you so.
+
+Select a row's ID to open it in a side sheet. **Insert row** opens the same sheet empty. Each field is checked as you would expect for its type before anything is sent (a whole number, a decimal, a time with its offset, valid JSON), required columns without a default must be filled, and a relation field searches the related table by its display column or by an ID. Saving an existing row sends only the fields you changed, and clearing a field sends `null`. The server's own answers, such as a value another row already holds or a related row that does not exist, show on the field they concern.
+
+Delete one row from its sheet, or select several in the grid and press **Delete**. Rows are deleted one at a time, and the page reports how many were deleted and why any were not (another table still points at a row, say).
+
+The console uses the same row endpoints you do, as a member of the instance, so it skips the table's rules and sees every row. A note under the grid says so and links to the table's Permissions tab. A viewer browses and opens rows but cannot insert, edit or delete them.
+
 ## Writes and safety
 
 Every change works with `Orvano-Dry-Run: true` (it runs and rolls back, answering the events it would send) and with `Idempotency-Key`. A guest's answers are never stored, so a guest's retried create may create twice. For a big bulk create, `select=id` keeps the stored answer small.

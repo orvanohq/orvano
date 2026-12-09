@@ -18,7 +18,9 @@ A developer or admin plans, applies and discards; a viewer can read the schema a
 
 ## In the console
 
-Open the project and go to **Database**. The panel on the left lists your tables, the schema version and a link to **Migrations**. Each table has three tabs:
+Open the project and go to **Database**. The panel on the left lists your tables, the schema version and a link to **Migrations**. Beside each table is its row count, an estimate from Postgres statistics (`schema.stats`), so it can be off for a table that just changed; the Rows tab shows the exact count. Each table has four tabs:
+
+- **Rows** browses, filters, inserts, edits and deletes its rows. See [Rows](/docs/database/rows/#in-the-console).
 
 - **Schema** lists its columns: the four system columns first, then yours with their type, whether they are required, their default and whether they are unique. Add a column, or open a column's menu to edit or drop it. The table's own menu renames or drops the table, and **New table** in the panel creates one with its first columns.
 - **Permissions** sets the table's rules. See [Permissions](/docs/database/permissions/#in-the-console).

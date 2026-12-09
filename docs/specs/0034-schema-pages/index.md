@@ -3,6 +3,8 @@
 **Date**: 2026-12-08
 **Status**: Accepted
 
+> Amended 2026-12-09 by [spec 0037](../0037-table-editor/index.md): handed row 33 is done. Rows is the first table tab at `/project/database/?table=`, the panel and landing links open it, the panel and landing show estimated row counts from `schema.stats`, and the Rows tab's "Add column" reuses the Schema tab's dialog.
+
 ## Summary
 
 This spec builds the console's Database area for changing a table's shape and rules. A table list sits on the left, and each table has three tabs: Schema (its columns), Permissions (its four rules) and Indexes. A Migrations page lists every migration with what it changed. Every edit you make there (add a column, change a rule, drop an index) is first planned on the server as a migration (spec 0028), shown to you with its SQL and warnings in a review dialog, and only runs when you press Apply. A change that deletes data asks you to type the name of what goes. It uses only the endpoints specs 0028 and 0030 already built, so the server, the contract and the SDKs do not change.
