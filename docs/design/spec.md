@@ -14,7 +14,7 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-07 by [spec 0024](../specs/0024-console-account-emails/index.md): new members join through an invite link an admin shares or has emailed, and a console account can reset a lost password by email. Every link Orvano emails starts with one required public address, `ORVANO_PUBLIC_URL` (`Api:PublicUrl`).
 
-> Amended 2026-12-08 by [spec 0029](../specs/0029-release-pipeline/index.md): one `vX.Y.Z[-pre]` tag releases everything with one version (the images, the `orvano` npm package, the `orvano` and `orvano_flutter` pub.dev packages, the CLI binaries and a deploy bundle on the GitHub Release), after a required approval, with npm and pub.dev publishing over OIDC and no stored secret. The first release is `v0.3.0-alpha.1`. The npm organization is `orvanohq`; whether the CLI wrapper is `@orvanohq/cli` or the `@orvano` scope gets claimed is feature 73's call.
+> Amended 2026-12-08 by [spec 0029](../specs/0029-release-pipeline/index.md): one `vX.Y.Z[-pre]` tag releases everything with one version (the images, the `orvano` npm package, the `orvano` and `orvano_flutter` pub.dev packages, the CLI binaries and a deploy bundle on the GitHub Release), after a required approval, with npm and pub.dev publishing over OIDC and no stored secret. The first release is `v0.3.0-alpha.1`. The npm organization is `orvano` (scope `@orvano`), so the CLI wrapper can be `@orvano/cli` (feature 73).
 
 ## Summary
 

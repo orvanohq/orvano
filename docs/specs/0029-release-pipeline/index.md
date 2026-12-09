@@ -3,6 +3,8 @@
 **Date**: 2026-12-08
 **Status**: Accepted
 
+> Amended 2026-12-09: the npm organization is `orvano` (scope `@orvano`, team `developers`), not `orvanohq`, which is only the GitHub organization. It already holds `@orvano/js` and `@orvano/nextjs` at 0.2.0, so the `@orvano` scope the design spec names is ours. The bootstrap's hand publish needs `--provenance=false`, since npm makes provenance only inside CI.
+
 ## Summary
 
 This spec turns a git tag like `v0.3.0-alpha.1` into a release. One new GitHub Actions workflow checks that the tagged commit is on `main` with green CI, builds the `orvano` and `orvano-executor` images for amd64 and arm64, pushes them to GHCR under a temporary candidate tag, runs the Compose smoke test against those pulled images on both processors, builds the native CLI for six platforms, and builds the npm and Dart packages stamped with the tag's version. It then waits for your approval in a `release` environment, and only after that gives the images their real tags, publishes `orvano` to npm and `orvano` and `orvano_flutter` to pub.dev with no stored secret (both registries trust the workflow through GitHub's OIDC token, a short lived signed identity), creates the GitHub Release with a Compose bundle and the CLI archives, and finally proves that a fresh server with no registry login can download that bundle, pull the images and start. A manual dry run does everything except push and publish, which is also how the very first npm and pub.dev versions get made.
@@ -59,7 +61,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | [Spec 0001](../0001-stack-architecture/index.md), product version row | `<Version>` starts at `0.1.0-dev`; the release pipeline overrides it from the tag | Starts at `0.3.0-dev`, because pub.dev already holds `orvano_flutter` 0.2.0 from an earlier repo; the first release is `v0.3.0-alpha.1`. The release overrides it from the tag (AC-3) |
 | Spec 0001, handed to feature 40 | Native AOT builds for every platform | Built natively on six GitHub hosted runners (AC-6) and attached to the GitHub Release; the install channels stay with feature 73 |
 | [Spec 0002](../0002-compose-stack-skeleton/index.md), smoke test | Always builds the images | Also runs in pull mode against a published tag (`ORVANO_SMOKE_IMAGE_TAG`), used by the release (AC-5) |
-| `docs/design/spec.md`, CLI and package names | `@orvano` scope on npm for `@orvano/cli` | The npm organization you own is `orvanohq`; `orvano` belongs to it. Whether the CLI wrapper becomes `@orvanohq/cli` or the `@orvano` scope gets claimed is feature 73's call (Follow-up) |
+| `docs/design/spec.md`, CLI and package names | `@orvano` scope on npm for `@orvano/cli` | The npm organization you own is `orvano` (scope `@orvano`); the unscoped `orvano` package belongs to it, and the CLI wrapper can be `@orvano/cli` as the design spec says (feature 73) |
 | `sdks/AGENTS.md` | None published yet | Published by the release workflow from the first tag on |
 
 ### Projects and files this feature creates or changes
@@ -141,7 +143,7 @@ In this order, each one safe to repeat (AC-14):
 ### One time setup (in `RELEASING.md`, done by you, never by the workflow)
 
 1. GitHub: create environment `release` with yourself as required reviewer, "Prevent self review" off (you push the tag and approve it), and a deployment rule allowing tags `v*` only. Add a tag ruleset so only admins can create, move or delete `v*` tags: a published version cannot be taken back, so who can start one matters. In the org's package settings, allow members (and so Actions) to create public packages.
-2. First release bootstrap, after this feature is merged: run the `Release` workflow by hand on `main` with version `0.3.0-alpha.1`, download `release-0.3.0-alpha.1`, then publish the two new packages yourself from it: `npm publish orvano-0.3.0-alpha.1.tgz --tag next --access public` (then add the package to the `orvanohq` npm org) and `dart pub publish` in the stamped `orvano` folder (then move it to the `orvano.dev` publisher). `orvano_flutter` already exists and is left to the workflow.
+2. First release bootstrap, after this feature is merged: run the `Release` workflow by hand on `main` with version `0.3.0-alpha.1`, download `release-0.3.0-alpha.1`, then publish the two new packages yourself from it: `npm publish orvano-0.3.0-alpha.1.tgz --tag next --access public --provenance=false` (then grant the `orvano` npm org's `developers` team access) and `dart pub publish` in the stamped `orvano` folder (then move it to the `orvano.dev` publisher). `orvano_flutter` already exists and is left to the workflow.
 3. npm: on the `orvano` package, add a trusted publisher: GitHub Actions, `orvanohq/orvano`, workflow `release.yml`, environment `release`.
 4. pub.dev: on `orvano` and `orvano_flutter`, enable automated publishing from GitHub Actions: repository `orvanohq/orvano`, tag pattern `v{{version}}`, require environment `release`. Optionally mark `orvano_core` discontinued.
 5. Push `v0.3.0-alpha.1` on the commit the dry run used, which must be `main`'s tip after its CI passed (main's CI cancels a run when a newer push arrives, so an older commit may never have a green run). The first candidate push creates the two GHCR packages, linked to this repo through the `org.opencontainers.image.source` label the Dockerfiles carry, so the repo's Actions keep write access. When the run waits for approval, set both packages public (package settings, Danger Zone), check under "Manage Actions access" that `orvanohq/orvano` still has write, then approve. The npm and `orvano` pub steps skip (the versions exist), `orvano_flutter` publishes, and the fresh server check proves the anonymous pull.
@@ -259,6 +261,7 @@ Tracer bullet: the thinnest end to end release first (validate, one image candid
 - [ ] One time setup and the first release (`RELEASING.md`): you, after this feature merges. Nothing is published by the build of this feature.
 - [ ] If pub.dev refuses one tag pattern for both Dart packages, use `orvano-v{{version}}` and `orvano_flutter-v{{version}}` patterns and have `RELEASING.md` push those two extra tags beside `v<version>` (a workflow token's tag push does not start a workflow).
 - [ ] If `windows-11-arm` lacks the ARM64 MSVC tools for Native AOT, or `windows-11-arm` or `macos-15-intel` cannot install the `global.json` SDK, cross compile that RID on `windows-latest` or `macos-latest` and skip running its `--version` there. The first dry run after merge shows it.
-- [ ] Feature 73: decide the CLI wrapper's npm name (`@orvanohq/cli`, or claim the `@orvano` scope the design spec names).
+- [ ] Feature 73: publish the CLI wrapper as `@orvano/cli` in the `orvano` npm org, the scope the design spec names.
+- [ ] Deprecate `@orvano/js` and `@orvano/nextjs` (0.2.0) with a pointer to `orvano`, once `orvano` is on npm (you, by hand).
 - [ ] A cleanup of old `sha-` candidate tags in GHCR (a scheduled job, or with feature 98).
-- [ ] Update `docs/design/spec.md` for the npm org name (`orvanohq`) and the first version (0.3.0).
+- [x] Update `docs/design/spec.md` for the npm org name (`orvano`) and the first version (0.3.0).

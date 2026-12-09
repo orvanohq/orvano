@@ -35,10 +35,16 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
    sha256sum --check SHA256SUMS
    ```
 
-4. Publish the npm package, then add it to the `orvanohq` npm organization:
+   On macOS, use `shasum -a 256 --check SHA256SUMS`. `SHA256SUMS` covers the GitHub Release files (the CLI archives and the deploy bundle), not the npm and Dart packages.
+
+4. Log in with `npm login`, publish the npm package, then give the `orvano` npm organization (scope `@orvano`, team `developers`) access to it. The package asks for provenance, which npm can only make inside CI, so this one hand publish turns it off; every release after it publishes from the workflow with provenance.
 
    ```bash
-   npm publish orvano-0.3.0-alpha.1.tgz --tag next --access public
+   npm publish orvano-0.3.0-alpha.1.tgz --tag next --access public --provenance=false
+   ```
+
+   ```bash
+   npm access grant read-write orvano:developers orvano
    ```
 
 5. Publish the Dart `orvano` package from its stamped folder, then move it to the `orvano.dev` publisher on pub.dev:
@@ -97,3 +103,4 @@ You cannot unpublish: npm, pub.dev and the image tags keep that version for good
 - The repository never holds a released version number. `Directory.Build.props` says `0.3.0-dev`, the SDK manifests say `0.0.0` with `private: true` and `publish_to: none`, so a stray local `npm publish` or `dart pub publish` refuses. The workflow stamps the version into copies.
 - The CLI binaries are not code signed yet, so macOS and Windows warn when you first run them. Signing comes with features 73 and 98.
 - Candidate `sha-<commit>` image tags stay in GHCR until a cleanup is added; you may delete old ones by hand.
+- The npm organization is `orvano` (scope `@orvano`), not `orvanohq`, which is the GitHub organization. It also holds `@orvano/js` and `@orvano/nextjs` at 0.2.0, which the unscoped `orvano` package replaces; you may deprecate them with a pointer to `orvano`.
