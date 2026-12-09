@@ -331,6 +331,58 @@ test(
   },
 );
 
+test(
+  "a signed in user writes, filters, pages and deletes their own rows",
+  { skip },
+  async () => {
+    const client = userClient();
+    const me = await client.auth.signUpWithPassword({
+      email: newEmail(),
+      password,
+    });
+    const one = await client.row.create("notes", { title: "one" });
+    assert.equal(one.owner_id, me.user.id);
+    assert.equal(one.done, false);
+    const bulk = await client.row.createMany("notes", {
+      rows: [{ title: "two", done: true }, { title: "three" }],
+    });
+    assert.deepEqual(
+      bulk.data.map((r) => r.title),
+      ["two", "three"],
+    );
+
+    const done = await client.row.list("notes", {
+      filter: "done.eq.true",
+      select: "title",
+    });
+    assert.deepEqual(done.data, [{ title: "two" }]);
+    const titles: unknown[] = [];
+    for await (const row of client.row.listAll("notes", {
+      sort: "title",
+      limit: 1,
+    })) {
+      titles.push(row.title);
+    }
+    assert.deepEqual(titles, ["one", "three", "two"]);
+    assert.equal((await client.row.count("notes")).count, 3);
+
+    const id = String(one.id);
+    assert.equal(
+      (await client.row.update("notes", id, { done: true })).done,
+      true,
+    );
+    await client.row.delete("notes", id);
+    const missing = await client.row.get("notes", id).catch((e: unknown) => e);
+    assert.ok(missing instanceof OrvanoApiError);
+    assert.equal(missing.code, "db.row_not_found");
+
+    // Another user sees none of them: notes are read by their owner only.
+    const other = userClient();
+    await other.auth.signUpWithPassword({ email: newEmail(), password });
+    assert.equal((await other.row.count("notes")).count, 0);
+  },
+);
+
 /** Waits up to 15 seconds for the email to `to` and answers the first link in it that carries `orvano_token`. */
 async function waitForLink(mailpit: string, to: string): Promise<string> {
   const deadline = Date.now() + 15_000;

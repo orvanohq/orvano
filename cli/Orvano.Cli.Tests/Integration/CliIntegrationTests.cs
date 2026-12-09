@@ -101,6 +101,21 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.True(code == 0, error);
         Assert.True(Json(output)["applied"]![0]!["out_of_order"]!.GetValue<bool>());
 
+        // db rows on the server's notes table, as the admin through the management twins (spec 0032, AC-23).
+        (code, output, error) = await RunAsync("db", "rows", "insert", "notes", "--data", $$"""[{"title":"{{suffix}} a"},{"title":"{{suffix}} b","done":true}]""", "--json");
+        Assert.True(code == 0, error);
+        var first = Json(output)["data"]![0]!["id"]!.GetValue<string>();
+        (code, output, error) = await RunAsync("db", "rows", "list", "notes", "--filter", $"title.contains.{suffix},done.eq.true", "--select", "title", "--all", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal([$"{suffix} b"], Json(output)["data"]!.AsArray().Select(r => r!["title"]!.GetValue<string>()));
+        (code, output, error) = await RunAsync("db", "rows", "update", "notes", first, "--data", """{"done":true}""", "--json");
+        Assert.True(code == 0, error);
+        Assert.True(Json(output)["row"]!["done"]!.GetValue<bool>());
+        (code, _, error) = await RunAsync("db", "rows", "delete", "notes", first, "--json");
+        Assert.True(code == 0, error);
+        (code, _, _) = await RunAsync("db", "rows", "get", "notes", first, "--json");
+        Assert.Equal(5, code);
+
         // logout revokes, then whoami is signed out (AC-13).
         (code, output, error) = await RunAsync("logout", "--json");
         Assert.True(code == 0, error);

@@ -119,6 +119,24 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
             await ExpectAsync(smtp, HttpStatusCode.OK, "PATCH /v1/email/smtp");
         }
 
+        // Spec 0032: a table notes the SDK suites read and write rows of, as a signed in user.
+        await MigrateAsync(project, new JsonArray(
+            new JsonObject { ["type"] = "create_table", ["table"] = "notes" },
+            new JsonObject { ["type"] = "add_column", ["table"] = "notes", ["column"] = "title", ["column_type"] = "text", ["required"] = true },
+            new JsonObject { ["type"] = "add_column", ["table"] = "notes", ["column"] = "done", ["column_type"] = "boolean", ["default"] = false },
+            new JsonObject
+            {
+                ["type"] = "set_rules",
+                ["table"] = "notes",
+                ["rules"] = new JsonObject
+                {
+                    ["read"] = new JsonArray("owner"),
+                    ["create"] = new JsonArray("users"),
+                    ["update"] = new JsonArray("owner"),
+                    ["delete"] = new JsonArray("owner"),
+                },
+            }), cancellationToken);
+
         // Spec 0026: the forwarding scope stands alone, so it gets its own key.
         var scopes = ReadScopes().Where(s => s != ForwardScope).ToArray();
         var secret = await CreateKeyAsync(project, "SDK tests", scopes, cancellationToken);
@@ -147,6 +165,16 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
         await ExpectAsync(exchanged, HttpStatusCode.OK, "POST /v1/account/cli_logins/exchange");
         return (string?)(await exchanged.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["token"]
             ?? throw new InvalidOperationException("The exchange answered no token.");
+    }
+
+    private async Task MigrateAsync(string project, JsonArray operations, CancellationToken cancellationToken)
+    {
+        using var planned = await SendAsync(HttpMethod.Post, "/v1/db/migrations", new JsonObject { ["description"] = "sdk_tests_notes", ["operations"] = operations }, project, cancellationToken);
+        await ExpectAsync(planned, HttpStatusCode.Created, "POST /v1/db/migrations");
+        var id = (string?)(await planned.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["id"]
+            ?? throw new InvalidOperationException("POST /v1/db/migrations answered no id.");
+        using var applied = await SendAsync(HttpMethod.Post, $"/v1/db/migrations/{id}/apply", new JsonObject(), project, cancellationToken);
+        await ExpectAsync(applied, HttpStatusCode.OK, $"POST /v1/db/migrations/{id}/apply");
     }
 
     private const string ForwardScope = "auth.forward_client_ip";
