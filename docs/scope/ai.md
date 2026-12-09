@@ -4,7 +4,7 @@ What makes Orvano agent first: the MCP server, agent tokens, the approval queue,
 
 ## M3 (Phase 1: Foundation)
 
-### 38. Agent tokens · in-progress · Beta
+### 38. Agent tokens · done · Beta
 Scoped, expiring tokens for agents, so an agent never holds a root key.
 **Done when:** an agent token (`ora_…`) is bound to one project, scoped, expires (8 hours by default), can be marked dry run only and records the person who issued it; it never bypasses permission rules without the `admin` scope; every action it takes is tagged with the agent's name in the audit log; it can be revoked.
 Spec [0033](../specs/0033-agent-tokens/index.md)
