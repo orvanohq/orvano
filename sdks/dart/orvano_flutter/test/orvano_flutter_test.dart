@@ -451,18 +451,21 @@ void main() {
       expect(error.message, contains('EXCEPTION'));
     });
 
-    test('answers null for auth.oauth_cancelled and throws other errors', () async {
-      final orvano = await start();
-      browser.returned =
-          '$scheme://auth/?orvano_action=oauth&orvano_error=auth.oauth_cancelled';
-      expect(await orvano.signInWithGoogle(), isNull);
+    test(
+      'answers null for auth.oauth_cancelled and throws other errors',
+      () async {
+        final orvano = await start();
+        browser.returned =
+            '$scheme://auth/?orvano_action=oauth&orvano_error=auth.oauth_cancelled';
+        expect(await orvano.signInWithGoogle(), isNull);
 
-      browser.returned =
-          '$scheme://auth/?orvano_action=oauth&orvano_error=auth.oauth_failed';
-      final error = await _signInError(orvano.signInWithGoogle);
-      expect(error.code, 'auth.oauth_failed');
-      expect(server.to('/v1/auth/oauth/sign_in'), isEmpty);
-    });
+        browser.returned =
+            '$scheme://auth/?orvano_action=oauth&orvano_error=auth.oauth_failed';
+        final error = await _signInError(orvano.signInWithGoogle);
+        expect(error.code, 'auth.oauth_failed');
+        expect(server.to('/v1/auth/oauth/sign_in'), isEmpty);
+      },
+    );
 
     test('fails when the tab returns no Orvano link', () async {
       final orvano = await start();

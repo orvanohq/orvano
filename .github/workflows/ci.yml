@@ -213,10 +213,13 @@ jobs:
           (cd sdks/dart/orvano_flutter && flutter pub get)
           (cd examples/flutter && flutter pub get)
           (cd website/samples/flutter && flutter pub get)
+      # The sample's orvano_types.dart keeps the generator's layout (spec 0036, AC-16).
       - name: Check formatting
-        run: >-
-          dart format --output=none --set-exit-if-changed sdks/dart/orvano_flutter/lib sdks/dart/orvano_flutter/test
-          examples/flutter/lib website/samples/flutter
+        run: |
+          dart format --output=none --set-exit-if-changed sdks/dart/orvano_flutter/lib sdks/dart/orvano_flutter/test \
+            website/samples/flutter
+          find examples/flutter/lib -name '*.dart' ! -name orvano_types.dart \
+            -exec dart format --output=none --set-exit-if-changed {} +
       - name: Analyze the package
         working-directory: sdks/dart/orvano_flutter
         run: flutter analyze --fatal-infos

@@ -13,25 +13,28 @@ void main() {
       expect(OrvanoFlutter, isNotNull);
     });
 
-    test('hands on the query builders with no clash beside material.dart (spec 0036, AC-13)', () {
-      // Flutter's Table and Column stay usable next to the SDK's Orvano and Row prefixed names.
-      const Type flutterTable = Table;
-      const Type flutterColumn = Column;
-      const List<Type> builders = [
-        OrvanoDb,
-        RowQuery,
-        TableQuery,
-        OrvanoTable,
-        OrvanoColumn,
-        OrvanoFilter,
-        RowInsert,
-        RowUpdate,
-        RowJson,
-        OrvanoRowHiddenException,
-      ];
-      expect(flutterTable, isNot(flutterColumn));
-      expect(builders, hasLength(10));
-    });
+    test(
+      'hands on the query builders with no clash beside material.dart (spec 0036, AC-13)',
+      () {
+        // Flutter's Table and Column stay usable next to the SDK's Orvano and Row prefixed names.
+        const Type flutterTable = Table;
+        const Type flutterColumn = Column;
+        const List<Type> builders = [
+          OrvanoDb,
+          RowQuery,
+          TableQuery,
+          OrvanoTable,
+          OrvanoColumn,
+          OrvanoFilter,
+          RowInsert,
+          RowUpdate,
+          RowJson,
+          OrvanoRowHiddenException,
+        ];
+        expect(flutterTable, isNot(flutterColumn));
+        expect(builders, hasLength(10));
+      },
+    );
 
     test('exports orvano.dart and never server.dart', () {
       final library = File('lib/orvano_flutter.dart').readAsStringSync();
