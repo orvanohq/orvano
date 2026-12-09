@@ -12,7 +12,7 @@ The `orvano` command line tool: one native binary compiled ahead of time (Native
 | `Orvano.Cli/Program.cs` | The entry point: runs `Cli.RunAsync` with the real `CliHost`; `orvano --version` prints the `<Version>` from `Directory.Build.props` |
 | `Orvano.Cli/Cli.cs` | The command tree and the one place every failure becomes its error output and exit code (spec 0031) |
 | `Orvano.Cli/Core/` | Shared parts: `CliHost` (stdio, environment, clock, HTTP handler, browser; the seam tests replace), `CliContext`, `ApiClient` (User-Agent, retries, idempotency keys, timeouts), `CliErrors` and `ExitCodes`, `Output` (`--json` on stdout, errors and prompts on stderr), `ConfigStore` (`credentials.json`), `ProjectRoot` (`.orvano/link.json`), `InstanceUrl`, `CliJsonContext` |
-| `Orvano.Cli/Commands/<Area>/` | One class per command, folder by feature: `Auth/` (`login`, `logout`, `whoami`), `Link/`, `Db/` (`db migrate new\|up\|status`, `MigrationFiles`) |
+| `Orvano.Cli/Commands/<Area>/` | One class per command, folder by feature: `Auth/` (`login`, `logout`, `whoami`), `Link/`, `Db/` (`db migrate new\|up\|status`, `MigrationFiles`; `db rows list\|get\|count\|insert\|update\|delete` over the management twins, spec 0032) |
 | `Orvano.Cli.Tests/` | Unit tests through `Cli.RunAsync` with a test `CliHost` and `Support/FakeApi`; `Integration/CliIntegrationTests` runs the native flow against `tools/Orvano.SdkTestServer` |
 
 ## Commands
@@ -46,5 +46,6 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 - [0001 Stack and architecture](../docs/specs/0001-stack-architecture/index.md)
 - [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the six native builds and the release archives
 - [0031 CLI core](../docs/specs/0031-cli-core/index.md): `login`, `logout`, `whoami`, `link`, `db migrate`, and the rules every command follows
+- [0032 Rows API](../docs/specs/0032-rows-api/index.md): `db rows`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
