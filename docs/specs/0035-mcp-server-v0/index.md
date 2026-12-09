@@ -90,7 +90,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | Spec 0007, *Hints* | "`x-mcp` waits for the MCP feature" | `x-mcp` exists (AC-4) |
 | Spec 0015, handoff row 39 | "The `x-mcp` tag and a target for tool definitions" | The tag exists; tool shapes come from `Orvano.Wire`'s `McpTools`, so the generator has no MCP target; feature 78 reuses `McpTools` in the CLI |
 | Spec 0030, handoff row 39 | `set_table_permissions` "wraps one `set_rules` operation in a plan and apply" | It plans only (`table.plan_rules`); the agent applies with `apply_migration`, which an agent without `admin` may not do for rules |
-| Spec 0033, AC-10 and follow up | Fifteen operations carry `.AllowsAgents`; "feature 39 tags operations `x-mcp`" | Seventeen: `project.get_overview` (none) and `table.plan_rules` (`database.write`) join (eighteen with feature 37's types operation); the follow up is done. `AgentCaller` gains `ExpiresAt` |
+| Spec 0033, AC-10 and follow up | Fifteen operations carry `.AllowsAgents`; "feature 39 tags operations `x-mcp`" | Seventeen: `project.get_overview` (none) and `table.plan_rules` (`database.write`) join (eighteen with spec 0037's `schema.stats`, which merged first, and nineteen with feature 37's types operation); the follow up is done. `AgentCaller` gains `ExpiresAt` |
 | Spec 0036 | (being written) | Owns the row type generator and the one server operation `generate_types` marks; feature 37 merges before this feature (*generate_types seam*) |
 | `server/AGENTS.md`, routes outside `/v1` | Only the OAuth callback | Also `/mcp` (spec 0035) |
 | Root `AGENTS.md`, Rules | No MCP rule | "A tool is an operation with `.McpTool(...)` …" (for `/sync`) |
