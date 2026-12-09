@@ -451,6 +451,8 @@ public static class ContractCases
             ["schema.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/schema", admin, project), ct),
             ["schema.stats"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/schema/stats", admin, project), ct),
             ["table.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/posts", admin, project), ct),
+            // Spec 0036: the project's row types.
+            ["schema.types"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/types?lang=ts", admin, project), ct),
             ["migration.list"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/migrations", admin, project), ct),
             ["migration.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/migrations/{planned}", admin, project), ct),
             ["migration.plan"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/migrations", admin, project, new

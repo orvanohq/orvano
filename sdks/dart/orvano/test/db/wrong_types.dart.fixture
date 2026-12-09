@@ -1,0 +1,27 @@
+// Spec 0036, AC-13: each line marked `// error: <code>` must fail to analyze with that code, and no other line may.
+// analyzer_test.dart copies this file into test/db/ under another name, analyzes it and deletes it.
+import 'package:orvano/orvano.dart';
+
+import '../types/orvano_types.dart';
+
+void wrong(OrvanoDb db) {
+  final posts = db.table(Tables.posts);
+  posts.where(Tables.posts.views.eq('3')); // error: argument_type_not_assignable
+  posts.where(Tables.posts.title.eq(1)); // error: argument_type_not_assignable
+  posts.where(Tables.posts.status.eq('draft')); // error: argument_type_not_assignable
+  posts.where(Tables.posts.published.gt(true)); // error: undefined_method
+  posts.where(Tables.posts.ownerId.lt('x')); // error: undefined_method
+  posts.where(Tables.posts.meta.eq('x')); // error: undefined_method
+  posts.where(Tables.posts.views.contains('3')); // error: undefined_method
+  posts.where(Tables.posts.status.contains('d')); // error: undefined_method
+  posts.where(Tables.authors.name$.eq('Ada')); // error: argument_type_not_assignable
+  posts.order(Tables.posts.meta); // error: argument_type_not_assignable
+  posts.order(Tables.authors.name$); // error: argument_type_not_assignable
+  posts.expand(Tables.categories.parent); // error: argument_type_not_assignable
+  posts.insert(const AuthorInsert(name: 'x')); // error: argument_type_not_assignable
+  posts.insert(const PostInsert()); // error: missing_required_argument
+  PostUpdate(clear: {Tables.authors.bio}); // error: set_element_type_not_assignable
+  posts.where(Tables.posts.status.eq(PostStatus.draft));
+  posts.where(Tables.posts.views.inList([1, 2]));
+  posts.order(Tables.posts.published);
+}

@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 
 import '../generated/server/server.dart';
+import '../db/query.dart';
 import 'credentials.dart';
 import 'http_transport.dart';
 import 'seams.dart';
@@ -39,6 +40,10 @@ final class OrvanoServer extends ServerServices {
   OrvanoServer._(HttpTransport super.transport) : _transport = transport;
 
   final HttpTransport _transport;
+
+  /// Queries on the project's tables (spec 0036): `db.from('posts')` on maps, or `db.table(Tables.posts)` typed
+  /// through the file `orvano types --lang dart` writes.
+  late final OrvanoDb db = OrvanoDb(row);
 
   /// The endpoint, with no trailing `/`.
   String get endpoint => _transport.endpoint;

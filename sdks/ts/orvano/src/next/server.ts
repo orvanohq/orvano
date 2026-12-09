@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers.js";
 
 import type { NextOptions } from "./config.ts";
+import type { AnyDatabase, GenericDatabase } from "../core/db/database.ts";
 import { createServerClientWith, type ServerClient } from "./server-client.ts";
 
 export type { NextOptions } from "./config.ts";
@@ -29,11 +30,11 @@ export {
  * Server Actions and Route Handlers (sign in and sign out too). It never refreshes; `orvanoProxy` does that before the
  * request renders. Do not call it inside `"use cache"`: it reads the request's cookies.
  */
-export function createServerClient(
+export function createServerClient<D extends GenericDatabase = AnyDatabase>(
   options?: NextOptions,
-): Promise<ServerClient> {
+): Promise<ServerClient<D>> {
   return Promise.resolve(
-    createServerClientWith(
+    createServerClientWith<D>(
       {
         cookies: () => cookies(),
         userAgent: async () => (await headers()).get("user-agent"),

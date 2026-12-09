@@ -1,0 +1,660 @@
+{
+  "tables": [
+    {
+      "name": "posts",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "required": true,
+          "default": "draft",
+          "values": [
+            "draft",
+            "published",
+            "in review"
+          ],
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "published",
+          "type": "boolean",
+          "required": true,
+          "default": false,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "views",
+          "type": "integer",
+          "required": true,
+          "default": 0,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "price",
+          "type": "decimal",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "meta",
+          "type": "json",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "cover",
+          "type": "file",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "datetime",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "author_id",
+          "type": "relation",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": "authors",
+          "on_delete": "restrict",
+          "system": false
+        },
+        {
+          "name": "parent_id",
+          "type": "relation",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": "posts",
+          "on_delete": "restrict",
+          "system": false
+        },
+        {
+          "name": "class",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "authors",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "bio",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "settings",
+          "type": "json",
+          "required": true,
+          "default": {},
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "born_on",
+          "type": "datetime",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "categories",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "parent_id",
+          "type": "relation",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": "categories",
+          "on_delete": "restrict",
+          "system": false
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "statuses",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "tag",
+          "type": "enum",
+          "required": false,
+          "default": null,
+          "values": [
+            "value",
+            "values",
+            "2024",
+            "",
+            "a b",
+            "a-b",
+            "In Progress"
+          ],
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "weird",
+          "type": "enum",
+          "required": false,
+          "default": null,
+          "values": [
+            "\"; throw 1; \"",
+            "'",
+            "${x}",
+            "*/",
+            "\r",
+            "line\nbreak",
+            "nul\u0000",
+            "tab\t",
+            "sep\u2028",
+            "caf\u00e9",
+            "\\"
+          ],
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "rows",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "is",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "default",
+          "type": "integer",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "hash_code",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "to_json",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "from_json",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "a_b",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "a__b",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "int",
+          "type": "integer",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        },
+        {
+          "name": "clear",
+          "type": "boolean",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": false
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "name": "events",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "required": true,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "default": "now",
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "required": false,
+          "default": null,
+          "values": null,
+          "references": null,
+          "on_delete": null,
+          "system": true
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "read": [],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    }
+  ]
+}

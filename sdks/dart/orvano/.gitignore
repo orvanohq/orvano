@@ -1,2 +1,3 @@
 .dart_tool/
 pubspec.lock
+test/db/wrong_types_check.dart

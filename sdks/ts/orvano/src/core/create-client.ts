@@ -5,6 +5,8 @@ import {
   type ClientServices,
 } from "../generated/client/index.ts";
 import { createTransport } from "./create-transport.ts";
+import type { AnyDatabase, GenericDatabase } from "./db/database.ts";
+import { createDb, type DbClient } from "./db/db.ts";
 import { emailLinkHandler, type EmailLinkResult } from "./email-link.ts";
 import {
   OAuthVerifiers,
@@ -37,32 +39,40 @@ export type ClientOptions = {
   readonly timeout?: number;
 };
 
-/** A user client: every client service, plus the session helpers. */
-export type OrvanoClient = ClientServices & {
-  /** The signed in user's session on this device. */
-  readonly session: OrvanoSession;
-  /**
-   * Starts a Google or Apple sign in (spec 0022): keeps a PKCE verifier in `storage`, asks Orvano for the provider's
-   * address and, in a browser page, goes there. The provider sends the browser back to `redirectUrl`, which calls
-   * `handleEmailLink` to finish. A second start replaces the first one's verifier.
-   */
-  readonly startOAuth: (
-    options: StartOAuthOptions,
-  ) => Promise<OAuthStartResult>;
-  /**
-   * Handles an Orvano email link or sign in landing (default: the page's own address): verifies an email, signs in
-   * with a magic link or a Google or Apple sign in, or answers a reset token. Answers `null` when the address holds
-   * no link.
-   */
-  readonly handleEmailLink: (
-    url?: string | URL,
-  ) => Promise<EmailLinkResult | null>;
-  /** Removes the `storage` listener and every `onChange` listener. */
-  readonly dispose: () => void;
-};
+/**
+ * A user client: every client service, the session helpers, and `db`, the query builder typed by `D` (the `Database`
+ * type `orvano types --lang ts` writes; spec 0036).
+ */
+export type OrvanoClient<D extends GenericDatabase = AnyDatabase> =
+  ClientServices & {
+    /** Chained, typed queries on the project's tables: `db.from("posts").eq("published", true)`. */
+    readonly db: DbClient<D>;
+    /** The signed in user's session on this device. */
+    readonly session: OrvanoSession;
+    /**
+     * Starts a Google or Apple sign in (spec 0022): keeps a PKCE verifier in `storage`, asks Orvano for the provider's
+     * address and, in a browser page, goes there. The provider sends the browser back to `redirectUrl`, which calls
+     * `handleEmailLink` to finish. A second start replaces the first one's verifier.
+     */
+    readonly startOAuth: (
+      options: StartOAuthOptions,
+    ) => Promise<OAuthStartResult>;
+    /**
+     * Handles an Orvano email link or sign in landing (default: the page's own address): verifies an email, signs in
+     * with a magic link or a Google or Apple sign in, or answers a reset token. Answers `null` when the address holds
+     * no link.
+     */
+    readonly handleEmailLink: (
+      url?: string | URL,
+    ) => Promise<EmailLinkResult | null>;
+    /** Removes the `storage` listener and every `onChange` listener. */
+    readonly dispose: () => void;
+  };
 
 /** Builds a user client. It sends nothing until you call a method. */
-export function createClient(options: ClientOptions): OrvanoClient {
+export function createClient<D extends GenericDatabase = AnyDatabase>(
+  options: ClientOptions,
+): OrvanoClient<D> {
   checkUrl(options.url);
   const project = checkProject(options.project);
   const fetchFn = checkFetch(options.fetch);
@@ -117,6 +127,7 @@ export function createClient(options: ClientOptions): OrvanoClient {
 
   return {
     ...services,
+    db: createDb<D>(services.row),
     session: {
       get: () => session.get(),
       getAccessToken: (callOptions) => session.getAccessToken(callOptions),

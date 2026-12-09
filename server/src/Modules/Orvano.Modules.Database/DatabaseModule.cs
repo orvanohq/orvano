@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
@@ -14,6 +15,7 @@ using Orvano.Modules.Database.Cleanup;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Rows;
 using Orvano.Modules.Database.Schema;
+using Orvano.Modules.Database.Types;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
 
@@ -25,7 +27,7 @@ public static class DatabaseModule
     /// <summary>
     /// Registers the module: the <c>Database:Migrations</c> settings (checked at startup), its DbContext on the
     /// <c>db_meta</c> schema, the migration applier, the project delete consumer and job, the daily trim of expired
-    /// plans, its events, errors and meter.
+    /// plans, the type generator behind <see cref="ISchemaTypes"/>, its events, errors and meter.
     /// </summary>
     public static IServiceCollection AddDatabaseModule(this IServiceCollection services)
     {
@@ -40,6 +42,7 @@ public static class DatabaseModule
         services.AddSingleton<SchemaCache>();
         services.AddScoped<RowEngine>();
         services.AddScoped<RowRequests>();
+        services.AddSingleton<ISchemaTypes, SchemaTypes>();
         services.AddEventConsumer<DbProjectsConsumer>();
         services.AddJob<DbProjectRef, ForgetProjectJob>(DatabaseJobs.ForgetProject);
         services.AddJob<NoPayload, TrimMigrationsJob>(DatabaseJobs.TrimMigrations);
@@ -52,7 +55,7 @@ public static class DatabaseModule
     }
 
     /// <summary>
-    /// Maps <c>/v1/db/schema</c>, <c>/v1/db/tables/{table}</c>, <c>/v1/db/migrations</c> and the row twins under
+    /// Maps <c>/v1/db/schema</c>, <c>/v1/db/types</c>, <c>/v1/db/tables/{table}</c>, <c>/v1/db/migrations</c> and the row twins under
     /// <c>/v1/db/tables/{table}/rows</c>, tagged <c>management</c>, and the Rows API under <c>/v1/db/{table}</c>, tagged
     /// <c>client</c> (spec 0032), all in the project.
     /// </summary>

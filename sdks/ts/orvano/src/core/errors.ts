@@ -116,3 +116,30 @@ export function isOrvanoError(
     (code === undefined || error.code === code)
   );
 }
+
+/**
+ * A create made its row (or rows), but the caller may create and not read, so the answer holds only the IDs (spec
+ * 0032, AC-4). The rows exist; a retry with the same idempotency key answers the same. Use `insertId` for tables the
+ * caller writes to but cannot read.
+ */
+export class OrvanoRowHiddenError extends OrvanoError {
+  /** Every new row's ID, in input order. */
+  readonly ids: readonly string[];
+  /** Each answered row: the full row when readable, `{ id }` when hidden, in input order. */
+  readonly results: readonly Record<string, unknown>[];
+
+  constructor(
+    ids: readonly string[],
+    results: readonly Record<string, unknown>[],
+  ) {
+    super(
+      ids.length === 1
+        ? `The row ${ids[0] ?? ""} was created, but you may not read it.`
+        : "The rows were created, but you may not read some of them.",
+      { code: "sdk.row_hidden" },
+    );
+    this.name = "OrvanoRowHiddenError";
+    this.ids = ids;
+    this.results = results;
+  }
+}

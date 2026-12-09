@@ -1,6 +1,8 @@
 // The browser client of a Next.js app (spec 0023, AC-13 to AC-15): an access token in memory, fetched on demand from
 // the app's token route, and no sign in or sign out on the browser. It imports nothing from Next's server modules.
 
+import type { AnyDatabase, GenericDatabase } from "../../core/db/database.ts";
+import { createDb, type DbClient } from "../../core/db/db.ts";
 import {
   createClientServices,
   type ClientServices,
@@ -62,9 +64,12 @@ export interface BrowserSession {
 }
 
 /** The browser client `useOrvano()` answers. */
-export type BrowserClient = ClientServices & {
-  readonly session: BrowserSession;
-};
+export type BrowserClient<D extends GenericDatabase = AnyDatabase> =
+  ClientServices & {
+    /** Chained, typed queries on the project's tables as the signed in user (spec 0036). */
+    readonly db: DbClient<D>;
+    readonly session: BrowserSession;
+  };
 
 /** What the client provider makes a browser client from. */
 export type BrowserClientConfig = {
@@ -363,7 +368,7 @@ export function createBrowserClient(
   };
 
   return {
-    client: { ...services, session },
+    client: { ...services, db: createDb(services.row), session },
     subscribe: (onStoreChange) => {
       subscribers.add(onStoreChange);
       return () => {

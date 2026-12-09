@@ -1,5 +1,6 @@
 import 'package:http/http.dart' as http;
 
+import '../db/query.dart';
 import '../generated/client/client.dart';
 import 'http_transport.dart';
 import 'pkce.dart';
@@ -58,6 +59,10 @@ final class Orvano extends ClientServices {
 
   /// The user's session: read it, listen to it, sign out, read emailed links.
   final OrvanoSession session;
+
+  /// Queries on the project's tables (spec 0036): `db.from('posts')` on maps, or `db.table(Tables.posts)` typed
+  /// through the file `orvano types --lang dart` writes.
+  late final OrvanoDb db = OrvanoDb(row);
 
   /// The endpoint, with no trailing `/`.
   String get endpoint => _transport.endpoint;
