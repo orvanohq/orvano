@@ -31,6 +31,8 @@
 
 > Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): a dry run only agent token is refused with `403` `agent_token.dry_run_only` on any change sent without `Orvano-Dry-Run: true`, never turned into a dry run by `Identify`. An agent token calls a `management` endpoint only when it carries `.AllowsAgents(...)`.
 
+> Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): `/mcp` is a second route outside `/v1`. The outer `/mcp` request passes only stages 1 to 5 and the Ai module's `/mcp` gate (an `Identify` stage that acts only on `/mcp`); each tool call then runs as an in process `/v1` request through every stage.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.

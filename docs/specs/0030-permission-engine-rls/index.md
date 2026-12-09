@@ -9,6 +9,8 @@
 
 > Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): handoff row 38 is done: an agent token sets `CallerScopes` (with `admin` when it holds it) and the actor type `agent`, so `ICallerDatabase` runs it under rules or bypass as AC-7 says.
 
+> Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): handed row 39 is done. `set_table_permissions` plans only, through the new `table.plan_rules` (`POST /v1/db/tables/{table}/rules`, one `set_rules` operation); the agent applies the plan with `apply_migration`, which an agent without `admin` may not do for rules.
+
 ## Summary
 
 This spec adds Orvano's permission engine: one small rule language (who may `read`, `create`, `update` and `delete`: `any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`) that every service reuses, compiled for tables into Postgres row level security (RLS, the database filtering rows per caller). You set a table's rules with a new migration operation, `set_rules`, so a rule change is planned, previewed with its SQL and warnings, and applied like any other schema change. Every tenant request then runs through one runner that picks the project role and sets the caller's claims (who they are and their labels) for one transaction: app users and guests run under the rules, server keys, project members and agent tokens with the `admin` scope skip them. Tests prove one user can never read or change another user's rows.
@@ -335,7 +337,7 @@ Meter `Orvano.Permissions`: `orvano.permissions.transactions` (counter, tags `ac
 | 34. Permissions page | Done in spec 0034: the Permissions tab reads `rules` from `schema.get`, send `set_rules`, show `exposes` and `breaking` warnings; the four lists and the principal grammar are the whole model |
 | 35. SQL console | Must not let caller SQL change `orvano.claims` or run as a tenant role that trusts it (its own login per project) |
 | 38. Agent tokens | Put `admin` (`PermissionScopes.Admin`) in `CallerScopes` for an `admin` token; actor type `agent`; nothing else changes here |
-| 39. MCP `set_table_permissions` | Wraps one `set_rules` operation in a plan and apply; `exposes` warnings go back to the agent |
+| 39. MCP `set_table_permissions` | Wraps one `set_rules` operation in a plan and apply; `exposes` warnings go back to the agent (done by spec 0035: it plans only, through `table.plan_rules`) |
 | 43. Storage rules | Reuse `PermissionRules`, `Principal`, the evaluator and `RuleCompiler` (with its own owner column) for bucket rules |
 | Realtime, functions | Check with `ICallerDatabase.Caller` and `PermissionRules.Allows` where no SQL runs |
 

@@ -288,7 +288,7 @@ Status: **locked** for v1.
 - **Built into every instance:** `https://<your-server>/mcp` (Streamable HTTP, stateless), mounted inside the API so it reuses the same services and permission checks. Built with the official C# SDK (`ModelContextProtocol.AspNetCore` v2.x). A shared `mcp.orvano.dev` comes with a cloud, later.
 - **Local:** `orvano mcp` (stdio) using the CLI's stored credentials.
 - **Auth, two ways:** (1) a scoped agent token that `orvano init --agent` creates and writes into the editor's MCP config; (2) OAuth 2.1 sign-in (the Auth module acts as authorization server with dynamic client registration) for remote clients such as Claude, ChatGPT and Cursor. Both produce an agent token bound to one project with an expiry.
-- **Curated tools, not 1:1 endpoints:** about 20 task-level tools matching the v1 scope, generated from OpenAPI operations tagged `x-mcp`, with LLM-oriented descriptions kept in the contract.
+- **Curated tools, not 1:1 endpoints:** about 20 task-level tools matching the v1 scope, generated from OpenAPI operations tagged `x-mcp`, with LLM-oriented descriptions kept in the contract. Spec 0035 settles how: a tool is an operation marked `.McpTool(...)`, its shape derived at runtime from the served contract, and each call runs through the `/v1` pipeline in process, so every check of the API applies. `set_table_permissions` plans a `set_rules` migration that `apply_migration` applies, and only agent tokens reach `/mcp`.
 
 | Group | Tools |
 | --- | --- |
