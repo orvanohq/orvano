@@ -177,6 +177,24 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
         await ExpectAsync(applied, HttpStatusCode.OK, $"POST /v1/db/migrations/{id}/apply");
     }
 
+    /// <summary>
+    /// Spec 0033: issues an agent token for <paramref name="project"/> as the admin, holding <paramref name="scopes"/>,
+    /// for a day. The SDK suites read its own token and audit events with one; the CLI suite logs in with another.
+    /// </summary>
+    public async Task<string> IssueAgentTokenAsync(string project, string name, string[] scopes, CancellationToken cancellationToken)
+    {
+        var list = new JsonArray([.. scopes.Select(s => (JsonNode)JsonValue.Create(s))]);
+        using var token = await SendAsync(HttpMethod.Post, "/v1/agent_tokens", new JsonObject
+        {
+            ["name"] = name,
+            ["scopes"] = list,
+            ["expires_in_seconds"] = 86_400,
+        }, project, cancellationToken);
+        await ExpectAsync(token, HttpStatusCode.Created, "POST /v1/agent_tokens");
+        return (string?)(await token.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))?["token"]
+            ?? throw new InvalidOperationException("POST /v1/agent_tokens answered no token.");
+    }
+
     private const string ForwardScope = "auth.forward_client_ip";
 
     private async Task<string> CreateKeyAsync(string project, string name, string[] scopes, CancellationToken cancellationToken)

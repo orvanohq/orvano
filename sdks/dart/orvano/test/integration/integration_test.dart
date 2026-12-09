@@ -93,6 +93,24 @@ void main() {
       },
     );
 
+    test('an agent token reads itself and its own audit events', () async {
+      final token = server.agentToken;
+      expect(token, isNotNull, reason: 'the SDK test server mints agent_token');
+      final agent = OrvanoServer(
+        endpoint: server.url,
+        project: server.project,
+        agentToken: token,
+      );
+      closers.add(agent.close);
+      final current = await agent.agentToken.getCurrent();
+      expect(current.name, 'SDK tests');
+      expect(current.project.id, server.project);
+      final events = await agent.agentToken.listAuditEvents();
+      for (final event in events.data) {
+        expect(event.actor.id, current.id);
+      }
+    });
+
     test('a dry run creates nothing', () async {
       final orvano = newServer();
       final email = server.email('dry');

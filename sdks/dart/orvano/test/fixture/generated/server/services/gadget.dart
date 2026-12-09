@@ -13,10 +13,7 @@ class GadgetServerService {
   /// Get one gadget and its sprocket.
   ///
   /// Errors: `gadget.locked`.
-  Future<Sprocket> get(
-    String gadgetId, {
-    Future<void>? abortTrigger,
-  }) async {
+  Future<Sprocket> get(String gadgetId, {Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'gadget.get',

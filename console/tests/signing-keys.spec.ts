@@ -60,14 +60,16 @@ function section(page: Page) {
 }
 
 test.describe("project settings, signing keys", () => {
-  test("the section sits between API keys and Members", async ({ page }) => {
+  test("the section sits between Agent tokens and Members", async ({
+    page,
+  }) => {
     await page.goto(settings);
     await expect(section(page)).toBeVisible();
     const titles = await page
       .locator("main section > * h2, main section h2")
       .allTextContents();
     const at = titles.indexOf("Signing keys");
-    expect(titles[at - 1]).toBe("API keys");
+    expect(titles[at - 1]).toBe("Agent tokens");
     expect(titles[at + 1]).toBe("Members");
   });
 

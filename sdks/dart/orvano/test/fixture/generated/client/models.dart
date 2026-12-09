@@ -70,18 +70,14 @@ enum CreateWidgetTags {
 
 /// A size in a unit.
 final class Dimensions {
-  const Dimensions({
-    required this.width,
-    required this.height,
-    this.inValue,
-  });
+  const Dimensions({required this.width, required this.height, this.inValue});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory Dimensions.fromJson(Map<String, Object?> json) => Dimensions(
-        width: (json['width'] as num).toDouble(),
-        height: (json['height'] as num).toDouble(),
-        inValue: json['in'] as String?,
-      );
+    width: (json['width'] as num).toDouble(),
+    height: (json['height'] as num).toDouble(),
+    inValue: json['in'] as String?,
+  );
 
   final double width;
 
@@ -92,10 +88,10 @@ final class Dimensions {
 
   /// The JSON object the API takes.
   Map<String, Object?> toJson() => <String, Object?>{
-        'width': width,
-        'height': height,
-        if (inValue != null) 'in': inValue,
-      };
+    'width': width,
+    'height': height,
+    if (inValue != null) 'in': inValue,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -105,24 +101,19 @@ final class Dimensions {
       inValue == other.inValue;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        width,
-        height,
-        inValue,
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[width, height, inValue]);
 }
 
 final class DryRunEffects {
-  const DryRunEffects({
-    required this.events,
-    required this.sql,
-  });
+  const DryRunEffects({required this.events, required this.sql});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory DryRunEffects.fromJson(Map<String, Object?> json) => DryRunEffects(
-        events: (json['events'] as List<Object?>).map((e) => DryRunEvent.fromJson(e as Map<String, Object?>)).toList(),
-        sql: (json['sql'] as List<Object?>).map((e) => e as String).toList(),
-      );
+    events: (json['events'] as List<Object?>)
+        .map((e) => DryRunEvent.fromJson(e as Map<String, Object?>))
+        .toList(),
+    sql: (json['sql'] as List<Object?>).map((e) => e as String).toList(),
+  );
 
   final List<DryRunEvent> events;
 
@@ -135,23 +126,16 @@ final class DryRunEffects {
       jsonEquals(sql, other.sql);
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        jsonHash(events),
-        jsonHash(sql),
-      ]);
+  int get hashCode =>
+      Object.hashAll(<Object?>[jsonHash(events), jsonHash(sql)]);
 }
 
 final class DryRunEvent {
-  const DryRunEvent({
-    required this.type,
-    required this.payload,
-  });
+  const DryRunEvent({required this.type, required this.payload});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory DryRunEvent.fromJson(Map<String, Object?> json) => DryRunEvent(
-        type: json['type'] as String,
-        payload: json['payload'],
-      );
+  factory DryRunEvent.fromJson(Map<String, Object?> json) =>
+      DryRunEvent(type: json['type'] as String, payload: json['payload']);
 
   final String type;
 
@@ -164,10 +148,7 @@ final class DryRunEvent {
       jsonEquals(payload, other.payload);
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        type,
-        jsonHash(payload),
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[type, jsonHash(payload)]);
 }
 
 /// What a dry run would have done.
@@ -180,12 +161,15 @@ final class DryRunResult<T> {
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory DryRunResult.fromJson(Map<String, Object?> json, T Function(Object? result) readResult) => DryRunResult<T>(
-        dryRun: json['dry_run'] as bool,
-        status: json['status'] as int,
-        result: readResult(json['result']),
-        effects: DryRunEffects.fromJson(json['effects'] as Map<String, Object?>),
-      );
+  factory DryRunResult.fromJson(
+    Map<String, Object?> json,
+    T Function(Object? result) readResult,
+  ) => DryRunResult<T>(
+    dryRun: json['dry_run'] as bool,
+    status: json['status'] as int,
+    result: readResult(json['result']),
+    effects: DryRunEffects.fromJson(json['effects'] as Map<String, Object?>),
+  );
 
   final bool dryRun;
 
@@ -204,25 +188,16 @@ final class DryRunResult<T> {
       effects == other.effects;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        dryRun,
-        status,
-        jsonHash(result),
-        effects,
-      ]);
+  int get hashCode =>
+      Object.hashAll(<Object?>[dryRun, status, jsonHash(result), effects]);
 }
 
 final class Owner {
-  const Owner({
-    required this.id,
-    required this.name,
-  });
+  const Owner({required this.id, required this.name});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory Owner.fromJson(Map<String, Object?> json) => Owner(
-        id: json['id'] as String,
-        name: json['name'] as String?,
-      );
+  factory Owner.fromJson(Map<String, Object?> json) =>
+      Owner(id: json['id'] as String, name: json['name'] as String?);
 
   final String id;
 
@@ -230,30 +205,21 @@ final class Owner {
 
   @override
   bool operator ==(Object other) =>
-      other is Owner &&
-      id == other.id &&
-      name == other.name;
+      other is Owner && id == other.id && name == other.name;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        id,
-        name,
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[id, name]);
 }
 
 final class Part {
-  const Part({
-    required this.id,
-    required this.widgetId,
-    required this.count,
-  });
+  const Part({required this.id, required this.widgetId, required this.count});
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory Part.fromJson(Map<String, Object?> json) => Part(
-        id: json['id'] as String,
-        widgetId: json['widget_id'] as String,
-        count: json['count'] as int,
-      );
+    id: json['id'] as String,
+    widgetId: json['widget_id'] as String,
+    count: json['count'] as int,
+  );
 
   final String id;
 
@@ -269,11 +235,7 @@ final class Part {
       count == other.count;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[
-        id,
-        widgetId,
-        count,
-      ]);
+  int get hashCode => Object.hashAll(<Object?>[id, widgetId, count]);
 }
 
 /// A widget.
@@ -298,22 +260,28 @@ final class Widget {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory Widget.fromJson(Map<String, Object?> json) => Widget(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        status: WidgetStatus.fromJson(json['status'] as String),
-        shape: WidgetShape.fromJson(json['shape'] as String),
-        weight: (json['weight'] as num).toDouble(),
-        count: json['count'] as int,
-        archived: json['archived'] as bool,
-        createdAt: DateTime.parse(json['created_at'] as String),
-        expiresAt: json['expires_at'] == null ? null : DateTime.parse(json['expires_at'] as String),
-        owner: json['owner'] == null ? null : Owner.fromJson(json['owner'] as Map<String, Object?>),
-        partIds: (json['part_ids'] as List<Object?>).map((e) => e as String).toList(),
-        label: json['label'] as String,
-        metadata: json['metadata'],
-        note: json['note'] as String?,
-        dimensions: Dimensions.fromJson(json['dimensions'] as Map<String, Object?>),
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    status: WidgetStatus.fromJson(json['status'] as String),
+    shape: WidgetShape.fromJson(json['shape'] as String),
+    weight: (json['weight'] as num).toDouble(),
+    count: json['count'] as int,
+    archived: json['archived'] as bool,
+    createdAt: DateTime.parse(json['created_at'] as String),
+    expiresAt: json['expires_at'] == null
+        ? null
+        : DateTime.parse(json['expires_at'] as String),
+    owner: json['owner'] == null
+        ? null
+        : Owner.fromJson(json['owner'] as Map<String, Object?>),
+    partIds: (json['part_ids'] as List<Object?>)
+        .map((e) => e as String)
+        .toList(),
+    label: json['label'] as String,
+    metadata: json['metadata'],
+    note: json['note'] as String?,
+    dimensions: Dimensions.fromJson(json['dimensions'] as Map<String, Object?>),
+  );
 
   final String id;
 
@@ -357,8 +325,10 @@ final class Widget {
       weight == other.weight &&
       count == other.count &&
       archived == other.archived &&
-      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
-      expiresAt?.microsecondsSinceEpoch == other.expiresAt?.microsecondsSinceEpoch &&
+      createdAt.microsecondsSinceEpoch ==
+          other.createdAt.microsecondsSinceEpoch &&
+      expiresAt?.microsecondsSinceEpoch ==
+          other.expiresAt?.microsecondsSinceEpoch &&
       owner == other.owner &&
       jsonEquals(partIds, other.partIds) &&
       label == other.label &&
@@ -368,22 +338,22 @@ final class Widget {
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-        id,
-        name,
-        status,
-        shape,
-        weight,
-        count,
-        archived,
-        createdAt.microsecondsSinceEpoch,
-        expiresAt?.microsecondsSinceEpoch,
-        owner,
-        jsonHash(partIds),
-        label,
-        jsonHash(metadata),
-        note,
-        dimensions,
-      ]);
+    id,
+    name,
+    status,
+    shape,
+    weight,
+    count,
+    archived,
+    createdAt.microsecondsSinceEpoch,
+    expiresAt?.microsecondsSinceEpoch,
+    owner,
+    jsonHash(partIds),
+    label,
+    jsonHash(metadata),
+    note,
+    dimensions,
+  ]);
 }
 
 /// The values of `color` in `widget.list`.

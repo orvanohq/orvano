@@ -445,6 +445,7 @@ export class ApiMock {
     ],
     ["GET /v1/platforms", [{ status: 200, body: page([]) }]],
     ["GET /v1/api_keys", [{ status: 200, body: page([]) }]],
+    ["GET /v1/agent_tokens", [{ status: 200, body: page([]) }]],
     ["GET /v1/signing_keys", [{ status: 200, body: page([]) }]],
     ["GET /v1/audit_events", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/smtp", [{ status: 200, body: noSmtpSettings }]],

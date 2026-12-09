@@ -11,7 +11,17 @@ import { Input } from "@/components/ui/input";
  * The secret of a new key (spec 0013, AC-19): shown once in a read only field with "Copy" and a warning. It lives in
  * the dialog's state only; nothing writes it to the query cache or to browser storage.
  */
-export function ApiKeySecret({ secret }: { secret: string }) {
+export function ApiKeySecret({
+  secret,
+  label = "Secret key",
+  noun = "key",
+}: {
+  secret: string;
+  /** The field's label; an agent token says "Agent token" (spec 0033). */
+  label?: string;
+  /** What the secret is, in the warning and the copied notice. */
+  noun?: string;
+}) {
   const id = useId();
   const [copied, setCopied] = useState(false);
 
@@ -28,7 +38,7 @@ export function ApiKeySecret({ secret }: { secret: string }) {
   return (
     <div className="flex flex-col gap-3">
       <Field>
-        <FieldLabel htmlFor={`${id}-secret`}>Secret key</FieldLabel>
+        <FieldLabel htmlFor={`${id}-secret`}>{label}</FieldLabel>
         <div className="flex gap-2">
           <Input
             id={`${id}-secret`}
@@ -55,12 +65,12 @@ export function ApiKeySecret({ secret }: { secret: string }) {
               aria-hidden="true"
               className="mt-0.5 size-4 shrink-0 text-warning"
             />
-            This is the only time this key is shown. Store it somewhere safe.
+            This is the only time this {noun} is shown. Store it somewhere safe.
           </span>
         </FieldDescription>
       </Field>
       <p role="status" aria-live="polite" className="sr-only">
-        {copied ? "The key was copied." : ""}
+        {copied ? `The ${noun} was copied.` : ""}
       </p>
     </div>
   );

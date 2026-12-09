@@ -74,7 +74,7 @@ export class CliLoginService {
   /**
    * Look up a pending CLI sign in by the code its terminal shows.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   get(
     userCode: string,
@@ -98,7 +98,7 @@ export class CliLoginService {
   /**
    * Approve a CLI sign in: the CLI then acts as you, with your role.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   approve(
     userCode: string,
@@ -122,7 +122,7 @@ export class CliLoginService {
   /**
    * Deny a CLI sign in: the CLI gets no token.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deny(
     userCode: string,
@@ -207,7 +207,7 @@ export class CliLoginDryRun {
   /**
    * Approve a CLI sign in: the CLI then acts as you, with your role.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   approve(
     userCode: string,
@@ -231,7 +231,7 @@ export class CliLoginDryRun {
   /**
    * Deny a CLI sign in: the CLI gets no token.
    *
-   * Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_login_decided`, `auth.cli_login_not_found`, `auth.cli_login_throttled`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deny(
     userCode: string,

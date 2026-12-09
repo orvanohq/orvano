@@ -9,8 +9,8 @@ import '../../client/models.dart';
 /// The `user` operations.
 class UserServerService {
   UserServerService(Transport transport)
-      : _transport = transport,
-        _dryRun = UserServerDryRun(transport);
+    : _transport = transport,
+      _dryRun = UserServerDryRun(transport);
 
   final Transport _transport;
   final UserServerDryRun _dryRun;
@@ -21,7 +21,7 @@ class UserServerService {
   /// List the project's users, newest first. Search by user ID or part of the email, and filter by label or blocked.
   ///
   /// Needs the scope auth.read.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [limit] How many items the page holds at most.
   /// [cursor] The next_cursor of the previous page. Leave it out for the first page.
@@ -56,7 +56,10 @@ class UserServerService {
         abortTrigger: abortTrigger,
       ),
     );
-    return Page.fromJson(json as Map<String, Object?>, (item) => User.fromJson(item as Map<String, Object?>));
+    return Page.fromJson(
+      json as Map<String, Object?>,
+      (item) => User.fromJson(item as Map<String, Object?>),
+    );
   }
 
   /// Every item of [list], page after page.
@@ -67,13 +70,22 @@ class UserServerService {
     int? limit,
     Future<void>? abortTrigger,
   }) {
-    return walkPages((cursor) => list(search: search, label: label, blocked: blocked, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
+    return walkPages(
+      (cursor) => list(
+        search: search,
+        label: label,
+        blocked: blocked,
+        limit: limit,
+        abortTrigger: abortTrigger,
+        cursor: cursor,
+      ),
+    );
   }
 
   /// Create an end user of the project, with an optional email. Users from sign in methods are created by those methods.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
   Future<User> create({
     String? email,
     List<String>? labels,
@@ -106,11 +118,8 @@ class UserServerService {
   /// Get one of the project's users.
   ///
   /// Needs the scope auth.read.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
-  Future<User> get(
-    String userId, {
-    Future<void>? abortTrigger,
-  }) async {
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  Future<User> get(String userId, {Future<void>? abortTrigger}) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'user.get',
@@ -134,7 +143,7 @@ class UserServerService {
   /// Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
   Future<User> update(
     String userId, {
     String? email,
@@ -153,7 +162,9 @@ class UserServerService {
       throw ArgumentError('Pass email or clearEmail, not both.');
     }
     if (emailVerified != null && clearEmailVerified) {
-      throw ArgumentError('Pass emailVerified or clearEmailVerified, not both.');
+      throw ArgumentError(
+        'Pass emailVerified or clearEmailVerified, not both.',
+      );
     }
     if (password != null && clearPassword) {
       throw ArgumentError('Pass password or clearPassword, not both.');
@@ -194,7 +205,7 @@ class UserServerService {
   /// Delete a user with their sessions, email links, sign in codes and Google or Apple accounts.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
   Future<void> delete(
     String userId, {
     String? idempotencyKey,
@@ -222,7 +233,7 @@ class UserServerService {
   /// Remove one of the user's Google or Apple accounts. A user with no email keeps at least one.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
   Future<void> deleteIdentity(
     String userId,
     String identityId, {
@@ -233,7 +244,8 @@ class UserServerService {
       ApiCall(
         operation: 'user.delete_identity',
         method: 'DELETE',
-        path: '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
+        path:
+            '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -251,7 +263,7 @@ class UserServerService {
   /// List the user's live sessions, newest first.
   ///
   /// Needs the scope auth.read.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
   ///
   /// [limit] How many items the page holds at most.
   /// [cursor] The next_cursor of the previous page. Leave it out for the first page.
@@ -281,7 +293,10 @@ class UserServerService {
         abortTrigger: abortTrigger,
       ),
     );
-    return Page.fromJson(json as Map<String, Object?>, (item) => UserSession.fromJson(item as Map<String, Object?>));
+    return Page.fromJson(
+      json as Map<String, Object?>,
+      (item) => UserSession.fromJson(item as Map<String, Object?>),
+    );
   }
 
   /// Every item of [listSessions], page after page.
@@ -290,14 +305,21 @@ class UserServerService {
     int? limit,
     Future<void>? abortTrigger,
   }) {
-    return walkPages((cursor) => listSessions(userId, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
+    return walkPages(
+      (cursor) => listSessions(
+        userId,
+        limit: limit,
+        abortTrigger: abortTrigger,
+        cursor: cursor,
+      ),
+    );
   }
 
   /// Start a session for a user your backend has already checked (custom sign in). The answer holds the user's access token and refresh token; hand them to the user's app.
   ///
   /// Needs the scope auth.write.
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
   Future<UserTokens> createSession(
     String userId, {
     String? ip,
@@ -331,7 +353,7 @@ class UserServerService {
   /// End every session of the user in this project, such as after your backend changed their password. Their tokens are refused from the next request.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
   Future<void> endSessions(
     String userId, {
     String? idempotencyKey,
@@ -359,7 +381,7 @@ class UserServerService {
   /// End one session of the user. Its tokens are refused from the next request.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
   Future<void> endSession(
     String userId,
     String sessionId, {
@@ -370,7 +392,8 @@ class UserServerService {
       ApiCall(
         operation: 'user.end_session',
         method: 'DELETE',
-        path: '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
+        path:
+            '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -395,7 +418,7 @@ class UserServerDryRun {
   /// Create an end user of the project, with an optional email. Users from sign in methods are created by those methods.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`.
   Future<DryRunResult<User>> create({
     String? email,
     List<String>? labels,
@@ -421,13 +444,16 @@ class UserServerDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
+    return DryRunResult.fromJson(
+      json as Map<String, Object?>,
+      (result) => User.fromJson(result as Map<String, Object?>),
+    );
   }
 
   /// Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.busy`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.email_taken`, `user.not_found`.
   Future<DryRunResult<User>> update(
     String userId, {
     String? email,
@@ -445,7 +471,9 @@ class UserServerDryRun {
       throw ArgumentError('Pass email or clearEmail, not both.');
     }
     if (emailVerified != null && clearEmailVerified) {
-      throw ArgumentError('Pass emailVerified or clearEmailVerified, not both.');
+      throw ArgumentError(
+        'Pass emailVerified or clearEmailVerified, not both.',
+      );
     }
     if (password != null && clearPassword) {
       throw ArgumentError('Pass password or clearPassword, not both.');
@@ -480,13 +508,16 @@ class UserServerDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
+    return DryRunResult.fromJson(
+      json as Map<String, Object?>,
+      (result) => User.fromJson(result as Map<String, Object?>),
+    );
   }
 
   /// Delete a user with their sessions, email links, sign in codes and Google or Apple accounts.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
   Future<DryRunResult<void>> delete(
     String userId, {
     Future<void>? abortTrigger,
@@ -514,7 +545,7 @@ class UserServerDryRun {
   /// Remove one of the user's Google or Apple accounts. A user with no email keeps at least one.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.identity_not_found`, `user.last_sign_in_method`, `user.not_found`.
   Future<DryRunResult<void>> deleteIdentity(
     String userId,
     String identityId, {
@@ -524,7 +555,8 @@ class UserServerDryRun {
       ApiCall(
         operation: 'user.delete_identity',
         method: 'DELETE',
-        path: '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
+        path:
+            '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -544,7 +576,7 @@ class UserServerDryRun {
   ///
   /// Needs the scope auth.write.
   /// Shows a secret once. Do not log or store the answer.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `auth.user_blocked`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
   Future<DryRunResult<UserTokens>> createSession(
     String userId, {
     String? ip,
@@ -571,13 +603,16 @@ class UserServerDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
+    return DryRunResult.fromJson(
+      json as Map<String, Object?>,
+      (result) => UserTokens.fromJson(result as Map<String, Object?>),
+    );
   }
 
   /// End every session of the user in this project, such as after your backend changed their password. Their tokens are refused from the next request.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
   Future<DryRunResult<void>> endSessions(
     String userId, {
     Future<void>? abortTrigger,
@@ -605,7 +640,7 @@ class UserServerDryRun {
   /// End one session of the user. Its tokens are refused from the next request.
   ///
   /// Needs the scope auth.write.
-  /// Errors: `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`, `user_session.not_found`.
   Future<DryRunResult<void>> endSession(
     String userId,
     String sessionId, {
@@ -615,7 +650,8 @@ class UserServerDryRun {
       ApiCall(
         operation: 'user.end_session',
         method: 'DELETE',
-        path: '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
+        path:
+            '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,

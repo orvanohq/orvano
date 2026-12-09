@@ -2,6 +2,20 @@
 
 import type { ProjectId } from "../client/models.ts";
 
+export type AccountId = `acc_${string}`;
+
+export type AgentTokenId = `agt_${string}`;
+
+export type AgentTokenIssuer = {
+  id: AccountId;
+  name: string | null;
+};
+
+export type AgentTokenProject = {
+  id: ProjectId;
+  name: string;
+};
+
 export type ApiKey = {
   id: ApiKeyId;
   project_id: ProjectId;
@@ -19,6 +33,45 @@ export type ApiKey = {
 
 export type ApiKeyId = `key_${string}`;
 
+export type AuditActor = {
+  type: AuditActorType | (string & {});
+  id: string | null;
+  name: string | null;
+};
+
+export type AuditActorType =
+  | "system"
+  | "account"
+  | "user"
+  | "api_key"
+  | "agent"
+  | "anonymous";
+
+export type AuditDiff = {
+  before: unknown;
+  after: unknown;
+};
+
+export type AuditEvent = {
+  id: AuditEventId;
+  occurred_at: string;
+  actor: AuditActor;
+  action: string;
+  target: AuditTarget;
+  organization_id: OrganizationId | null;
+  project_id: ProjectId | null;
+  diff: AuditDiff | null;
+  ip: string | null;
+  request_id: RequestId | null;
+};
+
+export type AuditEventId = `aud_${string}`;
+
+export type AuditTarget = {
+  type: string;
+  id: string | null;
+};
+
 export type CreateUserRequest = {
   email?: string | null;
   labels?: string[] | null;
@@ -28,6 +81,28 @@ export type CreateUserSessionRequest = {
   ip?: string | null;
   user_agent?: string | null;
 };
+
+export type CurrentAgentToken = {
+  id: AgentTokenId;
+  project_id: ProjectId;
+  name: string;
+  scopes: string[];
+  dry_run_only: boolean;
+  secret_hint: string;
+  status: string;
+  issued_by: AgentTokenIssuer;
+  expires_at: string;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+  last_used_at: string | null;
+  created_at: string;
+  updated_at: string;
+  project: AgentTokenProject;
+};
+
+export type OrganizationId = `org_${string}`;
+
+export type RequestId = `req_${string}`;
 
 export type UpdateUserRequest = {
   email?: string | null;

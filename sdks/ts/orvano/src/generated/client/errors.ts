@@ -5,6 +5,18 @@
  * A newer server may answer others, so any string is allowed too.
  */
 export type OrvanoErrorCode =
+  /** This token may only dry run */
+  | "agent_token.dry_run_only"
+  /** Agent token expired */
+  | "agent_token.expired"
+  /** Agent token not valid */
+  | "agent_token.invalid"
+  /** Issuer no longer a member */
+  | "agent_token.issuer_inactive"
+  /** Too many unknown tokens */
+  | "agent_token.lookups_limited"
+  /** Agent token revoked */
+  | "agent_token.revoked"
   /** API key expired */
   | "api_key.expired"
   /** API key not valid */
@@ -63,6 +75,8 @@ export type OrvanoErrorCode =
   | "auth.refresh_token_reused"
   /** Sign in required */
   | "auth.required"
+  /** Your role can't do this */
+  | "auth.role_required"
   /** This key lacks a scope */
   | "auth.scope_required"
   /** Session ended */

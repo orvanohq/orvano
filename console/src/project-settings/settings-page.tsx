@@ -6,6 +6,7 @@ import { useProject } from "@/projects/projects";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
+import { AgentTokensSection } from "./agent-tokens-section";
 import { ApiKeysSection } from "./api-keys-section";
 import { DeleteSection } from "./delete-section";
 import { GeneralSection } from "./general-section";
@@ -16,7 +17,7 @@ import { SigningKeysSection } from "./signing-keys-section";
 const item = serviceNav.settings;
 
 /**
- * `/console/project/settings/` (spec 0012, AC-17): General, Platforms, API keys (spec 0013), Members (read only)
+ * `/console/project/settings/` (spec 0012, AC-17): General, Platforms, API keys (spec 0013), Agent tokens (spec 0033), Members (read only)
  * and, for an admin, Delete project. The guard has already loaded the project.
  */
 export function SettingsPage() {
@@ -33,6 +34,7 @@ export function SettingsPage() {
       <GeneralSection project={project.data} />
       <PlatformsSection project={id} />
       <ApiKeysSection project={id} />
+      <AgentTokensSection project={id} />
       <SigningKeysSection project={id} />
       <MembersSection />
       {isAdmin && <DeleteSection project={project.data} />}

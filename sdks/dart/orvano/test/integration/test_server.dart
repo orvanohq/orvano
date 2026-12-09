@@ -17,6 +17,7 @@ final class TestServer {
     this.oauthProviders,
     this.oidcUrl,
     this.appScheme,
+    this.agentToken,
   );
 
   /// Reads the file named by `ORVANO_TEST_SERVER`, else `.sdk-test-server.json` at the repo root.
@@ -41,12 +42,16 @@ final class TestServer {
       (json['oauth_providers'] as String? ?? '').split(' '),
       json['oidc_url'] as String?,
       json['app_scheme'] as String?,
+      json['agent_token'] as String?,
     );
   }
 
   final String url;
   final String project;
   final String serverKey;
+
+  /// An agent token holding `database.read` (spec 0033), when the server minted one.
+  final String? agentToken;
   final String mailpitUrl;
   final String redirectUrl;
 
