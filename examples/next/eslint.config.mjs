@@ -12,6 +12,8 @@ export default defineConfig([
     },
   },
   globalIgnores([
+    // Written by orvano types (spec 0036): compiled by typecheck, never linted.
+    "orvano-types.ts",
     ".next/**",
     "next-env.d.ts",
     "test-results/**",

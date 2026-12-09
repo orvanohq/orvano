@@ -45,6 +45,8 @@ internal static class SchemaEndpoints
             .WithName("table.get")
             .WithSummary("Get one table of the project with its columns and indexes.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound);
+
+        Types.TypeEndpoints.Map(db);
     }
 
     private static async Task<Ok<SchemaBody>> GetSchemaAsync(ITenantContext tenant, NpgsqlDataSource database, CancellationToken cancellationToken)

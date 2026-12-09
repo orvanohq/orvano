@@ -296,6 +296,13 @@ export type DbRowCount = {
   count: number;
 };
 
+export type DbTypes = {
+  lang: string;
+  schema_version: number;
+  file_name: string;
+  content: string;
+};
+
 export type DryRunEffects = {
   events: DryRunEvent[];
   sql: string[];

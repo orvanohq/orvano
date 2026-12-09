@@ -19,6 +19,7 @@ import {
 import { createAdminClient } from "../../src/server.ts";
 import { createServerClientWith } from "../../src/next/server-client.ts";
 import { Jar } from "../next/support.ts";
+import type { Database } from "../../../../../examples/next/orvano-types.ts";
 
 type TestServer = {
   url: string;
@@ -400,6 +401,92 @@ test(
     for (const event of events.data) {
       assert.equal(event.actor.id, current.id);
     }
+  },
+);
+
+/** `schema.types` as the SDK test server's database.read agent token gets it (spec 0036). */
+async function liveTypes(lang: "ts" | "dart"): Promise<string> {
+  const { url, project, agent_token } = config();
+  assert.ok(agent_token, "the SDK test server prints an agent_token");
+  const answer = await fetch(`${url}/v1/db/types?lang=${lang}`, {
+    headers: {
+      Authorization: `Bearer ${agent_token}`,
+      "Orvano-Project": project,
+    },
+  });
+  assert.equal(answer.status, 200);
+  return ((await answer.json()) as { content: string }).content;
+}
+
+/** A file without its first line, the header naming the schema version. */
+function afterHeader(text: string): string {
+  return text.slice(text.indexOf("\n") + 1);
+}
+
+test(
+  "the committed Next.js sample types equal what schema.types answers (spec 0036, AC-16)",
+  { skip },
+  async () => {
+    const committed = readFileSync(
+      resolve(repoRoot, "examples/next/orvano-types.ts"),
+      "utf8",
+    );
+    assert.equal(afterHeader(await liveTypes("ts")), afterHeader(committed));
+  },
+);
+
+test(
+  "a typed client queries its own notes through db.from (spec 0036)",
+  { skip },
+  async () => {
+    const { url, project } = config();
+    const client = createClient<Database>({ url, project, storage: null });
+    await client.auth.signUpWithPassword({ email: newEmail(), password });
+    const notes = client.db.from("notes");
+
+    const first = await notes.insert({ title: "first" });
+    assert.equal(first.done, false);
+    const [second, third] = await notes
+      .select("id,title,done")
+      .insertMany([{ title: "second", done: true }, { title: "third" }]);
+    assert.deepEqual(Object.keys(second ?? {}).sort(), ["done", "id", "title"]);
+
+    const done = await notes.eq("done", true).select("id,title");
+    assert.deepEqual(done.data, [{ id: second?.id, title: "second" }]);
+
+    const ordered = await notes.order("title", { desc: true }).limit(2);
+    assert.deepEqual(
+      ordered.data.map((note) => note.title),
+      ["third", "second"],
+    );
+    const titles: string[] = [];
+    for await (const note of notes.order("title").limit(1).all()) {
+      titles.push(note.title);
+    }
+    assert.deepEqual(titles, ["first", "second", "third"]);
+    assert.equal(await notes.contains("title", "ir").count(), 2);
+    assert.equal(
+      await notes
+        .in("title", ["first", "third"])
+        .isNull("owner_id", false)
+        .count(),
+      2,
+    );
+    assert.equal(
+      await notes.gt("created_at", new Date(Date.now() - 3_600_000)).count(),
+      3,
+    );
+
+    const changed = await notes.update(first.id, { done: true });
+    assert.equal(changed.done, true);
+    assert.equal((await notes.find(third?.id ?? ""))?.title, "third");
+    await notes.delete(first.id);
+    assert.equal(await notes.find(first.id), null);
+
+    // Another user's typed client sees none of them.
+    const other = createClient<Database>({ url, project, storage: null });
+    await other.auth.signUpWithPassword({ email: newEmail(), password });
+    assert.equal(await other.db.from("notes").count(), 0);
   },
 );
 

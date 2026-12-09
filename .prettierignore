@@ -22,6 +22,11 @@ website/src/styles/tokens.css
 sdks/ts/*/src/generated/
 sdks/ts/*/test/fixture/
 
+# Written by orvano types (spec 0036): the goldens, their docs copies and the samples' types. They still compile in their jobs.
+sdks/ts/orvano/test/types/orvano-types.ts
+website/samples/typescript/orvano-types.ts
+examples/next/orvano-types.ts
+
 # Written by dart pub get (the Dart docs samples, spec 0020).
 .dart_tool/
 

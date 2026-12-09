@@ -11,4 +11,5 @@ export 'src/client/session.dart'
     show AuthEvent, AuthSession, AuthState, OrvanoSession;
 export 'src/client/session_storage.dart';
 export 'src/core/core.dart';
+export 'src/db/db.dart';
 export 'src/generated/client/client.dart';

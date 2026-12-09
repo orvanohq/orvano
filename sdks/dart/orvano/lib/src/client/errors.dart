@@ -145,3 +145,20 @@ final class OrvanoSessionStorageException extends OrvanoException {
   @override
   String toString() => 'OrvanoSessionStorageException(${cause.runtimeType})';
 }
+
+/// A create made its row (or rows), but the caller may create and not read, so the answer holds only the IDs (spec
+/// 0036, AC-11). The rows exist; a retry with the same idempotency key answers the same. Use `insertId` for tables
+/// the caller writes to but cannot read. [toString] prints only the count.
+final class OrvanoRowHiddenException extends OrvanoException {
+  /// A hidden create.
+  const OrvanoRowHiddenException(this.ids, this.results);
+
+  /// Every new row's ID, in input order.
+  final List<String> ids;
+
+  /// Each answered row: the full row when readable, `{id}` when hidden, in input order.
+  final List<Map<String, Object?>> results;
+
+  @override
+  String toString() => 'OrvanoRowHiddenException(${ids.length} created)';
+}

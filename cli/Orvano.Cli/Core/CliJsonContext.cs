@@ -33,6 +33,9 @@ internal sealed record CliLoginToken(
 
 internal sealed record ProjectBody(string Id, string Name);
 
+/// <summary>Spec 0036: <c>schema.types</c>, a generated types file.</summary>
+internal sealed record DbTypes(string Lang, int SchemaVersion, string FileName, string Content);
+
 internal sealed record ProjectPage(IReadOnlyList<ProjectBody> Data, string? NextCursor);
 
 internal sealed record MigrationWarning(int Operation, string Kind, string Target, string Message);
@@ -272,6 +275,7 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(PlanMigrationRequest))]
 [JsonSerializable(typeof(ApplyMigrationRequest))]
 [JsonSerializable(typeof(SchemaBody))]
+[JsonSerializable(typeof(DbTypes))]
 [JsonSerializable(typeof(DryRunEnvelope))]
 [JsonSerializable(typeof(ApiProblem))]
 [JsonSerializable(typeof(CredentialsFile))]

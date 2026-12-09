@@ -1,0 +1,65 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
+
+namespace Orvano.Modules.Database.Types;
+
+/// <summary>A generated types file for the project's schema.</summary>
+/// <param name="Lang">The language: <c>ts</c> or <c>dart</c>.</param>
+/// <param name="SchemaVersion">The schema version the file was generated from (0 before any migration).</param>
+/// <param name="FileName">The usual file name: <c>orvano-types.ts</c> or <c>orvano_types.dart</c>.</param>
+/// <param name="Content">The file's text, with <c>\n</c> line ends and one final newline. Its first line names the schema version.</param>
+internal sealed record DbTypes(string Lang, int SchemaVersion, string FileName, string Content);
+
+/// <summary><c>GET /v1/db/types</c> (spec 0036, AC-1): the project's row types in TypeScript or Dart.</summary>
+internal static class TypeEndpoints
+{
+    public static void Map(RouteGroupBuilder db)
+    {
+        db.MapGet("/types", GetTypesAsync)
+            .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.DatabaseRead)
+            .WithName("schema.types")
+            .WithSummary("Generate the project's row types from its live schema, as a TypeScript (lang=ts) or Dart (lang=dart) file. This is what `orvano types` writes.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+    }
+
+    private static async Task<Results<Ok<DbTypes>, ProblemResult>> GetTypesAsync(
+        [FromQuery(Name = "lang"), Required] string? lang,
+        HttpContext context,
+        ITenantContext tenant,
+        ISchemaTypes types,
+        CancellationToken cancellationToken)
+    {
+        var sent = context.Request.Query["lang"];
+        if (sent.Count == 0)
+        {
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "lang", "required", "lang is required: ts or dart."));
+        }
+
+        TypesLanguage? language = sent.Count == 1 ? lang switch
+        {
+            "ts" => TypesLanguage.TypeScript,
+            "dart" => TypesLanguage.Dart,
+            _ => null,
+        } : null;
+        if (language is not { } chosen)
+        {
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "lang", "invalid_value", "lang is ts or dart, given once."));
+        }
+
+        var projectId = tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");
+        var generated = await types.GenerateAsync(projectId, chosen, cancellationToken).ConfigureAwait(false);
+        context.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(new DbTypes(sent[0]!, generated.SchemaVersion, generated.FileName, generated.Content));
+    }
+}

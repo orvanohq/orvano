@@ -2,11 +2,16 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:orvano/orvano.dart';
 import 'package:orvano/server.dart' show OrvanoServer;
 import 'package:test/test.dart';
 
+// The Flutter sample's committed types, the file schema.types must equal (spec 0036, AC-16).
+// ignore: avoid_relative_lib_imports
+import '../../../../../examples/flutter/lib/orvano_types.dart';
 import 'test_server.dart';
 
 /// A storage the tests can read and change by hand.
@@ -193,6 +198,94 @@ void main() {
       final (other, _, _, _) = await signedUp('rows-other');
       expect((await other.row.count('notes')).count, 0);
     });
+
+    test(
+      'the committed Flutter sample types equal schema.types (spec 0036, AC-16)',
+      () async {
+        final answer = await http.get(
+          Uri.parse('${server.url}/v1/db/types?lang=dart'),
+          headers: {
+            'Authorization': 'Bearer ${server.agentToken}',
+            'Orvano-Project': server.project,
+          },
+        );
+        expect(answer.statusCode, 200);
+        final live =
+            (jsonDecode(answer.body) as Map<String, Object?>)['content']!
+                as String;
+        final committed = File(
+          '../../../examples/flutter/lib/orvano_types.dart',
+        ).readAsStringSync();
+        String afterHeader(String text) =>
+            text.substring(text.indexOf('\n') + 1);
+        expect(afterHeader(live), afterHeader(committed));
+      },
+    );
+
+    test(
+      'a typed query reads and writes the user\'s own notes (spec 0036)',
+      () async {
+        final (orvano, _, _, _) = await signedUp('typed');
+        final notes = orvano.db.table(Tables.notes);
+
+        final first = await notes.insert(const NoteInsert(title: 'first'));
+        expect(first.ownerId, orvano.session.user!.id);
+        expect(first.done, isFalse);
+        final [second, third] = await notes.insertMany(const [
+          NoteInsert(title: 'second', done: true),
+          NoteInsert(title: 'third'),
+        ]);
+
+        final done = await notes.where(Tables.notes.done.eq(true)).get();
+        expect(done.map((note) => note.id), [second.id]);
+        final titles = await notes
+            .order(Tables.notes.title, desc: true)
+            .limit(1)
+            .all()
+            .map((note) => note.title)
+            .toList();
+        expect(titles, ['third', 'second', 'first']);
+        expect(await notes.where(Tables.notes.title.contains('ir')).count(), 2);
+        expect(
+          await notes
+              .where(
+                Tables.notes.createdAt.gt(
+                  DateTime.now().subtract(const Duration(hours: 1)),
+                ),
+              )
+              .count(),
+          3,
+        );
+
+        final changed = await notes.update(
+          first.id,
+          const NoteUpdate(done: true),
+        );
+        expect(changed.done, isTrue);
+        final cleared = await notes.update(
+          first.id,
+          NoteUpdate(clear: {Tables.notes.done}),
+        );
+        expect(cleared.done, isNull);
+        expect((await notes.find(third.id))?.title, 'third');
+        await notes.delete(first.id);
+        expect(await notes.find(first.id), isNull);
+
+        // The map builder reads the same rows.
+        final maps = await orvano.db
+            .from('notes')
+            .select('title')
+            .order('title')
+            .get();
+        expect(maps, [
+          {'title': 'second'},
+          {'title': 'third'},
+        ]);
+
+        final (other, _, _, _) = await signedUp('typed-other');
+        expect(await other.db.table(Tables.notes).count(), 0);
+      },
+    );
 
     test('signs up, holds the session in storage and reads it back', () async {
       final (orvano, storage, email, _) = await signedUp('signup');

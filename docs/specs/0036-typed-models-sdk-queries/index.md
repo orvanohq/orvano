@@ -1,7 +1,7 @@
 # 0036. Typed models and SDK queries: one server side type generator behind `/v1/db/types`, and a chained query builder in both SDKs over the Rows API
 
 **Date**: 2026-12-09
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

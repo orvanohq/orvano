@@ -124,6 +124,10 @@ internal static class CliErrors
         new("cli.project_mismatch", $"This agent token belongs to project {tokenProject}, not {given}.",
             $"Leave the project out, or name {tokenProject}: an agent token acts only in its own project.", ExitCodes.Usage);
 
+    /// <summary>Spec 0036: a flag names something the command cannot use, such as <c>--out</c> naming a folder.</summary>
+    public static CliException InputInvalid(string detail, string hint) =>
+        new("cli.input_invalid", detail, hint, ExitCodes.Invalid);
+
     public static CliException NotLinked() =>
         new("cli.not_linked", "No project is chosen for this command.", "Run orvano link in your project's folder, or pass --project or set ORVANO_PROJECT.", ExitCodes.Usage);
 

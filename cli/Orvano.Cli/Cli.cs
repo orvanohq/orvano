@@ -3,6 +3,7 @@ using Orvano.Cli.Commands.AgentTokens;
 using Orvano.Cli.Commands.Auth;
 using Orvano.Cli.Commands.Db;
 using Orvano.Cli.Commands.Link;
+using Orvano.Cli.Commands.Types;
 using Orvano.Cli.Core;
 
 namespace Orvano.Cli;
@@ -15,7 +16,7 @@ internal static class Cli
 {
     public static RootCommand Build(CliHost host)
     {
-        var root = new RootCommand("The Orvano command line: sign in, link a folder to a project, run database migrations and manage agent tokens.");
+        var root = new RootCommand("The Orvano command line: sign in, link a folder to a project, run database migrations, generate row types and manage agent tokens.");
         root.Add(GlobalOptions.Json);
         root.Add(GlobalOptions.DryRun);
         root.Add(GlobalOptions.NoInput);
@@ -26,6 +27,7 @@ internal static class Cli
         root.Add(WhoamiCommand.Create(host));
         root.Add(LinkCommand.Create(host));
         root.Add(DbCommands.Create(host));
+        root.Add(TypesCommand.Create(host));
         root.Add(AgentTokenCommands.Create(host));
         return root;
     }

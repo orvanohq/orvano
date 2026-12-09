@@ -220,5 +220,11 @@ export default defineConfig([
       globals: { ...globals.node },
     },
   },
-  globalIgnores(["dist/**", "src/generated/**", "test/fixture/generated/**"]),
+  globalIgnores([
+    "dist/**",
+    "src/generated/**",
+    "test/fixture/generated/**",
+    // The golden file orvano types writes (spec 0036): compiled by typecheck, never linted or formatted.
+    "test/types/orvano-types.ts",
+  ]),
 ]);

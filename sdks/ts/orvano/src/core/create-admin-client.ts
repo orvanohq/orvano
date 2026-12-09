@@ -6,6 +6,8 @@ import {
   type ServerServices,
 } from "../generated/server/index.ts";
 import { createTransport } from "./create-transport.ts";
+import type { AnyDatabase, GenericDatabase } from "./db/database.ts";
+import { createDb, type DbClient } from "./db/db.ts";
 import { OrvanoError } from "./errors.ts";
 import { isAppRuntime } from "./runtime.ts";
 
@@ -45,7 +47,16 @@ export const serverOnlyMessage =
 const agentTokenPattern = /^ora_[0-9a-hjkmnp-tv-z]{48}$/;
 
 /** Builds a server client with a server key or an agent token. It keeps no session and stores nothing. */
-export function createAdminClient(options: AdminClientOptions): ServerServices {
+/** A server client: every server service, and `db`, the query builder typed by `D` (spec 0036). */
+export type AdminClient<D extends GenericDatabase = AnyDatabase> =
+  ServerServices & {
+    /** Chained, typed queries on the project's tables, with the key's or agent's access. */
+    readonly db: DbClient<D>;
+  };
+
+export function createAdminClient<D extends GenericDatabase = AnyDatabase>(
+  options: AdminClientOptions,
+): AdminClient<D> {
   if (isAppRuntime()) {
     throw new OrvanoError(serverOnlyMessage);
   }
@@ -75,7 +86,7 @@ export function createAdminClient(options: AdminClientOptions): ServerServices {
   }
 
   const authorization = { Authorization: `Bearer ${secret}` };
-  return createServerServices(
+  const services = createServerServices(
     createTransport({
       url: options.url,
       project: options.project,
@@ -87,4 +98,5 @@ export function createAdminClient(options: AdminClientOptions): ServerServices {
       },
     }),
   );
+  return { ...services, db: createDb<D>(services.row) };
 }

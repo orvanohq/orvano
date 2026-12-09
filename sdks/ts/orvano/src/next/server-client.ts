@@ -12,6 +12,8 @@ import { createTransport, type Credential } from "../core/create-transport.ts";
 import type { EmailLinkResult } from "../core/email-link.ts";
 import { OrvanoApiError, OrvanoError } from "../core/errors.ts";
 import { isTokenBody, sessionOperations } from "../core/session.ts";
+import type { AnyDatabase, GenericDatabase } from "../core/db/database.ts";
+import { createDb, type DbClient } from "../core/db/db.ts";
 import type { ApiCall } from "../core/transport.ts";
 import { serverConfig, type NextConfig, type NextOptions } from "./config.ts";
 import { forwardingHeaders, type HeaderSource } from "./forwarding.ts";
@@ -60,14 +62,17 @@ export type ServerSession = {
 };
 
 /** A user client for the request being served. */
-export type ServerClient = ClientServices & {
-  readonly session: ServerSession;
-  /**
-   * Handles an Orvano email link from a URL, query, form or `searchParams`: signs in with a magic link (writing the
-   * cookies), verifies an email, or answers a reset token. Answers `null` when there is no token.
-   */
-  handleEmailLink(input: EmailLinkInput): Promise<EmailLinkResult | null>;
-};
+export type ServerClient<D extends GenericDatabase = AnyDatabase> =
+  ClientServices & {
+    /** Chained, typed queries on the project's tables as the signed in user (spec 0036). */
+    readonly db: DbClient<D>;
+    readonly session: ServerSession;
+    /**
+     * Handles an Orvano email link from a URL, query, form or `searchParams`: signs in with a magic link (writing the
+     * cookies), verifies an email, or answers a reset token. Answers `null` when there is no token.
+     */
+    handleEmailLink(input: EmailLinkInput): Promise<EmailLinkResult | null>;
+  };
 
 const userAgentLimit = 512;
 
@@ -116,10 +121,10 @@ const readSession = cache(
 );
 
 /** Builds a server client on a request scope; `createServerClient` passes Next's. */
-export function createServerClientWith(
+export function createServerClientWith<D extends GenericDatabase = AnyDatabase>(
   scope: RequestScope,
   options?: NextOptions,
-): ServerClient {
+): ServerClient<D> {
   const config = serverConfig(options);
 
   const write = async (change: (writer: CookieWriter) => void) => {
@@ -199,6 +204,7 @@ export function createServerClientWith(
 
   return {
     ...services,
+    db: createDb<D>(services.row),
     session: serverSession(scope, config, services, write, forwarded),
     handleEmailLink: (input) => handleEmailLink(services, input),
   };
