@@ -17,7 +17,7 @@ public sealed class ReaderTests
     {
         var contract = ReadReal();
 
-        Assert.Equal(134, contract.Operations.Count);
+        Assert.Equal(135, contract.Operations.Count);
         Assert.All(contract.Operations, o => Assert.Equal($"{o.Group}.{o.Method}", o.Id));
     }
 
