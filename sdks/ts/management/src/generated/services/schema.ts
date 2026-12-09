@@ -2,7 +2,7 @@
 
 import type { CallOptions, Transport } from "orvano";
 
-import type { ProjectId, Schema } from "../models.ts";
+import type { ProjectId, Schema, SchemaStats } from "../models.ts";
 
 /** The `schema` operations. */
 export class SchemaService {
@@ -24,6 +24,29 @@ export class SchemaService {
         operation: "schema.get",
         method: "GET",
         path: "/v1/db/schema",
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Get every table's estimated row count, from Postgres statistics.
+   *
+   * Needs the role viewer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+   */
+  stats(options: CallOptions & { project: ProjectId }): Promise<SchemaStats> {
+    return this.#transport.request<SchemaStats>(
+      {
+        operation: "schema.stats",
+        method: "GET",
+        path: "/v1/db/schema/stats",
         authenticated: true,
         projectScope: "required",
         project: options.project,
