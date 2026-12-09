@@ -10,6 +10,16 @@ import {
 } from "./fixtures";
 import { answerPlan, migrationsPath, review, tablePath } from "./database";
 import { hydrated, path, projectPath } from "./helpers";
+import {
+  answerRecipes,
+  authorId,
+  listKey,
+  recipe,
+  rid,
+  rowKey,
+  rowsPage,
+  rowsPath,
+} from "./rows";
 
 const pages = [
   ["projects", path("/")],
@@ -190,3 +200,115 @@ test("with reduced motion, sheets, tooltips and hovers have no transition", asyn
     await sheet.evaluate((node) => getComputedStyle(node).animationDuration),
   ).toBe("0s");
 });
+
+/** The Rows tab's states and open parts (spec 0037, AC-19), each in light and dark. */
+const rowsStates: [string, (page: Page) => Promise<void>][] = [
+  ["the rows tab with rows of every type", async () => {}],
+  [
+    "the filter popover",
+    async (page) => {
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
+      await expect(
+        page.getByRole("button", { name: "Add filter" }),
+      ).toBeVisible();
+    },
+  ],
+  [
+    "the sort popover",
+    async (page) => {
+      await page.getByRole("button", { name: "Sort: none" }).click();
+      await expect(
+        page.getByRole("button", { name: "Clear sort" }),
+      ).toBeVisible();
+    },
+  ],
+  [
+    "the row sheet with a field error",
+    async (page) => {
+      await page.getByRole("button", { name: `Open row ${rid(1)}` }).click();
+      const title = page.getByRole("dialog").getByLabel(/^title/);
+      await title.fill("");
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Save" })
+        .click();
+      await expect(page.locator("#row-field-title-error")).toHaveText(
+        "Required",
+      );
+    },
+  ],
+  [
+    "the insert sheet",
+    async (page) => {
+      await page.getByRole("button", { name: "Insert row" }).click();
+      await expect(
+        page.getByRole("dialog").getByRole("heading", { name: "Insert row" }),
+      ).toBeVisible();
+    },
+  ],
+  [
+    "the relation picker",
+    async (page) => {
+      await page.getByRole("button", { name: `Open row ${rid(1)}` }).click();
+      await page
+        .getByRole("dialog")
+        .getByLabel(/^author_id/)
+        .click();
+      await expect(page.getByRole("option", { name: /Grace/ })).toBeVisible();
+    },
+  ],
+  [
+    "the delete confirm dialog",
+    async (page) => {
+      await page
+        .getByRole("checkbox", { name: "Select all rows on this page" })
+        .check();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Delete 2 rows?" }),
+      ).toBeVisible();
+    },
+  ],
+];
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const [name, open] of rowsStates) {
+    test(`axe finds no WCAG A or AA violations on ${name} in ${colorScheme}`, async ({
+      page,
+      api,
+    }) => {
+      answerRecipes(api, [recipe(1), recipe(2, { vegan: false, title: "" })]);
+      api.set(rowKey("recipes", rid(1)), { status: 200, body: recipe(1) });
+      api.set(
+        listKey("authors"),
+        rowsPage([
+          { id: authorId(1), name: "Ada" },
+          { id: authorId(2), name: "Grace" },
+        ]),
+      );
+      await page.emulateMedia({ colorScheme });
+      await page.goto(rowsPath("recipes"));
+      await hydrated(page);
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-theme",
+        colorScheme,
+      );
+      await open(page);
+      await noViolations(page);
+    });
+  }
+
+  test(`axe finds no WCAG A or AA violations on an empty rows tab in ${colorScheme}`, async ({
+    page,
+    api,
+  }) => {
+    answerRecipes(api, []);
+    await page.emulateMedia({ colorScheme });
+    await page.goto(rowsPath("recipes"));
+    await hydrated(page);
+    await expect(
+      page.getByRole("heading", { name: "No rows yet" }),
+    ).toBeVisible();
+    await noViolations(page);
+  });
+}

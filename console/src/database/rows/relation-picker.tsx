@@ -138,7 +138,7 @@ export function RelationPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">
-        <Command shouldFilter={false} label={`Rows of ${target}`}>
+        <Command shouldFilter={false} label={`Search ${target}`}>
           <CommandInput
             value={typed}
             onValueChange={setTyped}
@@ -147,7 +147,6 @@ export function RelationPicker({
                 ? "Paste an ID"
                 : `Search ${display} or paste an ID`
             }
-            aria-label={`Search ${target}`}
           />
           <CommandList>
             {optional && (
