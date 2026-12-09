@@ -9,8 +9,8 @@ import '../models.dart';
 /// The `widget` operations.
 class WidgetService {
   WidgetService(Transport transport)
-    : _transport = transport,
-      _dryRun = WidgetDryRun(transport);
+      : _transport = transport,
+        _dryRun = WidgetDryRun(transport);
 
   final Transport _transport;
   final WidgetDryRun _dryRun;
@@ -47,10 +47,8 @@ class WidgetService {
         path: '/v1/widgets',
         query: <String, String>{
           if (color != null) 'color': color.value,
-          if (createdAfter != null)
-            'created_after': createdAfter.toUtc().toIso8601String(),
-          if (includeArchived != null)
-            'include_archived': includeArchived.toString(),
+          if (createdAfter != null) 'created_after': createdAfter.toUtc().toIso8601String(),
+          if (includeArchived != null) 'include_archived': includeArchived.toString(),
           if (ownerId != null) 'owner_id': ownerId,
           if (limit != null) 'limit': limit.toString(),
           if (cursor != null) 'cursor': cursor,
@@ -66,10 +64,7 @@ class WidgetService {
         abortTrigger: abortTrigger,
       ),
     );
-    return Page.fromJson(
-      json as Map<String, Object?>,
-      (item) => Widget.fromJson(item as Map<String, Object?>),
-    );
+    return Page.fromJson(json as Map<String, Object?>, (item) => Widget.fromJson(item as Map<String, Object?>));
   }
 
   /// Every item of [list], page after page.
@@ -81,17 +76,7 @@ class WidgetService {
     int? limit,
     Future<void>? abortTrigger,
   }) {
-    return walkPages(
-      (cursor) => list(
-        color: color,
-        createdAfter: createdAfter,
-        includeArchived: includeArchived,
-        ownerId: ownerId,
-        limit: limit,
-        abortTrigger: abortTrigger,
-        cursor: cursor,
-      ),
-    );
+    return walkPages((cursor) => list(color: color, createdAfter: createdAfter, includeArchived: includeArchived, ownerId: ownerId, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
   }
 
   /// Make a widget. A comment ends with */ and stays a comment.
@@ -119,8 +104,7 @@ class WidgetService {
           if (size != null) 'size': size.value,
           if (tags != null) 'tags': tags.map((e) => e.value).toList(),
           'dimensions': dimensions.toJson(),
-          if (expiresAt != null)
-            'expires_at': expiresAt.toUtc().toIso8601String(),
+          if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
         },
         authenticated: true,
         projectScope: ProjectScope.none,
@@ -138,7 +122,10 @@ class WidgetService {
   ///
   /// Needs the scope widgets.read.
   /// Errors: `auth.required`, `widget.not_found`.
-  Future<Widget> get(String widgetId, {Future<void>? abortTrigger}) async {
+  Future<Widget> get(
+    String widgetId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'widget.get',
@@ -188,8 +175,7 @@ class WidgetService {
         headers: const <String, String>{},
         body: <String, Object?>{
           if (name != null) 'name': name,
-          if (expiresAt != null)
-            'expires_at': expiresAt.toUtc().toIso8601String(),
+          if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
           if (weight != null) 'weight': weight,
           if (clearExpiresAt) 'expires_at': null,
           if (clearWeight) 'weight': null,
@@ -219,8 +205,7 @@ class WidgetService {
       ApiCall(
         operation: 'widget.get_part',
         method: 'GET',
-        path:
-            '/v1/widgets/${Uri.encodeComponent(widgetId)}/parts/${Uri.encodeComponent(partId)}',
+        path: '/v1/widgets/${Uri.encodeComponent(widgetId)}/parts/${Uri.encodeComponent(partId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -267,8 +252,7 @@ class WidgetDryRun {
           if (size != null) 'size': size.value,
           if (tags != null) 'tags': tags.map((e) => e.value).toList(),
           'dimensions': dimensions.toJson(),
-          if (expiresAt != null)
-            'expires_at': expiresAt.toUtc().toIso8601String(),
+          if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
         },
         authenticated: true,
         projectScope: ProjectScope.none,
@@ -279,10 +263,7 @@ class WidgetDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => Widget.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => Widget.fromJson(result as Map<String, Object?>));
   }
 
   /// Change a widget.
@@ -313,8 +294,7 @@ class WidgetDryRun {
         headers: const <String, String>{},
         body: <String, Object?>{
           if (name != null) 'name': name,
-          if (expiresAt != null)
-            'expires_at': expiresAt.toUtc().toIso8601String(),
+          if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
           if (weight != null) 'weight': weight,
           if (clearExpiresAt) 'expires_at': null,
           if (clearWeight) 'weight': null,
@@ -328,9 +308,6 @@ class WidgetDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => Widget.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => Widget.fromJson(result as Map<String, Object?>));
   }
 }

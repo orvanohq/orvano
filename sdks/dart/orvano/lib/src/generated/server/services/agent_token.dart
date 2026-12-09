@@ -10,8 +10,8 @@ import '../models.dart';
 /// The `agent_token` operations.
 class AgentTokenServerService {
   AgentTokenServerService(Transport transport)
-    : _transport = transport,
-      _dryRun = AgentTokenServerDryRun(transport);
+      : _transport = transport,
+        _dryRun = AgentTokenServerDryRun(transport);
 
   final Transport _transport;
   final AgentTokenServerDryRun _dryRun;
@@ -100,10 +100,7 @@ class AgentTokenServerService {
         abortTrigger: abortTrigger,
       ),
     );
-    return Page.fromJson(
-      json as Map<String, Object?>,
-      (item) => AuditEvent.fromJson(item as Map<String, Object?>),
-    );
+    return Page.fromJson(json as Map<String, Object?>, (item) => AuditEvent.fromJson(item as Map<String, Object?>));
   }
 
   /// Every item of [listAuditEvents], page after page.
@@ -111,13 +108,7 @@ class AgentTokenServerService {
     int? limit,
     Future<void>? abortTrigger,
   }) {
-    return walkPages(
-      (cursor) => listAuditEvents(
-        limit: limit,
-        abortTrigger: abortTrigger,
-        cursor: cursor,
-      ),
-    );
+    return walkPages((cursor) => listAuditEvents(limit: limit, abortTrigger: abortTrigger, cursor: cursor));
   }
 }
 

@@ -3,11 +3,16 @@
 import 'package:orvano/src/core/core.dart';
 
 final class AgentTokenIssuer {
-  const AgentTokenIssuer({required this.id, required this.name});
+  const AgentTokenIssuer({
+    required this.id,
+    required this.name,
+  });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory AgentTokenIssuer.fromJson(Map<String, Object?> json) =>
-      AgentTokenIssuer(id: json['id'] as String, name: json['name'] as String?);
+  factory AgentTokenIssuer.fromJson(Map<String, Object?> json) => AgentTokenIssuer(
+        id: json['id'] as String,
+        name: json['name'] as String?,
+      );
 
   final String id;
 
@@ -15,18 +20,28 @@ final class AgentTokenIssuer {
 
   @override
   bool operator ==(Object other) =>
-      other is AgentTokenIssuer && id == other.id && name == other.name;
+      other is AgentTokenIssuer &&
+      id == other.id &&
+      name == other.name;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[id, name]);
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        name,
+      ]);
 }
 
 final class AgentTokenProject {
-  const AgentTokenProject({required this.id, required this.name});
+  const AgentTokenProject({
+    required this.id,
+    required this.name,
+  });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory AgentTokenProject.fromJson(Map<String, Object?> json) =>
-      AgentTokenProject(id: json['id'] as String, name: json['name'] as String);
+  factory AgentTokenProject.fromJson(Map<String, Object?> json) => AgentTokenProject(
+        id: json['id'] as String,
+        name: json['name'] as String,
+      );
 
   final String id;
 
@@ -34,10 +49,15 @@ final class AgentTokenProject {
 
   @override
   bool operator ==(Object other) =>
-      other is AgentTokenProject && id == other.id && name == other.name;
+      other is AgentTokenProject &&
+      id == other.id &&
+      name == other.name;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[id, name]);
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        name,
+      ]);
 }
 
 final class ApiKey {
@@ -58,25 +78,19 @@ final class ApiKey {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory ApiKey.fromJson(Map<String, Object?> json) => ApiKey(
-    id: json['id'] as String,
-    projectId: json['project_id'] as String,
-    name: json['name'] as String,
-    scopes: (json['scopes'] as List<Object?>).map((e) => e as String).toList(),
-    secretHint: json['secret_hint'] as String,
-    status: json['status'] as String,
-    expiresAt: json['expires_at'] == null
-        ? null
-        : DateTime.parse(json['expires_at'] as String),
-    revokedAt: json['revoked_at'] == null
-        ? null
-        : DateTime.parse(json['revoked_at'] as String),
-    lastUsedAt: json['last_used_at'] == null
-        ? null
-        : DateTime.parse(json['last_used_at'] as String),
-    rolledToId: json['rolled_to_id'] as String?,
-    createdAt: DateTime.parse(json['created_at'] as String),
-    updatedAt: DateTime.parse(json['updated_at'] as String),
-  );
+        id: json['id'] as String,
+        projectId: json['project_id'] as String,
+        name: json['name'] as String,
+        scopes: (json['scopes'] as List<Object?>).map((e) => e as String).toList(),
+        secretHint: json['secret_hint'] as String,
+        status: json['status'] as String,
+        expiresAt: json['expires_at'] == null ? null : DateTime.parse(json['expires_at'] as String),
+        revokedAt: json['revoked_at'] == null ? null : DateTime.parse(json['revoked_at'] as String),
+        lastUsedAt: json['last_used_at'] == null ? null : DateTime.parse(json['last_used_at'] as String),
+        rolledToId: json['rolled_to_id'] as String?,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+      );
 
   final String id;
 
@@ -111,44 +125,43 @@ final class ApiKey {
       jsonEquals(scopes, other.scopes) &&
       secretHint == other.secretHint &&
       status == other.status &&
-      expiresAt?.microsecondsSinceEpoch ==
-          other.expiresAt?.microsecondsSinceEpoch &&
-      revokedAt?.microsecondsSinceEpoch ==
-          other.revokedAt?.microsecondsSinceEpoch &&
-      lastUsedAt?.microsecondsSinceEpoch ==
-          other.lastUsedAt?.microsecondsSinceEpoch &&
+      expiresAt?.microsecondsSinceEpoch == other.expiresAt?.microsecondsSinceEpoch &&
+      revokedAt?.microsecondsSinceEpoch == other.revokedAt?.microsecondsSinceEpoch &&
+      lastUsedAt?.microsecondsSinceEpoch == other.lastUsedAt?.microsecondsSinceEpoch &&
       rolledToId == other.rolledToId &&
-      createdAt.microsecondsSinceEpoch ==
-          other.createdAt.microsecondsSinceEpoch &&
-      updatedAt.microsecondsSinceEpoch ==
-          other.updatedAt.microsecondsSinceEpoch;
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-    id,
-    projectId,
-    name,
-    jsonHash(scopes),
-    secretHint,
-    status,
-    expiresAt?.microsecondsSinceEpoch,
-    revokedAt?.microsecondsSinceEpoch,
-    lastUsedAt?.microsecondsSinceEpoch,
-    rolledToId,
-    createdAt.microsecondsSinceEpoch,
-    updatedAt.microsecondsSinceEpoch,
-  ]);
+        id,
+        projectId,
+        name,
+        jsonHash(scopes),
+        secretHint,
+        status,
+        expiresAt?.microsecondsSinceEpoch,
+        revokedAt?.microsecondsSinceEpoch,
+        lastUsedAt?.microsecondsSinceEpoch,
+        rolledToId,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+      ]);
 }
 
 final class AuditActor {
-  const AuditActor({required this.type, required this.id, required this.name});
+  const AuditActor({
+    required this.type,
+    required this.id,
+    required this.name,
+  });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory AuditActor.fromJson(Map<String, Object?> json) => AuditActor(
-    type: AuditActorType.fromJson(json['type'] as String),
-    id: json['id'] as String?,
-    name: json['name'] as String?,
-  );
+        type: AuditActorType.fromJson(json['type'] as String),
+        id: json['id'] as String?,
+        name: json['name'] as String?,
+      );
 
   final AuditActorType type;
 
@@ -164,7 +177,11 @@ final class AuditActor {
       name == other.name;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[type, id, name]);
+  int get hashCode => Object.hashAll(<Object?>[
+        type,
+        id,
+        name,
+      ]);
 }
 
 enum AuditActorType {
@@ -202,11 +219,16 @@ enum AuditActorType {
 }
 
 final class AuditDiff {
-  const AuditDiff({required this.before, required this.after});
+  const AuditDiff({
+    required this.before,
+    required this.after,
+  });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory AuditDiff.fromJson(Map<String, Object?> json) =>
-      AuditDiff(before: json['before'], after: json['after']);
+  factory AuditDiff.fromJson(Map<String, Object?> json) => AuditDiff(
+        before: json['before'],
+        after: json['after'],
+      );
 
   final Object? before;
 
@@ -219,8 +241,10 @@ final class AuditDiff {
       jsonEquals(after, other.after);
 
   @override
-  int get hashCode =>
-      Object.hashAll(<Object?>[jsonHash(before), jsonHash(after)]);
+  int get hashCode => Object.hashAll(<Object?>[
+        jsonHash(before),
+        jsonHash(after),
+      ]);
 }
 
 final class AuditEvent {
@@ -239,19 +263,17 @@ final class AuditEvent {
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
   factory AuditEvent.fromJson(Map<String, Object?> json) => AuditEvent(
-    id: json['id'] as String,
-    occurredAt: DateTime.parse(json['occurred_at'] as String),
-    actor: AuditActor.fromJson(json['actor'] as Map<String, Object?>),
-    action: json['action'] as String,
-    target: AuditTarget.fromJson(json['target'] as Map<String, Object?>),
-    organizationId: json['organization_id'] as String?,
-    projectId: json['project_id'] as String?,
-    diff: json['diff'] == null
-        ? null
-        : AuditDiff.fromJson(json['diff'] as Map<String, Object?>),
-    ip: json['ip'] as String?,
-    requestId: json['request_id'] as String?,
-  );
+        id: json['id'] as String,
+        occurredAt: DateTime.parse(json['occurred_at'] as String),
+        actor: AuditActor.fromJson(json['actor'] as Map<String, Object?>),
+        action: json['action'] as String,
+        target: AuditTarget.fromJson(json['target'] as Map<String, Object?>),
+        organizationId: json['organization_id'] as String?,
+        projectId: json['project_id'] as String?,
+        diff: json['diff'] == null ? null : AuditDiff.fromJson(json['diff'] as Map<String, Object?>),
+        ip: json['ip'] as String?,
+        requestId: json['request_id'] as String?,
+      );
 
   final String id;
 
@@ -277,8 +299,7 @@ final class AuditEvent {
   bool operator ==(Object other) =>
       other is AuditEvent &&
       id == other.id &&
-      occurredAt.microsecondsSinceEpoch ==
-          other.occurredAt.microsecondsSinceEpoch &&
+      occurredAt.microsecondsSinceEpoch == other.occurredAt.microsecondsSinceEpoch &&
       actor == other.actor &&
       action == other.action &&
       target == other.target &&
@@ -290,25 +311,30 @@ final class AuditEvent {
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-    id,
-    occurredAt.microsecondsSinceEpoch,
-    actor,
-    action,
-    target,
-    organizationId,
-    projectId,
-    diff,
-    ip,
-    requestId,
-  ]);
+        id,
+        occurredAt.microsecondsSinceEpoch,
+        actor,
+        action,
+        target,
+        organizationId,
+        projectId,
+        diff,
+        ip,
+        requestId,
+      ]);
 }
 
 final class AuditTarget {
-  const AuditTarget({required this.type, required this.id});
+  const AuditTarget({
+    required this.type,
+    required this.id,
+  });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory AuditTarget.fromJson(Map<String, Object?> json) =>
-      AuditTarget(type: json['type'] as String, id: json['id'] as String?);
+  factory AuditTarget.fromJson(Map<String, Object?> json) => AuditTarget(
+        type: json['type'] as String,
+        id: json['id'] as String?,
+      );
 
   final String type;
 
@@ -316,10 +342,15 @@ final class AuditTarget {
 
   @override
   bool operator ==(Object other) =>
-      other is AuditTarget && type == other.type && id == other.id;
+      other is AuditTarget &&
+      type == other.type &&
+      id == other.id;
 
   @override
-  int get hashCode => Object.hashAll(<Object?>[type, id]);
+  int get hashCode => Object.hashAll(<Object?>[
+        type,
+        id,
+      ]);
 }
 
 final class CurrentAgentToken {
@@ -342,33 +373,22 @@ final class CurrentAgentToken {
   });
 
   /// Reads the JSON object of the API. Fields it does not know are ignored.
-  factory CurrentAgentToken.fromJson(Map<String, Object?> json) =>
-      CurrentAgentToken(
+  factory CurrentAgentToken.fromJson(Map<String, Object?> json) => CurrentAgentToken(
         id: json['id'] as String,
         projectId: json['project_id'] as String,
         name: json['name'] as String,
-        scopes: (json['scopes'] as List<Object?>)
-            .map((e) => e as String)
-            .toList(),
+        scopes: (json['scopes'] as List<Object?>).map((e) => e as String).toList(),
         dryRunOnly: json['dry_run_only'] as bool,
         secretHint: json['secret_hint'] as String,
         status: json['status'] as String,
-        issuedBy: AgentTokenIssuer.fromJson(
-          json['issued_by'] as Map<String, Object?>,
-        ),
+        issuedBy: AgentTokenIssuer.fromJson(json['issued_by'] as Map<String, Object?>),
         expiresAt: DateTime.parse(json['expires_at'] as String),
-        revokedAt: json['revoked_at'] == null
-            ? null
-            : DateTime.parse(json['revoked_at'] as String),
+        revokedAt: json['revoked_at'] == null ? null : DateTime.parse(json['revoked_at'] as String),
         revokedReason: json['revoked_reason'] as String?,
-        lastUsedAt: json['last_used_at'] == null
-            ? null
-            : DateTime.parse(json['last_used_at'] as String),
+        lastUsedAt: json['last_used_at'] == null ? null : DateTime.parse(json['last_used_at'] as String),
         createdAt: DateTime.parse(json['created_at'] as String),
         updatedAt: DateTime.parse(json['updated_at'] as String),
-        project: AgentTokenProject.fromJson(
-          json['project'] as Map<String, Object?>,
-        ),
+        project: AgentTokenProject.fromJson(json['project'] as Map<String, Object?>),
       );
 
   final String id;
@@ -412,35 +432,30 @@ final class CurrentAgentToken {
       secretHint == other.secretHint &&
       status == other.status &&
       issuedBy == other.issuedBy &&
-      expiresAt.microsecondsSinceEpoch ==
-          other.expiresAt.microsecondsSinceEpoch &&
-      revokedAt?.microsecondsSinceEpoch ==
-          other.revokedAt?.microsecondsSinceEpoch &&
+      expiresAt.microsecondsSinceEpoch == other.expiresAt.microsecondsSinceEpoch &&
+      revokedAt?.microsecondsSinceEpoch == other.revokedAt?.microsecondsSinceEpoch &&
       revokedReason == other.revokedReason &&
-      lastUsedAt?.microsecondsSinceEpoch ==
-          other.lastUsedAt?.microsecondsSinceEpoch &&
-      createdAt.microsecondsSinceEpoch ==
-          other.createdAt.microsecondsSinceEpoch &&
-      updatedAt.microsecondsSinceEpoch ==
-          other.updatedAt.microsecondsSinceEpoch &&
+      lastUsedAt?.microsecondsSinceEpoch == other.lastUsedAt?.microsecondsSinceEpoch &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch &&
       project == other.project;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
-    id,
-    projectId,
-    name,
-    jsonHash(scopes),
-    dryRunOnly,
-    secretHint,
-    status,
-    issuedBy,
-    expiresAt.microsecondsSinceEpoch,
-    revokedAt?.microsecondsSinceEpoch,
-    revokedReason,
-    lastUsedAt?.microsecondsSinceEpoch,
-    createdAt.microsecondsSinceEpoch,
-    updatedAt.microsecondsSinceEpoch,
-    project,
-  ]);
+        id,
+        projectId,
+        name,
+        jsonHash(scopes),
+        dryRunOnly,
+        secretHint,
+        status,
+        issuedBy,
+        expiresAt.microsecondsSinceEpoch,
+        revokedAt?.microsecondsSinceEpoch,
+        revokedReason,
+        lastUsedAt?.microsecondsSinceEpoch,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+        project,
+      ]);
 }

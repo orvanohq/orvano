@@ -9,8 +9,8 @@ import '../models.dart';
 /// The `auth` operations.
 class AuthService {
   AuthService(Transport transport)
-    : _transport = transport,
-      _dryRun = AuthDryRun(transport);
+      : _transport = transport,
+        _dryRun = AuthDryRun(transport);
 
   final Transport _transport;
   final AuthDryRun _dryRun;
@@ -33,7 +33,9 @@ class AuthService {
         path: '/v1/auth/email/verification',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'redirect_url': redirectUrl},
+        body: <String, Object?>{
+          'redirect_url': redirectUrl,
+        },
         authenticated: true,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -60,7 +62,9 @@ class AuthService {
         path: '/v1/auth/email/verify',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'token': token},
+        body: <String, Object?>{
+          'token': token,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -122,7 +126,9 @@ class AuthService {
         path: '/v1/auth/magic_link/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'token': token},
+        body: <String, Object?>{
+          'token': token,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -152,7 +158,10 @@ class AuthService {
         path: '/v1/auth/oauth/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'code': code, 'code_verifier': codeVerifier},
+        body: <String, Object?>{
+          'code': code,
+          'code_verifier': codeVerifier,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -188,8 +197,7 @@ class AuthService {
         body: <String, Object?>{
           'redirect_url': redirectUrl,
           'code_challenge': codeChallenge,
-          if (codeChallengeMethod != null)
-            'code_challenge_method': codeChallengeMethod,
+          if (codeChallengeMethod != null) 'code_challenge_method': codeChallengeMethod,
           if (createUser != null) 'create_user': createUser,
         },
         authenticated: false,
@@ -290,7 +298,10 @@ class AuthService {
         path: '/v1/auth/passcode/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'email': email, 'code': code},
+        body: <String, Object?>{
+          'email': email,
+          'code': code,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -350,7 +361,10 @@ class AuthService {
         path: '/v1/auth/password/recovery',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'email': email, 'redirect_url': redirectUrl},
+        body: <String, Object?>{
+          'email': email,
+          'redirect_url': redirectUrl,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -379,7 +393,10 @@ class AuthService {
         path: '/v1/auth/password/reset',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'token': token, 'password': password},
+        body: <String, Object?>{
+          'token': token,
+          'password': password,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -409,7 +426,10 @@ class AuthService {
         path: '/v1/auth/password/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'email': email, 'password': password},
+        body: <String, Object?>{
+          'email': email,
+          'password': password,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: true,
@@ -460,7 +480,10 @@ class AuthService {
   /// Get the project's public signing keys as a JWKS, to verify its access tokens in your own backend. Cache it for 5 minutes and fetch it again on an unknown kid.
   ///
   /// Errors: `project.not_found`.
-  Future<Jwks> getJwks(String projectId, {Future<void>? abortTrigger}) async {
+  Future<Jwks> getJwks(
+    String projectId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'auth.get_jwks',
@@ -608,7 +631,9 @@ class AuthDryRun {
         path: '/v1/auth/email/verification',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'redirect_url': redirectUrl},
+        body: <String, Object?>{
+          'redirect_url': redirectUrl,
+        },
         authenticated: true,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -635,7 +660,9 @@ class AuthDryRun {
         path: '/v1/auth/email/verify',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'token': token},
+        body: <String, Object?>{
+          'token': token,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -645,10 +672,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => User.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
   }
 
   /// Email a sign in link. The answer is the same whether or not a user has the email; using the link creates the user unless create_user is false. Within a minute of the last link to this email nothing is sent and Retry-After says when to ask again.
@@ -699,7 +723,9 @@ class AuthDryRun {
         path: '/v1/auth/magic_link/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'token': token},
+        body: <String, Object?>{
+          'token': token,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -709,10 +735,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Finish a Google or Apple sign in: swap the orvano_token your page received and the PKCE verifier for a session. The code works once; the user is found by the provider account, else by a verified email, else created unless the start said create_user false.
@@ -731,7 +754,10 @@ class AuthDryRun {
         path: '/v1/auth/oauth/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'code': code, 'code_verifier': codeVerifier},
+        body: <String, Object?>{
+          'code': code,
+          'code_verifier': codeVerifier,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -741,10 +767,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Start a Google or Apple sign in: answers the provider's sign in address for this browser. Send the browser there; the provider sends it back through Orvano to redirect_url with a one time code, which auth.sign_in_with_oauth swaps for a session with the PKCE verifier.
@@ -769,8 +792,7 @@ class AuthDryRun {
         body: <String, Object?>{
           'redirect_url': redirectUrl,
           'code_challenge': codeChallenge,
-          if (codeChallengeMethod != null)
-            'code_challenge_method': codeChallengeMethod,
+          if (codeChallengeMethod != null) 'code_challenge_method': codeChallengeMethod,
           if (createUser != null) 'create_user': createUser,
         },
         authenticated: false,
@@ -782,10 +804,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => OAuthStart.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => OAuthStart.fromJson(result as Map<String, Object?>));
   }
 
   /// Sign in with the ID token from Google's or Apple's own sign in sheet in a mobile app, with the raw nonce whose SHA-256 (lowercase hex) the sheet was given. The token must be issued for the provider's client_id or one of its native_client_ids, and it works once; the user is found by the provider account, else by a verified email, else created unless create_user is false.
@@ -822,10 +841,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Email a six digit sign in code. The answer is the same whether or not a user has the email; using the code creates the user unless create_user is false. Within a minute of the last code to this email nothing is sent and Retry-After says when to ask again.
@@ -875,7 +891,10 @@ class AuthDryRun {
         path: '/v1/auth/passcode/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'email': email, 'code': code},
+        body: <String, Object?>{
+          'email': email,
+          'code': code,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -885,10 +904,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Change the signed in user's password. Every other session of the user ends; this one keeps working.
@@ -937,7 +953,10 @@ class AuthDryRun {
         path: '/v1/auth/password/recovery',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'email': email, 'redirect_url': redirectUrl},
+        body: <String, Object?>{
+          'email': email,
+          'redirect_url': redirectUrl,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -966,7 +985,10 @@ class AuthDryRun {
         path: '/v1/auth/password/reset',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'token': token, 'password': password},
+        body: <String, Object?>{
+          'token': token,
+          'password': password,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -976,10 +998,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Sign in with an email and a password. A wrong password, an unknown email and a user with no password give the same answer.
@@ -998,7 +1017,10 @@ class AuthDryRun {
         path: '/v1/auth/password/sign_in',
         query: const <String, String>{},
         headers: const <String, String>{},
-        body: <String, Object?>{'email': email, 'password': password},
+        body: <String, Object?>{
+          'email': email,
+          'password': password,
+        },
         authenticated: false,
         projectScope: ProjectScope.required,
         idempotent: false,
@@ -1008,10 +1030,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Sign up with an email and a password. The user is signed in at once: the answer holds their access token and refresh token, and the user's email_verified says whether they proved the email yet.
@@ -1045,10 +1064,7 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// Sign out on this device: ends the session of this access token. Its access and refresh tokens stop working at once.
@@ -1126,9 +1142,6 @@ class AuthDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 }
