@@ -12,7 +12,7 @@ namespace Orvano.Cli.Commands.AgentTokens;
 internal static class AgentTokenCommands
 {
     private static readonly Option<string> Name = new("--name") { Description = "What the agent is, such as Claude Code. Shown in the console and the audit log." };
-    private static readonly Option<string[]> Scope = new("--scope") { Description = "A scope the agent holds, such as database.read; repeat for more. admin skips every table permission rule.", AllowMultipleArgumentsPerToken = true };
+    private static readonly Option<string[]> Scope = new("--scope") { Description = "A scope the agent holds, such as database.read; repeat for more. admin skips every table permission rule." };
     private static readonly Option<string?> ExpiresIn = new("--expires-in") { Description = "How long the token works: minutes, hours or days, such as 30m, 8h or 7d (5m to 30d). Default: 8h." };
     private static readonly Option<bool> DryRunOnly = new("--dry-run-only") { Description = "The agent can preview changes (Orvano-Dry-Run) but never make them." };
     private static readonly Option<bool> All = new("--all") { Description = "Also list revoked and expired tokens." };

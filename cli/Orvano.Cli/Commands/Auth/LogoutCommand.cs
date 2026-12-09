@@ -73,7 +73,8 @@ internal static class LogoutCommand
             Remove(context, file, instance.Url);
         }
 
-        Print(context, new LogoutResult(dryRun, instance.Url, revoked && !context.DryRun, removed || (context.DryRun && !fromEnv && stored)));
+        Print(context, new LogoutResult(dryRun, instance.Url, revoked && !context.DryRun, removed || (context.DryRun && !fromEnv && stored)),
+            kind: credential.IsAgent ? "agent token" : "CLI login");
     }
 
     private static CliException Retryable(CliException error, string url, bool fromEnv) =>
@@ -92,7 +93,7 @@ internal static class LogoutCommand
         context.Config.Save(file);
     }
 
-    private static void Print(CliContext context, LogoutResult result, bool local = false) =>
+    private static void Print(CliContext context, LogoutResult result, bool local = false, string kind = "CLI login") =>
         context.Output.Result(result, CliJsonContext.Default.LogoutResult, text =>
         {
             var prefix = result.DryRun == true ? "Dry run: would have " : "";
@@ -115,11 +116,11 @@ internal static class LogoutCommand
 
             if (result.Revoked)
             {
-                text.WriteLine($"Signed out of {result.Url}. The CLI login is revoked.");
+                text.WriteLine($"Signed out of {result.Url}. The {kind} is revoked.");
             }
             else if (result.DryRun != true)
             {
-                text.WriteLine($"The CLI login for {result.Url} had already ended.");
+                text.WriteLine($"The {kind} for {result.Url} had already ended.");
             }
 
             if (result.Removed)

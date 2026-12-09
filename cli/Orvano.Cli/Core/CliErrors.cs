@@ -110,7 +110,7 @@ internal static class CliErrors
         new("cli.not_signed_in", $"You are not signed in to {url}.", $"Run orvano login --url {url}, or set ORVANO_TOKEN.", ExitCodes.NotSignedIn);
 
     public static CliException TokenUnsupported(string source) =>
-        new("cli.token_unsupported", $"The token in {source} is not a CLI login token.",
+        new("cli.token_unsupported", $"The token in {source} is not a CLI login token or an agent token.",
             "The CLI takes a CLI login token (orl_ followed by 48 characters) or an agent token (ora_ followed by 48 characters). An API key (ork_) cannot call the management API. Run orvano login --print-token to make one for CI.",
             ExitCodes.Usage);
 

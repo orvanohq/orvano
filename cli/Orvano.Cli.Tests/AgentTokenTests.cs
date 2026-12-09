@@ -85,6 +85,10 @@ public sealed class AgentTokenTests : IDisposable
         Assert.True(_cli.OutJson["revoked"]!.GetValue<bool>());
         Assert.Empty(_cli.Credentials!["instances"]!.AsObject());
         Assert.Empty(_cli.Api.To(HttpMethod.Delete, "/v1/account/session"));
+
+        _cli.SignIn(token: AgentToken);
+        Assert.Equal(0, await _cli.RunAsync("logout"));
+        Assert.Contains("The agent token is revoked.", _cli.Out, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,6 +210,17 @@ public sealed class AgentTokenTests : IDisposable
         Assert.Equal("cli.input_required", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
         Assert.Equal(2, await _cli.RunAsync("agent-tokens", "create", "--name", "A", "--json"));
         Assert.Equal("cli.input_required", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Empty(_cli.Api.Requests);
+    }
+
+    [Fact]
+    public async Task A_mistyped_option_after_a_scope_is_a_usage_error_not_a_scope()
+    {
+        _cli.SignIn();
+        _cli.Link();
+
+        Assert.Equal(2, await _cli.RunAsync("agent-tokens", "create", "--name", "A", "--scope", "database.read", "--expires", "2h", "--json"));
+        Assert.Equal("cli.usage", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
         Assert.Empty(_cli.Api.Requests);
     }
 
