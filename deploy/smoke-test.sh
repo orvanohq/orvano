@@ -384,6 +384,35 @@ agent_token="$(jq -r .token "$WORK/api.body")"
   || fail "the revoked agent token was not refused as agent_token.revoked: $(cat "$WORK/api.body")"
 pass "POST /v1/agent_tokens -> 201, GET /v1/agent_token with the token -> 200, DELETE the token, then 401 agent_token.revoked"
 
+# Spec 0035, AC-16: with a new agent token, speak MCP at /mcp through Caddy: initialize, tools/list, get_project_overview.
+# The server answers each POST as one event stream message, so the JSON is the data line.
+mcp() { # JSON-RPC body. Prints the status code; the message's JSON lands in $WORK/mcp.json
+  local status
+  status="$(api POST /mcp -H "Authorization: Bearer $mcp_token" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' -d "$1")"
+  sed -n 's/^data: //p' "$WORK/api.body" | head -n1 > "$WORK/mcp.json"
+  [[ -s "$WORK/mcp.json" ]] || cp "$WORK/api.body" "$WORK/mcp.json"
+  echo "$status"
+}
+[[ "$(api POST /v1/agent_tokens "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke MCP","scopes":["database.read"],"expires_in_seconds":3600}')" == 201 ]] \
+  || fail "the MCP agent token create did not answer 201: $(cat "$WORK/api.body")"
+mcp_token="$(jq -r .token "$WORK/api.body")"
+[[ "$(mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}')" == 200 \
+  && "$(jq -r .result.serverInfo.name "$WORK/mcp.json")" == orvano ]] \
+  || fail "MCP initialize did not answer the orvano server: $(cat "$WORK/api.body")"
+[[ "$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" == 200 \
+  && "$(jq -r '[.result.tools[].name] | sort | join(",")' "$WORK/mcp.json")" == describe_schema,get_project_overview,query_rows ]] \
+  || fail "MCP tools/list is not the three read tools: $(cat "$WORK/api.body")"
+[[ "$(mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_project_overview","arguments":{}}}')" == 200 \
+  && "$(jq -r '.result.isError' "$WORK/mcp.json")" == false \
+  && "$(jq -r '.result.structuredContent.project.id' "$WORK/mcp.json")" == "$project_id" ]] \
+  || fail "the MCP get_project_overview call did not answer the project: $(cat "$WORK/api.body")"
+[[ "$(api POST /mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{}')" == 401 \
+  && "$(jq -r .code "$WORK/api.body")" == mcp.agent_token_required ]] \
+  || fail "/mcp without a token was not refused as mcp.agent_token_required: $(cat "$WORK/api.body")"
+pass "POST /mcp initialize, tools/list and get_project_overview with an agent token -> 200; without one -> 401 mcp.agent_token_required"
+
 # Spec 0016, AC-24: with a key holding auth.read and auth.write, create a user and start a session; read it with the
 # access token, refresh, sign out, and see the access token refused as auth.session_ended, all through Caddy.
 [[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \

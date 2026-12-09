@@ -42,6 +42,7 @@ export default defineConfig({
             { slug: "docs/start/projects-and-platforms" },
             { slug: "docs/start/api-keys" },
             { slug: "docs/start/agent-tokens" },
+            { slug: "docs/start/mcp" },
             { slug: "docs/start/sessions" },
             { slug: "docs/start/password-sign-in" },
             { slug: "docs/start/passwordless-sign-in" },

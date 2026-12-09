@@ -7,6 +7,8 @@
 
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): `schema.types` carries `.AllowsAgents(ApiScopes.DatabaseRead)`, so AC-10's list grows by one operation and an agent (or the MCP `generate_types` tool) can generate types.
 
+> Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): nineteen operations carry `.AllowsAgents`: with spec 0037's `schema.stats` and spec 0036's `schema.types`, `project.get_overview` (none) and `table.plan_rules` (`database.write`) join. `AgentCaller` gains `ExpiresAt`. The feature 39 follow up is done.
+
 ## Summary
 
 This spec gives coding agents their own credential, so an agent never holds a server key or a person's CLI login. A person (a developer or admin) issues an agent token (`ora_…`) for one project, with a name (the agent's name), a list of scopes (named permissions such as `database.write`), an expiry (8 hours by default, 30 days at most) and an optional "dry run only" flag. The token is shown once, stored only as a hash, and can be revoked at any time. Every call it makes is checked twice: against its own scopes, and against the issuing person's current role, so it never does more than that person could do today. Without the `admin` scope it obeys the table permission rules like a signed out visitor. Every change it makes is written to the audit log under the agent's name. Building it means a new `Ai` module with one table, one pipeline stage, a few changes to the `Authorize` stage, seven endpoints, a console section, CLI commands, SDK support and a docs page.
@@ -437,7 +439,7 @@ Tracer Bullet: one thin thread first (issue a token, call with it, see it in the
 
 ## Follow-up
 
-- [ ] Feature 39 (MCP server v0) tags operations `x-mcp` and reuses `AgentTokenIdentifyStage`; any new `management` tool endpoint takes `.AllowsAgents`.
+- [x] Feature 39 (MCP server v0) tags operations `x-mcp` and reuses `AgentTokenIdentifyStage`; any new `management` tool endpoint takes `.AllowsAgents`.
 - [ ] Feature 74 (OAuth for agents) issues through `AgentToken.Issue` behind an `Orvano.Contracts` interface it adds, with the consenting person as `issued_by`.
 - [ ] Feature 75 (approval queue) replaces `agent.approval_required` on destructive applies with a pending approval.
 - [x] `/sync`: the named outbox exceptions (agent token touch, trim, project cleanup), the `.AllowsAgents` rule and `AgentCoverageTests`, the `Ai` module in `server/AGENTS.md`, the CLI `ora_` rule in `cli/AGENTS.md`.

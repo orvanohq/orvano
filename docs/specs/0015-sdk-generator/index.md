@@ -13,6 +13,8 @@
 
 > Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): the reader accepts a named free form object schema (`type: object`, `additionalProperties: true`, no properties) as a map type, `Record<string, unknown>` in TypeScript and `Map<String, Object?>` in Dart (a Dart map body is the named parameter `values`). The fixture contract gains the `Reading` map and `gauge.record`.
 
+> Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): the reader accepts and ignores the operation extension `x-mcp`. Handoff row 39 is done without a generator target: tool shapes come from `Orvano.Wire`'s `McpTools` at runtime, and feature 78 reuses `McpTools` in the CLI.
+
 ## Summary
 
 Orvano gets its own code generator, `tools/Orvano.SdkGen`. It reads the three contract files and writes the service classes of the TypeScript and Dart SDKs, so a method never has to be written twice and never drifts from the API. The generated code knows nothing about HTTP, sign in or retries: every method describes its call and hands it to one small interface (the seam) that the hand written cores of features 21 and 22 will implement. Console only (`management`) operations go into a private package that is never published, and one console screen moves onto it to prove the whole pipe. CI fails when the committed SDK code is not what the generator would write.
@@ -636,7 +638,7 @@ One line per file written, unchanged or removed, and the lines of *The command*.
 | 21. TypeScript SDK core | Implements `Transport` (credential, project, idempotency keys and retries, CSRF for a session, problem answers as the error class typed with `OrvanoErrorCode`, any `304` from its own cache). Builds the client the user sees from `createClientServices` and `createServerServices`, makes `orvano/server` throw in a browser, owns the package build and publishing fields, adds ESLint, moves every remaining console call to `@orvano/management` and deletes the hand written console types |
 | 22. Dart SDK core | Implements `Transport`, builds the client from `ClientServices` and `ServerServices`, decides cancellation, value equality on models and the lowest Dart SDK. Done by [spec 0020](../0020-dart-sdk-core/index.md) |
 | 36 and 67. CLI | A new target that writes the command tree |
-| 39. MCP server | The `x-mcp` tag and a target for tool definitions |
+| 39. MCP server | The `x-mcp` tag and a target for tool definitions (done by spec 0035: the tag exists, and tool shapes come from `McpTools` in `Orvano.Wire`, so there is no generator target) |
 | 52. Realtime in the SDKs, and webhooks | The event templates and the rule for which events an SDK may see. The reader and the event records exist |
 | 69. C# SDK | A `dotnet-server` target on the same model |
 | 37. Typed models | `orvano types` is its own generator in the CLI; nothing here |

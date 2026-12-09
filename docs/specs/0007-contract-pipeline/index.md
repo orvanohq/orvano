@@ -17,6 +17,8 @@
 
 > Amended 2026-12-05 by [spec 0016](../0016-sessions-tokens/index.md): the `bearer` scheme describes both server keys and end user access tokens (ES256 JWTs), and `x-orvano-sdk` sets `idempotency_key` to false on an operation marked `.IgnoresIdempotencyKey()`.
 
+> Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): `x-mcp` exists. An operation marked `.McpTool(name, title, description, destructive)` exports `x-mcp` `{ tool, title, description, read_only, destructive, idempotent }`, and `ContractLint` runs `McpTools.Lint` on the document. `/mcp` is not in the contract.
+
 ## Summary
 
 This spec builds the pipeline that turns the server's own code into one machine readable contract: `contract/openapi.json` (every `/v1` endpoint), `contract/events.yaml` (every event) and `contract/errors.yaml` (every error code). One command in the `orvano` host writes the three files, CI fails when they are out of date, and a running instance serves the same data under `/v1/contract`. Every response in the integration tests is checked against the contract, so the files cannot quietly drift away from what the server really does. The SDKs, the CLI, the MCP tools and the docs are all generated from these files later, so this is the one place where "what the API is" gets written down.
@@ -71,7 +73,7 @@ Your answers, fixed as requirements:
 - **Validator**: JsonSchema.Net, in test projects only.
 - **Events format**: Orvano's own small YAML, with JSON Schema payloads.
 - **Event registry**: modules register definitions, and the outbox writer takes a definition.
-- **Hints**: operation IDs and the `x-orvano-sdk` block now. `x-mcp` waits for the MCP feature.
+- **Hints**: operation IDs and the `x-orvano-sdk` block now. `x-mcp` waits for the MCP feature (now added by spec 0035).
 - **Errors page**: the list is generated from `errors.yaml`, and `ErrorDefinition` gains a description.
 - **Breaking change check**: not yet. It arrives with the v1.0 freeze.
 - **References**: none.

@@ -347,8 +347,9 @@ test.describe("AC-6: the docs home", () => {
   // sign in after Magic link and passcode sign in; spec 0025 adds Flutter SDK after Dart SDK; spec 0026 adds Abuse
   // protection after Google and Apple sign in; spec 0029 adds Install a release after Overview; spec 0028 adds Database,
   // with Tables and migrations, after Start here; spec 0027 adds Users and labels after Google and Apple sign in;
-  // spec 0030 adds Permissions after Tables and migrations; spec 0031 adds CLI, with CLI quickstart and CLI reference, after Database.
-  test("the sidebar starts with Start here, holding Overview, Install a release, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then CLI, then Concepts, then API, then SDKs", async ({
+  // spec 0030 adds Permissions after Tables and migrations; spec 0031 adds CLI, with CLI quickstart and CLI reference, after Database;
+  // spec 0035 adds MCP server after Agent tokens.
+  test("the sidebar starts with Start here, holding Overview, Install a release, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then CLI, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -370,6 +371,7 @@ test.describe("AC-6: the docs home", () => {
       "Projects and platforms",
       "API keys",
       "Agent tokens",
+      "MCP server",
       "Sessions and tokens",
       "Email and password sign in",
       "Magic link and passcode sign in",

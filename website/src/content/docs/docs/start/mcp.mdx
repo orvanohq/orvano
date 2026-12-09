@@ -1,0 +1,111 @@
+---
+title: MCP server
+description: Connect Claude Code, Cursor or Codex to your Orvano project over MCP with an agent token, so the agent can read the schema, plan and apply migrations, and read and write rows.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Orvano runs an MCP server at `/mcp` on your own server. A coding agent connected to it can see your project, plan and apply table changes, and read and write rows, all as the [agent token](/docs/start/agent-tokens/) you gave it. Every call goes through the same checks as the API, so the token's scopes, its issuer's role, dry run only and your permission rules all apply, and the audit log shows every change under the agent's name.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## Before you start
+
+1. Issue an agent token for the project, as [Agent tokens](/docs/start/agent-tokens/) shows. Give it `database.read` to read, and `database.write` to change tables and rows.
+2. Keep the token at hand: you paste it into your editor's MCP settings below.
+
+The server speaks MCP over Streamable HTTP, without sessions. Each request must carry `Authorization: Bearer ora_...`; a server key, a CLI login or a user token answers `401` `mcp.agent_token_required`.
+
+## Connect your editor
+
+### Claude Code
+
+```bash
+claude mcp add --transport http orvano https://orvano.example.com/mcp \
+  --header "Authorization: Bearer ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef"
+```
+
+### Cursor
+
+Add the server to `.cursor/mcp.json` in your project (or `~/.cursor/mcp.json` for every project):
+
+```json
+{
+  "mcpServers": {
+    "orvano": {
+      "url": "https://orvano.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef"
+      }
+    }
+  }
+}
+```
+
+### Codex
+
+Add the server to `~/.codex/config.toml`, and keep the token in an environment variable:
+
+```toml
+[mcp_servers.orvano]
+url = "https://orvano.example.com/mcp"
+bearer_token_env_var = "ORVANO_TOKEN"
+```
+
+```bash
+export ORVANO_TOKEN=ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef
+```
+
+Do not commit a file that holds the token. If one leaks, revoke the token and issue a new one.
+
+## The tools
+
+The agent sees only the tools its token's scopes allow. `admin` alone adds none: a token needs `database.read` itself to read.
+
+| Tool                    | Scope            | What it does                                                                      |
+| ----------------------- | ---------------- | --------------------------------------------------------------------------------- |
+| `get_project_overview`  | any              | The project, who the agent is, what it may do, the tables in short and next steps |
+| `describe_schema`       | `database.read`  | Every table with its columns, types, indexes and permission rules                 |
+| `query_rows`            | `database.read`  | Reads rows with `filter`, `sort`, `select`, `limit` and `cursor`                  |
+| `plan_migration`        | `database.write` | Plans a table change and answers the SQL, warnings and what needs confirming      |
+| `apply_migration`       | `database.write` | Applies a plan                                                                    |
+| `insert_rows`           | `database.write` | Inserts 1 to 1,000 rows in one call                                               |
+| `set_table_permissions` | `database.write` | Plans a change to a table's permission rules; a person applies it (see below)     |
+
+Each tool is an API operation, so its arguments are the operation's path, query and body fields. Every tool that changes something also takes:
+
+- `dry_run`: `true` answers what would happen and changes nothing.
+- `idempotency_key`: the same key with the same arguments answers the first result again instead of running twice; the text then ends with a `Replayed` line.
+
+## What an agent cannot do alone
+
+- **Drop data.** `apply_migration` refuses a plan that drops a table or column, for every agent token, with `agent.approval_required`. Apply it yourself from the console or with `orvano db migrate up`.
+- **Change permission rules without `admin`.** An agent without `admin` works under your table rules, as a guest. A new table is closed to it until its rules let guests in. The agent plans the rules with `set_table_permissions`, and you apply that plan.
+- **Change anything with a dry run only token** unless it passes `dry_run: true`.
+
+When a tool is refused, the result is marked as an error and its text gives the code, the detail, a hint for the agent and the request ID, so you can find the call in your logs.
+
+## Try it from code
+
+This sample connects with the official TypeScript MCP client, creates a table, writes two rows and reads them back:
+
+<Sample file="typescript/mcp-client.ts" />
+
+## Limits and settings
+
+- Every `POST /mcp` checks the token, so it counts as one request in the token's rate limit; a tool call counts twice (the check and the call).
+- A body over 1 MiB answers `413` `request.too_large`. A read tool whose answer is over 256 KiB answers `mcp.result_too_large`: ask for less with `select`, `filter` or a smaller `limit`.
+- A tool call stops after 180 seconds with `request.timeout`.
+- A browser page may call `/mcp` only from your server's own origin or one listed in `Ai:Mcp:AllowedOrigins`; another origin answers `403` `mcp.origin_forbidden`.
+- Set `ORVANO_MCP_ENABLED=false` in Compose (`Ai:Mcp:Enabled`) to turn the server off; `/mcp` then answers `404`.
+
+## Codes
+
+| Status | Code                       | What it means                                                        |
+| ------ | -------------------------- | -------------------------------------------------------------------- |
+| `401`  | `mcp.agent_token_required` | The request has no agent token; send `Authorization: Bearer ora_...` |
+| `403`  | `mcp.origin_forbidden`     | The browser origin is not allowed to call `/mcp`                     |
+| tool   | `mcp.argument_invalid`     | An argument is unknown, missing or of the wrong type; nothing ran    |
+| tool   | `mcp.result_too_large`     | The answer was too large to return; ask for less                     |
+
+A revoked, expired or unknown token answers its own `401` from [Agent tokens](/docs/start/agent-tokens/). Every code has its own entry on the [errors page](/docs/api/errors/).
