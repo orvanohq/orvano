@@ -1,4 +1,5 @@
-import { expect, problem, signedIn, test } from "./fixtures";
+import { answerPlan, review } from "./database";
+import { expect, problem, sampleMigration, signedIn, test } from "./fixtures";
 import { hydrated, projectPath } from "./helpers";
 import {
   answerRecipes,
@@ -78,6 +79,44 @@ test.describe("navigation and estimates (spec 0037, AC-1, AC-2)", () => {
       "authors",
     );
     await expect(panel.getByText("Row counts are estimates.")).toHaveCount(0);
+  });
+
+  test("renaming from the Rows tab stays on Rows under the new name", async ({
+    page,
+    api,
+  }) => {
+    answerRecipes(api);
+    const plan = sampleMigration({
+      description: "Rename table recipes to dishes",
+      operations: [
+        { type: "rename_table", table: "recipes", new_name: "dishes" },
+      ],
+    });
+    answerPlan(api, plan);
+    api.set(listKey("dishes"), rowsPage([recipe(1)]));
+    api.set(countKey("dishes"), { status: 200, body: { count: 1 } });
+    await page.goto(rowsPath("recipes"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Table actions" }).click();
+    await page.getByRole("menuitem", { name: "Rename table" }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename recipes" });
+    await dialog.getByLabel("New name").fill("dishes");
+    await dialog.getByRole("button", { name: "Review change" }).click();
+    api.set("GET /v1/db/schema", {
+      status: 200,
+      body: {
+        ...rowsSchema,
+        version: 8,
+        tables: rowsSchema.tables.map((t) =>
+          t.name === "recipes" ? { ...t, name: "dishes" } : t,
+        ),
+      },
+    });
+    await review(page).getByRole("button", { name: "Apply" }).click();
+    await expect(page).toHaveURL(/\/database\/\?project=.*table=dishes$/);
+    await expect(
+      page.getByRole("table", { name: "Rows of dishes" }),
+    ).toBeVisible();
   });
 
   test("an unknown table shows Table not found", async ({ page, api }) => {
