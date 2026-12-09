@@ -59,6 +59,7 @@ export default defineConfig({
             { slug: "docs/database/tables-and-migrations" },
             { slug: "docs/database/permissions" },
             { slug: "docs/database/rows" },
+            { slug: "docs/database/typed-queries" },
           ],
         },
         {

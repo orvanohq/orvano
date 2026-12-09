@@ -382,6 +382,7 @@ test.describe("AC-6: the docs home", () => {
       "Tables and migrations",
       "Permissions",
       "Rows",
+      "Typed queries",
       "CLI quickstart",
       "CLI reference",
       "IDs",

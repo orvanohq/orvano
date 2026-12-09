@@ -1,0 +1,65 @@
+---
+title: Typed queries
+description: Generate TypeScript and Dart types from your tables, then query rows with a chained builder that checks table names, columns, values and selects as you write.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The [Rows API](/docs/database/rows/) takes plain strings: a table name, a `filter`, a `select`. Typed queries put a builder on top of it. You generate a types file from your project's tables, hand it to the client, and from then on a misspelt column, a wrong value type or a select that names a missing field fails to compile instead of failing at run time.
+
+## Generate the types
+
+```bash
+orvano types --lang ts --out src/orvano-types.ts
+orvano types --lang dart --out lib/orvano_types.dart
+```
+
+Without `--out` the file goes to stdout. The first line names the schema version it was made from; run the command again after every [migration](/docs/database/tables-and-migrations/) and commit the result. Any project member can run it (viewers included), and so can an [agent token](/docs/start/agent-tokens/) with `database.read`: both call `GET /v1/db/types?lang=ts|dart`, which answers `{ lang, schema_version, file_name, content }`. The MCP server's types tool calls the same generator.
+
+The file names each table's row type by the singular of its name (`posts` gives `Post`, `PostInsert`, `PostUpdate`, `categories` gives `Category`). A name that would clash with something the SDK, the language or Flutter already uses gets a `Row` suffix instead (`events` gives `EventsRow`), and a name taken twice gets a number. Columns keep their names in TypeScript and become `lowerCamelCase` in Dart, where a Dart keyword gets a `$` (`class$`).
+
+## TypeScript
+
+Pass the generated `Database` type to the client. `db.from()` then knows every table and column:
+
+<Sample file="typescript/typed-queries.ts" />
+
+- **Tables and columns.** `from("posts")` accepts only table names from the file. `eq`, `neq` and `in` take every column but `json`; `gt`, `gte`, `lt` and `lte` every column but `boolean`, `json` and `owner_id`; `contains` only `text` columns; `isNull` any column; `order` every column but `json`.
+- **Values.** A filter takes the column's type: a string for `text`, IDs and `decimal` (send decimals as strings, so nothing is rounded), a `number` or `bigint` for `integer`, a `boolean`, a `Date` or an ISO string for `datetime`, and only the listed values for an `enum`. `null` is never a filter value: use `isNull`.
+- **Select.** A literal string such as `"id, title, author_id(name)"` narrows each row to `{ id; title; author: { name } | null }`, and a mistake (a missing column, a field named twice, a relation expanded that is not one, more than 10 expansions) fails to compile with the problem in the message. A string built at run time is not checked and answers loose rows. Whitespace is dropped before sending.
+- **Paging.** Awaiting the builder, or `page()`, answers one page `{ data, next_cursor }`; `cursor(next_cursor)` continues it with the same filters, order and select. `all()` walks every page for you, and `count()` counts the matches.
+- **Without generated types.** `createClient()` with no type argument still has `db.from()`, with any table and loose rows; `from<Post>("posts")` checks column names against `Post` alone.
+
+The Next.js helpers take the same argument: `createServerClient<Database>()` in a Server Component or Server Action, `useOrvano<Database>()` in a client component, and `createAdminClient<Database>()` on a server with a key. Each exposes `db` with the caller's own access.
+
+A JavaScript `integer` is exact only up to 2^53. Send a larger value as a `bigint`; it still reads back as a `number`, so keep such counters in a `decimal` column if you need every digit.
+
+## Dart
+
+The Dart client has two builders. `db.from('posts')` takes column names as strings and answers maps, exactly like the Rows API. `db.table(Tables.posts)` is typed through the generated file: you build each filter on a column, so a wrong op or value type does not compile.
+
+<Sample file="dart/typed_queries.dart" />
+
+- **Columns.** `Tables.posts.title` is a text column with `eq`, `neq`, `inList`, `gt` to `lte`, `contains` and `isNull`; a `boolean` or `owner_id` column has `eq`, `neq`, `inList` and `isNull`; a `json` column has only `isNull`. `order` takes any column but `json`.
+- **Enums** are extension types over `String` (`PostStatus.inReview`), with a `values` list. A value added to the schema later still reads, as `PostStatus('new value')`.
+- **Related rows.** `expand(Tables.posts.author)` answers the author in `post.author`. It exists for a relation column ending in `_id` whose name without `_id` is free; the map builder can expand any relation.
+- **Writes.** `PostInsert` and `PostUpdate` send only the fields you give. List a nullable column in `clear` to send `null`; clearing a required column, or giving and clearing the same column, throws `ArgumentError`.
+- **Reading rows.** `Post.fromJson` reads a missing nullable key as `null` and ignores keys it does not know, so an older app keeps working after you add a column. A missing or wrongly typed required value throws a `FormatException` naming the table and column.
+
+The Flutter package's client has the same `db`, and its classes all start with `Orvano` or `Row`, so a file that imports `material.dart` has no clash with Flutter's `Table` or `Column`.
+
+## How values are sent
+
+Both SDKs write filter values the same way: a string always in double quotes (with `\` and `"` escaped), an integer as plain digits, a boolean bare, a date in UTC as `yyyy-MM-ddTHH:mm:ss.ffffffZ`, and `in` as a list of 1 to 100 of these. A number that is not a whole number, a date outside the years 0001 to 9999 and an empty list throw before anything is sent.
+
+A JavaScript `Date`, and a `DateTime` on Flutter web, holds only milliseconds, while Orvano stores microseconds. An `eq` against a stored time can therefore miss; compare with a range (`gte` and `lt`) or with the exact string the server answered.
+
+## Writes and hidden rows
+
+`insert`, `insertMany`, `update` and `delete` act on one row by ID (or a list of new rows), never on a filter: calling them on a builder that holds filters, an order, a limit or a cursor throws. `find(id)` answers the row, or `null` when there is none or you may not read it.
+
+A table's rules can let you create rows you may not read. The row is then made, but the answer holds only its ID, so `insert` throws `OrvanoRowHiddenError` (TypeScript) or `OrvanoRowHiddenException` (Dart), whose `ids` name the new rows; a retry with the same idempotency key answers the same. For such a table, call `insertId` instead, which asks only for the ID and answers it.
+
+## Limits
+
+Typed queries add nothing to the API: they send the Rows API's own `filter`, `sort`, `select`, `limit` and `cursor`, so its [limits](/docs/database/rows/) hold (up to 200 rows a page, 3 sort columns, 10 expansions one level deep). Partial selects stay maps in Dart: the typed builder always reads whole rows, plus the relations you expand.
