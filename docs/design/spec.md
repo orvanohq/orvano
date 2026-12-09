@@ -16,6 +16,8 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-08 by [spec 0029](../specs/0029-release-pipeline/index.md): one `vX.Y.Z[-pre]` tag releases everything with one version (the images, the `orvano` npm package, the `orvano` and `orvano_flutter` pub.dev packages, the CLI binaries and a deploy bundle on the GitHub Release), after a required approval, with npm and pub.dev publishing over OIDC and no stored secret. The first release is `v0.3.0-alpha.1`. The npm organization is `orvano` (scope `@orvano`), so the CLI wrapper can be `@orvano/cli` (feature 73).
 
+> Amended 2026-12-08 by [spec 0032](../specs/0032-rows-api/index.md): the row filter is `col.op.value` conditions joined by `,` (AND); the count is `GET /v1/db/{table}/count`; row IDs are UUIDs and `owner_id` a `usr_` ID; members reach rows through management twins under `/v1/db/tables/{table}/rows`; `select` expands a relation one level, forward, keyed by the column. The CLI gains `orvano db rows list|get|count|insert|update|delete`.
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.
@@ -382,6 +384,7 @@ Status: **locked** for v1. `orvano` is a single native binary built with .NET 10
 | `orvano dev` | Run a full local Orvano in Docker with dev defaults: no HTTPS, a fake SMTP inbox at `/mail`, seeded admin |
 | `orvano plan` / `orvano apply` | Diff `orvano.json` and migrations against the linked project, then apply |
 | `orvano db migrate new\|up\|status`, `orvano db pull` | Migration workflow; pull a dashboard-made schema into files |
+| `orvano db rows list\|get\|count\|insert\|update\|delete` | Read and change a table's rows as a project member |
 | `orvano types --lang dart\|ts\|cs --out <dir>` | Generate typed models |
 | `orvano functions create\|deploy\|invoke\|logs` | Function lifecycle |
 | `orvano sites deploy\|list\|promote\|rollback` | Hosting |

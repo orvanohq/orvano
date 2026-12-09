@@ -11,6 +11,8 @@
 
 > Amended 2026-12-08 by [spec 0029](../0029-release-pipeline/index.md): the release stamps the version and removes `private` and `publish_to: none` on copies on the runner, never in the repo, so the committed manifests keep `0.0.0` and stay unpublishable by hand. The npm package is packed with `pnpm pack` (which applies `publishConfig`) and the tarball is published with npm trusted publishing and provenance; the Dart packages publish to pub.dev over OIDC, `orvano_flutter` depending on `orvano: ^<version>`. The README and docs install lines now point to npm (`orvano@next`) and pub.dev.
 
+> Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): the reader accepts a named free form object schema (`type: object`, `additionalProperties: true`, no properties) as a map type, `Record<string, unknown>` in TypeScript and `Map<String, Object?>` in Dart (a Dart map body is the named parameter `values`). The fixture contract gains the `Reading` map and `gauge.record`.
+
 ## Summary
 
 Orvano gets its own code generator, `tools/Orvano.SdkGen`. It reads the three contract files and writes the service classes of the TypeScript and Dart SDKs, so a method never has to be written twice and never drifts from the API. The generated code knows nothing about HTTP, sign in or retries: every method describes its call and hands it to one small interface (the seam) that the hand written cores of features 21 and 22 will implement. Console only (`management`) operations go into a private package that is never published, and one console screen moves onto it to prove the whole pipe. CI fails when the committed SDK code is not what the generator would write.

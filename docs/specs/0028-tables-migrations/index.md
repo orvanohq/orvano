@@ -9,6 +9,8 @@
 
 > Amended 2026-12-08 by [spec 0034](../0034-schema-pages/index.md): handed row 34 is done. The console's Database pages plan, review and apply through these operations, send the plan's `confirm` names as typed, and show the history from `migration.list`.
 
+> Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): handed row 31 is done. The Rows API reads `db_meta.schemas` by version on every request, sets `owner_id`, and never writes `id`, `created_at` or `updated_at` from a request.
+
 ## Summary
 
 This spec adds the Database module and its first job: real Postgres tables in each project's own schema, changed only through migrations. You describe a change as a short list of typed operations (create a table, add a column, add an index, drop a column and so on); Orvano checks it against the project's current schema, writes the SQL itself, and stores it as a planned migration with a preview, warnings and the names you must confirm before anything is dropped. Applying the plan runs that SQL in one transaction as the project's `owner` role, so it either all happens or none of it does. Every table gets `id`, `created_at`, `updated_at` and `owner_id` automatically, and row level security (the database filtering rows per caller) on with no rules yet, so the permission engine (feature 29) and the Rows API (feature 31) build straight on top.
@@ -393,7 +395,7 @@ Meter `Orvano.Database`: `orvano.db.migrations` (counter, tag `outcome`: `planne
 | Feature | What it takes from here |
 |---|---|
 | 29. Permission engine | Tables have RLS on and no policies; `owner_id` is on every table with an index; table rules become a new operation kind in this planner, so they show as a migration (feature 34). Foreign key checks and cascades run as the table owner and ignore RLS: a cascade deletes rows the caller's policies would hide, and an insert with a relation reveals whether a hidden parent exists. Decide whether rules may limit that |
-| 31. Rows API | Reads `db_meta.schemas` (cache by `version`) for columns and types; sets `owner_id` on create; must never write `id`, `created_at`, `updated_at` (the `api` role's grant is table wide, so the Rows API is the guard); the reserved table names keep `/v1/db/{table}` free of collisions |
+| 31. Rows API | Done in spec 0032: reads `db_meta.schemas` (cache by `version`) for columns and types; sets `owner_id` on create; must never write `id`, `created_at`, `updated_at` (the `api` role's grant is table wide, so the Rows API is the guard); the reserved table names keep `/v1/db/{table}` free of collisions |
 | 34. Schema pages | Done in spec 0034: the console plans, reads and applies through these operations; "type the name" sends `confirm`; history is `migration.list` with `operations` and `sql` as the diff |
 | 35. SQL console | Builds the raw SQL wall of spec 0005 (a login per project) before running caller SQL |
 | 36. CLI | Done in spec 0031: `db migrate new\|up\|status` over `orvano/migrations/*.json`, matching a file to an applied migration by `description`. `orvano plan` (it diffs `orvano.json` against `schema.get` into operations, plans, and writes the operations and SQL to `orvano/migrations/`) and `orvano apply` (applies by ID) stay with feature 66 |

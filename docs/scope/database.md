@@ -20,14 +20,14 @@ Spec [0028](../specs/0028-tables-migrations/index.md) · code in `server/src/Mod
 ### 31. Rows API · in-progress · Beta
 The automatic REST API for each table. It turns caller input into SQL, so it gets the stricter tier.
 **Done when:** each table has endpoints for list, get, create, update, delete and bulk insert; filters (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `contains`, `is_null`), sort, `select` with relation expansion one level deep, cursor pagination and an optional total count work; every query is parameterized and runs under RLS; `owner_id` is set on create.
-Spec [0032](../specs/0032-rows-api/index.md)
+Spec [0032](../specs/0032-rows-api/index.md) · code in `server/src/Modules/Orvano.Modules.Database/Rows/` and `cli/Orvano.Cli/Commands/Db/RowsCommand.cs`
 - [x] Design it (spec): `/architect rows api`
-- [ ] Build it: `/develop rows api`
-  - [ ] The thread: schema cache, list and create under rules, `owner_id`, closed tables, events with the anonymous actor, the map type (AC-1, AC-4, AC-5, AC-17, AC-18, AC-20, AC-25)
-  - [ ] Every column type, get, update, delete, the error map and relation checks (AC-2, AC-3, AC-6, AC-7, AC-15, AC-16)
-  - [ ] Filters, sort, keyset cursors, count, `select` with expansions and bulk insert (AC-8 to AC-14, AC-22)
-  - [ ] Management twins, routing, dry run, idempotency, the adversarial suite and metrics (AC-19, AC-21, AC-25)
-  - [ ] Close: CLI `db rows`, contract and SDKs, docs, amendments (AC-23, AC-24)
+- [x] Build it: `/develop rows api`
+  - [x] The thread: schema cache, list and create under rules, `owner_id`, closed tables, events with the anonymous actor, the map type (AC-1, AC-4, AC-5, AC-17, AC-18, AC-20, AC-25)
+  - [x] Every column type, get, update, delete, the error map and relation checks (AC-2, AC-3, AC-6, AC-7, AC-15, AC-16)
+  - [x] Filters, sort, keyset cursors, count, `select` with expansions and bulk insert (AC-8 to AC-14, AC-22)
+  - [x] Management twins, routing, dry run, idempotency, the adversarial suite and metrics (AC-19, AC-21, AC-25)
+  - [x] Close: CLI `db rows`, contract and SDKs, docs, amendments (AC-23, AC-24)
 - [ ] Verify it: `/check verify rows api`
 - [ ] Test it: `/test rows api`
 
@@ -40,6 +40,7 @@ Several writes that succeed or fail together, for server keys and functions only
 The spreadsheet style page for browsing and editing rows, the console's most used screen.
 **Done when:** the console shows the table list and a row grid with filter, sort, paging, insert, edit and delete, matching the `TableEditor` mockup; relation and enum cells render properly; empty and error states show.
 Hand over from spec 0034: the Rows tab goes first in `databaseTabs` (`src/shell/nav.ts`); the landing with `?table=` becomes the grid; table links in the panel point at Rows instead of Schema; row counts join the panel (no endpoint gives them before the Rows API).
+Hand over from spec 0032: the grid reads and writes through the management twins under `/v1/db/tables/{table}/rows` (list, count, get, create, bulk, update, delete; members bypass rules, viewers read, developers change), `select` with expansions for relation cells, and `row.count` for the counts.
 - [ ] Design it (spec): `/architect table editor`
 
 ### 34. Schema, permissions & migrations pages · done
@@ -76,3 +77,11 @@ Generated row types and the chained query style in the SDKs, so app code is type
 - **Column type changes**: changing a column's type in place (spec 0028 drops and adds instead)
 - **Rules on other columns**: an owner rule on a column other than `owner_id` (spec 0030)
 - **Concurrent index builds**: building an index on a big table without blocking writes (spec 0028 builds inside the migration's transaction)
+- **OR filters**: conditions joined by OR, not only AND (spec 0032)
+- **Reverse relation expansion**: expanding the rows that point at a row (spec 0032)
+- **Filters on JSON paths and expanded relations**: conditions inside a `json` column or on a related row (spec 0032)
+- **Sort by an expanded column**: ordering by a related row's field (spec 0032)
+- **Upsert**: insert or update in one call (spec 0032)
+- **Optimistic concurrency**: `If-Match` on row updates and deletes (spec 0032)
+- **Events for cascaded changes**: events for rows a cascade deletes or nulls (spec 0032)
+- **A per project limit on concurrent row requests**: so one project cannot take every connection (spec 0032)
