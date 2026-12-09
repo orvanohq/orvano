@@ -123,6 +123,59 @@ void main() {
   });
 
   group('client mode', () {
+    test('a signed in user writes, filters, pages and deletes rows', () async {
+      final (orvano, _, _, _) = await signedUp('rows');
+      final one = await orvano.row.create('notes', values: {'title': 'one'});
+      expect(one['owner_id'], orvano.session.user!.id);
+      expect(one['done'], false);
+      final bulk = await orvano.row.createMany(
+        'notes',
+        rows: [
+          {'title': 'two', 'done': true},
+          {'title': 'three'},
+        ],
+      );
+      expect(bulk.data.map((r) => r['title']), ['two', 'three']);
+
+      final done = await orvano.row.list(
+        'notes',
+        filter: 'done.eq.true',
+        select: 'title',
+      );
+      expect(done.data, [
+        {'title': 'two'},
+      ]);
+      final titles = await orvano.row
+          .listAll('notes', sort: 'title', limit: 1)
+          .map((r) => r['title'])
+          .toList();
+      expect(titles, ['one', 'three', 'two']);
+      expect((await orvano.row.count('notes')).count, 3);
+
+      final id = one['id']! as String;
+      final updated = await orvano.row.update(
+        'notes',
+        id,
+        values: {'done': true},
+      );
+      expect(updated['done'], true);
+      await orvano.row.delete('notes', id);
+      await expectLater(
+        orvano.row.get('notes', id),
+        throwsA(
+          isA<OrvanoApiException>().having(
+            (e) => e.code,
+            'code',
+            'db.row_not_found',
+          ),
+        ),
+      );
+
+      // Notes are read by their owner only, so another user counts none.
+      final (other, _, _, _) = await signedUp('rows-other');
+      expect((await other.row.count('notes')).count, 0);
+    });
+
     test('signs up, holds the session in storage and reads it back', () async {
       final (orvano, storage, email, _) = await signedUp('signup');
       expect(storage.value, isNotNull);
