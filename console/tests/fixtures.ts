@@ -3,13 +3,18 @@ import { test as base, type Page, type Route } from "@playwright/test";
 import type {
   AuthTemplate,
   AuthTemplateList,
+  ColumnModel,
   Member,
+  Migration,
+  MigrationId,
   OAuthProvider,
   Project,
+  Schema,
   SecuritySettings,
   Session,
   SignInMethods,
   SmtpSettings,
+  TableModel,
   User,
 } from "@orvano/management";
 import type { FieldProblem, Page as ApiPage } from "orvano";
@@ -202,6 +207,184 @@ export const sampleTemplates: AuthTemplateList = {
   smtp_configured: true,
 };
 
+/** `GET /v1/db/schema` before any migration (spec 0028, AC-14). */
+export const emptySchema: Schema = { version: 0, updated_at: null, tables: [] };
+
+/** The four system columns every table starts with (spec 0028, AC-2). */
+export const systemColumns: ColumnModel[] = [
+  {
+    name: "id",
+    type: "uuid",
+    required: true,
+    default: null,
+    values: null,
+    references: null,
+    on_delete: null,
+    system: true,
+  },
+  {
+    name: "created_at",
+    type: "datetime",
+    required: true,
+    default: "now",
+    values: null,
+    references: null,
+    on_delete: null,
+    system: true,
+  },
+  {
+    name: "updated_at",
+    type: "datetime",
+    required: true,
+    default: "now",
+    values: null,
+    references: null,
+    on_delete: null,
+    system: true,
+  },
+  {
+    name: "owner_id",
+    type: "uuid",
+    required: false,
+    default: null,
+    values: null,
+    references: null,
+    on_delete: null,
+    system: true,
+  },
+];
+
+/** A column a person added, with the fields `schema.get` answers. */
+export function column(
+  name: string,
+  type: string,
+  extra: Partial<ColumnModel> = {},
+): ColumnModel {
+  return {
+    name,
+    type,
+    required: false,
+    default: null,
+    values: null,
+    references: null,
+    on_delete: null,
+    system: false,
+    ...extra,
+  };
+}
+
+/** A table with the system columns and index, then `columns`. */
+export function table(
+  name: string,
+  columns: ColumnModel[] = [],
+  extra: Partial<TableModel> = {},
+): TableModel {
+  return {
+    name,
+    columns: [...systemColumns, ...columns],
+    indexes: [
+      { name: `${name}_pkey`, columns: ["id"], unique: true, system: true },
+    ],
+    rules: { read: [], create: [], update: [], delete: [] },
+    ...extra,
+  };
+}
+
+/** A schema at version 4 with `authors` and `posts` (spec 0034's test scenarios). */
+export const sampleSchema: Schema = {
+  version: 4,
+  updated_at: "2026-12-08T09:00:00.000000Z",
+  tables: [
+    table("authors", [column("name", "text", { required: true })]),
+    table(
+      "posts",
+      [
+        column("title", "text", { required: true, default: "Untitled" }),
+        column("status", "enum", {
+          required: true,
+          default: "draft",
+          values: ["draft", "published"],
+        }),
+        column("author_id", "relation", {
+          references: "authors",
+          on_delete: "set_null",
+        }),
+        column("meta", "json"),
+        column("slug", "text"),
+      ],
+      {
+        indexes: [
+          { name: "posts_pkey", columns: ["id"], unique: true, system: true },
+          {
+            name: "posts_slug_key",
+            columns: ["slug"],
+            unique: true,
+            system: false,
+          },
+        ],
+        rules: {
+          read: ["any"],
+          create: ["users"],
+          update: ["owner"],
+          delete: ["owner"],
+        },
+      },
+    ),
+  ],
+};
+
+/** A planned migration as `migration.plan` answers it; `extra` overrides any field. */
+export function sampleMigration(extra: Partial<Migration> = {}): Migration {
+  return {
+    id: "mig_01jf8k2m4q0000000000000001" as MigrationId,
+    status: "planned",
+    stale: false,
+    description: "Add column posts.subtitle",
+    operations: [
+      {
+        type: "add_column",
+        table: "posts",
+        column: "subtitle",
+        column_type: "text",
+        required: false,
+        unique: false,
+      },
+    ],
+    sql: ['ALTER TABLE "prj_x"."posts" ADD COLUMN "subtitle" text'],
+    warnings: [],
+    confirm: [],
+    destructive: false,
+    tables: ["posts"],
+    base_version: 4,
+    version: null,
+    planned_by: {
+      type: "account",
+      id: "acc_01jf8k2m4q0000000000000000",
+      name: "Ada Admin",
+    },
+    applied_by: null,
+    created_at: "2026-12-08T09:30:00.000000Z",
+    expires_at: "2026-12-09T09:30:00.000000Z",
+    applied_at: null,
+    ...extra,
+  };
+}
+
+/** The same migration once applied at version 5. */
+export function appliedMigration(extra: Partial<Migration> = {}): Migration {
+  return sampleMigration({
+    status: "applied",
+    version: 5,
+    applied_by: {
+      type: "account",
+      id: "acc_01jf8k2m4q0000000000000000",
+      name: "Ada Admin",
+    },
+    applied_at: "2026-12-08T09:31:00.000000Z",
+    ...extra,
+  });
+}
+
 /** A canned answer: a JSON body with a status and headers, a network failure, or a problem. */
 export type Answer =
   | { status: number; body?: unknown; headers?: Record<string, string> }
@@ -270,6 +453,8 @@ export class ApiMock {
     ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/auth/security_settings", [{ status: 200, body: sampleSecurity }]],
     ["GET /v1/auth/users", [{ status: 200, body: page([]) }]],
+    ["GET /v1/db/schema", [{ status: 200, body: emptySchema }]],
+    ["GET /v1/db/migrations", [{ status: 200, body: page([]) }]],
     [
       `GET /v1/auth/users/${sampleUser.id}`,
       [{ status: 200, body: sampleUser }],
