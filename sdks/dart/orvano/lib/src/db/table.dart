@@ -82,7 +82,7 @@ class OrvanoTextColumn<R> extends OrvanoCompareColumn<R, String> {
   /// The column [name].
   const OrvanoTextColumn(super.name, {required super.required});
 
-  /// Rows whose column contains [value] (case sensitive).
+  /// Rows whose column contains [value] (case insensitive).
   OrvanoFilter<R> contains(String value) => _op('contains', value);
 }
 

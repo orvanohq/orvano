@@ -124,7 +124,7 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
     return this.#filter(`${column}.in.${encodeList(values)}`);
   }
 
-  /** Rows whose text `column` contains `value` (case sensitive). */
+  /** Rows whose text `column` contains `value` (case insensitive). */
   contains(column: TextColumn<T>, value: string): DbQuery<T, R> {
     return this.#filter(`${column}.contains.${encodeValue(value)}`);
   }

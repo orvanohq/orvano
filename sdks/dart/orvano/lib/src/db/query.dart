@@ -264,7 +264,7 @@ final class RowQuery {
   RowQuery inList(String column, List<Object> values) =>
       _with(_state.withFilter('$column.in.${encodeFilterList(values)}'));
 
-  /// Rows whose text [column] contains [value] (case sensitive).
+  /// Rows whose text [column] contains [value] (case insensitive).
   RowQuery contains(String column, String value) =>
       _with(_state.withFilter('$column.contains.${encodeFilterValue(value)}'));
 

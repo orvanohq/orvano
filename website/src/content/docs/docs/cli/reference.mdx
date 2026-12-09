@@ -22,11 +22,12 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano db rows insert <table>`          | Creates a row from a JSON object, or 1 to 1,000 rows from an array, given with `--data <json>` or `--file <path\|->`.     |
 | `orvano db rows update <table> <row_id>` | Changes the columns in a JSON object given with `--data` or `--file`.                                                     |
 | `orvano db rows delete <table> <row_id>` | Deletes one row.                                                                                                          |
+| `orvano types --lang ts\|dart`           | Prints [types](/docs/database/typed-queries/) for the project's tables; `--out <file>` writes them to a file instead.     |
 | `orvano agent-tokens create`             | Issues an [agent token](/docs/start/agent-tokens/) for the project and prints it once.                                    |
 | `orvano agent-tokens list`               | Lists the project's live agent tokens; `--all` adds revoked and expired ones.                                             |
 | `orvano agent-tokens revoke`             | Revokes an agent token by its `agt_` ID. The agent's next call fails.                                                     |
 
-`login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, and `--yes` to skip the question before applying. `agent-tokens create` takes `--name <name>` and `--scope <scope>` (repeat it for each scope; both are asked for at a terminal), `--expires-in <duration>` as minutes, hours or days such as `30m`, `8h` or `7d` (default `8h`), and `--dry-run-only`. The token prints alone on stdout and the line "Shown once." on stderr.
+`login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, and `--yes` to skip the question before applying. `agent-tokens create` takes `--name <name>` and `--scope <scope>` (repeat it for each scope; both are asked for at a terminal), `--expires-in <duration>` as minutes, hours or days such as `30m`, `8h` or `7d` (default `8h`), and `--dry-run-only`. The token prints alone on stdout and the line "Shown once." on stderr. `types` needs `--lang` (`ts` or `dart`); without `--out` it prints the file to stdout (with `--json`, the whole answer: `lang`, `schema_version`, `file_name`, `content`), and with `--out` it writes the file in one step and prints `Wrote <path> (schema version <n>).`, never touching the file on `--dry-run`.
 
 ## Global options and environment variables
 
@@ -139,6 +140,7 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | ----------------------------- | ---- | -------------------------------------------------------------------------------------- |
 | `cli.usage`                   | 2    | Run `orvano --help` to see the commands and options                                    |
 | `cli.input_required`          | 2    | Pass the flag the message names                                                        |
+| `cli.input_invalid`           | 6    | Fix the value the message names, such as an `--out` that is a folder                   |
 | `cli.no_instance`             | 2    | Run `orvano login --url https://...`, or set `ORVANO_URL`                              |
 | `cli.url_invalid`             | 2    | Give the server's address alone, such as `https://orvano.example.com`                  |
 | `cli.https_required`          | 2    | Use `https`; plain `http` works only on `localhost`                                    |
