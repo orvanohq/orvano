@@ -16,6 +16,22 @@ A developer or admin plans, applies and discards; a viewer can read the schema a
 
 <Sample file="typescript/plan-and-apply-migration.ts" />
 
+## In the console
+
+Open the project and go to **Database**. The panel on the left lists your tables, the schema version and a link to **Migrations**. Each table has three tabs:
+
+- **Schema** lists its columns: the four system columns first, then yours with their type, whether they are required, their default and whether they are unique. Add a column, or open a column's menu to edit or drop it. The table's own menu renames or drops the table, and **New table** in the panel creates one with its first columns.
+- **Permissions** sets the table's rules. See [Permissions](/docs/database/permissions/#in-the-console).
+- **Indexes** lists its indexes. Add one on up to eight columns, unique or not, or drop one you added.
+
+Every change you make there is planned first, then shown to you as a migration: one line per change, the warnings under it, and the exact SQL, numbered. Nothing runs until you press **Apply**. **Test run** applies it and rolls it back, so you can see whether it would work on your data; it takes the same locks as a real apply. **Cancel** throws the plan away.
+
+A change that deletes data, such as dropping a table or a column, asks you to type each name it drops (`posts`, or `posts.title` for a column) before **Apply** is enabled.
+
+The **Migrations** page lists every migration, newest first, with its status, who planned and applied it and when. Filter it by status, and open one to see its changes and SQL. A plan made by the CLI or an agent waits there: a developer or admin can apply it (typing the names when it drops data) or discard it. A plan that went stale because the schema moved on can be planned again from its stored changes.
+
+Viewers see every page and every migration, without the controls that change anything.
+
 ## What every table has
 
 Each table starts with four columns you cannot change or drop:

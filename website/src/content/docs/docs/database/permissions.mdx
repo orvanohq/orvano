@@ -11,6 +11,12 @@ A new table has four empty lists, so app users and guests can do nothing with it
 
 <Sample file="typescript/set-table-rules.ts" />
 
+## In the console
+
+Open the project, go to **Database**, pick a table and open its **Permissions** tab. Each action (Read, Create, Update, Delete) has four boxes, **Anyone**, **Signed out visitors**, **Signed in users** and **The row's owner**, and two lists where you add labels and user IDs. The page says in a line what each choice means.
+
+**Save** plans one migration that sets only the actions you changed, so a rule someone else changed meanwhile on another action stays as it is. You review it like any other change, with an **Exposes** warning when it opens rows to anyone or to signed out visitors, before you apply it. **Reset** puts back the saved rules. An update or delete rule needs someone on the read rule too, and the page tells you before it sends anything.
+
 ## Principals
 
 | Principal       | Matches                                                                                      |
