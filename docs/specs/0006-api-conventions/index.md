@@ -29,6 +29,8 @@
 
 > Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): handed row 31 is done. Rows answer a `Page` like every list, and a count is its own endpoint (`row.count`). `PageRequest` and its cursor carry `null` and boolean keys, `ToPage` takes `object?[]`, and the cursor length limit is per call (`WithCursorLimit`, default 1,024, rows 8 KiB). The validation entry codes gain `read_only` (a field the caller may not send). `.WithoutLocation()` marks a `201` that creates many resources and so sends no `Location` (the bulk row insert).
 
+> Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): a dry run only agent token is refused with `403` `agent_token.dry_run_only` on any change sent without `Orvano-Dry-Run: true`, never turned into a dry run by `Identify`. An agent token calls a `management` endpoint only when it carries `.AllowsAgents(...)`.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.
