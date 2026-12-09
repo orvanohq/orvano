@@ -35,6 +35,23 @@ public interface IOutboxWriter
     /// <param name="occurredAt">When the change happened: the caller's one <see cref="TimeProvider"/> read for this change, so the event, the audit row and the changed rows carry the same time.</param>
     /// <param name="cancellationToken">Cancels the insert.</param>
     Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Inserts one outbox row per item, in item order, one statement per 500 rows (spec 0032, a bulk insert). Each item
+    /// follows the rules of <see cref="WriteAsync{T}"/>. With <paramref name="anonymous"/> the rows record the actor
+    /// <c>anonymous</c> with no ID (a guest's write) and the tenant context's actor is not read.
+    /// </summary>
+    /// <param name="connection">The caller's open connection.</param>
+    /// <param name="transaction">The caller's open transaction on that connection.</param>
+    /// <param name="definition">The event's registered definition.</param>
+    /// <param name="organizationId">The organization every event belongs to, when any.</param>
+    /// <param name="projectId">The project every event belongs to, when any.</param>
+    /// <param name="items">Each event's resource and payload.</param>
+    /// <param name="occurredAt">When the change happened, the same for every row.</param>
+    /// <param name="anonymous">Whether the actor is a guest.</param>
+    /// <param name="cancellationToken">Cancels the inserts.</param>
+    Task WriteManyAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId,
+        IReadOnlyList<(string? Resource, T Payload)> items, DateTimeOffset occurredAt, bool anonymous, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -50,8 +67,8 @@ public interface IOutboxWriter
 /// <param name="OccurredAt">When the change happened: the caller's one <see cref="TimeProvider"/> read for this change.</param>
 /// <param name="Anonymous">
 /// The row records a caller nobody has identified, such as a failed sign in (spec 0010): its actor type is the literal
-/// <c>anonymous</c>, with no actor ID or name, and the tenant context's actor is not read. <c>ActorType</c> has no such
-/// member, so no event can carry it.
+/// <c>anonymous</c>, with no actor ID or name, and the tenant context's actor is not read. A guest's row write (spec 0032)
+/// is one such row, and its event carries the actor type <c>anonymous</c> too.
 /// </param>
 public sealed record AuditEntry(string Action, string TargetType, string? TargetId, JsonElement? Diff, OrganizationId? OrganizationId, ProjectId? ProjectId, DateTimeOffset OccurredAt, bool Anonymous = false);
 
@@ -60,6 +77,9 @@ public interface IAuditWriter
 {
     /// <summary>Inserts one row. Throws <see cref="InvalidOperationException"/> without the caller's open transaction.</summary>
     Task WriteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, AuditEntry entry, CancellationToken cancellationToken);
+
+    /// <summary>Inserts one row per entry, one statement per 500 rows (spec 0032, a bulk insert).</summary>
+    Task WriteManyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<AuditEntry> entries, CancellationToken cancellationToken);
 }
 
 internal static class WriterGuard
@@ -102,30 +122,54 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         """;
 
+    // The rows of one statement keep the items' order, so the relay keeps it too.
+    private const string ManySql = """
+        INSERT INTO core.outbox_events (id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
+        SELECT e.id, $2, e.resource, $4, $5, $6, $7, e.payload, $9
+        FROM unnest($1::uuid[], $3::text[], $8::jsonb[]) WITH ORDINALITY AS e(id, resource, payload, n)
+        ORDER BY e.n
+        """;
+
+    private const int BatchSize = 500;
+
     private const string MarkDryRun = "SELECT set_config('orvano.dry_run', 'on', true)";
 
-    public async Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken)
+    public Task WriteAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId, string? resource, T payload, DateTimeOffset occurredAt, CancellationToken cancellationToken) =>
+        WriteManyAsync(connection, transaction, definition, organizationId, projectId, [(resource, payload)], occurredAt, anonymous: false, cancellationToken);
+
+    public async Task WriteManyAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, OrganizationId? organizationId, ProjectId? projectId,
+        IReadOnlyList<(string? Resource, T Payload)> items, DateTimeOffset occurredAt, bool anonymous, CancellationToken cancellationToken)
     {
         WriterGuard.RequireOpenTransaction(connection, transaction);
         ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(items);
         if (!events.IsRegistered(definition))
         {
             throw new InvalidOperationException($"The event '{definition.Type}' is not registered. Add it with AddEvents.");
         }
 
-        if (definition.Resource is null && resource is not null)
+        foreach (var (resource, _) in items)
         {
-            throw new ArgumentException($"The event '{definition.Type}' declares no resource noun, so it takes no resource.", nameof(resource));
+            if (definition.Resource is null && resource is not null)
+            {
+                throw new ArgumentException($"The event '{definition.Type}' declares no resource noun, so it takes no resource.", nameof(items));
+            }
+
+            if (definition.Resource is { } noun && !EventTopic.IsValidResource(resource))
+            {
+                throw new ArgumentException($"The event '{definition.Type}' needs a {noun} name of 1 to 63 lowercase letters, digits, underscores or hyphens.", nameof(items));
+            }
         }
 
-        if (definition.Resource is { } noun && !EventTopic.IsValidResource(resource))
+        if (items.Count == 0)
         {
-            throw new ArgumentException($"The event '{definition.Type}' needs a {noun} name of 1 to 63 lowercase letters, digits, underscores or hyphens.", nameof(resource));
+            return;
         }
 
         var type = definition.Type;
-        var actor = tenant.Actor;
-        var json = JsonSerializer.Serialize(payload, definition.TypeInfo);
+        // Checked first: a guest has no caller set, and reading the actor would throw.
+        var (actorType, actorId) = anonymous ? (ActorType.Anonymous.ToName(), (Guid?)null) : (tenant.Actor.Type.ToName(), tenant.Actor.Id);
+        var json = items.Select(item => JsonSerializer.Serialize(item.Payload, definition.TypeInfo)).ToList();
 
         if (dryRun.Active)
         {
@@ -133,23 +177,44 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
             await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await using (var command = new NpgsqlCommand(Sql, connection, transaction))
+        for (var start = 0; start < items.Count; start += BatchSize)
         {
-            command.Parameters.Add(WriterGuard.Uuid(EventId.New().Value));
-            command.Parameters.Add(WriterGuard.Text(type));
-            command.Parameters.Add(WriterGuard.Text(resource));
-            command.Parameters.Add(WriterGuard.Uuid(organizationId?.Value));
-            command.Parameters.Add(WriterGuard.Uuid(projectId?.Value));
-            command.Parameters.Add(WriterGuard.Text(actor.Type.ToName()));
-            command.Parameters.Add(WriterGuard.Uuid(actor.Id));
-            command.Parameters.Add(WriterGuard.Jsonb(json));
-            command.Parameters.Add(WriterGuard.Time(occurredAt));
+            var count = Math.Min(BatchSize, items.Count - start);
+            await using var command = new NpgsqlCommand(count == 1 ? Sql : ManySql, connection, transaction);
+            if (count == 1)
+            {
+                command.Parameters.Add(WriterGuard.Uuid(EventId.New().Value));
+                command.Parameters.Add(WriterGuard.Text(type));
+                command.Parameters.Add(WriterGuard.Text(items[start].Resource));
+                command.Parameters.Add(WriterGuard.Uuid(organizationId?.Value));
+                command.Parameters.Add(WriterGuard.Uuid(projectId?.Value));
+                command.Parameters.Add(WriterGuard.Text(actorType));
+                command.Parameters.Add(WriterGuard.Uuid(actorId));
+                command.Parameters.Add(WriterGuard.Jsonb(json[start]));
+                command.Parameters.Add(WriterGuard.Time(occurredAt));
+            }
+            else
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = Enumerable.Range(0, count).Select(_ => EventId.New().Value).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid });
+                command.Parameters.Add(WriterGuard.Text(type));
+                command.Parameters.Add(new NpgsqlParameter { Value = items.Skip(start).Take(count).Select(i => i.Resource).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+                command.Parameters.Add(WriterGuard.Uuid(organizationId?.Value));
+                command.Parameters.Add(WriterGuard.Uuid(projectId?.Value));
+                command.Parameters.Add(WriterGuard.Text(actorType));
+                command.Parameters.Add(WriterGuard.Uuid(actorId));
+                command.Parameters.Add(new NpgsqlParameter { Value = json.Skip(start).Take(count).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Jsonb });
+                command.Parameters.Add(WriterGuard.Time(occurredAt));
+            }
+
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         if (dryRun.Active)
         {
-            dryRun.RecordEvent(type, json);
+            foreach (var text in json)
+            {
+                dryRun.RecordEvent(type, text);
+            }
         }
         else
         {
@@ -170,6 +235,16 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         """;
 
+    private const string ManySql = """
+        INSERT INTO core.audit_events (id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, ip, request_id, occurred_at)
+        SELECT a.id, a.organization_id, a.project_id, a.actor_type, a.actor_id, a.actor_name, a.action, a.target_type, a.target_id, a.diff, $11, $12, a.occurred_at
+        FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::text[], $7::text[], $8::text[], $9::text[], $10::jsonb[], $13::timestamptz[])
+          WITH ORDINALITY AS a(id, organization_id, project_id, actor_type, actor_id, actor_name, action, target_type, target_id, diff, occurred_at, n)
+        ORDER BY a.n
+        """;
+
+    private const int BatchSize = 500;
+
     public async Task WriteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, AuditEntry entry, CancellationToken cancellationToken)
     {
         WriterGuard.RequireOpenTransaction(connection, transaction);
@@ -177,9 +252,7 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
         WriterGuard.RequireName(entry.Action, nameof(entry));
 
         // Checked first: an anonymous row is written where no caller is set, and reading the actor would throw.
-        var (actorType, actorId, actorName) = entry.Anonymous
-            ? (AnonymousActorType, (Guid?)null, (string?)null)
-            : (tenant.Actor.Type.ToName(), tenant.Actor.Id, tenant.Actor.Name);
+        var (actorType, actorId, actorName) = ActorOf(entry);
 
         await using var command = new NpgsqlCommand(Sql, connection, transaction);
         command.Parameters.Add(WriterGuard.Uuid(AuditEventId.New().Value));
@@ -197,4 +270,48 @@ internal sealed class AuditWriter(ITenantContext tenant) : IAuditWriter
         command.Parameters.Add(WriterGuard.Time(entry.OccurredAt));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task WriteManyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<AuditEntry> entries, CancellationToken cancellationToken)
+    {
+        WriterGuard.RequireOpenTransaction(connection, transaction);
+        ArgumentNullException.ThrowIfNull(entries);
+        foreach (var entry in entries)
+        {
+            ArgumentNullException.ThrowIfNull(entry, nameof(entries));
+            WriterGuard.RequireName(entry.Action, nameof(entries));
+        }
+
+        if (entries.Count == 1)
+        {
+            await WriteAsync(connection, transaction, entries[0], cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        for (var start = 0; start < entries.Count; start += BatchSize)
+        {
+            var batch = entries.Skip(start).Take(BatchSize).ToList();
+            var actors = batch.Select(ActorOf).ToList();
+            await using var command = new NpgsqlCommand(ManySql, connection, transaction);
+            command.Parameters.Add(Array(batch.Select(_ => (Guid?)AuditEventId.New().Value), NpgsqlDbType.Uuid));
+            command.Parameters.Add(Array(batch.Select(e => e.OrganizationId?.Value), NpgsqlDbType.Uuid));
+            command.Parameters.Add(Array(batch.Select(e => e.ProjectId?.Value), NpgsqlDbType.Uuid));
+            command.Parameters.Add(Array(actors.Select(a => a.Type), NpgsqlDbType.Text));
+            command.Parameters.Add(Array(actors.Select(a => a.Id), NpgsqlDbType.Uuid));
+            command.Parameters.Add(Array(actors.Select(a => a.Name), NpgsqlDbType.Text));
+            command.Parameters.Add(Array(batch.Select(e => e.Action), NpgsqlDbType.Text));
+            command.Parameters.Add(Array(batch.Select(e => e.TargetType), NpgsqlDbType.Text));
+            command.Parameters.Add(Array(batch.Select(e => e.TargetId), NpgsqlDbType.Text));
+            command.Parameters.Add(Array(batch.Select(e => e.Diff?.GetRawText()), NpgsqlDbType.Jsonb));
+            command.Parameters.Add(new NpgsqlParameter { Value = (object?)tenant.ClientIp ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Inet });
+            command.Parameters.Add(WriterGuard.Uuid(tenant.RequestId?.Value));
+            command.Parameters.Add(new NpgsqlParameter { Value = batch.Select(e => e.OccurredAt.UtcDateTime).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz });
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private (string Type, Guid? Id, string? Name) ActorOf(AuditEntry entry) =>
+        entry.Anonymous ? (AnonymousActorType, null, null) : (tenant.Actor.Type.ToName(), tenant.Actor.Id, tenant.Actor.Name);
+
+    private static NpgsqlParameter Array<TValue>(IEnumerable<TValue> values, NpgsqlDbType type) =>
+        new() { Value = values.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | type };
 }

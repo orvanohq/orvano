@@ -57,9 +57,58 @@ internal static class DatabaseErrors
         "Apply or discard a plan, then plan again.",
         Docs);
 
+    // The Rows API's codes (spec 0032, "Error codes").
+    private const string RowDocs = "/docs/database/rows/";
+
+    public static readonly ErrorDefinition RowNotFound = new("db.row_not_found", 404, "No such row",
+        "The table has no row with that ID, or the table's rules do not let you read it. The two answer alike, so a hidden row stays hidden.",
+        "Check the ID, or list the rows you can read with GET /v1/db/{table}.",
+        RowDocs);
+
+    public static readonly ErrorDefinition ColumnNotFound = new("db.column_not_found", 400, "No such column",
+        "filter, sort or select names a column the table does not have. errors lists each one; the hint names the closest column.",
+        "Fix the column names, or read the table's columns with GET /v1/db/tables/{table}.",
+        RowDocs);
+
+    public static readonly ErrorDefinition PermissionDenied = new("db.permission_denied", 403, "The table's rules do not allow this",
+        "The table's permission rules do not let you make this change, for example an update of a row you may read but not change.",
+        "Sign in as a user the rules allow, or change the table's rules with a set_rules migration.",
+        RowDocs);
+
+    public static readonly ErrorDefinition RelationNotFound = new("db.relation_not_found", 422, "The related row does not exist",
+        "A relation column names a row that does not exist in its target table, or that you may not read. errors names each field.",
+        "Send the ID of a row of the target table that you can read.",
+        RowDocs);
+
+    public static readonly ErrorDefinition UniqueViolation = new("db.unique_violation", 409, "A row already holds this value",
+        "A unique index of the table already holds the value. The detail names the index's columns, never the value.",
+        "Send another value, or update the row that holds it.",
+        RowDocs);
+
+    public static readonly ErrorDefinition RowReferenced = new("db.row_referenced", 409, "Other rows still point at this row",
+        "A relation with on_delete restrict still points at the row. The detail names the referencing table and column, never a row.",
+        "Delete or change the rows that point at it first, or change the relation's on_delete.",
+        RowDocs);
+
+    public static readonly ErrorDefinition RowLocked = new("db.row_locked", 409, "Another request holds the row",
+        "Another change held the row or table too long, or two changes deadlocked, so this one stopped and changed nothing.",
+        "Retry the request.",
+        RowDocs);
+
+    public static readonly ErrorDefinition QueryTimeout = new("db.query_timeout", 503, "The query took too long",
+        "The statement passed its time limit (15 seconds under rules, 60 with bypass) and was stopped. contains and an unfiltered count read every row.",
+        "Narrow the filter, page with a smaller limit, or add an index on the filtered or sorted columns.",
+        RowDocs);
+
+    public static readonly ErrorDefinition SchemaChanged = new("db.schema_changed", 409, "The table changed during the request",
+        "A migration changed the table between reading its schema and running the statement, so nothing changed.",
+        "Retry the request; it reads the new schema.",
+        RowDocs);
+
     public static readonly IReadOnlyList<ErrorDefinition> All =
     [
         MigrationInvalid, MigrationNotFound, MigrationNotPlanned, MigrationExpired, PlanStale, ApplyInProgress,
         ConfirmationRequired, MigrationFailed, TableNotFound, LimitReached,
+        RowNotFound, ColumnNotFound, PermissionDenied, RelationNotFound, UniqueViolation, RowReferenced, RowLocked, QueryTimeout, SchemaChanged,
     ];
 }

@@ -242,7 +242,7 @@ namespace Orvano.Infrastructure.Core.Migrations
 
                     b.ToTable("dead_events", "core", t =>
                         {
-                            t.HasCheckConstraint("ck_dead_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                            t.HasCheckConstraint("ck_dead_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                         });
                 });
 
@@ -364,7 +364,7 @@ namespace Orvano.Infrastructure.Core.Migrations
 
                     b.ToTable("events", "core", t =>
                         {
-                            t.HasCheckConstraint("ck_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                            t.HasCheckConstraint("ck_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
                         });
                 });
 
@@ -600,7 +600,7 @@ namespace Orvano.Infrastructure.Core.Migrations
 
                     b.ToTable("outbox_events", "core", t =>
                         {
-                            t.HasCheckConstraint("ck_outbox_events_actor", "actor_type = 'system' OR actor_id IS NOT NULL");
+                            t.HasCheckConstraint("ck_outbox_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
 
                             t.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
                         });

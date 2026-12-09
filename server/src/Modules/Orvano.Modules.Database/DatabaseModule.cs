@@ -12,6 +12,7 @@ using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Database.Changes;
 using Orvano.Modules.Database.Cleanup;
 using Orvano.Modules.Database.Persistence;
+using Orvano.Modules.Database.Rows;
 using Orvano.Modules.Database.Schema;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
@@ -36,23 +37,33 @@ public static class DatabaseModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DatabaseMetrics>();
         services.AddScoped<MigrationApplier>();
+        services.AddSingleton<SchemaCache>();
+        services.AddScoped<RowEngine>();
+        services.AddScoped<RowRequests>();
         services.AddEventConsumer<DbProjectsConsumer>();
         services.AddJob<DbProjectRef, ForgetProjectJob>(DatabaseJobs.ForgetProject);
         services.AddJob<NoPayload, TrimMigrationsJob>(DatabaseJobs.TrimMigrations);
         services.AddSchedule(DatabaseJobs.TrimMigrations.Kind, DatabaseJobs.TrimCron, DatabaseJobs.TrimMigrations, NoPayload.Value);
 
         services.AddErrors([.. DatabaseErrors.All]);
-        services.AddEvents(MigrationPlanned.Definition, MigrationApplied.Definition, MigrationDiscarded.Definition);
+        services.AddEvents(MigrationPlanned.Definition, MigrationApplied.Definition, MigrationDiscarded.Definition,
+            RowCreated.Definition, RowUpdated.Definition, RowDeleted.Definition);
         return services;
     }
 
-    /// <summary>Maps <c>/v1/db/schema</c>, <c>/v1/db/tables/{table}</c> and <c>/v1/db/migrations</c>, tagged <c>management</c>, in the project.</summary>
+    /// <summary>
+    /// Maps <c>/v1/db/schema</c>, <c>/v1/db/tables/{table}</c>, <c>/v1/db/migrations</c> and the row twins under
+    /// <c>/v1/db/tables/{table}/rows</c>, tagged <c>management</c>, and the Rows API under <c>/v1/db/{table}</c>, tagged
+    /// <c>client</c> (spec 0032), all in the project.
+    /// </summary>
     public static IEndpointRouteBuilder MapDatabaseEndpoints(this RouteGroupBuilder v1)
     {
         ArgumentNullException.ThrowIfNull(v1);
         var db = v1.MapGroup("/db").WithSurface(ApiSurface.Management).RequiresProject();
         SchemaEndpoints.MapSchema(db);
         MigrationEndpoints.Map(db.MapGroup("/migrations"));
+        RowEndpoints.MapManagement(db);
+        RowEndpoints.MapClient(v1);
         return v1;
     }
 }

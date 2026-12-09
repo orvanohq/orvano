@@ -6,17 +6,17 @@ namespace Orvano.Wire.Events;
 /// <param name="Type">The kind of caller.</param>
 /// <param name="Id">
 /// The prefixed ID that fits the type: <c>acc_</c> for an account, <c>usr_</c> for a user, <c>key_</c> for an API key,
-/// <c>agt_</c> for an agent. <see langword="null"/> for <see cref="ActorType.System"/>.
+/// <c>agt_</c> for an agent. <see langword="null"/> for <see cref="ActorType.System"/> and <see cref="ActorType.Anonymous"/> (a guest, spec 0032).
 /// </param>
 public sealed record EventActor(ActorType Type, string? Id)
 {
     /// <summary>
     /// Builds the actor from a stored type and UUID. Throws <see cref="ArgumentException"/> when the ID is missing for
-    /// any type but <see cref="ActorType.System"/>.
+    /// any type but <see cref="ActorType.System"/> and <see cref="ActorType.Anonymous"/>.
     /// </summary>
     public static EventActor From(ActorType type, Guid? id)
     {
-        if (type == ActorType.System)
+        if (type is ActorType.System or ActorType.Anonymous)
         {
             return new EventActor(type, null);
         }

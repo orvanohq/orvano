@@ -25,6 +25,10 @@ public enum ActorType
     /// <summary>A coding agent holding an agent token.</summary>
     [JsonStringEnumMemberName("agent")]
     Agent,
+
+    /// <summary>A guest: a caller with no credential, writing rows a table's rules let guests write (spec 0032). Has no actor ID.</summary>
+    [JsonStringEnumMemberName("anonymous")]
+    Anonymous,
 }
 
 /// <summary>Converts <see cref="ActorType"/> to and from its stored name.</summary>
@@ -38,6 +42,7 @@ public static class ActorTypeNames
         ActorType.User => "user",
         ActorType.ApiKey => "api_key",
         ActorType.Agent => "agent",
+        ActorType.Anonymous => "anonymous",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown actor type."),
     };
 
@@ -49,6 +54,7 @@ public static class ActorTypeNames
         "user" => ActorType.User,
         "api_key" => ActorType.ApiKey,
         "agent" => ActorType.Agent,
+        "anonymous" => ActorType.Anonymous,
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown actor type."),
     };
 }
