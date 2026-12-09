@@ -9,8 +9,8 @@ import '../../client/models.dart';
 /// The `user` operations.
 class UserServerService {
   UserServerService(Transport transport)
-    : _transport = transport,
-      _dryRun = UserServerDryRun(transport);
+      : _transport = transport,
+        _dryRun = UserServerDryRun(transport);
 
   final Transport _transport;
   final UserServerDryRun _dryRun;
@@ -56,10 +56,7 @@ class UserServerService {
         abortTrigger: abortTrigger,
       ),
     );
-    return Page.fromJson(
-      json as Map<String, Object?>,
-      (item) => User.fromJson(item as Map<String, Object?>),
-    );
+    return Page.fromJson(json as Map<String, Object?>, (item) => User.fromJson(item as Map<String, Object?>));
   }
 
   /// Every item of [list], page after page.
@@ -70,16 +67,7 @@ class UserServerService {
     int? limit,
     Future<void>? abortTrigger,
   }) {
-    return walkPages(
-      (cursor) => list(
-        search: search,
-        label: label,
-        blocked: blocked,
-        limit: limit,
-        abortTrigger: abortTrigger,
-        cursor: cursor,
-      ),
-    );
+    return walkPages((cursor) => list(search: search, label: label, blocked: blocked, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
   }
 
   /// Create an end user of the project, with an optional email. Users from sign in methods are created by those methods.
@@ -119,7 +107,10 @@ class UserServerService {
   ///
   /// Needs the scope auth.read.
   /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `user.not_found`.
-  Future<User> get(String userId, {Future<void>? abortTrigger}) async {
+  Future<User> get(
+    String userId, {
+    Future<void>? abortTrigger,
+  }) async {
     final json = await _transport.request(
       ApiCall(
         operation: 'user.get',
@@ -162,9 +153,7 @@ class UserServerService {
       throw ArgumentError('Pass email or clearEmail, not both.');
     }
     if (emailVerified != null && clearEmailVerified) {
-      throw ArgumentError(
-        'Pass emailVerified or clearEmailVerified, not both.',
-      );
+      throw ArgumentError('Pass emailVerified or clearEmailVerified, not both.');
     }
     if (password != null && clearPassword) {
       throw ArgumentError('Pass password or clearPassword, not both.');
@@ -244,8 +233,7 @@ class UserServerService {
       ApiCall(
         operation: 'user.delete_identity',
         method: 'DELETE',
-        path:
-            '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
+        path: '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -293,10 +281,7 @@ class UserServerService {
         abortTrigger: abortTrigger,
       ),
     );
-    return Page.fromJson(
-      json as Map<String, Object?>,
-      (item) => UserSession.fromJson(item as Map<String, Object?>),
-    );
+    return Page.fromJson(json as Map<String, Object?>, (item) => UserSession.fromJson(item as Map<String, Object?>));
   }
 
   /// Every item of [listSessions], page after page.
@@ -305,14 +290,7 @@ class UserServerService {
     int? limit,
     Future<void>? abortTrigger,
   }) {
-    return walkPages(
-      (cursor) => listSessions(
-        userId,
-        limit: limit,
-        abortTrigger: abortTrigger,
-        cursor: cursor,
-      ),
-    );
+    return walkPages((cursor) => listSessions(userId, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
   }
 
   /// Start a session for a user your backend has already checked (custom sign in). The answer holds the user's access token and refresh token; hand them to the user's app.
@@ -392,8 +370,7 @@ class UserServerService {
       ApiCall(
         operation: 'user.end_session',
         method: 'DELETE',
-        path:
-            '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
+        path: '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -444,10 +421,7 @@ class UserServerDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => User.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
   }
 
   /// Change a user: their labels, email, verified state or password, or block or unblock them. Send only the fields to change.
@@ -471,9 +445,7 @@ class UserServerDryRun {
       throw ArgumentError('Pass email or clearEmail, not both.');
     }
     if (emailVerified != null && clearEmailVerified) {
-      throw ArgumentError(
-        'Pass emailVerified or clearEmailVerified, not both.',
-      );
+      throw ArgumentError('Pass emailVerified or clearEmailVerified, not both.');
     }
     if (password != null && clearPassword) {
       throw ArgumentError('Pass password or clearPassword, not both.');
@@ -508,10 +480,7 @@ class UserServerDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => User.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => User.fromJson(result as Map<String, Object?>));
   }
 
   /// Delete a user with their sessions, email links, sign in codes and Google or Apple accounts.
@@ -555,8 +524,7 @@ class UserServerDryRun {
       ApiCall(
         operation: 'user.delete_identity',
         method: 'DELETE',
-        path:
-            '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
+        path: '/v1/users/${Uri.encodeComponent(userId)}/identities/${Uri.encodeComponent(identityId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,
@@ -603,10 +571,7 @@ class UserServerDryRun {
         abortTrigger: abortTrigger,
       ),
     );
-    return DryRunResult.fromJson(
-      json as Map<String, Object?>,
-      (result) => UserTokens.fromJson(result as Map<String, Object?>),
-    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => UserTokens.fromJson(result as Map<String, Object?>));
   }
 
   /// End every session of the user in this project, such as after your backend changed their password. Their tokens are refused from the next request.
@@ -650,8 +615,7 @@ class UserServerDryRun {
       ApiCall(
         operation: 'user.end_session',
         method: 'DELETE',
-        path:
-            '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
+        path: '/v1/users/${Uri.encodeComponent(userId)}/sessions/${Uri.encodeComponent(sessionId)}',
         query: const <String, String>{},
         headers: const <String, String>{},
         body: null,

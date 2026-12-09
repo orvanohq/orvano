@@ -14,8 +14,8 @@ export 'services/widget.dart';
 base class ClientServices {
   /// Builds every client service on one transport.
   ClientServices(Transport transport)
-    : widget = WidgetService(transport),
-      gauge = GaugeService(transport);
+      : widget = WidgetService(transport),
+        gauge = GaugeService(transport);
 
   final WidgetService widget;
 

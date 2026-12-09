@@ -85,12 +85,10 @@ abstract final class OrvanoErrorCodes {
   static const String authOauthNoAccount = 'auth.oauth_no_account';
 
   /// Sign in method not set up
-  static const String authOauthProviderDisabled =
-      'auth.oauth_provider_disabled';
+  static const String authOauthProviderDisabled = 'auth.oauth_provider_disabled';
 
   /// Provider not reachable
-  static const String authOauthProviderUnavailable =
-      'auth.oauth_provider_unavailable';
+  static const String authOauthProviderUnavailable = 'auth.oauth_provider_unavailable';
 
   /// Sign in expired
   static const String authOauthStateInvalid = 'auth.oauth_state_invalid';
@@ -192,8 +190,7 @@ abstract final class OrvanoErrorCodes {
   static const String idempotencyKeyReused = 'idempotency.key_reused';
 
   /// Response not available
-  static const String idempotencyResponseUnavailable =
-      'idempotency.response_unavailable';
+  static const String idempotencyResponseUnavailable = 'idempotency.response_unavailable';
 
   /// Internal error
   static const String internalError = 'internal.error';
@@ -229,8 +226,7 @@ abstract final class OrvanoErrorCodes {
   static const String requestUnknownField = 'request.unknown_field';
 
   /// Unsupported media type
-  static const String requestUnsupportedMediaType =
-      'request.unsupported_media_type';
+  static const String requestUnsupportedMediaType = 'request.unsupported_media_type';
 
   /// Validation failed
   static const String requestValidationFailed = 'request.validation_failed';

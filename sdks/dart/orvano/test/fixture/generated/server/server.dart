@@ -18,9 +18,9 @@ export 'services/widget.dart';
 base class ServerServices {
   /// Builds every server service on one transport.
   ServerServices(Transport transport)
-    : widget = WidgetServerService(transport),
-      gauge = GaugeService(transport),
-      gadget = GadgetServerService(transport);
+      : widget = WidgetServerService(transport),
+        gauge = GaugeService(transport),
+        gadget = GadgetServerService(transport);
 
   final WidgetServerService widget;
 

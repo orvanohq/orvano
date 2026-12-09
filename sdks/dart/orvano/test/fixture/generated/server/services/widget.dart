@@ -8,8 +8,8 @@ import '../../client/services/widget.dart';
 /// The `widget` operations.
 class WidgetServerService extends WidgetService {
   WidgetServerService(super.transport)
-    : _transport = transport,
-      _dryRun = WidgetServerDryRun(transport);
+      : _transport = transport,
+        _dryRun = WidgetServerDryRun(transport);
 
   final Transport _transport;
   final WidgetServerDryRun _dryRun;
