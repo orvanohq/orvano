@@ -201,14 +201,14 @@ export class DbQuery<T extends QueryTable, R> implements PromiseLike<Page<R>> {
   /** Every matching row, page after page, from the builder's cursor (if any) with its limit as the page size. */
   all(options?: CallOptions): AsyncGenerator<R> {
     const params = this.toParams();
-    return walkPages(
-      (cursor) =>
-        this.#row.list(
-          this.#state.table,
-          { ...params, cursor: cursor ?? params.cursor },
-          options,
-        ) as Promise<Page<R>>,
-    );
+    return walkPages((cursor) => {
+      const next = cursor ?? params.cursor;
+      return this.#row.list(
+        this.#state.table,
+        next === undefined ? params : { ...params, cursor: next },
+        options,
+      ) as Promise<Page<R>>;
+    });
   }
 
   /** How many rows match the filters (order, select, limit and cursor are not sent). */

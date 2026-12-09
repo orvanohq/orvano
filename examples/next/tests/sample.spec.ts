@@ -252,3 +252,41 @@ test("every page passes axe", async ({ page }) => {
     .analyze();
   expect(results.violations, "/account").toEqual([]);
 });
+
+test("the typed notes page lists, adds, toggles and deletes the user's own notes (spec 0036, AC-16)", async ({
+  page,
+}) => {
+  await page.goto("/notes");
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await signUp(page);
+  await page.goto("/notes");
+  await expect(page.getByText("No notes yet.")).toBeVisible();
+
+  for (const title of ["Buy milk", "Call Ada"]) {
+    await page.getByLabel("New note").fill(title);
+    await page.getByRole("button", { name: "Add note" }).click();
+    await expect(page.getByRole("list", { name: "Notes" })).toContainText(
+      title,
+    );
+  }
+  const notes = page.getByRole("list", { name: "Notes" }).getByRole("listitem");
+  await expect(notes).toHaveCount(2);
+  await expect(notes.first()).toContainText("Buy milk");
+
+  await page.getByRole("button", { name: "Mark done: Buy milk" }).click();
+  await expect(notes.first()).toContainText("Done");
+  await expect(
+    page.getByRole("button", { name: "Reopen: Buy milk" }),
+  ).toBeVisible();
+
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(results.violations, "/notes").toEqual([]);
+
+  await page.getByRole("button", { name: "Delete: Call Ada" }).click();
+  await expect(notes).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete: Buy milk" }).click();
+  await expect(page.getByText("No notes yet.")).toBeVisible();
+});

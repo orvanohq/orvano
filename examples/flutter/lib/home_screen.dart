@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:orvano_flutter/orvano_flutter.dart';
 
-/// The signed in screen: who you are, and a sign out button.
+import 'notes_screen.dart';
+
+/// The signed in screen: who you are, your notes, and a sign out button.
 class HomeScreen extends StatelessWidget {
   /// The screen for [user].
   const HomeScreen({super.key, required this.user});
@@ -26,6 +28,13 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 8),
             Text(user.emailVerified ? 'Email verified' : 'Email not verified'),
             const SizedBox(height: 24),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const NotesScreen()),
+              ),
+              child: const Text('Your notes'),
+            ),
+            const SizedBox(height: 12),
             FilledButton(
               onPressed: () =>
                   OrvanoProvider.of(context).client.session.signOut(),

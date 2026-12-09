@@ -58,6 +58,14 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.True(code == 0, error);
         Assert.Equal(project, Json(output)["project"]!["id"]!.GetValue<string>());
 
+        // types --out writes what the Next.js sample commits, after the header line (spec 0036, AC-16).
+        (code, output, error) = await RunAsync("types", "--lang", "ts", "--out", "orvano-types.ts");
+        Assert.True(code == 0, error);
+        Assert.StartsWith("Wrote ", output, StringComparison.Ordinal);
+        var written = await File.ReadAllTextAsync(Path.Combine(Work, "orvano-types.ts"), TestContext.Current.CancellationToken);
+        var committed = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "examples/next/orvano-types.ts"), TestContext.Current.CancellationToken);
+        Assert.Equal(AfterHeader(committed), AfterHeader(written));
+
         // new, then status shows it pending (AC-15, AC-16).
         (code, output, error) = await RunAsync("db", "migrate", "new", $"{table}_create", "--json");
         Assert.True(code == 0, error);
@@ -176,6 +184,8 @@ public sealed class CliIntegrationTests : IDisposable
 
     private static IEnumerable<JsonNode> Mine(JsonNode status, string table) =>
         status["migrations"]!.AsArray().Select(f => f!).Where(f => f["file"]!.GetValue<string>().Contains(table, StringComparison.Ordinal));
+
+    private static string AfterHeader(string text) => text[(text.IndexOf('\n', StringComparison.Ordinal) + 1)..];
 
     private static JsonNode Json(string text) => JsonNode.Parse(text.Trim().Split('\n')[^1])!;
 
