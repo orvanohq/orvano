@@ -5,12 +5,14 @@ import type { Transport } from "../../core/index.ts";
 import { AuthService } from "../client/services/auth.ts";
 import { ContractService } from "../client/services/contract.ts";
 import { RowService } from "../client/services/row.ts";
+import { AgentTokenServerService } from "./services/agent-token.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
 import { UserServerService } from "./services/user.ts";
 
 export * from "../client/services/auth.ts";
 export * from "../client/services/contract.ts";
 export * from "../client/services/row.ts";
+export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
 export * from "./services/user.ts";
 export type * from "../client/models.ts";
@@ -19,6 +21,7 @@ export type * from "./models.ts";
 
 /** The server services, one per group. */
 export type ServerServices = {
+  readonly agentToken: AgentTokenServerService;
   readonly apiKey: ApiKeyServerService;
   readonly auth: AuthService;
   readonly contract: ContractService;
@@ -29,6 +32,7 @@ export type ServerServices = {
 /** Builds every server service on one transport. */
 export function createServerServices(transport: Transport): ServerServices {
   return {
+    agentToken: new AgentTokenServerService(transport),
     apiKey: new ApiKeyServerService(transport),
     auth: new AuthService(transport),
     contract: new ContractService(transport),

@@ -14138,7 +14138,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14162,7 +14162,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14234,7 +14234,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14286,13 +14286,20 @@
           }
         },
         "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "database.read",
         "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
@@ -14302,6 +14309,7 @@
           "db.row_locked",
           "db.schema_changed",
           "db.table_not_found",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -14320,6 +14328,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       },
@@ -14425,7 +14436,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14449,7 +14460,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required, db.permission_denied",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14545,7 +14556,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14597,7 +14608,14 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
@@ -14605,6 +14623,7 @@
           "auth.cli_token_invalid",
           "auth.csrf_failed",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
@@ -14617,6 +14636,7 @@
           "db.schema_changed",
           "db.table_not_found",
           "db.unique_violation",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -14635,6 +14655,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -14739,7 +14762,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14763,7 +14786,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required, db.permission_denied",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14859,7 +14882,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14911,7 +14934,14 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
@@ -14919,6 +14949,7 @@
           "auth.cli_token_invalid",
           "auth.csrf_failed",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
@@ -14931,6 +14962,7 @@
           "db.schema_changed",
           "db.table_not_found",
           "db.unique_violation",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -14949,6 +14981,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -15031,7 +15066,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15055,7 +15090,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15127,7 +15162,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15179,13 +15214,20 @@
           }
         },
         "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "database.read",
         "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
@@ -15195,6 +15237,7 @@
           "db.row_locked",
           "db.schema_changed",
           "db.table_not_found",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -15213,6 +15256,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -15303,7 +15349,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15327,7 +15373,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15399,7 +15445,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15451,13 +15497,20 @@
           }
         },
         "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "database.read",
         "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
@@ -15468,6 +15521,7 @@
           "db.row_not_found",
           "db.schema_changed",
           "db.table_not_found",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -15486,6 +15540,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       },
@@ -15596,7 +15653,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15620,7 +15677,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required, db.permission_denied",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15716,7 +15773,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15768,7 +15825,14 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
@@ -15776,6 +15840,7 @@
           "auth.cli_token_invalid",
           "auth.csrf_failed",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
@@ -15789,6 +15854,7 @@
           "db.schema_changed",
           "db.table_not_found",
           "db.unique_violation",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -15807,6 +15873,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       },
@@ -15892,7 +15961,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15916,7 +15985,7 @@
             }
           },
           "403": {
-            "description": "auth.csrf_failed, auth.role_required, db.permission_denied",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15988,7 +16057,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16040,7 +16109,14 @@
           }
         },
         "x-orvano-role": "developer",
+        "x-orvano-agent-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
@@ -16048,6 +16124,7 @@
           "auth.cli_token_invalid",
           "auth.csrf_failed",
           "auth.role_required",
+          "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
           "auth.token_invalid",
@@ -16059,6 +16136,7 @@
           "db.row_referenced",
           "db.schema_changed",
           "db.table_not_found",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -16077,6 +16155,9 @@
           },
           {
             "cliLogin": []
+          },
+          {
+            "agentToken": []
           }
         ]
       }
@@ -16181,7 +16262,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16277,7 +16358,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16330,6 +16411,11 @@
         },
         "x-orvano-scope": "database.read",
         "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
@@ -16464,7 +16550,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16488,7 +16574,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16584,7 +16670,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16637,11 +16723,18 @@
         },
         "x-orvano-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
+          "auth.role_required",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
@@ -16773,7 +16866,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16797,7 +16890,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16893,7 +16986,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16946,11 +17039,18 @@
         },
         "x-orvano-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
+          "auth.role_required",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
@@ -17063,7 +17163,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17159,7 +17259,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17212,6 +17312,11 @@
         },
         "x-orvano-scope": "database.read",
         "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
@@ -17334,7 +17439,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17430,7 +17535,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17483,6 +17588,11 @@
         },
         "x-orvano-scope": "database.read",
         "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
@@ -17623,7 +17733,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17647,7 +17757,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17743,7 +17853,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17796,11 +17906,18 @@
         },
         "x-orvano-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
+          "auth.role_required",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",
@@ -17914,7 +18031,7 @@
             }
           },
           "401": {
-            "description": "api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17938,7 +18055,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, db.permission_denied, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, db.permission_denied, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -18010,7 +18127,7 @@
             }
           },
           "429": {
-            "description": "api_key.lookups_limited, auth.token_lookups_limited",
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -18063,11 +18180,18 @@
         },
         "x-orvano-scope": "database.write",
         "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
           "api_key.expired",
           "api_key.invalid",
           "api_key.lookups_limited",
           "api_key.revoked",
           "auth.cli_token_invalid",
+          "auth.role_required",
           "auth.scope_required",
           "auth.session_ended",
           "auth.token_expired",

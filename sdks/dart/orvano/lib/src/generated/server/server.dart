@@ -5,6 +5,7 @@ import 'package:orvano/src/core/core.dart';
 import '../client/services/auth.dart';
 import '../client/services/contract.dart';
 import '../client/services/row.dart';
+import 'services/agent_token.dart';
 import 'services/api_key.dart';
 import 'services/user.dart';
 
@@ -14,6 +15,7 @@ export '../client/services/contract.dart';
 export '../client/services/row.dart';
 export 'errors.dart';
 export 'models.dart';
+export 'services/agent_token.dart';
 export 'services/api_key.dart';
 export 'services/user.dart';
 
@@ -21,11 +23,14 @@ export 'services/user.dart';
 base class ServerServices {
   /// Builds every server service on one transport.
   ServerServices(Transport transport)
-      : apiKey = ApiKeyServerService(transport),
+      : agentToken = AgentTokenServerService(transport),
+        apiKey = ApiKeyServerService(transport),
         auth = AuthService(transport),
         contract = ContractService(transport),
         row = RowService(transport),
         user = UserServerService(transport);
+
+  final AgentTokenServerService agentToken;
 
   final ApiKeyServerService apiKey;
 

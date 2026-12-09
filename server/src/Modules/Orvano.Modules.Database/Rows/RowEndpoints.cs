@@ -86,8 +86,12 @@ internal static class RowEndpoints
         var rows = db.MapGroup("/tables/{table}/rows");
         foreach (var definition in Definitions)
         {
-            // A console session's change needs Orvano-Csrf (spec 0011).
-            Map(rows, definition, "table_row.", definition.Change ? [.. definition.Errors, AccessErrors.CsrfFailed] : definition.Errors).RequiresRole(definition.Change ? ApiRole.Developer : ApiRole.Viewer);
+            // A console session's change needs Orvano-Csrf (spec 0011). An agent token reaches the twins with the same
+            // database scope as the client endpoints (spec 0033), so `orvano db rows` works with one.
+            var scope = definition.Change ? ApiScopes.DatabaseWrite : ApiScopes.DatabaseRead;
+            Map(rows, definition, "table_row.", definition.Change ? [.. definition.Errors, AccessErrors.CsrfFailed] : definition.Errors)
+                .RequiresRole(definition.Change ? ApiRole.Developer : ApiRole.Viewer)
+                .AllowsAgents(scope);
         }
     }
 
