@@ -183,6 +183,8 @@ export type OrvanoErrorCode =
   | "platform.not_found"
   /** The project is in use */
   | "project.busy"
+  /** Wrong project for this credential */
+  | "project.mismatch"
   /** A project already has this name */
   | "project.name_taken"
   /** Project not found */

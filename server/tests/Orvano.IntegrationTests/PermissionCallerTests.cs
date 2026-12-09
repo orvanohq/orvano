@@ -103,7 +103,7 @@ public sealed class PermissionCallerTests(PostgresFixture postgres) : IClassFixt
 
         // An agent without admin sees what a guest sees; with admin, everything.
         Assert.Empty(await client.TitlesAsync(null, project));
-        Assert.Empty(await AgentTitlesAsync(client, project, scopes: null));
+        Assert.Empty(await AgentTitlesAsync(client, project, scopes: "database.read"));
         Assert.Equal(["edited", "nobody's"], await AgentTitlesAsync(client, project, scopes: "admin,database.read"));
         await client.MigrateAsync(admin, project, SetRules("notes", read: ["guests"]));
         Assert.Equal(["edited", "nobody's"], await AgentTitlesAsync(client, project, scopes: "database.read"));
@@ -154,15 +154,13 @@ public sealed class PermissionCallerTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(HttpStatusCode.InternalServerError, refused.StatusCode);
     }
 
-    private static async Task<List<string>> AgentTitlesAsync(HttpClient client, string project, string? scopes)
+    private static async Task<List<string>> AgentTitlesAsync(HttpClient client, string project, string scopes)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/v1/test/rows/notes");
         request.Headers.Add(ActorHeader, $"agent:{Guid.CreateVersion7()}");
         request.Headers.Add(ApiTestHost.ProjectHeader, project);
-        if (scopes is not null)
-        {
-            request.Headers.Add(ScopesHeader, scopes);
-        }
+        // Spec 0033: an agent always carries its scopes; Authorize refuses one without them.
+        request.Headers.Add(ScopesHeader, scopes);
 
         var body = await JsonAsync(await client.SendAsync(request, Cancel), HttpStatusCode.OK, Cancel);
         return [.. body.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("title").GetString()!).Order(StringComparer.Ordinal)];

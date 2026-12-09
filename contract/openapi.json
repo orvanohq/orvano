@@ -12462,7 +12462,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required, auth.scope_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -12556,6 +12556,7 @@
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -12676,7 +12677,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -12822,6 +12823,7 @@
           "auth.token_lookups_limited",
           "db.limit_reached",
           "db.migration_invalid",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -12955,7 +12957,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required, auth.scope_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -13050,6 +13052,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.migration_not_found",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -13172,7 +13175,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -13294,6 +13297,7 @@
           "auth.token_lookups_limited",
           "db.migration_not_found",
           "db.migration_not_planned",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -13435,7 +13439,7 @@
             }
           },
           "403": {
-            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -13587,6 +13591,7 @@
           "db.migration_not_found",
           "db.migration_not_planned",
           "db.plan_stale",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -13693,7 +13698,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required, auth.scope_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -13787,6 +13792,7 @@
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -13911,7 +13917,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required, auth.scope_required",
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -14006,6 +14012,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.table_not_found",
+          "project.mismatch",
           "project.not_found",
           "project.required"
         ],
@@ -24330,7 +24337,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required",
+            "description": "auth.role_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -24423,6 +24430,7 @@
           "auth.token_expired",
           "auth.token_invalid",
           "auth.token_lookups_limited",
+          "project.mismatch",
           "project.not_found"
         ],
         "x-orvano-sdk": {

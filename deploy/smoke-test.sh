@@ -368,6 +368,22 @@ key_secret="$(jq -r .secret "$WORK/api.body")"
   || fail "the revoked key was not refused as api_key.revoked: $(cat "$WORK/api.body")"
 pass "POST /v1/api_keys -> 201, GET /v1/api_key with the key -> 200, DELETE the key, then 401 api_key.revoked"
 
+# Spec 0033, AC-26: issue an agent token, call with it, revoke it, and see the refusal, all through Caddy.
+[[ "$(api POST /v1/agent_tokens "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke agent","scopes":["database.read"],"expires_in_seconds":3600}')" == 201 ]] \
+  || fail "the agent token create did not answer 201: $(cat "$WORK/api.body")"
+agent_id="$(jq -r .id "$WORK/api.body")"
+agent_token="$(jq -r .token "$WORK/api.body")"
+[[ "$agent_token" =~ ^ora_[0-9a-hjkmnp-tv-z]{48}$ ]] || fail "the agent token has the wrong form"
+[[ "$(api GET /v1/agent_token -H "Authorization: Bearer $agent_token")" == 200 ]] || fail "the agent token could not read itself: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.id + " " + .project.id + " " + .name' "$WORK/api.body")" == "$agent_id $project_id Smoke agent" ]] \
+  || fail "GET /v1/agent_token is not the new token: $(cat "$WORK/api.body")"
+[[ "$(api DELETE "/v1/agent_tokens/$agent_id" "${session_headers[@]}" -H "Orvano-Project: $project_id")" == 204 ]] \
+  || fail "the agent token revoke did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/agent_token -H "Authorization: Bearer $agent_token")" == 401 && "$(jq -r .code "$WORK/api.body")" == agent_token.revoked ]] \
+  || fail "the revoked agent token was not refused as agent_token.revoked: $(cat "$WORK/api.body")"
+pass "POST /v1/agent_tokens -> 201, GET /v1/agent_token with the token -> 200, DELETE the token, then 401 agent_token.revoked"
+
 # Spec 0016, AC-24: with a key holding auth.read and auth.write, create a user and start a session; read it with the
 # access token, refresh, sign out, and see the access token refused as auth.session_ended, all through Caddy.
 [[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \

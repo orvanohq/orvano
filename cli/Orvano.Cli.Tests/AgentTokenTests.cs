@@ -175,7 +175,7 @@ public sealed class AgentTokenTests : IDisposable
         Assert.Equal(0, await _cli.RunAsync("agent-tokens", "create", "--name", "Claude Code", "--scope", "database.read", "--scope", "admin", "--expires-in", "30m", "--dry-run-only"));
 
         Assert.Equal(AgentToken, _cli.Out.Trim());
-        Assert.Contains("only time the token is shown", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains("Shown once. Store it in your agent's MCP or environment settings.", _cli.Error, StringComparison.Ordinal);
         var sent = _cli.Api.To(HttpMethod.Post, "/v1/agent_tokens")[0];
         Assert.Equal(TestCli.ProjectId, sent.Header("Orvano-Project"));
         Assert.NotNull(sent.Header("Idempotency-Key"));
@@ -194,6 +194,19 @@ public sealed class AgentTokenTests : IDisposable
         Assert.True(_cli.OutJson["dry_run"]!.GetValue<bool>());
         Assert.Null(_cli.OutJson["agent_token"]!["token"]);
         Assert.Equal("true", _cli.Api.Requests[0].Header("Orvano-Dry-Run"));
+    }
+
+    [Fact]
+    public async Task Create_without_a_name_or_scope_needs_input_when_nobody_is_there()
+    {
+        _cli.SignIn();
+        _cli.Link();
+
+        Assert.Equal(2, await _cli.RunAsync("agent-tokens", "create", "--scope", "database.read", "--json"));
+        Assert.Equal("cli.input_required", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Equal(2, await _cli.RunAsync("agent-tokens", "create", "--name", "A", "--json"));
+        Assert.Equal("cli.input_required", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Empty(_cli.Api.Requests);
     }
 
     [Theory]
@@ -231,8 +244,8 @@ public sealed class AgentTokenTests : IDisposable
         Assert.Contains("ora_...cdef", _cli.Out, StringComparison.Ordinal);
         Assert.DoesNotContain(AgentToken, _cli.Out, StringComparison.Ordinal);
 
-        Assert.Equal(0, await _cli.RunAsync("agent-tokens", "revoke", AgentId, "--json"));
-        Assert.True(_cli.OutJson["revoked"]!.GetValue<bool>());
+        Assert.Equal(0, await _cli.RunAsync("agent-tokens", "revoke", AgentId));
+        Assert.Equal("revoked: true", _cli.Out.Trim());
     }
 
     [Fact]

@@ -191,6 +191,20 @@ public static class ContractCases
                 var (_, secret) = await c.Client.CreateKeyAsync(admin, project, ct);
                 return await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Get, "/v1/api_key", secret), ct);
             },
+            // Spec 0033: agent tokens, managed by people and read by the agent itself.
+            ["agent_token.create"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/agent_tokens", admin, project,
+                    new { name = "Claude Code", scopes = new[] { "database.read" }, expires_in_seconds = 3600, dry_run_only = true }), ct);
+            },
+            ["agent_token.list"] = async (c, ct) => await AgentTokenCaseAsync(c, (admin, project, _, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/agent_tokens", admin, project), ct),
+            ["agent_token.get"] = async (c, ct) => await AgentTokenCaseAsync(c, (admin, project, id, _) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/agent_tokens/{id}", admin, project), ct),
+            ["agent_token.revoke"] = async (c, ct) => await AgentTokenCaseAsync(c, (admin, project, id, _) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/agent_tokens/{id}", admin, project), ct),
+            ["agent_token.get_current"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Get, "/v1/agent_token", token), ct),
+            ["agent_token.revoke_current"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Delete, "/v1/agent_token", token), ct),
+            ["agent_token.list_audit_events"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Get, "/v1/agent_token/audit_events", token), ct),
             // Spec 0016: users, end user sessions and signing keys.
             ["user.create"] = async (c, ct) =>
             {
@@ -624,6 +638,15 @@ public static class ContractCases
         }
 
         return await c.Client.SendAsync(request, ct);
+    }
+
+    /// <summary>A project with one agent token, then the case's call (session, project, token ID, token).</summary>
+    private static async Task<HttpResponseMessage> AgentTokenCaseAsync(ContractCaseContext c, Func<TestSession, string, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        var (body, token) = await c.Client.IssueAgentTokenAsync(admin, project, ct);
+        return await c.Client.SendAsync(request(admin, project, body.GetProperty("id").GetString()!, token), ct);
     }
 
     private static async Task<HttpResponseMessage> ApiKeyCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct)
