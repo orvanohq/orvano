@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The Ai module (schema ai): agent tokens (spec 0033), later the MCP server (39), agent OAuth (74) and the approval
+  <!-- The Ai module (schema ai): agent tokens (spec 0033), the MCP server (spec 0035), agent OAuth (74) and the approval
        queue (75). Exposes exactly two public entry points in AiModule.cs; everything else is internal. -->
 
   <ItemGroup>
@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>

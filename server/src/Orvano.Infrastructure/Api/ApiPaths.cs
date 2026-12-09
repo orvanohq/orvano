@@ -8,6 +8,9 @@ public static class ApiPaths
     /// <summary>The root of the API.</summary>
     public const string V1 = "/v1";
 
+    /// <summary>The MCP endpoint (spec 0035), the second route outside <c>/v1</c>.</summary>
+    public const string Mcp = "/mcp";
+
     /// <summary>The root of the console files.</summary>
     public const string Console = "/console";
 
@@ -16,6 +19,10 @@ public static class ApiPaths
     /// a case sensitive test would let <c>/V1/...</c> reach an endpoint past every <c>/v1</c> stage.
     /// </summary>
     public static bool IsV1(PathString path) => path.StartsWithSegments(V1, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The path is exactly <c>/mcp</c>, in any case, with or without a trailing slash.</summary>
+    public static bool IsMcp(PathString path) =>
+        path.Equals(Mcp, StringComparison.OrdinalIgnoreCase) || path.Equals(Mcp + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The path is <c>/console</c> or starts with <c>/console/</c>, in any case, like <see cref="IsV1"/>.</summary>
     public static bool IsConsole(PathString path) => path.StartsWithSegments(Console, StringComparison.OrdinalIgnoreCase);

@@ -34,6 +34,7 @@ public static class ContractServiceCollectionExtensions
         services.AddEventCatalog();
         services.TryAddSingleton<ContractBuilder>();
         services.TryAddSingleton<ContractCache>();
+        services.TryAddSingleton<IContractDocument, ContractDocumentReader>();
         services.TryAddSingleton<ContractExporter>();
         return services;
     }

@@ -23,6 +23,11 @@ internal sealed record SchemaBody(int Version, DateTimeOffset? UpdatedAt, IReadO
 /// <summary><c>/v1/db/schema</c> and <c>/v1/db/tables/{table}</c> (spec 0028, AC-14), for any member of the project.</summary>
 internal static class SchemaEndpoints
 {
+    // Spec 0035: the MCP tool's description, written for a model.
+    private const string DescribeSchemaTool = """
+        Read the project's database schema: its version and every table with its columns (name, type, required, unique, default, enum values, relation target), its indexes and its permission rules (who may read, create, update and delete rows). Every table has the system columns id, created_at, updated_at and owner_id. Call this before you plan a migration or query rows, so you use real table and column names. To change the schema, call plan_migration and then apply_migration.
+        """;
+
     public static void MapSchema(RouteGroupBuilder db)
     {
         db.MapGet("/schema", GetSchemaAsync)
@@ -30,7 +35,8 @@ internal static class SchemaEndpoints
             .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("schema.get")
             .WithSummary("Get the project's schema: its version and every table with its columns and indexes.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound)
+            .McpTool("describe_schema", "Describe the schema", DescribeSchemaTool);
 
         db.MapGet("/schema/stats", GetStatsAsync)
             .RequiresRole(ApiRole.Viewer)

@@ -146,6 +146,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>The scope an agent token needs to call this <c>management</c> operation, or <c>none</c> (spec 0033). Kept in the contract.</summary>
     internal const string AgentScopeExtension = "x-orvano-agent-scope";
 
+    /// <summary>The MCP tool the operation is (spec 0035). Kept in the contract.</summary>
+    internal const string McpExtension = Orvano.Wire.Mcp.McpTools.Extension;
+
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         var description = context.Description;
@@ -229,6 +232,21 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
 
             // An agent token acts in its own project, so an Orvano-Project header naming another one is refused (AC-12).
             declared.Add(Access.CredentialErrors.ProjectMismatch);
+        }
+
+        // Spec 0035: the operation is an MCP tool. read_only and idempotent follow the method; all three flags are always written.
+        if (metadata.OfType<Conventions.McpToolMetadata>().LastOrDefault() is { } tool)
+        {
+            var isGet = string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase);
+            operation.Extensions[McpExtension] = new JsonNodeExtension(new JsonObject
+            {
+                ["tool"] = tool.Name,
+                ["title"] = tool.Title,
+                ["description"] = tool.Description,
+                ["read_only"] = isGet,
+                ["destructive"] = tool.Destructive,
+                ["idempotent"] = isGet,
+            });
         }
 
         // Spec 0033: a change an agent token can reach may meet its issuer's viewer role or its dry run only flag.

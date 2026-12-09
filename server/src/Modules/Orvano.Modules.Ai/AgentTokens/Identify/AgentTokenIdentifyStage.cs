@@ -111,7 +111,7 @@ internal sealed partial class AgentTokenIdentifyStage(
         tenant.Set(new Actor(ActorType.Agent, found.Id.Value, found.Name), found.OrganizationId, found.ProjectId);
         context.Features.Set(new CallerScopes(found.Scopes.ToHashSet(StringComparer.Ordinal)));
         context.Features.Set(new CallerRole(role));
-        context.Features.Set(new AgentCaller(found.Id, found.IssuedBy, found.DryRunOnly));
+        context.Features.Set(new AgentCaller(found.Id, found.IssuedBy, found.DryRunOnly, found.ExpiresAt));
 
         // Before Authorize, so a live token refused later (scope, surface, role, rate limit) is still recorded as used.
         var staleBefore = now - options.Value.AgentTokens.LastUsedInterval;

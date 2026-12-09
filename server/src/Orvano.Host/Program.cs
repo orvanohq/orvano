@@ -102,7 +102,7 @@ v1.MapProjectsEndpoints();
 v1.MapAuthEndpoints(app);
 v1.MapEmailEndpoints();
 v1.MapDatabaseEndpoints();
-v1.MapAiEndpoints();
+v1.MapAiEndpoints(app);
 
 if (contract.Options is { } export)
 {

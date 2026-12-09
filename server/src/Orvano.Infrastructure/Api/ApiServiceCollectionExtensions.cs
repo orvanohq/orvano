@@ -105,6 +105,10 @@ public static class ApiServiceCollectionExtensions
         services.AddSingleton<Permissions.PermissionsMetrics>();
         services.AddScoped<Permissions.ICallerDatabase, Permissions.CallerDatabase>();
         services.AddOrvanoContract();
+
+        // Spec 0035: requests the MCP server runs through the same pipeline, inside the process.
+        services.AddHttpContextAccessor();
+        services.AddSingleton<InProcess.InProcessApi>();
         return services;
     }
 

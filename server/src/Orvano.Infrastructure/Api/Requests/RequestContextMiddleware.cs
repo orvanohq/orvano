@@ -45,7 +45,13 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
             return Task.CompletedTask;
         });
 
-        using (logger.BeginScope(new Dictionary<string, object> { ["request_id"] = text }))
+        var scope = new Dictionary<string, object> { ["request_id"] = text };
+        if (context.Features.Get<InProcess.McpToolCallFeature>() is { } tool)
+        {
+            scope["mcp_tool"] = tool.Tool;
+        }
+
+        using (logger.BeginScope(scope))
         {
             await next(context).ConfigureAwait(false);
         }

@@ -9,6 +9,28 @@ internal sealed class AiOptions
 
     /// <summary>The <c>Ai:AgentTokens</c> settings.</summary>
     public AgentTokenOptions AgentTokens { get; set; } = new();
+
+    /// <summary>The <c>Ai:Mcp</c> settings (spec 0035).</summary>
+    public McpOptions Mcp { get; set; } = new();
+}
+
+/// <summary>The <c>Ai:Mcp</c> settings (spec 0035, "Configuration required").</summary>
+internal sealed class McpOptions
+{
+    /// <summary>Whether <c>/mcp</c> answers; <see langword="false"/> answers <c>404</c> for every method. Default on.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Browser origins allowed to call <c>/mcp</c> besides the public URL's own: each scheme, host and optional port. Default none.</summary>
+    public IList<string> AllowedOrigins { get; } = [];
+
+    /// <summary>The largest <c>/mcp</c> body: 64 KiB to 16 MiB, default 1 MiB.</summary>
+    public int MaxRequestBytes { get; set; } = 1024 * 1024;
+
+    /// <summary>The largest answer a read tool returns: 16 KiB to 4 MiB, default 256 KiB.</summary>
+    public int MaxResultBytes { get; set; } = 256 * 1024;
+
+    /// <summary>How long one tool call may run: 30 seconds to 10 minutes, default 180 seconds.</summary>
+    public TimeSpan ToolTimeout { get; set; } = TimeSpan.FromSeconds(180);
 }
 
 /// <summary>The <c>Ai:AgentTokens</c> settings.</summary>
@@ -63,6 +85,30 @@ internal sealed class AiOptionsValidator : IValidateOptions<AiOptions>
         if (tokens.KeepEnded < TimeSpan.FromDays(1) || tokens.KeepEnded > TimeSpan.FromDays(365))
         {
             errors.Add("The setting Ai:AgentTokens:KeepEnded must be between 1.00:00:00 and 365.00:00:00.");
+        }
+
+        var mcp = options.Mcp;
+        if (mcp.MaxRequestBytes is < 64 * 1024 or > 16 * 1024 * 1024)
+        {
+            errors.Add("The setting Ai:Mcp:MaxRequestBytes must be between 65536 and 16777216.");
+        }
+
+        if (mcp.MaxResultBytes is < 16 * 1024 or > 4 * 1024 * 1024)
+        {
+            errors.Add("The setting Ai:Mcp:MaxResultBytes must be between 16384 and 4194304.");
+        }
+
+        if (mcp.ToolTimeout < TimeSpan.FromSeconds(30) || mcp.ToolTimeout > TimeSpan.FromMinutes(10))
+        {
+            errors.Add("The setting Ai:Mcp:ToolTimeout must be between 00:00:30 and 00:10:00.");
+        }
+
+        foreach (var origin in mcp.AllowedOrigins)
+        {
+            if (Mcp.McpOrigins.Normalize(origin) is null)
+            {
+                errors.Add($"The setting Ai:Mcp:AllowedOrigins holds '{origin}', which is not an origin: give http or https, a host and an optional port, with no path or wildcard.");
+            }
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

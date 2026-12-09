@@ -49,6 +49,10 @@
     <!-- Signs and checks end user access tokens, ES256 (spec 0016). -->
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+    <!-- The MCP server at /mcp (spec 0035): the official C# SDK, stateless Streamable HTTP. The integration tests use the
+         client in the core package of the same version. -->
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
   </ItemGroup>
   <ItemGroup Label="CLI">
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />

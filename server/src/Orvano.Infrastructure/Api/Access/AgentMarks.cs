@@ -35,7 +35,8 @@ public sealed class AgentSelfRevokeMetadata
 /// <param name="Id">The token.</param>
 /// <param name="IssuedBy">The account that issued it, whose live role caps the agent.</param>
 /// <param name="DryRunOnly">Whether every change must be a dry run.</param>
-public sealed record AgentCaller(AgentTokenId Id, AccountId IssuedBy, bool DryRunOnly);
+/// <param name="ExpiresAt">When the token stops working (spec 0035: the overview shows it).</param>
+public sealed record AgentCaller(AgentTokenId Id, AccountId IssuedBy, bool DryRunOnly, DateTimeOffset ExpiresAt);
 
 /// <summary>The agent marks of spec 0033.</summary>
 public static class AgentConventions

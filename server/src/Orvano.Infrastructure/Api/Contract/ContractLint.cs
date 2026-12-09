@@ -45,6 +45,9 @@ internal static class ContractLint
             }
         }
 
+        // Spec 0035: every x-mcp mark must make a valid tool.
+        violations.AddRange(Orvano.Wire.Mcp.McpTools.Lint(openApi));
+
         foreach (var reference in References(openApi).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (!Resolves(openApi, reference))

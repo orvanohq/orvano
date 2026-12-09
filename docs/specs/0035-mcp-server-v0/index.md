@@ -1,7 +1,7 @@
 # 0035. MCP server v0: a stateless `/mcp` endpoint whose tools are contract operations run in process through the `/v1` pipeline
 
 **Date**: 2026-12-09
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
