@@ -89,6 +89,7 @@ internal static partial class ProjectEndpoints
 
         projects.MapGet("/{project_id}", GetAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents()
             .WithName("project.get")
             .WithSummary("Get one project.")
             .WithErrors(ProjectsErrors.ProjectNotFound);

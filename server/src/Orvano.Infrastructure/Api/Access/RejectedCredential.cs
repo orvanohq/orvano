@@ -13,9 +13,9 @@ namespace Orvano.Infrastructure.Api.Access;
 public sealed record RejectedCredential(ErrorDefinition Error, string Detail, IReadOnlyDictionary<string, string>? Headers = null);
 
 /// <summary>
-/// The credential errors of spec 0013 and the access token errors of spec 0016. They live here, beside the marks that
-/// declare them; the module that sets them registers them (<see cref="All"/> the Projects module,
-/// <see cref="TokenRefusals"/> the Auth module).
+/// The credential errors of spec 0013, the access token errors of spec 0016 and the agent token errors of spec 0033. They
+/// live here, beside the marks that declare them; the module that sets them registers them (<see cref="All"/> the
+/// Projects module, <see cref="TokenRefusals"/> the Auth module, <see cref="AgentRefusals"/> the Ai module).
 /// </summary>
 public static class CredentialErrors
 {
@@ -82,6 +82,42 @@ public static class CredentialErrors
         "Run orvano login to sign the CLI in again.",
         "/docs/cli/reference/");
 
+    private const string AgentDocs = "/docs/start/agent-tokens/";
+
+    /// <summary><c>agent_token.invalid</c>: the token has the wrong form, or no agent token has it (spec 0033).</summary>
+    public static readonly ErrorDefinition AgentTokenInvalid = new("agent_token.invalid", 401, "Agent token not valid",
+        "The `Authorization` header holds an agent token (`ora_...`) that does not have the form of one, or that no agent token of this server has. A deleted project's tokens answer this too.",
+        "Check that the whole token was copied and belongs to this server. Ask for a new one if it is lost.",
+        AgentDocs);
+
+    /// <summary><c>agent_token.revoked</c>: the token was revoked (spec 0033).</summary>
+    public static readonly ErrorDefinition AgentTokenRevoked = new("agent_token.revoked", 401, "Agent token revoked",
+        "The agent token exists, but a person, the agent itself, or the end of its issuer's access revoked it. A revoked token never works again.",
+        "This token was revoked. Ask the person who issued it for a new one.",
+        AgentDocs);
+
+    /// <summary><c>agent_token.expired</c>: the token passed its expiry (spec 0033).</summary>
+    public static readonly ErrorDefinition AgentTokenExpired = new("agent_token.expired", 401, "Agent token expired",
+        "The agent token passed its expiry. The `detail` says when it expired.",
+        "Ask for a new token. Tokens last 8 hours unless issued for longer.",
+        AgentDocs);
+
+    /// <summary><c>agent_token.issuer_inactive</c>: the person who issued the token is no longer a member (spec 0033).</summary>
+    public static readonly ErrorDefinition AgentTokenIssuerInactive = new("agent_token.issuer_inactive", 401, "Issuer no longer a member",
+        "The person who issued this agent token is no longer a member of the token's organization, or their account was deleted. A token never outlives its issuer's access.",
+        "The person who issued this token left the organization. Ask a current member for a new one.",
+        AgentDocs);
+
+    /// <summary><c>agent_token.lookups_limited</c>: this address sent too many agent tokens that do not exist (spec 0033).</summary>
+    public static readonly ErrorDefinition AgentTokenLookupsLimited = new("agent_token.lookups_limited", 429, "Too many unknown tokens",
+        "This client address (an IPv6 address counted by its /64) sent 60 agent tokens in one minute that no token of this server has, so no agent token from it is checked until the minute ends. Revoked and expired tokens do not count.",
+        "Fix the token your agent sends, then wait Retry-After seconds.",
+        AgentDocs);
+
+    /// <summary>The five answers to a refused agent token (spec 0033), declared on every operation that needs a caller.</summary>
+    public static IReadOnlyList<ErrorDefinition> AgentRefusals { get; } =
+        [AgentTokenInvalid, AgentTokenRevoked, AgentTokenExpired, AgentTokenIssuerInactive, AgentTokenLookupsLimited];
+
     /// <summary>The four answers to a refused key, declared on every operation that needs a caller.</summary>
     public static IReadOnlyList<ErrorDefinition> KeyRefusals { get; } = [ApiKeyInvalid, ApiKeyRevoked, ApiKeyExpired, ApiKeyLookupsLimited];
 
@@ -91,8 +127,8 @@ public static class CredentialErrors
     /// <summary>The answer to a refused CLI login token (spec 0031), declared on every operation that needs a caller.</summary>
     public static IReadOnlyList<ErrorDefinition> CliRefusals { get; } = [CliTokenInvalid];
 
-    /// <summary>Every answer to a refused credential: the key, token and CLI token refusals.</summary>
-    public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals, .. CliRefusals];
+    /// <summary>Every answer to a refused credential: the key, token, CLI token and agent token refusals.</summary>
+    public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals, .. CliRefusals, .. AgentRefusals];
 
     /// <summary>
     /// The answers to a refused forwarding key (spec 0026, AC-14), declared on every <c>client</c> and <c>server</c>

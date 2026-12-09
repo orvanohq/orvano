@@ -65,6 +65,17 @@ internal sealed partial class AuditFilters
         return ValueTask.FromResult<AuditFilters?>(Parse(context.Request.Query));
     }
 
+    /// <summary>
+    /// The filters of <c>agent_token.list_audit_events</c> (spec 0033, AC-17): the events the agent token made in its own
+    /// project, and nothing the query string can widen.
+    /// </summary>
+    internal static AuditFilters ForAgent(AgentTokenId agentTokenId, ProjectId projectId) => new()
+    {
+        ProjectId = projectId,
+        ActorType = AuditActorType.Agent,
+        Actor = (agentTokenId.Value, AuditActorType.Agent),
+    };
+
     internal static AuditFilters Parse(IQueryCollection query)
     {
         var errors = new List<FieldError>();

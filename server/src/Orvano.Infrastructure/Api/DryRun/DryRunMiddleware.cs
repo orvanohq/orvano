@@ -18,21 +18,20 @@ internal sealed class DryRunMiddleware(RequestDelegate next, ApiMetrics metrics)
     public async Task InvokeAsync(HttpContext context, DryRunContext dryRun)
     {
         var request = context.Request;
-        if (!ApiPaths.IsV1(request.Path) || !ApiPaths.IsMutating(request.Method)
-            || !request.Headers.TryGetValue(ApiHeaders.DryRun, out var values))
+        if (!ApiPaths.IsV1(request.Path) || !ApiPaths.IsMutating(request.Method))
         {
             await next(context).ConfigureAwait(false);
             return;
         }
 
-        var value = values.Count == 1 ? values[0] : null;
-        if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase))
+        var header = DryRunHeader.Read(request);
+        if (header is DryRunHeaderValue.Absent or DryRunHeaderValue.False)
         {
             await next(context).ConfigureAwait(false);
             return;
         }
 
-        if (!string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+        if (header == DryRunHeaderValue.Invalid)
         {
             await ProblemWriter.For(context).WriteAsync(context, PlatformErrors.DryRunInvalid, "The Orvano-Dry-Run header must be true or false.").ConfigureAwait(false);
             return;

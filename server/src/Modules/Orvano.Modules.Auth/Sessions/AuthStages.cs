@@ -1,4 +1,3 @@
-using System.Net.Sockets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -6,17 +5,17 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
-using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Auth.Sessions;
 
@@ -83,6 +82,12 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
     public RequiresScopeMetadata? RequiredScope => Endpoint.Metadata.GetMetadata<RequiresScopeMetadata>();
 
     public bool NoScope => Endpoint.Metadata.GetMetadata<NoScopeMetadata>() is not null;
+
+    /// <summary>The agent mark, when the <c>management</c> endpoint is open to agent tokens (spec 0033).</summary>
+    public AllowsAgentsMetadata? AllowsAgents => Endpoint.Metadata.GetMetadata<AllowsAgentsMetadata>();
+
+    /// <summary>The endpoint is <c>agent_token.revoke_current</c>, the one change an agent may always make (spec 0033).</summary>
+    public bool AgentSelfRevoke => Endpoint.Metadata.GetMetadata<AgentSelfRevokeMetadata>() is not null;
 
     // Routing's own 405 endpoint is no RouteEndpoint and carries no surface: it passes, so spec 0006's answer stays.
     public static V1Endpoint? Of(HttpContext context) =>
@@ -190,8 +195,7 @@ internal sealed partial class IdentifyStage(RequestDelegate next, SessionTokens 
         await next(context).ConfigureAwait(false);
     }
 
-    internal static bool IsDatabaseFailure(Exception exception) =>
-        exception is NpgsqlException or SocketException or TimeoutException or DatabaseNotReadyException;
+    internal static bool IsDatabaseFailure(Exception exception) => DatabaseFailures.IsTransient(exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A session could not be checked; answering service.unavailable")]
     private static partial void LogLookupFailed(ILogger logger, Exception exception);
@@ -303,6 +307,34 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             return;
         }
 
+        // Spec 0033: an agent token. Its steps run here, before the session step, so it never gets that step's wording.
+        var agent = actorType == ActorType.Agent;
+        if (agent)
+        {
+            if (context.CallerScopesOf() is null)
+            {
+                // The agent stage always sets the scopes; without them the check fails closed, never open.
+                LogAgentWithoutScopes(logger, request.Path.Value ?? "");
+                await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "This agent token carries no scope list, so it may call nothing.").ConfigureAwait(false);
+                return;
+            }
+
+            if (endpoint.RequiresSession || (endpoint.Surface == ApiSurface.Management && endpoint.AllowsAgents is null))
+            {
+                await writer.WriteAsync(context, PlatformErrors.AuthForbidden, AgentNotAllowed).ConfigureAwait(false);
+                return;
+            }
+
+            if (context.Request.RouteValues.TryGetValue("project_id", out var routeProject)
+                && routeProject is string routeText
+                && ProjectId.TryParse(routeText, null, out var routeId)
+                && routeId != tenant.ProjectId)
+            {
+                await writer.WriteAsync(context, ProjectErrors.ProjectNotFound, $"No project of your organization has the ID {routeId}.").ConfigureAwait(false);
+                return;
+            }
+        }
+
         // Spec 0016: an end user's access token reaches only client endpoints.
         if (actorType == ActorType.User && endpoint.Surface != ApiSurface.Client)
         {
@@ -363,8 +395,9 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
                     var holds = held.ToName();
                     metrics.RoleDenied(needed);
                     LogRoleDenied(logger, request.Path.Value ?? "", needed, holds);
-                    await writer.WriteAsync(context, AuthErrors.RoleRequired,
-                        $"This call needs the {needed} role or higher, and you are a {holds}.").ConfigureAwait(false);
+                    await writer.WriteAsync(context, AuthErrors.RoleRequired, agent
+                        ? $"This call needs the {needed} role or higher, and the person who issued this agent token is a {holds}."
+                        : $"This call needs the {needed} role or higher, and you are a {holds}.").ConfigureAwait(false);
                     return;
                 }
             }
@@ -377,7 +410,28 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             }
         }
 
-        // Spec 0013: last, the scope of a caller limited to scopes, on client and server endpoints.
+        // Spec 0033, AC-11: on any surface, an agent whose issuer is now a viewer makes no change but its own revoke.
+        if (agent && unsafeMethod && !endpoint.AgentSelfRevoke && context.CallerRoleOf() is not ApiRole.Developer and not ApiRole.Admin)
+        {
+            var holds = context.CallerRoleOf()?.ToName() ?? "not a member";
+            metrics.RoleDenied(ApiRoles.Developer);
+            LogRoleDenied(logger, request.Path.Value ?? "", ApiRoles.Developer, holds);
+            await writer.WriteAsync(context, AuthErrors.RoleRequired,
+                $"This call needs the developer role or higher, and the person who issued this agent token is a {holds}.").ConfigureAwait(false);
+            return;
+        }
+
+        // Spec 0033: an agent on a management endpoint open to agents needs the mark's scope, if it names one.
+        if (agent && endpoint.Surface == ApiSurface.Management && endpoint.AllowsAgents is { Scope: { } agentScope } && scopes is not null && !scopes.Contains(agentScope))
+        {
+            metrics.ScopeDenied(agentScope);
+            LogScopeDenied(logger, request.Path.Value ?? "", agentScope);
+            await writer.WriteAsync(context, AuthErrors.ScopeRequired,
+                $"This call needs the scope {agentScope}, and this credential does not hold it.").ConfigureAwait(false);
+            return;
+        }
+
+        // Spec 0013: the scope of a caller limited to scopes, on client and server endpoints.
         if (scopes is not null && endpoint.Surface is (ApiSurface.Client or ApiSurface.Server))
         {
             if (endpoint.RequiredScope is { } required)
@@ -387,7 +441,7 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
                     metrics.ScopeDenied(required.Scope);
                     LogScopeDenied(logger, request.Path.Value ?? "", required.Scope);
                     await writer.WriteAsync(context, AuthErrors.ScopeRequired,
-                        $"This call needs the scope {required.Scope}, and this key does not hold it.").ConfigureAwait(false);
+                        $"This call needs the scope {required.Scope}, and this credential does not hold it.").ConfigureAwait(false);
                     return;
                 }
             }
@@ -400,8 +454,20 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             }
         }
 
+        // Spec 0033, AC-14: last, a dry run only agent token changes nothing for real but its own revoke.
+        if (agent && unsafeMethod && !endpoint.AgentSelfRevoke && context.AgentCallerOf() is { DryRunOnly: true } dryRunOnly && !DryRunHeader.IsSet(request))
+        {
+            metrics.AgentDryRunRefused();
+            LogAgentDryRunRefused(logger, request.Path.Value ?? "", dryRunOnly.Id);
+            await writer.WriteAsync(context, AccessErrors.AgentTokenDryRunOnly,
+                $"The agent token {dryRunOnly.Id} may only dry run, and this {request.Method} does not carry Orvano-Dry-Run: true.").ConfigureAwait(false);
+            return;
+        }
+
         await next(context).ConfigureAwait(false);
     }
+
+    private const string AgentNotAllowed = "An agent token may not call this endpoint. A person must do it in the console or the CLI.";
 
     private HashSet<string> AllowedOrigins() =>
         [.. options.Value.AllowedOrigins.Select(OriginRules.Normalize).OfType<string>()];
@@ -429,6 +495,12 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The endpoint {Route} carries no scope mark (RequiresScope or RequiresNoScope); refused a key")]
     private static partial void LogUnscoped(ILogger logger, string route);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "An agent token caller reached Authorize on {Path} with no scope list; refused")]
+    private static partial void LogAgentWithoutScopes(ILogger logger, string path);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refused {Path}: the agent token {AgentTokenId} may only dry run")]
+    private static partial void LogAgentDryRunRefused(ILogger logger, string path, AgentTokenId agentTokenId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "An API key caller reached Authorize on {Path} with no scope list; refused")]
     private static partial void LogKeyWithoutScopes(ILogger logger, string path);

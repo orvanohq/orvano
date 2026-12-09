@@ -31,6 +31,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(ApiKeyRenamed))]
 [JsonSerializable(typeof(ApiKeyRevoked))]
 [JsonSerializable(typeof(ApiKeyRolled))]
+[JsonSerializable(typeof(AgentTokenCreated))]
+[JsonSerializable(typeof(AgentTokenRevoked))]
 [JsonSerializable(typeof(SigningKeyCreated))]
 [JsonSerializable(typeof(SigningKeyDeleted))]
 [JsonSerializable(typeof(SigningKeySuperseded))]

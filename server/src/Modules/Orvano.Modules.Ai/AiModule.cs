@@ -1,0 +1,65 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Ai.AgentTokens;
+using Orvano.Modules.Ai.AgentTokens.Ending;
+using Orvano.Modules.Ai.AgentTokens.Identify;
+using Orvano.Modules.Ai.Persistence;
+using Orvano.Wire.Api;
+using Orvano.Wire.Events;
+
+namespace Orvano.Modules.Ai;
+
+/// <summary>The Ai module's two public entry points (spec 0033).</summary>
+public static class AiModule
+{
+    /// <summary>
+    /// Registers the module: the <c>Ai</c> settings (checked at startup), its DbContext on the <c>ai</c> schema with the
+    /// two lookup functions, the agent token stage at order 160 in <c>Identify</c> (after the key stage, before the
+    /// project stage), the token events and errors, the <c>ai_issuers</c> and <c>ai_projects</c> consumers with their
+    /// jobs, the daily trim and the <c>Orvano.Ai</c> meter. Call it after <c>AddProjectsModule</c> and
+    /// <c>AddAuthModule</c>, whose directories it reads.
+    /// </summary>
+    public static IServiceCollection AddAiModule(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<AiOptions>().BindConfiguration(AiOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AiOptions>, AiOptionsValidator>();
+        services.AddOrvanoDbContext<AiDbContext>(AiDbContext.Schema, functions: [AiDbContext.FindAgentToken, AiDbContext.FindIssuerTokens]);
+        services.AddMetrics();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<AiMetrics>();
+        services.AddSingleton<AgentTokenLookup>();
+        services.AddSingleton<AgentTokenTouch>();
+        services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<AgentTokenIdentifyStage>(), order: 160);
+        services.AddEvents(AgentTokenCreated.Definition, AgentTokenRevoked.Definition);
+        services.AddErrors([.. AiErrors.All]);
+        services.AddEventConsumer<AiIssuersConsumer>();
+        services.AddEventConsumer<AiProjectsConsumer>();
+        services.AddJob<RevokeIssuerTokens, RevokeIssuerTokensJob>(AiJobs.RevokeIssuerTokens);
+        services.AddJob<AiProjectRef, ForgetProjectJob>(AiJobs.ForgetProject);
+        services.AddJob<NoPayload, TrimAgentTokensJob>(AiJobs.TrimAgentTokens);
+        services.AddSchedule(AiJobs.TrimAgentTokens.Kind, AiJobs.TrimCron, AiJobs.TrimAgentTokens, NoPayload.Value);
+        return services;
+    }
+
+    /// <summary>
+    /// Maps <c>/v1/agent_tokens</c> (tagged <c>management</c>, in the project the <c>Orvano-Project</c> header names, for
+    /// people only) and <c>/v1/agent_token</c> (tagged <c>server</c>: the calling agent token itself).
+    /// </summary>
+    public static IEndpointRouteBuilder MapAiEndpoints(this RouteGroupBuilder v1)
+    {
+        ArgumentNullException.ThrowIfNull(v1);
+        AgentTokenEndpoints.Map(v1.MapGroup("/agent_tokens").WithSurface(ApiSurface.Management).RequiresProject());
+        CurrentAgentTokenEndpoints.Map(v1);
+        return v1;
+    }
+}

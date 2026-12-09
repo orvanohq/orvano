@@ -39,6 +39,7 @@ internal sealed class AuthMetrics
     private readonly Counter<long> _limitEvictions;
     private readonly Counter<long> _userChanges;
     private readonly Counter<long> _signInRefusals;
+    private readonly Counter<long> _agentDryRunRefused;
     private readonly Counter<long> _cliLogins;
 
     public AuthMetrics(IMeterFactory meterFactory)
@@ -77,8 +78,11 @@ internal sealed class AuthMetrics
         _limitEvictions = meter.CreateCounter<long>("orvano.auth.limit_evictions", description: "Auth limit keys evicted because the limit tracked its most keys, by limit (spec 0026).");
         _userChanges = meter.CreateCounter<long>("orvano.auth.user_changes", description: "Changes to users by a server key or a console member, by change (spec 0027).");
         _signInRefusals = meter.CreateCounter<long>("orvano.auth.sign_in_refusals", description: "Sign ins and sign ups refused for a blocked user, a turned off method or closed sign ups, by reason (spec 0027).");
+        _agentDryRunRefused = meter.CreateCounter<long>("orvano.auth.agent_dry_run_refused", description: "Changes refused because a dry run only agent token sent them without Orvano-Dry-Run: true (spec 0033).");
         _cliLogins = meter.CreateCounter<long>("orvano.auth.cli_logins", description: "CLI sign in requests, by outcome: started, approved, denied, exchanged, throttled or slow_down (spec 0031).");
     }
+
+    public void AgentDryRunRefused() => _agentDryRunRefused.Add(1);
 
     public void CliLogin(string outcome) => _cliLogins.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 

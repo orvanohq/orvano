@@ -34,6 +34,7 @@ public static class AuditServiceCollectionExtensions
         services.AddJob<NoPayload, AuditTrimJob>(AuditJobs.Trim);
         services.AddSchedule(AuditJobs.Trim.Kind, AuditJobs.TrimCron, AuditJobs.Trim, NoPayload.Value);
         services.AddV1Endpoints(AuditEndpoints.Map);
+        services.AddV1Endpoints(AuditEndpoints.MapAgent);
         return services;
     }
 }

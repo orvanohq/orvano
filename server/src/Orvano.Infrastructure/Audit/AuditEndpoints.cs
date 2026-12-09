@@ -12,6 +12,7 @@ using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Wire.Api;
 using Orvano.Wire.Audit;
+using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Paging;
 
@@ -55,23 +56,55 @@ internal static class AuditEndpoints
             .WithErrors(AuditErrors.NotFound, AuditErrors.QueryTimeout);
     }
 
-    private static async Task<Ok<Page<AuditEvent>>> ListAsync(PageRequest page, AuditFilters filters, AuditQuery query, CancellationToken cancellationToken)
+    /// <summary>
+    /// <c>GET /v1/agent_token/audit_events</c> (spec 0033, AC-17): the calling agent token's own events in its own project,
+    /// tagged <c>server</c>. It lives here because only this folder reads the audit table.
+    /// </summary>
+    public static void MapAgent(RouteGroupBuilder v1)
     {
-        (DateTimeOffset, Guid)? after = null;
-        if (page.AfterKeys(2) is { } keys)
-        {
-            if (keys[0].ValueKind != JsonValueKind.String
-                || !DateTimeOffset.TryParse(keys[0].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
-                || keys[1].ValueKind != JsonValueKind.String
-                || !AuditEventId.TryParse(keys[1].GetString(), null, out var id))
-            {
-                throw PageRequest.InvalidCursor();
-            }
+        v1.MapGet("/agent_token/audit_events", ListAgentAsync)
+            .WithSurface(ApiSurface.Server)
+            .RequiresNoScope()
+            .RequiresProject()
+            .WithName("agent_token.list_audit_events")
+            .WithSummary("List the audit events the calling agent token made in its project, newest first. Never another caller's.")
+            .WithErrors(AuditErrors.QueryTimeout);
+    }
 
-            after = (time, id.Value);
+    private static async Task<Results<Ok<Page<AuditEvent>>, ProblemResult>> ListAgentAsync(
+        PageRequest page, Orvano.Contracts.ITenantContext tenant, AuditQuery query, CancellationToken cancellationToken)
+    {
+        if (tenant.Actor is not { Type: Orvano.Wire.ActorType.Agent, Id: { } id } || tenant.ProjectId is not { } project)
+        {
+            return PlatformErrors.AuthForbidden.Problem("Only an agent token may call this.");
         }
 
-        var rows = await query.ListAsync(filters, after, page.Limit, cancellationToken).ConfigureAwait(false);
+        var after = After(page);
+        var rows = await query.ListAsync(AuditFilters.ForAgent(AgentTokenId.From(id), project), after, page.Limit, cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(page.ToPage(rows, e => [e.OccurredAt, e.Id.ToString()]));
+    }
+
+    private static (DateTimeOffset, Guid)? After(PageRequest page)
+    {
+        if (page.AfterKeys(2) is not { } keys)
+        {
+            return null;
+        }
+
+        if (keys[0].ValueKind != JsonValueKind.String
+            || !DateTimeOffset.TryParse(keys[0].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
+            || keys[1].ValueKind != JsonValueKind.String
+            || !AuditEventId.TryParse(keys[1].GetString(), null, out var id))
+        {
+            throw PageRequest.InvalidCursor();
+        }
+
+        return (time, id.Value);
+    }
+
+    private static async Task<Ok<Page<AuditEvent>>> ListAsync(PageRequest page, AuditFilters filters, AuditQuery query, CancellationToken cancellationToken)
+    {
+        var rows = await query.ListAsync(filters, After(page), page.Limit, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(page.ToPage(rows, e => [e.OccurredAt, e.Id.ToString()]));
     }
 

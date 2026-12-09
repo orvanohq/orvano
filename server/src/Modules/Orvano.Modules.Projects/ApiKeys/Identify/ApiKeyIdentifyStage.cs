@@ -1,15 +1,12 @@
 using System.Globalization;
-using System.Net.Sockets;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Errors;
-using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
 using Orvano.Wire.Api;
@@ -34,8 +31,6 @@ internal sealed partial class ApiKeyIdentifyStage(
     TimeProvider time,
     ILogger<ApiKeyIdentifyStage> logger)
 {
-    private const string Bearer = "Bearer ";
-
     public async Task InvokeAsync(HttpContext context, TenantContextHolder tenant)
     {
         if (ApiPaths.MatchedV1Endpoint(context) is not { } endpoint
@@ -122,21 +117,7 @@ internal sealed partial class ApiKeyIdentifyStage(
     /// The token of exactly one <c>Authorization</c> value of the form <c>Bearer &lt;token&gt;</c> (the scheme in any
     /// case, one space), when it starts with <c>ork_</c>. Anything else is not a server key and belongs to other stages.
     /// </summary>
-    internal static string? ReadToken(HttpRequest request)
-    {
-        if (request.Headers.Authorization is not { Count: 1 } values || values[0] is not { } value)
-        {
-            return null;
-        }
-
-        if (value.Length <= Bearer.Length || !value.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var token = value[Bearer.Length..];
-        return token.StartsWith(ApiKeySecret.Prefix, StringComparison.Ordinal) && !token.Contains(' ', StringComparison.Ordinal) ? token : null;
-    }
+    internal static string? ReadToken(HttpRequest request) => BearerCredential.Read(request, ApiKeySecret.Prefix);
 
     private void Reject(HttpContext context, ErrorDefinition error, string detail, string reason, IReadOnlyDictionary<string, string>? headers = null)
     {
@@ -144,8 +125,7 @@ internal sealed partial class ApiKeyIdentifyStage(
         metrics.ApiKeyRejected(reason);
     }
 
-    private static bool IsDatabaseFailure(Exception exception) =>
-        exception is NpgsqlException or SocketException or TimeoutException or DatabaseNotReadyException;
+    private static bool IsDatabaseFailure(Exception exception) => DatabaseFailures.IsTransient(exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "An API key could not be checked; answering service.unavailable")]
     private static partial void LogLookupFailed(ILogger logger, Exception exception);

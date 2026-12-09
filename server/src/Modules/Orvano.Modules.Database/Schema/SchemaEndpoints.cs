@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Modules.Database.Changes;
 using Orvano.Modules.Database.Persistence;
+using Orvano.Wire.Api;
 
 namespace Orvano.Modules.Database.Schema;
 
@@ -26,12 +27,14 @@ internal static class SchemaEndpoints
     {
         db.MapGet("/schema", GetSchemaAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("schema.get")
             .WithSummary("Get the project's schema: its version and every table with its columns and indexes.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
 
         db.MapGet("/tables/{table}", GetTableAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.DatabaseRead)
             .WithName("table.get")
             .WithSummary("Get one table of the project with its columns and indexes.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound);

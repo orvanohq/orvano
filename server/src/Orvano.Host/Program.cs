@@ -9,6 +9,7 @@ using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Ai;
 using Orvano.Modules.Auth;
 using Orvano.Modules.Database;
 using Orvano.Modules.Email;
@@ -65,6 +66,9 @@ builder.Services.AddAuthModule(builder.Configuration);
 builder.Services.AddEmailModule();
 builder.Services.AddDatabaseModule();
 
+// Agent tokens (spec 0033). After Projects and Auth, whose directories it reads.
+builder.Services.AddAiModule();
+
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseBootstrapCheck>(DatabaseBootstrapCheck.Name, tags: [ReadinessTag.Ready])
     .AddCheck<PostgresReadinessCheck>(PostgresReadinessCheck.Name, tags: [ReadinessTag.Ready]);
@@ -98,6 +102,7 @@ v1.MapProjectsEndpoints();
 v1.MapAuthEndpoints(app);
 v1.MapEmailEndpoints();
 v1.MapDatabaseEndpoints();
+v1.MapAiEndpoints();
 
 if (contract.Options is { } export)
 {
