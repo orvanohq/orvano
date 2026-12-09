@@ -18,19 +18,19 @@ Spec [0033](../specs/0033-agent-tokens/index.md)
 - [x] Verify it: `/check verify agent tokens`
 - [x] Test it: `/test agent tokens`
 
-### 39. MCP server v0 · in-progress
+### 39. MCP server v0 · done
 The first agent thread: an MCP server inside the API with the discover and database tools.
 **Done when:** `/mcp` answers over stateless Streamable HTTP inside the API with agent token auth; the discover and database tools (`get_project_overview`, `describe_schema`, `plan_migration`, `apply_migration`, `query_rows`, `insert_rows`, `set_table_permissions`, `generate_types`) are generated from operations tagged `x-mcp`; every mutating tool supports dry run; destructive changes are refused with a hint until the approval queue exists; a coding agent can create a table and query it.
 Spec [0035](../specs/0035-mcp-server-v0/index.md)
 - [x] Design it (spec): `/architect mcp server v0`
-- [ ] Build it: `/develop mcp server v0`
-  - [ ] The thread: `/mcp` with the token check, the in process `/v1` branch, tool shapes from the contract, `describe_schema` end to end (AC-1, AC-2, AC-4, AC-5, AC-7, AC-8)
-  - [ ] The database tools, dry run, idempotency and the destructive refusal, with the create and query thread (AC-9, AC-10, AC-14)
-  - [ ] The two new operations: `table.plan_rules` and `project.get_overview` (AC-11, AC-12)
-  - [ ] Hardening: scopes, origin, size, argument rules, result cap, hints, timeout, coverage checks; then `generate_types` on feature 37's operation (AC-3, AC-6, AC-10a, AC-13)
-  - [ ] Close: metrics and logs, contract and SDKs, docs page and sample, smoke test, amendments (AC-15, AC-16)
-- [ ] Verify it: `/check verify mcp server v0`
-- [ ] Test it: `/test mcp server v0`
+- [x] Build it: `/develop mcp server v0`
+  - [x] The thread: `/mcp` with the token check, the in process `/v1` branch, tool shapes from the contract, `describe_schema` end to end (AC-1, AC-2, AC-4, AC-5, AC-7, AC-8)
+  - [x] The database tools, dry run, idempotency and the destructive refusal, with the create and query thread (AC-9, AC-10, AC-14)
+  - [x] The two new operations: `table.plan_rules` and `project.get_overview` (AC-11, AC-12)
+  - [x] Hardening: scopes, origin, size, argument rules, result cap, hints, timeout, coverage checks; then `generate_types` on feature 37's operation (AC-3, AC-6, AC-10a, AC-13)
+  - [x] Close: metrics and logs, contract and SDKs, docs page and sample, smoke test, amendments (AC-15, AC-16)
+- [x] Verify it: `/check verify mcp server v0`
+- [x] Test it: `/test mcp server v0`
 
 ## M6 (Phase 2: Core services)
 
