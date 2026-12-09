@@ -1,0 +1,92 @@
+---
+title: Agent tokens
+description: Give a coding agent its own token for one project, with only the scopes it needs, a short life and an optional dry run only mode, and see everything it did in the audit log.
+---
+
+import Sample from "@/components/Sample.astro";
+
+An agent token lets a coding agent, such as Claude Code or Cursor, work in one of your projects without holding a server key or your own CLI login. You issue it for one project, pick its scopes and how long it lives, and revoke it whenever you like. Everything the agent changes shows up in the audit log under the agent's name.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## What an agent token can do
+
+An agent token is checked twice on every call:
+
+- **Against its own scopes.** The same scopes as [API keys](/docs/start/api-keys/), such as `database.read` and `database.write`, plus `admin`.
+- **Against the person who issued it, today.** The token never does more than that person may do right now. If they become a viewer, the agent can only read. If they leave the organization, delete their account, change or reset their password, or sign out everywhere, their tokens stop working.
+
+An agent token works in its own project only. It can call the client and server API (users, rows, files, and so on, as its scopes allow) and, in the management API, these operations: read the project, read the schema and tables, and list, plan, apply and discard migrations. It can never issue, list or revoke agent tokens, change members, or touch project settings: those stay with people.
+
+**Without the `admin` scope, an agent obeys your table permission rules like a signed out visitor**: it sees only rows open to `any` or `guests`. With `admin` it skips every rule, like a server key. Give `admin` only when the agent really needs to see everything.
+
+## Issue a token
+
+On the project's **Settings** page, a developer or admin chooses **Issue agent token** under **Agent tokens**, names it after the agent (the name shows in the audit log), picks its scopes and a lifetime: 1 hour, 8 hours (chosen first), 24 hours, 7 days or 30 days. The console shows the token once, with a **Copy** button:
+
+```text
+ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef
+```
+
+**Store it right away**, in your agent's MCP or environment settings. Orvano keeps only a hash of it, so nobody can show it again. If you lose it, issue a new token and revoke the old one.
+
+From the CLI, signed in as yourself:
+
+```bash
+orvano agent-tokens create --name "Claude Code" --scope database.read --scope database.write --expires-in 8h
+```
+
+The token prints alone on stdout, so you can pipe it straight into a secret store. A project holds up to 100 live tokens. A token lives at least 5 minutes and at most 30 days; there is no token that never expires.
+
+## Dry run only
+
+Switch on **Dry run only** to let an agent preview changes without making them. Every `POST`, `PATCH` or `DELETE` it sends must then carry `Orvano-Dry-Run: true`, and answers with what would happen. Without the header the call answers `403` `agent_token.dry_run_only`. Reads always work, and so does revoking itself.
+
+Start a new agent with a dry run only token, read what it would do, then issue a full token once you trust it.
+
+## Changes a person must make
+
+Even with `database.write`, an agent cannot apply a migration that drops data. It may plan one, and you apply the plan from the console or with `orvano db migrate up`. Without `admin`, it also cannot apply a plan that changes permission rules (`set_rules`), so an agent under the rules can never open a table to itself. Both answer `403` `agent.approval_required`.
+
+## Call Orvano with a token
+
+Send the token in the `Authorization` header, like a server key. With the TypeScript SDK, pass it as `agentToken`:
+
+<Sample file="typescript/agent-token.ts" />
+
+`GET /v1/agent_token` answers the token itself: its name, project, scopes, whether it is dry run only, who issued it and when it ends. `GET /v1/agent_token/audit_events` lists the audit events this token caused, newest first, and nothing else. `DELETE /v1/agent_token` revokes the token: a well behaved agent calls it when its work is done.
+
+With the CLI, an agent token works anywhere a CLI login does, for the commands an agent may run:
+
+```bash
+export ORVANO_URL=https://orvano.example.com
+export ORVANO_TOKEN=ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef
+orvano whoami
+orvano db migrate status
+orvano db migrate up
+```
+
+The CLI uses the token's own project, so `orvano link` and `--project` are optional. Naming another project exits `2` with `cli.project_mismatch`.
+
+## Revoke a token
+
+On the **Agent tokens** list, choose **Revoke** on the token, or run `orvano agent-tokens revoke agt_...`. The agent's very next call answers `401` `agent_token.revoked`, on every Orvano process. Revoked and expired tokens stay in the list (switch on **Show revoked and expired**) for 30 days, so the audit log can still name them.
+
+An admin sees **View activity** on each token, which opens the audit log filtered to that agent.
+
+## When a token is refused
+
+| Status | Code                          | What it means                                                           |
+| ------ | ----------------------------- | ----------------------------------------------------------------------- |
+| `401`  | `agent_token.invalid`         | Not an agent token, or no such token                                    |
+| `401`  | `agent_token.revoked`         | Someone revoked it, or the agent revoked itself                         |
+| `401`  | `agent_token.expired`         | Its lifetime ended; issue a new one                                     |
+| `401`  | `agent_token.issuer_inactive` | The person who issued it left the organization or deleted their account |
+| `403`  | `auth.forbidden`              | An agent may not call this endpoint; a person must do it                |
+| `403`  | `auth.scope_required`         | The token lacks the scope the call needs                                |
+| `403`  | `auth.role_required`          | The person who issued it no longer has the role this call needs         |
+| `403`  | `agent_token.dry_run_only`    | Resend with `Orvano-Dry-Run: true`                                      |
+| `403`  | `agent.approval_required`     | A person must apply this migration                                      |
+| `429`  | `agent_token.lookups_limited` | Too many unknown tokens from one address; wait for `Retry-After`        |
+
+Every code has its own entry on the [errors page](/docs/api/errors/).

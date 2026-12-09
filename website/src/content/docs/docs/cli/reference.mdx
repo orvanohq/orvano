@@ -22,8 +22,11 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano db rows insert <table>`          | Creates a row from a JSON object, or 1 to 1,000 rows from an array, given with `--data <json>` or `--file <path\|->`.     |
 | `orvano db rows update <table> <row_id>` | Changes the columns in a JSON object given with `--data` or `--file`.                                                     |
 | `orvano db rows delete <table> <row_id>` | Deletes one row.                                                                                                          |
+| `orvano agent-tokens create`             | Issues an [agent token](/docs/start/agent-tokens/) for the project and prints it once.                                    |
+| `orvano agent-tokens list`               | Lists the project's live agent tokens; `--all` adds revoked and expired ones.                                             |
+| `orvano agent-tokens revoke`             | Revokes an agent token by its `agt_` ID. The agent's next call fails.                                                     |
 
-`login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, and `--yes` to skip the question before applying.
+`login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, and `--yes` to skip the question before applying. `agent-tokens create` takes `--name <name>` and `--scope <scope>` (repeat it for each scope; both are asked for at a terminal), `--expires-in <duration>` as minutes, hours or days such as `30m`, `8h` or `7d` (default `8h`), and `--dry-run-only`. The token prints alone on stdout and the line "Shown once." on stderr.
 
 ## Global options and environment variables
 
@@ -31,7 +34,7 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | ------------------------ | ------------------- | ------------------------------------------------------------------------------------------- |
 | `--url <url>`            | `ORVANO_URL`        | The server, such as `https://orvano.example.com`                                            |
 | `--project <id or name>` | `ORVANO_PROJECT`    | The project, by `prj_` ID or exact name                                                     |
-|                          | `ORVANO_TOKEN`      | A CLI login token to use instead of the saved one. Never saved.                             |
+|                          | `ORVANO_TOKEN`      | A CLI login token or agent token to use instead of the saved one. Never saved.              |
 | `--json`                 |                     | Prints the result as one JSON document on stdout, and an error as one JSON object on stderr |
 | `--dry-run`              |                     | Checks everything and changes nothing, on the server or on disk                             |
 | `--no-input`             |                     | Never prompts and never opens a browser                                                     |
@@ -43,8 +46,12 @@ A flag beats its variable. `--version` and `--help` work on every command.
 ## Choosing the server, token and project
 
 - **Server:** `--url`, then `ORVANO_URL`, then the link file's `url`, then the default saved by your last login. The URL is reduced to `scheme://host[:port]`. Plain `http` works only for `localhost`, `*.localhost`, `127.0.0.1` and `::1`.
-- **Token:** `ORVANO_TOKEN`, then the token saved for that exact URL. Only CLI login tokens (`orl_` followed by 48 characters) are accepted; an API key or anything else is refused before any request is sent. `ORVANO_TOKEN` is never sent to a URL that came only from the link file.
+- **Token:** `ORVANO_TOKEN`, then the token saved for that exact URL. Only CLI login tokens (`orl_` followed by 48 characters) and agent tokens (`ora_` followed by 48 characters) are accepted; an API key or anything else is refused before any request is sent. `ORVANO_TOKEN` is never sent to a URL that came only from the link file.
 - **Project:** `--project`, then `ORVANO_PROJECT`, then the link file when its `url` matches the server in use. A name must match exactly one project.
+
+## Agent tokens
+
+An [agent token](/docs/start/agent-tokens/) (`ora_…`) works in `ORVANO_TOKEN` and with `orvano login --token`. Then `whoami` shows the agent (its name, project, scopes, whether it is dry run only, who issued it and when it ends), `logout` revokes the token itself, and `link` links the token's own project. A command that acts in a project uses the token's project when you name none; naming another project, with `--project`, `ORVANO_PROJECT` or the link file, exits `2` with `cli.project_mismatch`. `db migrate status` and `up` work with the `database` scopes, but an apply that drops data, or changes permission rules without the `admin` scope, exits `4` with `agent.approval_required`. The `agent-tokens` commands need a person's CLI login and exit `4` with `cli.agent_token_not_allowed`. An expired or revoked token exits `3`.
 
 ## Non interactive mode
 
@@ -128,29 +135,31 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 
 ## CLI error codes
 
-| Code                         | Exit | Hint                                                                                   |
-| ---------------------------- | ---- | -------------------------------------------------------------------------------------- |
-| `cli.usage`                  | 2    | Run `orvano --help` to see the commands and options                                    |
-| `cli.input_required`         | 2    | Pass the flag the message names                                                        |
-| `cli.no_instance`            | 2    | Run `orvano login --url https://...`, or set `ORVANO_URL`                              |
-| `cli.url_invalid`            | 2    | Give the server's address alone, such as `https://orvano.example.com`                  |
-| `cli.https_required`         | 2    | Use `https`; plain `http` works only on `localhost`                                    |
-| `cli.not_signed_in`          | 3    | Run `orvano login`, or set `ORVANO_TOKEN`                                              |
-| `cli.token_unsupported`      | 2    | Only CLI login tokens work here; make one with `orvano login --print-token`            |
-| `cli.not_linked`             | 2    | Run `orvano link`, or pass `--project`                                                 |
-| `cli.project_not_found`      | 5    | Check the name or ID; `orvano link` lists your projects                                |
-| `cli.project_ambiguous`      | 2    | Pass the project's `prj_` ID instead of its name                                       |
-| `cli.migration_file_invalid` | 2    | Name files `<yyyyMMddHHmmss>_<name>.json` holding `{"operations": [...]}`, at most 500 |
-| `cli.migration_exists`       | 2    | Pick another name, or wait a second                                                    |
-| `cli.confirmation_required`  | 8    | Run the printed command, which names each drop with `--confirm`                        |
-| `cli.config_invalid`         | 1    | Fix `credentials.json`, or delete it and sign in again                                 |
-| `cli.network`                | 9    | Check the address and your connection, then try again                                  |
-| `cli.timeout`                | 9    | Try again; check the server's logs if it keeps happening                               |
-| `cli.login_expired`          | 3    | Run `orvano login` again and approve the code in time (10 minutes by default)          |
-| `cli.login_denied`           | 3    | Run `orvano login` again if denying was a mistake                                      |
-| `cli.instance_unclaimed`     | 2    | Open `<url>/console/setup/` to set the server up first                                 |
-| `cli.interrupted`            | 130  | None                                                                                   |
-| `cli.unexpected`             | 1    | Check the address is an Orvano server and that the CLI and server versions match       |
+| Code                          | Exit | Hint                                                                                   |
+| ----------------------------- | ---- | -------------------------------------------------------------------------------------- |
+| `cli.usage`                   | 2    | Run `orvano --help` to see the commands and options                                    |
+| `cli.input_required`          | 2    | Pass the flag the message names                                                        |
+| `cli.no_instance`             | 2    | Run `orvano login --url https://...`, or set `ORVANO_URL`                              |
+| `cli.url_invalid`             | 2    | Give the server's address alone, such as `https://orvano.example.com`                  |
+| `cli.https_required`          | 2    | Use `https`; plain `http` works only on `localhost`                                    |
+| `cli.not_signed_in`           | 3    | Run `orvano login`, or set `ORVANO_TOKEN`                                              |
+| `cli.token_unsupported`       | 2    | Only CLI login and agent tokens work here; make one with `orvano login --print-token`  |
+| `cli.project_mismatch`        | 2    | Leave the project out, or name the agent token's own project                           |
+| `cli.agent_token_not_allowed` | 4    | This command needs a person's CLI login (`orvano login`)                               |
+| `cli.not_linked`              | 2    | Run `orvano link`, or pass `--project`                                                 |
+| `cli.project_not_found`       | 5    | Check the name or ID; `orvano link` lists your projects                                |
+| `cli.project_ambiguous`       | 2    | Pass the project's `prj_` ID instead of its name                                       |
+| `cli.migration_file_invalid`  | 2    | Name files `<yyyyMMddHHmmss>_<name>.json` holding `{"operations": [...]}`, at most 500 |
+| `cli.migration_exists`        | 2    | Pick another name, or wait a second                                                    |
+| `cli.confirmation_required`   | 8    | Run the printed command, which names each drop with `--confirm`                        |
+| `cli.config_invalid`          | 1    | Fix `credentials.json`, or delete it and sign in again                                 |
+| `cli.network`                 | 9    | Check the address and your connection, then try again                                  |
+| `cli.timeout`                 | 9    | Try again; check the server's logs if it keeps happening                               |
+| `cli.login_expired`           | 3    | Run `orvano login` again and approve the code in time (10 minutes by default)          |
+| `cli.login_denied`            | 3    | Run `orvano login` again if denying was a mistake                                      |
+| `cli.instance_unclaimed`      | 2    | Open `<url>/console/setup/` to set the server up first                                 |
+| `cli.interrupted`             | 130  | None                                                                                   |
+| `cli.unexpected`              | 1    | Check the address is an Orvano server and that the CLI and server versions match       |
 
 The server's own codes for CLI sign in (`auth.cli_login_*` and `auth.cli_token_invalid`) are on the [errors page](/docs/api/errors/).
 

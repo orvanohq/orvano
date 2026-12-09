@@ -226,6 +226,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (agentScope is not null)
         {
             operation.Extensions[AgentScopeExtension] = new JsonNodeExtension(JsonValue.Create(agentScope));
+
+            // An agent token acts in its own project, so an Orvano-Project header naming another one is refused (AC-12).
+            declared.Add(Access.CredentialErrors.ProjectMismatch);
         }
 
         // Spec 0033: a change an agent token can reach may meet its issuer's viewer role or its dry run only flag.

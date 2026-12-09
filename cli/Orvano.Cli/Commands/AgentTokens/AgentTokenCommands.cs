@@ -11,8 +11,8 @@ namespace Orvano.Cli.Commands.AgentTokens;
 /// </summary>
 internal static class AgentTokenCommands
 {
-    private static readonly Option<string> Name = new("--name") { Description = "What the agent is, such as Claude Code. Shown in the console and the audit log.", Required = true };
-    private static readonly Option<string[]> Scope = new("--scope") { Description = "A scope the agent holds, such as database.read; repeat for more. admin skips every table permission rule.", Required = true, AllowMultipleArgumentsPerToken = true };
+    private static readonly Option<string> Name = new("--name") { Description = "What the agent is, such as Claude Code. Shown in the console and the audit log." };
+    private static readonly Option<string[]> Scope = new("--scope") { Description = "A scope the agent holds, such as database.read; repeat for more. admin skips every table permission rule.", AllowMultipleArgumentsPerToken = true };
     private static readonly Option<string?> ExpiresIn = new("--expires-in") { Description = "How long the token works: minutes, hours or days, such as 30m, 8h or 7d (5m to 30d). Default: 8h." };
     private static readonly Option<bool> DryRunOnly = new("--dry-run-only") { Description = "The agent can preview changes (Orvano-Dry-Run) but never make them." };
     private static readonly Option<bool> All = new("--all") { Description = "Also list revoked and expired tokens." };
@@ -52,6 +52,19 @@ internal static class AgentTokenCommands
         throw CliErrors.Usage($"--expires-in {text} is not a length of time.", "Use a number and m, h or d, such as 30m, 8h or 7d.");
     }
 
+    // Spec 0033: a missing name or scope is asked for at a terminal, and is cli.input_required elsewhere.
+    private static string Ask(CliContext context, string prompt, string flag)
+    {
+        if (!context.Interactive)
+        {
+            throw CliErrors.InputRequired($"orvano agent-tokens create needs {flag}.", flag);
+        }
+
+        return context.Ask(prompt)?.Trim() is { Length: > 0 } answer
+            ? answer
+            : throw CliErrors.Usage($"orvano agent-tokens create needs {flag}.", $"Pass {flag}.");
+    }
+
     private static async Task<(Instance Instance, ApiClient Api, ProjectRef Project)> StartAsync(CliContext context, string command, CancellationToken cancellationToken)
     {
         var instance = context.ResolveInstance();
@@ -78,7 +91,12 @@ internal static class AgentTokenCommands
     {
         // The flags are checked before any call.
         long? lifetime = parse.GetValue(ExpiresIn) is { Length: > 0 } text ? ParseLifetime(text) : null;
-        var request = new CreateAgentTokenRequest(parse.GetValue(Name)!, parse.GetValue(Scope) ?? [], lifetime, parse.GetValue(DryRunOnly));
+        var name = parse.GetValue(Name) is { Length: > 0 } given ? given : Ask(context, "Agent name (such as Claude Code): ", "--name <name>");
+        string[] scopes = parse.GetValue(Scope) is { Length: > 0 } flags
+            ? flags
+            : Ask(context, "Scopes, separated by commas (such as database.read,database.write): ", "--scope <scope>")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var request = new CreateAgentTokenRequest(name, scopes, lifetime, parse.GetValue(DryRunOnly));
 
         var (_, api, project) = await StartAsync(context, "agent-tokens create", cancellationToken).ConfigureAwait(false);
         using (api)
@@ -104,7 +122,7 @@ internal static class AgentTokenCommands
                 }
 
                 output.WriteLine(token.Token);
-                context.Output.Notice($"Issued {token.Name} ({token.Id}) in {project.Name ?? project.Id}, until {token.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC. This is the only time the token is shown: give it to your agent as ORVANO_TOKEN.");
+                context.Output.Notice("Shown once. Store it in your agent's MCP or environment settings.");
             });
         }
     }
@@ -138,10 +156,11 @@ internal static class AgentTokenCommands
                     return;
                 }
 
+                output.WriteLine("NAME\tID\tTOKEN\tSCOPES\tDRY RUN ONLY\tISSUED BY\tEXPIRES\tSTATUS");
                 foreach (var token in all)
                 {
-                    var flags = token.DryRunOnly ? ", dry run only" : "";
-                    output.WriteLine($"{token.Id}  {token.Status,-7}  {token.Name}  ora_...{token.SecretHint}  {string.Join(" ", token.Scopes)}{flags}  ends {token.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC");
+                    output.WriteLine(string.Join('\t', token.Name, token.Id, $"ora_...{token.SecretHint}", string.Join(",", token.Scopes), token.DryRunOnly ? "yes" : "no",
+                        token.IssuedBy.Name ?? token.IssuedBy.Id, $"{token.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC", token.Status));
                 }
             });
         }
@@ -164,7 +183,7 @@ internal static class AgentTokenCommands
             var result = new AgentTokenRevokeResult(context.DryRun ? true : null, project, id, !context.DryRun);
             context.Output.Result(result, CliJsonContext.Default.AgentTokenRevokeResult, output => output.WriteLine(context.DryRun
                 ? $"Dry run: the server would revoke {id}. Nothing was revoked."
-                : $"Revoked {id}. The agent's next call fails."));
+                : "revoked: true"));
         }
     }
 }
