@@ -135,7 +135,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `query_rows` | Query rows | `table_row.list` | `GET /v1/db/tables/{table}/rows` | `database.read` | yes | no |
 | `insert_rows` | Insert rows | `table_row.create_many` | `POST /v1/db/tables/{table}/rows/bulk` | `database.write` | no | no |
 | `set_table_permissions` | Plan table permissions | `table.plan_rules` (new, Database) | `POST /v1/db/tables/{table}/rules` | `database.write` | no | no |
-| `generate_types` | Generate row types | spec 0036's operation | spec 0036 | `database.read` | yes | no |
+| `generate_types` | Generate row types | `schema.types` (spec 0036) | `GET /v1/db/types?lang=ts\|dart` | `database.read` | yes | no |
 
 Each description is written for a model: what the tool does, when to use it, the input grammar it needs (for `plan_migration` every operation `type` with its fields and column types; for `query_rows` the `filter`, `sort` and `select` grammar; for `set_table_permissions` the principals `any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`), what comes back, and the next tool to call. They live in the mark beside each endpoint, as raw string literals.
 
@@ -218,7 +218,7 @@ Tool level codes (in `errors.yaml`, never an HTTP status of a `/v1` operation): 
 
 ### generate_types seam
 
-Spec 0036 owns the row type generator (one function over the schema document, shared by `orvano types` and the server) and one server operation answering a generated file for `lang` `ts` or `dart` (proposed: `GET /v1/db/types?lang=…`, `management`, viewer, `.AllowsAgents(ApiScopes.DatabaseRead)`, `.RequiresProject()`). This feature adds only `.McpTool("generate_types", "Generate row types", …)` to that operation and the name to the pinned list. Feature 37 merges first: this branch rebases onto it, marks the operation and pins eight names before its pull request. If feature 37 is far from merging when everything else here is done, the parent session decides whether to wait. No second generator exists.
+Spec 0036 owns the row type generator (one function over the schema document, shared by `orvano types` and the server) and one server operation answering a generated file for `lang` `ts` or `dart`, agreed with the feature 37 session: `schema.types`, `GET /v1/db/types?lang=ts|dart`, `management`, viewer, `.AllowsAgents(ApiScopes.DatabaseRead)`, `.RequiresProject()`, answering `200` `DbTypes` `{ lang, schema_version, file_name, content }`. This feature adds only `.McpTool("generate_types", "Generate row types", …)` to that operation and the name to the pinned list. Feature 37 merges first: this branch rebases onto it, marks the operation and pins eight names before its pull request. If feature 37 is far from merging when everything else here is done, the parent session decides whether to wait. No second generator exists.
 
 ### Value sourcing
 
