@@ -7,6 +7,8 @@
 
 > Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): handed row 31 is done. The row endpoints carry `.AllowsGuests()` and open every statement through `ICallerDatabase`; `owner_id` is the caller on create; relation values are checked under the caller's rules; a new row the caller cannot read answers only its `id`; `23505` and `42501` map to `db.unique_violation` and `db.permission_denied`; a guest's write has the actor `anonymous`. A table closed to the caller answers `404` `db.table_not_found`.
 
+> Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): handoff row 38 is done: an agent token sets `CallerScopes` (with `admin` when it holds it) and the actor type `agent`, so `ICallerDatabase` runs it under rules or bypass as AC-7 says.
+
 ## Summary
 
 This spec adds Orvano's permission engine: one small rule language (who may `read`, `create`, `update` and `delete`: `any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`) that every service reuses, compiled for tables into Postgres row level security (RLS, the database filtering rows per caller). You set a table's rules with a new migration operation, `set_rules`, so a rule change is planned, previewed with its SQL and warnings, and applied like any other schema change. Every tenant request then runs through one runner that picks the project role and sets the caller's claims (who they are and their labels) for one transaction: app users and guests run under the rules, server keys, project members and agent tokens with the `admin` scope skip them. Tests prove one user can never read or change another user's rows.

@@ -13,6 +13,8 @@
 
 > Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): the handoff row 36 is settled and moved. A CLI in CI uses a CLI login token, never a key. `orvano keys` moves to feature 67.
 
+> Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): the scope step also runs for an agent token on a `management` endpoint marked `.AllowsAgents(scope)`, and its detail says "this credential" instead of "this key". `CallerScopes` carries `admin` for an agent token that holds it. An agent token's other project in `Orvano-Project` answers `403` `project.mismatch` too.
+
 ## Summary
 
 This spec gives a project server keys: long random secrets (`ork_…`) that a backend sends as a bearer token (a secret in the `Authorization` header) to call Orvano without a person signed in. A key is shown once, stored only as a hash, bound to one project, limited to an explicit list of scopes (named permissions such as `database.read`), and can expire, be revoked, or be rolled (replaced by a new key while the old one keeps working for a grace period). Keys skip permission rules, so the scope list is the only limit on them; that is why every `client` and `server` endpoint must name the one scope it needs, and a test fails the build when one does not. For building, this means one table, one narrow database function, one new pipeline stage, three new steps in the existing `Authorize` stage, seven endpoints and an API keys section on the console Settings page.

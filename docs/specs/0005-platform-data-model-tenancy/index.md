@@ -33,6 +33,8 @@
 
 > Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): the reserved secret prefixes add `orl` (the CLI login token), and now also list `orr` (spec 0016), `ore` (spec 0018) and `orc` (spec 0024).
 
+> Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): the `agt` prefix is owned by the new Ai module, and the agent token table is `ai.agent_tokens` (not `auth.agent_tokens`), with `issued_by` (the issuing account), `organization_id`, `secret_hint`, `revoked_at`, `revoked_reason`, `last_used_at`, `created_at` and `updated_at` beside `id`, `project_id`, `name`, `secret_hash`, `scopes`, `dry_run_only` and `expires_at`; it carries the project wall.
+
 ## Summary
 
 This spec fixes the shape every later feature stores data in. Every record gets a prefixed, time ordered ID (`prj_01jf...`), each module keeps its tables in its own schema, and each project gets its own schema plus two database roles, so one project can never read another's data. The app stops using the all powerful database login for requests: it logs in as a plain second login, which is what makes row level security (the database itself filters rows per caller) a real second wall. For building, this means the ID types in `Orvano.Wire`, the first EF Core setup and startup migrator, the first module (`Projects`) with a project provisioner, a tenant transaction helper, and the outbox and audit writers.

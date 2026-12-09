@@ -5,6 +5,8 @@
 
 > Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): the CLI gains `orvano db rows list|get|count|insert|update|delete <table>`, hand written over the management twins under `/v1/db/tables/{table}/rows`, following this spec's rules for `--json`, `--dry-run` and exit codes.
 
+> Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): handoff row 38 is done: `ora_` tokens are accepted by `login --token`, `ORVANO_TOKEN` and the saved credential (`^(orl|ora)_[0-9a-hjkmnp-tv-z]{48}$`); `whoami`, `logout`, `link` and `db migrate` work with one, bound to its own project (another one answers `cli.project_mismatch`), and the commands that need a person answer `cli.agent_token_not_allowed`. `orvano agent-tokens create|list|revoke` manages tokens, and the CLI quickstart offers an agent token for CI jobs that only add tables and columns (a drop still needs a person's CLI login).
+
 ## Summary
 
 This spec gives the `orvano` binary its first real commands: `login`, `logout`, `whoami`, `link` and `db migrate new|up|status`. It also fixes the rules every later command follows: `--json` output, `--dry-run`, a non interactive mode, documented exit codes, and the API's `hint` on every error. Signing in works like the GitHub CLI. The CLI shows a short code, you approve it in the console in your browser, and the CLI receives its own token. That token is a "CLI login": tied to your account, carrying your role, ending after 30 idle days or 90 days at most, and revocable at any time. CI uses the same kind of token, printed once by `orvano login --print-token`. Building it means a few new Auth endpoints, one console approval page, the CLI itself, and docs. Because it mints a credential with your full console role, this feature runs at the Beta tier (`/check verify`, then `/test`).
@@ -440,7 +442,7 @@ Ordered as a tracer bullet: task 1 is one thin thread from `orvano login` in a t
 - [ ] `/sync`: the outbox exceptions and the `.IgnoresIdempotencyKey()` line in root `AGENTS.md`; `cli/AGENTS.md` (layout, rules, tests); `server/AGENTS.md` (the `CliLogins/` folder, settings, the `"cli_tokens"` limiter)
 - [ ] A console list of your CLI logins with revoke one (needs a session list endpoint); until then sign out everywhere is the switch
 - [ ] Tag actions taken with a CLI login in the audit log (feature 38 decides the actor shape for agents; CLI logins can follow it)
-- [ ] Feature 38: accept `ora_` in `login --token` and `ORVANO_TOKEN`, and move the CI docs to agent tokens
+- [x] Feature 38: accept `ora_` in `login --token` and `ORVANO_TOKEN`, and move the CI docs to agent tokens
 - [ ] OS keychain storage for the token, if people ask for it
 - [ ] Narrow a CLI login (deny members, invitations and instance settings, or scopes) once feature 38 settles scopes for agent tokens
 - [ ] Mark scope row 36 `· Beta` and run `/test` after `/check verify`

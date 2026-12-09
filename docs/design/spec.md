@@ -113,9 +113,9 @@ Everything hangs off a three-level tree: Organization → Project → resources.
 | Project | id (`prj_…`), org, name | Own Postgres schema, buckets, functions, secrets, auth settings |
 | Platform (client app) | type (`web`, `ios` or `android`; the framework is not stored, spec 0012), exact origin, bundle id or package name | Allowed origins for CORS and OAuth redirects |
 | API key | `ork_…`, scopes, project, expiry | Server keys. Shown once, stored hashed. Sixteen fixed scopes (`read` and `write` per service); only the name can change; a roll replaces a key with a grace period (spec 0013) |
-| Agent token | `ora_…`, scopes, project, expiry (default 8h), dry-run-only flag, issuing human | Issued to MCP clients via OAuth; every action is audit-logged with the agent's name |
+| Agent token | `ora_…`, scopes, project, expiry (default 8h), dry-run-only flag, issuing human | Issued by a developer or admin in the console, the CLI or the API (spec 0033); OAuth for MCP clients issues the same token later. Bound to one project, 5 minutes to 30 days, the key scopes plus `admin`, capped by the issuer's live role; every action is audit-logged with the agent's name |
 | CLI login | `orl_…`, the approving account, its role | The CLI's token, approved in the console. Ends after 30 days idle and 90 days at most; revocable; ended by sign out everywhere (spec 0031) |
-| Audit event | actor (user/key/agent), action, target, diff, ip, time | Immutable; shown in the console; kept for ever unless `Audit:Retention` is set (at least 90 days); reading by agents arrives with agent tokens (spec 0014) |
+| Audit event | actor (user/key/agent), action, target, diff, ip, time | Immutable; shown in the console; kept for ever unless `Audit:Retention` is set (at least 90 days); an agent token reads only its own actions (`GET /v1/agent_token/audit_events`, spec 0033) |
 
 ### IDs and naming
 

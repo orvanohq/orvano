@@ -88,6 +88,14 @@ orvano db migrate up --confirm old_posts
 
 With `CI` set, the CLI never prompts. A CI token is a CLI login like any other: it carries your role, so treat it like your console password, give it its own `--name` so you can recognize it, and expect to replace it within 90 days. The CLI refuses to send `ORVANO_TOKEN` to an address it read only from a repository's `.orvano/link.json`, so a cloned repository cannot point your secret at another server.
 
+When the job only adds tables and columns, you can give it an [agent token](/docs/start/agent-tokens/) instead. It is bound to one project, holds only the scopes you pick and ends on a date you choose, so a leaked secret reaches far less than your own login:
+
+```bash
+orvano agent-tokens create --name "ci deploy" --scope database.read --scope database.write --expires 30d
+```
+
+Store the `ora_` token as `ORVANO_TOKEN` in the same way. An agent token never applies a plan that drops something, so keep a CLI login for jobs that run `--confirm`.
+
 ## Sign out
 
 ```bash
