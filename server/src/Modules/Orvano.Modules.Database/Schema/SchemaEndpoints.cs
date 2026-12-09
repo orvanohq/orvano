@@ -32,6 +32,13 @@ internal static class SchemaEndpoints
             .WithSummary("Get the project's schema: its version and every table with its columns and indexes.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
 
+        db.MapGet("/schema/stats", GetStatsAsync)
+            .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.DatabaseRead)
+            .WithName("schema.stats")
+            .WithSummary("Get every table's estimated row count, from Postgres statistics.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+
         db.MapGet("/tables/{table}", GetTableAsync)
             .RequiresRole(ApiRole.Viewer)
             .AllowsAgents(ApiScopes.DatabaseRead)
@@ -44,6 +51,23 @@ internal static class SchemaEndpoints
     {
         var schema = await ReadAsync(tenant, database, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(new SchemaBody(schema.Version, schema.UpdatedAt, schema.Document.Tables));
+    }
+
+    /// <summary>
+    /// The estimates read the statistics catalog in the same transaction as the document, never a row of a project table,
+    /// so this is catalog SQL on the app login like <c>schema.get</c>, not tenant SQL (spec 0037, AC-3).
+    /// </summary>
+    private static async Task<Ok<SchemaStats>> GetStatsAsync(ITenantContext tenant, NpgsqlDataSource database, HttpContext http, CancellationToken cancellationToken)
+    {
+        var projectId = tenant.ProjectId ?? throw new InvalidOperationException("RequiresProject sets the project before the handler runs.");
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var stats = await SchemaStatsReader.ReadAsync(connection, transaction, projectId, schema.Document, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        http.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(stats);
     }
 
     private static async Task<Results<Ok<TableModel>, ProblemResult>> GetTableAsync(

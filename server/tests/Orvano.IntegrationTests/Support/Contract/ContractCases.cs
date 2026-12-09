@@ -449,6 +449,7 @@ public static class ContractCases
             ["auth_template.test"] = async (c, ct) => await TemplateCaseAsync(c, HttpMethod.Post, "/magic_link/test", null, ct, dryRun: true),
             // Spec 0028: tables and migrations, each against a project holding one applied table.
             ["schema.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/schema", admin, project), ct),
+            ["schema.stats"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/schema/stats", admin, project), ct),
             ["table.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/posts", admin, project), ct),
             ["migration.list"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/migrations", admin, project), ct),
             ["migration.get"] = async (c, ct) => await DbCaseAsync(c, (admin, project, planned) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/db/migrations/{planned}", admin, project), ct),

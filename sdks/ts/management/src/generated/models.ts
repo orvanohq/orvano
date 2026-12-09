@@ -576,6 +576,10 @@ export type Schema = {
   tables: TableModel[];
 };
 
+export type SchemaStats = {
+  tables: TableStats[];
+};
+
 export type SecretValue = string;
 
 export type SecurityLimits = {
@@ -701,6 +705,11 @@ export type TableRulesChange = {
   create?: string[] | null;
   update?: string[] | null;
   delete?: string[] | null;
+};
+
+export type TableStats = {
+  name: string;
+  row_estimate: number;
 };
 
 export type TemplateVariable = {
