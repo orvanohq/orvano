@@ -99,17 +99,17 @@ Orvano supports the `creation`, `termination` and `expiration` extensions. It do
 
 ## Answers to expect
 
-| Answer                                  | When                                                                                           |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `404` `storage.upload_not_found`        | The upload expired, was cancelled, or belongs to another caller. Start a new one               |
-| `409` `storage.upload_offset_mismatch`  | `Upload-Offset` is not where the upload stands. Ask `HEAD` and send from there                 |
-| `409` `storage.upload_finished`         | Every byte is already in. Read the upload with `GET` for its file                              |
-| `409` `storage.upload_limit_reached`    | Too many open uploads, or too many bytes pending                                               |
-| `412` `storage.tus_version_unsupported` | `Tus-Resumable` is missing or not `1.0.0`                                                      |
-| `413` `storage.file_too_large`          | `Upload-Length` or a chunk goes past the bucket's or the server's limit. The upload is deleted |
-| `415` `storage.mime_type_not_allowed`   | The declared or sniffed type is not on the bucket's list. The upload is deleted                |
-| `415` `storage.upload_media_type`       | A chunk's `Content-Type` is not `application/offset+octet-stream`                              |
-| `423` `storage.upload_busy`             | Another request is writing this upload right now. Wait `Retry-After` and ask `HEAD`            |
+| Answer                                  | When                                                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `404` `storage.upload_not_found`        | The upload expired, was cancelled, or belongs to another caller. Start a new one                                                                   |
+| `409` `storage.upload_offset_mismatch`  | `Upload-Offset` is not where the upload stands. Ask `HEAD` and send from there                                                                     |
+| `409` `storage.upload_finished`         | Every byte is already in. Read the upload with `GET` for its file                                                                                  |
+| `409` `storage.upload_limit_reached`    | Too many open uploads, or too many bytes pending                                                                                                   |
+| `412` `storage.tus_version_unsupported` | `Tus-Resumable` is missing or not `1.0.0`                                                                                                          |
+| `413` `storage.file_too_large`          | The file goes past the bucket's or the server's limit (the upload is deleted), or a chunk is longer than what the upload still misses (it is kept) |
+| `415` `storage.mime_type_not_allowed`   | The declared or sniffed type is not on the bucket's list. The upload is deleted                                                                    |
+| `415` `storage.upload_media_type`       | A chunk's `Content-Type` is not `application/offset+octet-stream`                                                                                  |
+| `423` `storage.upload_busy`             | Another request is writing this upload right now. Wait `Retry-After` and ask `HEAD`                                                                |
 
 `Idempotency-Key` is accepted and ignored on the tus requests: an append is keyed by its offset, so sending it again is safe. `Orvano-Dry-Run: true` runs every check of a create, a chunk or a cancel and changes nothing.
 
