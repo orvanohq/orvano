@@ -276,7 +276,11 @@ async function main(): Promise<number> {
       console.error(error.message);
       return 2;
     }
-    throw error;
+    // A refused token or an unreachable server: one line a person or an agent can act on, not a stack trace.
+    console.error(
+      `gate.ts ${command ?? ""} failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return 1;
   }
 }
 
