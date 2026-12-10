@@ -27,6 +27,10 @@ internal sealed partial class LocalBlobStore(IOptions<StorageOptions> options) :
 
     private string Root { get; } = Path.GetFullPath(options.Value.RootPath);
 
+    public string Location => $"the folder {Root} (Storage:RootPath)";
+
+    public bool KeepsMarker => false;
+
     public async Task<StagedBlob> StageAsync(Stream source, long limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -151,6 +155,17 @@ internal sealed partial class LocalBlobStore(IOptions<StorageOptions> options) :
             throw new BlobStoreUnavailableException("The storage folder cannot be read.", exception);
         }
     }
+
+    public Task<bool> ExistsAsync(BlobKey key, CancellationToken cancellationToken) => Task.FromResult(File.Exists(KeyPath(key)));
+
+    // StorageRootCheck already proves the folder can be written.
+    public Task ProbeAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    // A disk folder is not shared by mistake the way a bucket is (spec 0047, AC-9): no marker.
+    public Task<string?> ReadMarkerAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    public Task<bool> TryWriteMarkerAsync(string text, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The local blob store keeps no store marker.");
 
     public Task DeleteAsync(BlobKey key, CancellationToken cancellationToken)
     {
@@ -422,7 +437,7 @@ internal sealed partial class LocalBlobStore(IOptions<StorageOptions> options) :
         }
     }
 
-    public Task CommitUploadAsync(UploadKey upload, BlobKey file, CancellationToken cancellationToken) =>
+    public Task CommitUploadAsync(UploadKey upload, BlobKey file, BlobDigest digest, CancellationToken cancellationToken) =>
         Move(UploadPath(upload), KeyPath(file));
 
     public Task UncommitUploadAsync(BlobKey file, UploadKey upload, CancellationToken cancellationToken) =>
@@ -568,6 +583,13 @@ internal sealed partial class LocalBlobStore(IOptions<StorageOptions> options) :
         }
 
         return Inside(prefix.Path);
+    }
+
+    /// <summary>The full path of a staged blob, after its grammar and the root check (the S3 store sends it from here).</summary>
+    public string StagedPath(StagedBlob staged)
+    {
+        ArgumentNullException.ThrowIfNull(staged);
+        return TempPath(staged.Handle);
     }
 
     private string TempPath(string handle)

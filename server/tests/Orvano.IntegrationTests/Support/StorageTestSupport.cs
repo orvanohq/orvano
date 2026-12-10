@@ -116,8 +116,24 @@ public static class StorageTestSupport
         [.. (await ColumnAsync(owner, "SELECT payload::text FROM core.outbox_events WHERE project_id = $1 AND type = $2 ORDER BY seq",
             Cancel, Wire.Ids.ProjectId.Parse(project, null).Value, type)).Select(text => JsonDocument.Parse(text).RootElement.Clone())];
 
-    /// <summary>Every blob file under the host's storage root (staged files excluded), as paths relative to the root.</summary>
+    /// <summary>
+    /// Every blob under the host's store, as keys relative to the root: the files under <c>projects/</c> on disk (upload
+    /// parts included, staged files excluded), or on S3 (spec 0047) the bucket's objects under <c>projects/</c> plus the
+    /// upload parts, which stay on disk.
+    /// </summary>
     public static List<string> Blobs(this OrvanoAppFactory host)
+    {
+        if (host.S3Bucket is { } bucket)
+        {
+            var objects = S3TestServer.KeysAsync(bucket, "projects/").GetAwaiter().GetResult();
+            return [.. objects.Concat(LocalBlobs(host)).Distinct().Order(StringComparer.Ordinal)];
+        }
+
+        return LocalBlobs(host);
+    }
+
+    /// <summary>Every file under the host's local <c>projects/</c> folder, as paths relative to the root.</summary>
+    public static List<string> LocalBlobs(this OrvanoAppFactory host)
     {
         var projects = Path.Combine(host.StorageRoot, "projects");
         return Directory.Exists(projects)

@@ -38,6 +38,10 @@
     <!-- SMTP for the auth emails, with MimeKit for the messages (spec 0017). MIT. -->
     <PackageVersion Include="MailKit" Version="5.0.0" />
   </ItemGroup>
+  <ItemGroup Label="Storage">
+    <!-- The S3 compatible blob store (spec 0047), also used by the integration tests to read the test store. Apache-2.0. -->
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />
+  </ItemGroup>
   <ItemGroup Label="Microsoft.Extensions">
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="10.0.15" />

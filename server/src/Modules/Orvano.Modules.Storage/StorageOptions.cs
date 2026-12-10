@@ -11,7 +11,31 @@ internal sealed class StorageOptions
 
     public const long GiB = 1024L * MiB;
 
-    /// <summary>The folder file bytes live under: an absolute path, default <c>/var/lib/orvano/storage</c> (Compose <c>ORVANO_STORAGE_PATH</c>).</summary>
+    /// <summary>The local disk backend (the default).</summary>
+    public const string LocalBackend = "local";
+
+    /// <summary>The S3 compatible backend (spec 0047).</summary>
+    public const string S3Backend = "s3";
+
+    /// <summary>Where file bytes live (spec 0047): <c>local</c> (the default) or <c>s3</c>. Compose <c>ORVANO_STORAGE_BACKEND</c>.</summary>
+    public string Backend { get; set; } = LocalBackend;
+
+    /// <summary>
+    /// Skips the startup sample check (spec 0047, AC-10) that refuses to start when the newest files' bytes are not in the
+    /// store; never the marker check. For an operator who knows the bytes are gone. Default false.
+    /// </summary>
+    public bool AllowMissingFiles { get; set; }
+
+    /// <summary>The S3 store (spec 0047), read only when <see cref="Backend"/> is <c>s3</c>.</summary>
+    public S3Options S3 { get; set; } = new();
+
+    /// <summary>Whether the S3 store is chosen.</summary>
+    public bool UsesS3 => string.Equals(Backend, S3Backend, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The folder file bytes live under on the local backend, and the work folder for staged writes and unfinished
+    /// uploads on both (spec 0047): an absolute path, default <c>/var/lib/orvano/storage</c> (Compose <c>ORVANO_STORAGE_PATH</c>).
+    /// </summary>
     public string RootPath { get; set; } = "/var/lib/orvano/storage";
 
     /// <summary>The largest file one upload request takes: 1 MiB to 5 GiB, default 100 MiB. Larger files need resumable uploads (44).</summary>
@@ -31,6 +55,91 @@ internal sealed class StorageOptions
 
     /// <summary>A new bucket's <c>max_file_size</c> when the create names none: the smaller of 50 MiB and <see cref="MaxFileSize"/>.</summary>
     public long DefaultBucketFileSize => Math.Min(50 * MiB, MaxFileSize);
+}
+
+/// <summary>The <c>Storage:S3</c> settings (spec 0047, "Configuration required").</summary>
+internal sealed partial class S3Options
+{
+    /// <summary>The store's endpoint, such as <c>https://&lt;account&gt;.r2.cloudflarestorage.com</c>; empty for AWS S3. Compose <c>ORVANO_S3_ENDPOINT</c>.</summary>
+    public string? ServiceUrl { get; set; }
+
+    /// <summary>The region; required without <see cref="ServiceUrl"/>, else the signing region (default <c>us-east-1</c>). Compose <c>ORVANO_S3_REGION</c>.</summary>
+    public string? Region { get; set; }
+
+    /// <summary>The bucket the bytes go to; one bucket per Orvano database. Compose <c>ORVANO_S3_BUCKET</c>.</summary>
+    public string? Bucket { get; set; }
+
+    /// <summary>The access key ID; set with <see cref="SecretAccessKey"/>, or leave both empty for the AWS default credential chain.</summary>
+    public string? AccessKeyId { get; set; }
+
+    /// <summary>The secret access key. Never logged or echoed.</summary>
+    public string? SecretAccessKey { get; set; }
+
+    /// <summary>Path style addressing (<c>endpoint/bucket/key</c>); default true with a <see cref="ServiceUrl"/>, false for AWS.</summary>
+    public bool? ForcePathStyle { get; set; }
+
+    /// <summary>Allows an <c>http</c> <see cref="ServiceUrl"/> on a host other than loopback (a private network). Default false.</summary>
+    public bool AllowHttp { get; set; }
+
+    /// <summary>Sends the SHA-256 Orvano computed as <c>x-amz-checksum-sha256</c> on a single <c>PUT</c>; false sends <c>Content-MD5</c> instead. Default true.</summary>
+    public bool Sha256Checksums { get; set; } = true;
+
+    /// <summary>The signing region: <see cref="Region"/>, else <c>us-east-1</c>.</summary>
+    public string SigningRegion => string.IsNullOrWhiteSpace(Region) ? "us-east-1" : Region;
+
+    /// <summary>Whether path style addressing is used.</summary>
+    public bool UsesPathStyle => ForcePathStyle ?? !string.IsNullOrWhiteSpace(ServiceUrl);
+
+    /// <summary>Whether a key pair is configured (else the AWS default credential chain).</summary>
+    public bool HasKeys => !string.IsNullOrEmpty(AccessKeyId);
+
+    // S3 bucket naming rules: 3 to 63 characters, lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit.
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    public static partial System.Text.RegularExpressions.Regex BucketGrammar();
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9-]{1,40}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    public static partial System.Text.RegularExpressions.Regex RegionGrammar();
+
+    /// <summary>The settings' problems, naming each setting and never a key or secret.</summary>
+    public IEnumerable<string> Problems()
+    {
+        if (string.IsNullOrWhiteSpace(Bucket))
+        {
+            yield return "The setting Storage:S3:Bucket is required when Storage:Backend is s3.";
+        }
+        else if (!BucketGrammar().IsMatch(Bucket) || Bucket.Contains("..", StringComparison.Ordinal))
+        {
+            yield return $"The setting Storage:S3:Bucket must be an S3 bucket name (3 to 63 lowercase letters, digits, dots and hyphens), not '{Bucket}'.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(Region) && !RegionGrammar().IsMatch(Region))
+        {
+            yield return $"The setting Storage:S3:Region must be a region name such as us-east-1 or auto, not '{Region}'.";
+        }
+
+        if (string.IsNullOrWhiteSpace(ServiceUrl))
+        {
+            if (string.IsNullOrWhiteSpace(Region))
+            {
+                yield return "The setting Storage:S3:Region is required when Storage:S3:ServiceUrl is empty (AWS S3).";
+            }
+        }
+        else if (!Uri.TryCreate(ServiceUrl, UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp)
+            || !string.IsNullOrEmpty(url.UserInfo) || url.AbsolutePath is not ("/" or "") || !string.IsNullOrEmpty(url.Query) || !string.IsNullOrEmpty(url.Fragment))
+        {
+            // The value may hold credentials (user info), so it is not echoed.
+            yield return "The setting Storage:S3:ServiceUrl must be an absolute http or https URL with no path, query or user name, such as https://s3.example.com.";
+        }
+        else if (url.Scheme == Uri.UriSchemeHttp && !url.IsLoopback && !AllowHttp)
+        {
+            yield return $"The setting Storage:S3:ServiceUrl must use https ({url.Host} is not a loopback host); set Storage:S3:AllowHttp to true only for a private network you trust.";
+        }
+
+        if (string.IsNullOrEmpty(AccessKeyId) != string.IsNullOrEmpty(SecretAccessKey))
+        {
+            yield return "The settings Storage:S3:AccessKeyId and Storage:S3:SecretAccessKey must be set together, or both left empty for the AWS default credential chain.";
+        }
+    }
 }
 
 /// <summary>The <c>Storage:SignedUrls</c> settings (spec 0043, "Configuration required").</summary>
@@ -69,6 +178,15 @@ internal sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
     {
         ArgumentNullException.ThrowIfNull(options);
         var errors = new List<string>();
+        if (options.Backend is not (StorageOptions.LocalBackend or StorageOptions.S3Backend))
+        {
+            errors.Add($"The setting Storage:Backend must be local or s3, not '{options.Backend}'.");
+        }
+        else if (options.UsesS3)
+        {
+            errors.AddRange(options.S3.Problems());
+        }
+
         if (string.IsNullOrWhiteSpace(options.RootPath) || !Path.IsPathFullyQualified(options.RootPath))
         {
             errors.Add($"The setting Storage:RootPath must be an absolute path, not '{options.RootPath}'.");

@@ -17,6 +17,8 @@ internal sealed class StorageMetrics
     private readonly Counter<long> _resumableUploads;
     private readonly Histogram<long> _resumableBytes;
     private readonly Counter<long> _resumableAppends;
+    private readonly Counter<long> _s3Requests;
+    private readonly Histogram<double> _s3Duration;
 
     public StorageMetrics(IMeterFactory meterFactory)
     {
@@ -31,6 +33,8 @@ internal sealed class StorageMetrics
         _resumableUploads = meter.CreateCounter<long>("orvano.storage.resumable.uploads", description: "Resumable uploads (spec 0045), by outcome: created, finished, cancelled, refused or expired.");
         _resumableBytes = meter.CreateHistogram<long>("orvano.storage.resumable.appended.bytes", unit: "By", description: "The bytes each resumable upload chunk stored.");
         _resumableAppends = meter.CreateCounter<long>("orvano.storage.resumable.appends", description: "Resumable upload chunks, by answer status.");
+        _s3Requests = meter.CreateCounter<long>("orvano.storage.s3.requests", description: "Calls to the S3 store (spec 0047), by operation and outcome: ok, not_found or error.");
+        _s3Duration = meter.CreateHistogram<double>("orvano.storage.s3.duration", unit: "s", description: "How long each call to the S3 store took, by operation.");
         _urlsServed = meter.CreateCounter<long>("orvano.storage.urls.served", description: "Requests to file links, by kind (plain or signed) and status: 200, 403 for an expired link, 404 or 503.");
     }
 
@@ -60,6 +64,14 @@ internal sealed class StorageMetrics
         {
             _resumableBytes.Record(bytes);
         }
+    }
+
+    /// <summary>One call to the S3 store (spec 0047, AC-14).</summary>
+    public void S3Call(string operation, string outcome, TimeSpan elapsed)
+    {
+        var op = new KeyValuePair<string, object?>("operation", operation);
+        _s3Requests.Add(1, op, new KeyValuePair<string, object?>("outcome", outcome));
+        _s3Duration.Record(elapsed.TotalSeconds, op);
     }
 
     public void BlobsDeleted(long count)

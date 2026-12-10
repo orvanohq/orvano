@@ -50,6 +50,12 @@ public sealed class OrvanoAppFactory(
         ? root
         : Path.Combine(Path.GetTempPath(), "orvano-storage-tests", Guid.NewGuid().ToString("N"));
 
+    /// <summary>
+    /// The S3 bucket this host keeps file bytes in (spec 0047), or <see langword="null"/> on the local backend: set when
+    /// the test sets <c>Storage:Backend</c> to <c>s3</c>, or when <c>ORVANO_TEST_STORAGE=s3</c> and it sets none.
+    /// </summary>
+    public string? S3Bucket { get; private set; }
+
     /// <summary>Why the audit coverage check is off for this host, or <see langword="null"/> while it is on.</summary>
     internal string? AuditCoverageSkipped { get; set; }
 
@@ -269,6 +275,27 @@ public sealed class OrvanoAppFactory(
         if (!given.ContainsKey("Storage:RootPath"))
         {
             builder.UseSetting("Storage:RootPath", StorageRoot);
+        }
+
+        // Spec 0047: test hosts reuse databases with fresh folders and buckets, so the startup sample check is off
+        // unless a test turns it on. With ORVANO_TEST_STORAGE=s3 a host that names no backend uses the test S3 server.
+        if (!given.ContainsKey("Storage:AllowMissingFiles"))
+        {
+            builder.UseSetting("Storage:AllowMissingFiles", "true");
+        }
+
+        if (given.TryGetValue("Storage:Backend", out var backend))
+        {
+            S3Bucket = backend == "s3" && given.TryGetValue("Storage:S3:Bucket", out var bucket) ? bucket : null;
+        }
+        else if (S3TestServer.Enabled)
+        {
+            S3Bucket = S3TestServer.BucketFor(StorageRoot);
+            S3TestServer.CreateBucketAsync(S3Bucket).GetAwaiter().GetResult();
+            foreach (var (key, value) in S3TestServer.SettingsAsync(S3Bucket).GetAwaiter().GetResult())
+            {
+                builder.UseSetting(key, value);
+            }
         }
 
         foreach (var (key, value) in given)

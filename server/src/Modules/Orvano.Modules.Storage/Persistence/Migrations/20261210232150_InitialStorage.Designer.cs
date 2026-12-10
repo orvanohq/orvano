@@ -12,7 +12,7 @@ using Orvano.Modules.Storage.Persistence;
 namespace Orvano.Modules.Storage.Persistence.Migrations
 {
     [DbContext(typeof(StorageDbContext))]
-    [Migration("20261210200059_InitialStorage")]
+    [Migration("20261210232150_InitialStorage")]
     partial class InitialStorage
     {
         /// <inheritdoc />
@@ -192,6 +192,30 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                             t.HasCheckConstraint("ck_files_sha256", "octet_length(sha256) = 32");
 
                             t.HasCheckConstraint("ck_files_size", "size >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Storage.Persistence.StoreIdentityRecord", b =>
+                {
+                    b.Property<bool>("Singleton")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("singleton");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.HasKey("Singleton")
+                        .HasName("pk_store_identity");
+
+                    b.ToTable("store_identity", "storage", t =>
+                        {
+                            t.HasCheckConstraint("ck_store_identity_singleton", "singleton");
                         });
                 });
 
