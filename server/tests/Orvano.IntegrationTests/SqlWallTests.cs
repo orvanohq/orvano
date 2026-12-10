@@ -72,6 +72,15 @@ public sealed class SqlWallTests(PostgresFixture postgres) : IClassFixture<Postg
     [InlineData("WITH d AS (DELETE FROM notes RETURNING *) SELECT * FROM d", "db.sql_failed", "0A000")]
     [InlineData("SELECT * FROM notes FOR UPDATE", "db.sql_read_only", "25006")]
     [InlineData("SELECT * FROM notes FOR SHARE", "db.sql_read_only", "25006")]
+    [InlineData("SELECT * FROM notes FOR NO KEY UPDATE", "db.sql_read_only", "25006")]
+    [InlineData("SELECT * FROM notes FOR KEY SHARE", "db.sql_read_only", "25006")]
+    // The first word is WITH, so the text checks pass it; the cursor only takes a query, so the write never parses.
+    [InlineData("WITH x AS (SELECT 1) DELETE FROM notes", "db.sql_failed", "42601")]
+    [InlineData("WITH x AS (SELECT 1) INSERT INTO notes (title) SELECT 'x'", "db.sql_failed", "42601")]
+    [InlineData("WITH x AS (SELECT 1) UPDATE notes SET title = 'x'", "db.sql_failed", "42601")]
+    // No password hash is readable, the SQL login's own included.
+    [InlineData("SELECT rolpassword FROM pg_authid", "db.sql_failed", "42501")]
+    [InlineData("SELECT passwd FROM pg_shadow", "db.sql_failed", "42501")]
     [InlineData("SELECT * INTO copied FROM notes", "db.sql_failed", "42601")]
     [InlineData("SELECT lo_create(0)", "db.sql_read_only", "25006")]
     [InlineData("SELECT lo_from_bytea(0, 'x')", "db.sql_read_only", "25006")]
@@ -152,6 +161,41 @@ public sealed class SqlWallTests(PostgresFixture postgres) : IClassFixture<Postg
             Assert.NotEqual(SqlOutcome.Ok, run.Outcome);
         }
 
+        Assert.Equal([["keep"]], RowsOf(await client.RunSqlAsync(admin, project, "SELECT title FROM notes")));
+    }
+
+    [Theory]
+    [InlineData("SELECT 1; CREATE TABLE evil (a int)")]
+    [InlineData("SELECT 1; CREATE TEMP TABLE evil (a int)")]
+    [InlineData("SELECT 1; DROP TABLE notes")]
+    [InlineData("SELECT 1; ALTER TABLE notes ADD COLUMN evil int")]
+    [InlineData("SELECT 1; GRANT ALL ON notes TO PUBLIC")]
+    [InlineData("SELECT 1; CREATE FUNCTION evil() RETURNS int LANGUAGE sql AS 'SELECT 1'")]
+    [InlineData("SELECT 1; COMMIT; CREATE TABLE evil (a int)")]
+    [InlineData("SELECT 1; SET default_transaction_read_only = off; DROP TABLE notes")]
+    public async Task With_the_text_checks_off_ddl_changes_no_part_of_the_schema(string sql) // covers: AC-3, AC-10
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.NotesWithRowsAsync(admin, "keep");
+        var superuser = postgres.SuperuserFor(owner);
+        const string Shape = """
+            SELECT (SELECT count(*) FROM pg_attribute WHERE attrelid = format('%I.notes', $1::text)::regclass AND attnum > 0 AND NOT attisdropped)
+                || ':' || (SELECT count(*) FROM pg_class WHERE relname = 'evil')
+                || ':' || (SELECT count(*) FROM pg_proc WHERE proname = 'evil')
+                || ':' || coalesce((SELECT relacl::text FROM pg_class WHERE oid = format('%I.notes', $1::text)::regclass), '')
+            """;
+        var before = await ScalarAsync<string>(superuser, Shape, Cancel, project);
+
+        using (var scope = host.Services.CreateScope())
+        {
+            var run = await scope.ServiceProvider.GetRequiredService<SqlRunner>()
+                .RunAsync(ProjectId.Parse(project, null), sql, 500, dryRun: false, Cancel, checkText: false);
+            Assert.NotEqual(SqlOutcome.Ok, run.Outcome);
+        }
+
+        Assert.Equal(before, await ScalarAsync<string>(superuser, Shape, Cancel, project));
         Assert.Equal([["keep"]], RowsOf(await client.RunSqlAsync(admin, project, "SELECT title FROM notes")));
     }
 }
