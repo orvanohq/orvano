@@ -10,10 +10,10 @@ One socket, a small JSON protocol, and row, file and account events checked agai
 Spec [0042](../specs/0042-realtime-connection-events/index.md)
 - [x] Design it (spec): `/architect realtime connection & events`
 - [ ] Build it: `/develop realtime connection & events`
-  - [ ] The thread: `/v1/realtime`, guest `auth`, `db.{table}` and the dispatcher on the log (AC-1, AC-2, AC-3, AC-6, AC-17)
-  - [ ] Credential checks shared with the identify stages, rows in full, filters and the isolation suite (AC-2, AC-4, AC-5, AC-7, AC-8, AC-9)
-  - [ ] Control events: endings, labels, rules, expiry, renew, recheck and the `account` channel (AC-10, AC-11, AC-12, AC-13)
-  - [ ] Limits, backpressure, contract (`realtime.yaml`), docs page and sample (AC-15, AC-16, AC-18, AC-19, AC-20)
+  - [x] The thread: `/v1/realtime`, guest `auth`, `db.{table}` and the dispatcher on the log (AC-1, AC-2, AC-3, AC-6, AC-17)
+  - [x] Credential checks shared with the identify stages, rows in full, filters and the isolation suite (AC-2, AC-4, AC-5, AC-7, AC-8, AC-9)
+  - [x] Control events: endings, labels, rules, expiry, renew, recheck and the `account` channel (AC-10, AC-11, AC-12, AC-13)
+  - [x] Limits, backpressure, contract (`realtime.yaml`), docs page and sample (AC-15, AC-16, AC-18, AC-19, AC-20)
   - [ ] `storage.{bucket}` once feature 42 is on main (AC-14)
 - [ ] Verify it: `/check verify realtime connection & events`
 - [ ] Test it: `/test realtime connection & events`
