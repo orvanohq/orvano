@@ -1,8 +1,10 @@
 using Orvano.Contracts;
+using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Storage.Buckets;
 using Orvano.Modules.Storage.Files;
 using Orvano.Wire;
 using Orvano.Wire.Ids;
+using Changes = Orvano.Modules.Storage.Files.FileEndpoints.Changes;
 
 namespace Orvano.Modules.Storage.Uploads;
 
@@ -32,9 +34,15 @@ internal sealed record ResumableUpload(
 /// </summary>
 internal readonly record struct UploadCreator(string Type, Guid Id)
 {
-    public static UploadCreator? Of(ITenantContext tenant)
+    /// <summary>The request's creator, or null for a guest, who has no actor to bind an upload to.</summary>
+    public static UploadCreator? Of(Changes changes)
     {
-        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(changes);
+        return changes.Caller.Kind == CallerKind.Guest ? null : Of(changes.Tenant);
+    }
+
+    private static UploadCreator? Of(ITenantContext tenant)
+    {
         var actor = tenant.Actor;
         return actor.Type is ActorType.User or ActorType.ApiKey or ActorType.Agent or ActorType.Account && actor.Id is { } id
             ? new UploadCreator(actor.Type.ToName(), id)
