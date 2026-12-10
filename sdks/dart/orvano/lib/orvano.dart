@@ -13,5 +13,21 @@ export 'src/client/session.dart'
     show AuthEvent, AuthSession, AuthState, OrvanoSession;
 export 'src/client/session_storage.dart';
 export 'src/core/core.dart';
+export 'src/realtime/channels.dart'
+    show
+        BroadcastChannel,
+        BroadcastMessage,
+        ChannelStatus,
+        PresenceChange,
+        PresenceChannel,
+        PresenceEvent,
+        PresenceMember,
+        RealtimeCaller,
+        RealtimeChannel,
+        RealtimeEvent,
+        RealtimeMessage,
+        RealtimeResync;
+export 'src/realtime/connection.dart' show RealtimeStatus;
+export 'src/realtime/realtime.dart' show OrvanoRealtime;
 export 'src/db/db.dart';
 export 'src/generated/client/client.dart';

@@ -81,8 +81,9 @@ while IFS= read -r path; do
 
   # Dart SDK analyze and test, and the Dart 3.8 floor. The docs samples compile against the package.
   case "$path" in
-    # The Dart integration test imports the Flutter sample's generated types (spec 0036).
-    sdks/dart/* | website/samples/dart/* | examples/flutter/lib/orvano_types.dart) dart=true ;;
+    # The Dart integration test imports the Flutter sample's generated types (spec 0036); the realtime drift test reads
+    # contract/realtime.yaml (spec 0048).
+    sdks/dart/* | website/samples/dart/* | examples/flutter/lib/orvano_types.dart | contract/realtime.yaml) dart=true ;;
   esac
 
   # Flutter package analyze and test, the sample's analyze and APK build, the docs samples, and the Flutter 3.44

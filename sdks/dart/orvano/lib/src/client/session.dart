@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../core/core.dart';
 import '../generated/client/models.dart';
 import '../generated/client/services/auth.dart';
+import '../realtime/auth.dart';
 import 'auth_link.dart';
 import 'credentials.dart';
 import 'errors.dart';
@@ -271,6 +272,7 @@ final class SessionManager implements Credentials {
 
   final Completer<void> _closed = Completer<void>();
   final Set<MultiStreamController<AuthState>> _listeners = {};
+  final Set<void Function(AuthState state)> _watchers = {};
   _Held? _held;
   _KeptVerifier? _oauth;
   bool _restored = false;
@@ -382,6 +384,9 @@ final class SessionManager implements Credentials {
   void _emit(AuthState state) {
     for (final listener in _listeners.toList()) {
       listener.add(state);
+    }
+    for (final watcher in _watchers.toList()) {
+      watcher(state);
     }
   }
 
@@ -520,6 +525,78 @@ final class SessionManager implements Credentials {
       }
       rethrow;
     }
+  }
+
+  /// The realtime client's credential source (spec 0048, AC-6, AC-8): the access token, refreshed through the one
+  /// refresh flight, and every change of the session's user.
+  RealtimeAuth realtimeAuth() => _SessionRealtimeAuth(this);
+
+  /// The access token for a realtime `auth`, refreshed first when it is near its end; null when signed out.
+  Future<String?> _realtimeToken() async {
+    await _ensureRestored();
+    final held = _held;
+    if (held == null) {
+      return null;
+    }
+    if (held.session.accessTokenExpiresAt.difference(_seams.now()) >=
+        _refreshMargin) {
+      return held.session.accessToken;
+    }
+    try {
+      await _refresh(CallSignal(null, _closed.future));
+    } on OrvanoException catch (error) {
+      if (_held == null) {
+        return null;
+      }
+      final stillValid = _seams.now().isBefore(
+        held.session.accessTokenExpiresAt,
+      );
+      if (identical(_held, held) && stillValid && isPassingFailure(error)) {
+        return held.session.accessToken;
+      }
+      rethrow;
+    }
+    return _held?.session.accessToken;
+  }
+
+  /// Another access token after [refused]: the one held when it is newer and not near its end, else a refresh.
+  Future<String?> _realtimeRenew(String? refused) async {
+    await _ensureRestored();
+    final held = _held;
+    if (held == null) {
+      return null;
+    }
+    final left = held.session.accessTokenExpiresAt.difference(_seams.now());
+    if (held.session.accessToken != refused && left >= _refreshMargin) {
+      return held.session.accessToken;
+    }
+    try {
+      await _refresh(CallSignal(null, _closed.future));
+    } on OrvanoApiException {
+      if (_held == null) {
+        return null;
+      }
+      rethrow;
+    }
+    return _held?.session.accessToken;
+  }
+
+  void Function() _watch(void Function(RealtimeAuthChange change) listener) {
+    void watcher(AuthState state) {
+      final kind = switch (state.event) {
+        AuthEvent.signedIn => RealtimeAuthKind.signedIn,
+        AuthEvent.tokenRefreshed => RealtimeAuthKind.refreshed,
+        AuthEvent.userUpdated => RealtimeAuthKind.updated,
+        AuthEvent.signedOut => RealtimeAuthKind.signedOut,
+        AuthEvent.initial || AuthEvent.storageFailed => null,
+      };
+      if (kind != null) {
+        listener((kind: kind, userId: state.session?.user.id));
+      }
+    }
+
+    _watchers.add(watcher);
+    return () => _watchers.remove(watcher);
   }
 
   /// Whether a user is signed in, once the storage was read (spec 0045: only a signed in user uploads over tus).
@@ -840,3 +917,20 @@ Map<String, Object?> userSessionToJson(UserSession session) =>
       'idle_expires_at': session.idleExpiresAt.toUtc().toIso8601String(),
       'expires_at': session.expiresAt.toUtc().toIso8601String(),
     };
+
+final class _SessionRealtimeAuth implements RealtimeAuth {
+  _SessionRealtimeAuth(this._manager);
+
+  final SessionManager _manager;
+
+  @override
+  Future<String?> token() => _manager._realtimeToken();
+
+  @override
+  Future<String?> renew(String? refused, String code) =>
+      _manager._realtimeRenew(refused);
+
+  @override
+  void Function() onChange(void Function(RealtimeAuthChange change) listener) =>
+      _manager._watch(listener);
+}
