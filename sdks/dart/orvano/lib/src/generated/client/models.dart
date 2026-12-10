@@ -504,6 +504,35 @@ final class PublicJwk {
       ]);
 }
 
+final class SignedFileUrl {
+  const SignedFileUrl({
+    required this.url,
+    required this.expiresAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory SignedFileUrl.fromJson(Map<String, Object?> json) => SignedFileUrl(
+        url: json['url'] as String,
+        expiresAt: DateTime.parse(json['expires_at'] as String),
+      );
+
+  final String url;
+
+  final DateTime expiresAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SignedFileUrl &&
+      url == other.url &&
+      expiresAt.microsecondsSinceEpoch == other.expiresAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        url,
+        expiresAt.microsecondsSinceEpoch,
+      ]);
+}
+
 final class StoredFile {
   const StoredFile({
     required this.id,

@@ -218,7 +218,19 @@ void main() {
       expect(replaced.size, 3);
       expect(await files.download(server.bucket, stored.id), [9, 8, 7]);
 
+      // Spec 0043: a signed link fetches the file with no credential, and deleting the file voids it.
+      final signed = await files.signUrl(
+        server.bucket,
+        stored.id,
+        expiresIn: 60,
+      );
+      expect(signed.expiresAt.isAfter(DateTime.now()), isTrue);
+      final fetched = await http.get(Uri.parse(signed.url));
+      expect(fetched.statusCode, 200);
+      expect(fetched.bodyBytes, [9, 8, 7]);
+
       await files.delete(server.bucket, stored.id);
+      expect((await http.get(Uri.parse(signed.url))).statusCode, 404);
       await expectLater(
         files.download(server.bucket, stored.id),
         throwsA(

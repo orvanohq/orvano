@@ -327,11 +327,17 @@ abstract final class OrvanoErrorCodes {
   /// File type not allowed
   static const String storageMimeTypeNotAllowed = 'storage.mime_type_not_allowed';
 
+  /// The bucket's rules do not allow this
+  static const String storagePermissionDenied = 'storage.permission_denied';
+
   /// Storage unavailable
   static const String storageUnavailable = 'storage.unavailable';
 
   /// Upload not readable
   static const String storageUploadInvalid = 'storage.upload_invalid';
+
+  /// Link expired
+  static const String storageUrlExpired = 'storage.url_expired';
 
   /// User has no email
   static const String userEmailMissing = 'user.email_missing';

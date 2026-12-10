@@ -172,6 +172,11 @@ export type SendPasscodeRequest = {
   create_user?: boolean | null;
 };
 
+export type SignedFileUrl = {
+  url: string;
+  expires_at: string;
+};
+
 export type StartOAuthRequest = {
   redirect_url: string;
   code_challenge: string;

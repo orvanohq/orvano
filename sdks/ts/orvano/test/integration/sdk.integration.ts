@@ -552,7 +552,15 @@ test(
     const downloaded = await files.download(bucket, stored.id);
     assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), bytes);
 
+    // Spec 0043: a signed link fetches the file with no credential, and deleting the file voids it.
+    const signed = await files.signUrl(bucket, stored.id, { expires_in: 60 });
+    assert.ok(Date.parse(signed.expires_at) > Date.now());
+    const fetched = await fetch(signed.url);
+    assert.equal(fetched.status, 200);
+    assert.deepEqual(new Uint8Array(await fetched.arrayBuffer()), bytes);
+
     await files.delete(bucket, stored.id);
+    assert.equal((await fetch(signed.url)).status, 404);
     await assert.rejects(
       files.download(bucket, stored.id),
       (error: unknown) =>

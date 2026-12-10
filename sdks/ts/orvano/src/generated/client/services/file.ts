@@ -2,7 +2,7 @@
 
 import { walkPages } from "../../../core/index.ts";
 import type { CallOptions, Page, Transport, WriteOptions } from "../../../core/index.ts";
-import type { DryRunResult, ReplaceFileForm, StoredFile, UpdateFileRequest, UploadFileForm } from "../models.ts";
+import type { DryRunResult, ReplaceFileForm, SignedFileUrl, StoredFile, UpdateFileRequest, UploadFileForm } from "../models.ts";
 
 /** Query parameters of `file.list`. */
 export type FileListParams = {
@@ -12,6 +12,12 @@ export type FileListParams = {
   limit?: number;
   /** The next_cursor of the previous page. Leave it out for the first page. */
   cursor?: string;
+};
+
+/** Query parameters of `file.sign_url`. */
+export type FileSignUrlParams = {
+  /** How long the link works, in whole seconds: 1 to Storage:SignedUrls:MaxLifetime (7 days by default). Default Storage:SignedUrls:DefaultLifetime (1 hour). */
+  expires_in?: number;
 };
 
 /** The `file` operations. */
@@ -33,7 +39,7 @@ export class FileService {
    * List a bucket's files ordered by name, optionally only names starting with a prefix.
    *
    * Needs the scope storage.read.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.permission_denied`.
    */
   list(
     bucket: string,
@@ -73,7 +79,7 @@ export class FileService {
    * Upload a file in one multipart/form-data request: a part named file, and optionally name, metadata (a JSON object) and owner_id.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.unavailable`, `storage.upload_invalid`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.permission_denied`, `storage.unavailable`, `storage.upload_invalid`.
    */
   upload(
     bucket: string,
@@ -126,7 +132,7 @@ export class FileService {
    * Rename a file, replace its metadata or change its owner. Its bytes stay.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.permission_denied`.
    */
   update(
     bucket: string,
@@ -154,7 +160,7 @@ export class FileService {
    * Delete a file. Its bytes leave the disk shortly after.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.permission_denied`.
    */
   delete(
     bucket: string,
@@ -207,7 +213,7 @@ export class FileService {
    * Replace a file's bytes with a multipart/form-data body holding only a part named file. Its ID, name, metadata and owner stay.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.unavailable`, `storage.upload_invalid`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.permission_denied`, `storage.unavailable`, `storage.upload_invalid`.
    */
   replace(
     bucket: string,
@@ -230,6 +236,36 @@ export class FileService {
       options,
     );
   }
+
+  /**
+   * Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it.
+   *
+   * Needs the scope storage.read.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`.
+   */
+  signUrl(
+    bucket: string,
+    fileId: string,
+    params: FileSignUrlParams = {},
+    options?: CallOptions,
+  ): Promise<SignedFileUrl> {
+    return this.#transport.request<SignedFileUrl>(
+      {
+        operation: "file.sign_url",
+        method: "GET",
+        path: `/v1/storage/${encodeURIComponent(bucket)}/files/${encodeURIComponent(fileId)}/url`,
+        query: {
+          expires_in: params.expires_in,
+        },
+        authenticated: true,
+        projectScope: "required",
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
 }
 
 /** Dry runs of the `file` changes: nothing is changed, each answers a `DryRunResult`. */
@@ -244,7 +280,7 @@ export class FileDryRun {
    * Upload a file in one multipart/form-data request: a part named file, and optionally name, metadata (a JSON object) and owner_id.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.unavailable`, `storage.upload_invalid`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.permission_denied`, `storage.unavailable`, `storage.upload_invalid`.
    */
   upload(
     bucket: string,
@@ -271,7 +307,7 @@ export class FileDryRun {
    * Rename a file, replace its metadata or change its owner. Its bytes stay.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.permission_denied`.
    */
   update(
     bucket: string,
@@ -299,7 +335,7 @@ export class FileDryRun {
    * Delete a file. Its bytes leave the disk shortly after.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.permission_denied`.
    */
   delete(
     bucket: string,
@@ -325,7 +361,7 @@ export class FileDryRun {
    * Replace a file's bytes with a multipart/form-data body holding only a part named file. Its ID, name, metadata and owner stay.
    *
    * Needs the scope storage.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.unavailable`, `storage.upload_invalid`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.file_too_large`, `storage.mime_type_not_allowed`, `storage.permission_denied`, `storage.unavailable`, `storage.upload_invalid`.
    */
   replace(
     bucket: string,

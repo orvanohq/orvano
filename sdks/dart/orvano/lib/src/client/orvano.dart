@@ -70,6 +70,13 @@ final class Orvano extends ClientServices {
   /// The project every project call names.
   String get project => _transport.project;
 
+  /// The plain link to a file in a public bucket (spec 0043), such as for `Image.network`: anyone may fetch it with
+  /// no credential while the bucket is public. It only builds the address and sends nothing. For a file in a
+  /// private bucket, sign a link with `file.signUrl` instead.
+  Uri publicFileUrl(String bucket, String fileId) => Uri.parse(
+    '$endpoint/v1/storage/files/$project/${Uri.encodeComponent(bucket)}/${Uri.encodeComponent(fileId)}',
+  );
+
   /// Starts a Google or Apple sign in (spec 0022, AC-17) and answers the provider's sign in page; it never opens it.
   ///
   /// It makes a PKCE verifier, keeps it in the client's session storage (one per client, so a second start replaces the first),
