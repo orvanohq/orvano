@@ -166,7 +166,7 @@ Status: **locked** for v1.
 - **Schema changes:** only through migrations (console, CLI or MCP each create one). Each has `plan` (SQL preview, destructive-change warning) and `apply`; a plan has an ID, expires after 24 hours, and goes stale when the schema moves on (spec 0028). Dropping a column or table always needs an explicit confirmation; for agents it goes to the approval queue.
 - **Typed clients:** `orvano types` generates Dart and TypeScript models from the schema document through `GET /v1/db/types`, the one generator the MCP tool shares (spec 0036).
 - **Backups:** nightly `pg_dump` to local disk or S3 with configurable retention; `orvano db backup` and `orvano db restore` in the CLI.
-- **Console:** spreadsheet-style table editor (rows edited in a side sheet; inline cell editing is deferred, spec 0037), schema editor, migration history with diffs, read-only SQL console (SELECT only, run in a read-only transaction with a statement timeout).
+- **Console:** spreadsheet-style table editor (rows edited in a side sheet; inline cell editing is deferred, spec 0037), schema editor, migration history with diffs, read-only SQL console (one query on a per project login that can only read, in a read-only transaction with a statement timeout, a row cap and an audit row per run, spec 0039).
 - **Later:** per-row permission lists, aggregations, many-to-many helpers, vector and full-text search, client-side transactions, read replicas, branching.
 
 ### Storage

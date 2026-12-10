@@ -78,12 +78,12 @@ A place to run queries against a project without any risk of changing data.
 **Done when:** a member can run `SELECT` statements in a read only transaction with a statement timeout; anything that writes is refused; results show in a grid. It builds the raw SQL wall of spec 0005 (a login per project) first, handed here by spec 0028.
 Spec [0039](../specs/0039-read-only-sql-console/index.md) · code in `server/src/Modules/Orvano.Modules.Database/Sql/`, `server/src/Orvano.Infrastructure/Database/ProjectSqlLogin.cs` and `console/src/database/sql/`
 - [x] Design it (spec): `/architect read only sql console`
-- [ ] Build it: `/develop read only sql console`
-  - [ ] The thread: the SQL login, its grants and policy, a `SELECT` through the cursor in a read only transaction, `sql_query.run`, the audit row (AC-1, AC-2, AC-4, AC-6, AC-7, AC-14, AC-18)
-  - [ ] The walls and their attack tests: repair, the privilege wall, text checks, every escape, the error map (AC-3, AC-5, AC-9, AC-10, AC-12)
-  - [ ] Bounds: timeouts, caps, gates, dry run, the ignored key, logging and metrics, access (AC-8, AC-11, AC-13, AC-15 to AC-17, AC-19)
-  - [ ] The console page (AC-20 to AC-23)
-  - [ ] Close: SdkGen, the reserved name, docs and sample, amendments (AC-24)
+- [x] Build it: `/develop read only sql console`
+  - [x] The thread: the SQL login, its grants and policy, a `SELECT` through the cursor in a read only transaction, `sql_query.run`, the audit row (AC-1, AC-2, AC-4, AC-6, AC-7, AC-14, AC-18)
+  - [x] The walls and their attack tests: repair, the privilege wall, text checks, every escape, the error map (AC-3, AC-5, AC-9, AC-10, AC-12)
+  - [x] Bounds: timeouts, caps, gates, dry run, the ignored key, logging and metrics, access (AC-8, AC-11, AC-13, AC-15 to AC-17, AC-19)
+  - [x] The console page (AC-20 to AC-23)
+  - [x] Close: SdkGen, the reserved name, docs and sample, amendments (AC-24)
 - [ ] Verify it: `/check verify read only sql console`
 - [ ] Test it: `/test read only sql console`
 

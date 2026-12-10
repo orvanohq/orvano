@@ -1,0 +1,67 @@
+---
+title: SQL console
+description: Run one read only SQL query on a project's tables from the console, on a login that can only read, with a timeout and an audit row for every run.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The **SQL console** runs one query you write on a project's tables and shows the rows. It is for looking: a count, a join, a check on what an app wrote. It never changes anything. To change a table's shape you plan a [migration](/docs/database/tables-and-migrations/), and to change rows you use the [Rows API](/docs/database/rows/).
+
+Developers and admins can run queries. Viewers, API keys, app users and agent tokens cannot.
+
+## In the console
+
+Open the project, go to **Database**, and pick **SQL console** under Migrations in the table panel. Write a query, pick a **Row limit** (100, 500 or 1,000), and choose **Run query**, or press `Ctrl+Enter` (`⌘+Enter` on a Mac). **Stop** ends a query that is still running.
+
+Each value shows as Postgres prints it, such as `2026-12-09 10:00:00+00` for a timestamp or `t` for true. A value over 200 characters shows its start and a **Show full value** button. The text you write is kept for the project while the browser tab stays open.
+
+## From code
+
+The console calls `POST /v1/db/sql` with your session. You can call it the same way from a script running on the console's address.
+
+<Sample file="typescript/run-sql.ts" />
+
+The answer holds `columns` (each a `name` and a Postgres `type`), `rows` (one array of text values or `null` per row), `row_count`, `truncated` (the query had more rows than you got), `values_truncated` (a value was cut at 10,000 characters) and `duration_ms`. With `Orvano-Dry-Run: true` the query is checked (syntax, names, rights) and its columns answered, without running it.
+
+## What can run
+
+One query that starts with `SELECT`, `WITH`, `VALUES` or `TABLE`, up to 100,000 characters. Comments are fine, and semicolons at the end are dropped. Anything else is refused before it reaches Postgres:
+
+- A second statement, or any `;` left inside the text (even in a string), answers `db.sql_not_a_query`.
+- `INSERT`, `UPDATE`, `DELETE`, `CREATE`, `SET`, `COMMIT`, `EXPLAIN` and every other command answer `db.sql_not_a_query`.
+
+The query reads every row of the project's tables, whatever the tables' [permissions](/docs/database/permissions/) say: the console is for the team, not for app users.
+
+## The walls
+
+The text check is only the first wall. Each project has its own Postgres login for the console, `prj_…_sql`, which can only `SELECT` from that project's tables. It cannot write, create, call another project's tables or read Orvano's own schemas, and it is a member of no other role. Every run opens a new connection as that login, inside a `READ ONLY` transaction that is rolled back at the end, so a write that gets past the text check still fails (`db.sql_read_only` or `db.sql_failed`), and anything a query sets dies with the connection.
+
+| Limit             | Value                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Statement timeout | 10 seconds by default (`Database:Sql:StatementTimeout`, 1 to 60 seconds); `db.sql_timeout`                                        |
+| Waiting on a lock | 3 seconds; `db.sql_timeout`                                                                                                       |
+| Rows              | `max_rows`, 1 to 1,000, default 500                                                                                               |
+| Answer size       | 4 MiB of values by default (`Database:Sql:MaxResultBytes`); the rest is left out and `truncated` is `true`                        |
+| Value size        | 10,000 characters, then `values_truncated` is `true`                                                                              |
+| Queries at once   | 4 per Orvano process (`Database:Sql:MaxConcurrent`) and 2 per project; one more answers `429` `db.sql_busy` with `Retry-After: 1` |
+
+## Errors
+
+| Code                 | Status | When                                                                       |
+| -------------------- | ------ | -------------------------------------------------------------------------- |
+| `db.sql_not_a_query` | 422    | The text is not one query                                                  |
+| `db.sql_read_only`   | 422    | The query tried to write (`25006`)                                         |
+| `db.sql_timeout`     | 422    | The query ran past the timeout, or waited on a lock too long               |
+| `db.sql_failed`      | 422    | Postgres refused it: a missing column, a syntax error, no right to a table |
+| `db.sql_busy`        | 429    | Too many queries are running                                               |
+| `db.sql_unavailable` | 503    | Orvano cannot reach Postgres as the console login                          |
+
+A refusal from Postgres keeps its `detail` as `<SQLSTATE>: <message>`, adds `(at character N)` counted in your text when Postgres points at a place, and puts the SQLSTATE in `errors[0].code`. Its `hint` is Postgres's own when it gives one.
+
+## The audit log
+
+Every run that reaches the database writes a `sql_query.ran` row to the [audit log](/docs/start/audit-log/), whether it worked or not: who ran it, the first 2,000 characters of the text, the outcome, the SQLSTATE, the row count and the time it took. The rows themselves are never stored. If the audit row cannot be written, the request answers `500` and returns no rows. A dry run, a busy answer and an unavailable answer write none, since nothing ran.
+
+## Self hosting
+
+The console login signs in to Postgres with a password (SCRAM), so an external Postgres must accept `scram-sha-256` for those roles in `pg_hba.conf`; see [The SQL console logins](https://github.com/orvanohq/orvano/blob/main/deploy/README.md#the-sql-console-logins). With `log_statement` set to `ddl` or `all`, Postgres itself logs the console's queries and the login's password verifier when Orvano sets it.

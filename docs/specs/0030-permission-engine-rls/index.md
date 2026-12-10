@@ -11,6 +11,8 @@
 
 > Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): handed row 39 is done. `set_table_permissions` plans only, through the new `table.plan_rules` (`POST /v1/db/tables/{table}/rules`, one `set_rules` operation); the agent applies the plan with `apply_migration`, which an agent without `admin` may not do for rules.
 
+> Amended 2026-12-09 by [spec 0039](../0039-read-only-sql-console/index.md): handed row 35 is done. Caller SQL runs on the project's own SQL login, a role no claims policy applies to (its one policy is `USING (true)` for reads), never through `ICallerDatabase`; that login is the rule's one exception.
+
 ## Summary
 
 This spec adds Orvano's permission engine: one small rule language (who may `read`, `create`, `update` and `delete`: `any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`) that every service reuses, compiled for tables into Postgres row level security (RLS, the database filtering rows per caller). You set a table's rules with a new migration operation, `set_rules`, so a rule change is planned, previewed with its SQL and warnings, and applied like any other schema change. Every tenant request then runs through one runner that picks the project role and sets the caller's claims (who they are and their labels) for one transaction: app users and guests run under the rules, server keys, project members and agent tokens with the `admin` scope skip them. Tests prove one user can never read or change another user's rows.
@@ -335,7 +337,7 @@ Meter `Orvano.Permissions`: `orvano.permissions.transactions` (counter, tags `ac
 | 31. Rows API | Done in spec 0032: mark endpoints `.AllowsGuests()` and open every statement through `ICallerDatabase`; set `owner_id` to the caller on create (null for a guest) and never accept it from a rules caller (the policies and the guard refuse it anyway; answer a clear problem first); check a relation value is readable under the caller's rules before writing (a hidden parent answers as missing); a create or update whose new row the caller cannot read must not use `RETURNING` (answer without the row, or with the ID only, its call), and any upsert needs read and update on the existing row; answer a unique violation (`23505`) to a rules caller without naming the hidden row; map `42501` to its own problem; decide the actor of a guest's write in events and audit rows |
 | 33. Table editor | Members bypass, so the grid shows every row; the viewer and developer role marks gate reads and writes |
 | 34. Permissions page | Done in spec 0034: the Permissions tab reads `rules` from `schema.get`, send `set_rules`, show `exposes` and `breaking` warnings; the four lists and the principal grammar are the whole model |
-| 35. SQL console | Must not let caller SQL change `orvano.claims` or run as a tenant role that trusts it (its own login per project) |
+| 35. SQL console | Must not let caller SQL change `orvano.claims` or run as a tenant role that trusts it (its own login per project; done by spec 0039) |
 | 38. Agent tokens | Put `admin` (`PermissionScopes.Admin`) in `CallerScopes` for an `admin` token; actor type `agent`; nothing else changes here |
 | 39. MCP `set_table_permissions` | Wraps one `set_rules` operation in a plan and apply; `exposes` warnings go back to the agent (done by spec 0035: it plans only, through `table.plan_rules`) |
 | 43. Storage rules | Reuse `PermissionRules`, `Principal`, the evaluator and `RuleCompiler` (with its own owner column) for bucket rules |

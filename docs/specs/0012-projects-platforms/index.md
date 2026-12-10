@@ -17,6 +17,8 @@
 
 > Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): the handoff row 36 moves to feature 67. `orvano projects` and `orvano platforms` arrive with the full CLI command set.
 
+> Amended 2026-12-09 by [spec 0039](../0039-read-only-sql-console/index.md): deleting a project also drops its SQL console login, `prj_<s>_sql`, in the same owner transaction (`DROP OWNED BY` first, like the other two roles).
+
 ## Summary
 
 This spec turns the project provisioner of spec 0005 into a real product surface: members create, list, open, rename and delete projects from the API and the console, and register the client apps (platforms) that may call each project. Deleting a project is final and happens in one database transaction, because that is the simplest thing that is always correct and the backup is the safety net. A project scoped request names its project in the `Orvano-Project` header, web platforms are exact origins (with any port allowed on `localhost`) that drive CORS (the browser rule for which sites may read an API's answers), and the Auth module makes each project's signing key when it hears `project.created`. For building, this means five project endpoints, five platform endpoints, two new tables, one new pipeline stage, and the first two real console pages after Members.
