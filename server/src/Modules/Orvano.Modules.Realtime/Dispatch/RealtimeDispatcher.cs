@@ -26,6 +26,7 @@ internal sealed partial class RealtimeDispatcher(
     IBucketReadRules buckets,
     Persistence.RoomRuleStore roomRules,
     DatabaseReadiness readiness,
+    EventDelivery delivery,
     IOptions<RealtimeOptions> options,
     IOptions<EventsOptions> events,
     RealtimeMetrics metrics,
@@ -39,7 +40,7 @@ internal sealed partial class RealtimeDispatcher(
     private static readonly string[] Types =
         [.. ControlEvents.Types, MigrationApplied.Type, .. BucketEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types, .. RoomRuleTypes];
 
-    private readonly EventDelivery _delivery = new(options, metrics);
+    private readonly EventDelivery _delivery = delivery;
     private long _position = -1;
     private long _seenHead;
     private int _rounds;
@@ -47,6 +48,13 @@ internal sealed partial class RealtimeDispatcher(
 
     /// <summary>The position the dispatcher has handled up to, for tests and the lag gauge.</summary>
     public long Position => Volatile.Read(ref _position);
+
+    // Written after a whole window; a pong reads it through the registry (spec 0046, "the pong's place").
+    private void SetPosition(long position)
+    {
+        Volatile.Write(ref _position, position);
+        registry.DispatchedPosition = position;
+    }
 
     /// <summary>The loop: waits for the database, then dispatches until stopped. Run by <see cref="RealtimeDispatcherService"/>.</summary>
     public async Task RunAsync(CancellationToken stoppingToken)
@@ -95,7 +103,7 @@ internal sealed partial class RealtimeDispatcher(
             metrics.Lag(_position < 0 ? 0 : head - _position);
             if (_position < 0)
             {
-                Volatile.Write(ref _position, head);
+                SetPosition(head);
                 _failingSince = null;
                 return false;
             }
@@ -109,7 +117,7 @@ internal sealed partial class RealtimeDispatcher(
 
             if (registry.Projects.IsEmpty)
             {
-                Volatile.Write(ref _position, head);
+                SetPosition(head);
                 _failingSince = null;
                 return false;
             }
@@ -145,7 +153,7 @@ internal sealed partial class RealtimeDispatcher(
             {
                 LogReset(logger, "the log could not be read for too long", _position, -1);
                 CloseAll(RealtimeErrors.Restarting, "The server lost its event log for too long; connect again.");
-                _position = -1;
+                SetPosition(-1);
                 _failingSince = null;
             }
 
@@ -160,7 +168,7 @@ internal sealed partial class RealtimeDispatcher(
             metrics.Dispatched(Stopwatch.GetElapsedTime(started));
         }
 
-        Volatile.Write(ref _position, upTo);
+        SetPosition(upTo);
         return true;
     }
 
@@ -469,7 +477,7 @@ internal sealed partial class RealtimeDispatcher(
     private void Reset(long head)
     {
         CloseAll(RealtimeErrors.Restarting, "The server restarted its event stream; connect again.");
-        Volatile.Write(ref _position, head);
+        SetPosition(head);
         _failingSince = null;
     }
 

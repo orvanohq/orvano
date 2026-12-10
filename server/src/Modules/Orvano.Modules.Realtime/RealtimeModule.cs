@@ -44,6 +44,8 @@ public static class RealtimeModule
         services.AddSingleton<RealtimeMetrics>();
         services.AddSingleton<RoomRuleStore>();
         services.AddSingleton<ConnectionRegistry>();
+        services.AddSingleton<EventDelivery>();
+        services.AddSingleton<Resume.ResumeGate>();
         services.AddSingleton<ConnectionServices>();
         services.AddSingleton<RealtimeDispatcher>();
         services.AddHostedService<RealtimeDispatcherService>();

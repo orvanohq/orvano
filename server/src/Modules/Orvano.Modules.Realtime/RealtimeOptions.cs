@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace Orvano.Modules.Realtime;
 
-/// <summary>Settings under <c>Realtime:</c> (spec 0042 and spec 0044, "Configuration required"), checked at startup.</summary>
+/// <summary>Settings under <c>Realtime:</c> (specs 0042, 0044 and 0046, "Configuration required"), checked at startup.</summary>
 internal sealed class RealtimeOptions
 {
     public const string Section = "Realtime";
@@ -78,6 +78,24 @@ internal sealed class RealtimeOptions
 
     /// <summary>The most presence and broadcast frames one project's rooms may queue per second on this process.</summary>
     public int MaxRoomFramesPerSecond { get; set; } = 20_000;
+
+    /// <summary>How old a resume cursor may be, from when the server issued it (spec 0046).</summary>
+    public TimeSpan ResumeWindow { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>The most log positions a resume may read past its cursor.</summary>
+    public int ResumeMaxScan { get; set; } = 100_000;
+
+    /// <summary>The most event frames one resume replays (and never more than half of <see cref="SendQueueMessages"/>); more answers <c>realtime.resume_expired</c>.</summary>
+    public int ResumeMaxEvents { get; set; } = 500;
+
+    /// <summary>The most replays that run at once on this process.</summary>
+    public int MaxConcurrentResumes { get; set; } = 8;
+
+    /// <summary>How long a resume waits for a replay slot.</summary>
+    public TimeSpan ResumeQueueTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The longest one replay may take, its log reads and rules load included.</summary>
+    public TimeSpan ResumeTimeout { get; set; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>The ranges of spec 0042; a setting outside them stops startup with a message naming it.</summary>
@@ -111,6 +129,12 @@ internal sealed class RealtimeOptionsValidator : IValidateOptions<RealtimeOption
         Range(errors, "MaxBroadcastBytes", options.MaxBroadcastBytes, 256, options.MaxMessageBytes, "Realtime:MaxMessageBytes");
         Range(errors, "MaxRoomSendsPerWindow", options.MaxRoomSendsPerWindow, 1, options.MaxMessagesPerWindow, "Realtime:MaxMessagesPerWindow");
         Range(errors, "MaxRoomFramesPerSecond", options.MaxRoomFramesPerSecond, 100, 10_000_000);
+        Range(errors, "ResumeWindow", options.ResumeWindow, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(15));
+        Range(errors, "ResumeMaxScan", options.ResumeMaxScan, 1_000, 1_000_000);
+        Range(errors, "ResumeMaxEvents", options.ResumeMaxEvents, 1, 10_000);
+        Range(errors, "MaxConcurrentResumes", options.MaxConcurrentResumes, 1, 256);
+        Range(errors, "ResumeQueueTimeout", options.ResumeQueueTimeout, TimeSpan.Zero, TimeSpan.FromSeconds(60));
+        Range(errors, "ResumeTimeout", options.ResumeTimeout, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60));
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 

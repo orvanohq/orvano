@@ -161,12 +161,36 @@ public static class RealtimeErrors
         "Split the room into smaller rooms, or try again when someone leaves.",
         Docs + "presence-broadcast/");
 
+    /// <summary>A resume's cursor does not verify for this connection (spec 0046, AC-6 and AC-8).</summary>
+    public static readonly ErrorDefinition ResumeInvalid = new("realtime.resume_invalid", 400, "Cursor not valid here",
+        "The resume cursor was not issued to this project and this credential (another project, another user or session, another key or agent token), was changed, names a place ahead of the event log, or was signed before the server's master key changed. Nothing was replayed; the subscriptions are live.",
+        "Fetch again what is on screen. Keep the latest cursor from event and pong frames of this connection for the next resume.",
+        Docs + "resume/");
+
+    /// <summary>A resume's gap is too old or too large to replay (spec 0046, AC-8).</summary>
+    public static readonly ErrorDefinition ResumeExpired = new("realtime.resume_expired", 410, "Gap too long to replay",
+        "The cursor is older than the resume window (Realtime:ResumeWindow, 2 minutes by default), the event log no longer holds its place, or replaying it would read or send more than the resume limits allow. Nothing was replayed; the subscriptions are live.",
+        "Fetch again what is on screen. Ping every 20 to 25 seconds so the cursor you hold stays fresh.",
+        Docs + "resume/");
+
+    /// <summary>A change the replay cannot cross happened during a resume's gap (spec 0046, AC-7).</summary>
+    public static readonly ErrorDefinition ResumeChanged = new("realtime.resume_changed", 409, "Changed while away",
+        "While the client was away, or while the server replayed, the project's table or bucket rules changed, the user's own record changed (labels, a block), or something ended this caller's credential (a signing key revoked). A replay never crosses such a change. Nothing was replayed; the subscriptions are live.",
+        "Fetch again what is on screen.",
+        Docs + "resume/");
+
+    /// <summary>The server could not replay right now (spec 0046, AC-8).</summary>
+    public static readonly ErrorDefinition ResumeUnavailable = new("realtime.resume_unavailable", 503, "Replay unavailable",
+        "The server is running as many replays as it allows (Realtime:MaxConcurrentResumes), could not read its event log, or the replay took longer than Realtime:ResumeTimeout. Nothing was replayed; the subscriptions are live.",
+        "Fetch again what is on screen.",
+        Docs + "resume/");
+
     /// <summary>Every realtime code, in the order the protocol lists them.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         UpgradeRequired, ProtocolUnsupported, ConnectionLimit, AuthRequired, MessageInvalid, ChannelInvalid,
         ChannelNotFound, ChannelForbidden, FilterInvalid, SubscriptionExists, SubscriptionNotFound, SubscriptionLimit, IdentityChanged,
         SessionEnded, CredentialRevoked, TokenExpired, ProjectGone, TooSlow, RateLimited, Restarting, ChannelGone, SendForbidden, PayloadTooLarge,
-        RoomRateLimited, RoomFull,
+        RoomRateLimited, RoomFull, ResumeInvalid, ResumeExpired, ResumeChanged, ResumeUnavailable,
     ];
 }

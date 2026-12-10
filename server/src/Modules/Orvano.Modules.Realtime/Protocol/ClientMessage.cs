@@ -49,26 +49,32 @@ internal sealed partial class ClientMessage : IDisposable
     }
 
     /// <summary>Reads an optional string field; false when it is present but not a string (or null).</summary>
-    public bool TryGetString(string name, out string? value)
+    public bool TryGetString(string name, out string? value) => TryGetString(Root, name, out value);
+
+    /// <summary>The field, when present and not null.</summary>
+    public JsonElement? Field(string name) => Field(Root, name);
+
+    /// <summary>Reads an optional string field of an object, such as a <c>resume</c> entry.</summary>
+    public static bool TryGetString(JsonElement element, string name, out string? value)
     {
         value = null;
-        if (!Root.TryGetProperty(name, out var element) || element.ValueKind == JsonValueKind.Null)
+        if (!element.TryGetProperty(name, out var field) || field.ValueKind == JsonValueKind.Null)
         {
             return true;
         }
 
-        if (element.ValueKind != JsonValueKind.String)
+        if (field.ValueKind != JsonValueKind.String)
         {
             return false;
         }
 
-        value = element.GetString();
+        value = field.GetString();
         return true;
     }
 
-    /// <summary>The field, when present and not null.</summary>
-    public JsonElement? Field(string name) =>
-        Root.TryGetProperty(name, out var element) && element.ValueKind != JsonValueKind.Null ? element : null;
+    /// <summary>A field of an object, when present and not null.</summary>
+    public static JsonElement? Field(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var field) && field.ValueKind != JsonValueKind.Null ? field : null;
 
     /// <summary>Whether a subscription ID matches <c>^[A-Za-z0-9_-]{1,64}$</c>.</summary>
     public static bool IsSubscriptionId(string? id) => id is not null && SubscriptionId().IsMatch(id);

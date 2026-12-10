@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Events;
@@ -57,14 +58,37 @@ internal static class AccountEvents
     public static bool IsSessionEvent(string type) => type is UserSessionCreated.Type or UserSessionEnded.Type;
 }
 
+/// <summary>One connection's share of an event: the subscriptions it matched and the event body to wrap for them.</summary>
+/// <param name="Connection">The connection.</param>
+/// <param name="Subscriptions">Its matching subscriptions.</param>
+/// <param name="Body">The serialized <c>event</c> object.</param>
+internal readonly record struct PlannedFrame(RealtimeConnection Connection, IReadOnlyList<Subscription> Subscriptions, byte[] Body);
+
 /// <summary>
-/// Checks one event against the candidate subscriptions and queues one frame per connection (spec 0042,
-/// "Permission check"). Every body is built once per event, the per connection frame only wraps it.
+/// Checks one event against the candidate subscriptions and builds one frame body per connection (spec 0042,
+/// "Permission check"). The same matcher serves live delivery (candidates from the project's index, each connection's
+/// own caller) and a resume's replay (spec 0046: the connection's own subscriptions and the caller as of the replay),
+/// so the two can never check differently. Every body is built once per event; the per connection frame only wraps it.
 /// </summary>
 internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeMetrics metrics)
 {
-    /// <summary>A row event: the permission check, then the filter, then <c>db.row.left</c> for an owner move.</summary>
-    public void DeliverRow(ProjectEntry entry, ProjectRules rules, RecordedEvent recorded)
+    /// <summary>A row event, live: to every subscription of the project's index whose connection joined before it.</summary>
+    public void DeliverRow(ProjectEntry entry, ProjectRules rules, RecordedEvent recorded) =>
+        Send(PlanRow(rules, recorded, key => Lookup(entry, key), Live(recorded.Position)), recorded.Position, "db");
+
+    /// <summary>A file event, live.</summary>
+    public void DeliverFile(ProjectEntry entry, ProjectRules rules, RecordedEvent recorded) =>
+        Send(PlanFile(rules, recorded, key => Lookup(entry, key), Live(recorded.Position)), recorded.Position, "storage");
+
+    /// <summary>An account event, live: to the <c>account</c> subscriptions of its user only.</summary>
+    public void DeliverAccount(ProjectEntry entry, RecordedEvent recorded) =>
+        Send(PlanAccount(recorded, key => Lookup(entry, key), connection => connection.Caller), recorded.Position, "account");
+
+    /// <summary>
+    /// A row event: the permission check, then the filter, then <c>db.row.left</c> for an owner move. <paramref name="callerOf"/>
+    /// answers the caller to check a candidate with, or null to skip it.
+    /// </summary>
+    public List<PlannedFrame> PlanRow(ProjectRules rules, RecordedEvent recorded, Func<string, ImmutableArray<SubscriptionRef>> candidatesOf, Func<SubscriptionRef, ConnectionCaller?> callerOf)
     {
         var envelope = recorded.Event;
         var payload = envelope.Payload;
@@ -72,21 +96,20 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
             || !payload.TryGetProperty("table", out var tableElement) || tableElement.GetString() is not { } table
             || !payload.TryGetProperty("row", out var row) || row.ValueKind != JsonValueKind.Object)
         {
-            return;
+            return [];
         }
 
         var rowId = row.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
             && Guid.TryParse(idElement.GetString(), out var parsedId) ? parsedId : (Guid?)null;
-        var index = entry.Index;
-        var candidates = index.TryGetValue(ChannelKeys.Table(table), out var onTable) ? onTable : [];
-        if (rowId is { } id && index.TryGetValue(ChannelKeys.Row(table, id), out var onRow))
+        var candidates = candidatesOf(ChannelKeys.Table(table));
+        if (rowId is { } id)
         {
-            candidates = candidates.AddRange(onRow);
+            candidates = candidates.AddRange(candidatesOf(ChannelKeys.Row(table, id)));
         }
 
         if (candidates.IsEmpty)
         {
-            return;
+            return [];
         }
 
         rules.Tables.TryGetValue(table, out var tableRules);
@@ -110,8 +133,7 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
                 continue;
             }
 
-            var caller = candidate.Connection.Caller;
-            if (caller is null || !candidate.Connection.Accepts(recorded.Position))
+            if (callerOf(candidate) is not { } caller)
             {
                 continue;
             }
@@ -139,17 +161,18 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
             }
         }
 
+        var frames = new List<PlannedFrame>();
         if (accepted.Count > 0)
         {
-            var body = RowBody(envelope, table, row, recorded.Event.Type);
-            Send(accepted, recorded.Position, body, "db");
+            Plan(frames, accepted, RowBody(envelope, table, row, recorded.Event.Type));
         }
 
         if (left.Count > 0)
         {
-            var body = Body(envelope, RowEvents.LeftType, EventTopic.Of(RowEvents.LeftType, table), ShortRow(table, row), truncated: null);
-            Send(left, recorded.Position, body, "db");
+            Plan(frames, left, Body(envelope, RowEvents.LeftType, EventTopic.Of(RowEvents.LeftType, table), ShortRow(table, row), truncated: null));
         }
+
+        return frames;
     }
 
     /// <summary>
@@ -159,16 +182,21 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
     /// <c>{file_id, bucket, bucket_id}</c> instead to a subscriber that could read the file under its old owner and cannot
     /// under its new one (spec 0043, AC-16), as <c>db.row.left</c> does for rows.
     /// </summary>
-    public void DeliverFile(ProjectEntry entry, ProjectRules rules, RecordedEvent recorded)
+    public List<PlannedFrame> PlanFile(ProjectRules rules, RecordedEvent recorded, Func<string, ImmutableArray<SubscriptionRef>> candidatesOf, Func<SubscriptionRef, ConnectionCaller?> callerOf)
     {
         var envelope = recorded.Event;
         var payload = envelope.Payload;
         if (envelope.Resource is not { } bucket
             || payload.ValueKind != JsonValueKind.Object
-            || !payload.TryGetProperty("file", out var file) || file.ValueKind != JsonValueKind.Object
-            || !entry.Index.TryGetValue(ChannelKeys.Storage(bucket), out var candidates))
+            || !payload.TryGetProperty("file", out var file) || file.ValueKind != JsonValueKind.Object)
         {
-            return;
+            return [];
+        }
+
+        var candidates = candidatesOf(ChannelKeys.Storage(bucket));
+        if (candidates.IsEmpty)
+        {
+            return [];
         }
 
         rules.Buckets.TryGetValue(bucket, out var bucketRules);
@@ -185,8 +213,7 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
         var left = new Dictionary<RealtimeConnection, List<Subscription>>();
         foreach (var candidate in candidates)
         {
-            var caller = candidate.Connection.Caller;
-            if (caller is null || !candidate.Connection.Accepts(recorded.Position))
+            if (callerOf(candidate) is not { } caller)
             {
                 continue;
             }
@@ -206,57 +233,79 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
             }
         }
 
+        var frames = new List<PlannedFrame>();
         if (accepted.Count > 0)
         {
-            Send(accepted, recorded.Position, FileBody(envelope, bucket, file), "storage");
+            Plan(frames, accepted, FileBody(envelope, bucket, file));
         }
 
         if (left.Count > 0)
         {
-            var body = Body(envelope, FileEvents.LeftType, EventTopic.Of(FileEvents.LeftType, bucket), ShortFile(bucket, file), truncated: null);
-            Send(left, recorded.Position, body, "storage");
+            Plan(frames, left, Body(envelope, FileEvents.LeftType, EventTopic.Of(FileEvents.LeftType, bucket), ShortFile(bucket, file), truncated: null));
         }
+
+        return frames;
     }
 
-    /// <summary>An account event, to the <c>account</c> subscriptions of its user only.</summary>
-    public void DeliverAccount(ProjectEntry entry, RecordedEvent recorded)
+    /// <summary>An account event, to the <c>account</c> subscriptions of its user whose caller is that user.</summary>
+    public static List<PlannedFrame> PlanAccount(RecordedEvent recorded, Func<string, ImmutableArray<SubscriptionRef>> candidatesOf, Func<RealtimeConnection, ConnectionCaller?> callerOf)
     {
         var envelope = recorded.Event;
         var payload = envelope.Payload;
         if (payload.ValueKind != JsonValueKind.Object
             || !payload.TryGetProperty("user_id", out var userElement)
-            || !UserId.TryParse(userElement.GetString(), null, out var user)
-            || !entry.Index.TryGetValue(ChannelKeys.Account(user.Value), out var subscribers))
+            || !UserId.TryParse(userElement.GetString(), null, out var user))
         {
-            return;
+            return [];
+        }
+
+        var subscribers = candidatesOf(ChannelKeys.Account(user.Value));
+        if (subscribers.IsEmpty)
+        {
+            return [];
         }
 
         var session = AccountEvents.IsSessionEvent(envelope.Type);
         var shared = session ? null : Body(envelope, envelope.Type, EventTopic.Of(envelope.Type, envelope.Resource), payload, truncated: null);
+        var frames = new List<PlannedFrame>();
         foreach (var group in subscribers.GroupBy(r => r.Connection))
         {
             var connection = group.Key;
-            if (connection.Caller is not { } caller || caller.UserId != user)
+            if (callerOf(connection) is not { } caller || caller.UserId != user)
             {
                 continue;
             }
 
             var body = shared ?? Body(envelope, envelope.Type, EventTopic.Of(envelope.Type, envelope.Resource), SessionData(payload, caller.SessionId), truncated: null);
-            if (connection.Deliver(recorded.Position, [.. group.Select(r => r.Subscription)], ids => ServerFrames.Event(ids, body)))
+            frames.Add(new PlannedFrame(connection, [.. group.Select(r => r.Subscription)], body));
+        }
+
+        return frames;
+    }
+
+    private static ImmutableArray<SubscriptionRef> Lookup(ProjectEntry entry, string key) =>
+        entry.Index.TryGetValue(key, out var refs) ? refs : [];
+
+    // Live: a candidate's own caller, when its connection is ready and joined before the event.
+    private static Func<SubscriptionRef, ConnectionCaller?> Live(long position) =>
+        candidate => candidate.Connection.Accepts(position) ? candidate.Connection.Caller : null;
+
+    private void Send(List<PlannedFrame> frames, long position, string channel)
+    {
+        foreach (var frame in frames)
+        {
+            if (frame.Connection.Deliver(position, frame.Subscriptions, frame.Body))
             {
-                metrics.Delivered("account");
+                metrics.Delivered(channel);
             }
         }
     }
 
-    private void Send(Dictionary<RealtimeConnection, List<Subscription>> groups, long position, byte[] body, string channel)
+    private static void Plan(List<PlannedFrame> frames, Dictionary<RealtimeConnection, List<Subscription>> groups, byte[] body)
     {
         foreach (var (connection, subscriptions) in groups)
         {
-            if (connection.Deliver(position, subscriptions, ids => ServerFrames.Event(ids, body)))
-            {
-                metrics.Delivered(channel);
-            }
+            frames.Add(new PlannedFrame(connection, subscriptions, body));
         }
     }
 

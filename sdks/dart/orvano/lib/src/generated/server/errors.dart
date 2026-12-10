@@ -273,6 +273,18 @@ abstract final class OrvanoErrorCodes {
   /// Stream restarted
   static const String realtimeRestarting = 'realtime.restarting';
 
+  /// Changed while away
+  static const String realtimeResumeChanged = 'realtime.resume_changed';
+
+  /// Gap too long to replay
+  static const String realtimeResumeExpired = 'realtime.resume_expired';
+
+  /// Cursor not valid here
+  static const String realtimeResumeInvalid = 'realtime.resume_invalid';
+
+  /// Replay unavailable
+  static const String realtimeResumeUnavailable = 'realtime.resume_unavailable';
+
   /// Room full
   static const String realtimeRoomFull = 'realtime.room_full';
 

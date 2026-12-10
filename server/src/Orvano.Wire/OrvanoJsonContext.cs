@@ -132,6 +132,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(RealtimeEvent))]
 [JsonSerializable(typeof(RealtimeError))]
 [JsonSerializable(typeof(RealtimePong))]
+[JsonSerializable(typeof(RealtimeResume))]
+[JsonSerializable(typeof(RealtimeResumed))]
 [JsonSerializable(typeof(RealtimePresence))]
 [JsonSerializable(typeof(RealtimeBroadcast))]
 [JsonSerializable(typeof(RealtimePresenceMessage))]
