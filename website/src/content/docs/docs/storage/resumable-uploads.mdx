@@ -1,0 +1,124 @@
+---
+title: Resumable uploads
+description: Upload large files in chunks over tus, so a dropped connection picks up where it stopped instead of starting over, with the SDKs or any tus client.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A one request upload has to arrive whole: if the connection drops at 90%, you send the whole file again. A resumable upload sends the file in chunks over [tus](https://tus.io) 1.0.0, an open protocol for exactly this. Orvano keeps every chunk that arrived, so after a dropped connection the client asks where the upload stands and sends only the rest.
+
+You rarely need to think about it. The TypeScript and Dart SDKs switch to tus on their own for files larger than 10 MiB and resume with no code from you. Every check of a one request upload still applies: the bucket's rules and your scopes on every chunk, the bucket's size limit and type list, the SHA-256, the metadata and the owner rule. A finished upload is a normal file, and the realtime `storage.{bucket}` channel sees it once.
+
+## With the SDKs
+
+`file.upload` picks the mode by itself:
+
+- A file of 10 MiB (10,485,760 bytes) or less goes in one request, as before.
+- A larger file goes over tus in chunks of 8 MiB, when the caller is a signed in user, a server key or an agent token. A guest (a user client with no session) always uses one request, because a resumable upload belongs to the caller that made it.
+
+The options, all optional:
+
+| Option            | What it does                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `resumable`       | `"auto"` (the default), `"always"` or `"never"` (one request)                                                |
+| `chunkSize`       | Bytes per chunk, 256 KiB to 100 MiB. Default 8 MiB                                                           |
+| `onProgress`      | Called with `{ sent, total }` after each chunk Orvano stored                                                 |
+| `onUploadCreated` | Called once with the upload's address, to keep for later                                                     |
+| `uploadUrl`       | Continue the upload made earlier at this address, when it is still open for a file of the same size          |
+| `signal`          | An `AbortSignal` that stops the upload; it stays on the server until it expires, so `uploadUrl` can continue |
+
+<Sample file="typescript/resumable-upload.ts" />
+
+When a chunk fails with a dropped connection, a timeout, a `5xx`, a `409` `storage.upload_offset_mismatch`, a `423` or a `429`, the SDK asks Orvano for the stored offset and sends from there, waiting 0, 1, 3, 5, 10 and then 20 seconds between attempts while nothing moves (any progress starts the waits over). Any other refusal, such as `413` or `415`, throws as a one request upload would. When every byte is in, the SDK reads the finished upload and answers its file, the same `StoredFile` you get from a one request upload.
+
+### After a page reload or an app restart
+
+Keep the address `onUploadCreated` gives you, with the file it belongs to, and pass it back as `uploadUrl`. The SDK asks Orvano about it first: it continues only when the address belongs to the same bucket and the upload is still open for a file of the same size. Otherwise it starts a new upload. Keep one address per file: two different files of the same size would look alike.
+
+### Dart and Flutter
+
+The Dart `file.upload` on `Orvano` and `OrvanoServer` takes the same options as named parameters (`resumable: OrvanoResumable.always`, `chunkSize`, `onProgress: (sent, total) {}`, `onUploadCreated`, `uploadUrl`) and follows the same rules.
+
+- `OrvanoUpload.bytes` and `OrvanoUpload.ranged` resume from any offset. `ranged` reads only the range each chunk needs, so a large file never sits in memory.
+- `OrvanoUpload.stream` holds one chunk in memory at a time and resumes only within the chunk that was cut. For a file on disk, use a ranged upload instead.
+- In Flutter, `await OrvanoUploadFile.fromFile(file)` builds a ranged upload on `File.openRead`.
+
+<Sample file="dart/resumable_upload.dart" />
+
+## With tus-js-client, Uppy or another tus client
+
+Any tus 1.0.0 client works, such as `tus-js-client` or Uppy's tus plugin. Set its endpoint to the bucket's uploads address, `https://orvano.example.com/v1/storage/{bucket}/uploads`, add the same `Authorization` and `Orvano-Project` headers as any other call, and pass `name` and `filetype` as metadata. On the wire, an upload of 20 MiB looks like this:
+
+```http
+POST /v1/storage/videos/uploads HTTP/1.1
+Host: orvano.example.com
+Authorization: Bearer <access token>
+Orvano-Project: prj_01jf8k2m4q0000000000000000
+Tus-Resumable: 1.0.0
+Upload-Length: 20971520
+Upload-Metadata: name Y2xpcC5tb3Y=,filetype dmlkZW8vcXVpY2t0aW1l
+
+HTTP/1.1 201 Created
+Location: /v1/storage/videos/uploads/upl_01jf8k2m4q0000000000000001
+Upload-Offset: 0
+Upload-Expires: Fri, 11 Dec 2026 12:00:00 GMT
+
+PATCH /v1/storage/videos/uploads/upl_01jf8k2m4q0000000000000001 HTTP/1.1
+Tus-Resumable: 1.0.0
+Upload-Offset: 0
+Content-Type: application/offset+octet-stream
+Content-Length: 8388608
+
+HTTP/1.1 204 No Content
+Upload-Offset: 8388608
+```
+
+A client refreshes the access token itself: an expired one answers `401`. When every byte is in, the last `PATCH` answers `Orvano-File-Id`, and `GET` on the upload's address answers the upload with its `file`.
+
+### The protocol
+
+| Request                                    | What it does                                                                 |
+| ------------------------------------------ | ---------------------------------------------------------------------------- |
+| `POST /v1/storage/{bucket}/uploads`        | Create: `Upload-Length` and `Upload-Metadata`; answers `201` with `Location` |
+| `HEAD /v1/storage/{bucket}/uploads/{id}`   | Where it stands: `Upload-Offset`, `Upload-Length`, `Upload-Expires`          |
+| `PATCH /v1/storage/{bucket}/uploads/{id}`  | A chunk: `Upload-Offset` and an `application/offset+octet-stream` body       |
+| `DELETE /v1/storage/{bucket}/uploads/{id}` | Cancel: the upload and its bytes go                                          |
+| `GET /v1/storage/{bucket}/uploads/{id}`    | The upload as JSON, with `file` once it finished                             |
+
+Every tus request carries `Tus-Resumable: 1.0.0`. `Upload-Metadata` takes `name` (or `filename`), `filetype` (or `type`), `metadata` (a JSON object as text) and `owner_id`, each value in base64. Console members use the twins under `/v1/storage/buckets/{bucket}/uploads`.
+
+Orvano supports the `creation`, `termination` and `expiration` extensions. It does not support `creation-with-upload` (the create carries no bytes), `creation-defer-length` (send the length up front), `concatenation` or `checksum`: the file's SHA-256 is computed when the last byte arrives.
+
+## Expiry and limits
+
+- An upload expires 24 hours after its create or its last chunk that moved it (`Storage:Uploads:IdleLifetime`), and never later than 7 days after its create (`Storage:Uploads:MaxLifetime`). Every answer carries `Upload-Expires`. A job removes expired uploads and their bytes every 15 minutes.
+- A finished upload stays readable to its creator for 24 hours, so a client whose last answer was lost can still learn the file's ID.
+- A caller may hold 20 open uploads in a project (`Storage:Uploads:MaxPerCaller`), a project 1,000 (`Storage:Uploads:MaxPerProject`), and the open uploads of a project may declare up to 100 GiB in all (`Storage:Uploads:MaxPendingBytesPerProject`). At a limit, the create answers `409` `storage.upload_limit_reached` naming it.
+- A resumable upload may be as large as the bucket's `max_file_size` (up to the server's `Storage:MaxFileSize`, 5 GiB by default). The one request limit, `Storage:MaxUploadSize`, does not apply to it.
+- Only the caller that created an upload may see, continue, read or cancel it. Anyone else gets `404`.
+
+## Answers to expect
+
+| Answer                                  | When                                                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `404` `storage.upload_not_found`        | The upload expired, was cancelled, or belongs to another caller. Start a new one               |
+| `409` `storage.upload_offset_mismatch`  | `Upload-Offset` is not where the upload stands. Ask `HEAD` and send from there                 |
+| `409` `storage.upload_finished`         | Every byte is already in. Read the upload with `GET` for its file                              |
+| `409` `storage.upload_limit_reached`    | Too many open uploads, or too many bytes pending                                               |
+| `412` `storage.tus_version_unsupported` | `Tus-Resumable` is missing or not `1.0.0`                                                      |
+| `413` `storage.file_too_large`          | `Upload-Length` or a chunk goes past the bucket's or the server's limit. The upload is deleted |
+| `415` `storage.mime_type_not_allowed`   | The declared or sniffed type is not on the bucket's list. The upload is deleted                |
+| `415` `storage.upload_media_type`       | A chunk's `Content-Type` is not `application/offset+octet-stream`                              |
+| `423` `storage.upload_busy`             | Another request is writing this upload right now. Wait `Retry-After` and ask `HEAD`            |
+
+`Idempotency-Key` is accepted and ignored on the tus requests: an append is keyed by its offset, so sending it again is safe. `Orvano-Dry-Run: true` runs every check of a create, a chunk or a cancel and changes nothing.
+
+## Behind Caddy or another proxy
+
+The Compose stack's Caddy needs no change: `reverse_proxy` streams request bodies without buffering them and sets no body timeout. If you run your own proxy, make sure it:
+
+- Streams request bodies, or allows a body at least as large as your chunk size (nginx: `client_max_body_size` and `proxy_request_buffering off`).
+- Passes the tus headers through, and for browsers on another origin, lets Orvano's CORS answers through untouched. Orvano already allows `Tus-Resumable`, `Upload-Length`, `Upload-Metadata` and `Upload-Offset` and exposes `Upload-Offset`, `Upload-Length`, `Upload-Expires`, `Tus-Version` and `Orvano-File-Id` on `client` routes.
+- Allows `HEAD`, `PATCH` and `DELETE`.
+
+A sender that stalls is cut after a few seconds below 240 bytes per second. That is fine: what arrived is kept, and the client resumes.
