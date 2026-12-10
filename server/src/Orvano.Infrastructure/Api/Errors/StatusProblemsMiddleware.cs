@@ -44,7 +44,7 @@ internal sealed partial class StatusProblemsMiddleware(RequestDelegate next, ILo
                 break;
             // The framework answers a body of the wrong content type with a bare 415, not an exception.
             case StatusCodes.Status415UnsupportedMediaType:
-                await writer.WriteAsync(context, PlatformErrors.UnsupportedMediaType, "The body must be JSON.").ConfigureAwait(false);
+                await writer.WriteAsync(context, PlatformErrors.UnsupportedMediaType, "The body's Content-Type is not one this operation accepts: JSON, or multipart/form-data for an upload.").ConfigureAwait(false);
                 break;
             case StatusCodes.Status405MethodNotAllowed:
                 await writer.WriteAsync(context, PlatformErrors.MethodNotAllowed, $"The path {request.Path} does not allow {request.Method}.").ConfigureAwait(false);

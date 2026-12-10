@@ -181,6 +181,55 @@ void main() {
       final jwks = await newServer().auth.getJwks(server.project);
       expect(jwks.keys, isNotEmpty);
     });
+
+    test('uploads, lists, downloads and deletes a file (spec 0041)', () async {
+      final files = newServer().file;
+      final prefix = 'sdk-dart-${DateTime.now().microsecondsSinceEpoch}/';
+      final bytes = [0, 1, 2, 250, 255];
+
+      final stored = await files.upload(
+        server.bucket,
+        file: OrvanoUpload.bytes(bytes, fileName: 'data.bin'),
+        name: '${prefix}data.bin',
+        metadata: {'suite': 'dart'},
+      );
+      expect(stored.name, '${prefix}data.bin');
+      expect(stored.size, bytes.length);
+      expect(stored.metadata, {'suite': 'dart'});
+
+      final listed = await files.list(server.bucket, prefix: prefix);
+      expect(listed.data.map((f) => f.id), [stored.id]);
+
+      expect(await files.download(server.bucket, stored.id), bytes);
+
+      // A stream upload with its length replaces the bytes.
+      final replaced = await files.replace(
+        server.bucket,
+        stored.id,
+        file: OrvanoUpload.stream(
+          Stream.fromIterable([
+            [9, 8],
+            [7],
+          ]),
+          length: 3,
+          fileName: 'data.bin',
+        ),
+      );
+      expect(replaced.size, 3);
+      expect(await files.download(server.bucket, stored.id), [9, 8, 7]);
+
+      await files.delete(server.bucket, stored.id);
+      await expectLater(
+        files.download(server.bucket, stored.id),
+        throwsA(
+          isA<OrvanoApiException>().having(
+            (e) => e.code,
+            'code',
+            'storage.file_not_found',
+          ),
+        ),
+      );
+    });
   });
 
   group('client mode', () {

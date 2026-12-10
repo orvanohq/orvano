@@ -1,4 +1,7 @@
-import 'package:orvano/orvano.dart' show ApiCall, ProjectScope;
+import 'dart:typed_data';
+
+import 'package:orvano/orvano.dart'
+    show ApiCall, OrvanoForm, OrvanoUpload, ProjectScope;
 import 'package:test/test.dart';
 
 import 'fake_transport.dart';
@@ -236,4 +239,39 @@ void main() {
     expect(call.idempotencyKey, isNull);
     expect(result.result.name, 'w');
   });
+
+  test(
+    'a form operation sends its parts as a form, and a download asks for bytes (spec 0041)',
+    () async {
+      final bytes = Uint8List.fromList([1, 2]);
+      final transport = FakeTransport([widgetJson('w'), bytes]);
+      final services = ClientServices(transport);
+      final picture = OrvanoUpload.bytes([9], fileName: 'p.png');
+
+      await services.widget.attachPicture(
+        'wdg_1',
+        picture: picture,
+        caption: 'front',
+        dimensions: Dimensions(width: 1, height: 2),
+        idempotencyKey: 'key-1',
+      );
+      final answer = await services.widget.getPicture('wdg_1');
+
+      final attach = transport.calls[0];
+      expect(attach.operation, 'widget.attach_picture');
+      expect(attach.body, isNull);
+      expect(attach.form, isA<OrvanoForm>());
+      expect(attach.form!.parts, {
+        'picture': picture,
+        'caption': 'front',
+        'dimensions': {'width': 1, 'height': 2},
+      });
+      expect(attach.idempotencyKey, 'key-1');
+      expect(attach.binaryAnswer, isFalse);
+      final download = transport.calls[1];
+      expect(download.operation, 'widget.get_picture');
+      expect(download.binaryAnswer, isTrue);
+      expect(answer, same(bytes));
+    },
+  );
 }

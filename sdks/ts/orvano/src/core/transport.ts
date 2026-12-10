@@ -4,6 +4,12 @@
  * core. Change this file only through an amendment to spec 0015: three cores and every template depend on it.
  */
 
+/**
+ * One part of a `multipart/form-data` body (spec 0041): a file (a `Blob`; a browser `File` keeps its name), text, or a
+ * JSON object, sent as an `application/json` part.
+ */
+export type FormValue = Blob | string | Readonly<Record<string, unknown>>;
+
 /** One call, as a generated method describes it. */
 export type ApiCall = {
   /** The operation ID, such as `project.create`. */
@@ -19,6 +25,10 @@ export type ApiCall = {
   readonly headers?: Readonly<Record<string, string>>;
   /** The JSON body. */
   readonly body?: unknown;
+  /** A `multipart/form-data` body, part by part (spec 0041). Entries that are `undefined` are not sent. */
+  readonly form?: Readonly<Record<string, FormValue | undefined>>;
+  /** `"binary"`: a success answer is the bytes, as a `Blob`, whatever its type (spec 0041). */
+  readonly answer?: "json" | "binary";
   /** `false` means the call must work with no credential. */
   readonly authenticated: boolean;
   /** Whether `Orvano-Project` applies. */
@@ -40,7 +50,7 @@ export type CallOptions = { readonly signal?: AbortSignal };
 export type WriteOptions = CallOptions & { readonly idempotencyKey?: string };
 
 /**
- * Sends one call and answers its decoded JSON body, or `undefined` for a `204` or a `202`. A problem answer becomes the core's
+ * Sends one call and answers its decoded JSON body (a `Blob` for a binary answer), or `undefined` for a `204` or a `202`. A problem answer becomes the core's
  * error; generated code never sees it.
  */
 export interface Transport {

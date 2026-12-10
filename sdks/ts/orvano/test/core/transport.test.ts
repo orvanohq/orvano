@@ -565,3 +565,91 @@ test("a credential header whose value is undefined is left out", async () => {
   assert.equal("authorization" in fake.only.headers, false);
   assert.equal(fake.only.headers["x-kept"], "1");
 });
+
+// ---- spec 0041: a multipart form body and a binary answer
+
+const upload = (form: ApiCall["form"]) =>
+  call({
+    operation: "file.upload",
+    path: "/v1/storage/avatars/files",
+    body: undefined,
+    form,
+  });
+
+test("a form goes as multipart: a Blob as a file, text as text, an object as a JSON part, undefined left out", async () => {
+  const fake = new FakeFetch(json(201, { id: "fil_1" }));
+  const transport = createTransport({ url, project, fetch: fake.fetch });
+  const file = new File(["hello"], "hello.txt", { type: "text/plain" });
+
+  const answer = await transport.request(
+    upload({ file, name: "greeting", metadata: { a: 1 }, owner_id: undefined }),
+  );
+
+  assert.deepEqual(answer, { id: "fil_1" });
+  const sent = fake.only;
+  // fetch writes the multipart Content-Type with its boundary itself.
+  assert.equal(sent.headers["content-type"], undefined);
+  assert.equal(sent.headers["accept"], "application/json");
+  assert.ok(sent.headers["idempotency-key"]);
+  const form = sent.form!;
+  assert.equal(form.has("owner_id"), false);
+  assert.equal(form.getAll("file").length, 1);
+  const part = form.get("file") as File;
+  assert.equal(part.name, "hello.txt");
+  assert.equal(part.type, "text/plain");
+  assert.equal(await part.text(), "hello");
+  assert.equal(form.get("name"), "greeting");
+  const metadata = form.get("metadata") as Blob;
+  assert.equal(metadata.type, "application/json");
+  assert.deepEqual(JSON.parse(await metadata.text()), { a: 1 });
+});
+
+test("a retried form is built again, with the same key and the same bytes", async () => {
+  const fake = new FakeFetch(
+    problem(503, "server.unavailable", {}, { "Retry-After": "0" }),
+    json(201, { id: "fil_1" }),
+  );
+  const transport = createTransport({ url, project, fetch: fake.fetch });
+
+  await transport.request(upload({ file: new Blob(["abc"]) }));
+
+  assert.equal(fake.requests.length, 2);
+  const [first, second] = fake.requests;
+  assert.notEqual(first!.form, second!.form);
+  assert.equal(await (second!.form!.get("file") as Blob).text(), "abc");
+  assert.equal(
+    first!.headers["idempotency-key"],
+    second!.headers["idempotency-key"],
+  );
+});
+
+test("a binary answer is a Blob of the bytes, whatever its type", async () => {
+  const bytes = new Uint8Array([0, 1, 2, 255]);
+  const fake = new FakeFetch(
+    new Response(bytes, {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  const transport = createTransport({ url, project, fetch: fake.fetch });
+
+  const answer = await transport.request<Blob>(
+    read({ path: "/v1/storage/avatars/files/fil_1/content", answer: "binary" }),
+  );
+
+  assert.ok(answer instanceof Blob);
+  assert.deepEqual(new Uint8Array(await answer.arrayBuffer()), bytes);
+  assert.equal(fake.only.headers["accept"], "*/*");
+});
+
+test("a binary call's problem is still an OrvanoApiError", async () => {
+  const fake = new FakeFetch(problem(404, "storage.file_not_found"));
+  const transport = createTransport({ url, project, fetch: fake.fetch });
+
+  await assert.rejects(
+    transport.request(read({ answer: "binary" })),
+    (error: unknown) =>
+      error instanceof OrvanoApiError &&
+      error.code === "storage.file_not_found",
+  );
+});

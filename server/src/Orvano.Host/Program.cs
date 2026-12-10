@@ -14,6 +14,7 @@ using Orvano.Modules.Auth;
 using Orvano.Modules.Database;
 using Orvano.Modules.Email;
 using Orvano.Modules.Projects;
+using Orvano.Modules.Storage;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
 if (HealthProbe.IsRequested(args))
@@ -69,6 +70,9 @@ builder.Services.AddDatabaseModule();
 // Agent tokens (spec 0033). After Projects and Auth, whose directories it reads.
 builder.Services.AddAiModule();
 
+// Buckets and files (spec 0041). After Projects, whose directory it reads, and after the Database module.
+builder.Services.AddStorageModule();
+
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseBootstrapCheck>(DatabaseBootstrapCheck.Name, tags: [ReadinessTag.Ready])
     .AddCheck<PostgresReadinessCheck>(PostgresReadinessCheck.Name, tags: [ReadinessTag.Ready]);
@@ -103,6 +107,7 @@ v1.MapAuthEndpoints(app);
 v1.MapEmailEndpoints();
 v1.MapDatabaseEndpoints();
 v1.MapAiEndpoints(app);
+v1.MapStorageEndpoints();
 
 if (contract.Options is { } export)
 {

@@ -20,7 +20,9 @@ var orvano = builder.AddProject<Projects.Orvano_Host>("orvano")
     .WithEnvironment("Secrets__MasterKey", masterKey)
     .WaitFor(database)
     .WithHttpHealthCheck("/readyz")
-    .WithEnvironment("Executor__BaseUrl", executor.GetEndpoint("http"));
+    .WithEnvironment("Executor__BaseUrl", executor.GetEndpoint("http"))
+    // File bytes (spec 0041) in a git ignored folder at the repo root, so they survive restarts like the dev database.
+    .WithEnvironment("Storage__RootPath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/storage")));
 
 // The console's Next.js dev server, with hot reload. next dev reads PORT; the dashboard link opens /console/, the base
 // path. It proxies /v1 to orvano (ORVANO_API_URL, spec 0010 "Dev proxy"), so the browser sees one origin and the

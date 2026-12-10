@@ -11,8 +11,10 @@ final class Sent {
     this.headers,
     this.body,
     this.abortTrigger,
-    this.followRedirects,
-  );
+    this.followRedirects, {
+    this.bytes = const [],
+    this.contentLength,
+  });
 
   final String method;
   final Uri url;
@@ -20,8 +22,14 @@ final class Sent {
   /// Header names as sent.
   final Map<String, String> headers;
 
-  /// The body bytes, decoded as UTF-8.
+  /// The body bytes, decoded as UTF-8 (bytes that are not UTF-8 become U+FFFD).
   final String body;
+
+  /// The body bytes as sent.
+  final List<int> bytes;
+
+  /// The request's declared `Content-Length`, or null for none.
+  final int? contentLength;
   final Future<void>? abortTrigger;
   final bool followRedirects;
 
@@ -61,9 +69,11 @@ final class FakeHttp extends http.BaseClient {
       request.method,
       request.url,
       Map.of(request.headers),
-      utf8.decode(bytes),
+      utf8.decode(bytes, allowMalformed: true),
       trigger,
       request.followRedirects,
+      bytes: bytes,
+      contentLength: request.contentLength,
     );
     sent.add(seen);
     if (_replies.isEmpty) {

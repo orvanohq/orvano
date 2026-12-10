@@ -147,6 +147,18 @@ export type BreachedPasswordCheck = {
   available: boolean;
 };
 
+export type Bucket = {
+  id: BucketId;
+  name: string;
+  max_file_size: number;
+  allowed_mime_types: string[];
+  public: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BucketId = `bkt_${string}`;
+
 export type ClaimRequest = {
   setup_token: SecretValue;
   email: string;
@@ -266,6 +278,13 @@ export type CreateApiKeyRequest = {
   expires_at?: string | null;
 };
 
+export type CreateBucketRequest = {
+  name: string;
+  max_file_size?: number | null;
+  allowed_mime_types?: string[] | null;
+  public?: boolean | null;
+};
+
 export type CreateInvitationRequest = {
   email: string;
   role: string;
@@ -359,6 +378,10 @@ export type EmailMessage = {
   updated_at: string;
   sent_at: string | null;
 };
+
+export type FileId = `fil_${string}`;
+
+export type FileMetadata = Record<string, unknown>;
 
 export type IndexModel = {
   name: string;
@@ -642,6 +665,10 @@ export type PublicJwk = {
   use: string;
 };
 
+export type ReplaceFileForm = {
+  file: Blob;
+};
+
 export type RequestId = `req_${string}`;
 
 export type RollApiKeyRequest = {
@@ -768,6 +795,20 @@ export type SmtpSettings = {
   updated_at: string | null;
 };
 
+export type StoredFile = {
+  id: FileId;
+  bucket: string;
+  bucket_id: BucketId;
+  name: string;
+  size: number;
+  mime_type: string;
+  sha256: string;
+  owner_id: UserId | null;
+  metadata: FileMetadata;
+  created_at: string;
+  updated_at: string;
+};
+
 export type TableModel = {
   name: string;
   columns: ColumnModel[];
@@ -818,6 +859,18 @@ export type UpdateAuthTemplateRequest = {
   subject?: string;
   html?: string;
   text?: string;
+};
+
+export type UpdateBucketRequest = {
+  max_file_size?: number | null;
+  allowed_mime_types?: string[] | null;
+  public?: boolean | null;
+};
+
+export type UpdateFileRequest = {
+  name?: string | null;
+  metadata?: FileMetadata | null;
+  owner_id?: UserId | null;
 };
 
 export type UpdateMemberRequest = {
@@ -883,6 +936,13 @@ export type UpdateUserRequest = {
   password?: string | null;
   labels?: string[];
   blocked?: boolean | null;
+};
+
+export type UploadFileForm = {
+  file: Blob;
+  name?: string;
+  metadata?: FileMetadata;
+  owner_id?: UserId;
 };
 
 export type User = {

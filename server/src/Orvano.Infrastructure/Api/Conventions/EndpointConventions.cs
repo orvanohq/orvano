@@ -62,6 +62,18 @@ public sealed class WithoutLocationMetadata
     }
 }
 
+/// <summary>
+/// Marks an endpoint that reads its own body as a stream (spec 0041: uploads), with the most bytes it may take. Stage 9
+/// leaves its body alone (it is an <see cref="Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata"/>), the
+/// idempotency request hash covers its <c>Content-Length</c> instead of its bytes, and while it runs the idempotency
+/// stage keeps the key's claim alive, so a retry during a long upload waits instead of running beside it.
+/// </summary>
+public sealed class StreamedBodyMetadata(long maxRequestBodySize) : Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata
+{
+    /// <inheritdoc />
+    public long? MaxRequestBodySize { get; } = maxRequestBodySize;
+}
+
 /// <summary>The error codes an endpoint can answer, besides the platform codes. The contract lists them (spec 0007).</summary>
 public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Errors);
 
@@ -99,6 +111,18 @@ public static class EndpointConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(IgnoresIdempotencyKeyMetadata.Instance);
+    }
+
+    /// <summary>
+    /// The endpoint streams its own body of at most <paramref name="maxRequestBodySize"/> bytes (spec 0041): no stage
+    /// buffers it, and an <c>Idempotency-Key</c> claim is kept alive while it runs.
+    /// </summary>
+    public static TBuilder WithStreamedBody<TBuilder>(this TBuilder builder, long maxRequestBodySize)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRequestBodySize);
+        return builder.WithMetadata(new StreamedBodyMetadata(maxRequestBodySize));
     }
 
     /// <summary>The endpoint's <c>201</c> sends no <c>Location</c>, since it creates many resources (spec 0032).</summary>

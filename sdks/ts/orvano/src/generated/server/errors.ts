@@ -173,6 +173,18 @@ export type OrvanoErrorCode =
   | "route.not_found"
   /** Service unavailable */
   | "service.unavailable"
+  /** Bucket not found */
+  | "storage.bucket_not_found"
+  /** File not found */
+  | "storage.file_not_found"
+  /** File too large */
+  | "storage.file_too_large"
+  /** File type not allowed */
+  | "storage.mime_type_not_allowed"
+  /** Storage unavailable */
+  | "storage.unavailable"
+  /** Upload not readable */
+  | "storage.upload_invalid"
   /** User has no email */
   | "user.email_missing"
   /** Email already in use */

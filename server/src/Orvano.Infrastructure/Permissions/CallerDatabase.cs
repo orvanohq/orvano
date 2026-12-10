@@ -24,6 +24,12 @@ public interface ICallerDatabase
     PermissionCaller Caller { get; }
 
     /// <summary>
+    /// The request's project, a guest's included (spec 0041): a guest has no tenant context, so a module that opens its
+    /// own platform transaction for a guest sets the project wall from this.
+    /// </summary>
+    ProjectId Project { get; }
+
+    /// <summary>
     /// Opens a tenant transaction in the request's project for the caller: app users, guests and agents without
     /// <c>admin</c> under rules, keys, project members and agents with <c>admin</c> with bypass. Throws
     /// <see cref="InvalidOperationException"/> when the request has no resolved project or a caller that may not run
@@ -42,6 +48,8 @@ internal sealed class CallerDatabase(
     private (PermissionCaller Caller, ProjectId Project)? _resolved;
 
     public PermissionCaller Caller => Resolve().Caller;
+
+    public ProjectId Project => Resolve().Project;
 
     public async Task<TenantTransaction> BeginAsync(CancellationToken cancellationToken)
     {

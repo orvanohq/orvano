@@ -36,3 +36,6 @@ blob-report/
 
 # The private alpha gate's run folders (spec 0040): reports, logs and secrets.json.
 alpha-gate-*/
+
+# The contributor AppHost's storage folder (spec 0041): uploaded file bytes.
+.orvano/

@@ -42,12 +42,16 @@ COPY server/src/Modules/Orvano.Modules.Auth/Orvano.Modules.Auth.csproj server/sr
 COPY server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj server/src/Modules/Orvano.Modules.Projects/
 COPY server/src/Modules/Orvano.Modules.Database/Orvano.Modules.Database.csproj server/src/Modules/Orvano.Modules.Database/
 COPY server/src/Modules/Orvano.Modules.Ai/Orvano.Modules.Ai.csproj server/src/Modules/Orvano.Modules.Ai/
+COPY server/src/Modules/Orvano.Modules.Storage/Orvano.Modules.Storage.csproj server/src/Modules/Orvano.Modules.Storage/
 COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
 RUN dotnet restore server/src/Orvano.Host/Orvano.Host.csproj -a $TARGETARCH
 
 COPY server/src ./server/src
 # An empty VERSION leaves <Version> from Directory.Build.props in force.
 RUN dotnet publish server/src/Orvano.Host/Orvano.Host.csproj -c Release -a $TARGETARCH --no-restore -o /app -p:UseAppHost=false ${VERSION:+-p:Version=$VERSION}
+# The file storage folder (spec 0041), made here because the final image has no shell. A new named volume mounted on it
+# takes its owner and mode, so the app user can write there.
+RUN mkdir -p /storage
 
 # Final stage. Ubuntu chiseled (no shell, no package manager), extra variant (culture and time zone data).
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra AS final
@@ -59,6 +63,7 @@ LABEL org.opencontainers.image.source="https://github.com/orvanohq/orvano" \
 WORKDIR /app
 COPY --from=build /app ./
 COPY --from=console /src/console/out /app/console
+COPY --from=build --chown=1654:1654 --chmod=700 /storage /var/lib/orvano/storage
 
 USER $APP_UID
 EXPOSE 8080

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Storage module (schema storage): buckets and files (spec 0041), then permissions and signed URLs (43),
+       resumable uploads (44), S3 (45) and image transforms (46). Exposes exactly two public entry points in
+       StorageModule.cs; everything else is internal. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
+    <ProjectReference Include="..\..\Orvano.Contracts\Orvano.Contracts.csproj" />
+    <ProjectReference Include="..\..\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.UnitTests" />
+    <InternalsVisibleTo Include="Orvano.IntegrationTests" />
+    <InternalsVisibleTo Include="Orvano.Host" />
+  </ItemGroup>
+
+</Project>

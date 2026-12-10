@@ -59,6 +59,11 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
         WHERE id = $1 AND claim_token = $2
         """;
 
+    private const string Extend = """
+        UPDATE core.idempotency_keys SET locked_until = $3
+        WHERE id = $1 AND claim_token = $2 AND state = 'started'
+        """;
+
     private const string Release = "DELETE FROM core.idempotency_keys WHERE id = $1 AND claim_token = $2 AND state = 'started'";
 
     private const string Sweep = """
@@ -147,6 +152,14 @@ internal sealed class IdempotencyStore(NpgsqlDataSource appLogin, DatabaseReadin
             Uuid(id), Uuid(token), new NpgsqlParameter { Value = status, NpgsqlDbType = NpgsqlDbType.Integer },
             new NpgsqlParameter { Value = headers, NpgsqlDbType = NpgsqlDbType.Jsonb }, Bytes(withheld ? null : body),
             new NpgsqlParameter { Value = withheld, NpgsqlDbType = NpgsqlDbType.Boolean });
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Moves a held claim's lock to <paramref name="lockedUntil"/> (spec 0041: a streamed body still being read).</summary>
+    public async Task ExtendAsync(Guid id, Guid token, DateTimeOffset lockedUntil, CancellationToken cancellationToken)
+    {
+        await using var connection = await appLogin.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = Command(connection, Extend, Uuid(id), Uuid(token), Time(lockedUntil));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

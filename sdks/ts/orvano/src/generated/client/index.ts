@@ -4,10 +4,12 @@ import type { Transport } from "../../core/index.ts";
 
 import { AuthService } from "./services/auth.ts";
 import { ContractService } from "./services/contract.ts";
+import { FileService } from "./services/file.ts";
 import { RowService } from "./services/row.ts";
 
 export * from "./services/auth.ts";
 export * from "./services/contract.ts";
+export * from "./services/file.ts";
 export * from "./services/row.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
@@ -17,6 +19,7 @@ export type ClientServices = {
   readonly auth: AuthService;
   readonly contract: ContractService;
   readonly row: RowService;
+  readonly file: FileService;
 };
 
 /** Builds every client service on one transport. */
@@ -25,5 +28,6 @@ export function createClientServices(transport: Transport): ClientServices {
     auth: new AuthService(transport),
     contract: new ContractService(transport),
     row: new RowService(transport),
+    file: new FileService(transport),
   };
 }

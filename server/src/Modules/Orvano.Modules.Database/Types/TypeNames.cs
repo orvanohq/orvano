@@ -154,6 +154,10 @@ internal static class TypeNames
         "TokenPair", "TransactionServerDryRun", "TransactionServerService", "Transport", "TransportOptions", "UpdateUserRequest", "User", "UserId", "UserIdentity", "UserIdentityId", "UserListParams",
         "UserListSessionsParams", "UserServerDryRun", "UserServerService", "UserSession", "UserSessionId", "UserTokens", "ValueOf",
         "VerifyEmailRequest", "WriteOptions",
+
+        // Spec 0041: the storage services and the upload seam.
+        "BucketId", "FileDryRun", "FileId", "FileListParams", "FileMetadata", "FileService", "FormValue", "OrvanoForm", "OrvanoUpload",
+        "ReplaceFileForm", "StoredFile", "UpdateFileRequest", "UploadFileForm",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>

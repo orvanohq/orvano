@@ -1,0 +1,236 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using NpgsqlTypes;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Events;
+using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Storage.Blobs;
+using Orvano.Modules.Storage.Persistence;
+using Orvano.Wire;
+using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Modules.Storage.Cleanup;
+
+/// <summary>
+/// Blobs to remove after a change commits (spec 0041): listed blob IDs of one bucket, or the whole bucket's folder.
+/// Queued in the change's own transaction, so a crash between the commit and the delete loses nothing.
+/// </summary>
+internal sealed record DeleteBlobs(ProjectId ProjectId, BucketId BucketId, IReadOnlyList<Guid> BlobIds, bool WholeBucket)
+{
+    public static DeleteBlobs Bucket(ProjectId projectId, BucketId bucketId) => new(projectId, bucketId, [], true);
+
+    public static DeleteBlobs Of(ProjectId projectId, BucketId bucketId, Guid blobId) => new(projectId, bucketId, [blobId], false);
+}
+
+internal sealed record StorageProjectRef(ProjectId ProjectId);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSerializable(typeof(DeleteBlobs))]
+[JsonSerializable(typeof(StorageProjectRef))]
+[JsonSerializable(typeof(NoPayload))]
+internal sealed partial class StorageJsonContext : JsonSerializerContext;
+
+internal static class StorageJobs
+{
+    /// <summary>Every day at 04:20 UTC.</summary>
+    public const string SweepCron = "20 4 * * *";
+
+    public static readonly JobDefinition<DeleteBlobs> DeleteBlobs =
+        new("storage.delete_blobs", StorageJsonContext.Default.DeleteBlobs, new JobOptions());
+
+    public static readonly JobDefinition<StorageProjectRef> ForgetProject =
+        new("storage.forget_project", StorageJsonContext.Default.StorageProjectRef, new JobOptions());
+
+    public static readonly JobDefinition<NoPayload> Sweep =
+        new("storage.sweep", StorageJsonContext.Default.NoPayload, new JobOptions { MaxConcurrency = 1 });
+}
+
+/// <summary>Removes bytes whose rows are gone (spec 0041, AC-5, AC-13, AC-14).</summary>
+internal sealed partial class DeleteBlobsJob(
+    NpgsqlDataSource database,
+    IProjectDirectory projects,
+    IBlobStore blobs,
+    StorageMetrics metrics,
+    ILogger<DeleteBlobsJob> logger) : IJobHandler<DeleteBlobs>
+{
+    public async Task HandleAsync(JobContext<DeleteBlobs> job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var payload = job.Payload;
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (!await projects.HoldAsync(connection, transaction, payload.ProjectId, cancellationToken).ConfigureAwait(false))
+        {
+            // Being deleted: storage.forget_project removes the project's whole folder.
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            if (payload.WholeBucket)
+            {
+                await blobs.DeletePrefixAsync(BucketPrefix.Of(payload.ProjectId, payload.BucketId), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                foreach (var blobId in payload.BlobIds)
+                {
+                    await blobs.DeleteAsync(new BlobKey(payload.ProjectId, payload.BucketId, blobId), cancellationToken).ConfigureAwait(false);
+                }
+
+                metrics.BlobsDeleted(payload.BlobIds.Count);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogDeleteFailed(logger, payload.ProjectId, payload.BucketId, exception);
+            throw;
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not delete blobs of bucket {BucketId} in project {ProjectId}; the job retries")]
+    private static partial void LogDeleteFailed(ILogger logger, ProjectId projectId, BucketId bucketId, Exception exception);
+}
+
+/// <summary>On <c>project.deleted</c>, queues <c>storage.forget_project</c> (spec 0041, AC-18).</summary>
+internal sealed class StorageProjectsConsumer(IJobQueue queue) : IEventConsumer
+{
+    public string Name => "storage_projects";
+
+    public IReadOnlyCollection<EventDefinition>? Types { get; } = [ProjectDeleted.Definition];
+
+    public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(context);
+        foreach (var recorded in events)
+        {
+            if (recorded.Event.Type != ProjectDeleted.Type)
+            {
+                continue;
+            }
+
+            var deleted = recorded.Event.Payload.Deserialize(OrvanoJsonContext.Default.ProjectDeleted)
+                ?? throw new InvalidOperationException($"The event {recorded.Event.Id} has no project.deleted payload.");
+            await queue.EnqueueAsync(context.Connection, context.Transaction, StorageJobs.ForgetProject, new StorageProjectRef(deleted.ProjectId),
+                new EnqueueOptions { DedupeKey = $"storage.forget_project:{deleted.ProjectId}", OrganizationId = deleted.OrganizationId, ProjectId = deleted.ProjectId },
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary>Deletes a deleted project's buckets, files and folder (spec 0041, AC-18).</summary>
+internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobStore blobs, ILogger<ForgetProjectJob> logger) : IJobHandler<StorageProjectRef>
+{
+    public async Task HandleAsync(JobContext<StorageProjectRef> job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var projectId = job.Payload.ProjectId;
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await StorageSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        int files;
+        await using (var delete = new NpgsqlCommand("DELETE FROM storage.files WHERE project_id = $1", connection, transaction))
+        {
+            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            files = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        int buckets;
+        await using (var delete = new NpgsqlCommand("DELETE FROM storage.buckets WHERE project_id = $1", connection, transaction))
+        {
+            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            buckets = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await blobs.DeletePrefixAsync(BucketPrefix.Of(projectId), cancellationToken).ConfigureAwait(false);
+        LogForgot(logger, projectId, buckets, files);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot project {ProjectId}: {Buckets} buckets and {Files} files")]
+    private static partial void LogForgot(ILogger logger, ProjectId projectId, int buckets, int files);
+}
+
+/// <summary>
+/// The daily sweep (spec 0041, AC-15): per project folder, blobs older than an hour that no file row names; staged
+/// writes older than a day; and the folders of projects that no longer exist.
+/// </summary>
+internal sealed partial class SweepJob(
+    NpgsqlDataSource database,
+    IProjectDirectory projects,
+    IBlobStore blobs,
+    StorageMetrics metrics,
+    TimeProvider time,
+    ILogger<SweepJob> logger) : IJobHandler<NoPayload>
+{
+    public static readonly TimeSpan OrphanAge = TimeSpan.FromHours(1);
+
+    public static readonly TimeSpan StagedAge = TimeSpan.FromDays(1);
+
+    public async Task HandleAsync(JobContext<NoPayload> job, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var orphans = 0;
+        var folders = 0;
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await foreach (var folder in blobs.ListProjectsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!ProjectId.TryParse(folder.Path["projects/".Length..], null, out var projectId))
+            {
+                continue;
+            }
+
+            if (await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false) is null)
+            {
+                await blobs.DeletePrefixAsync(folder, cancellationToken).ConfigureAwait(false);
+                folders++;
+                continue;
+            }
+
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            if (!await projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            await StorageSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+            var known = new HashSet<Guid>();
+            await using (var select = new NpgsqlCommand("SELECT blob_id FROM storage.files WHERE project_id = $1", connection, transaction))
+            {
+                select.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+                await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    known.Add(reader.GetGuid(0));
+                }
+            }
+
+            await foreach (var (key, writtenAt) in blobs.ListAsync(folder, cancellationToken).ConfigureAwait(false))
+            {
+                if (!known.Contains(key.BlobId) && writtenAt < now - OrphanAge)
+                {
+                    await blobs.DeleteAsync(key, cancellationToken).ConfigureAwait(false);
+                    orphans++;
+                }
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var staged = await blobs.DeleteStaleStagedAsync(now - StagedAge, cancellationToken).ConfigureAwait(false);
+        metrics.SweepRemoved(orphans + staged + folders);
+        LogSwept(logger, orphans, staged, folders);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Storage sweep removed {Orphans} orphan blobs, {Staged} stale staged writes and {Folders} folders of deleted projects")]
+    private static partial void LogSwept(ILogger logger, int orphans, int staged, int folders);
+}

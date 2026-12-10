@@ -192,6 +192,74 @@ class WidgetService {
     return Widget.fromJson(json as Map<String, Object?>);
   }
 
+  /// Download a widget's picture.
+  ///
+  /// Needs the scope widgets.read.
+  /// Errors: `auth.required`, `widget.not_found`.
+  Future<Uint8List> getPicture(
+    String widgetId, {
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'widget.get_picture',
+        method: 'GET',
+        path: '/v1/widgets/${Uri.encodeComponent(widgetId)}/picture',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: null,
+        authenticated: true,
+        projectScope: ProjectScope.none,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: false,
+        secretResponse: false,
+        binaryAnswer: true,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return json! as Uint8List;
+  }
+
+  /// Attach a picture to a widget.
+  ///
+  /// Needs the scope widgets.write.
+  /// Errors: `auth.required`, `widget.not_found`.
+  Future<Widget> attachPicture(
+    String widgetId, {
+    required OrvanoUpload picture,
+    String? caption,
+    String? label,
+    Dimensions? dimensions,
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'widget.attach_picture',
+        method: 'POST',
+        path: '/v1/widgets/${Uri.encodeComponent(widgetId)}/picture',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: null,
+        form: OrvanoForm(<String, Object?>{
+          'picture': picture,
+          if (caption != null) 'caption': caption,
+          if (label != null) 'label': label,
+          if (dimensions != null) 'dimensions': dimensions.toJson(),
+        }),
+        authenticated: true,
+        projectScope: ProjectScope.none,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return Widget.fromJson(json as Map<String, Object?>);
+  }
+
   /// Get one part of a widget.
   ///
   /// Needs the scope widgets.read.
@@ -299,6 +367,44 @@ class WidgetDryRun {
           if (clearExpiresAt) 'expires_at': null,
           if (clearWeight) 'weight': null,
         },
+        authenticated: true,
+        projectScope: ProjectScope.none,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => Widget.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Attach a picture to a widget.
+  ///
+  /// Needs the scope widgets.write.
+  /// Errors: `auth.required`, `widget.not_found`.
+  Future<DryRunResult<Widget>> attachPicture(
+    String widgetId, {
+    required OrvanoUpload picture,
+    String? caption,
+    String? label,
+    Dimensions? dimensions,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'widget.attach_picture',
+        method: 'POST',
+        path: '/v1/widgets/${Uri.encodeComponent(widgetId)}/picture',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: null,
+        form: OrvanoForm(<String, Object?>{
+          'picture': picture,
+          if (caption != null) 'caption': caption,
+          if (label != null) 'label': label,
+          if (dimensions != null) 'dimensions': dimensions.toJson(),
+        }),
         authenticated: true,
         projectScope: ProjectScope.none,
         idempotent: false,

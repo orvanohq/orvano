@@ -1,0 +1,71 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Storage.Blobs;
+using Orvano.Modules.Storage.Buckets;
+using Orvano.Modules.Storage.Cleanup;
+using Orvano.Modules.Storage.Files;
+using Orvano.Modules.Storage.Persistence;
+using Orvano.Wire.Api;
+using Orvano.Wire.Events;
+
+namespace Orvano.Modules.Storage;
+
+/// <summary>The Storage module's two public entry points (spec 0041).</summary>
+public static class StorageModule
+{
+    /// <summary>
+    /// Registers the module: the <c>Storage</c> settings (checked at startup), its DbContext on the <c>storage</c>
+    /// schema, the local blob store and its startup check, the bucket and file events and errors, the
+    /// <c>storage_projects</c> consumer, the blob delete and forget jobs, the daily sweep and the <c>Orvano.Storage</c>
+    /// meter. Call it after <c>AddProjectsModule</c>, whose directory it reads.
+    /// </summary>
+    public static IServiceCollection AddStorageModule(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<StorageOptions>, StorageOptionsValidator>();
+        services.AddOrvanoDbContext<StorageDbContext>(StorageDbContext.Schema);
+        services.AddMetrics();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<StorageMetrics>();
+        services.AddSingleton<IBlobStore, LocalBlobStore>();
+        services.AddHostedService<StorageRootCheck>();
+        services.AddScoped<FileEndpoints.Changes>();
+        services.AddEvents(
+            BucketCreated.Definition, BucketUpdated.Definition, BucketDeleted.Definition,
+            StoredFileCreated.Definition, StoredFileUpdated.Definition, StoredFileDeleted.Definition);
+        services.AddErrors([.. StorageErrors.All]);
+        services.AddEventConsumer<StorageProjectsConsumer>();
+        services.AddJob<DeleteBlobs, DeleteBlobsJob>(StorageJobs.DeleteBlobs);
+        services.AddJob<StorageProjectRef, ForgetProjectJob>(StorageJobs.ForgetProject);
+        services.AddJob<NoPayload, SweepJob>(StorageJobs.Sweep);
+        services.AddSchedule(StorageJobs.Sweep.Kind, StorageJobs.SweepCron, StorageJobs.Sweep, NoPayload.Value);
+        return services;
+    }
+
+    /// <summary>
+    /// Maps <c>/v1/storage/buckets</c> with its file twins (tagged <c>management</c>) and the <c>client</c> file
+    /// endpoints under <c>/v1/storage/{bucket}/files</c>, each in the project the <c>Orvano-Project</c> header (or the
+    /// key) names.
+    /// </summary>
+    public static RouteGroupBuilder MapStorageEndpoints(this RouteGroupBuilder v1)
+    {
+        ArgumentNullException.ThrowIfNull(v1);
+        var settings = ((IEndpointRouteBuilder)v1).ServiceProvider.GetRequiredService<IOptions<StorageOptions>>().Value;
+        var maxUploadBody = settings.MaxUploadSize + UploadReader.Overhead;
+        var buckets = v1.MapGroup("/storage/buckets").WithSurface(ApiSurface.Management).RequiresProject();
+        BucketEndpoints.Map(buckets);
+        FileEndpoints.MapManagement(buckets, maxUploadBody);
+        FileEndpoints.MapClient(v1, maxUploadBody);
+        return v1;
+    }
+}

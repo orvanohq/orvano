@@ -1,6 +1,7 @@
 export type {
   ApiCall,
   CallOptions,
+  FormValue,
   Transport,
   WriteOptions,
 } from "./transport.ts";

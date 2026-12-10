@@ -9,6 +9,8 @@ import { ApiKeyService } from "./services/api-key.ts";
 import { AuditEventsService } from "./services/audit-events.ts";
 import { AuthTemplateService } from "./services/auth-template.ts";
 import { AuthUserService } from "./services/auth-user.ts";
+import { BucketFileService } from "./services/bucket-file.ts";
+import { BucketService } from "./services/bucket.ts";
 import { CliLoginService } from "./services/cli-login.ts";
 import { EmailMessageService } from "./services/email-message.ts";
 import { InvitationService } from "./services/invitation.ts";
@@ -34,6 +36,8 @@ export * from "./services/api-key.ts";
 export * from "./services/audit-events.ts";
 export * from "./services/auth-template.ts";
 export * from "./services/auth-user.ts";
+export * from "./services/bucket-file.ts";
+export * from "./services/bucket.ts";
 export * from "./services/cli-login.ts";
 export * from "./services/email-message.ts";
 export * from "./services/invitation.ts";
@@ -80,6 +84,8 @@ export type ManagementServices = {
   readonly project: ProjectService;
   readonly setup: SetupService;
   readonly signingKey: SigningKeyService;
+  readonly bucket: BucketService;
+  readonly bucketFile: BucketFileService;
 };
 
 /** Builds every management service on one transport. */
@@ -109,5 +115,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     project: new ProjectService(transport),
     setup: new SetupService(transport),
     signingKey: new SigningKeyService(transport),
+    bucket: new BucketService(transport),
+    bucketFile: new BucketFileService(transport),
   };
 }

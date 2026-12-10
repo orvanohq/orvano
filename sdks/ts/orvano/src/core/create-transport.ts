@@ -14,7 +14,12 @@ import {
   checkUrl,
 } from "./options.ts";
 import { browserGlobals, isAppRuntime, randomId } from "./runtime.ts";
-import type { ApiCall, Transport, WriteOptions } from "./transport.ts";
+import type {
+  ApiCall,
+  FormValue,
+  Transport,
+  WriteOptions,
+} from "./transport.ts";
 
 const credentialModes = ["omit", "same-origin", "include"] as const;
 
@@ -141,7 +146,7 @@ async function send<T>(
   for (let attempt = 1; ; attempt++) {
     const headers: Record<string, string> = {
       ...call.headers,
-      Accept: "application/json",
+      Accept: call.answer === "binary" ? "*/*" : "application/json",
     };
     if (call.body !== undefined) {
       headers["Content-Type"] = "application/json";
@@ -302,6 +307,29 @@ function buildUrl(base: string, call: ApiCall): string {
 
 const timedOutMark = Symbol("timed out");
 
+/** A `multipart/form-data` body (spec 0041): a `Blob` as a file part, text as text, an object as a JSON part. */
+function formData(
+  form: Readonly<Record<string, FormValue | undefined>>,
+): FormData {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(form)) {
+    if (value === undefined) {
+      continue;
+    }
+    if (typeof value === "string") {
+      data.append(name, value);
+    } else if (value instanceof Blob) {
+      data.append(name, value);
+    } else {
+      data.append(
+        name,
+        new Blob([JSON.stringify(value)], { type: "application/json" }),
+      );
+    }
+  }
+  return data;
+}
+
 async function attemptOnce(
   call: ApiCall,
   url: string,
@@ -327,7 +355,13 @@ async function attemptOnce(
     const init: RequestInit = {
       method: call.method,
       headers,
-      body: call.body === undefined ? undefined : JSON.stringify(call.body),
+      // A form is built again for every attempt; fetch sets its Content-Type with the boundary.
+      body:
+        call.form !== undefined
+          ? formData(call.form)
+          : call.body === undefined
+            ? undefined
+            : JSON.stringify(call.body),
       signal: controller.signal,
     };
     // Only apps have cookies to leave out; some server runtimes refuse the field.
@@ -339,6 +373,9 @@ async function attemptOnce(
     let text: string;
     try {
       response = await settings.fetchFn(url, init);
+      if (call.answer === "binary" && response.ok && response.status !== 204) {
+        return { kind: "body", body: await response.blob() };
+      }
       text = await response.text();
     } catch (failure) {
       if (signal?.aborted) {

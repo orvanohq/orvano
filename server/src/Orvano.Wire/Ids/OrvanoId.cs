@@ -48,6 +48,8 @@ public static class OrvanoId
         Describe<UserIdentityId>(),
         Describe<EmailId>(),
         Describe<MigrationId>(),
+        Describe<BucketId>(),
+        Describe<FileId>(),
     ];
 
     /// <summary>

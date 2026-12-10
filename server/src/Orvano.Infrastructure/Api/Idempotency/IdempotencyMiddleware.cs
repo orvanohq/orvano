@@ -114,6 +114,9 @@ internal sealed partial class IdempotencyMiddleware(
         await using var copy = new CopyingStream(original, settings.MaxStoredBodyBytes);
         response.Body = copy;
 
+        using var heartbeat = context.GetEndpoint()?.Metadata.GetMetadata<StreamedBodyMetadata>() is null
+            ? null
+            : KeepClaimAlive(claimed, settings);
         try
         {
             await next(context).ConfigureAwait(false);
@@ -137,6 +140,26 @@ internal sealed partial class IdempotencyMiddleware(
         else
         {
             await FinishAsync(succeeded: false, () => store.ReleaseAsync(claimed.Id, claimed.Token, CancellationToken.None)).ConfigureAwait(false);
+        }
+    }
+
+    // Spec 0041: while a streamed body is read, move the claim's lock forward every third of ClaimLock, so a retry
+    // waits as idempotency.in_progress instead of taking the claim over. Disposing the timer stops it.
+    private ITimer KeepClaimAlive(ClaimOutcome.Claimed claimed, IdempotencyOptions settings)
+    {
+        var period = settings.ClaimLock / 3;
+        return time.CreateTimer(_ => _ = ExtendOnceAsync(claimed, settings), null, period, period);
+    }
+
+    private async Task ExtendOnceAsync(ClaimOutcome.Claimed claimed, IdempotencyOptions settings)
+    {
+        try
+        {
+            await store.ExtendAsync(claimed.Id, claimed.Token, time.GetUtcNow() + settings.ClaimLock, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is NpgsqlException or TimeoutException or DatabaseNotReadyException or System.Net.Sockets.SocketException)
+        {
+            LogExtendFailed(logger, exception);
         }
     }
 
@@ -243,6 +266,9 @@ internal sealed partial class IdempotencyMiddleware(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "An idempotency key could not be finished; the response is unchanged")]
     private static partial void LogFinishFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "An idempotency key's claim could not be extended while a streamed body was read")]
+    private static partial void LogExtendFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>Writes through to the response and keeps a copy of the first bytes, up to a limit.</summary>

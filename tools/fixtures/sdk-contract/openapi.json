@@ -382,6 +382,152 @@
         ]
       }
     },
+    "/v1/widgets/{widget_id}/picture": {
+      "get": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Download a widget's picture.",
+        "operationId": "widget.get_picture",
+        "parameters": [
+          {
+            "name": "widget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WidgetId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.read",
+        "x-orvano-errors": [
+          "auth.required",
+          "widget.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "get_picture",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Attach a picture to a widget.",
+        "operationId": "widget.attach_picture",
+        "parameters": [
+          {
+            "name": "widget_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WidgetId"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachPictureForm"
+              },
+              "encoding": {
+                "dimensions": {
+                  "contentType": "application/json"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "widget.not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "widgets.write",
+        "x-orvano-errors": [
+          "auth.required",
+          "widget.not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "widget",
+          "method": "attach_picture",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": true,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/widgets/{widget_id}/parts/{part_id}": {
       "get": {
         "tags": [
@@ -905,6 +1051,29 @@
         "type": "string",
         "pattern": "^(acc|usr)_[0-9a-hjkmnp-tv-z]{26}$",
         "description": "An account or a user."
+      },
+      "AttachPictureForm": {
+        "type": "object",
+        "properties": {
+          "picture": {
+            "type": "string",
+            "format": "binary"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label"
+          },
+          "dimensions": {
+            "$ref": "#/components/schemas/Dimensions"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "picture"
+        ],
+        "description": "A picture and what to say about it."
       },
       "CreateGizmoRequest": {
         "type": "object",

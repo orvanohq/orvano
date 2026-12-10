@@ -249,6 +249,24 @@ abstract final class OrvanoErrorCodes {
   /// Service unavailable
   static const String serviceUnavailable = 'service.unavailable';
 
+  /// Bucket not found
+  static const String storageBucketNotFound = 'storage.bucket_not_found';
+
+  /// File not found
+  static const String storageFileNotFound = 'storage.file_not_found';
+
+  /// File too large
+  static const String storageFileTooLarge = 'storage.file_too_large';
+
+  /// File type not allowed
+  static const String storageMimeTypeNotAllowed = 'storage.mime_type_not_allowed';
+
+  /// Storage unavailable
+  static const String storageUnavailable = 'storage.unavailable';
+
+  /// Upload not readable
+  static const String storageUploadInvalid = 'storage.upload_invalid';
+
   /// User has no email
   static const String userEmailMissing = 'user.email_missing';
 

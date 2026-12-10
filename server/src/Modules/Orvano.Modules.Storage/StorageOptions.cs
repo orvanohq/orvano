@@ -1,0 +1,59 @@
+using Microsoft.Extensions.Options;
+
+namespace Orvano.Modules.Storage;
+
+/// <summary>The <c>Storage</c> settings (spec 0041, "Configuration required"), validated at startup.</summary>
+internal sealed class StorageOptions
+{
+    public const string Section = "Storage";
+
+    public const long MiB = 1024L * 1024;
+
+    public const long GiB = 1024L * MiB;
+
+    /// <summary>The folder file bytes live under: an absolute path, default <c>/var/lib/orvano/storage</c> (Compose <c>ORVANO_STORAGE_PATH</c>).</summary>
+    public string RootPath { get; set; } = "/var/lib/orvano/storage";
+
+    /// <summary>The largest file one upload request takes: 1 MiB to 5 GiB, default 100 MiB. Larger files need resumable uploads (44).</summary>
+    public long MaxUploadSize { get; set; } = 100 * MiB;
+
+    /// <summary>The largest <c>max_file_size</c> a bucket may set: 1 MiB to 1 TiB, default 5 GiB.</summary>
+    public long MaxFileSize { get; set; } = 5 * GiB;
+
+    /// <summary>Buckets one project may hold: 1 to 10,000, default 100.</summary>
+    public int MaxBucketsPerProject { get; set; } = 100;
+
+    /// <summary>A new bucket's <c>max_file_size</c> when the create names none: the smaller of 50 MiB and <see cref="MaxFileSize"/>.</summary>
+    public long DefaultBucketFileSize => Math.Min(50 * MiB, MaxFileSize);
+}
+
+/// <summary>Checks the <c>Storage</c> settings.</summary>
+internal sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
+{
+    public ValidateOptionsResult Validate(string? name, StorageOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(options.RootPath) || !Path.IsPathFullyQualified(options.RootPath))
+        {
+            errors.Add($"The setting Storage:RootPath must be an absolute path, not '{options.RootPath}'.");
+        }
+
+        if (options.MaxUploadSize < StorageOptions.MiB || options.MaxUploadSize > 5 * StorageOptions.GiB)
+        {
+            errors.Add("The setting Storage:MaxUploadSize must be between 1048576 (1 MiB) and 5368709120 (5 GiB).");
+        }
+
+        if (options.MaxFileSize < StorageOptions.MiB || options.MaxFileSize > 1024 * StorageOptions.GiB)
+        {
+            errors.Add("The setting Storage:MaxFileSize must be between 1048576 (1 MiB) and 1099511627776 (1 TiB).");
+        }
+
+        if (options.MaxBucketsPerProject is < 1 or > 10_000)
+        {
+            errors.Add("The setting Storage:MaxBucketsPerProject must be between 1 and 10000.");
+        }
+
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+}

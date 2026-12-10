@@ -64,7 +64,7 @@ class {{ c.Name }}{{ c.Extends }} {
 {{~ for e in f.Entries ~}}
           {{ e }},
 {{~ end ~}}
-        },
+        {{ f.Close }},
 {{~ else ~}}
         {{ f.Name }}: {{ f.Value }},
 {{~ end ~}}

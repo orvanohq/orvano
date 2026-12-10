@@ -35,6 +35,7 @@ internal static partial class ContractPostPass
         }
 
         Tags(document);
+        StreamedBodies(document, schemas);
         Prune(document, schemas);
         CloseAndRequire(document, schemas);
         OpenFreeForms(schemas);
@@ -48,6 +49,89 @@ internal static partial class ContractPostPass
         RemoveExtension(document, ContractOperationTransformer.IgnoresIdempotencyExtension);
         RemoveExtension(document, ContractOperationTransformer.WithoutLocationExtension);
         Order(document);
+    }
+
+    // Spec 0041: bytes on the wire. A Stream is an inline binary string (a download's answer, an upload's file part),
+    // never a component; a multipart form's fields are optional but never null, and a field holding a JSON object says
+    // so with its part's content type.
+    private static void StreamedBodies(JsonObject document, JsonObject schemas)
+    {
+        InlineStreams(document);
+        schemas.Remove("Stream");
+        foreach (var (_, _, operation) in ContractLint.Operations(document))
+        {
+            if (operation["requestBody"]?["content"]?["multipart/form-data"] is not JsonObject media
+                || media["schema"]?["$ref"]?.GetValue<string>() is not { } reference
+                || schemas[reference[Schemas.Length..]] is not JsonObject form
+                || form["properties"] is not JsonObject properties)
+            {
+                continue;
+            }
+
+            var encoding = new JsonObject();
+            foreach (var name in properties.Select(p => p.Key).ToList())
+            {
+                var field = NonNull(properties[name]!);
+                properties[name] = field;
+                if (field["$ref"]?.GetValue<string>() is { } fieldReference
+                    && schemas[fieldReference[Schemas.Length..]]?["type"]?.GetValue<string>() == "object")
+                {
+                    encoding[name] = new JsonObject { ["contentType"] = "application/json" };
+                }
+            }
+
+            if (encoding.Count > 0)
+            {
+                media["encoding"] = encoding;
+            }
+        }
+    }
+
+    private static void InlineStreams(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject value:
+                if (value["$ref"]?.GetValue<string>() == Schemas + "Stream")
+                {
+                    value.Remove("$ref");
+                    value["type"] = "string";
+                    value["format"] = "binary";
+                }
+
+                foreach (var (_, child) in value.ToList())
+                {
+                    InlineStreams(child);
+                }
+
+                break;
+            case JsonArray items:
+                foreach (var child in items.ToList())
+                {
+                    InlineStreams(child);
+                }
+
+                break;
+        }
+    }
+
+    // A form field's schema without its null branch.
+    private static JsonNode NonNull(JsonNode field)
+    {
+        if (field["oneOf"] is JsonArray choices && choices.Count == 2
+            && choices.FirstOrDefault(c => c?["type"]?.GetValue<string>() == "null") is { } nullBranch)
+        {
+            return choices.First(c => !ReferenceEquals(c, nullBranch))!.DeepClone();
+        }
+
+        if (field["type"] is JsonArray types && types.Count == 2 && types.Any(t => t?.GetValue<string>() == "null"))
+        {
+            var copy = field.DeepClone().AsObject();
+            copy["type"] = types.First(t => t?.GetValue<string>() != "null")!.GetValue<string>();
+            return copy;
+        }
+
+        return field.DeepClone();
     }
 
     // Spec 0032: a free form object (a row) takes any keys, and says so.

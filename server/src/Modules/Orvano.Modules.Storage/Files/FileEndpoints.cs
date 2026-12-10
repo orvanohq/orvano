@@ -1,0 +1,270 @@
+using System.ComponentModel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.Paging;
+using Orvano.Infrastructure.Permissions;
+using Orvano.Modules.Storage.Access;
+using Orvano.Modules.Storage.Buckets;
+using Orvano.Modules.Storage.Persistence;
+using Orvano.Wire.Api;
+using Orvano.Wire.Errors;
+using Orvano.Wire.Paging;
+
+namespace Orvano.Modules.Storage.Files;
+
+/// <summary>
+/// The file endpoints (spec 0041, "API surface"): seven definitions, each mapped twice, as a <c>client</c> endpoint
+/// under <c>/v1/storage/{bucket}/files</c> (guests allowed, a scope mark) and as a <c>management</c> twin under
+/// <c>/v1/storage/buckets/{bucket}/files</c> (a role mark, agents by scope). The pairs differ only by path, surface,
+/// name and access mark; one handler runs each action, and only <see cref="StorageAccess"/> decides access.
+/// </summary>
+internal static partial class FileEndpoints
+{
+    /// <summary>A list cursor holds a name of up to 1,024 bytes, escaped, plus an ID.</summary>
+    public const int MaxCursorLength = 8 * 1024;
+
+    private const string Multipart = "multipart/form-data";
+
+    private const string Binary = "application/octet-stream";
+
+    /// <summary>One endpoint definition, mapped on both surfaces.</summary>
+    internal sealed record Definition(string Name, string Method, string Pattern, Delegate Handler, bool Change, string Summary, ErrorDefinition[] Errors,
+        Action<RouteHandlerBuilder>? Configure = null);
+
+    private static readonly ErrorDefinition[] ReadErrors =
+        [ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, StorageErrors.BucketNotFound];
+
+    private static readonly ErrorDefinition[] UploadErrors =
+    [
+        ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, StorageErrors.BucketNotFound, StorageErrors.FileTooLarge,
+        StorageErrors.MimeTypeNotAllowed, StorageErrors.UploadInvalid, StorageErrors.Unavailable,
+    ];
+
+    private const string ListFilesTool = """
+        List the files in one storage bucket, ordered by name, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). prefix keeps only names that start with it, matched literally. Each file shows its ID, name, size in bytes, type, SHA-256, owner and metadata; the bytes are not returned. An agent token without admin gets bucket_not_found until bucket rules exist.
+        """;
+
+    /// <summary>The definitions, in the order they map.</summary>
+    public static IReadOnlyList<Definition> Definitions(long maxUploadBody) =>
+    [
+        new("list", "GET", "", ListAsync, false,
+            "List a bucket's files ordered by name, optionally only names starting with a prefix.",
+            ReadErrors, b => b.WithCursorLimit(MaxCursorLength)),
+        new("upload", "POST", "", UploadAsync, true,
+            "Upload a file in one multipart/form-data request: a part named file, and optionally name, metadata (a JSON object) and owner_id.",
+            UploadErrors, b => b.Accepts<UploadFileForm>(Multipart).WithStreamedBody(maxUploadBody)),
+        new("get", "GET", "/{file_id}", GetAsync, false,
+            "Get a file's name, size, type, SHA-256, owner and metadata.",
+            [.. ReadErrors, StorageErrors.FileNotFound]),
+        new("download", "GET", "/{file_id}/content", DownloadAsync, false,
+            "Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304.",
+            [.. ReadErrors, StorageErrors.FileNotFound, StorageErrors.Unavailable],
+            b => b.Produces<Stream>(StatusCodes.Status200OK, Binary)),
+        new("update", "PATCH", "/{file_id}", UpdateAsync, true,
+            "Rename a file, replace its metadata or change its owner. Its bytes stay.",
+            [.. ReadErrors, StorageErrors.FileNotFound]),
+        new("replace", "POST", "/{file_id}/content", ReplaceAsync, true,
+            "Replace a file's bytes with a multipart/form-data body holding only a part named file. Its ID, name, metadata and owner stay.",
+            [.. UploadErrors, StorageErrors.FileNotFound], b => b.Accepts<ReplaceFileForm>(Multipart).WithStreamedBody(maxUploadBody)),
+        new("delete", "DELETE", "/{file_id}", DeleteAsync, true,
+            "Delete a file. Its bytes leave the disk shortly after.",
+            [.. ReadErrors, StorageErrors.FileNotFound]),
+    ];
+
+    /// <summary>Maps the <c>client</c> endpoints under <c>/v1/storage/{bucket}/files</c>.</summary>
+    public static void MapClient(RouteGroupBuilder v1, long maxUploadBody)
+    {
+        var files = v1.MapGroup("/storage/{bucket}/files").WithSurface(ApiSurface.Client).AllowsGuests().RequiresProject();
+        foreach (var definition in Definitions(maxUploadBody))
+        {
+            Map(files, definition, "file.", definition.Errors).RequiresScope(definition.Change ? ApiScopes.StorageWrite : ApiScopes.StorageRead);
+        }
+    }
+
+    /// <summary>Maps the <c>management</c> twins under <c>/v1/storage/buckets/{bucket}/files</c>.</summary>
+    public static void MapManagement(RouteGroupBuilder buckets, long maxUploadBody)
+    {
+        var files = buckets.MapGroup("/{bucket}/files");
+        foreach (var definition in Definitions(maxUploadBody))
+        {
+            var scope = definition.Change ? ApiScopes.StorageWrite : ApiScopes.StorageRead;
+            var builder = Map(files, definition, "bucket_file.", definition.Change ? [.. definition.Errors, AccessErrors.CsrfFailed] : definition.Errors)
+                .RequiresRole(definition.Change ? ApiRole.Developer : ApiRole.Viewer)
+                .AllowsAgents(scope);
+            if (definition.Name == "list")
+            {
+                builder.McpTool("list_files", "List files", ListFilesTool);
+            }
+        }
+    }
+
+    private static RouteHandlerBuilder Map(RouteGroupBuilder group, Definition definition, string prefix, ErrorDefinition[] errors)
+    {
+        var builder = group.MapMethods(definition.Pattern, [definition.Method], definition.Handler)
+            .WithName(prefix + definition.Name)
+            .WithSummary(definition.Summary)
+            .WithErrors(errors);
+        definition.Configure?.Invoke(builder);
+        return builder;
+    }
+
+    private static async Task<Results<Ok<Page<StoredFile>>, ProblemResult>> ListAsync(
+        [FromRoute(Name = "bucket")] string bucketName,
+        PageRequest page,
+        [Description("Only files whose name starts with this text, matched literally (% and _ are not wildcards). At most 1,024 bytes.")][FromQuery(Name = "prefix")] string? prefix,
+        StorageDbContext db,
+        ICallerDatabase callers,
+        CancellationToken cancellationToken)
+    {
+        if (prefix is not null && !FileNames.IsPrefixAllowed(prefix))
+        {
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "prefix", "too_long", $"prefix is at most {FileNames.MaxBytes} bytes of UTF-8."));
+        }
+
+        string? afterName = null;
+        Guid? afterId = null;
+        if (page.AfterKeys(2) is { } keys)
+        {
+            if (keys[0].ValueKind != System.Text.Json.JsonValueKind.String || keys[1].ValueKind != System.Text.Json.JsonValueKind.String
+                || !Wire.Ids.FileId.TryParse(keys[1].GetString(), null, out var id))
+            {
+                throw PageRequest.InvalidCursor();
+            }
+
+            afterName = keys[0].GetString();
+            afterId = id.Value;
+        }
+
+        await using var transaction = await StorageSql.BeginAsync(db, callers, cancellationToken).ConfigureAwait(false);
+        var bucket = await BucketEndpoints.FindAsync(db, bucketName, tracked: false, cancellationToken).ConfigureAwait(false);
+        if (bucket is null || !StorageAccess.CanSee(callers.Caller, bucket) || !StorageAccess.CanRead(callers.Caller, bucket, null))
+        {
+            return BucketEndpoints.NotFound(bucketName);
+        }
+
+        var bucketId = bucket.Id.Value;
+        var rows = await db.Files
+            .FromSql($"""
+                SELECT * FROM storage.files
+                WHERE bucket_id = {bucketId}
+                  AND ({afterName}::text IS NULL OR (name, id) > ({afterName}::text COLLATE "C", {afterId}::uuid))
+                  AND ({prefix}::text IS NULL OR name ^@ ({prefix}::text COLLATE "C"))
+                ORDER BY name COLLATE "C", id
+                LIMIT {page.Limit + 1}
+                """)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(page.ToPage([.. rows.Select(f => StoredFile.From(f, bucket))], f => [f.Name, f.Id.ToString()]));
+    }
+
+    private static async Task<Results<Ok<StoredFile>, ProblemResult>> GetAsync(
+        [FromRoute(Name = "bucket")] string bucketName,
+        [FromRoute(Name = "file_id")] string fileId,
+        StorageDbContext db,
+        ICallerDatabase callers,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await StorageSql.BeginAsync(db, callers, cancellationToken).ConfigureAwait(false);
+        var found = await FileLookup.FindAsync(db, callers.Caller, bucketName, fileId, FileLock.None, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        var (bucket, file) = (found.Bucket!, found.File!);
+        return StorageAccess.CanRead(callers.Caller, bucket, file.OwnerId?.Value)
+            ? TypedResults.Ok(StoredFile.From(file, bucket))
+            : FileLookup.FileNotFound(fileId);
+    }
+
+    private static async Task<Results<FileStreamHttpResult, ProblemResult>> DownloadAsync(
+        [FromRoute(Name = "bucket")] string bucketName,
+        [FromRoute(Name = "file_id")] string fileId,
+        HttpContext context,
+        StorageDbContext db,
+        ICallerDatabase callers,
+        Blobs.IBlobStore blobs,
+        StorageMetrics metrics,
+        ILogger<StorageMetrics> logger,
+        CancellationToken cancellationToken)
+    {
+        FileLookup.Found found;
+        await using (var transaction = await StorageSql.BeginAsync(db, callers, cancellationToken).ConfigureAwait(false))
+        {
+            found = await FileLookup.FindAsync(db, callers.Caller, bucketName, fileId, FileLock.None, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (found.Problem is { } problem)
+        {
+            metrics.Download(StatusCodes.Status404NotFound);
+            return problem;
+        }
+
+        var (bucket, file) = (found.Bucket!, found.File!);
+        if (!StorageAccess.CanRead(callers.Caller, bucket, file.OwnerId?.Value))
+        {
+            metrics.Download(StatusCodes.Status404NotFound);
+            return FileLookup.FileNotFound(fileId);
+        }
+
+        var key = new Blobs.BlobKey(file.ProjectId, bucket.Id, file.BlobId);
+        Stream? stream;
+        try
+        {
+            stream = await blobs.OpenReadAsync(key, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Blobs.BlobStoreUnavailableException exception)
+        {
+            LogUnreadable(logger, file.Id.ToString(), exception);
+            stream = null;
+        }
+
+        if (stream is null)
+        {
+            LogMissing(logger, file.Id.ToString(), bucket.Name);
+            metrics.Download(StatusCodes.Status503ServiceUnavailable);
+            return StorageErrors.Unavailable.Problem($"The bytes of the file {file.Id} cannot be read right now.");
+        }
+
+        DownloadHeaders.Apply(context.Response, file.Name);
+        metrics.Download(StatusCodes.Status200OK);
+        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(file.Sha256)}\"");
+        return TypedResults.Stream(stream, file.MimeType, fileDownloadName: null, lastModified: file.UpdatedAt, entityTag: etag, enableRangeProcessing: true);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The bytes of file {FileId} in bucket {Bucket} are missing from the blob store")]
+    private static partial void LogMissing(ILogger logger, string fileId, string bucket);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The bytes of file {FileId} cannot be read from the blob store")]
+    private static partial void LogUnreadable(ILogger logger, string fileId, Exception exception);
+}
+
+/// <summary>The headers of AC-11, set on every download answer whatever the stored type.</summary>
+internal static class DownloadHeaders
+{
+    public const string ContentSecurityPolicy = "default-src 'none'; sandbox; frame-ancestors 'none'";
+
+    public const string CacheControl = "private, no-cache";
+
+    public static void Apply(HttpResponse response, string name)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        var headers = response.Headers;
+        headers.ContentDisposition = FileNames.ContentDisposition(name);
+        headers.XContentTypeOptions = "nosniff";
+        headers.ContentSecurityPolicy = ContentSecurityPolicy;
+        headers.CacheControl = CacheControl;
+    }
+}

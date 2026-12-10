@@ -8,6 +8,8 @@ export type SeenRequest = {
   readonly body: unknown;
   readonly credentials: string | undefined;
   readonly signal: AbortSignal | undefined;
+  /** A `multipart/form-data` body, as sent (spec 0041); only set when the body was one. */
+  readonly form?: FormData;
 };
 
 /** What a handler answers: a `Response`, an error to throw (no answer), or `"hang"` to wait for the abort. */
@@ -48,6 +50,7 @@ export class FakeFetch {
           : undefined,
       credentials: init?.credentials,
       signal: init?.signal ?? undefined,
+      ...(init?.body instanceof FormData ? { form: init.body } : {}),
     };
     this.requests.push(request);
 

@@ -497,6 +497,33 @@ public static class ContractCases
                     new { op = "update", table = "posts", row_id = row, data = new { title = "First!" }, filter = "title.eq.First" },
                 },
             }), ct),
+            // Spec 0041: buckets and files, the client set with a key and the management twins with the admin.
+            ["bucket.list"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "", admin, project), ct),
+            ["bucket.create"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Post, "", admin, project,
+                new { name = "docs", max_file_size = 1024, allowed_mime_types = new[] { "application/pdf" }, @public = true }), ct),
+            ["bucket.get"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "/photos", admin, project), ct),
+            ["bucket.update"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Patch, "/photos", admin, project, new { @public = true }), ct),
+            ["bucket.delete"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Delete, "/photos", admin, project), ct),
+            ["file.list"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Get, "photos/files?prefix=c&limit=5", key, project), ct),
+            ["file.upload"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Post, "photos/files", key, project,
+                content: StorageTestSupport.Form(StorageTestSupport.Png, name: "dog.png", metadata: "{\"alt\":\"a dog\"}")), ct),
+            ["file.get"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Get, $"photos/files/{file}", key, project), ct),
+            ["file.download"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Get, $"photos/files/{file}/content", key, project), ct),
+            ["file.update"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Patch, $"photos/files/{file}", key, project,
+                new { name = "cats/cat.png", metadata = new { alt = "a cat" }, owner_id = (string?)null }), ct),
+            ["file.replace"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Post, $"photos/files/{file}/content", key, project,
+                content: StorageTestSupport.Form([1, 2, 3], "x.bin", "application/octet-stream")), ct),
+            ["file.delete"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Delete, $"photos/files/{file}", key, project), ct),
+            ["bucket_file.list"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "/photos/files", admin, project), ct),
+            ["bucket_file.upload"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Post, "/photos/files", admin, project,
+                content: StorageTestSupport.Form(StorageTestSupport.Png)), ct),
+            ["bucket_file.get"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, $"/photos/files/{file}", admin, project), ct),
+            ["bucket_file.download"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, $"/photos/files/{file}/content", admin, project), ct),
+            ["bucket_file.update"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Patch, $"/photos/files/{file}", admin, project,
+                new { name = "cat 2.png" }), ct),
+            ["bucket_file.replace"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Post, $"/photos/files/{file}/content", admin, project,
+                content: StorageTestSupport.Form(StorageTestSupport.Png)), ct),
+            ["bucket_file.delete"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Delete, $"/photos/files/{file}", admin, project), ct),
             ["email_message.list"] = EmailMessageCaseAsync,
             ["account_email.list"] = AccountEmailCaseAsync,
             ["account.send_password_reset"] = async (c, ct) =>
@@ -574,6 +601,21 @@ public static class ContractCases
     {
         var admin = await c.AdminAsync(ct);
         return await RowCaseAsync(c, (_, project, row) => request(admin, project, row), ct);
+    }
+
+    /// <summary>A project with the bucket <c>photos</c> holding one file, then the case's call with a storage key (client) or the admin (twins).</summary>
+    private static async Task<HttpResponseMessage> StorageCaseAsync(ContractCaseContext c, Func<string, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, key) = await c.Client.StorageProjectAsync(admin);
+        var file = await c.Client.UploadAsync(key, project, StorageTestSupport.Png, name: "cat.png", metadata: "{\"alt\":\"a cat\"}");
+        return await c.Client.SendAsync(request(key, project, file.GetProperty("id").GetString()!), ct);
+    }
+
+    private static async Task<HttpResponseMessage> StorageTwinCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        return await StorageCaseAsync(c, (_, project, file) => request(admin, project, file), ct);
     }
 
     private static async Task<HttpResponseMessage> EmailMessageCaseAsync(ContractCaseContext c, CancellationToken ct)

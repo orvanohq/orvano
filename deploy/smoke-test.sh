@@ -438,6 +438,36 @@ access_token="$(jq -r .access_token "$WORK/api.body")"
   && "$(jq -r .code "$WORK/api.body")" == auth.session_ended ]] || fail "the signed out token was not refused as auth.session_ended: $(cat "$WORK/api.body")"
 pass "POST /v1/users and /v1/users/{id}/sessions -> 201, GET /v1/auth/session -> 200, refresh -> 200, sign out, then 401 auth.session_ended"
 
+# Spec 0041: in a project of its own (the first one is deleted below), make a bucket as the admin, upload a file with a
+# storage key and download it as an attachment under the sandbox CSP, all through Caddy. AC-12 reads it again after
+# down and up, so the bytes live in the orvano-storage volume.
+[[ "$(api POST /v1/projects "${session_headers[@]}" -H 'Content-Type: application/json' -d '{"name":"smoke-storage"}')" == 201 ]] \
+  || fail "the storage project create did not answer 201: $(cat "$WORK/api.body")"
+storage_project="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST /v1/storage/buckets "${session_headers[@]}" -H "Orvano-Project: $storage_project" -H 'Content-Type: application/json' \
+  -d '{"name":"smoke"}')" == 201 ]] || fail "the bucket create did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $storage_project" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke storage","scopes":["storage.read","storage.write"]}')" == 201 ]] \
+  || fail "the storage key create did not answer 201: $(cat "$WORK/api.body")"
+storage_key="$(jq -r .secret "$WORK/api.body")"
+openssl rand 70000 > "$WORK/upload.bin"
+upload_sha="$(openssl dgst -sha256 -r "$WORK/upload.bin" | cut -d' ' -f1)"
+[[ "$(api POST /v1/storage/smoke/files -H "Authorization: Bearer $storage_key" \
+  -F "file=@$WORK/upload.bin;filename=smoke.bin;type=application/octet-stream" -F 'name=smoke/upload.bin')" == 201 ]] \
+  || fail "the upload did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.size|tostring' "$WORK/api.body") $(jq -r .sha256 "$WORK/api.body")" == "70000 $upload_sha" ]] \
+  || fail "the stored file has the wrong size or hash: $(cat "$WORK/api.body")"
+storage_file="$(jq -r .id "$WORK/api.body")"
+download_matches() { # Downloads the file and checks the bytes and the headers.
+  [[ "$(api GET "/v1/storage/smoke/files/$storage_file/content" -H "Authorization: Bearer $storage_key")" == 200 ]] || return 1
+  [[ "$(openssl dgst -sha256 -r "$WORK/api.body" | cut -d' ' -f1)" == "$upload_sha" ]] || return 1
+  grep -qi '^content-disposition: attachment; filename="upload.bin"' "$WORK/api.headers" || return 1
+  grep -qi "^content-security-policy: default-src 'none'; sandbox" "$WORK/api.headers" || return 1
+  grep -qi '^x-content-type-options: nosniff' "$WORK/api.headers"
+}
+download_matches || fail "the download did not give the same bytes as an attachment under the sandbox CSP: $(head -c 300 "$WORK/api.body")"
+pass "POST /v1/storage/buckets -> 201, upload -> 201 with its SHA-256, download -> the same bytes as an attachment under the CSP"
+
 # Spec 0027: label the user with the server key and find it by label, then read the sign in methods as the admin,
 # all through Caddy.
 [[ "$(api PATCH "/v1/users/$user_id" -H "Authorization: Bearer $auth_key" -H 'Content-Type: application/json' -d '{"labels":["smoke"]}')" == 200 ]] \
@@ -701,5 +731,7 @@ pass "Postgres data survived"
 compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$ROOT_CERT" >/dev/null 2>&1
 [[ "$(openssl x509 -in "$ROOT_CERT" -noout -fingerprint -sha256)" == "$fingerprint_before" ]] || fail "Caddy's root certificate changed"
 pass "Caddy's root certificate survived"
+download_matches || fail "the uploaded file did not survive down and up: $(head -c 300 "$WORK/api.body")"
+pass "the uploaded file survived in the orvano-storage volume"
 
 printf '\nSmoke test passed.\n'

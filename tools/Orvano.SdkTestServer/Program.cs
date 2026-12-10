@@ -62,6 +62,9 @@ if (exitOnStdinClose)
     });
 }
 
+// Spec 0041: file bytes live in a fresh folder of their own, removed on stop.
+var storagePath = Path.Combine(Path.GetTempPath(), $"orvano-sdk-tests-{Guid.NewGuid():N}");
+
 var step = "start";
 await using var containers = new Containers();
 OidcStub? oidc = null;
@@ -93,6 +96,7 @@ try
     {
         ["Auth__OAuth__Google__DiscoveryUrl"] = oidc.DiscoveryUrl(OidcStub.Google),
         ["Auth__OAuth__Apple__DiscoveryUrl"] = oidc.DiscoveryUrl(OidcStub.Apple),
+        ["Storage__RootPath"] = storagePath,
     });
 
     step = "wait for /readyz";
@@ -115,6 +119,10 @@ try
     step = "save the Google and Apple providers";
     Console.WriteLine($"Step: {step}");
     await provisioner.SaveOAuthProvidersAsync(provisioned.Project, oidc, stop.Token);
+
+    step = "create the bucket";
+    Console.WriteLine($"Step: {step}");
+    await provisioner.CreateBucketAsync(provisioned.Project, stop.Token);
 
     step = "mint a CLI token";
     Console.WriteLine($"Step: {step}");
@@ -142,6 +150,7 @@ try
         ["agent_token"] = agentToken,
         ["agent_token_cli"] = agentTokenCli,
         ["agent_token_mcp"] = agentTokenMcp,
+        ["bucket"] = Provisioner.Bucket,
     });
     await File.WriteAllTextAsync(file, json, stop.Token);
     Console.WriteLine($"Ready: {file}");
@@ -182,4 +191,8 @@ finally
     }
 
     File.Delete(file);
+    if (Directory.Exists(storagePath))
+    {
+        Directory.Delete(storagePath, recursive: true);
+    }
 }

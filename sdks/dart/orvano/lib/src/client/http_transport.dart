@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -144,6 +143,8 @@ final class HttpTransport implements Transport {
     // The refresh call (a window) is the one unkeyed change that repeats: inside the server's reuse grace (AC-12).
     final safe =
         window != null || call.method == 'GET' || key != null || call.dryRun;
+    // A stream upload can be read once, so its call is sent once (spec 0041).
+    final once = call.form != null && !call.form!.isReplayable;
     final firstAt = _seams.now();
     var attempts = 0;
     var repeated = false;
@@ -169,6 +170,7 @@ final class HttpTransport implements Transport {
       } on OrvanoException catch (error) {
         if (hooks &&
             !repeated &&
+            !once &&
             call.authenticated &&
             error is OrvanoApiException &&
             error.status == 401) {
@@ -181,7 +183,10 @@ final class HttpTransport implements Transport {
           }
           rethrow;
         }
-        if (!safe || attempts >= _maxAttempts || !isPassingFailure(error)) {
+        if (once ||
+            !safe ||
+            attempts >= _maxAttempts ||
+            !isPassingFailure(error)) {
           rethrow;
         }
         final wait = _retryWait(error, attempts);
@@ -239,27 +244,48 @@ final class HttpTransport implements Transport {
           )
         : const OrvanoAbortedException();
 
-    final request =
-        http.AbortableRequest(
-            call.method,
-            _url(call),
-            abortTrigger: abort.future,
-          )
-          ..followRedirects = false
-          ..headers.addAll(_headers(call, key, bearer));
-    if (call.body != null) {
-      request.bodyBytes = utf8.encode(jsonEncode(call.body));
+    final http.BaseRequest request;
+    Stream<List<int>>? upload;
+    final form = call.form;
+    if (form != null) {
+      // Spec 0041: the multipart body streams with its exact length, which an idempotent upload needs.
+      final encoded = form.encode(_makeBoundary());
+      request =
+          http.AbortableStreamedRequest(
+              call.method,
+              _url(call),
+              abortTrigger: abort.future,
+            )
+            ..followRedirects = false
+            ..headers.addAll(_headers(call, key, bearer))
+            ..headers['Content-Type'] = encoded.contentType
+            ..contentLength = encoded.length;
+      upload = encoded.body;
+    } else {
+      final plain =
+          http.AbortableRequest(
+              call.method,
+              _url(call),
+              abortTrigger: abort.future,
+            )
+            ..followRedirects = false
+            ..headers.addAll(_headers(call, key, bearer));
+      if (call.body != null) {
+        plain.bodyBytes = utf8.encode(jsonEncode(call.body));
+      }
+      request = plain;
     }
 
     final int status;
     final Map<String, String> headers;
     final Uint8List bytes;
     try {
-      final response = await raceAgainst(
-        _client.send(request),
-        abort.future,
-        stopped,
-      );
+      final sent = _client.send(request);
+      if (upload != null && request is http.StreamedRequest) {
+        // A failed read of the upload fails the send, which reports it.
+        unawaited(upload.pipe(request.sink).catchError((Object _) {}));
+      }
+      final response = await raceAgainst(sent, abort.future, stopped);
       status = response.statusCode;
       headers = response.headers;
       bytes = await raceAgainst(
@@ -279,7 +305,7 @@ final class HttpTransport implements Transport {
     } finally {
       timer.cancel();
     }
-    return _read(status, headers, bytes);
+    return _read(status, headers, bytes, binary: call.binaryAnswer);
   }
 
   Uri _url(ApiCall call) {
@@ -297,7 +323,7 @@ final class HttpTransport implements Transport {
     final headers = <String, String>{
       for (final MapEntry(:key, :value) in call.headers.entries)
         if (!own.contains(key.toLowerCase())) key: value,
-      'Accept': 'application/json',
+      'Accept': call.binaryAnswer ? '*/*' : 'application/json',
     };
     if (call.body != null) {
       headers['Content-Type'] = 'application/json';
@@ -321,10 +347,21 @@ final class HttpTransport implements Transport {
   }
 
   /// The decoded answer, or the exception it means.
-  Object? _read(int status, Map<String, String> headers, Uint8List bytes) {
+  Object? _read(
+    int status,
+    Map<String, String> headers,
+    Uint8List bytes, {
+    bool binary = false,
+  }) {
     final requestId = headers['orvano-request-id'];
     if (status >= 200 && status < 300) {
-      if (status == 202 || status == 204 || bytes.isEmpty) {
+      if (status == 202 || status == 204) {
+        return null;
+      }
+      if (binary) {
+        return bytes;
+      }
+      if (bytes.isEmpty) {
         return null;
       }
       try {
@@ -392,6 +429,10 @@ final class HttpTransport implements Transport {
       retryAfter: retryAfter,
     );
   }
+
+  /// A multipart boundary: `orvano-` and 24 random hex characters.
+  String _makeBoundary() =>
+      'orvano-${[for (var i = 0; i < 12; i++) _seams.secureRandom.nextInt(256).toRadixString(16).padLeft(2, '0')].join()}';
 
   /// 16 bytes of the secure random source as 32 lowercase hex characters.
   String _makeKey() => [

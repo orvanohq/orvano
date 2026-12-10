@@ -42,6 +42,14 @@ public sealed class OrvanoAppFactory(
 
     private bool _coverageChecked;
 
+    /// <summary>
+    /// The <c>Storage:RootPath</c> this host keeps file bytes under (spec 0041): a fresh temporary folder per factory,
+    /// deleted on dispose, unless the test sets its own.
+    /// </summary>
+    public string StorageRoot { get; } = settings is not null && settings.TryGetValue("Storage:RootPath", out var root)
+        ? root
+        : Path.Combine(Path.GetTempPath(), "orvano-storage-tests", Guid.NewGuid().ToString("N"));
+
     /// <summary>Why the audit coverage check is off for this host, or <see langword="null"/> while it is on.</summary>
     internal string? AuditCoverageSkipped { get; set; }
 
@@ -163,6 +171,18 @@ public sealed class OrvanoAppFactory(
         }
 
         await base.DisposeAsync();
+        if (settings?.ContainsKey("Storage:RootPath") != true)
+        {
+            try
+            {
+                Directory.Delete(StorageRoot, recursive: true);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // The host never wrote a file.
+            }
+        }
+
         if (missing is { Count: > 0 })
         {
             throw new InvalidOperationException(
@@ -243,6 +263,12 @@ public sealed class OrvanoAppFactory(
         if (!given.ContainsKey("Api:PublicUrl"))
         {
             builder.UseSetting("Api:PublicUrl", TestPublicUrl);
+        }
+
+        // Spec 0041: each host keeps its file bytes in its own temporary folder.
+        if (!given.ContainsKey("Storage:RootPath"))
+        {
+            builder.UseSetting("Storage:RootPath", StorageRoot);
         }
 
         foreach (var (key, value) in given)

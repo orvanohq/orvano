@@ -4,12 +4,14 @@ import 'package:orvano/src/core/core.dart';
 
 import 'services/auth.dart';
 import 'services/contract.dart';
+import 'services/file.dart';
 import 'services/row.dart';
 
 export 'errors.dart';
 export 'models.dart';
 export 'services/auth.dart';
 export 'services/contract.dart';
+export 'services/file.dart';
 export 'services/row.dart';
 
 /// The client services, one per group. The hand written clients extend it.
@@ -18,11 +20,14 @@ base class ClientServices {
   ClientServices(Transport transport)
       : auth = AuthService(transport),
         contract = ContractService(transport),
-        row = RowService(transport);
+        row = RowService(transport),
+        file = FileService(transport);
 
   final AuthService auth;
 
   final ContractService contract;
 
   final RowService row;
+
+  final FileService file;
 }
