@@ -19,3 +19,8 @@ export function migrationsHref(
   }
   return `${databaseNav.migrations.route}?${params.toString()}`;
 }
+
+/** The SQL console's address (spec 0039, AC-20). */
+export function sqlHref(project: string) {
+  return `${databaseNav.sql.route}?${new URLSearchParams({ project }).toString()}`;
+}

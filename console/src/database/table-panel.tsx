@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Plus } from "lucide-react";
+import { History, Plus, SquareTerminal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
@@ -12,13 +12,14 @@ import { databaseNav, normalisePath } from "@/shell/nav";
 
 import { Estimate } from "./estimate";
 import { NewTableDialog } from "./new-table-dialog";
-import { tableHref, migrationsHref } from "./routes";
+import { tableHref, migrationsHref, sqlHref } from "./routes";
 import { useSchema } from "./schema";
 import { estimatesOf, useTableStats } from "./stats";
 
 /**
  * The table panel of every Database page (spec 0034, AC-1; the `TableEditor` mockup's left column): the tables, New
- * table for developers, the schema version, the Migrations link and the note. Below `lg` it stacks above the content.
+ * table for developers, the Migrations link, the SQL console link for developers (spec 0039, AC-20), the schema
+ * version and the note. Below `lg` it stacks above the content.
  */
 export function TablePanel({ project }: { project: string }) {
   const schema = useSchema(project);
@@ -28,6 +29,7 @@ export function TablePanel({ project }: { project: string }) {
   const [creating, setCreating] = useState(false);
   const newButton = useRef<HTMLButtonElement>(null);
   const onMigrations = path === databaseNav.migrations.route;
+  const onSql = path === databaseNav.sql.route;
   const tables = schema.data?.tables ?? [];
   const estimates = estimatesOf(useTableStats(project).data);
 
@@ -65,7 +67,7 @@ export function TablePanel({ project }: { project: string }) {
       ) : (
         <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto lg:max-h-[calc(100svh-18rem)]">
           {tables.map((table) => {
-            const isCurrent = current === table.name && !onMigrations;
+            const isCurrent = current === table.name && !onMigrations && !onSql;
             return (
               <li key={table.name}>
                 <Link
@@ -114,6 +116,21 @@ export function TablePanel({ project }: { project: string }) {
           <History aria-hidden="true" className="size-4" />
           Migrations
         </Link>
+        {canChange && (
+          <Link
+            href={sqlHref(project)}
+            aria-current={onSql ? "page" : undefined}
+            className={cn(
+              "flex h-8 items-center gap-2 rounded-md px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              onSql
+                ? "bg-brand-subtle text-brand-ink"
+                : "text-ink hover:bg-surface-subtle",
+            )}
+          >
+            <SquareTerminal aria-hidden="true" className="size-4" />
+            SQL console
+          </Link>
+        )}
         {schema.data && (
           <p className="px-2 text-caption text-ink-muted">
             {schema.data.version === 0
