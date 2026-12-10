@@ -45,11 +45,19 @@ Spec [0046](../specs/0046-realtime-resume/index.md)
 - [x] Verify it: `/check verify resume after reconnect`
 - [x] Test it: `/test resume after reconnect`
 
-### 52. Realtime in the SDKs · needs a decision
+### 52. Realtime in the SDKs · in-progress
 The hand written socket clients for Dart and TypeScript.
 **Done when:** Dart exposes channels as a `Stream` and TypeScript as a callback or an async iterator; both reconnect and resume on their own; the docs show a `StreamBuilder` example and a React hook.
 **Note:** resume is in the protocol since spec [0046](../specs/0046-realtime-resume/index.md): the SDK clients keep the latest `cursor` from `ready`, `event`, `pong` and `resumed`, ping every 20 to 25 seconds, and after a drop reconnect with jittered backoff, send `auth`, then one `resume` with the cursor and every non room subscription; on `complete: false` they tell the app to fetch again, subscribe room channels after `resumed`, and apply each event once by `event.id`.
-- [ ] Design it (spec): `/architect realtime in the sdks`
+Spec [0048](../specs/0048-realtime-sdks/index.md) · code `sdks/ts/orvano/src/core/realtime/`, `sdks/ts/orvano/src/react/`, `sdks/dart/orvano/lib/src/realtime/`
+- [x] Design it (spec): `/architect realtime in the sdks`
+- [ ] Build it: `/develop realtime in the sdks`
+  - [ ] TypeScript thread and resilience: socket, auth, subscribe, cursor, pings, close codes, backoff, resume, dedupe, renew (AC-1 to AC-11, AC-15, AC-16)
+  - [ ] TypeScript rooms and React: presence, broadcast, `orvano/react`, the Next.js sample (AC-12 to AC-14, AC-17, AC-18)
+  - [ ] Dart and Flutter: the same client on `web_socket`, streams, the lifecycle (AC-1 to AC-16)
+  - [ ] Close: drift tests, docs pages and samples (AC-18, AC-19)
+- [ ] Verify it: `/check verify realtime in the sdks`
+- [ ] Test it: `/test realtime in the sdks` (asked for by the parent session)
 
 ### 53. Realtime console · needs a decision
 A window into what is flowing right now.
