@@ -13,6 +13,8 @@
 
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): `Orvano` and `OrvanoServer` expose `db` (`OrvanoDb`): `db.from('posts')` builds queries on maps, and `db.table(Tables.posts)` builds typed ones through the file `orvano types --lang dart` writes. The sealed `OrvanoException` family adds `OrvanoRowHiddenException`.
 
+> Amended 2026-12-10 by [spec 0048](../0048-realtime-sdks/index.md): `Orvano` and `OrvanoServer` gain `realtime` (`OrvanoRealtime`: channels as broadcast Streams, presence, broadcast, reconnect and resume on their own); `SessionManager` gains the internal `RealtimeAuth`; `Seams` gains `connect` and `timer`. The package gains its second dependency, `web_socket` ("`http` is the only dependency" no longer holds), and the sealed `OrvanoException` family adds `OrvanoRealtimeException`.
+
 ## Summary
 
 This spec builds the hand written heart of the pure Dart `orvano` package: the part that actually sends requests, which spec 0015 left as an empty seam. In client mode (`Orvano`) it signs a user in, keeps both tokens in a storage you can swap (Flutter will plug in secure storage), refreshes the short lived access token before it runs out or when the server says it expired, and signs out locally when the session ends. In server mode (`OrvanoServer`) it sends a server key instead. Every call retries only when a retry cannot do a change twice, turns every error into one sealed exception type, and can be cancelled through an optional `abortTrigger` (a Future that aborts the call when it completes). Generated models gain value equality, the lowest Dart SDK becomes 3.8, and a new .NET tool starts a real Orvano so the Dart tests (and later the TypeScript ones) run against the real server in CI.

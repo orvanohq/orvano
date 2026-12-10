@@ -3,6 +3,8 @@
 **Date**: 2026-12-10
 **Status**: Accepted
 
+> Amended 2026-12-10 by [spec 0048](../0048-realtime-sdks/index.md): handed row 52 is done as written. Both SDKs keep the latest `cursor`, ping every 20 to 25 seconds, resume every data channel after a drop, subscribe rooms again after `resumed`, drop an event whose ID a channel already delivered (the last 1,000), and tell the app to fetch again with a `resync`.
+
 ## Summary
 
 A realtime client that drops its socket (a network blip, a server restart, an expired token it refreshes) can now come back and get the events it missed instead of fetching everything again. Every `event` frame and every `pong` carries a short signed `cursor`; a new connection sends one `resume` message with that cursor and its subscriptions, and the server reads the missed events back from the ordered event log (`core.events`), checks each one exactly like a live event for the caller as it is now, sends them in log order, then says `resumed`. When the gap is longer than about two minutes, or anything the replay cannot cross happened in between (a rules change, a credential ending), the server says so and the client fetches again. For building, this means one new client message and one new server message in `contract/realtime.yaml`, a `cursor` field on `event` and `pong`, a project filtered log read, and no table, no memory buffer and nothing written anywhere.

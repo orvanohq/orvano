@@ -5,6 +5,8 @@
 
 > Amended 2026-12-10 by [spec 0046](../0046-realtime-resume/index.md): handed row 51 is done as written. Rooms are never resumed: a `resume` entry for a `presence.{room}` or `broadcast.{room}` channel answers `realtime.message_invalid` with `field` `channel`, and a client subscribes its rooms again after `resumed`.
 
+> Amended 2026-12-10 by [spec 0048](../0048-realtime-sdks/index.md): handed row 52 is done. Both SDKs open `presence.{room}` and `broadcast.{room}`, track the presence state again after every reconnect, and group members by user (`byUser`). The optional echo and ack are declined: a sender shows its own change locally, and `send` answers whether the frame was sent.
+
 ## Summary
 
 This spec opens the two channels spec 0042 kept back: `presence.{room}` (who is in a room right now, each with a small state object) and `broadcast.{room}` (short messages to everyone in a room, never stored). Who may join a room and who may send to it comes from room rules, one rule per room prefix (the start of a room name, such as `chat` for `chat.42`), using the same principals as table rules; with no rule, only signed in users may join and send. Rules live in a new `realtime.room_rules` table owned by the Realtime module and change only through management endpoints that write an event and an audit row, so the dispatcher applies a rule change at its place in the log. Rooms live in the memory of the process that holds the socket and are gone when it stops; one Orvano process (the shipped Compose setup) sees every room whole, and several processes need the proxy to send a project's sockets to one process.

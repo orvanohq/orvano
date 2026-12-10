@@ -56,7 +56,7 @@ A presence state over 1 KiB, a payload over 8 KiB or any message over 16 KiB (th
 
 ## Status
 
-`realtime.status` is `idle` (no channel open), `connecting`, `connected`, `reconnecting`, `disconnected` (after `disconnect()`) or `failed`; `realtime.on("status", fn)` hears each change and `realtime.error` holds the last drop or stop. `disconnect()` closes the socket and keeps your channels, the cursor and tracked states; `connect()` connects at once and resumes. `close()` (or the client's `dispose()`) closes everything for good. Every error is an `OrvanoRealtimeError` with `code`, `message`, `hint`, `field` and `closeCode`.
+`realtime.status` is `idle` (no channel open), `connecting`, `connected`, `reconnecting`, `disconnected` (after `disconnect()`) or `failed`; `realtime.on("status", fn)` hears each change and `realtime.error` holds the last drop or stop. `disconnect()` closes the socket and keeps your channels, the cursor and tracked states; `connect()` connects at once and resumes. `close()` (or a user client's `dispose()`) closes everything for good. Every error is an `OrvanoRealtimeError` with `code`, `message`, `hint`, `field` and `closeCode`.
 
 ## Reconnecting and the credential
 
