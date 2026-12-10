@@ -113,7 +113,8 @@ internal sealed partial class RealtimeDispatcher(
                 return false;
             }
 
-            if (++_rounds % TailCheckEvery == 0)
+            // The first round with events checks too, then every few rounds.
+            if (_rounds++ % TailCheckEvery == 0)
             {
                 var tail = await log.GetTailAsync(cancellationToken).ConfigureAwait(false);
                 if (tail > _position + 1)

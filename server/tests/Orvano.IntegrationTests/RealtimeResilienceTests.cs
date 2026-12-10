@@ -1,0 +1,147 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Orvano.Contracts;
+using Orvano.Modules.Realtime.Connections;
+using Orvano.Wire.Api;
+using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.PermissionTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>Spec 0042, AC-16 to AC-18: backpressure, the dispatcher's resets, the clean stop and log silence.</summary>
+public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private static readonly object AnyNotes = SetRules("notes", read: ["any"], create: ["users"]);
+
+    [Fact]
+    public async Task A_client_that_stops_reading_is_closed_and_never_delays_the_others()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string> { ["Realtime:SendQueueMessages"] = "10" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, AnyNotes);
+        await host.StartRealtimeAsync();
+
+        var (reader, _) = await host.SignedInAsync(project, null);
+        await using (reader)
+        {
+            await reader.SubscribeAsync("notes", "db.notes");
+            var stuck = new ScriptedWebSocket();
+            var run = await RunScriptedAsync(host, project, stuck);
+            stuck.Send(new { type = "auth" });
+            Assert.Equal("ready", (await stuck.NextAsync()).GetProperty("type").GetString());
+            stuck.Send(new { type = "subscribe", id = "notes", channel = "db.notes" });
+            Assert.Equal("subscribed", (await stuck.NextAsync()).GetProperty("type").GetString());
+            stuck.Stall();
+
+            for (var i = 0; i < 25; i++)
+            {
+                await client.InsertAsync(key, project, "notes", new { title = $"note {i}" });
+            }
+
+            await host.DeliverAsync();
+            for (var i = 0; i < 25; i++)
+            {
+                var (_, row) = await reader.ExpectEventAsync();
+                Assert.Equal($"note {i}", row.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+            }
+
+            // The stalled send holds its connection until the grace runs out, then the socket is cut.
+            await run.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+            Assert.True(stuck.Aborted);
+            Assert.Equal(1, host.Connections().Count);
+        }
+    }
+
+    [Fact]
+    public async Task A_log_trimmed_past_the_dispatcher_or_a_head_below_it_closes_every_socket_with_4011()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, AnyNotes);
+        await host.StartRealtimeAsync();
+        var cursors = await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM core.event_cursors", Cancel);
+
+        var (first, _) = await host.SignedInAsync(project, null);
+        await using (first)
+        {
+            await first.SubscribeAsync("notes", "db.notes");
+            var position = host.Dispatcher().Position;
+            for (var i = 0; i < 3; i++)
+            {
+                await client.InsertAsync(key, project, "notes", new { title = $"lost {i}" });
+            }
+
+            await host.Services.GetRequiredService<Orvano.Infrastructure.Events.OutboxRelayService>().RelayOnceAsync(Cancel);
+            await ExecuteAsync(postgres.SuperuserFor(owner), "DELETE FROM core.events WHERE position <= $1", Cancel, position + 2);
+            await host.DeliverAsync();
+
+            await first.ExpectErrorAsync("realtime.restarting");
+            Assert.Equal(4011, await first.ExpectCloseAsync());
+        }
+
+        var (second, _) = await host.SignedInAsync(project, null);
+        await using (second)
+        {
+            await ExecuteAsync(postgres.SuperuserFor(owner), "UPDATE core.event_log_state SET last_position = last_position - 1", Cancel);
+            await host.DeliverAsync();
+            await second.ExpectErrorAsync("realtime.restarting");
+            Assert.Equal(4011, await second.ExpectCloseAsync());
+        }
+
+        // The dispatcher holds no bookmark.
+        Assert.Equal(cursors, await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM core.event_cursors", Cancel));
+    }
+
+    [Fact]
+    public async Task A_clean_stop_closes_with_1001_and_no_log_line_holds_a_token_filter_or_row()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, AnyNotes);
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        var (_, watcher) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead, ApiScopes.DatabaseRead], "Watcher");
+        await host.StartRealtimeAsync();
+
+        var (asUser, _) = await host.SignedInAsync(project, user.AccessToken);
+        var (asKey, _) = await host.SignedInAsync(project, watcher);
+        await using (asUser)
+        await using (asKey)
+        {
+            await asUser.SubscribeAsync("mine", "db.notes", new Dictionary<string, object> { ["title"] = "filter-secret-value" });
+            await asKey.SubscribeAsync("all", "db.notes");
+            await client.InsertAsync(key, project, "notes", new { title = "row-secret-value" });
+            await host.DeliverAsync();
+            await asKey.ExpectEventAsync();
+
+            await using var refused = await host.ConnectAsync(project);
+            await refused.SendAsync(new { type = "auth", token = "ork_" + new string('7', 48) });
+            await refused.ExpectErrorAsync("api_key.invalid");
+
+            host.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+            Assert.Equal(1001, await asUser.ExpectCloseAsync());
+            Assert.Equal(1001, await asKey.ExpectCloseAsync());
+        }
+
+        var logged = string.Join('\n', host.Logs.Entries.Select(e => e.Message + " " + e.Exception));
+        foreach (var secret in new[] { user.AccessToken, watcher, "ork_" + new string('7', 48), "filter-secret-value", "row-secret-value" })
+        {
+            Assert.DoesNotContain(secret, logged, StringComparison.Ordinal);
+        }
+    }
+
+    // Runs a connection over a scripted socket the way the endpoint does, after the upgrade.
+    private static async Task<Task> RunScriptedAsync(OrvanoAppFactory host, string project, ScriptedWebSocket socket)
+    {
+        var summary = await host.Services.GetRequiredService<IProjectDirectory>().FindAsync(ProjectId.Parse(project, null), Cancel);
+        var connection = new RealtimeConnection(summary!, null, host.Services.GetRequiredService<ConnectionServices>());
+        Assert.Equal(SlotRefusal.None, host.Connections().TryOpen(connection));
+        connection.Attach(socket);
+        return Task.Run(() => connection.RunAsync(CancellationToken.None), CancellationToken.None);
+    }
+}
