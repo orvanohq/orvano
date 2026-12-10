@@ -15,7 +15,7 @@ Spec [0041](../specs/0041-buckets-files/index.md) · code `server/src/Modules/Or
   - [x] The rest of the surface: bucket list, update, delete; file list, get, update, replace, delete; jobs, sweep, cleanup, dry run, idempotency (AC-4, AC-5, AC-12 to AC-16, AC-18)
   - [x] SDKs and MCP: generator shapes, transports, regenerated packages, tools (AC-20, AC-21)
   - [x] Close: Compose, Dockerfile, docs page and sample (AC-19, AC-22)
-- [ ] Verify it: `/check verify buckets & files`
+- [x] Verify it: `/check verify buckets & files`
 - [ ] Test it: `/test buckets & files` (path traversal, limits and headers, asked for by the parent session)
 
 ### 43. Storage permissions & signed URLs · needs a decision · Beta
