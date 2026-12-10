@@ -179,6 +179,10 @@ public static class AuthModule
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<CliTokenIdentifyStage>(), order: 110);
         // Spec 0016: after the cookie stage, before the key stage (150) and the project stage (200).
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<UserTokenIdentifyStage>(), order: 120);
+
+        // Spec 0042: the stage's checks, shared with the realtime socket through ICredentialCheck.
+        services.AddSingleton<AccessTokenCheck>();
+        services.AddSingleton<ICredentialCheck, UserCredentialCheck>();
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<AuthorizeStage>(), order: 100);
         return services;
     }

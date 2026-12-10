@@ -140,3 +140,14 @@ public static class CredentialErrors
     /// <summary>Every code here, for registration.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } = [.. KeyRefusals, ProjectMismatch];
 }
+
+/// <summary>Reads a refusal's <c>Retry-After</c> header back as a wait, for a credential check outside a request (spec 0042).</summary>
+public static class CredentialRetry
+{
+    /// <summary>The seconds in <c>Retry-After</c>, or <see langword="null"/>.</summary>
+    public static TimeSpan? Of(IReadOnlyDictionary<string, string>? headers) =>
+        headers is not null && headers.TryGetValue(Orvano.Wire.Api.ApiHeaders.RetryAfter, out var value)
+            && int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+            ? TimeSpan.FromSeconds(seconds)
+            : null;
+}

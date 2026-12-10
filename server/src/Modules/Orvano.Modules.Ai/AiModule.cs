@@ -42,6 +42,10 @@ public static class AiModule
         services.AddSingleton<AgentTokenLookup>();
         services.AddSingleton<AgentTokenTouch>();
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<AgentTokenIdentifyStage>(), order: 160);
+
+        // Spec 0042: the stage's checks, shared with the realtime socket through ICredentialCheck.
+        services.AddSingleton<AgentTokenCheck>();
+        services.AddSingleton<Orvano.Contracts.ICredentialCheck, AgentCredentialCheck>();
         services.AddEvents(AgentTokenCreated.Definition, AgentTokenRevoked.Definition);
         services.AddErrors([.. AiErrors.All]);
         services.AddEventConsumer<AiIssuersConsumer>();

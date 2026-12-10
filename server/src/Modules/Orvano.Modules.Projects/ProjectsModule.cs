@@ -78,6 +78,10 @@ public static class ProjectsModule
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ClientIpForwardingStage>(), order: 50);
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<ForwardingRefusalStage>(), order: 50);
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ApiKeyIdentifyStage>(), order: 150);
+
+        // Spec 0042: the stage's checks, shared with the realtime socket through ICredentialCheck.
+        services.AddSingleton<ApiKeyCheck>();
+        services.AddSingleton<Orvano.Contracts.ICredentialCheck, ApiKeyCredentialCheck>();
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<ProjectIdentifyStage>(), order: 200);
         services.AddApiStage(ApiStage.Authorize, app => app.UseMiddleware<ProjectAuthorizeStage>(), order: 200);
         services.AddErrors([.. ProjectsErrors.All]);
