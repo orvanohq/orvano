@@ -11,7 +11,7 @@ Set up once (recommended): free ports 80, 443 and 3100, then run `tools/alpha-ga
 - [x] `<scratch>/server/digests.txt` lists both Orvano images, Postgres and Caddy (every image `docker compose config --images` names) → AC-3
 - [x] Run `server-up.sh 0.3.0-gate.local --bundle … --domain http://localhost --dir <scratch>/server` again → it refuses (with the stack still up, the port check answers first: "port 80 is already in use") → AC-3
 - [x] `server-up.sh 0.3.0-gate.local --domain http://example.com` → refused in one line before any download → AC-3
-- [ ] A bundle whose bytes differ from `SHA256SUMS` (live path only; `--bundle` skips the sums, so the local run cannot reach it) → stops before writing anything → AC-3
+- [x] A bundle whose bytes differ from `SHA256SUMS` (the download path, with a stub `curl` serving the real bundle and a wrong sum: "does not match SHA256SUMS", exit 1, no folder and no container) → stops before writing anything → AC-3
 
 ## The gate run (local)
 
@@ -31,7 +31,7 @@ Set up once (recommended): free ports 80, 443 and 3100, then run `tools/alpha-ga
 - [x] A coding agent with only `gate.ts mcp` and the goal "add an optional due date to the notes table" lists the tools, plans and applies a `datetime` column, and `describe_schema` shows it → AC-13
 - [x] `gate.ts token revoke --out <run folder> --id agt_…` → `204`, and a later `gate.ts mcp list` with that token prints one line with `401` `agent_token.revoked` → AC-13
 - [x] `docs/reviews/2026-12-09-gate-private-alpha-local.md` holds the report and the agent transcript, with no secret → AC-15
-- [ ] `local.sh down` → no `orvano-gate` container or volume is left, the scratch folder and the two image tags are gone → AC-12
+- [x] `local.sh down` → no `orvano-gate` container or volume is left, the scratch folder and the two image tags are gone → AC-12
 
 ## Known gaps page
 
