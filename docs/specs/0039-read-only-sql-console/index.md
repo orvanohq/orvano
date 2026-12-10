@@ -1,7 +1,7 @@
 # 0039. Read only SQL console: one query at a time on a per project login that can only read, inside a read only transaction with a timeout and caps
 
 **Date**: 2026-12-09
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
