@@ -279,7 +279,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
         Assert.Equal(
-            ["account.create_session", "account.reset_password", "account.send_password_reset", "auth.get_jwks", "auth.refresh_session", "auth.reset_password", "auth.send_magic_link", "auth.send_passcode", "auth.send_password_reset", "auth.sign_in_with_id_token", "auth.sign_in_with_magic_link", "auth.sign_in_with_oauth", "auth.sign_in_with_passcode", "auth.sign_in_with_password", "auth.sign_up_with_password", "auth.start_oauth", "auth.verify_email", "cli_login.exchange", "cli_login.start", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "setup.claim", "setup.get_status"],
+            ["account.create_session", "account.reset_password", "account.send_password_reset", "auth.get_jwks", "auth.refresh_session", "auth.reset_password", "auth.send_magic_link", "auth.send_passcode", "auth.send_password_reset", "auth.sign_in_with_id_token", "auth.sign_in_with_magic_link", "auth.sign_in_with_oauth", "auth.sign_in_with_passcode", "auth.sign_in_with_password", "auth.sign_up_with_password", "auth.start_oauth", "auth.verify_email", "cli_login.exchange", "cli_login.start", "contract.get_errors", "contract.get_events", "contract.get_openapi", "invitation.accept", "invitation.preview", "realtime.connect", "setup.claim", "setup.get_status"],
             AnonymousOperations(host));
 
         // A planted anonymous endpoint is caught.
