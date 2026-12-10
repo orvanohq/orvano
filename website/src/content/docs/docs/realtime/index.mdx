@@ -65,12 +65,12 @@ An access token lives 15 minutes. Before `expires_at`, refresh the session as us
 
 The `id` is yours (up to 64 letters, digits, `_` or `-`), unique on the connection. The answer is `subscribed` with the same `id`, or an `error` with that `id`. `{"type": "unsubscribe", "id": "room"}` ends it.
 
-| Channel               | What it carries                                     | Who may subscribe                                                                                                                |
-| --------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `db.{table}`          | Row events of one table, with an optional filter    | Anyone; a key or agent token also needs `database.read`                                                                          |
-| `db.{table}.{row_id}` | Row events of one row (its ID a lowercase UUID)     | The same as `db.{table}`                                                                                                         |
-| `storage.{bucket}`    | File events of one bucket                           | A key, or an agent token with `admin`, holding `storage.read`; others get `realtime.channel_not_found` until bucket rules arrive |
-| `account`             | The signed in user's own account and session events | End users only                                                                                                                   |
+| Channel               | What it carries                                     | Who may subscribe                                                                                                                                           |
+| --------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db.{table}`          | Row events of one table, with an optional filter    | Anyone; a key or agent token also needs `database.read`                                                                                                     |
+| `db.{table}.{row_id}` | Row events of one row (its ID a lowercase UUID)     | The same as `db.{table}`                                                                                                                                    |
+| `storage.{bucket}`    | File events of one bucket                           | A key or an agent token holding `storage.read`, or a user or guest the bucket's `read` rule can let read some file; others get `realtime.channel_not_found` |
+| `account`             | The signed in user's own account and session events | End users only                                                                                                                                              |
 
 A table that does not exist and a table whose read rules are empty for you answer the same, `realtime.channel_not_found`. Whether a row with an ID exists is never checked.
 
@@ -117,7 +117,7 @@ One message carries every subscription of the connection the event matched. Even
 - `db.row.created` carries the row, `db.row.updated` the row and `changed` (the columns that changed), and `db.row.deleted` only the row's `id`.
 - `db.row.left` tells a subscriber who could read a row that it moved to an owner they cannot read. It carries only the `id`, whatever the filter.
 - An event over 64 KiB is sent with only the row's `id` and `"truncated": true`; read the row with the [Rows API](/docs/database/rows/).
-- A `storage.{bucket}` subscription carries `storage.file.created` and `storage.file.updated` with the file (the same fields the [file endpoints](/docs/storage/buckets-files/) answer; updated adds `content_replaced`), and `storage.file.deleted` with only `file_id`, `bucket` and `bucket_id`. Deleting the bucket ends the subscription with `unsubscribed` and the reason `realtime.channel_gone`; a bucket made again under the same name needs a new subscribe.
+- A `storage.{bucket}` subscription carries `storage.file.created` and `storage.file.updated` with the file (the same fields the [file endpoints](/docs/storage/buckets-files/) answer; updated adds `content_replaced`), and `storage.file.deleted` with only `file_id`, `bucket` and `bucket_id`. A user or guest gets a file's event only when the bucket's `read` rule lets them read that file then; when an owner move takes a file away from them they get `storage.file.left` with `file_id`, `bucket` and `bucket_id` instead (see [File permissions and links](/docs/storage/permissions/)). Deleting the bucket, or a rules change that closes it to the subscriber, ends the subscription with `unsubscribed` and the reason `realtime.channel_gone`; a bucket made again under the same name needs a new subscribe.
 - The `account` channel carries `user.updated`, `user.email_verified`, `user.password_changed`, `user.identity_linked`, `user.identity_removed`, `user_session.created` and `user_session.ended` for your user only. The session events never carry a session ID; `current` says whether the event is about this connection's own session.
 - No event carries the actor.
 

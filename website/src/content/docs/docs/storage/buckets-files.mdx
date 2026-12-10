@@ -13,13 +13,10 @@ What Orvano knows about a file (its name, size, type, SHA-256 fingerprint, owner
 
 ## Who can use files
 
-In this release, files are for your server and your team:
-
 - A **server API key** with `storage.read` (list, get, download) and `storage.write` (upload, update, replace, delete).
 - A **member** in the console: viewers read, developers change. Only developers and admins manage buckets.
-- An **agent token** with the same storage scopes. An agent can create and change buckets, but never delete one.
-
-App users and guests get `404` `storage.bucket_not_found` for now: every bucket is closed to them. Per bucket rules, an owner rule, public buckets and signed links that expire come with storage permissions. The `public` flag is stored today and starts to matter then.
+- An **agent token** with the same storage scopes. An agent can create and change buckets, but never delete one, and without the `admin` scope it may not set a bucket's rules or `public`.
+- Your app's **users and guests**, as far as the bucket's rules allow. A new bucket's rules are empty, so it is closed to them (`404` `storage.bucket_not_found`) until you open it. See [File permissions and links](/docs/storage/permissions/) for the rules, the owner rule, public buckets and signed links.
 
 ## Buckets
 
@@ -39,7 +36,7 @@ Create a bucket as a developer with `POST /v1/storage/buckets` and `Orvano-Proje
 | `name`               | 1 to 63 lowercase letters, digits, `-` and `_`, starting with a letter or digit. `buckets` is reserved. Unique in the project, and it never changes |
 | `max_file_size`      | Bytes, from 1 up to the server's `Storage:MaxFileSize` (5 GiB by default). Default 50 MiB                                                           |
 | `allowed_mime_types` | Up to 100 types such as `application/pdf`, or a family such as `image/*`. Empty accepts every type                                                  |
-| `public`             | `false` by default                                                                                                                                  |
+| `public`             | `false` by default. `true` serves every file by a plain link with no credential                                                                     |
 
 A project holds up to 100 buckets (`storage.bucket_limit_reached`). Change the limit, the types or the flag with `PATCH /v1/storage/buckets/{bucket}`; files already stored stay. Deleting a bucket deletes its files; the bytes leave the disk shortly after.
 

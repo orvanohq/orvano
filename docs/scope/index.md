@@ -63,7 +63,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 40 | Release pipeline | M3 | done |
 | 41 | Gate: private alpha | M3 | in-progress |
 | 42 | Buckets & files | M4 | done |
-| 43 | Storage permissions & signed URLs | M4 | planned |
+| 43 | Storage permissions & signed URLs | M4 | in-progress |
 | 44 | Resumable uploads | M4 | planned |
 | 45 | S3 compatible storage | M4 | planned |
 | 46 | Image transforms | M4 | planned |
@@ -131,15 +131,15 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Foundation](foundation.md): features 1 to 4 · 4 of 4 done
 - [Platform core](platform.md): features 7 to 16, 29, 59 · 11 of 12 done
 - [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 6 of 6 done
-- [Database](database.md): features 30 to 35, 37 · 5 of 7 done
-- [Storage](storage.md): features 42 to 48 · 0 of 7 done
-- [Realtime](realtime.md): features 49 to 53 · 0 of 5 done
+- [Database](database.md): features 30 to 35, 37 · 7 of 7 done
+- [Storage](storage.md): features 42 to 48 · 2 of 7 done
+- [Realtime](realtime.md): features 49 to 53 · 1 of 5 done
 - [Functions](functions.md): features 54 to 58, 60, 61 · 0 of 7 done
 - [Webhooks](webhooks.md): features 62, 63 · 0 of 2 done
 - [Sites](sites.md): features 81 to 85 · 0 of 5 done
 - [Email](email.md): features 19, 64, 65, 102 · 2 of 4 done
-- [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 0 of 11 done
-- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 4 of 6 done
+- [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 2 of 11 done
+- [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 5 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 1 of 6 done
 - [Console](console.md): features 5, 86 to 89 · 1 of 5 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 1 of 4 done
