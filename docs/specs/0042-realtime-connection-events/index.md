@@ -228,7 +228,7 @@ public sealed record CheckedCredential(
 - A credential of another project is refused with `project.mismatch` (keys, agents) or `auth.token_invalid` (an access token, whose project is in its claims). An agent token's issuer must still hold at least `viewer`; a dry run only agent may connect (realtime changes nothing).
 - `ExpiresAt` is: for an access token the earliest of its `exp`, the signing key's `retires_at` when set, the session's `expires_at` and `last_refreshed_at` plus `Auth:UserSessions:IdleTimeout` (the same values `UserSession.IsExpired` reads), because a session that runs out writes no event; for a key and an agent token their `expires_at`.
 - `Scopes` is the credential's full scope list; `PermissionCaller.For` reads `admin` from it, as `CallerDatabase` does.
-- `CredentialCheckParityTests` runs each refusal case (malformed, bad signature, expired, unknown or retired signing key, ended session, blocked user, deleted user, revoked or expired key, revoked or expired agent token, another project, an `orl_` token) through a `/v1` request and through `ICredentialCheck`, and both refuse with the same code.
+- `CredentialCheckParityTests` runs each refusal case (malformed, bad signature, expired, unknown or retired signing key, ended session, blocked user, deleted user, revoked or expired key, revoked or expired agent token, another project) through a `/v1` request and through `ICredentialCheck`, and both refuse with the same code. An `orl_` token is the one exception: no check owns it, so the socket answers `auth.token_invalid`, while REST accepts the token and refuses the `client` route with `auth.forbidden`; the handshake tests pin the socket's answer.
 
 ### Permission check
 
