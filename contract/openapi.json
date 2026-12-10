@@ -32241,6 +32241,1717 @@
         ]
       }
     },
+    "/v1/storage/buckets/{bucket}/uploads": {
+      "post": {
+        "tags": [
+          "bucket_upload"
+        ],
+        "summary": "Create a resumable upload (tus 1.0.0 creation): Upload-Length is the file's size, Upload-Metadata its name, type, metadata and owner. Then send its bytes with append.",
+        "operationId": "bucket_upload.create",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/UploadLength"
+          },
+          {
+            "$ref": "#/components/parameters/UploadMetadata"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumableUpload"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-Offset"
+              },
+              "Upload-Expires": {
+                "$ref": "#/components/headers/Upload-Expires"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required, storage.upload_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.bucket_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "storage.upload_limit_reached",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-OffsetOptional"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "storage.file_too_large",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "storage.mime_type_not_allowed",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "storage.unavailable",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-tus": true,
+        "x-orvano-agent-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.bucket_not_found",
+          "storage.file_too_large",
+          "storage.mime_type_not_allowed",
+          "storage.permission_denied",
+          "storage.tus_version_unsupported",
+          "storage.unavailable",
+          "storage.upload_invalid",
+          "storage.upload_limit_reached"
+        ],
+        "x-orvano-sdk": {
+          "group": "bucket_upload",
+          "method": "create",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      }
+    },
+    "/v1/storage/buckets/{bucket}/uploads/{upload_id}": {
+      "get": {
+        "tags": [
+          "bucket_upload"
+        ],
+        "summary": "Get a resumable upload as JSON: its offset, length and expiry, and the file it became once every byte arrived.",
+        "operationId": "bucket_upload.get",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumableUpload"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.upload_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "bucket_upload",
+          "method": "get",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "bucket_upload"
+        ],
+        "summary": "Send the next chunk of a resumable upload (tus 1.0.0): the raw bytes as application/offset+octet-stream, starting at Upload-Offset. The chunk that brings it to its length makes the file.",
+        "operationId": "bucket_upload.append",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/UploadOffset"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/offset+octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "*/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-Offset"
+              },
+              "Upload-Expires": {
+                "$ref": "#/components/headers/Upload-Expires"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required, storage.upload_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.bucket_not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "storage.upload_finished, storage.upload_offset_mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-OffsetOptional"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "storage.file_too_large",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "storage.mime_type_not_allowed, storage.upload_media_type",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "storage.upload_busy",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "storage.unavailable",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-tus": true,
+        "x-orvano-agent-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.bucket_not_found",
+          "storage.file_too_large",
+          "storage.mime_type_not_allowed",
+          "storage.permission_denied",
+          "storage.tus_version_unsupported",
+          "storage.unavailable",
+          "storage.upload_busy",
+          "storage.upload_finished",
+          "storage.upload_invalid",
+          "storage.upload_media_type",
+          "storage.upload_not_found",
+          "storage.upload_offset_mismatch"
+        ],
+        "x-orvano-sdk": {
+          "group": "bucket_upload",
+          "method": "append",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "bucket_upload"
+        ],
+        "summary": "Cancel an unfinished resumable upload (tus 1.0.0 termination): its bytes are deleted.",
+        "operationId": "bucket_upload.cancel",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Csrf"
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "storage.upload_finished",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-OffsetOptional"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "storage.upload_busy",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-tus": true,
+        "x-orvano-agent-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.csrf_failed",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.tus_version_unsupported",
+          "storage.upload_busy",
+          "storage.upload_finished",
+          "storage.upload_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "bucket_upload",
+          "method": "cancel",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      },
+      "head": {
+        "tags": [
+          "bucket_upload"
+        ],
+        "summary": "Ask how many bytes of a resumable upload are stored (tus 1.0.0): Upload-Offset, Upload-Length and Upload-Expires, and Orvano-File-Id once it is a file.",
+        "operationId": "bucket_upload.head",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-Offset"
+              },
+              "Upload-Length": {
+                "$ref": "#/components/headers/Upload-Length"
+              },
+              "Upload-Expires": {
+                "$ref": "#/components/headers/Upload-Expires"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "developer",
+        "x-orvano-tus": true,
+        "x-orvano-agent-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.tus_version_unsupported",
+          "storage.upload_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "bucket_upload",
+          "method": "head",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      }
+    },
     "/v1/storage/files/{project_id}/{bucket}/{file_id}": {
       "get": {
         "tags": [
@@ -34371,6 +36082,1673 @@
         "x-orvano-sdk": {
           "group": "file",
           "method": "sign_url",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/storage/{bucket}/uploads": {
+      "post": {
+        "tags": [
+          "upload"
+        ],
+        "summary": "Create a resumable upload (tus 1.0.0 creation): Upload-Length is the file's size, Upload-Metadata its name, type, metadata and owner. Then send its bytes with append.",
+        "operationId": "upload.create",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/UploadLength"
+          },
+          {
+            "$ref": "#/components/parameters/UploadMetadata"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumableUpload"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-Offset"
+              },
+              "Upload-Expires": {
+                "$ref": "#/components/headers/Upload-Expires"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required, storage.upload_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.bucket_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "storage.upload_limit_reached",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-OffsetOptional"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "storage.file_too_large",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "storage.mime_type_not_allowed",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "storage.unavailable",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-tus": true,
+        "x-orvano-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.bucket_not_found",
+          "storage.file_too_large",
+          "storage.mime_type_not_allowed",
+          "storage.permission_denied",
+          "storage.tus_version_unsupported",
+          "storage.unavailable",
+          "storage.upload_invalid",
+          "storage.upload_limit_reached"
+        ],
+        "x-orvano-sdk": {
+          "group": "upload",
+          "method": "create",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/storage/{bucket}/uploads/{upload_id}": {
+      "get": {
+        "tags": [
+          "upload"
+        ],
+        "summary": "Get a resumable upload as JSON: its offset, length and expiry, and the file it became once every byte arrived.",
+        "operationId": "upload.get",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumableUpload"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.upload_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "upload",
+          "method": "get",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "upload"
+        ],
+        "summary": "Send the next chunk of a resumable upload (tus 1.0.0): the raw bytes as application/offset+octet-stream, starting at Upload-Offset. The chunk that brings it to its length makes the file.",
+        "operationId": "upload.append",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/UploadOffset"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/offset+octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "*/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-Offset"
+              },
+              "Upload-Expires": {
+                "$ref": "#/components/headers/Upload-Expires"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required, storage.upload_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.bucket_not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "storage.upload_finished, storage.upload_offset_mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-OffsetOptional"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "storage.file_too_large",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "storage.mime_type_not_allowed, storage.upload_media_type",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "storage.upload_busy",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "storage.unavailable",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-tus": true,
+        "x-orvano-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.bucket_not_found",
+          "storage.file_too_large",
+          "storage.mime_type_not_allowed",
+          "storage.permission_denied",
+          "storage.tus_version_unsupported",
+          "storage.unavailable",
+          "storage.upload_busy",
+          "storage.upload_finished",
+          "storage.upload_invalid",
+          "storage.upload_media_type",
+          "storage.upload_not_found",
+          "storage.upload_offset_mismatch"
+        ],
+        "x-orvano-sdk": {
+          "group": "upload",
+          "method": "append",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "upload"
+        ],
+        "summary": "Cancel an unfinished resumable upload (tus 1.0.0 termination): its bytes are deleted.",
+        "operationId": "upload.cancel",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          },
+          {
+            "$ref": "#/components/parameters/DryRun"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "storage.upload_finished",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-OffsetOptional"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "storage.upload_busy",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-tus": true,
+        "x-orvano-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.dry_run_only",
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.tus_version_unsupported",
+          "storage.upload_busy",
+          "storage.upload_finished",
+          "storage.upload_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "upload",
+          "method": "cancel",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "head": {
+        "tags": [
+          "upload"
+        ],
+        "summary": "Ask how many bytes of a resumable upload are stored (tus 1.0.0): Upload-Offset, Upload-Length and Upload-Expires, and Orvano-File-Id once it is a file.",
+        "operationId": "upload.head",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TusResumable"
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Upload-Offset": {
+                "$ref": "#/components/headers/Upload-Offset"
+              },
+              "Upload-Length": {
+                "$ref": "#/components/headers/Upload-Length"
+              },
+              "Upload-Expires": {
+                "$ref": "#/components/headers/Upload-Expires"
+              },
+              "Orvano-File-Id": {
+                "$ref": "#/components/headers/Orvano-File-Id"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.upload_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "storage.tus_version_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              },
+              "Tus-Version": {
+                "$ref": "#/components/headers/Tus-Version"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Tus-Resumable": {
+                "$ref": "#/components/headers/Tus-Resumable"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-tus": true,
+        "x-orvano-scope": "storage.write",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.tus_version_unsupported",
+          "storage.upload_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "upload",
+          "method": "head",
           "surface": "client",
           "pagination": "none",
           "idempotency_key": false,
@@ -36680,6 +40058,12 @@
           "type": "string"
         }
       },
+      "Orvano-File-Id": {
+        "description": "The file the finished upload became (fil_...). Only once every byte arrived.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "Orvano-Request-Id": {
         "description": "The request's ID. Quote it when you report a problem.",
         "required": true,
@@ -36707,6 +40091,47 @@
       },
       "Retry-After": {
         "description": "Whole seconds to wait before trying again.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Tus-Resumable": {
+        "description": "The tus version the server speaks: 1.0.0. On every answer of a tus operation.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Tus-Version": {
+        "description": "The tus versions the server supports: 1.0.0.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Upload-Expires": {
+        "description": "When the upload expires unless more bytes arrive, an RFC 9110 date.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Upload-Length": {
+        "description": "The upload's total size in bytes.",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Upload-Offset": {
+        "description": "The bytes of the upload stored so far. Send the next chunk from here.",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Upload-OffsetOptional": {
+        "description": "The bytes of the upload stored so far, when the answer concerns an upload the caller may move.",
         "schema": {
           "type": "integer"
         }
@@ -36776,6 +40201,45 @@
         "schema": {
           "type": "string",
           "pattern": "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        }
+      },
+      "TusResumable": {
+        "name": "Tus-Resumable",
+        "in": "header",
+        "required": true,
+        "description": "The tus version the client speaks. Must be 1.0.0, else the answer is 412 storage.tus_version_unsupported.",
+        "schema": {
+          "type": "string",
+          "const": "1.0.0"
+        }
+      },
+      "UploadLength": {
+        "name": "Upload-Length",
+        "in": "header",
+        "required": true,
+        "description": "The file's total size in bytes: 1 to 19 digits, no sign, no leading zero.",
+        "schema": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,18})$"
+        }
+      },
+      "UploadMetadata": {
+        "name": "Upload-Metadata",
+        "in": "header",
+        "description": "Comma separated key and base64 value pairs, at most 32 KiB: name (else filename), filetype (else type), metadata (a JSON object) and owner_id. Other keys are ignored.",
+        "schema": {
+          "type": "string",
+          "maxLength": 32768
+        }
+      },
+      "UploadOffset": {
+        "name": "Upload-Offset",
+        "in": "header",
+        "required": true,
+        "description": "Where this chunk starts: the upload's current offset, as HEAD answers it.",
+        "schema": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,18})$"
         }
       }
     },
@@ -40630,6 +44094,61 @@
         "pattern": "^req_[0-9a-hjkmnp-tv-z]{26}$",
         "type": "string"
       },
+      "ResumableUpload": {
+        "required": [
+          "id",
+          "bucket",
+          "bucket_id",
+          "name",
+          "length",
+          "offset",
+          "expires_at",
+          "created_at",
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UploadId"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "bucket_id": {
+            "$ref": "#/components/schemas/BucketId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "file": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StoredFile"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "RollApiKeyRequest": {
         "type": "object",
         "properties": {
@@ -42032,6 +45551,10 @@
         },
         "additionalProperties": false
       },
+      "UploadId": {
+        "pattern": "^upl_[0-9a-hjkmnp-tv-z]{26}$",
+        "type": "string"
+      },
       "UserBody": {
         "required": [
           "id",
@@ -42386,6 +45909,9 @@
       "name": "bucket_file"
     },
     {
+      "name": "bucket_upload"
+    },
+    {
       "name": "cli_login"
     },
     {
@@ -42453,6 +45979,9 @@
     },
     {
       "name": "transaction"
+    },
+    {
+      "name": "upload"
     },
     {
       "name": "user"

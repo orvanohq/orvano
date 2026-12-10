@@ -535,6 +535,16 @@ public static class ContractCases
                 content: StorageTestSupport.Form(StorageTestSupport.Png)), ct),
             ["bucket_file.delete"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Delete, $"/photos/files/{file}", admin, project), ct),
             // Spec 0043: signing a link on both surfaces, and fetching a signed link with no credential.
+            ["upload.create"] = async (c, ct) => await UploadCaseAsync(c, (key, project, location) => UploadTestSupport.Create(key, project, 100, UploadTestSupport.Metadata(("filename", "b.bin"))), ct),
+            ["upload.head"] = async (c, ct) => await UploadCaseAsync(c, (key, project, location) => UploadTestSupport.On(HttpMethod.Head, location, key, project), ct),
+            ["upload.append"] = async (c, ct) => await UploadCaseAsync(c, (key, project, location) => UploadTestSupport.Append(location, key, project, 0, new byte[10]), ct),
+            ["upload.cancel"] = async (c, ct) => await UploadCaseAsync(c, (key, project, location) => UploadTestSupport.On(HttpMethod.Delete, location, key, project), ct),
+            ["upload.get"] = async (c, ct) => await UploadCaseAsync(c, (key, project, location) => UploadTestSupport.On(HttpMethod.Get, location, key, project), ct),
+            ["bucket_upload.create"] = async (c, ct) => await UploadTwinCaseAsync(c, (admin, project, location) => UploadTestSupport.CreateAsMember(admin, project, 100, UploadTestSupport.Metadata(("filename", "b.bin"))), ct),
+            ["bucket_upload.head"] = async (c, ct) => await UploadTwinCaseAsync(c, (admin, project, location) => ProjectTestSupport.InProject(HttpMethod.Head, location, admin, project).Tus(), ct),
+            ["bucket_upload.append"] = async (c, ct) => await UploadTwinCaseAsync(c, (admin, project, location) => TwinAppend(admin, project, location), ct),
+            ["bucket_upload.cancel"] = async (c, ct) => await UploadTwinCaseAsync(c, (admin, project, location) => ProjectTestSupport.InProject(HttpMethod.Delete, location, admin, project).Tus(), ct),
+            ["bucket_upload.get"] = async (c, ct) => await UploadTwinCaseAsync(c, (admin, project, location) => ProjectTestSupport.InProject(HttpMethod.Get, location, admin, project), ct),
             ["file.sign_url"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Get, $"photos/files/{file}/url?expires_in=600", key, project), ct),
             ["bucket_file.sign_url"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, $"/photos/files/{file}/url", admin, project), ct),
             ["file.serve"] = async (c, ct) =>
@@ -668,6 +678,33 @@ public static class ContractCases
     {
         var admin = await c.AdminAsync(ct);
         return await StorageCaseAsync(c, (_, project, file) => request(admin, project, file), ct);
+    }
+
+    /// <summary>A storage project with an open 100 byte upload made by the key (client) or the admin (twins), then the case's call on it.</summary>
+    private static async Task<HttpResponseMessage> UploadCaseAsync(ContractCaseContext c, Func<string, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, key) = await c.Client.StorageProjectAsync(admin);
+        var (location, _) = await c.Client.CreateUploadAsync(key, project, 100);
+        return await c.Client.SendAsync(request(key, project, location), ct);
+    }
+
+    private static async Task<HttpResponseMessage> UploadTwinCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var (project, _) = await c.Client.StorageProjectAsync(admin);
+        using var created = await c.Client.SendAsync(UploadTestSupport.CreateAsMember(admin, project, 100, UploadTestSupport.Metadata(("filename", "b.bin"))), ct);
+        Assert.Equal(System.Net.HttpStatusCode.Created, created.StatusCode);
+        return await c.Client.SendAsync(request(admin, project, created.Headers.Location!.OriginalString), ct);
+    }
+
+    private static HttpRequestMessage TwinAppend(TestSession admin, string project, string location)
+    {
+        var append = ProjectTestSupport.InProject(HttpMethod.Patch, location, admin, project).Tus();
+        append.Headers.TryAddWithoutValidation("Upload-Offset", "0");
+        append.Content = new ByteArrayContent(new byte[10]);
+        append.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/offset+octet-stream");
+        return append;
     }
 
     private static async Task<HttpResponseMessage> EmailMessageCaseAsync(ContractCaseContext c, CancellationToken ct)

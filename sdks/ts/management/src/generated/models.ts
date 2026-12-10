@@ -693,6 +693,18 @@ export type ReplaceFileForm = {
 
 export type RequestId = `req_${string}`;
 
+export type ResumableUpload = {
+  id: UploadId;
+  bucket: string;
+  bucket_id: BucketId;
+  name: string;
+  length: number;
+  offset: number;
+  expires_at: string;
+  created_at: string;
+  file: StoredFile | null;
+};
+
 export type RollApiKeyRequest = {
   grace_period_seconds?: number | null;
 };
@@ -985,6 +997,8 @@ export type UploadFileForm = {
   metadata?: FileMetadata;
   owner_id?: UserId;
 };
+
+export type UploadId = `upl_${string}`;
 
 export type User = {
   id: UserId;

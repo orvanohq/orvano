@@ -76,6 +76,49 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "uploads",
+                schema: "storage",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    bucket_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    creator_type = table.Column<string>(type: "text", nullable: false),
+                    creator_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: false, collation: "C"),
+                    declared_type = table.Column<string>(type: "text", nullable: true),
+                    owner_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    metadata = table.Column<string>(type: "jsonb", nullable: false, defaultValueSql: "'{}'::jsonb"),
+                    length = table.Column<long>(type: "bigint", nullable: false),
+                    received = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
+                    state = table.Column<string>(type: "text", nullable: false),
+                    file_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    lease_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    lease_until = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_uploads", x => x.id);
+                    table.CheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account')");
+                    table.CheckConstraint("ck_uploads_file_id", "(state = 'finished') = (file_id IS NOT NULL)");
+                    table.CheckConstraint("ck_uploads_length", "length >= 0");
+                    table.CheckConstraint("ck_uploads_metadata", "jsonb_typeof(metadata) = 'object'");
+                    table.CheckConstraint("ck_uploads_name", "octet_length(name) BETWEEN 1 AND 1024");
+                    table.CheckConstraint("ck_uploads_received", "received >= 0 AND received <= length");
+                    table.CheckConstraint("ck_uploads_state", "state IN ('receiving', 'finished')");
+                    table.ForeignKey(
+                        name: "fk_uploads_buckets_bucket_id",
+                        column: x => x.bucket_id,
+                        principalSchema: "storage",
+                        principalTable: "buckets",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "ux_buckets_project_id_name",
                 schema: "storage",
@@ -102,9 +145,36 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                 column: "blob_id",
                 unique: true);
 
-            // Spec 0041: both tables sit behind the project wall; their leading project_id indexes serve it.
+            migrationBuilder.CreateIndex(
+                name: "ix_uploads_bucket_id",
+                schema: "storage",
+                table: "uploads",
+                column: "bucket_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_uploads_expires_at",
+                schema: "storage",
+                table: "uploads",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_uploads_project_id",
+                schema: "storage",
+                table: "uploads",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_uploads_receiving_creator",
+                schema: "storage",
+                table: "uploads",
+                columns: new[] { "project_id", "creator_type", "creator_id" },
+                filter: "state = 'receiving'");
+
+            // Spec 0041: both tables sit behind the project wall; their leading project_id indexes serve it. Spec 0045 adds
+            // the resumable uploads, walled the same way.
             migrationBuilder.EnableProjectWall("storage", "buckets");
             migrationBuilder.EnableProjectWall("storage", "files");
+            migrationBuilder.EnableProjectWall("storage", "uploads");
         }
 
         /// <inheritdoc />
@@ -112,6 +182,10 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
         {
             migrationBuilder.DropTable(
                 name: "files",
+                schema: "storage");
+
+            migrationBuilder.DropTable(
+                name: "uploads",
                 schema: "storage");
 
             migrationBuilder.DropTable(

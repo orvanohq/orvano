@@ -6,6 +6,7 @@ import { AuthService } from "../client/services/auth.ts";
 import { ContractService } from "../client/services/contract.ts";
 import { FileService } from "../client/services/file.ts";
 import { RowService } from "../client/services/row.ts";
+import { UploadService } from "../client/services/upload.ts";
 import { AgentTokenServerService } from "./services/agent-token.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
 import { TransactionServerService } from "./services/transaction.ts";
@@ -15,6 +16,7 @@ export * from "../client/services/auth.ts";
 export * from "../client/services/contract.ts";
 export * from "../client/services/file.ts";
 export * from "../client/services/row.ts";
+export * from "../client/services/upload.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
 export * from "./services/transaction.ts";
@@ -32,6 +34,7 @@ export type ServerServices = {
   readonly transaction: TransactionServerService;
   readonly row: RowService;
   readonly file: FileService;
+  readonly upload: UploadService;
   readonly user: UserServerService;
 };
 
@@ -45,6 +48,7 @@ export function createServerServices(transport: Transport): ServerServices {
     transaction: new TransactionServerService(transport),
     row: new RowService(transport),
     file: new FileService(transport),
+    upload: new UploadService(transport),
     user: new UserServerService(transport),
   };
 }

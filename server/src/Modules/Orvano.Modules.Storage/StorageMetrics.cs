@@ -14,6 +14,9 @@ internal sealed class StorageMetrics
     private readonly Counter<long> _sweepRemoved;
     private readonly Counter<long> _urlsSigned;
     private readonly Counter<long> _urlsServed;
+    private readonly Counter<long> _resumableUploads;
+    private readonly Histogram<long> _resumableBytes;
+    private readonly Counter<long> _resumableAppends;
 
     public StorageMetrics(IMeterFactory meterFactory)
     {
@@ -25,6 +28,9 @@ internal sealed class StorageMetrics
         _blobsDeleted = meter.CreateCounter<long>("orvano.storage.blobs.deleted", description: "Blobs and folders removed by storage.delete_blobs and storage.forget_project.");
         _sweepRemoved = meter.CreateCounter<long>("orvano.storage.sweep.removed", description: "Orphan blobs and stale temporary files the daily sweep removed.");
         _urlsSigned = meter.CreateCounter<long>("orvano.storage.urls.signed", description: "Signed file links made (spec 0043).");
+        _resumableUploads = meter.CreateCounter<long>("orvano.storage.resumable.uploads", description: "Resumable uploads (spec 0045), by outcome: created, finished, cancelled, refused or expired.");
+        _resumableBytes = meter.CreateHistogram<long>("orvano.storage.resumable.appended.bytes", unit: "By", description: "The bytes each resumable upload chunk stored.");
+        _resumableAppends = meter.CreateCounter<long>("orvano.storage.resumable.appends", description: "Resumable upload chunks, by answer status.");
         _urlsServed = meter.CreateCounter<long>("orvano.storage.urls.served", description: "Requests to file links, by kind (plain or signed) and status: 200, 403 for an expired link, 404 or 503.");
     }
 
@@ -38,6 +44,23 @@ internal sealed class StorageMetrics
 
     public void UrlServed(string kind, int status) =>
         _urlsServed.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("status", status));
+
+    public void Resumable(string outcome, long count = 1)
+    {
+        if (count > 0)
+        {
+            _resumableUploads.Add(count, new KeyValuePair<string, object?>("outcome", outcome));
+        }
+    }
+
+    public void Appended(long bytes, int status)
+    {
+        _resumableAppends.Add(1, new KeyValuePair<string, object?>("status", status));
+        if (bytes > 0)
+        {
+            _resumableBytes.Record(bytes);
+        }
+    }
 
     public void BlobsDeleted(long count)
     {

@@ -21,7 +21,7 @@ public sealed class ReaderTests
     {
         var contract = ReadReal();
 
-        Assert.Equal(165, contract.Operations.Count);
+        Assert.Equal(167, contract.Operations.Count);
         Assert.All(contract.Operations, o => Assert.Equal($"{o.Group}.{o.Method}", o.Id));
     }
 
@@ -540,5 +540,35 @@ public sealed class ReaderTests
             p => p.Pointer.Contains(ListPointer, StringComparison.Ordinal));
         HasProblem(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-url"] = "yes"), ListPointer + "/x-orvano-url",
             "x-orvano-url must be true when present.");
+    }
+
+    [Fact]
+    public void Reader_skips_a_tus_operation_accepts_head_only_on_one_and_refuses_a_mark_that_is_not_true()
+    {
+        var real = ReadReal().Operations;
+        Assert.DoesNotContain(real, o => o.Id is "upload.create" or "upload.head" or "upload.append" or "upload.cancel" or "bucket_upload.append");
+        Assert.Contains(real, o => o.Id == "upload.get");
+        Assert.Contains(real, o => o.Id == "bucket_upload.get");
+
+        Assert.DoesNotContain(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-tus"] = true),
+            p => p.Pointer.Contains(ListPointer, StringComparison.Ordinal));
+        HasProblem(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-tus"] = "yes"), ListPointer + "/x-orvano-tus",
+            "x-orvano-tus must be true when present.");
+
+        // HEAD is read only on a tus operation.
+        static void AddHead(System.Text.Json.Nodes.JsonObject document, bool tus)
+        {
+            var head = Operation(document, Widgets, "get").DeepClone().AsObject();
+            head["operationId"] = "widget.head";
+            if (tus)
+            {
+                head["x-orvano-tus"] = true;
+            }
+
+            document["paths"]![Widgets]!["head"] = head;
+        }
+
+        Assert.DoesNotContain(ReadChanged(d => AddHead(d, tus: true)), p => p.Pointer.Contains("/head", StringComparison.Ordinal));
+        HasProblem(ReadChanged(d => AddHead(d, tus: false)), "/paths/~1v1~1widgets/head", "head is not accepted in a path item.");
     }
 }

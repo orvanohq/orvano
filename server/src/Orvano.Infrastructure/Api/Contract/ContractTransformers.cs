@@ -145,6 +145,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
 
     internal const string UrlExtension = "x-orvano-url";
 
+    /// <summary>Set on a tus 1.0.0 operation (spec 0045): its headers are its interface and no SDK method wraps it. Kept in the contract.</summary>
+    internal const string TusExtension = "x-orvano-tus";
+
     /// <summary>The scope a key needs to call the operation, or <c>none</c> (spec 0013). Kept in the contract.</summary>
     internal const string ScopeExtension = "x-orvano-scope";
 
@@ -205,6 +208,11 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (metadata.OfType<Conventions.WebSocketMetadata>().Any())
         {
             operation.Extensions[WebSocketExtension] = new JsonNodeExtension(JsonValue.Create(true));
+        }
+
+        if (metadata.OfType<Conventions.TusMetadata>().Any())
+        {
+            operation.Extensions[TusExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }
 
         if (metadata.OfType<Conventions.ServedByUrlMetadata>().Any())

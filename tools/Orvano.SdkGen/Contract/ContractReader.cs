@@ -42,7 +42,7 @@ internal sealed partial class ContractReader
     private static readonly HashSet<string> OperationKeys =
     [
         "operationId", "summary", "description", "tags", "x-orvano-sdk", "x-orvano-errors", "x-orvano-role", "x-orvano-scope", "x-orvano-agent-scope", "x-mcp",
-        "x-orvano-websocket", "x-orvano-url", "security", "parameters", "requestBody", "responses",
+        "x-orvano-websocket", "x-orvano-url", "x-orvano-tus", "security", "parameters", "requestBody", "responses",
     ];
 
     private static readonly HashSet<string> HintKeys = ["group", "method", "surface", "pagination", "idempotency_key", "dry_run", "secret_response"];
@@ -369,7 +369,9 @@ internal sealed partial class ContractReader
                     continue;
                 }
 
-                if (!HttpMethods.Contains(key))
+                // A tus HEAD (spec 0045) is the one other method, and only on an operation the reader skips.
+                var tusHead = key == "head" && operationNode is JsonObject headOperation && headOperation["x-orvano-tus"] is not null;
+                if (!HttpMethods.Contains(key) && !tusHead)
                 {
                     Problem(_openApi, pointer, $"{key} is not accepted in a path item.");
                     continue;
@@ -446,6 +448,18 @@ internal sealed partial class ContractReader
             if (link is not JsonValue flag || !flag.TryGetValue<bool>(out var on) || !on)
             {
                 Problem(_openApi, pointer + "/x-orvano-url", "x-orvano-url must be true when present.");
+            }
+
+            return null;
+        }
+
+        // A tus 1.0.0 operation (spec 0045: upload.create, head, append, cancel) speaks headers and raw bytes: the SDKs'
+        // hand written resumable sender calls it, so no generated method does.
+        if (operation["x-orvano-tus"] is { } tus)
+        {
+            if (tus is not JsonValue flag || !flag.TryGetValue<bool>(out var on) || !on)
+            {
+                Problem(_openApi, pointer + "/x-orvano-tus", "x-orvano-tus must be true when present.");
             }
 
             return null;

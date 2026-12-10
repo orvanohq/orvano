@@ -6,6 +6,7 @@ import '../client/services/auth.dart';
 import '../client/services/contract.dart';
 import '../client/services/file.dart';
 import '../client/services/row.dart';
+import '../client/services/upload.dart';
 import 'services/agent_token.dart';
 import 'services/api_key.dart';
 import 'services/transaction.dart';
@@ -16,6 +17,7 @@ export '../client/services/auth.dart';
 export '../client/services/contract.dart';
 export '../client/services/file.dart';
 export '../client/services/row.dart';
+export '../client/services/upload.dart';
 export 'errors.dart';
 export 'models.dart';
 export 'services/agent_token.dart';
@@ -34,6 +36,7 @@ base class ServerServices {
         transaction = TransactionServerService(transport),
         row = RowService(transport),
         file = FileService(transport),
+        upload = UploadService(transport),
         user = UserServerService(transport);
 
   final AgentTokenServerService agentToken;
@@ -49,6 +52,8 @@ base class ServerServices {
   final RowService row;
 
   final FileService file;
+
+  final UploadService upload;
 
   final UserServerService user;
 }

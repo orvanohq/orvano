@@ -6,6 +6,7 @@ import 'services/auth.dart';
 import 'services/contract.dart';
 import 'services/file.dart';
 import 'services/row.dart';
+import 'services/upload.dart';
 
 export 'errors.dart';
 export 'models.dart';
@@ -13,6 +14,7 @@ export 'services/auth.dart';
 export 'services/contract.dart';
 export 'services/file.dart';
 export 'services/row.dart';
+export 'services/upload.dart';
 
 /// The client services, one per group. The hand written clients extend it.
 base class ClientServices {
@@ -21,7 +23,8 @@ base class ClientServices {
       : auth = AuthService(transport),
         contract = ContractService(transport),
         row = RowService(transport),
-        file = FileService(transport);
+        file = FileService(transport),
+        upload = UploadService(transport);
 
   final AuthService auth;
 
@@ -30,4 +33,6 @@ base class ClientServices {
   final RowService row;
 
   final FileService file;
+
+  final UploadService upload;
 }

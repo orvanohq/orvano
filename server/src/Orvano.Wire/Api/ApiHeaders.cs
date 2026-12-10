@@ -57,12 +57,38 @@ public static class ApiHeaders
     /// <summary>The W3C trace state header that travels with <see cref="TraceParent"/>.</summary>
     public const string TraceState = "tracestate";
 
-    /// <summary>The request headers a browser may send across origins (CORS, spec 0012).</summary>
-    public static IReadOnlyList<string> AllowedRequestHeaders { get; } =
-        ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project, TraceParent, TraceState, "Range", "If-None-Match"];
+    /// <summary>The tus protocol version a resumable upload request sends and every tus answer carries (spec 0045).</summary>
+    public const string TusResumable = "Tus-Resumable";
 
-    /// <summary>The response headers a browser may read across origins (CORS, spec 0012).</summary>
+    /// <summary>The tus versions the server speaks, on a <c>412</c> (spec 0045).</summary>
+    public const string TusVersion = "Tus-Version";
+
+    /// <summary>A resumable upload's total size in bytes (spec 0045).</summary>
+    public const string UploadLength = "Upload-Length";
+
+    /// <summary>A resumable upload's metadata, tus form: comma separated <c>key base64value</c> pairs (spec 0045).</summary>
+    public const string UploadMetadata = "Upload-Metadata";
+
+    /// <summary>The bytes of a resumable upload stored so far, or where a chunk starts (spec 0045).</summary>
+    public const string UploadOffset = "Upload-Offset";
+
+    /// <summary>When an unfinished resumable upload expires, an RFC 9110 date (spec 0045).</summary>
+    public const string UploadExpires = "Upload-Expires";
+
+    /// <summary>The file a finished resumable upload became (spec 0045).</summary>
+    public const string FileId = "Orvano-File-Id";
+
+    /// <summary>The one tus version Orvano speaks.</summary>
+    public const string TusProtocolVersion = "1.0.0";
+
+    /// <summary>The request headers a browser may send across origins (CORS, spec 0012; the tus headers, spec 0045).</summary>
+    public static IReadOnlyList<string> AllowedRequestHeaders { get; } =
+        ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project, TraceParent, TraceState, "Range", "If-None-Match",
+            TusResumable, UploadLength, UploadMetadata, UploadOffset];
+
+    /// <summary>The response headers a browser may read across origins (CORS, spec 0012; the tus headers, spec 0045).</summary>
     public static IReadOnlyList<string> ExposedResponseHeaders { get; } =
         [RequestId, RateLimitLimit, RateLimitRemaining, RateLimitReset, RetryAfter, Location, IdempotencyReplayed, DryRun,
-            "Content-Disposition", "ETag", "Last-Modified", "Content-Range", "Accept-Ranges"];
+            "Content-Disposition", "ETag", "Last-Modified", "Content-Range", "Accept-Ranges",
+            TusResumable, TusVersion, UploadOffset, UploadLength, UploadExpires, FileId];
 }

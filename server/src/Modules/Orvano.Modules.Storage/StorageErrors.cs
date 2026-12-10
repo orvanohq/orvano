@@ -9,6 +9,8 @@ internal static class StorageErrors
 
     private const string PermissionsDocs = "/docs/storage/permissions/";
 
+    private const string UploadsDocs = "/docs/storage/resumable-uploads/";
+
     public static readonly ErrorDefinition BucketNotFound = new("storage.bucket_not_found", 404, "Bucket not found",
         "The project has no bucket with this name, or its rules let you do nothing with its files. A bucket with no rules is open only to server keys, project members and agents with admin.",
         "List the project's buckets. A bucket name is lowercase letters, digits, _ and -.",
@@ -30,8 +32,8 @@ internal static class StorageErrors
         Docs);
 
     public static readonly ErrorDefinition FileTooLarge = new("storage.file_too_large", 413, "File too large",
-        "The file is over the limit for one upload: the smaller of the bucket's max_file_size and the instance's Storage:MaxUploadSize.",
-        "Send a smaller file, or raise the bucket's max_file_size.",
+        "The file is over the limit for one upload: the smaller of the bucket's max_file_size and the instance's Storage:MaxUploadSize, or for a resumable upload the smaller of max_file_size and Storage:MaxFileSize. A chunk longer than the bytes still missing is refused too.",
+        "Send a smaller file, use a resumable upload for a large one, or raise the bucket's max_file_size.",
         Docs);
 
     public static readonly ErrorDefinition MimeTypeNotAllowed = new("storage.mime_type_not_allowed", 415, "File type not allowed",
@@ -59,7 +61,45 @@ internal static class StorageErrors
         "Ask your app for a new link (file.sign_url). A link lasts at most Storage:SignedUrls:MaxLifetime.",
         PermissionsDocs);
 
+    public static readonly ErrorDefinition UploadNotFound = new("storage.upload_not_found", 404, "Upload not found",
+        "No unfinished or recently finished upload with this ID belongs to you in this bucket. It may have expired, been cancelled, been made by another caller, or never existed. A tus client reads this as: start a new upload.",
+        "Create a new upload with POST and send the file from its first byte. An upload lives 24 hours after its last chunk unless the instance sets Storage:Uploads:IdleLifetime.",
+        UploadsDocs);
+
+    public static readonly ErrorDefinition UploadOffsetMismatch = new("storage.upload_offset_mismatch", 409, "Wrong upload offset",
+        "The chunk's Upload-Offset is not where the upload stands. The answer's Upload-Offset header says how many bytes are stored.",
+        "Ask HEAD for the upload's offset and send the rest of the file from there.",
+        UploadsDocs);
+
+    public static readonly ErrorDefinition UploadFinished = new("storage.upload_finished", 409, "Upload already finished",
+        "Every byte of this upload arrived and it is a file now; the Orvano-File-Id header names it. A retried last chunk lands here.",
+        "Read the upload (GET) for its file, or use the file ID in Orvano-File-Id. To remove the file, delete the file.",
+        UploadsDocs);
+
+    public static readonly ErrorDefinition UploadLimitReached = new("storage.upload_limit_reached", 409, "Too many open uploads",
+        "Too many unfinished uploads are open: yours in this project (Storage:Uploads:MaxPerCaller), the project's (Storage:Uploads:MaxPerProject), or their declared bytes (Storage:Uploads:MaxPendingBytesPerProject).",
+        "Finish or cancel an open upload, or wait for abandoned ones to expire.",
+        UploadsDocs);
+
+    public static readonly ErrorDefinition UploadBusy = new("storage.upload_busy", 423, "Upload busy",
+        "Another request is writing to this upload right now. One chunk at a time is written to an upload.",
+        "Wait for the other request to end (Retry-After), ask HEAD for the offset, and continue from there.",
+        UploadsDocs);
+
+    public static readonly ErrorDefinition TusVersionUnsupported = new("storage.tus_version_unsupported", 412, "tus version not supported",
+        "A resumable upload request must send Tus-Resumable: 1.0.0, the one tus version Orvano speaks (the Tus-Version header lists it).",
+        "Send the header Tus-Resumable: 1.0.0, as tus-js-client and Uppy do.",
+        UploadsDocs);
+
+    public static readonly ErrorDefinition UploadMediaType = new("storage.upload_media_type", 415, "Wrong chunk content type",
+        "A chunk of a resumable upload is sent with Content-Type: application/offset+octet-stream.",
+        "Send the chunk's raw bytes with Content-Type: application/offset+octet-stream.",
+        UploadsDocs);
+
     /// <summary>Every code the module registers.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [BucketNotFound, BucketExists, BucketLimitReached, FileNotFound, FileTooLarge, MimeTypeNotAllowed, UploadInvalid, Unavailable, PermissionDenied, UrlExpired];
+    [
+        BucketNotFound, BucketExists, BucketLimitReached, FileNotFound, FileTooLarge, MimeTypeNotAllowed, UploadInvalid, Unavailable, PermissionDenied, UrlExpired,
+        UploadNotFound, UploadOffsetMismatch, UploadFinished, UploadLimitReached, UploadBusy, TusVersionUnsupported, UploadMediaType,
+    ];
 }

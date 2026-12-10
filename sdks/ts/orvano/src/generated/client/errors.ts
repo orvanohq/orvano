@@ -237,10 +237,24 @@ export type OrvanoErrorCode =
   | "storage.mime_type_not_allowed"
   /** The bucket's rules do not allow this */
   | "storage.permission_denied"
+  /** tus version not supported */
+  | "storage.tus_version_unsupported"
   /** Storage unavailable */
   | "storage.unavailable"
+  /** Upload busy */
+  | "storage.upload_busy"
+  /** Upload already finished */
+  | "storage.upload_finished"
   /** Upload not readable */
   | "storage.upload_invalid"
+  /** Too many open uploads */
+  | "storage.upload_limit_reached"
+  /** Wrong chunk content type */
+  | "storage.upload_media_type"
+  /** Upload not found */
+  | "storage.upload_not_found"
+  /** Wrong upload offset */
+  | "storage.upload_offset_mismatch"
   /** Link expired */
   | "storage.url_expired"
   /** User has no email */
