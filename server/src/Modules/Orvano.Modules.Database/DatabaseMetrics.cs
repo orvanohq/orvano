@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 
 namespace Orvano.Modules.Database;
 
-/// <summary>The instruments on the <c>Orvano.Database</c> meter (spec 0028, "Observability"; spec 0032 adds the row requests). Dry runs of a migration are never counted.</summary>
+/// <summary>The instruments on the <c>Orvano.Database</c> meter (spec 0028, "Observability"; spec 0032 adds the row requests, spec 0038 the server transactions). Dry runs of a migration are never counted.</summary>
 internal sealed class DatabaseMetrics
 {
     public const string MeterName = "Orvano.Database";
@@ -13,6 +13,9 @@ internal sealed class DatabaseMetrics
     private readonly Histogram<double> _duration;
     private readonly Counter<long> _rowRequests;
     private readonly Histogram<double> _rowDuration;
+    private readonly Counter<long> _transactions;
+    private readonly Histogram<double> _transactionDuration;
+    private readonly Histogram<long> _transactionSteps;
 
     public DatabaseMetrics(IMeterFactory meterFactory)
     {
@@ -23,6 +26,9 @@ internal sealed class DatabaseMetrics
         _duration = meter.CreateHistogram<double>("orvano.db.migration.duration", unit: "s", description: "Time of one apply's statements, by outcome.");
         _rowRequests = meter.CreateCounter<long>("orvano.db.rows.requests", description: "Rows API requests by operation, access (rules or bypass) and outcome (spec 0032).");
         _rowDuration = meter.CreateHistogram<double>("orvano.db.rows.duration", unit: "s", description: "Time of one Rows API request, by operation, access and outcome.");
+        _transactions = meter.CreateCounter<long>("orvano.db.transactions.requests", description: "Server transactions by access (rules or bypass) and outcome (spec 0038).");
+        _transactionDuration = meter.CreateHistogram<double>("orvano.db.transactions.duration", unit: "s", description: "Time of one server transaction, by access and outcome.");
+        _transactionSteps = meter.CreateHistogram<long>("orvano.db.transactions.steps", unit: "{step}", description: "Steps per committed server transaction.");
     }
 
     public void AgentApplyRefused(string reason) => _agentAppliesRefused.Add(1, new KeyValuePair<string, object?>("reason", reason));
@@ -34,6 +40,17 @@ internal sealed class DatabaseMetrics
         var tags = new TagList { { "operation", operation }, { "access", access }, { "outcome", outcome } };
         _rowRequests.Add(1, tags);
         _rowDuration.Record(duration.TotalSeconds, tags);
+    }
+
+    public void Transaction(string access, string outcome, TimeSpan duration, int? committedSteps)
+    {
+        var tags = new TagList { { "access", access }, { "outcome", outcome } };
+        _transactions.Add(1, tags);
+        _transactionDuration.Record(duration.TotalSeconds, tags);
+        if (committedSteps is { } steps)
+        {
+            _transactionSteps.Record(steps);
+        }
     }
 
     public void Ran(string outcome, TimeSpan duration) => _duration.Record(duration.TotalSeconds, new KeyValuePair<string, object?>("outcome", outcome));

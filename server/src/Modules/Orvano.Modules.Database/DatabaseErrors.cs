@@ -105,10 +105,17 @@ internal static class DatabaseErrors
         "Retry the request; it reads the new schema.",
         RowDocs);
 
+    // The server transactions code (spec 0038, "Error codes").
+    public static readonly ErrorDefinition ConditionFailed = new("db.condition_failed", 409, "The row no longer matches the filter",
+        "A transaction step's filter did not match the row when the step locked it: another change got there first, so the whole transaction rolled back. The row exists and you may change it.",
+        "Read the row again, then send the transaction with the values you read in filter.",
+        "/docs/database/transactions/");
+
     public static readonly IReadOnlyList<ErrorDefinition> All =
     [
         MigrationInvalid, MigrationNotFound, MigrationNotPlanned, MigrationExpired, PlanStale, ApplyInProgress,
         ConfirmationRequired, MigrationFailed, TableNotFound, LimitReached,
         RowNotFound, ColumnNotFound, PermissionDenied, RelationNotFound, UniqueViolation, RowReferenced, RowLocked, QueryTimeout, SchemaChanged,
+        ConditionFailed,
     ];
 }

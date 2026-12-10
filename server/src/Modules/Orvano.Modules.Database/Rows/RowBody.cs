@@ -28,16 +28,22 @@ internal static class RowBody
     public const int MaxBulkRows = 1_000;
 
     // A json value may nest 64 levels inside a bulk body's object, array and row object.
-    private static readonly JsonDocumentOptions Options = new()
+    private static readonly JsonDocumentOptions Options = WithDepth(RowValues.MaxJsonDepth + 4);
+
+    /// <summary>The strict parse options with room for <paramref name="depth"/> levels.</summary>
+    public static JsonDocumentOptions WithDepth(int depth) => new()
     {
         AllowTrailingCommas = false,
         CommentHandling = JsonCommentHandling.Disallow,
         AllowDuplicateProperties = false,
-        MaxDepth = RowValues.MaxJsonDepth + 4,
+        MaxDepth = depth,
     };
 
     /// <summary>Parses the body. Throws <c>request.invalid</c> for an empty body, bad JSON or a repeated key.</summary>
-    public static JsonDocument Parse(ReadOnlyMemory<byte> body)
+    public static JsonDocument Parse(ReadOnlyMemory<byte> body) => Parse(body, Options);
+
+    /// <summary>Parses the body with the given options (a server transaction nests rows deeper, spec 0038).</summary>
+    public static JsonDocument Parse(ReadOnlyMemory<byte> body, JsonDocumentOptions options)
     {
         if (body.IsEmpty)
         {
@@ -46,23 +52,23 @@ internal static class RowBody
 
         try
         {
-            return JsonDocument.Parse(body, Options);
+            return JsonDocument.Parse(body, options);
         }
         catch (JsonException exception)
         {
             var duplicate = exception.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase);
             throw new ApiException(PlatformErrors.RequestInvalid, duplicate
                 ? "The body names one field twice."
-                : $"The body is not valid JSON, or nests deeper than {RowValues.MaxJsonDepth} levels (line {(exception.LineNumber ?? 0) + 1}, position {(exception.BytePositionInLine ?? 0) + 1}).");
+                : $"The body is not valid JSON, or a json value in it nests deeper than {RowValues.MaxJsonDepth} levels (line {(exception.LineNumber ?? 0) + 1}, position {(exception.BytePositionInLine ?? 0) + 1}).");
         }
     }
 
     /// <summary>The rows of a single create or an update: the body is one object.</summary>
     public static RowInput One(RowTable table, JsonElement body, bool create, bool bypass)
     {
-        var walk = new Walk(table, bypass);
-        var input = walk.Row(body, "", "body", create);
-        walk.ThrowIfAny();
+        var failures = new WalkFailures();
+        var input = new RowWalk(table, bypass, failures).Row(body, "", "body", create);
+        failures.ThrowIfAny();
         if (!create && input!.Values.Count == 0)
         {
             throw RowErrors.Validation([new FieldError("body", "body", "required", "Send at least one column to change.")]);
@@ -107,7 +113,8 @@ internal static class RowBody
             throw RowErrors.Validation([new FieldError("body", "rows", count == 0 ? "too_short" : "too_long", $"rows holds 1 to {MaxBulkRows} rows.")]);
         }
 
-        var walk = new Walk(table, bypass);
+        var failures = new WalkFailures();
+        var walk = new RowWalk(table, bypass, failures);
         var inputs = new List<RowInput>(count);
         var index = 0;
         foreach (var row in list.EnumerateArray())
@@ -121,105 +128,152 @@ internal static class RowBody
             index++;
         }
 
-        walk.ThrowIfAny();
+        failures.ThrowIfAny();
         return inputs;
     }
 
     private static string Shorten(string text) => text.Length <= 80 ? text : text[..80] + "…";
+}
 
-    private sealed class Walk(RowTable table, bool bypass)
+/// <summary>
+/// Resolves a server transaction's <c>{"$ref": "name"}</c> on a relation column (spec 0038, AC-6) to the referenced
+/// step's made ID, or says why it cannot.
+/// </summary>
+internal delegate bool RefResolver(RowColumn column, JsonElement marker, out Guid id, out string detail);
+
+/// <summary>The failures of walking one or more row bodies, collected so one answer lists them all (up to 100 of each kind).</summary>
+internal sealed class WalkFailures
+{
+    private readonly List<FieldError> _errors = [];
+    private readonly List<FieldError> _unknown = [];
+
+    /// <summary>The closest column for the first unknown field, as a hint.</summary>
+    public string? Hint { get; private set; }
+
+    public IReadOnlyList<FieldError> Errors => _errors;
+
+    public IReadOnlyList<FieldError> Unknown => _unknown;
+
+    public void Add(FieldError error)
     {
-        private readonly List<FieldError> _errors = [];
-        private readonly List<FieldError> _unknown = [];
-        private string? _hint;
-
-        public RowInput? Row(JsonElement row, string prefix, string self, bool create)
+        if (_errors.Count < RowBody.MaxErrors)
         {
-            if (row.ValueKind != JsonValueKind.Object)
-            {
-                Add(new FieldError("body", self, "invalid_type", "A row is a JSON object of column names and values."));
-                return null;
-            }
+            _errors.Add(error);
+        }
+    }
 
-            var values = new List<(RowColumn, object?)>();
-            var ownerSent = false;
-            foreach (var property in row.EnumerateObject())
-            {
-                var path = prefix + property.Name;
-                if (table.Find(property.Name) is not { } column)
-                {
-                    if (_unknown.Count < MaxErrors)
-                    {
-                        _unknown.Add(new FieldError("body", path, "unknown_field", "This field is not a column of the table."));
-                    }
-
-                    _hint ??= table.HintFor(property.Name);
-                    continue;
-                }
-
-                if (column.IsReadOnly || (column.IsOwner && !bypass))
-                {
-                    Add(new FieldError("body", path, "read_only", column.IsOwner
-                        ? "owner_id is set by Orvano to the caller under the table's rules; leave it out."
-                        : $"{column.Name} is set by Orvano; leave it out."));
-                    continue;
-                }
-
-                if (property.Value.ValueKind == JsonValueKind.Null && column.Required)
-                {
-                    Add(new FieldError("body", path, "required", $"{column.Name} is required, so it cannot be null."));
-                    continue;
-                }
-
-                if (!RowValues.TryFromJson(column, property.Value, out var value, out var code, out var detail))
-                {
-                    Add(new FieldError("body", path, code, detail));
-                    continue;
-                }
-
-                if (column.IsOwner)
-                {
-                    ownerSent = true;
-                }
-
-                values.Add((column, value));
-            }
-
-            if (create)
-            {
-                foreach (var column in table.Columns.Where(c => !c.Model.System && c.Required && c.Model.Default is null))
-                {
-                    if (!row.TryGetProperty(column.Name, out _))
-                    {
-                        Add(new FieldError("body", prefix + column.Name, "required", $"{column.Name} is required and has no default."));
-                    }
-                }
-            }
-
-            return new RowInput(values, ownerSent);
+    public void AddUnknown(FieldError error, string? hint)
+    {
+        if (_unknown.Count < RowBody.MaxErrors)
+        {
+            _unknown.Add(error);
         }
 
-        public void ThrowIfAny()
+        Hint ??= hint;
+    }
+
+    /// <summary>Throws <c>request.unknown_field</c> for any unknown field, else <c>request.validation_failed</c> for any other failure.</summary>
+    public void ThrowIfAny()
+    {
+        if (_unknown.Count > 0)
         {
-            if (_unknown.Count > 0)
+            throw UnknownProblem(_unknown, Hint);
+        }
+
+        if (_errors.Count > 0)
+        {
+            throw RowErrors.Validation(_errors);
+        }
+    }
+
+    /// <summary>The <c>request.unknown_field</c> problem for these entries.</summary>
+    public static ApiException UnknownProblem(IReadOnlyList<FieldError> unknown, string? hint) =>
+        new(PlatformErrors.RequestUnknownField,
+            unknown.Count == 1 ? $"The field '{Shorten(unknown[0].Field)}' is not known." : $"The field '{Shorten(unknown[0].Field)}' and {unknown.Count - 1} more are not known.",
+            hint, unknown);
+
+    private static string Shorten(string text) => text.Length <= 80 ? text : text[..80] + "…";
+}
+
+/// <summary>
+/// Walks one row object against a table's columns (spec 0032, AC-3 to AC-5): exact keys, unknown fields with a hint,
+/// read only columns, <c>owner_id</c> by access, required columns and each value's type. A server transaction hands a
+/// <see cref="RefResolver"/> so a relation column may hold <c>{"$ref": "name"}</c> (spec 0038, AC-6).
+/// </summary>
+internal sealed class RowWalk(RowTable table, bool bypass, WalkFailures failures, RefResolver? refs = null)
+{
+    public RowInput? Row(JsonElement row, string prefix, string self, bool create)
+    {
+        if (row.ValueKind != JsonValueKind.Object)
+        {
+            failures.Add(new FieldError("body", self, "invalid_type", "A row is a JSON object of column names and values."));
+            return null;
+        }
+
+        var values = new List<(RowColumn, object?)>();
+        var ownerSent = false;
+        foreach (var property in row.EnumerateObject())
+        {
+            var path = prefix + property.Name;
+            if (table.Find(property.Name) is not { } column)
             {
-                throw new ApiException(PlatformErrors.RequestUnknownField,
-                    _unknown.Count == 1 ? $"The field '{Shorten(_unknown[0].Field)}' is not known." : $"The field '{Shorten(_unknown[0].Field)}' and {_unknown.Count - 1} more are not known.",
-                    _hint, _unknown);
+                failures.AddUnknown(new FieldError("body", path, "unknown_field", "This field is not a column of the table."), table.HintFor(property.Name));
+                continue;
             }
 
-            if (_errors.Count > 0)
+            if (column.IsReadOnly || (column.IsOwner && !bypass))
             {
-                throw RowErrors.Validation(_errors);
+                failures.Add(new FieldError("body", path, "read_only", column.IsOwner
+                    ? "owner_id is set by Orvano to the caller under the table's rules; leave it out."
+                    : $"{column.Name} is set by Orvano; leave it out."));
+                continue;
+            }
+
+            if (property.Value.ValueKind == JsonValueKind.Null && column.Required)
+            {
+                failures.Add(new FieldError("body", path, "required", $"{column.Name} is required, so it cannot be null."));
+                continue;
+            }
+
+            if (refs is not null && column.IsRelation && property.Value.ValueKind == JsonValueKind.Object && property.Value.TryGetProperty("$ref", out _))
+            {
+                if (refs(column, property.Value, out var referenced, out var why))
+                {
+                    values.Add((column, referenced));
+                }
+                else
+                {
+                    failures.Add(new FieldError("body", path, "invalid_value", why));
+                }
+
+                continue;
+            }
+
+            if (!RowValues.TryFromJson(column, property.Value, out var value, out var code, out var detail))
+            {
+                failures.Add(new FieldError("body", path, code, detail));
+                continue;
+            }
+
+            if (column.IsOwner)
+            {
+                ownerSent = true;
+            }
+
+            values.Add((column, value));
+        }
+
+        if (create)
+        {
+            foreach (var column in table.Columns.Where(c => !c.Model.System && c.Required && c.Model.Default is null))
+            {
+                if (!row.TryGetProperty(column.Name, out _))
+                {
+                    failures.Add(new FieldError("body", prefix + column.Name, "required", $"{column.Name} is required and has no default."));
+                }
             }
         }
 
-        private void Add(FieldError error)
-        {
-            if (_errors.Count < MaxErrors)
-            {
-                _errors.Add(error);
-            }
-        }
+        return new RowInput(values, ownerSent);
     }
 }

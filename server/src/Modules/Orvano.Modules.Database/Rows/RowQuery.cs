@@ -593,6 +593,15 @@ internal sealed class QueryFailures
 
     public void Invalid(string field, string code, string detail) => _invalid.Add(new FieldError("query", field, code, detail));
 
+    /// <summary>The unknown columns so far (a server transaction moves them under its step, spec 0038).</summary>
+    public IReadOnlyList<FieldError> UnknownColumns => _unknown;
+
+    /// <summary>The other failures so far.</summary>
+    public IReadOnlyList<FieldError> InvalidValues => _invalid;
+
+    /// <summary>The closest column for the first unknown one.</summary>
+    public string? Hint => _hint;
+
     /// <summary>Throws <c>db.column_not_found</c> for any unknown column, else <c>request.validation_failed</c> for any other failure.</summary>
     public void ThrowIfAny()
     {

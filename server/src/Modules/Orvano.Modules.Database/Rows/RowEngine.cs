@@ -24,6 +24,12 @@ internal sealed record RowContext(TenantTransaction Transaction, PermissionCalle
 
     /// <summary>A guest writes as the actor <c>anonymous</c> (spec 0032, AC-18).</summary>
     public bool Anonymous => Caller.Kind == CallerKind.Guest;
+
+    /// <summary>
+    /// The IDs of the rows this transaction created so far (spec 0038, AC-6). A relation value naming one skips the
+    /// readability check: the caller made that row, and the foreign key still holds.
+    /// </summary>
+    public HashSet<Guid> Created { get; } = [];
 }
 
 /// <summary>
@@ -87,15 +93,22 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
     /// may read the row, else only its ID. <paramref name="bulk"/> names fields <c>rows[i].column</c> in errors.
     /// </summary>
     public async Task<IReadOnlyList<(Guid Id, JsonElement Answer)>> CreateAsync(RowContext context, RowTable table, IReadOnlyList<RowInput> inputs, Selection selection,
-        bool bulk, CancellationToken cancellationToken)
+        bool bulk, CancellationToken cancellationToken, IReadOnlyList<Guid>? madeIds = null)
     {
-        // IDs ascend in input order: sorted as Postgres orders UUIDs (their text).
-        var ids = Enumerable.Range(0, inputs.Count).Select(_ => Guid.CreateVersion7()).OrderBy(g => g.ToString("D"), StringComparer.Ordinal).ToList();
+        // IDs ascend in input order: sorted as Postgres orders UUIDs (their text). A server transaction makes and sorts
+        // its IDs for every step together (spec 0038, AC-6) and hands them in.
+        if (madeIds is not null && madeIds.Count != inputs.Count)
+        {
+            throw new ArgumentException("One made ID per row is required.", nameof(madeIds));
+        }
+
+        var ids = madeIds?.ToList() ?? Enumerable.Range(0, inputs.Count).Select(_ => Guid.CreateVersion7()).OrderBy(g => g.ToString("D"), StringComparer.Ordinal).ToList();
         var owners = inputs.Select(input => context.Caller.Bypass ? input.ValueOf(table.Find("owner_id")!) as Guid? : context.Caller.UserId).ToList();
 
         await CheckRelationsAsync(context, table, inputs, bulk, cancellationToken).ConfigureAwait(false);
         var (now, canonical) = await CanonicalAsync(context, table, inputs, cancellationToken).ConfigureAwait(false);
         await InsertAsync(context, table, inputs, ids, owners, cancellationToken).ConfigureAwait(false);
+        context.Created.UnionWith(ids);
 
         var built = inputs.Select((input, i) => Build(table, input, ids[i], owners[i], now, canonical)).ToList();
         await WriteEventsAsync(context, table, RowCreated.Definition,
@@ -115,18 +128,27 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
     /// Updates one row: locks it with <c>FOR UPDATE</c> (which applies the read and update rules), tells a hidden row
     /// (<c>404</c>) from a forbidden one (<c>403</c>), checks relations, then writes and answers the row after.
     /// </summary>
-    public async Task<JsonElement> UpdateAsync(RowContext context, RowTable table, Guid id, RowInput input, Selection selection, CancellationToken cancellationToken)
+    /// <remarks>
+    /// With a <paramref name="guard"/> (a server transaction's <c>filter</c>, spec 0038 AC-7) the locking read also
+    /// requires the row to match it, so Postgres checks it again on the newest version after any wait; a row that does
+    /// not match answers <c>db.condition_failed</c> when the caller may change it.
+    /// </remarks>
+    public async Task<JsonElement> UpdateAsync(RowContext context, RowTable table, Guid id, RowInput input, Selection selection, CancellationToken cancellationToken,
+        IReadOnlyList<Condition>? guard = null)
     {
         var parameters = new SqlParameters();
         var idParameter = parameters.Add(table.Id, id);
+        var guarded = guard is { Count: > 0 } ? " AND " + RowSql.Where(guard, parameters) : "";
         Guid? oldOwner;
-        await using (var command = parameters.Command($"SELECT \"owner_id\" FROM {context.SchemaName}.{table.Quoted} WHERE \"id\" = {idParameter} FOR UPDATE", context.Transaction))
+        await using (var command = parameters.Command($"SELECT r.\"owner_id\" FROM {context.SchemaName}.{table.Quoted} AS r WHERE r.\"id\" = {idParameter}{guarded} FOR UPDATE", context.Transaction))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 await reader.DisposeAsync().ConfigureAwait(false);
-                throw await HiddenOrDeniedAsync(context, table, id, "update", cancellationToken).ConfigureAwait(false);
+                throw guarded.Length > 0
+                    ? await GuardFailedAsync(context, table, id, RowAction.Update, cancellationToken).ConfigureAwait(false)
+                    : await HiddenOrDeniedAsync(context, table, id, "update", cancellationToken).ConfigureAwait(false);
             }
 
             oldOwner = reader.IsDBNull(0) ? null : reader.GetGuid(0);
@@ -167,10 +189,12 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
     }
 
     /// <summary>Deletes one row, telling a hidden row (<c>404</c>) from a forbidden one (<c>403</c>).</summary>
-    public async Task DeleteAsync(RowContext context, RowTable table, Guid id, CancellationToken cancellationToken)
+    public async Task DeleteAsync(RowContext context, RowTable table, Guid id, CancellationToken cancellationToken, IReadOnlyList<Condition>? guard = null)
     {
         var parameters = new SqlParameters();
-        var sql = $"DELETE FROM {context.SchemaName}.{table.Quoted} AS r WHERE r.\"id\" = {parameters.Add(table.Id, id)} RETURNING {RowSql.AllColumns(table, "r")}";
+        var idParameter = parameters.Add(table.Id, id);
+        var guarded = guard is { Count: > 0 } ? " AND " + RowSql.Where(guard, parameters) : "";
+        var sql = $"DELETE FROM {context.SchemaName}.{table.Quoted} AS r WHERE r.\"id\" = {idParameter}{guarded} RETURNING {RowSql.AllColumns(table, "r")}";
         RowData? row = null;
         await using (var command = parameters.Command(sql, context.Transaction))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
@@ -183,7 +207,9 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
 
         if (row is null)
         {
-            throw await HiddenOrDeniedAsync(context, table, id, "delete", cancellationToken).ConfigureAwait(false);
+            throw guarded.Length > 0
+                ? await GuardFailedAsync(context, table, id, RowAction.Delete, cancellationToken).ConfigureAwait(false)
+                : await HiddenOrDeniedAsync(context, table, id, "delete", cancellationToken).ConfigureAwait(false);
         }
 
         await WriteEventsAsync(context, table, RowDeleted.Definition,
@@ -208,6 +234,28 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
         await using var command = parameters.Command($"SELECT 1 FROM {context.SchemaName}.{table.Quoted} WHERE \"id\" = {parameters.Add(table.Id, id)}", context.Transaction);
         var found = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
         return found ? RowErrors.Denied(table.Name, action) : RowErrors.RowNotFound(table.Name);
+    }
+
+    // A guarded change touched nothing (spec 0038, AC-7): one unlocked read under the caller's role tells a row the
+    // caller cannot read (404) from one it may not change (403, by the evaluator spec 0030 proves equal to the
+    // policies) from one that no longer matches the guard (409). Best effort under concurrency; nothing commits anyway.
+    private static async Task<ApiException> GuardFailedAsync(RowContext context, RowTable table, Guid id, RowAction action, CancellationToken cancellationToken)
+    {
+        var parameters = new SqlParameters();
+        await using var command = parameters.Command($"SELECT r.\"owner_id\" FROM {context.SchemaName}.{table.Quoted} AS r WHERE r.\"id\" = {parameters.Add(table.Id, id)}", context.Transaction);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return RowErrors.RowNotFound(table.Name);
+        }
+
+        var owner = reader.IsDBNull(0) ? (Guid?)null : reader.GetGuid(0);
+        var allowed = context.Caller.Bypass || (action == RowAction.Update
+            ? table.Rules.CanUpdate(context.Caller, owner, owner)
+            : table.Rules.CanDelete(context.Caller, owner));
+        return allowed
+            ? new ApiException(DatabaseErrors.ConditionFailed, $"The row of {table.Name} no longer matches the step's filter, so nothing changed.")
+            : RowErrors.Denied(table.Name, action == RowAction.Update ? "update" : "delete");
     }
 
     private static async Task<Dictionary<Guid, JsonElement>> ReadByIdsAsync(RowContext context, RowTable table, IReadOnlyList<Guid> ids, Selection selection, CancellationToken cancellationToken)
@@ -263,7 +311,9 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
         var errors = new List<FieldError>();
         foreach (var column in table.Columns.Where(c => c.IsRelation))
         {
-            var values = inputs.Select((input, i) => (Index: i, Value: input.ValueOf(column) as Guid?)).Where(v => v.Value is not null).ToList();
+            // A row this transaction created skips the readability check (spec 0038, AC-6): the caller made it.
+            var values = inputs.Select((input, i) => (Index: i, Value: input.ValueOf(column) as Guid?))
+                .Where(v => v.Value is { } value && !context.Created.Contains(value)).ToList();
             if (values.Count == 0)
             {
                 continue;

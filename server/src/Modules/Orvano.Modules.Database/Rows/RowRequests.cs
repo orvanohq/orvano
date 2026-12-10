@@ -9,6 +9,7 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Database.Changes;
 using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Database.Rows;
 
@@ -52,39 +53,21 @@ internal sealed partial class RowRequests(
         var outcome = "error";
         try
         {
-            if (!SqlText.IsName(tableName) || OperationValidator.IsReservedTable(tableName))
+            if (!IsTableName(tableName))
             {
                 throw RowErrors.TableNotFound(tableName);
             }
 
             var caller = database.Caller;
             access = caller.Bypass ? "bypass" : "rules";
-            var guest = context.Features.Get<AnonymousProject>();
-            var project = tenant.ProjectId ?? guest?.ProjectId ?? throw new InvalidOperationException("The request has no project.");
-            var organization = tenant.OrganizationId ?? guest?.OrganizationId;
-
-            TenantTransaction transaction;
-            try
-            {
-                transaction = await database.BeginAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (ProjectNotProvisionedException)
-            {
-                throw new ApiException(ProjectErrors.ProjectNotFound, "The project's database is not ready.");
-            }
-
+            var (transaction, project, organization) = await BeginAsync(cancellationToken).ConfigureAwait(false);
             await using (transaction)
             {
                 var schema = await cache.ReadAsync(transaction, project, cancellationToken).ConfigureAwait(false);
-                var table = schema.Find(tableName) ?? throw RowErrors.TableNotFound(tableName);
-                if (TableAccess.IsClosed(table.Rules, caller))
+                var table = TableFor(schema, tableName, caller);
+                if (operation.Action != RowAction.Read)
                 {
-                    throw RowErrors.TableNotFound(tableName);
-                }
-
-                if (operation.Action != RowAction.Read && !TableAccess.CanEver(table.Rules, caller, operation.Action))
-                {
-                    throw new ApiException(DatabaseErrors.PermissionDenied, $"The rules of {table.Name} do not let you {ActionName(operation.Action)} its rows.");
+                    CheckCanEver(table, caller, operation.Action);
                 }
 
                 CheckQuery(context.Request.Query, operation);
@@ -112,20 +95,71 @@ internal sealed partial class RowRequests(
         }
         catch (ApiException exception)
         {
-            outcome = exception.Definition.Status switch
-            {
-                404 => "not_found",
-                403 => "denied",
-                400 or 422 => "invalid",
-                409 => "conflict",
-                503 => "timeout",
-                _ => "error",
-            };
+            outcome = OutcomeOf(exception.Definition.Status);
             throw;
         }
         finally
         {
             metrics.RowRequest(operation.Name, access, outcome, Stopwatch.GetElapsedTime(started));
+        }
+    }
+
+    /// <summary>The metric outcome of an answered status: <c>not_found</c>, <c>denied</c>, <c>invalid</c>, <c>conflict</c>, <c>timeout</c> or <c>error</c>.</summary>
+    public static string OutcomeOf(int status) => status switch
+    {
+        404 => "not_found",
+        403 => "denied",
+        400 or 422 => "invalid",
+        409 => "conflict",
+        503 => "timeout",
+        _ => "error",
+    };
+
+    /// <summary>The caller's access (spec 0030): bypass or rules, and who it is.</summary>
+    public PermissionCaller Caller => database.Caller;
+
+    /// <summary>Whether a table name can name a table at all: the name rule, and not a reserved name (spec 0028).</summary>
+    public static bool IsTableName(string name) => SqlText.IsName(name) && !OperationValidator.IsReservedTable(name);
+
+    /// <summary>
+    /// Opens the request's one tenant transaction for its caller (spec 0030) and names its project and organization. A
+    /// project being deleted answers <c>404</c> <c>project.not_found</c>.
+    /// </summary>
+    public async Task<(TenantTransaction Transaction, ProjectId Project, OrganizationId? Organization)> BeginAsync(CancellationToken cancellationToken)
+    {
+        var context = http.HttpContext ?? throw new InvalidOperationException("The Rows API runs only in a request.");
+        var guest = context.Features.Get<AnonymousProject>();
+        var project = tenant.ProjectId ?? guest?.ProjectId ?? throw new InvalidOperationException("The request has no project.");
+        var organization = tenant.OrganizationId ?? guest?.OrganizationId;
+        try
+        {
+            return (await database.BeginAsync(cancellationToken).ConfigureAwait(false), project, organization);
+        }
+        catch (ProjectNotProvisionedException)
+        {
+            throw new ApiException(ProjectErrors.ProjectNotFound, "The project's database is not ready.");
+        }
+    }
+
+    /// <summary>The project's schema document, read by version in the transaction (<see cref="SchemaCache"/>).</summary>
+    public Task<RowSchema> SchemaAsync(TenantTransaction transaction, ProjectId project, CancellationToken cancellationToken) =>
+        cache.ReadAsync(transaction, project, cancellationToken);
+
+    /// <summary>The table, or <c>db.table_not_found</c> when it does not exist or is closed to a caller under rules (spec 0032, AC-25).</summary>
+    public static RowTable TableFor(RowSchema schema, string name, PermissionCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        var table = schema.Find(name) ?? throw RowErrors.TableNotFound(name);
+        return TableAccess.IsClosed(table.Rules, caller) ? throw RowErrors.TableNotFound(name) : table;
+    }
+
+    /// <summary>Throws <c>db.permission_denied</c> when the table's rules can never let the caller make this change (spec 0032, AC-25).</summary>
+    public static void CheckCanEver(RowTable table, PermissionCaller caller, RowAction action)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        if (!TableAccess.CanEver(table.Rules, caller, action))
+        {
+            throw new ApiException(DatabaseErrors.PermissionDenied, $"The rules of {table.Name} do not let you {ActionName(action)} its rows.");
         }
     }
 
