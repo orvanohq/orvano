@@ -3,6 +3,8 @@
 **Date**: 2026-12-09
 **Status**: Accepted
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): `TableSummary` gains `Fields`, one `ColumnSummary(Name, Type, Required, Values)` per column aligned with `Columns`, system columns included with their own names as types (`id`, `owner_id`, `created_at`, `updated_at`); `Values` holds an `enum` column's values, otherwise empty.
+
 ## Summary
 
 This spec puts an MCP server (the protocol coding agents such as Claude Code and Cursor use to find and call tools) inside every Orvano at `/mcp`. An agent connects with its agent token (`ora_…`, spec 0033) and gets eight tools: an overview of its project, the schema, planning and applying migrations, reading and inserting rows, planning permission rules, and generating row types. Each tool is an ordinary API operation marked `x-mcp` in the contract, and a tool call runs that operation inside the server through the very same pipeline an HTTP call takes, so scopes, the issuer's role, dry runs, idempotency, rate limits, events and audit rows all apply unchanged. Destructive changes and rule changes by a guest level agent are refused with a hint telling the agent a person must apply them, until the approval queue (feature 75) exists.

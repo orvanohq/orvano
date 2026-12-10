@@ -15,6 +15,8 @@
 
 > Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): `cli/Orvano.Cli.Tests` exists and may reference the `Orvano.Cli` executable, a case in `ReferenceRules.cs` beside the `Orvano.SdkGen.Tests` one.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): Realtime needs no pub/sub in v1, even with several `orvano` processes: each process follows the shared event log (`core.events`) itself, so Valkey is not needed for realtime.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.

@@ -37,6 +37,8 @@
 
 > Amended 2026-12-09 by [spec 0039](../0039-read-only-sql-console/index.md): `sql_query.run` (`POST /v1/db/sql`) joins refresh and the CLI login start and exchange as an endpoint marked `.IgnoresIdempotencyKey()`: the header is accepted and ignored, and nothing is stored.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): a second kind of `/v1` route with no JSON answer: `realtime.connect` (`GET /v1/realtime`) answers `101` and upgrades to a WebSocket, marked `x-orvano-websocket` in the contract; its protocol is exported to `contract/realtime.yaml`.
+
 ## Summary
 
 This spec builds the rules every `/v1` endpoint follows, once, in one shared pipeline, so that people and coding agents get the same behaviour everywhere. Every error has the same shape with a stable `code` and a `hint`, every list pages the same way, any changing call can be retried safely with an `Idempotency-Key` (a caller chosen label that makes a repeat harmless), and any changing call can be tried as a dry run (run it, see what would happen, change nothing). An endpoint gets all of this by being mapped into the `/v1` group; its author writes nothing for it. For building, this means new shared types in `Orvano.Wire`, a set of middlewares in `Orvano.Infrastructure`, one new table in `core`, small changes to the outbox writer and the two commit points, and six docs pages.

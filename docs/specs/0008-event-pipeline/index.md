@@ -7,6 +7,8 @@
 
 > Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): the envelope's `actor.type` gains `anonymous` (with `id` `null`), for a guest's row write; the `core.outbox_events`, `core.events` and `core.dead_events` checks allow it.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): realtime is the first outside reader of `IEventLog` and holds no bookmark (the handed row is done). `IEventLog` gains `ReadWindowAsync(after, upTo, types)`, a position window filtered by type so events no reader wants are never parsed, and `GetTailAsync`, the lowest position still in the log, for the trim check.
+
 ## Summary
 
 This spec builds the one pipeline that carries every event and every piece of background work in Orvano. A small relay moves committed outbox rows into an ordered log, each consumer (webhooks, function triggers, email, realtime) follows that log with its own bookmark, and slow or outside work runs as jobs in a queue with leases (a time limited claim on a job), retries and a dead state. A scheduler adds jobs from cron lines. For building, this means six new tables and two database functions in `core`, four background services in the `orvano` process, one new package (Cronos, a cron parser), and two new fields on the delivered event (`resource` and `actor`).
