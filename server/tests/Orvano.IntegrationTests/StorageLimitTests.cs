@@ -6,6 +6,7 @@ using static Orvano.IntegrationTests.StorageTestSupport;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Spec 0041, AC-7 to AC-10: size, type and name limits, malformed bodies, and nothing left on disk after a refusal.</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class StorageLimitTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

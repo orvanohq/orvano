@@ -10,6 +10,7 @@ namespace Orvano.IntegrationTests;
 /// Spec 0041, AC-7 and AC-10, at the byte level: hand written multipart bodies that reach each of the reader's limits,
 /// and paths hidden in the file part's own file name (plain and RFC 5987). Each refusal leaves nothing on disk.
 /// </summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class StorageMultipartTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

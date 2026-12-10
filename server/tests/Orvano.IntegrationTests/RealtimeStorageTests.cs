@@ -13,6 +13,7 @@ namespace Orvano.IntegrationTests;
 /// <c>realtime.channel_not_found</c> for public and private buckets alike (spec 0041 leaves every bucket's rules empty);
 /// <c>bucket.deleted</c> ends the bucket's subscriptions.
 /// </summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class RealtimeStorageTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

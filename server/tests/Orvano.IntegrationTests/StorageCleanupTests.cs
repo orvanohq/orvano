@@ -13,6 +13,7 @@ using static Orvano.IntegrationTests.TenancyTestHelpers;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Spec 0041, AC-5, AC-15, AC-18 and AC-19: deleting buckets and projects, the sweep, and the startup check of the storage folder.</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class StorageCleanupTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -59,6 +60,7 @@ public sealed class StorageCleanupTests(PostgresFixture postgres) : IClassFixtur
         await host.Jobs().RunJobsOnceAsync(Cancel);
 
         Assert.False(Directory.Exists(Path.Combine(host.StorageRoot, "projects", gone)));
+        Assert.DoesNotContain(host.Blobs(), b => b.StartsWith($"projects/{gone}/", StringComparison.Ordinal));
         Assert.Single(host.Blobs(), b => b.StartsWith(Path.Combine("projects", kept), StringComparison.Ordinal));
         foreach (var table in new[] { "storage.buckets", "storage.files" })
         {
@@ -79,27 +81,27 @@ public sealed class StorageCleanupTests(PostgresFixture postgres) : IClassFixtur
         var live = Assert.Single(host.Blobs());
         var bucket = (await JsonAsync(await client.SendAsync(Console(HttpMethod.Get, "/photos", admin, project), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("id").GetString()!;
 
+        // Spec 0047: on S3 the orphan and the stray are objects in the bucket, aged by the sweep's clock against the
+        // store's LastModified; staged writes stay on disk on both backends.
         var blob = Guid.CreateVersion7().ToString("N");
-        var orphan = Path.Combine(host.StorageRoot, "projects", project, bucket, blob[^2..], blob);
-        Directory.CreateDirectory(Path.GetDirectoryName(orphan)!);
-        await File.WriteAllBytesAsync(orphan, [1], Cancel);
-        var stray = Path.Combine(host.StorageRoot, "projects", ProjectId.New().ToString(), "x");
-        Directory.CreateDirectory(Path.GetDirectoryName(stray)!);
-        await File.WriteAllBytesAsync(stray, [1], Cancel);
+        var orphan = $"projects/{project}/{bucket}/{blob[^2..]}/{blob}";
+        await host.PlantAsync(orphan, [1]);
+        var stray = $"projects/{ProjectId.New()}/x";
+        await host.PlantAsync(stray, [1]);
         var staged = Path.Combine(host.StorageRoot, "tmp", Guid.NewGuid().ToString("N") + ".part");
         await File.WriteAllBytesAsync(staged, [1], Cancel);
 
         // Young orphans and staged writes stay: an upload may be about to commit them.
         await host.EnqueueJobAsync(StorageJobs.Sweep, NoPayload.Value, Cancel);
         await host.Jobs().RunJobsOnceAsync(Cancel);
-        Assert.True(File.Exists(orphan));
+        Assert.True(host.Holds(orphan));
         Assert.True(File.Exists(staged));
-        Assert.False(Directory.Exists(Path.GetDirectoryName(stray)));
+        Assert.False(host.Holds(stray));
 
         clock.Advance(TimeSpan.FromDays(2));
         await host.EnqueueJobAsync(StorageJobs.Sweep, NoPayload.Value, Cancel);
         await host.Jobs().RunJobsOnceAsync(Cancel);
-        Assert.False(File.Exists(orphan));
+        Assert.False(host.Holds(orphan));
         Assert.False(File.Exists(staged));
         Assert.Equal([live], host.Blobs());
     }

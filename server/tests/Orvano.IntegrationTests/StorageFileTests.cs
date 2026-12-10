@@ -9,6 +9,7 @@ using static Orvano.IntegrationTests.StorageTestSupport;
 namespace Orvano.IntegrationTests;
 
 /// <summary>The file thread of spec 0041 (AC-7, AC-11 to AC-14, AC-17): upload, read, list, download, change, replace and delete.</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class StorageFileTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

@@ -11,6 +11,7 @@ namespace Orvano.IntegrationTests;
 /// sends each file's events to its owner alone, an owner move sends <c>storage.file.left</c> to the old owner and
 /// <c>storage.file.updated</c> to the new one, and a rules change counts from the next event.
 /// </summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class RealtimeStoragePermissionsTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

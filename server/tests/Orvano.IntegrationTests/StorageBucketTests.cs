@@ -7,6 +7,7 @@ using static Orvano.IntegrationTests.StorageTestSupport;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Buckets (spec 0041, AC-2 to AC-5): create, list, read, change and delete, with their events, audit rows and limits.</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class StorageBucketTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

@@ -64,7 +64,8 @@ while IFS= read -r path; do
     continue
   fi
 
-  # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/).
+  # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/). The job
+  # "Storage tests on S3" (spec 0047) runs on the same output, so it needs no name of its own.
   case "$path" in
     tools/alpha-gate/*) ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/*) dotnet=true ;;
