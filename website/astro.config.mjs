@@ -78,6 +78,8 @@ export default defineConfig({
           label: "Realtime",
           items: [
             { slug: "docs/realtime" },
+            { slug: "docs/realtime/typescript" },
+            { slug: "docs/realtime/dart" },
             { slug: "docs/realtime/presence-broadcast" },
             { slug: "docs/realtime/room-rules" },
             { slug: "docs/realtime/resume" },

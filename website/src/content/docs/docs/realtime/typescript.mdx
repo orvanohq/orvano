@@ -1,0 +1,91 @@
+---
+title: Realtime in TypeScript and React
+description: Live rows, files, account events, presence and broadcast with client.realtime, callbacks or loops, and React hooks that open and close channels with your components.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every TypeScript client has `realtime`: `createClient`, `createAdminClient` and the Next.js browser client (`useOrvano().realtime`). It opens one WebSocket when your first channel opens, signs in with the client's own credential (the session's access token, or none as a guest; the server key or agent token on an admin client), and closes it a second after your last channel closes. You never write socket code: it pings, renews the token before it runs out, and after a drop reconnects and [resumes](/docs/realtime/resume/), so each channel gets every event once, or a sign to fetch again.
+
+<Sample file="typescript/realtime-sdk.ts" />
+
+## Channels
+
+| Call                                       | Channel               | What it delivers                                                                                      |
+| ------------------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `realtime.channel("db.notes", { filter })` | `db.{table}`          | Row events of one table; the optional `filter` keeps rows whose 1 to 8 columns all equal their values |
+| `realtime.channel("db.notes.<row id>")`    | `db.{table}.{row_id}` | Events of one row                                                                                     |
+| `realtime.channel("storage.avatars")`      | `storage.{bucket}`    | File events of one bucket                                                                             |
+| `realtime.channel("account")`              | `account`             | The signed in user's own account and session events                                                   |
+| `realtime.presence("doc.42")`              | `presence.{room}`     | Who is in the room, see [presence](#presence)                                                         |
+| `realtime.broadcast("doc.42")`             | `broadcast.{room}`    | Messages to everyone else in the room                                                                 |
+
+A name that breaks the grammar, or a filter on any channel but `db.{table}`, throws a `TypeError` at once and sends nothing. Each event passes the same [read rules](/docs/database/permissions/) the REST API answers with, for this user, so a user only hears rows they may read.
+
+A channel is `pending` until the server answers, then `subscribed`; `failed` when the server refused or ended it (its `error` says why, such as `realtime.channel_forbidden`), and `closed` after `close()`. Call `close()` when the screen goes away.
+
+## Events and fetching again
+
+Each event has `id` (its `evt_` ID), `type` (such as `db.row.updated`), `topic`, `occurredAt`, `data` (for a row, `{ table, row }`, and `changed` on an update) and `truncated` (true when the server sent only the row's `id` because the row was too large).
+
+Fetch what the screen shows **after** the channel is `subscribed`; fetching earlier can miss a row written in between. Then apply events, and fetch again on every `resync`:
+
+| `resync` reason                                      | Why                                                                                |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `realtime.resume_expired`, `realtime.resume_invalid` | The connection was gone longer than the server keeps (about two minutes)           |
+| `realtime.resume_changed`                            | The user's labels, the table's rules or the session changed while you were away    |
+| `realtime.resume_unavailable`                        | The server could not replay just now                                               |
+| `sdk.not_resumed`                                    | The client subscribed again without a resume, such as after another user signed in |
+| `sdk.buffer_overflow`                                | A loop fell over 1,000 messages behind                                             |
+
+A channel remembers the last 1,000 event IDs it delivered, so a resume that repeats a few never delivers one twice.
+
+## Callbacks or loops
+
+`channel.on("event" | "resync" | "error" | "status", fn)` answers a function that removes the listener. A data channel is also an async iterable of `{ type: "event", event }` and `{ type: "resync", reason }`: a `for await` loop buffers from the moment it starts, ends when the channel closes, throws the channel's error after what it buffered, and closes the channel when you `break`, `return` or throw out of it. A loop holds at most 1,000 unread messages; past that it drops them and yields one `resync` with `sdk.buffer_overflow`.
+
+## Presence
+
+`realtime.presence(room)` answers a handle with `members` (each `{ key, caller, state, self }`), `on("change", fn)` with `{ event, member, members }`, `track(state)` and `untrack()`. `track` remembers the state and sends it whenever the room is subscribed, so it comes back after every reconnect. While the connection is down `members` is empty (one `sync` change with no members tells you), and the reconnect's fresh `sync` fills it again. `byUser()` groups members by user, since one user may have several tabs. Handles of one room share one subscription and one tracked state.
+
+## Broadcast
+
+`realtime.broadcast(room)` delivers `{ event, payload, from }` on `on("message", fn)` and as a loop. `send(event, payload)` sends at once and answers `true` when the room is subscribed; otherwise it sends nothing and answers `false`, because a broadcast is a signal of the moment and is never queued.
+
+A presence state over 1 KiB, a payload over 8 KiB or any message over 16 KiB (the server's limits from `ready`) throws `realtime.payload_too_large` before anything is sent. The client also paces what it sends to 90 messages per 10 seconds, so reconnecting with many rooms never trips the rate limit. Refused room messages (`realtime.room_rate_limited`, `realtime.send_forbidden`, `realtime.room_full`) reach the room's `error` listeners and leave it subscribed.
+
+## Status
+
+`realtime.status` is `idle` (no channel open), `connecting`, `connected`, `reconnecting`, `disconnected` (after `disconnect()`) or `failed`; `realtime.on("status", fn)` hears each change and `realtime.error` holds the last drop or stop. `disconnect()` closes the socket and keeps your channels, the cursor and tracked states; `connect()` connects at once and resumes. `close()` (or the client's `dispose()`) closes everything for good. Every error is an `OrvanoRealtimeError` with `code`, `message`, `hint`, `field` and `closeCode`.
+
+## Reconnecting and the credential
+
+After a drop the client waits a random 50 to 100% of 1 second, doubling up to 30 seconds (at least 5 seconds after `4029`), then reconnects and resumes from its last cursor; `connect()` and the browser's `online` event skip the wait. It retries until you close it.
+
+On a user client the session drives the socket. A refreshed access token is sent on the open socket, and a timer refreshes the session 90 seconds before the token runs out. A sign in of another user or a sign out reconnects at once as the new caller, with a `resync` for every data channel, and channels the old caller was refused try again.
+
+| Close                                                                           | What the client does                                                                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `1001`, `1006`, `1011`, `4008`, `4011`, a failed handshake, no answer to a ping | Reconnect with backoff, then resume                                                                                                              |
+| `1003`, `1009`                                                                  | Report the error, then reconnect                                                                                                                 |
+| `4029`                                                                          | Reconnect after at least 5 seconds                                                                                                               |
+| `4001`                                                                          | Refresh the session and reconnect; a session that cannot refresh signs out and reconnects as a guest; a key has no other credential, so it stops |
+| `4003`                                                                          | Reconnect at once with the current credential                                                                                                    |
+| `4004`                                                                          | Stop: the project was deleted, every channel fails with `realtime.project_gone`                                                                  |
+
+## React hooks
+
+`orvano/react` (and `orvano/next/client`, which exports the same hooks) open a channel in an effect and close it when the component unmounts or the channel changes:
+
+<Sample file="next/realtime-hook.tsx" />
+
+- `useRealtime(realtime, channel, { filter, onEvent, onResync, enabled })` answers `{ status, error }`.
+- `usePresence(realtime, room, { state, enabled })` answers `{ members, status, error }` and tracks `state` while mounted.
+- `useBroadcast(realtime, room, { onMessage, enabled })` answers `{ send, status, error }`.
+- `useRealtimeStatus(realtime)` answers the connection's status.
+
+The callbacks may change on every render without reopening the channel; a new name, a new filter (compared by value) or another `realtime` reopens it. React's strict mode mounts, unmounts and mounts again in development: the hooks keep one subscription through it. While a page renders on the server they open nothing and answer `pending` (`idle` for the status hook). On the Next.js browser client, `realtime` opens channels only in a browser page; elsewhere it throws `sdk.browser_only`, like its other calls.
+
+## Other runtimes
+
+Browsers, Node 22 and later, Deno and Bun have a WebSocket built in. Elsewhere pass one: `createClient({ url, project, webSocket: WebSocket })` with the `ws` package's `WebSocket`. A server with a key uses `createAdminClient(...).realtime`, which signs in with the key and is never renewed.
