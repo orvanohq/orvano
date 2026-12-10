@@ -29,6 +29,7 @@ public sealed class RealtimeUnitTests
         ["note"] = new("note", "text", false, []),
     };
 
+    // covers: AC-3
     [Theory]
     [InlineData("db.notes", "Table", "notes")]
     [InlineData("db.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b", "Row", "notes")]
@@ -44,6 +45,7 @@ public sealed class RealtimeUnitTests
         Assert.Equal(table, name.Table);
     }
 
+    // covers: AC-3
     [Theory]
     [InlineData("")]
     [InlineData("db")]
@@ -60,6 +62,7 @@ public sealed class RealtimeUnitTests
     [InlineData("files.x")]
     public void Anything_else_is_not_a_channel(string text) => Assert.Null(ChannelName.TryParse(text));
 
+    // covers: AC-3
     [Fact]
     public void Channel_keys_name_the_table_row_bucket_and_user()
     {
@@ -70,6 +73,7 @@ public sealed class RealtimeUnitTests
         Assert.Equal("account:0190a9b27c3d7e4f8a1b2c3d4e5f6a7b", ChannelKeys.Account(row));
     }
 
+    // covers: AC-5
     [Fact]
     public void A_filter_matches_only_when_every_column_equals()
     {
@@ -88,6 +92,7 @@ public sealed class RealtimeUnitTests
         Assert.Equal(["room", "status", "pinned", "author", "owner_id", "note"], filter.Columns);
     }
 
+    // covers: AC-5
     [Theory]
     [InlineData("""{}""", null)]
     [InlineData("""[]""", null)]
@@ -116,6 +121,7 @@ public sealed class RealtimeUnitTests
         }
     }
 
+    // covers: AC-5, AC-13
     [Fact]
     public void A_filter_no_longer_fits_when_its_column_changes()
     {
@@ -130,6 +136,7 @@ public sealed class RealtimeUnitTests
         Assert.False(filter.FitsTable(gone));
     }
 
+    // covers: AC-15
     [Theory]
     [InlineData("not json", false)]
     [InlineData("[1]", false)]
@@ -143,6 +150,7 @@ public sealed class RealtimeUnitTests
         Assert.Equal(ok, problem is null);
     }
 
+    // covers: AC-3
     [Theory]
     [InlineData("a", true)]
     [InlineData("chat-room_1", true)]
@@ -155,6 +163,7 @@ public sealed class RealtimeUnitTests
         Assert.False(ClientMessage.IsSubscriptionId(new string('a', 65)));
     }
 
+    // covers: AC-10, AC-11, AC-13
     [Fact]
     public void Control_events_end_or_change_only_their_own_caller()
     {

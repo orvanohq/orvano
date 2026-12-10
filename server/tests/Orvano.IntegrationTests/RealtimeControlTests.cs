@@ -19,6 +19,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
 
     private static readonly object AnyNotes = SetRules("notes", read: ["any"], create: ["users"], update: ["owner"], delete: ["owner"]);
 
+    // covers: AC-10
     [Fact]
     public async Task The_account_channel_carries_only_the_users_own_events_and_hides_other_session_ids()
     {
@@ -66,6 +67,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         }
     }
 
+    // covers: AC-11
     [Fact]
     public async Task Each_ending_closes_its_connection_with_its_code_before_any_later_row()
     {
@@ -146,6 +148,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         }
     }
 
+    // covers: AC-12
     [Fact]
     public async Task A_token_expires_on_the_socket_unless_renewed_and_a_key_roll_moves_the_close()
     {
@@ -191,6 +194,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         }
     }
 
+    // covers: AC-13
     [Fact]
     public async Task Labels_take_effect_in_log_order_without_reconnecting()
     {
@@ -218,6 +222,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         }
     }
 
+    // covers: AC-13
     [Fact]
     public async Task A_rules_change_takes_effect_and_a_dropped_or_closed_table_ends_its_subscriptions()
     {
@@ -266,6 +271,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
         }
     }
 
+    // covers: AC-11, AC-12
     [Fact]
     public async Task The_recheck_ends_a_session_that_ended_without_an_event()
     {

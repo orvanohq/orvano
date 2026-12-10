@@ -16,6 +16,7 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
 
     private static readonly object OwnerNotes = SetRules("notes", read: ["owner"], create: ["users"], update: ["owner"], delete: ["owner"]);
 
+    // covers: AC-6, AC-8, AC-9
     [Fact]
     public async Task A_user_never_receives_another_users_rows_whatever_it_subscribes_to()
     {
@@ -79,6 +80,7 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
         }
     }
 
+    // covers: AC-7, AC-9
     [Fact]
     public async Task A_deleted_row_is_sent_as_its_id_and_an_owner_move_tells_the_old_reader_it_left()
     {
@@ -130,6 +132,7 @@ public sealed class RealtimeIsolationTests(PostgresFixture postgres) : IClassFix
         }
     }
 
+    // covers: AC-7
     [Fact]
     public async Task An_event_over_the_size_cap_is_sent_short_and_marked_truncated()
     {

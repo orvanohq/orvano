@@ -13,6 +13,7 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
 
     private static readonly object OwnerNotes = SetRules("notes", read: ["owner"], create: ["users"], update: ["owner"], delete: ["owner"]);
 
+    // covers: AC-2, AC-12
     [Fact]
     public async Task Each_caller_kind_signs_in_and_gets_ready_with_its_type_and_expiry()
     {
@@ -52,6 +53,7 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
         }
     }
 
+    // covers: AC-2
     [Fact]
     public async Task A_refused_auth_sends_its_code_and_closes_with_4001()
     {
@@ -87,6 +89,7 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
         await host.WaitForConnectionsAsync(0);
     }
 
+    // covers: AC-12
     [Fact]
     public async Task A_renew_keeps_the_subscriptions_but_another_caller_closes_with_4003()
     {

@@ -19,6 +19,7 @@ public sealed class CredentialCheckParityTests(PostgresFixture postgres) : IClas
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    // covers: AC-2
     [Fact]
     public async Task Every_refusal_answers_the_same_code_over_rest_and_through_the_credential_check()
     {
