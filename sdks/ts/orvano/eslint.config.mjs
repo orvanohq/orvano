@@ -78,6 +78,29 @@ export default defineConfig([
       ],
     },
   },
+  // The React hooks (spec 0048, AC-17): React only, and the SDK core.
+  {
+    files: ["src/react.ts", "src/react/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            nodeModules,
+            {
+              group: ["next", "next/*", "react-dom", "react-dom/*"],
+              message: "orvano/react imports React only (spec 0048, AC-17).",
+            },
+            {
+              regex: "^\\.\\./(?!core/)|^\\./(?!react/)",
+              message:
+                "orvano/react imports its own modules and the core only.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // The Next.js helpers (spec 0023, AC-17): Next's file specifiers, React, and three environment variables.
   {
     files: ["src/next/**/*.ts"],
@@ -130,9 +153,10 @@ export default defineConfig([
           patterns: [
             ...clientOnly,
             {
-              regex: "^\\./(?!client/)|^\\.\\./(?!core/|generated/client/)",
+              regex:
+                "^\\./(?!client/)|^\\.\\./(?!core/|generated/client/|react/)",
               message:
-                "The client entry imports src/next/client/, the core and the client services only.",
+                "The client entry imports src/next/client/, the core, the client services and the React hooks only.",
             },
           ],
         },

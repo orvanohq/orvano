@@ -348,3 +348,28 @@ test("revalidate after an ask in flight asks again once it ends (AC-15)", async 
   assert.equal(fake.requests.length, 2);
   assert.equal(handle.getSnapshot().status, "signed_in");
 });
+
+test("realtime opens nothing outside a browser page and throws sdk.browser_only (spec 0048, AC-17)", () => {
+  delete g.window;
+  delete g.document;
+  const { client } = createBrowserClient({
+    url,
+    project,
+    apiPath: "/api/orvano",
+  });
+  assert.equal(client.realtime.status, "idle");
+  for (const open of [
+    () => client.realtime.channel("db.notes"),
+    () => client.realtime.presence("doc.1"),
+    () => client.realtime.broadcast("doc.1"),
+    () => {
+      client.realtime.connect();
+    },
+  ]) {
+    assert.throws(open, (error: unknown) => {
+      return error instanceof OrvanoError && error.code === "sdk.browser_only";
+    });
+  }
+  client.realtime.disconnect();
+  client.realtime.close();
+});
