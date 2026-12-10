@@ -142,6 +142,7 @@ public sealed class StorageFileTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Equal(HttpStatusCode.PartialContent, partial.StatusCode);
         Assert.Equal("234", await partial.Content.ReadAsStringAsync(Cancel));
         Assert.Equal("bytes 2-4/10", partial.Content.Headers.ContentRange?.ToString());
+        AssertGuarded(partial, "digits.txt");
 
         var beyond = Files(HttpMethod.Get, $"photos/files/{id}/content", key, project);
         beyond.Headers.Range = new RangeHeaderValue(50, 60);
@@ -152,6 +153,20 @@ public sealed class StorageFileTests(PostgresFixture postgres) : IClassFixture<P
         var notModified = await client.SendAsync(cached, Cancel);
         Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
         Assert.Empty(await notModified.Content.ReadAsByteArrayAsync(Cancel));
+        Assert.Equal("nosniff", Assert.Single(notModified.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal(DownloadCsp, Assert.Single(notModified.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    private const string DownloadCsp = "default-src 'none'; sandbox; frame-ancestors 'none'";
+
+    // Spec 0041, AC-11: a partial answer carries the same guards as a whole one, so a range cannot dodge them.
+    private static void AssertGuarded(HttpResponseMessage response, string fileName)
+    {
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(fileName, response.Content.Headers.ContentDisposition?.FileName);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal(DownloadCsp, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.True(response.Headers.CacheControl is { Private: true, NoCache: true });
     }
 
     [Fact]

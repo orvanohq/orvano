@@ -4,7 +4,7 @@ Buckets and files with the same permission language as the database. Part of the
 
 ## M4 (Phase 2: Core services)
 
-### 42. Buckets & files · in-progress
+### 42. Buckets & files · done
 The thinnest storage thread: make a bucket, put a file in it, get it back.
 **Done when:** a bucket carries a name, a max file size, allowed MIME types and a public or private flag; files can be uploaded in one request, downloaded, listed, replaced and deleted; metadata (owner, size, MIME, `SHA-256`, custom JSON) lives in Postgres and bytes on local disk; uploaded files are served as downloads with a strict CSP so they cannot run as pages.
 Spec [0041](../specs/0041-buckets-files/index.md) · code `server/src/Modules/Orvano.Modules.Storage/`
@@ -16,7 +16,7 @@ Spec [0041](../specs/0041-buckets-files/index.md) · code `server/src/Modules/Or
   - [x] SDKs and MCP: generator shapes, transports, regenerated packages, tools (AC-20, AC-21)
   - [x] Close: Compose, Dockerfile, docs page and sample (AC-19, AC-22)
 - [x] Verify it: `/check verify buckets & files`
-- [ ] Test it: `/test buckets & files` (path traversal, limits and headers, asked for by the parent session)
+- [x] Test it: `/test buckets & files` (path traversal, limits and headers, asked for by the parent session)
 
 ### 43. Storage permissions & signed URLs · needs a decision · Beta
 Who may read and write files. A gap here leaks private files, so it gets the stricter tier.

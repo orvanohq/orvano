@@ -1,7 +1,7 @@
 # 0041. Buckets and files: a Storage module with metadata in Postgres, bytes on local disk behind a blob store seam, streamed single request uploads and downloads served as attachments under a strict CSP
 
 **Date**: 2026-12-09
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
