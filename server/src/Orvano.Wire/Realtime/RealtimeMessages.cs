@@ -34,7 +34,8 @@ public sealed record RealtimePing(string Type);
 /// <param name="Caller">Who the connection acts as.</param>
 /// <param name="ExpiresAt">When the credential stops being valid; send a new <c>auth</c> before it. Null for a guest or a credential that never expires.</param>
 /// <param name="Limits">The connection's limits.</param>
-public sealed record RealtimeReady(string Type, RealtimeCallerInfo Caller, DateTimeOffset? ExpiresAt, RealtimeLimits Limits);
+/// <param name="Cursor">A resume cursor at the place the connection joined the log (spec 0046, AC-1); keep the latest one from <c>ready</c>, <c>event</c>, <c>pong</c> or <c>resumed</c>.</param>
+public sealed record RealtimeReady(string Type, RealtimeCallerInfo Caller, DateTimeOffset? ExpiresAt, RealtimeLimits Limits, string Cursor);
 
 /// <summary>Who a connection acts as.</summary>
 /// <param name="Type">One of <c>user</c>, <c>guest</c>, <c>api_key</c>, <c>agent</c>.</param>
@@ -74,7 +75,8 @@ public sealed record RealtimeUnsubscribed(string Type, string Id, string Reason)
 /// <param name="Type">Always <c>event</c>.</param>
 /// <param name="Subscriptions">Every subscription of this connection the event matched.</param>
 /// <param name="Event">The event.</param>
-public sealed record RealtimeEventMessage(string Type, IReadOnlyList<string> Subscriptions, RealtimeEvent Event);
+/// <param name="Cursor">The place of this event in the log, signed for this connection (spec 0046): keep the latest and send it in <c>resume</c> after a reconnect. Opaque.</param>
+public sealed record RealtimeEventMessage(string Type, IReadOnlyList<string> Subscriptions, RealtimeEvent Event, string Cursor);
 
 /// <summary>A delivered event. It carries no actor.</summary>
 /// <param name="Id">The event's ID (<c>evt_</c>), the same as in the event log and webhooks.</param>
@@ -102,7 +104,28 @@ public sealed record RealtimeError(string Type, string Code, string Message, str
 
 /// <summary>The answer to <c>ping</c>.</summary>
 /// <param name="Type">Always <c>pong</c>.</param>
-public sealed record RealtimePong(string Type);
+/// <param name="Cursor">The place in the log up to which this connection has been sent every event of its subscriptions (spec 0046). Opaque.</param>
+public sealed record RealtimePong(string Type, string Cursor);
+
+/// <summary>Subscribes to several channels at once and replays what the client missed since a cursor (spec 0046, AC-2).</summary>
+/// <param name="Type">Always <c>resume</c>.</param>
+/// <param name="Cursor">The latest <c>cursor</c> the client got on a <c>ready</c>, <c>event</c>, <c>pong</c> or <c>resumed</c> of its previous connection.</param>
+/// <param name="Subscriptions">1 to <c>limits.max_subscriptions</c> subscriptions, as <c>subscribe</c> takes them; no <c>presence.{room}</c> or <c>broadcast.{room}</c>.</param>
+public sealed record RealtimeResume(string Type, string Cursor, IReadOnlyList<RealtimeResumeEntry> Subscriptions);
+
+/// <summary>One subscription of a <c>resume</c>.</summary>
+/// <param name="Id">The client's ID for the subscription, <c>^[A-Za-z0-9_-]{1,64}$</c>, unique on the connection.</param>
+/// <param name="Channel">The channel: <c>db.{table}</c>, <c>db.{table}.{row id}</c>, <c>storage.{bucket}</c> or <c>account</c>.</param>
+/// <param name="Filter">On <c>db.{table}</c> only: 1 to 8 column names and the values they must equal.</param>
+public sealed record RealtimeResumeEntry(string Id, string Channel, Dictionary<string, JsonElement>? Filter);
+
+/// <summary>The end of a resume's replay (spec 0046, AC-3): after it, only live events.</summary>
+/// <param name="Type">Always <c>resumed</c>.</param>
+/// <param name="Complete">True when every event the client missed was sent; false when nothing was replayed and the client should fetch again what is on screen.</param>
+/// <param name="Reason">Why nothing was replayed: <c>realtime.resume_invalid</c>, <c>realtime.resume_expired</c>, <c>realtime.resume_changed</c> or <c>realtime.resume_unavailable</c>; null when complete.</param>
+/// <param name="Replayed">How many event frames the replay sent.</param>
+/// <param name="Cursor">A resume cursor at the place the replay read up to; after <c>complete: false</c>, keep it once the fetch is done.</param>
+public sealed record RealtimeResumed(string Type, bool Complete, string? Reason, int Replayed, string Cursor);
 
 /// <summary>Tracks, updates or untracks the connection in a room's presence (spec 0044, AC-3).</summary>
 /// <param name="Type">Always <c>presence</c>.</param>

@@ -12,15 +12,18 @@ internal sealed partial class RealtimeConnection
     private const int SubscribeAttempts = 3;
 
     // spec 0042, AC-3 to AC-5, AC-10 and AC-14.
-    private async Task SubscribeAsync(ClientMessage message)
+    private Task SubscribeAsync(ClientMessage message) => SubscribeEntryAsync(message.Root, allowRooms: true);
+
+    // One subscription, from a subscribe message or a resume entry (spec 0046, AC-2): the same checks and codes.
+    private async Task SubscribeEntryAsync(System.Text.Json.JsonElement message, bool allowRooms)
     {
-        if (!message.TryGetString("id", out var id) || !ClientMessage.IsSubscriptionId(id))
+        if (!ClientMessage.TryGetString(message, "id", out var id) || !ClientMessage.IsSubscriptionId(id))
         {
             TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, "id must be 1 to 64 letters, digits, underscores or hyphens."));
             return;
         }
 
-        if (!message.TryGetString("channel", out var channel) || channel is null)
+        if (!ClientMessage.TryGetString(message, "channel", out var channel) || channel is null)
         {
             TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, "channel must be a string.", id: id));
             return;
@@ -38,7 +41,13 @@ internal sealed partial class RealtimeConnection
             return;
         }
 
-        var filter = message.Field("filter");
+        if (!allowRooms && name.Kind is ChannelKind.Presence or ChannelKind.Broadcast)
+        {
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, "A resume takes no room channel; subscribe to it after resumed.", id: id, field: "channel"));
+            return;
+        }
+
+        var filter = ClientMessage.Field(message, "filter");
         if (filter is not null && name.Kind != ChannelKind.Table)
         {
             TryEnqueue(ServerFrames.Error(RealtimeErrors.FilterInvalid, "Only a db.{table} channel takes a filter.", id: id));

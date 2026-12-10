@@ -27,6 +27,7 @@ public static class RealtimeProtocol
         new("ping", typeof(RealtimePing), "Answered by pong."),
         new("presence", typeof(RealtimePresence), "Tracks the connection in a room's presence with a state, updates it, or (state null) leaves; answered only by the room's presence messages, or an error with the same id."),
         new("broadcast", typeof(RealtimeBroadcast), "Sends an event to everyone else subscribed to the room's broadcast channel; never stored, never echoed; answered only by an error with the same id."),
+        new("resume", typeof(RealtimeResume), "Once, before any subscribe: subscribes to every listed channel and replays, in log order, the events they missed since the cursor; answered by subscribed or an error per entry, the replayed events, then resumed."),
     ];
 
     /// <summary>The messages the server sends, by type.</summary>
@@ -40,10 +41,11 @@ public static class RealtimeProtocol
         new("pong", typeof(RealtimePong), "The answer to ping."),
         new("presence", typeof(RealtimePresenceMessage), "A room's presence for one presence subscription: sync right after subscribed, then join, update and leave in one order for every subscriber."),
         new("broadcast", typeof(RealtimeBroadcastMessage), "A message another connection broadcast to the room, for one broadcast subscription."),
+        new("resumed", typeof(RealtimeResumed), "The end of a resume's replay: complete, or not (then nothing was replayed and the client fetches again). Live events follow."),
     ];
 
-    /// <summary>Message types kept for later features; a client sending one gets <c>realtime.message_invalid</c>.</summary>
-    public static IReadOnlyList<string> ReservedMessages { get; } = ["resume"];
+    /// <summary>Message types kept for later features; a client sending one gets <c>realtime.message_invalid</c>. None since spec 0046.</summary>
+    public static IReadOnlyList<string> ReservedMessages { get; } = [];
 
     /// <summary>
     /// A room (spec 0044, AC-1): 1 to 8 segments of letters, digits, <c>_</c> and <c>-</c> (each at most 64) joined by

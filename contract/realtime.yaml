@@ -92,6 +92,36 @@ client_messages:
         - "type"
         - "id"
         - "event"
+  resume:
+    description: "Once, before any subscribe: subscribes to every listed channel and replays, in log order, the events they missed since the cursor; answered by subscribed or an error per entry, the replayed events, then resumed."
+    schema:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+          const: "resume"
+        cursor:
+          type: "string"
+        subscriptions:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              id:
+                type: "string"
+              channel:
+                type: "string"
+              filter:
+                type:
+                  - "object"
+                  - "null"
+            required:
+              - "id"
+              - "channel"
+      required:
+        - "type"
+        - "cursor"
+        - "subscriptions"
 server_messages:
   ready:
     description: "The answer to a good auth."
@@ -146,11 +176,14 @@ server_messages:
             - "max_broadcast_bytes"
             - "max_room_sends_per_window"
           additionalProperties: false
+        cursor:
+          type: "string"
       required:
         - "type"
         - "caller"
         - "expires_at"
         - "limits"
+        - "cursor"
       additionalProperties: false
   subscribed:
     description: "The answer to a good subscribe."
@@ -223,10 +256,13 @@ server_messages:
             - "occurred_at"
             - "data"
           additionalProperties: false
+        cursor:
+          type: "string"
       required:
         - "type"
         - "subscriptions"
         - "event"
+        - "cursor"
       additionalProperties: false
   error:
     description: "A refusal; for an ending it comes right before the close."
@@ -268,8 +304,11 @@ server_messages:
         type:
           type: "string"
           const: "pong"
+        cursor:
+          type: "string"
       required:
         - "type"
+        - "cursor"
       additionalProperties: false
   presence:
     description: "A room's presence for one presence subscription: sync right after subscribed, then join, update and leave in one order for every subscriber."
@@ -360,8 +399,32 @@ server_messages:
         - "payload"
         - "from"
       additionalProperties: false
-reserved_messages:
-  - "resume"
+  resumed:
+    description: "The end of a resume's replay: complete, or not (then nothing was replayed and the client fetches again). Live events follow."
+    schema:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+          const: "resumed"
+        complete:
+          type: "boolean"
+        reason:
+          type:
+            - "string"
+            - "null"
+        replayed:
+          type: "integer"
+        cursor:
+          type: "string"
+      required:
+        - "type"
+        - "complete"
+        - "reason"
+        - "replayed"
+        - "cursor"
+      additionalProperties: false
+reserved_messages: []
 channels:
   - pattern: "db.{table}"
     grammar: "^db\\.[a-z][a-z0-9_]{0,62}$"
@@ -457,6 +520,14 @@ errors:
     description: "This connection sent more presence and broadcast messages than limits.max_room_sends_per_window in 10 seconds, or the project's rooms on this server queued more frames in the last second than Realtime:MaxRoomFramesPerSecond allows. The message was dropped; the connection stays open."
   - code: "realtime.room_full"
     description: "This room channel already holds the most subscriptions allowed on this server (Realtime:MaxRoomSubscribers, 500 by default), or its presence already holds the most members (Realtime:MaxPresenceMembers, 100 by default)."
+  - code: "realtime.resume_invalid"
+    description: "The resume cursor was not issued to this project and this credential (another project, another user or session, another key or agent token), was changed, names a place ahead of the event log, or was signed before the server's master key changed. Nothing was replayed; the subscriptions are live."
+  - code: "realtime.resume_expired"
+    description: "The cursor is older than the resume window (Realtime:ResumeWindow, 2 minutes by default), the event log no longer holds its place, or replaying it would read or send more than the resume limits allow. Nothing was replayed; the subscriptions are live."
+  - code: "realtime.resume_changed"
+    description: "While the client was away, or while the server replayed, the project's table or bucket rules changed, the user's own record changed (labels, a block), or something ended this caller's credential (a signing key revoked). A replay never crosses such a change. Nothing was replayed; the subscriptions are live."
+  - code: "realtime.resume_unavailable"
+    description: "The server is running as many replays as it allows (Realtime:MaxConcurrentResumes), could not read its event log, or the replay took longer than Realtime:ResumeTimeout. Nothing was replayed; the subscriptions are live."
 credential_errors: "A refused auth answers the code the REST API gives that credential (auth.*, api_key.*, agent_token.*, project.mismatch), then closes 4001."
 close_codes:
   "1001":

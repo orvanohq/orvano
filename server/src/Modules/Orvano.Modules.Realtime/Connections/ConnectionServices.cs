@@ -2,6 +2,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Events;
+using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Realtime.Dispatch;
+using Orvano.Modules.Realtime.Resume;
 
 namespace Orvano.Modules.Realtime.Connections;
 
@@ -13,6 +16,9 @@ internal sealed class ConnectionServices(
     ISchemaOverview schemas,
     IBucketReadRules buckets,
     Persistence.RoomRuleStore roomRules,
+    IKeyedHash keyedHash,
+    EventDelivery delivery,
+    ResumeGate resumeGate,
     IOptions<RealtimeOptions> options,
     RealtimeMetrics metrics,
     TimeProvider time,
@@ -29,6 +35,15 @@ internal sealed class ConnectionServices(
     public IBucketReadRules Buckets { get; } = buckets;
 
     public Persistence.RoomRuleStore RoomRules { get; } = roomRules;
+
+    /// <summary>The keyed hash resume cursors are signed and masked with (spec 0046).</summary>
+    public IKeyedHash KeyedHash { get; } = keyedHash;
+
+    /// <summary>The matcher live delivery uses, shared with a resume's replay.</summary>
+    public EventDelivery Delivery { get; } = delivery;
+
+    /// <summary>The per process replay slots.</summary>
+    public ResumeGate ResumeGate { get; } = resumeGate;
 
     public RealtimeOptions Options => options.Value;
 

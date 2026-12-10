@@ -8,6 +8,7 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Events;
 using Orvano.Modules.Realtime.Protocol;
+using Orvano.Modules.Realtime.Resume;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
@@ -56,6 +57,12 @@ internal sealed partial class RealtimeConnection : IDisposable
     private bool _discard;
     private ITimer? _authTimer;
     private ITimer? _expiryTimer;
+    private byte[] _binding = [];
+    private long _cursorFloor = -1;
+
+    // After a complete resume, R (spec 0046, AC-4): the replay covered every event up to it, so a live one at or below
+    // it is dropped. Kept apart from the join position, below which control events are ignored.
+    private long _replayedTo = -1;
 
     public RealtimeConnection(ProjectSummary project, IPAddress? clientIp, ConnectionServices services)
     {
@@ -373,7 +380,14 @@ internal sealed partial class RealtimeConnection : IDisposable
                 Unsubscribe(message);
                 break;
             case "ping":
-                TryEnqueue(ServerFrames.Pong);
+                lock (Gate)
+                {
+                    TryEnqueue(ServerFrames.Pong(CursorAt(Place())));
+                }
+
+                break;
+            case "resume":
+                await ResumeAsync(message).ConfigureAwait(false);
                 break;
             case "presence":
                 await PresenceAsync(message).ConfigureAwait(false);
@@ -384,7 +398,7 @@ internal sealed partial class RealtimeConnection : IDisposable
             default:
                 TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, RealtimeProtocol.ReservedMessages.Contains(message.Type)
                     ? $"{message.Type} is reserved for a later version."
-                    : "The type must be auth, subscribe, unsubscribe, ping, presence or broadcast."));
+                    : "The type must be auth, subscribe, unsubscribe, resume, ping, presence or broadcast."));
                 break;
         }
     }
@@ -444,13 +458,14 @@ internal sealed partial class RealtimeConnection : IDisposable
             _signedIn = true;
             _credentialKey = caller.CredentialKey;
             _joinPosition = head;
+            _cursorFloor = head;
             if (!Settle(caller, head))
             {
                 return;
             }
 
             _state = ConnectionState.Ready;
-            TryEnqueue(ServerFrames.Ready(_caller!, Options));
+            TryEnqueue(ServerFrames.Ready(_caller!, Options, CursorAt(Place())));
         }
 
         _services.Metrics.Disconnected("pending");
@@ -502,7 +517,7 @@ internal sealed partial class RealtimeConnection : IDisposable
                 return;
             }
 
-            TryEnqueue(ServerFrames.Ready(_caller!, Options));
+            TryEnqueue(ServerFrames.Ready(_caller!, Options, CursorAt(Place())));
         }
     }
 
@@ -541,6 +556,7 @@ internal sealed partial class RealtimeConnection : IDisposable
         _buffer.Clear();
         _checkInFlight = false;
         _caller = caller;
+        _binding = ResumeCursor.Binding(ProjectId, caller);
         ArmExpiry(caller.ExpiresAt);
         return true;
     }
@@ -768,13 +784,14 @@ internal sealed partial class RealtimeConnection : IDisposable
 
     /// <summary>
     /// Sends one event to the subscriptions of this connection that are still live, when the connection is ready and
-    /// joined before the event. <paramref name="frame"/> builds the frame from the matching IDs.
+    /// joined before the event: the shared <paramref name="body"/> wrapped with the matching IDs and this connection's
+    /// cursor at <paramref name="position"/>. While a resume replays, the frame is held instead (spec 0046, AC-9).
     /// </summary>
-    public bool Deliver(long position, IReadOnlyList<Subscription> subscriptions, Func<IReadOnlyList<string>, byte[]> frame)
+    public bool Deliver(long position, IReadOnlyList<Subscription> subscriptions, byte[] body)
     {
         lock (Gate)
         {
-            if (_state != ConnectionState.Ready || _close is not null || position <= _joinPosition)
+            if (_state != ConnectionState.Ready || _close is not null || position <= _joinPosition || position <= _replayedTo)
             {
                 return false;
             }
@@ -788,7 +805,24 @@ internal sealed partial class RealtimeConnection : IDisposable
                 }
             }
 
-            return ids.Count > 0 && TryEnqueue(frame(ids));
+            if (ids.Count == 0)
+            {
+                return false;
+            }
+
+            var frame = ServerFrames.Event(ids, body, CursorAt(position));
+            if (_resume == ResumeState.Replaying)
+            {
+                return Hold(position, frame, unsubscribed: false);
+            }
+
+            if (!TryEnqueue(frame))
+            {
+                return false;
+            }
+
+            _cursorFloor = Math.Max(_cursorFloor, position);
+            return true;
         }
     }
 
@@ -797,7 +831,7 @@ internal sealed partial class RealtimeConnection : IDisposable
     {
         lock (Gate)
         {
-            return _state == ConnectionState.Ready && _close is null && position > _joinPosition;
+            return _state == ConnectionState.Ready && _close is null && position > _joinPosition && position > _replayedTo;
         }
     }
 
@@ -823,7 +857,15 @@ internal sealed partial class RealtimeConnection : IDisposable
             _subscriptions.Remove(subscription.Id);
             entry.RemoveSubscription(this, subscription);
             _services.Metrics.Unsubscribed(subscription.Name.MetricName);
-            TryEnqueue(ServerFrames.Unsubscribed(subscription.Id, reason));
+            var frame = ServerFrames.Unsubscribed(subscription.Id, reason);
+            if (_resume == ResumeState.Replaying)
+            {
+                Hold(0, frame, unsubscribed: true);
+            }
+            else
+            {
+                TryEnqueue(frame);
+            }
         }
     }
 

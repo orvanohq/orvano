@@ -166,6 +166,7 @@ internal sealed class ConnectionRegistry
     private int _total;
     private int _pending;
     private volatile ProjectEntry[] _snapshot = [];
+    private long _dispatched = -1;
 
     public ConnectionRegistry(IOptions<RealtimeOptions> options, RealtimeMetrics metrics)
     {
@@ -193,6 +194,16 @@ internal sealed class ConnectionRegistry
     }
 
     /// <summary>Every project entry with connections, for the dispatcher.</summary>
+    /// <summary>
+    /// The position this process's dispatcher has fully handled (every event up to it was queued or held for its
+    /// connections), or -1 before its first round and after a reset. A <c>pong</c>'s cursor reads it (spec 0046).
+    /// </summary>
+    public long DispatchedPosition
+    {
+        get => Volatile.Read(ref _dispatched);
+        set => Volatile.Write(ref _dispatched, value);
+    }
+
     public ImmutableArray<ProjectEntry> Projects => ImmutableCollectionsMarshal.AsImmutableArray(_snapshot);
 
     public int Count

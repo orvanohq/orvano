@@ -185,6 +185,14 @@ export type OrvanoErrorCode =
   | "realtime.rate_limited"
   /** Stream restarted */
   | "realtime.restarting"
+  /** Changed while away */
+  | "realtime.resume_changed"
+  /** Gap too long to replay */
+  | "realtime.resume_expired"
+  /** Cursor not valid here */
+  | "realtime.resume_invalid"
+  /** Replay unavailable */
+  | "realtime.resume_unavailable"
   /** Room full */
   | "realtime.room_full"
   /** Too many room messages */

@@ -102,25 +102,47 @@ internal sealed class ContractBuilder(IServiceProvider services)
                 // The server reads a client message leniently: a nullable field may be left out, and unknown ones are ignored.
                 if (fromClient && schema is JsonObject shape)
                 {
-                    shape.Remove("additionalProperties");
-                    if (shape["required"] is JsonArray required && shape["properties"] is JsonObject properties)
-                    {
-                        foreach (var name in required.Select(n => n!.GetValue<string>()).ToList())
-                        {
-                            // A field of any JSON (a presence state, a broadcast payload, spec 0044) exports as the schema true, which takes null.
-                            var field = properties[name];
-                            if (field is not JsonObject || (field["type"] is JsonArray kinds && kinds.Any(k => k?.GetValue<string>() == "null")))
-                            {
-                                required.Remove(required.First(n => n!.GetValue<string>() == name));
-                            }
-                        }
-                    }
+                    Lenient(shape);
                 }
 
                 result[message.Type] = new JsonObject { ["description"] = message.Description, ["schema"] = schema };
             }
 
             return result;
+        }
+
+        // Also inside nested objects and arrays, such as a resume's entries (spec 0046).
+        static void Lenient(JsonObject shape)
+        {
+            shape.Remove("additionalProperties");
+            if (shape["required"] is JsonArray required && shape["properties"] is JsonObject properties)
+            {
+                foreach (var name in required.Select(n => n!.GetValue<string>()).ToList())
+                {
+                    // A field of any JSON (a presence state, a broadcast payload, spec 0044) exports as the schema true, which takes null.
+                    var field = properties[name];
+                    if (field is not JsonObject || (field["type"] is JsonArray kinds && kinds.Any(k => k?.GetValue<string>() == "null")))
+                    {
+                        required.Remove(required.First(n => n!.GetValue<string>() == name));
+                    }
+                }
+            }
+
+            if (shape["properties"] is JsonObject nested)
+            {
+                foreach (var (_, field) in nested)
+                {
+                    if (field is JsonObject child && (child["properties"] is not null || child["items"] is not null))
+                    {
+                        Lenient(child);
+                    }
+                }
+            }
+
+            if (shape["items"] is JsonObject items)
+            {
+                Lenient(items);
+            }
         }
 
         var channels = new JsonArray();

@@ -36,6 +36,12 @@ public interface IEventLog
 
     /// <summary>The lowest position still in the log, or 0 when it is empty: a reader behind it lost events to the trim (spec 0042).</summary>
     Task<long> GetTailAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Up to <paramref name="limit"/> events of one project in the position window <c>(after, upTo]</c> whose type is one
+    /// of <paramref name="types"/>, in position order (spec 0046): a resume reads only its own project's events.
+    /// </summary>
+    Task<IReadOnlyList<RecordedEvent>> ReadProjectWindowAsync(ProjectId projectId, long after, long upTo, IReadOnlyCollection<string> types, int limit, CancellationToken cancellationToken);
 }
 
 internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signals) : IEventLog
@@ -71,6 +77,35 @@ internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signa
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         return await EventRows.ReadAsync(connection, null, after, upTo, [.. types], cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<RecordedEvent>> ReadProjectWindowAsync(ProjectId projectId, long after, long upTo, IReadOnlyCollection<string> types, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        if (upTo <= after || types.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            $"SELECT {EventRows.Columns} FROM core.events WHERE position > $1 AND position <= $2 AND project_id = $3 AND type = ANY($4) ORDER BY position LIMIT $5",
+            connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = after, NpgsqlDbType = NpgsqlDbType.Bigint });
+        command.Parameters.Add(new NpgsqlParameter { Value = upTo, NpgsqlDbType = NpgsqlDbType.Bigint });
+        command.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        command.Parameters.Add(new NpgsqlParameter { Value = types.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+        command.Parameters.Add(new NpgsqlParameter { Value = limit, NpgsqlDbType = NpgsqlDbType.Integer });
+
+        var events = new List<RecordedEvent>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            events.Add(EventRows.Map(reader, 0));
+        }
+
+        return events;
     }
 
     public async Task<long> GetTailAsync(CancellationToken cancellationToken)
