@@ -1,0 +1,153 @@
+using System.Net.WebSockets;
+using Orvano.Wire.Api;
+using static Orvano.IntegrationTests.DbTestSupport;
+using static Orvano.IntegrationTests.PermissionTestSupport;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>Spec 0042, AC-3 to AC-5, AC-10 and AC-15: what each message answers, and the fair use limits.</summary>
+public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Each_bad_subscribe_answers_its_code_and_keeps_the_connection()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]));
+        await client.MigrateAsync(admin, project, CreateTable("secrets"), AddColumn("secrets", "body", "text"));
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        var (_, realtimeOnly) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead]);
+        await host.StartRealtimeAsync();
+
+        var (socket, _) = await host.SignedInAsync(project, user.AccessToken);
+        await using (socket)
+        {
+            (object Message, string Code, string? Field)[] cases =
+            [
+                (new { type = "subscribe", id = "bad id", channel = "db.notes" }, "realtime.message_invalid", null),
+                (new { type = "subscribe", id = "s", channel = 42 }, "realtime.message_invalid", null),
+                (new { type = "subscribe", id = "s", channel = "db.Notes" }, "realtime.channel_invalid", null),
+                (new { type = "subscribe", id = "s", channel = "db.notes.42" }, "realtime.channel_invalid", null),
+                (new { type = "subscribe", id = "s", channel = "presence.lobby" }, "realtime.channel_unsupported", null),
+                (new { type = "subscribe", id = "s", channel = "db.nothing" }, "realtime.channel_not_found", null),
+                (new { type = "subscribe", id = "s", channel = "db.secrets" }, "realtime.channel_not_found", null),
+                (new { type = "subscribe", id = "s", channel = "storage.avatars" }, "realtime.channel_not_found", null),
+                (new { type = "subscribe", id = "s", channel = "account", filter = new { a = 1 } }, "realtime.filter_invalid", null),
+                (new { type = "subscribe", id = "s", channel = "db.notes", filter = new { nothing = 1 } }, "realtime.filter_invalid", "nothing"),
+                (new { type = "subscribe", id = "s", channel = "db.notes", filter = new { title = 1 } }, "realtime.filter_invalid", "title"),
+                (new { type = "unsubscribe", id = "nope" }, "realtime.subscription_not_found", null),
+                (new { type = "presence" }, "realtime.message_invalid", null),
+                (new { type = "anything" }, "realtime.message_invalid", null),
+            ];
+
+            foreach (var (message, code, field) in cases)
+            {
+                await socket.SendAsync(message);
+                var error = await socket.ExpectErrorAsync(code);
+                if (field is not null)
+                {
+                    Assert.Equal(field, error.GetProperty("field").GetString());
+                }
+            }
+
+            await socket.SendTextAsync("{not json");
+            await socket.ExpectErrorAsync("realtime.message_invalid");
+
+            await socket.SubscribeAsync("s", "db.notes");
+            await socket.SendAsync(new { type = "subscribe", id = "s", channel = "db.notes" });
+            Assert.Equal("s", (await socket.ExpectErrorAsync("realtime.subscription_exists")).GetProperty("id").GetString());
+            await socket.SubscribeAsync("me", "account");
+            await socket.SendAsync(new { type = "unsubscribe", id = "s" });
+            var unsubscribed = await socket.ExpectAsync("unsubscribed");
+            Assert.Equal("requested", unsubscribed.GetProperty("reason").GetString());
+            await socket.ExpectNothingAsync();
+        }
+
+        var (guest, _) = await host.SignedInAsync(project, null);
+        await using (guest)
+        {
+            await guest.SendAsync(new { type = "subscribe", id = "me", channel = "account" });
+            await guest.ExpectErrorAsync("realtime.channel_forbidden");
+        }
+
+        var (keyed, _) = await host.SignedInAsync(project, realtimeOnly);
+        await using (keyed)
+        {
+            await keyed.SendAsync(new { type = "subscribe", id = "s", channel = "db.notes" });
+            var error = await keyed.ExpectErrorAsync("realtime.channel_forbidden");
+            Assert.Contains("database.read", error.GetProperty("hint").GetString(), StringComparison.Ordinal);
+            await keyed.SendAsync(new { type = "subscribe", id = "me", channel = "account" });
+            await keyed.ExpectErrorAsync("realtime.channel_forbidden");
+        }
+    }
+
+    [Fact]
+    public async Task The_limits_close_what_breaks_them()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string>
+        {
+            ["Realtime:MaxSubscriptions"] = "1",
+            ["Realtime:MaxMessagesPerWindow"] = "10",
+        });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
+        await host.StartRealtimeAsync();
+
+        var (limited, _) = await host.SignedInAsync(project, null);
+        await using (limited)
+        {
+            await limited.SubscribeAsync("one", "db.notes");
+            await limited.SendAsync(new { type = "subscribe", id = "two", channel = "db.notes" });
+            await limited.ExpectErrorAsync("realtime.subscription_limit");
+            // auth, two subscribes and seven pings make ten messages; the eleventh breaks the window.
+            for (var i = 0; i < 7; i++)
+            {
+                await limited.SendAsync(new { type = "ping" });
+                await limited.ExpectAsync("pong");
+            }
+
+            await limited.SendAsync(new { type = "ping" });
+            await limited.ExpectErrorAsync("realtime.rate_limited");
+            Assert.Equal(4029, await limited.ExpectCloseAsync());
+        }
+
+        var (binary, _) = await host.SignedInAsync(project, null);
+        await using (binary)
+        {
+            await binary.Socket.SendAsync(new byte[] { 1, 2, 3 }, WebSocketMessageType.Binary, true, Cancel);
+            Assert.Equal(1003, await binary.ExpectCloseAsync());
+        }
+
+        var (big, _) = await host.SignedInAsync(project, null);
+        await using (big)
+        {
+            await big.SendTextAsync($$"""{"type":"ping","pad":"{{new string('x', 17 * 1024)}}"}""");
+            Assert.Equal(1009, await big.ExpectCloseAsync());
+        }
+
+        await using var silent = await host.ConnectAsync(project, protocol: "orvano.v1");
+        await silent.SendAsync(new { type = "subscribe", id = "s", channel = "db.notes" });
+        await silent.ExpectErrorAsync("realtime.auth_required");
+        Assert.Equal(4001, await silent.ExpectCloseAsync());
+    }
+
+    [Fact]
+    public async Task An_upgrade_without_the_subprotocol_is_refused()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
+
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => host.ConnectAsync(project, protocol: null));
+        Assert.Contains("400", refused.Message, StringComparison.Ordinal);
+        var malformed = await Assert.ThrowsAnyAsync<Exception>(() => host.ConnectAsync("prj_nope"));
+        Assert.Contains("400", malformed.Message, StringComparison.Ordinal);
+        var unknown = await Assert.ThrowsAnyAsync<Exception>(() => host.ConnectAsync(Orvano.Wire.Ids.ProjectId.New().ToString()));
+        Assert.Contains("404", unknown.Message, StringComparison.Ordinal);
+    }
+}
