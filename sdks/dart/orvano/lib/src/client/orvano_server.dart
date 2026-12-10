@@ -4,6 +4,7 @@ import '../generated/server/server.dart';
 import '../db/query.dart';
 import 'credentials.dart';
 import 'http_transport.dart';
+import 'resumable.dart';
 import 'seams.dart';
 import 'validation.dart';
 
@@ -40,6 +41,17 @@ final class OrvanoServer extends ServerServices {
   OrvanoServer._(HttpTransport super.transport) : _transport = transport;
 
   final HttpTransport _transport;
+
+  /// Files (spec 0041). `upload` sends a file above 10 MiB in chunks over tus and resumes after a dropped connection
+  /// (spec 0045).
+  @override
+  ResumableFileService get file => _file;
+  late final ResumableFileService _file = ResumableFileService(
+    _transport,
+    eligible: _always,
+  );
+
+  static Future<bool> _always() async => true;
 
   /// Queries on the project's tables (spec 0036): `db.from('posts')` on maps, or `db.table(Tables.posts)` typed
   /// through the file `orvano types --lang dart` writes.

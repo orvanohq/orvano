@@ -7,13 +7,31 @@ export type {
 } from "./transport.ts";
 export type { Page } from "./page.ts";
 export { walkPages } from "./page.ts";
-export { createTransport } from "./create-transport.ts";
+export { createTransport, createTusSender } from "./create-transport.ts";
 export type {
   Credential,
   CredentialHeaders,
   Credentials,
   TransportOptions,
+  TusAnswer,
+  TusRequest,
+  TusSender,
 } from "./create-transport.ts";
+export {
+  resumableThreshold,
+  resumableUpload,
+  withResumableUpload,
+} from "./resumable.ts";
+export type {
+  ResumableDeps,
+  ResumableMode,
+  ResumableOptions,
+  ResumableSetup,
+  UploadRoutes,
+  UploadOptions,
+  UploadProgress,
+  WithResumableUpload,
+} from "./resumable.ts";
 export {
   OrvanoError,
   OrvanoApiError,

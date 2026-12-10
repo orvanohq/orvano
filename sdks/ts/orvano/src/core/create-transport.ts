@@ -496,3 +496,185 @@ export function parseRetryAfter(value: string | null): number | null {
 
   return Math.max(0, Math.ceil((date - Date.now()) / 1000));
 }
+
+/** One tus 1.0.0 request of a resumable upload (spec 0045). */
+export type TusRequest = {
+  /** The operation it stands for, such as `upload.append`, for errors and the credential. */
+  readonly operation: string;
+  readonly method: "POST" | "HEAD" | "PATCH" | "DELETE";
+  /** The path, such as `/v1/storage/photos/uploads/upl_...`. */
+  readonly path: string;
+  /** The project of a management call; else the transport's. */
+  readonly project?: string;
+  /** The tus headers (`Upload-Length`, `Upload-Offset`, ...); `Tus-Resumable` is added. */
+  readonly headers: Readonly<Record<string, string>>;
+  /** A chunk's bytes, sent as `application/offset+octet-stream`. */
+  readonly body?: Blob;
+  /** Milliseconds this attempt may take, 0 for none. */
+  readonly timeout: number;
+  readonly signal?: AbortSignal;
+};
+
+/** A `2xx` answer to a tus request: its status, headers and decoded JSON body (or `undefined`). */
+export type TusAnswer = {
+  readonly status: number;
+  readonly headers: Headers;
+  readonly body: unknown;
+};
+
+/** Sends one tus request; a refusal throws `OrvanoApiError`, a failed or timed out send `OrvanoNetworkError`. */
+export type TusSender = (request: TusRequest) => Promise<TusAnswer>;
+
+/**
+ * The core only sender behind resumable uploads (spec 0045, AC-20): the same address, project, `fetch`, credential and
+ * `401` recovery as `createTransport`, but no retries (the upload decides what to send again) and the caller's own
+ * timeout for each attempt. It stays outside the `Transport` seam.
+ */
+export function createTusSender(options: TransportOptions): TusSender {
+  const base = checkUrl(options.url);
+  const project =
+    options.project === undefined ? undefined : checkProject(options.project);
+  const fetchFn = checkFetch(options.fetch);
+  const credentials = options.credentials ?? "omit";
+  const credential = options.credential;
+
+  return async (request) => {
+    const signal = request.signal;
+    signal?.throwIfAborted();
+    const projectId = request.project ?? project;
+    if (projectId === undefined) {
+      throw new TypeError(
+        `${request.operation} needs a project: pass one to the client.`,
+      );
+    }
+    // What the credential sees: the call this request belongs to. A HEAD reads like a GET.
+    const call: ApiCall = {
+      operation: request.operation,
+      method: request.method === "HEAD" ? "GET" : request.method,
+      path: request.path,
+      authenticated: true,
+      projectScope: "required",
+      project: projectId,
+      idempotent: false,
+      dryRun: false,
+      secretResponse: false,
+    };
+    const url = buildUrl(base, call);
+
+    let recovered = false;
+    for (;;) {
+      const headers: Record<string, string> = {
+        ...request.headers,
+        "Tus-Resumable": "1.0.0",
+        Accept: "application/json",
+        "Orvano-Project": projectId,
+      };
+      if (request.body !== undefined) {
+        headers["Content-Type"] = "application/offset+octet-stream";
+      }
+      if (credential !== undefined) {
+        const added = await untilAborted(
+          Promise.resolve(credential.headers(call)),
+          signal,
+        );
+        for (const [name, value] of Object.entries(added)) {
+          if (value !== undefined) {
+            headers[name] = value;
+          }
+        }
+      }
+
+      const controller = new AbortController();
+      const onAbort = () => {
+        controller.abort(signal?.reason);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const timer =
+        request.timeout > 0
+          ? setTimeout(() => {
+              controller.abort(timedOutMark);
+            }, request.timeout)
+          : undefined;
+      let response: Response;
+      let text: string;
+      try {
+        const init: RequestInit = {
+          method: request.method,
+          headers,
+          body: request.body,
+          signal: controller.signal,
+        };
+        if (isAppRuntime()) {
+          init.credentials = credentials;
+        }
+        response = await fetchFn(url, init);
+        text = request.method === "HEAD" ? "" : await response.text();
+      } catch (failure) {
+        if (signal?.aborted) {
+          throw signal.reason;
+        }
+        const timedOut =
+          controller.signal.aborted &&
+          controller.signal.reason === timedOutMark;
+        throw new OrvanoNetworkError(request.operation, timedOut, failure);
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+        signal?.removeEventListener("abort", onAbort);
+      }
+
+      // A HEAD refusal has no body to read: build the problem from its status.
+      if (request.method === "HEAD" && !response.ok) {
+        const error = new OrvanoApiError({
+          status: response.status,
+          code:
+            response.status === 404
+              ? "storage.upload_not_found"
+              : "sdk.unexpected_response",
+          title: "",
+          detail: `Orvano answered ${response.status} to HEAD.`,
+          hint: "",
+          docsUrl: null,
+          requestId: response.headers.get("Orvano-Request-Id"),
+          errors: [],
+          retryAfter: parseRetryAfter(response.headers.get("Retry-After")),
+          operation: request.operation,
+        });
+        if (
+          response.status === 401 &&
+          !recovered &&
+          credential?.recover !== undefined
+        ) {
+          recovered = true;
+          if (await untilAborted(credential.recover(error, call), signal)) {
+            continue;
+          }
+        }
+        throw error;
+      }
+
+      const outcome = read(call, response, text);
+      if (outcome.kind === "body") {
+        return {
+          status: response.status,
+          headers: response.headers,
+          body: outcome.body,
+        };
+      }
+      const error = outcome.error;
+      if (
+        error instanceof OrvanoApiError &&
+        error.status === 401 &&
+        !recovered &&
+        credential?.recover !== undefined
+      ) {
+        recovered = true;
+        if (await untilAborted(credential.recover(error, call), signal)) {
+          continue;
+        }
+      }
+      throw error;
+    }
+  };
+}

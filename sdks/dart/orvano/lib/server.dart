@@ -4,6 +4,8 @@ library;
 
 export 'src/client/errors.dart';
 export 'src/client/http_transport.dart' show HttpTransport;
+export 'src/client/resumable.dart'
+    show OrvanoResumable, ResumableFileService, resumableThreshold;
 export 'src/client/orvano_server.dart' show OrvanoServer;
 export 'src/core/core.dart';
 export 'src/db/db.dart';
