@@ -152,6 +152,7 @@ try {
     ["./next", "./dist/next/server.js"],
     ["./next/proxy", "./dist/next/proxy.js"],
     ["./next/client", "./dist/next/client.js"],
+    ["./react", "./dist/react.js"],
   ]) {
     check(
       manifest.exports?.[entry]?.default === file,
@@ -172,6 +173,8 @@ try {
   for (const file of [
     "dist/next/client.js",
     "dist/next/client/provider-client.js",
+    "dist/react.js",
+    "dist/react/hooks.js",
   ]) {
     check(
       readFileSync(join(unpacked, file), "utf8").startsWith('"use client";'),
@@ -221,7 +224,15 @@ const storage: SessionStore = new Map<string, string>() as unknown as SessionSto
 const client = createClient({ url: "https://orvano.example.com", project: "prj_01", storage });
 const transport = createTransport({ url: "/", credentials: "same-origin", credential: { headers: () => ({}) } });
 const admin = createAdminClient({ url: "https://orvano.example.com", project: "prj_01", apiKey: process.env.KEY ?? "" });
+const notes = admin.realtime.channel("db.notes", { filter: { done: false } });
+notes.on("event", (event) => event.id);
+client.realtime.presence("doc.1").track({ name: "a" });
 export async function run(): Promise<void> {
+  for await (const message of notes) {
+    if (message.type === "resync") {
+      break;
+    }
+  }
   try {
     await client.auth.signInWithPassword({ email: "a@example.com", password: "a long password" });
     const state = await client.session.get();
@@ -279,7 +290,9 @@ export async function run(): Promise<void> {
     `import { createElement } from "react";
 import { createRouteHandlers, createServerClient, OrvanoProvider, type ServerClient } from "orvano/next";
 import { orvanoProxy } from "orvano/next/proxy";
-import { useOrvano, useSession, type BrowserSessionState } from "orvano/next/client";
+import { useOrvano, useSession, useRealtime as useLive, type BrowserSessionState } from "orvano/next/client";
+import { createClient } from "orvano";
+import { useRealtime, usePresence, useBroadcast, useRealtimeStatus } from "orvano/react";
 import { NextResponse, type NextRequest } from "next/server.js";
 
 export const { GET, POST } = createRouteHandlers();
@@ -298,6 +311,16 @@ export function useWho(): string | null {
   const client = useOrvano();
   void client.session.signOut({ everywhere: true });
   return state.status === "signed_in" ? state.user.email : null;
+}
+export function useNotes(): string {
+  const client = useOrvano();
+  const { status } = useLive(client.realtime, "db.notes", { onEvent: (event) => event.id });
+  const other = createClient({ url: "https://orvano.example.com", project: "prj_01", webSocket: WebSocket });
+  useRealtime(other.realtime, "account", { onResync: (reason) => reason });
+  const { members } = usePresence(other.realtime, "doc.1", { state: { name: "a" } });
+  const { send } = useBroadcast(other.realtime, "doc.1");
+  send("wave", { at: members.length });
+  return status + useRealtimeStatus(other.realtime);
 }
 `,
   );

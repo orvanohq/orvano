@@ -18,6 +18,12 @@ import {
   OrvanoNetworkError,
 } from "../../core/errors.ts";
 import { parseRetryAfter } from "../../core/create-transport.ts";
+import { checkUrl } from "../../core/options.ts";
+import type { RealtimeAuth } from "../../core/realtime/auth.ts";
+import {
+  createRealtime,
+  type OrvanoRealtime,
+} from "../../core/realtime/realtime.ts";
 import { isBrowserPage } from "../../core/runtime.ts";
 import { isTokenBody, sessionOperations } from "../../core/session.ts";
 import type { ApiCall } from "../../core/transport.ts";
@@ -69,6 +75,11 @@ export type BrowserClient<D extends GenericDatabase = AnyDatabase> =
     /** Chained, typed queries on the project's tables as the signed in user (spec 0036). */
     readonly db: DbClient<D>;
     readonly session: BrowserSession;
+    /**
+     * Live channels as the signed in user (or a guest), over one socket that reconnects and resumes on its own
+     * (spec 0048). It opens channels only in a browser page: use it in an effect, or through the hooks.
+     */
+    readonly realtime: OrvanoRealtime;
   };
 
 /** What the client provider makes a browser client from. */
@@ -367,8 +378,44 @@ export function createBrowserClient(
     },
   };
 
+  // Read through a function: TypeScript keeps no narrowing of `held` across the await above.
+  const heldToken = (): string | null => held?.accessToken ?? null;
+  // The realtime credential is the token route's answer; a renew asks the route again, which refreshes the session
+  // when the token it holds was refused (spec 0048, AC-6).
+  const realtimeAuth: RealtimeAuth = {
+    token: getAccessToken,
+    async renew(current) {
+      if (
+        held !== null &&
+        held.accessToken !== current &&
+        held.expiresAtLocal - Date.now() >= marginMs
+      ) {
+        return held.accessToken;
+      }
+      held = null;
+      await fetchToken();
+      return heldToken();
+    },
+    onChange(listener) {
+      return session.onChange((event) => {
+        listener(
+          event.type === "signed_out"
+            ? { kind: "signed_out", userId: null }
+            : { kind: event.type, userId: event.user.id },
+        );
+      });
+    },
+  };
+  const realtime = browserOnlyRealtime(
+    createRealtime({
+      base: checkUrl(config.url),
+      project: config.project,
+      auth: realtimeAuth,
+    }),
+  );
+
   return {
-    client: { ...services, db: createDb(services.row), session },
+    client: { ...services, db: createDb(services.row), session, realtime },
     subscribe: (onStoreChange) => {
       subscribers.add(onStoreChange);
       return () => {
@@ -378,6 +425,50 @@ export function createBrowserClient(
     getSnapshot: () => state,
     lastAnswerAt: () => answeredAt,
     revalidate,
+  };
+}
+
+/** The realtime client, refusing to open anything while the page renders on the server (spec 0048, AC-17). */
+function browserOnlyRealtime(realtime: OrvanoRealtime): OrvanoRealtime {
+  const on = realtime.on.bind(realtime) as (
+    type: string,
+    fn: (value: never) => void,
+  ) => () => void;
+  const check = (): void => {
+    if (!isBrowserPage()) {
+      throw new OrvanoError(browserOnly, { code: "sdk.browser_only" });
+    }
+  };
+  return {
+    get status() {
+      return realtime.status;
+    },
+    get error() {
+      return realtime.error;
+    },
+    channel(name, options) {
+      check();
+      return realtime.channel(name, options);
+    },
+    presence(room) {
+      check();
+      return realtime.presence(room);
+    },
+    broadcast(room) {
+      check();
+      return realtime.broadcast(room);
+    },
+    on,
+    connect() {
+      check();
+      realtime.connect();
+    },
+    disconnect() {
+      realtime.disconnect();
+    },
+    close() {
+      realtime.close();
+    },
   };
 }
 

@@ -47,7 +47,8 @@
     },
     "./next": "./src/next/server.ts",
     "./next/proxy": "./src/next/proxy.ts",
-    "./next/client": "./src/next/client.ts"
+    "./next/client": "./src/next/client.ts",
+    "./react": "./src/react.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -81,6 +82,10 @@
       "./next/client": {
         "types": "./dist/next/client.d.ts",
         "default": "./dist/next/client.js"
+      },
+      "./react": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
       }
     }
   },

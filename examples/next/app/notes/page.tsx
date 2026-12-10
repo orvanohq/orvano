@@ -3,6 +3,7 @@ import { createServerClient } from "orvano/next";
 
 import type { Database } from "../../orvano-types";
 import { addNote, deleteNote, toggleNote } from "./actions";
+import { LiveNotes } from "./live-notes";
 
 // A typed list on the server (spec 0036): `createServerClient<Database>()` makes `db.from("notes")` know the
 // table's columns, and `select` narrows each row to the fields it names.
@@ -21,6 +22,7 @@ export default async function Notes() {
   return (
     <>
       <h1>Your notes</h1>
+      <LiveNotes />
       <form action={addNote}>
         <label>
           New note

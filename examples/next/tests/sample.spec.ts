@@ -325,3 +325,29 @@ test(
     await other.close();
   },
 );
+
+test("the notes page shows a note added on another device without a reload (spec 0048, AC-18)", async ({
+  page,
+  browser,
+}) => {
+  const user = await signUp(page);
+  await page.goto("/notes");
+  await expect(page.getByRole("status")).toHaveText("Live");
+
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await submitPassword(otherPage, "Sign in", user);
+  await expect(otherPage).toHaveURL(/\/account$/);
+  await otherPage.goto("/notes");
+  await otherPage.getByLabel("New note").fill("From the laptop");
+  await otherPage.getByRole("button", { name: "Add note" }).click();
+  await expect(otherPage.getByRole("list", { name: "Notes" })).toContainText(
+    "From the laptop",
+  );
+
+  // The first page never reloads: its realtime channel tells it to render again.
+  await expect(page.getByRole("list", { name: "Notes" })).toContainText(
+    "From the laptop",
+  );
+  await other.close();
+});

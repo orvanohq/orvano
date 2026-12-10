@@ -108,3 +108,9 @@ dd {
 .note-state {
   color: #4d4d4d;
 }
+
+.live {
+  color: #4d4d4d;
+  font-size: 0.875rem;
+  margin: 0 0 1rem;
+}

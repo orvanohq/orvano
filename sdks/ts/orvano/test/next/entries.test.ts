@@ -46,9 +46,24 @@ test("orvano/next/client reaches no Next server module and no server module of t
   for (const file of relative(files)) {
     assert.ok(
       file.startsWith("next/client") ||
+        file.startsWith("react/") ||
         file.startsWith("core/") ||
         file.startsWith("generated/client/"),
       `client entry reaches ${file}`,
+    );
+  }
+});
+
+test("orvano/react reaches React and the core only (spec 0048, AC-17)", () => {
+  const { files, packages } = walk("react.ts");
+
+  assert.deepEqual([...packages].sort(), ["react"]);
+  for (const file of relative(files)) {
+    assert.ok(
+      file === "react.ts" ||
+        file.startsWith("react/") ||
+        file.startsWith("core/"),
+      `orvano/react reaches ${file}`,
     );
   }
 });
@@ -76,7 +91,12 @@ test("every Next import uses a file specifier (AC-1)", () => {
 });
 
 test("the client modules start with the use client directive (AC-16)", () => {
-  for (const file of ["next/client.ts", "next/client/provider-client.ts"]) {
+  for (const file of [
+    "next/client.ts",
+    "next/client/provider-client.ts",
+    "react.ts",
+    "react/hooks.ts",
+  ]) {
     const text = readFileSync(resolve(src, file), "utf8");
     assert.ok(text.startsWith('"use client";'), file);
   }
