@@ -1,7 +1,13 @@
 // The gate run (spec 0040, AC-4 to AC-11): every step a private alpha tester takes, in order, against one fresh server.
 
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
@@ -78,13 +84,12 @@ function password(): string {
 }
 
 export function writeSecrets(out: string, secrets: Secrets): void {
-  writeFileSync(
-    join(out, "secrets.json"),
-    `${JSON.stringify(secrets, null, 2)}\n`,
-    {
-      mode: 0o600,
-    },
-  );
+  const path = join(out, "secrets.json");
+  writeFileSync(path, `${JSON.stringify(secrets, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  // The mode above applies only when the file is new; a rewrite keeps the old one, so set it every time.
+  chmodSync(path, 0o600);
 }
 
 export function readSecrets(out: string): Secrets {
