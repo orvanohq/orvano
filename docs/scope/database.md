@@ -31,10 +31,19 @@ Spec [0032](../specs/0032-rows-api/index.md) · code in `server/src/Modules/Orva
 - [x] Verify it: `/check verify rows api`
 - [x] Test it: `/test rows api`
 
-### 32. Server transactions · needs a decision
+### 32. Server transactions · in-progress · Beta
 Several writes that succeed or fail together, for server keys and functions only.
 **Done when:** `POST /v1/db/transactions` runs several writes atomically; a failed step rolls back all of them; client tokens are refused.
-- [ ] Design it (spec): `/architect server transactions`
+Spec [0038](../specs/0038-server-transactions/index.md) · code in `server/src/Modules/Orvano.Modules.Database/Transactions/`
+- [x] Design it (spec): `/architect server transactions`
+- [ ] Build it: `/develop server transactions`
+  - [ ] The thread: `transaction.run` with create steps, made IDs, the shared front, one commit and the step naming (AC-1, AC-3, AC-4, AC-10)
+  - [ ] Every op, refs, the order of checks and the limits (AC-2, AC-5, AC-6, AC-9)
+  - [ ] The `filter` guard and `db.condition_failed` (AC-7)
+  - [ ] Bounds and access: the time limit, locks, the access matrix, dry run, idempotency, routing, isolation, metrics (AC-8, AC-11 to AC-13)
+  - [ ] Close: contract and SDKs, SDK integration tests, docs, amendments (AC-14)
+- [ ] Verify it: `/check verify server transactions`
+- [ ] Test it: `/test server transactions`
 
 ### 33. Table editor · done
 The spreadsheet style page for browsing and editing rows, the console's most used screen.
@@ -108,3 +117,8 @@ Spec [0036](../specs/0036-typed-models-sdk-queries/index.md)
 - **A bulk delete endpoint**: deleting many rows in one request (spec 0037)
 - **C# types**: `orvano types --lang cs` (spec 0036)
 - **Partial selects into typed Dart rows**: typed Dart rows are full rows; a partial select uses the map builder (spec 0036)
+- **Read steps and arithmetic updates in transactions**: `get` and `list` steps and `stock - 1` style changes (spec 0038)
+- **Transactions as an MCP tool**: a `run_transaction` tool for agents (spec 0038)
+- **A management twin and CLI command for transactions**: members and `orvano db transaction` (spec 0038)
+- **A typed transaction builder in the SDKs**: steps built from generated row types (spec 0038)
+- **Grouping a transaction's events**: consumers telling which `db.row.*` events were one transaction (spec 0038)
