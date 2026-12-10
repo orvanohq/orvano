@@ -1,7 +1,7 @@
 # 0043. Storage permissions and signed URLs: bucket rules in the database's rule language, the owner rule on files, signed expiring links bound to one file's bytes, and plain links for public buckets
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
