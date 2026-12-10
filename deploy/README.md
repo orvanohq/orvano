@@ -118,6 +118,13 @@ On its first start, Orvano creates a second Postgres login named `orvano_app` (t
 
 If you restore a backup, restore it as the `orvano` login with `--no-owner`. Orvano then creates its roles again on the next start, by itself.
 
+### The SQL console logins
+
+Each project gets one more Postgres login for the [SQL console](https://orvano.dev/docs/database/sql-console/), named `prj_<id>_sql`. It can only read that project's tables, and Orvano sets its password itself, derived from `POSTGRES_PASSWORD`, the first time someone runs a query. The bundled Postgres needs nothing. If you point Orvano at your own Postgres, two things matter:
+
+- These logins sign in with a password (SCRAM), so `pg_hba.conf` must accept `scram-sha-256` for them: a line for `all` users, or on Postgres 16 and later the user pattern `/^prj_.*_sql$/`.
+- With `log_statement` set to `ddl` or `all`, Postgres logs every console query and the password verifier Orvano sends when it sets a login's password. Keep the default, `none`, or treat those logs as secret.
+
 ### Client addresses behind a proxy
 
 Orvano records each caller's IP address (in the audit log, and to count anonymous callers against the rate limit). It reads it from the `X-Forwarded-For` header Caddy adds, and trusts that header only from loopback and private addresses (`Api__TrustedProxies`), going back one hop (`Api__ForwardLimit`). The bundled stack needs neither setting. Set them on the `orvano` service, for example in a `compose.override.yaml`:

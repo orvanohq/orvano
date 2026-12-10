@@ -94,3 +94,14 @@ The drafted spec was read by a second model (read only) for decision completenes
 - `/v1/db/sql` could collide with the Rows route `/v1/db/{table}`. Applied: `sql` joins the reserved table names.
 - `REPEATABLE READ` bought nothing for one `FETCH`; `transaction_timeout` needs Postgres 17. Applied: `READ COMMITTED`, no `transaction_timeout`.
 - Audit outcomes, dry run duration, the per project gate, the error map, the abort path, the console's states and the `pg_hba.conf` note were underspecified. Applied: AC-11, AC-13, AC-15, AC-18, AC-20 to AC-24 and the error map table.
+
+## Build notes
+
+What the build found against the first text, and what the spec now says:
+
+- Two first runs at once both met `28P01` and both sent `ALTER ROLE ... PASSWORD`; Postgres refused one with `tuple concurrently updated`, so that request answered `503`. AC-14 now takes a transaction advisory lock per login around the password set and the startup repair of the role.
+- Revoking `PUBLIC`'s default `EXECUTE` on the project's functions is not the SQL login's to do: every role has it, the functions run with the caller's rights unless they are `SECURITY DEFINER`, and only the owner role creates them. AC-1 now asks for no grant of the login's own.
+- Npgsql skips the rest of a `FETCH`'s rows when the reader closes; it does not keep them. AC-8 says so instead of "without reading the rest". The `FETCH` asks for at most `max_rows + 1` rows, so the skip is bounded.
+- The request body limit is the API's `Api:MaxJsonBodyBytes`, which already answers anything over 1 MiB before the endpoint runs (AC-6).
+- A test owner login that is not a superuser cannot revoke a membership a superuser granted. The repair stops with a clear error in that case (AC-5): an open wall is worse than a stopped start, and the bundled Postgres runs Orvano as a superuser, where it never happens.
+- Postgres counts error positions in characters (code points), so the position in `detail` does too (AC-12).

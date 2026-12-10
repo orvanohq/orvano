@@ -78,7 +78,7 @@ A column is optional unless you set `required: true`. Adding a required column t
 | `drop_index`    | `table`, `index`                                                                                                     |
 | `set_rules`     | `table`, `rules` (see [Permissions](/docs/database/permissions/))                                                    |
 
-Names are lowercase letters, digits and underscores, start with a letter and are at most 63 characters. A few are kept for Orvano: tables named `tables`, `migrations`, `schema`, `transactions` or `types`, the four system columns, and anything starting with `orvano_` or `pg_`.
+Names are lowercase letters, digits and underscores, start with a letter and are at most 63 characters. A few are kept for Orvano: tables named `tables`, `migrations`, `schema`, `transactions`, `types` or `sql`, the four system columns, and anything starting with `orvano_` or `pg_`.
 
 Operations run in order, so a later one sees an earlier one: create `authors`, then create `posts` with a relation to it, in one migration.
 
