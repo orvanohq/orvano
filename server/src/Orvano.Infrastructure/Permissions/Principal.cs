@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Orvano.Wire;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Infrastructure.Permissions;
@@ -206,6 +207,26 @@ public enum CallerKind
 /// <param name="Bypass">Whether rules do not apply (keys, members, agents with <c>admin</c>).</param>
 public sealed record PermissionCaller(CallerKind Kind, Guid? UserId, IReadOnlyList<string> Labels, bool Bypass)
 {
+    /// <summary>A guest: no credential, under rules.</summary>
+    public static PermissionCaller Guest { get; } = new(CallerKind.Guest, null, [], Bypass: false);
+
+    /// <summary>
+    /// The one bypass decision for a credential caller (spec 0042), shared by <c>CallerDatabase</c> and realtime: a user is
+    /// under rules with its labels, an agent bypasses only with the <c>admin</c> scope, a key always bypasses. A console
+    /// account is decided by its endpoint's surface, so it is not handled here.
+    /// </summary>
+    /// <param name="actorType">The caller's actor type: <c>user</c>, <c>agent</c> or <c>api_key</c>.</param>
+    /// <param name="userId">The user's UUID, for a user.</param>
+    /// <param name="labels">The user's labels, read with the session.</param>
+    /// <param name="scopes">The credential's full scope list.</param>
+    public static PermissionCaller For(ActorType actorType, Guid? userId, IReadOnlyList<string> labels, IEnumerable<string>? scopes) => actorType switch
+    {
+        ActorType.User => new PermissionCaller(CallerKind.User, userId ?? throw new ArgumentException("A user caller needs its ID.", nameof(userId)), labels, Bypass: false),
+        ActorType.Agent => new PermissionCaller(CallerKind.Agent, null, [], Bypass: scopes?.Contains(PermissionScopes.Admin, StringComparer.Ordinal) == true),
+        ActorType.ApiKey => new PermissionCaller(CallerKind.ApiKey, null, [], Bypass: true),
+        _ => throw new ArgumentOutOfRangeException(nameof(actorType), actorType, "Only a user, an agent or a key has a credential caller."),
+    };
+
     /// <summary>The metric and log name of <see cref="Kind"/>.</summary>
     public string KindName => Kind switch
     {

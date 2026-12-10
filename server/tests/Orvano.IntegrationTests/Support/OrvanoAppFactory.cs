@@ -282,7 +282,9 @@ public sealed class OrvanoAppFactory(
             services.AddHostedService(provider => _watch = new HostWatch(provider, connectionString));
             if (!withPipeline)
             {
-                foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(PipelineHost)).ToList())
+                // The realtime dispatcher (spec 0042) follows the log like the pipeline, so it runs only with it.
+                foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService)
+                    && (d.ImplementationType == typeof(PipelineHost) || d.ImplementationType == typeof(Orvano.Modules.Realtime.Dispatch.RealtimeDispatcherService))).ToList())
                 {
                     services.Remove(descriptor);
                 }

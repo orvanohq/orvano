@@ -7,6 +7,7 @@ using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Json;
+using Orvano.Wire.Realtime;
 
 namespace Orvano.Wire;
 
@@ -119,4 +120,15 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(AuthTemplateUpdated))]
 [JsonSerializable(typeof(AuthTemplateReset))]
 [JsonSerializable(typeof(EventActor))]
+[JsonSerializable(typeof(RealtimeAuth))]
+[JsonSerializable(typeof(RealtimeSubscribe))]
+[JsonSerializable(typeof(RealtimeUnsubscribe))]
+[JsonSerializable(typeof(RealtimePing))]
+[JsonSerializable(typeof(RealtimeReady))]
+[JsonSerializable(typeof(RealtimeSubscribed))]
+[JsonSerializable(typeof(RealtimeUnsubscribed))]
+[JsonSerializable(typeof(RealtimeEventMessage))]
+[JsonSerializable(typeof(RealtimeEvent))]
+[JsonSerializable(typeof(RealtimeError))]
+[JsonSerializable(typeof(RealtimePong))]
 public sealed partial class OrvanoJsonContext : JsonSerializerContext;

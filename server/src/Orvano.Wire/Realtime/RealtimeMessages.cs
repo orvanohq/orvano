@@ -1,0 +1,95 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Wire.Realtime;
+
+// The realtime protocol's messages (spec 0042, "Protocol"): JSON text frames, one object per frame, each with a type.
+// The server reads client messages by hand (unknown fields are ignored, a wrong field answers message_invalid); these
+// records are the shapes contract/realtime.yaml exports, and the server writes its own messages from them.
+
+/// <summary>Signs a connection in, or renews its credential (spec 0042, AC-2 and AC-12).</summary>
+/// <param name="Type">Always <c>auth</c>.</param>
+/// <param name="Token">An end user access token, a server key (<c>ork_</c>) or an agent token (<c>ora_</c>); left out for a guest.</param>
+public sealed record RealtimeAuth(string Type, string? Token);
+
+/// <summary>Subscribes to a channel (spec 0042, AC-3).</summary>
+/// <param name="Type">Always <c>subscribe</c>.</param>
+/// <param name="Id">The client's ID for the subscription, <c>^[A-Za-z0-9_-]{1,64}$</c>, unique on the connection.</param>
+/// <param name="Channel">The channel: <c>db.{table}</c>, <c>db.{table}.{row id}</c>, <c>storage.{bucket}</c> or <c>account</c>.</param>
+/// <param name="Filter">On <c>db.{table}</c> only: 1 to 8 column names and the values they must equal.</param>
+public sealed record RealtimeSubscribe(string Type, string Id, string Channel, Dictionary<string, JsonElement>? Filter);
+
+/// <summary>Ends a subscription (spec 0042, AC-3).</summary>
+/// <param name="Type">Always <c>unsubscribe</c>.</param>
+/// <param name="Id">The subscription's ID.</param>
+public sealed record RealtimeUnsubscribe(string Type, string Id);
+
+/// <summary>Asks for a <c>pong</c>.</summary>
+/// <param name="Type">Always <c>ping</c>.</param>
+public sealed record RealtimePing(string Type);
+
+/// <summary>The answer to a good <c>auth</c> (spec 0042, AC-2).</summary>
+/// <param name="Type">Always <c>ready</c>.</param>
+/// <param name="Caller">Who the connection acts as.</param>
+/// <param name="ExpiresAt">When the credential stops being valid; send a new <c>auth</c> before it. Null for a guest or a credential that never expires.</param>
+/// <param name="Limits">The connection's limits.</param>
+public sealed record RealtimeReady(string Type, RealtimeCallerInfo Caller, DateTimeOffset? ExpiresAt, RealtimeLimits Limits);
+
+/// <summary>Who a connection acts as.</summary>
+/// <param name="Type">One of <c>user</c>, <c>guest</c>, <c>api_key</c>, <c>agent</c>.</param>
+/// <param name="UserId">The end user, for a user; otherwise null.</param>
+public sealed record RealtimeCallerInfo(string Type, UserId? UserId);
+
+/// <summary>A connection's limits (spec 0042, AC-15).</summary>
+/// <param name="MaxSubscriptions">The most subscriptions one connection may hold.</param>
+/// <param name="MaxMessageBytes">The largest frame the server reads.</param>
+/// <param name="MaxMessagesPerWindow">The most messages the client may send per window.</param>
+/// <param name="WindowSeconds">The window's length in seconds.</param>
+public sealed record RealtimeLimits(int MaxSubscriptions, int MaxMessageBytes, int MaxMessagesPerWindow, int WindowSeconds);
+
+/// <summary>The answer to a good <c>subscribe</c>.</summary>
+/// <param name="Type">Always <c>subscribed</c>.</param>
+/// <param name="Id">The subscription's ID.</param>
+/// <param name="Channel">The channel, as sent.</param>
+public sealed record RealtimeSubscribed(string Type, string Id, string Channel);
+
+/// <summary>A subscription ended, on request or because its channel went away (spec 0042, AC-13).</summary>
+/// <param name="Type">Always <c>unsubscribed</c>.</param>
+/// <param name="Id">The subscription's ID.</param>
+/// <param name="Reason"><c>requested</c>, or <c>realtime.channel_gone</c>.</param>
+public sealed record RealtimeUnsubscribed(string Type, string Id, string Reason);
+
+/// <summary>One event for one or more of the connection's subscriptions (spec 0042, AC-6 and AC-7).</summary>
+/// <param name="Type">Always <c>event</c>.</param>
+/// <param name="Subscriptions">Every subscription of this connection the event matched.</param>
+/// <param name="Event">The event.</param>
+public sealed record RealtimeEventMessage(string Type, IReadOnlyList<string> Subscriptions, RealtimeEvent Event);
+
+/// <summary>A delivered event. It carries no actor.</summary>
+/// <param name="Id">The event's ID (<c>evt_</c>), the same as in the event log and webhooks.</param>
+/// <param name="Type">The event type, such as <c>db.row.created</c> or <c>db.row.left</c>.</param>
+/// <param name="Topic">The topic, such as <c>db.messages.created</c>.</param>
+/// <param name="OccurredAt">When the change happened.</param>
+/// <param name="Data">The event's data: for rows <c>{table, row}</c>, <c>{table, row, changed}</c> or <c>{table, row: {id}}</c>.</param>
+/// <param name="Truncated">Present and true when the event was too large and only the row's ID is sent.</param>
+public sealed record RealtimeEvent(
+    EventId Id,
+    string Type,
+    string Topic,
+    DateTimeOffset OccurredAt,
+    JsonElement Data,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Truncated);
+
+/// <summary>A refusal or an ending (spec 0042, "Protocol error codes").</summary>
+/// <param name="Type">Always <c>error</c>.</param>
+/// <param name="Code">The stable error code.</param>
+/// <param name="Message">What went wrong, for a person.</param>
+/// <param name="Hint">What to do about it, or null.</param>
+/// <param name="Id">The subscription the error is about, or null.</param>
+/// <param name="Field">The filter column the error is about, or null.</param>
+public sealed record RealtimeError(string Type, string Code, string Message, string? Hint, string? Id, string? Field);
+
+/// <summary>The answer to <c>ping</c>.</summary>
+/// <param name="Type">Always <c>pong</c>.</param>
+public sealed record RealtimePong(string Type);

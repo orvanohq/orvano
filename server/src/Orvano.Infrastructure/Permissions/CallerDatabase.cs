@@ -69,16 +69,14 @@ internal sealed class CallerDatabase(
         {
             var guestProject = context?.Features.Get<AnonymousProject>()
                 ?? throw new InvalidOperationException("The request has no caller and no guest project. Mark the endpoint .AllowsGuests() and .RequiresProject().");
-            return (new PermissionCaller(CallerKind.Guest, null, [], Bypass: false), guestProject.ProjectId);
+            return (PermissionCaller.Guest, guestProject.ProjectId);
         }
 
         var actor = tenant.Actor;
         var caller = actor.Type switch
         {
             ActorType.User => UserCaller(actor),
-            ActorType.Agent => new PermissionCaller(CallerKind.Agent, null, [],
-                Bypass: context?.CallerScopesOf()?.Contains(PermissionScopes.Admin) == true),
-            ActorType.ApiKey => new PermissionCaller(CallerKind.ApiKey, null, [], Bypass: true),
+            ActorType.Agent or ActorType.ApiKey => PermissionCaller.For(actor.Type, null, [], context?.CallerScopesOf()),
             // A console session may call only management endpoints, where its role mark is the gate (spec 0030, AC-7).
             ActorType.Account when context?.GetEndpoint()?.Metadata.GetMetadata<SurfaceMetadata>()?.Surface == ApiSurface.Management =>
                 new PermissionCaller(CallerKind.Account, null, [], Bypass: true),
@@ -96,7 +94,7 @@ internal sealed class CallerDatabase(
         if (claims is null)
         {
             // A user set without a token (a test caller): no labels, which can only narrow what the rules allow.
-            return new PermissionCaller(CallerKind.User, id, [], Bypass: false);
+            return PermissionCaller.For(ActorType.User, id, [], null);
         }
 
         if (claims.UserId.Value != id)
@@ -104,6 +102,6 @@ internal sealed class CallerDatabase(
             throw new InvalidOperationException("The request's end user claims name another user than its caller.");
         }
 
-        return new PermissionCaller(CallerKind.User, id, claims.Labels, Bypass: false);
+        return PermissionCaller.For(ActorType.User, id, claims.Labels, null);
     }
 }

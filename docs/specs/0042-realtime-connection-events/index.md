@@ -1,7 +1,7 @@
 # 0042. Realtime connection and events: one WebSocket per client, credentials sent as a message, events read from the ordered log and checked per subscriber in memory
 
 **Date**: 2026-12-09
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

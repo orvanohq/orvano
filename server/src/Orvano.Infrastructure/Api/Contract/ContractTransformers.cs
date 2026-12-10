@@ -140,6 +140,9 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
     /// <summary>Set on an operation whose <c>201</c> sends no <c>Location</c> (spec 0032); the post pass removes it.</summary>
     internal const string WithoutLocationExtension = "x-orvano-without-location";
 
+    /// <summary>Set on an operation that upgrades to a WebSocket and answers <c>101</c> (spec 0042). Kept in the contract.</summary>
+    internal const string WebSocketExtension = "x-orvano-websocket";
+
     /// <summary>The scope a key needs to call the operation, or <c>none</c> (spec 0013). Kept in the contract.</summary>
     internal const string ScopeExtension = "x-orvano-scope";
 
@@ -195,6 +198,11 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (metadata.OfType<Conventions.WithoutLocationMetadata>().Any())
         {
             operation.Extensions[WithoutLocationExtension] = new JsonNodeExtension(JsonValue.Create(true));
+        }
+
+        if (metadata.OfType<Conventions.WebSocketMetadata>().Any())
+        {
+            operation.Extensions[WebSocketExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }
 
         // Spec 0013 and 0016: a refused key or access token answers its own code on any operation that needs a caller,
