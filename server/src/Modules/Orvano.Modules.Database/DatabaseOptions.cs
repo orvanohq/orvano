@@ -12,6 +12,9 @@ internal sealed class DatabaseModuleOptions
 
     /// <summary>The <c>Database:Transactions</c> settings (spec 0038).</summary>
     public TransactionsOptions Transactions { get; set; } = new();
+
+    /// <summary>The <c>Database:Sql</c> settings (spec 0039).</summary>
+    public SqlOptions Sql { get; set; } = new();
 }
 
 /// <summary>The <c>Database:Transactions</c> settings (spec 0038, "Configuration required").</summary>
@@ -19,6 +22,19 @@ internal sealed class TransactionsOptions
 {
     /// <summary>The bound on one server transaction, from opening it to the moment before the commit: 1 second to 2 minutes, default 30 seconds.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
+}
+
+/// <summary>The <c>Database:Sql</c> settings: the SQL console's bounds (spec 0039, "Configuration required").</summary>
+internal sealed class SqlOptions
+{
+    /// <summary>The statement timeout of one console query: 1 to 60 seconds, default 10 seconds.</summary>
+    public TimeSpan StatementTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How many console queries may run at once in the process: 1 to 64, default 4.</summary>
+    public int MaxConcurrent { get; set; } = 4;
+
+    /// <summary>The cap on one result's values, in UTF-8 bytes: 64 KiB to 16 MiB, default 4 MiB.</summary>
+    public int MaxResultBytes { get; set; } = 4 * 1024 * 1024;
 }
 
 /// <summary>The <c>Database:Migrations</c> settings.</summary>
@@ -31,7 +47,7 @@ internal sealed class MigrationsOptions
     public TimeSpan ApplyTimeout { get; set; } = TimeSpan.FromMinutes(2);
 }
 
-/// <summary>Checks the <c>Database:Migrations</c> and <c>Database:Transactions</c> settings.</summary>
+/// <summary>Checks the <c>Database:Migrations</c>, <c>Database:Transactions</c> and <c>Database:Sql</c> settings.</summary>
 internal sealed class DatabaseModuleOptionsValidator : IValidateOptions<DatabaseModuleOptions>
 {
     public ValidateOptionsResult Validate(string? name, DatabaseModuleOptions options)
@@ -51,6 +67,21 @@ internal sealed class DatabaseModuleOptionsValidator : IValidateOptions<Database
         if (options.Transactions.Timeout < TimeSpan.FromSeconds(1) || options.Transactions.Timeout > TimeSpan.FromMinutes(2))
         {
             errors.Add("The setting Database:Transactions:Timeout must be between 00:00:01 and 00:02:00.");
+        }
+
+        if (options.Sql.StatementTimeout < TimeSpan.FromSeconds(1) || options.Sql.StatementTimeout > TimeSpan.FromSeconds(60))
+        {
+            errors.Add("The setting Database:Sql:StatementTimeout must be between 00:00:01 and 00:01:00.");
+        }
+
+        if (options.Sql.MaxConcurrent is < 1 or > 64)
+        {
+            errors.Add("The setting Database:Sql:MaxConcurrent must be between 1 and 64.");
+        }
+
+        if (options.Sql.MaxResultBytes is < 64 * 1024 or > 16 * 1024 * 1024)
+        {
+            errors.Add("The setting Database:Sql:MaxResultBytes must be between 65536 and 16777216.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

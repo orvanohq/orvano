@@ -68,6 +68,7 @@ internal abstract record DeleteProjectResult
 /// </summary>
 internal sealed partial class ProjectProvisioner(
     OwnerDataSource owner,
+    ProjectSqlLogin sqlLogin,
     DatabaseReadiness readiness,
     IOutboxWriter outbox,
     IAuditWriter audit,
@@ -124,6 +125,7 @@ internal sealed partial class ProjectProvisioner(
                 $"CREATE ROLE {ownerRole} {RoleAttributes}",
                 $"CREATE ROLE {api} {RoleAttributes}");
             await GrantAndCreateSchemaAsync(connection, transaction, project.Id, ifNotExists: false, cancellationToken).ConfigureAwait(false);
+            await sqlLogin.EnsureRoleAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
 
             await outbox.WriteAsync(connection, transaction, ProjectCreated.Definition, organizationId, project.Id, resource: null,
                 new ProjectCreated(project.Id, organizationId, project.Name.Value), project.CreatedAt, cancellationToken).ConfigureAwait(false);
@@ -156,7 +158,7 @@ internal sealed partial class ProjectProvisioner(
         readiness.ThrowIfNotReady();
         var now = time.GetUtcNow();
         var schema = ProjectSchema.Quote(ProjectSchema.SchemaName(projectId));
-        string[] roles = [ProjectSchema.OwnerRole(projectId), ProjectSchema.ApiRole(projectId)];
+        string[] roles = [ProjectSchema.OwnerRole(projectId), ProjectSchema.ApiRole(projectId), ProjectSchema.SqlRole(projectId)];
 
         await using var connection = await owner.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -270,6 +272,8 @@ internal sealed partial class ProjectProvisioner(
         await EnsureRoleAsync(connection, transaction, ProjectSchema.ApiRole(project), cancellationToken).ConfigureAwait(false);
         await GrantAndCreateSchemaAsync(connection, transaction, project, ifNotExists: true, cancellationToken).ConfigureAwait(false);
         await RepairOwnershipAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
+        await sqlLogin.EnsureRoleAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
+        await EnsureSqlTablesAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -349,6 +353,30 @@ internal sealed partial class ProjectProvisioner(
         }
     }
 
+    // The SQL login's grants and policy on every table (spec 0039, AC-2 and AC-5), as the owner role, inside a savepoint
+    // with a 5 second lock timeout: CREATE POLICY locks the table, and a table held longer is left for the next start
+    // or apply rather than holding startup.
+    private async Task EnsureSqlTablesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
+    {
+        await ExecuteAsync(connection, transaction, cancellationToken,
+            "SAVEPOINT orvano_sql_tables",
+            "SET LOCAL lock_timeout = '5s'",
+            $"SET LOCAL ROLE {ProjectSchema.Quote(ProjectSchema.OwnerRole(project))}").ConfigureAwait(false);
+        try
+        {
+            await ProjectSqlLogin.EnsureTablesAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
+            await ExecuteAsync(connection, transaction, cancellationToken,
+                "SET LOCAL ROLE NONE",
+                "SET LOCAL lock_timeout = DEFAULT",
+                "RELEASE SAVEPOINT orvano_sql_tables").ConfigureAwait(false);
+        }
+        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
+        {
+            await ExecuteAsync(connection, transaction, cancellationToken, "ROLLBACK TO SAVEPOINT orvano_sql_tables", "RELEASE SAVEPOINT orvano_sql_tables").ConfigureAwait(false);
+            LogSqlTablesSkipped(logger, project);
+        }
+    }
+
     private static async Task RepairOwnershipAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId project, CancellationToken cancellationToken)
     {
         // Tables first (their owned sequences follow them), then sequences that belong to no table.
@@ -417,6 +445,9 @@ internal sealed partial class ProjectProvisioner(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted the project {ProjectId} with its schema, roles, data key and {Platforms} platforms")]
     private static partial void LogDeleted(ILogger logger, ProjectId projectId, long platforms);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Left the SQL console grants of {ProjectId} for the next start or apply: a table lock was held longer than 5 seconds")]
+    private static partial void LogSqlTablesSkipped(ILogger logger, ProjectId projectId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Checked the schema and roles of {Count} projects")]
     private static partial void LogRepaired(ILogger logger, int count);

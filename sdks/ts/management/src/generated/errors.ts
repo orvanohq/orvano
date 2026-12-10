@@ -133,6 +133,18 @@ export type OrvanoErrorCode =
   | "db.row_referenced"
   /** The table changed during the request */
   | "db.schema_changed"
+  /** Too many queries are running */
+  | "db.sql_busy"
+  /** The query failed */
+  | "db.sql_failed"
+  /** Only one query can run here */
+  | "db.sql_not_a_query"
+  /** Writes are not allowed */
+  | "db.sql_read_only"
+  /** The query took too long */
+  | "db.sql_timeout"
+  /** The console cannot reach the database */
+  | "db.sql_unavailable"
   /** No such table */
   | "db.table_not_found"
   /** A row already holds this value */

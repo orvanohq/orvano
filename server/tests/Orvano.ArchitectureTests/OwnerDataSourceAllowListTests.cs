@@ -15,8 +15,10 @@ public sealed class OwnerDataSourceAllowListTests
         "server/src/Orvano.Infrastructure/Database/DatabaseBootstrapService.cs",
         "server/src/Orvano.Infrastructure/Database/AppLoginEnsurer.cs",
         "server/src/Orvano.Infrastructure/Database/MigrationRunner.cs",
+        "server/src/Orvano.Infrastructure/Database/ProjectSqlLogin.cs",
         "server/src/Modules/Orvano.Modules.Projects/Provisioning/ProjectProvisioner.cs",
         "server/tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs",
+        "server/tests/Orvano.ArchitectureTests/ProjectSqlLoginAllowListTests.cs",
     ];
 
     // The integration test helpers.

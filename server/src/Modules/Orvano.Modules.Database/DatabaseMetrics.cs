@@ -16,6 +16,8 @@ internal sealed class DatabaseMetrics
     private readonly Counter<long> _transactions;
     private readonly Histogram<double> _transactionDuration;
     private readonly Histogram<long> _transactionSteps;
+    private readonly Counter<long> _sqlRuns;
+    private readonly Histogram<double> _sqlDuration;
 
     public DatabaseMetrics(IMeterFactory meterFactory)
     {
@@ -29,6 +31,8 @@ internal sealed class DatabaseMetrics
         _transactions = meter.CreateCounter<long>("orvano.db.transactions.requests", description: "Server transactions by access (rules or bypass) and outcome (spec 0038).");
         _transactionDuration = meter.CreateHistogram<double>("orvano.db.transactions.duration", unit: "s", description: "Time of one server transaction, by access and outcome.");
         _transactionSteps = meter.CreateHistogram<long>("orvano.db.transactions.steps", unit: "{step}", description: "Steps per committed server transaction.");
+        _sqlRuns = meter.CreateCounter<long>("orvano.db.sql.runs", description: "SQL console queries by outcome: ok, not_a_query, read_only, timeout, failed, cancelled, busy or unavailable (spec 0039).");
+        _sqlDuration = meter.CreateHistogram<double>("orvano.db.sql.duration", unit: "ms", description: "Time of one SQL console query's FETCH, by outcome.");
     }
 
     public void AgentApplyRefused(string reason) => _agentAppliesRefused.Add(1, new KeyValuePair<string, object?>("reason", reason));
@@ -51,6 +55,13 @@ internal sealed class DatabaseMetrics
         {
             _transactionSteps.Record(steps);
         }
+    }
+
+    public void SqlRan(string outcome, long durationMs)
+    {
+        var tag = new KeyValuePair<string, object?>("outcome", outcome);
+        _sqlRuns.Add(1, tag);
+        _sqlDuration.Record(durationMs, tag);
     }
 
     public void Ran(string outcome, TimeSpan duration) => _duration.Record(duration.TotalSeconds, new KeyValuePair<string, object?>("outcome", outcome));

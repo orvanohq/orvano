@@ -111,11 +111,45 @@ internal static class DatabaseErrors
         "Read the row again, then send the transaction with the values you read in filter.",
         "/docs/database/transactions/");
 
+    // The SQL console's codes (spec 0039, "API surface").
+    private const string SqlDocs = "/docs/database/sql-console/";
+
+    public static readonly ErrorDefinition SqlNotAQuery = new("db.sql_not_a_query", 422, "Only one query can run here",
+        "The SQL console runs one query that starts with SELECT, WITH, VALUES or TABLE. The text holds no query, starts with another statement, or holds a semicolon (inside a string too: use chr(59) for a semicolon in a value).",
+        "Run one query that starts with SELECT, WITH, VALUES or TABLE, without a semicolon inside it. Change data in the table editor or through a migration.",
+        SqlDocs);
+
+    public static readonly ErrorDefinition SqlReadOnly = new("db.sql_read_only", 422, "Writes are not allowed",
+        "Postgres refused the query because it tried to write in the console's read only transaction (SQLSTATE 25006). Nothing changed. errors holds one entry whose code is the SQLSTATE.",
+        "The SQL console only reads. Change data in the table editor or through a migration.",
+        SqlDocs);
+
+    public static readonly ErrorDefinition SqlTimeout = new("db.sql_timeout", 422, "The query took too long",
+        "The query ran past the console's statement timeout (10 seconds by default) or waited on a lock past 3 seconds, and Postgres stopped it. errors holds one entry whose code is the SQLSTATE.",
+        "Add a filter or a LIMIT, or ask for fewer rows. A query that waits on a lock may be behind a running migration.",
+        SqlDocs);
+
+    public static readonly ErrorDefinition SqlFailed = new("db.sql_failed", 422, "The query failed",
+        "Postgres refused the query, for example a syntax error, an unknown table or column, or a right the console's login does not hold. detail is the SQLSTATE, Postgres's message and the position in your text; errors holds one entry whose code is the SQLSTATE.",
+        "Check the query and run it again.",
+        SqlDocs);
+
+    public static readonly ErrorDefinition SqlBusy = new("db.sql_busy", 429, "Too many queries are running",
+        "Orvano runs at most a few console queries at once, and at most 2 for one project. This one did not start.",
+        "Wait a moment and run the query again.",
+        SqlDocs);
+
+    public static readonly ErrorDefinition SqlUnavailable = new("db.sql_unavailable", 503, "The console cannot reach the database",
+        "Orvano could not open a connection as the project's SQL login: Postgres is starting or shutting down, refused the connection, or the login is missing.",
+        "Try again shortly. If it keeps failing, restart Orvano so it can repair the project's SQL login.",
+        SqlDocs);
+
     public static readonly IReadOnlyList<ErrorDefinition> All =
     [
         MigrationInvalid, MigrationNotFound, MigrationNotPlanned, MigrationExpired, PlanStale, ApplyInProgress,
         ConfirmationRequired, MigrationFailed, TableNotFound, LimitReached,
         RowNotFound, ColumnNotFound, PermissionDenied, RelationNotFound, UniqueViolation, RowReferenced, RowLocked, QueryTimeout, SchemaChanged,
         ConditionFailed,
+        SqlNotAQuery, SqlReadOnly, SqlTimeout, SqlFailed, SqlBusy, SqlUnavailable,
     ];
 }

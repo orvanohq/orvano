@@ -472,6 +472,9 @@ public static class ContractCases
             ["table.plan_rules"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/tables/posts/rules", admin, project,
                 new { read = new[] { "guests" }, create = new[] { "users" }, description = "Open posts" }), ct),
             ["project.get_overview"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/project/overview", admin, project), ct),
+            // Spec 0039: the read only SQL console.
+            ["sql_query.run"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/sql", admin, project,
+                new { sql = "SELECT 1 AS one, NULL::text AS nothing", max_rows = 10 }), ct),
             ["row.list"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts?limit=1", key, project), ct),
             ["row.count"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts/count", key, project), ct),
             ["row.get"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, $"/v1/db/posts/{row}", key, project), ct),

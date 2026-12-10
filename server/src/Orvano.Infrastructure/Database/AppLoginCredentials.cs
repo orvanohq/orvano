@@ -13,9 +13,12 @@ internal static class AppLoginCredentials
     private static readonly byte[] Salt = Encoding.UTF8.GetBytes("orvano/db/runtime-login/v1");
 
     /// <summary>The lowercase hex of HKDF-SHA256 over the owner password, 32 bytes, with the app login name as info.</summary>
-    public static string DerivePassword(string ownerPassword, string appLogin)
+    public static string DerivePassword(string ownerPassword, string appLogin) => DerivePassword(ownerPassword, appLogin, Salt);
+
+    /// <summary>The same derivation with another salt, so each kind of login gets its own passwords (spec 0039 uses <c>orvano/db/sql-login/v1</c>).</summary>
+    public static string DerivePassword(string ownerPassword, string login, ReadOnlySpan<byte> salt)
     {
-        var key = HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(ownerPassword), 32, Salt, Encoding.UTF8.GetBytes(appLogin));
+        var key = HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(ownerPassword), 32, salt.ToArray(), Encoding.UTF8.GetBytes(login));
         return Convert.ToHexStringLower(key);
     }
 

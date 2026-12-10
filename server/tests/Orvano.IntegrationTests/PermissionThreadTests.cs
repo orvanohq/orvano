@@ -71,7 +71,8 @@ public sealed class PermissionThreadTests(PostgresFixture postgres) : IClassFixt
 
         await JsonAsync(await client.ApplyAsync(admin, project, plan.GetProperty("id").GetString()!), HttpStatusCode.OK, Cancel);
 
-        Assert.Equal(["orvano_create INSERT", "orvano_read SELECT"],
+        // orvano_console_read is the SQL console's policy (spec 0039), not one of the rules.
+        Assert.Equal(["orvano_console_read SELECT", "orvano_create INSERT", "orvano_read SELECT"],
             await ColumnAsync(owner, "SELECT policyname || ' ' || cmd FROM pg_policies WHERE schemaname = $1 AND tablename = 'notes' ORDER BY policyname", Cancel, project));
         Assert.Equal(["orvano_owner_guard"], await ColumnAsync(owner, "SELECT tgname FROM pg_trigger WHERE tgrelid = format('%I.notes', $1::text)::regclass AND tgname LIKE 'orvano_owner%'", Cancel, project));
 
