@@ -29,7 +29,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 - Orvano trusts `X-Forwarded-For` only from loopback and private ranges, one hop back (`Api:TrustedProxies`, `Api:ForwardLimit`, spec 0006). That is safe only while Caddy alone can reach port 8080; publishing that port needs a narrower list.
 - The `orvano` image restores from project files alone, so every new module the Host references needs its `.csproj` copied into the restore layer of `orvano.Dockerfile`; otherwise publish fails with NETSDK1004.
 - The console stage installs from `package.json` files alone too, so a workspace package the console imports (today `sdks/ts/orvano` and `sdks/ts/management`, spec 0015) needs its `package.json` copied into the install layer and its source copied before the console build.
-- The install layer copies every workspace manifest (`console`, `website`, `sdks/ts/*`, `examples/next`), so `pnpm install --frozen-lockfile` matches the lockfile; a new workspace package adds its `package.json` there, even one the console never imports.
+- The install layer copies every workspace manifest (`console`, `website`, `sdks/ts/*`, `examples/next`, `tools/alpha-gate`), so `pnpm install --frozen-lockfile` matches the lockfile; a new workspace package adds its `package.json` there, even one the console never imports.
 
 ## Agent skills
 
