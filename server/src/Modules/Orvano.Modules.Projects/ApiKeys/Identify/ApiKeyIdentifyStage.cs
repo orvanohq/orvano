@@ -1,16 +1,11 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
-using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
-using Orvano.Wire.Api;
-using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Projects.ApiKeys.Identify;
 
@@ -19,14 +14,12 @@ namespace Orvano.Modules.Projects.ApiKeys.Identify;
 /// <c>Authorization: Bearer ork_…</c> into a caller that carries its organization, project and scopes. It answers
 /// nothing itself; a refused key leaves a <see cref="RejectedCredential"/> that Auth's <c>Authorize</c> answers after the
 /// rate limit has counted the request. A session already set, an anonymous endpoint, and any other bearer token pass
-/// untouched.
+/// untouched. The checks themselves are <see cref="ApiKeyCheck"/>, which the realtime socket shares (spec 0042).
 /// </summary>
 internal sealed partial class ApiKeyIdentifyStage(
     RequestDelegate next,
-    ApiKeyLookup lookup,
+    ApiKeyCheck check,
     ApiKeyTouch touch,
-    [FromKeyedServices(RejectionLimiter.ApiKeys)] RejectionLimiter limiter,
-    ProjectsMetrics metrics,
     IOptions<ProjectsOptions> options,
     TimeProvider time,
     ILogger<ApiKeyIdentifyStage> logger)
@@ -42,57 +35,15 @@ internal sealed partial class ApiKeyIdentifyStage(
             return;
         }
 
-        if (!ApiKeySecret.TryParse(token, out var secret))
+        var outcome = await check.CheckAsync(token, tenant.ClientIp, context.RequestAborted).ConfigureAwait(false);
+        if (outcome.Key is not { } key)
         {
-            // A wrong form costs no database read, and the limiter neither checks nor counts it.
-            Reject(context, CredentialErrors.ApiKeyInvalid, "The Authorization header holds no valid Orvano server key.", "invalid");
+            context.Features.Set(new RejectedCredential(outcome.Error!, outcome.Detail!, outcome.Headers));
             await next(context).ConfigureAwait(false);
             return;
-        }
-
-        var clientIp = tenant.ClientIp;
-        if (!limiter.Allows(clientIp))
-        {
-            Reject(context, CredentialErrors.ApiKeyLookupsLimited, "Too many unknown API keys from this address. Wait and try again.", "limited",
-                new Dictionary<string, string> { [ApiHeaders.RetryAfter] = limiter.SecondsToWindowEnd().ToString(CultureInfo.InvariantCulture) });
-            await next(context).ConfigureAwait(false);
-            return;
-        }
-
-        FoundApiKey? key;
-        try
-        {
-            key = await lookup.FindAsync(secret.Hash, context.RequestAborted).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsDatabaseFailure(exception))
-        {
-            LogLookupFailed(logger, exception);
-            throw new ApiException(PlatformErrors.ServiceUnavailable, "The API key could not be checked.",
-                headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = "5" });
         }
 
         var now = time.GetUtcNow();
-        if (key is null)
-        {
-            limiter.Rejected(clientIp);
-            Reject(context, CredentialErrors.ApiKeyInvalid, "No key of this server has this secret.", "invalid");
-            await next(context).ConfigureAwait(false);
-            return;
-        }
-
-        switch (ApiKeyStatuses.Of(key.RevokedAt, key.ExpiresAt, now))
-        {
-            case ApiKeyStatus.Revoked:
-                Reject(context, CredentialErrors.ApiKeyRevoked, $"The API key {key.Id} was revoked.", "revoked");
-                await next(context).ConfigureAwait(false);
-                return;
-            case ApiKeyStatus.Expired:
-                Reject(context, CredentialErrors.ApiKeyExpired,
-                    $"The API key {key.Id} expired at {key.ExpiresAt!.Value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)}.", "expired");
-                await next(context).ConfigureAwait(false);
-                return;
-        }
-
         tenant.Set(new Actor(ActorType.ApiKey, key.Id.Value, key.Name), key.OrganizationId, key.ProjectId);
         context.Features.Set(new CallerScopes(key.Scopes.ToHashSet(StringComparer.Ordinal)));
 
@@ -119,16 +70,7 @@ internal sealed partial class ApiKeyIdentifyStage(
     /// </summary>
     internal static string? ReadToken(HttpRequest request) => BearerCredential.Read(request, ApiKeySecret.Prefix);
 
-    private void Reject(HttpContext context, ErrorDefinition error, string detail, string reason, IReadOnlyDictionary<string, string>? headers = null)
-    {
-        context.Features.Set(new RejectedCredential(error, detail, headers));
-        metrics.ApiKeyRejected(reason);
-    }
-
     private static bool IsDatabaseFailure(Exception exception) => DatabaseFailures.IsTransient(exception);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "An API key could not be checked; answering service.unavailable")]
-    private static partial void LogLookupFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "An API key's last use could not be recorded")]
     private static partial void LogTouchFailed(ILogger logger, Exception exception);

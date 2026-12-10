@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Events;
 using Orvano.Modules.Realtime.Protocol;
 using Orvano.Wire.Api;
@@ -542,7 +543,7 @@ internal sealed partial class RealtimeConnection : IDisposable
         var check = _services.CheckFor(token);
         if (check is null)
         {
-            End(RealtimeErrors.AuthRequired, RealtimeCloseCodes.Credential, "The token is not an access token, a server key or an agent token.");
+            Refuse(CredentialErrors.TokenInvalid.Code, "The token is not an access token, a server key or an agent token.", null);
             return null;
         }
 
@@ -560,16 +561,14 @@ internal sealed partial class RealtimeConnection : IDisposable
 
         if (result.Credential is not { } checkedCredential)
         {
-            Close(RealtimeCloseCodes.Credential, result.RefusalCode ?? "auth.token_invalid",
-                ServerFrames.Error(result.RefusalCode ?? "auth.token_invalid", result.RefusalDetail ?? "The credential was refused.", null));
+            Refuse(result.RefusalCode ?? CredentialErrors.TokenInvalid.Code, result.RefusalDetail ?? "The credential was refused.", null);
             return null;
         }
 
         var caller = ConnectionCaller.From(checkedCredential, token);
         if (!caller.HasScope(ApiScopes.RealtimeRead))
         {
-            Close(RealtimeCloseCodes.Credential, "auth.scope_required", ServerFrames.Error("auth.scope_required",
-                "This credential does not hold the scope realtime.read.", $"Use a credential that holds {ApiScopes.RealtimeRead}."));
+            Refuse(AccessErrors.ScopeRequired.Code, "This credential does not hold the scope realtime.read.", $"Use a credential that holds {ApiScopes.RealtimeRead}.");
             return null;
         }
 
@@ -621,8 +620,7 @@ internal sealed partial class RealtimeConnection : IDisposable
 
         if (result.Credential is not { } checkedCredential)
         {
-            Close(RealtimeCloseCodes.Credential, result.RefusalCode ?? "auth.token_invalid",
-                ServerFrames.Error(result.RefusalCode ?? "auth.token_invalid", result.RefusalDetail ?? "The credential was refused.", null));
+            Refuse(result.RefusalCode ?? CredentialErrors.TokenInvalid.Code, result.RefusalDetail ?? "The credential was refused.", null);
             return;
         }
 
@@ -635,6 +633,10 @@ internal sealed partial class RealtimeConnection : IDisposable
             }
         }
     }
+
+    // A refused credential: its code in an error message, then close 4001 (AC-2).
+    private void Refuse(string code, string message, string? hint) =>
+        Close(RealtimeCloseCodes.Credential, code, ServerFrames.Error(code, message, hint));
 
     // Under the gate.
     private void ArmExpiry(DateTimeOffset? expiresAt)
