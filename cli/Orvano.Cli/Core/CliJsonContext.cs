@@ -176,6 +176,33 @@ internal sealed record AgentTokenRevokeResult(
     string Id,
     bool Revoked);
 
+// Spec 0044: room rules.
+internal sealed record RoomRuleBody(string Prefix, IReadOnlyList<string> Join, IReadOnlyList<string> Send, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+internal sealed record RoomRulePage(IReadOnlyList<RoomRuleBody> Data, string? NextCursor);
+
+internal sealed record CreateRoomRuleRequest(
+    string Prefix,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Join,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Send);
+
+internal sealed record UpdateRoomRuleRequest(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Join,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Send);
+
+internal sealed record RoomRuleListResult(ProjectRef Project, IReadOnlyList<RoomRuleBody> Data);
+
+internal sealed record RoomRuleResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    RoomRuleBody RoomRule);
+
+internal sealed record RoomRuleDeleteResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Prefix,
+    bool Deleted);
+
 internal sealed record LoginResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
     string Url,
@@ -307,6 +334,13 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(AgentTokenListResult))]
 [JsonSerializable(typeof(AgentTokenCreateResult))]
 [JsonSerializable(typeof(AgentTokenRevokeResult))]
+[JsonSerializable(typeof(RoomRuleBody))]
+[JsonSerializable(typeof(RoomRulePage))]
+[JsonSerializable(typeof(CreateRoomRuleRequest))]
+[JsonSerializable(typeof(UpdateRoomRuleRequest))]
+[JsonSerializable(typeof(RoomRuleListResult))]
+[JsonSerializable(typeof(RoomRuleResult))]
+[JsonSerializable(typeof(RoomRuleDeleteResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>
