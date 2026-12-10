@@ -72,7 +72,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 49 | Realtime connection & events | M4 | done |
 | 50 | Presence & broadcast | M4 | done |
 | 51 | Resume after reconnect | M4 | done |
-| 52 | Realtime in the SDKs | M4 | in-progress |
+| 52 | Realtime in the SDKs | M4 | done |
 | 53 | Realtime console | M4 | planned |
 | 54 | Function sandbox & executor | M5 | planned |
 | 55 | Function runtimes & builds | M5 | planned |

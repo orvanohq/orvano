@@ -1,7 +1,7 @@
 # 0048. Realtime in the SDKs: one hand written socket client per SDK that reconnects and resumes on its own, with channels as callbacks and async iterators in TypeScript, Streams in Dart, and React hooks in `orvano/react`
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -321,6 +321,6 @@ Tracer bullet: the TypeScript thread first, end to end against the real server, 
 
 ## Follow-up
 
-- [ ] `/sync`: `sdks/AGENTS.md` (the realtime folders, `orvano/react`, `web_socket`, the import rule), `examples/next/AGENTS.md`, `examples/flutter/AGENTS.md`, the root realtime line
-- [ ] Amend specs 0019, 0020, 0023, 0025 and the handed rows of 0042, 0044 and 0046 as *Where this spec changes earlier documents* says (in `/develop`'s close)
-- [ ] Agent Skill and MCP discovery for `web_socket` was not run (a small library with no skill ecosystem)
+- [x] `/sync`: `sdks/AGENTS.md` (the realtime folders, `orvano/react`, `web_socket`, the import rule), `examples/next/AGENTS.md`, `examples/flutter/AGENTS.md`, the root realtime line
+- [x] Amend specs 0019, 0020, 0023, 0025 and the handed rows of 0042, 0044 and 0046 as *Where this spec changes earlier documents* says (in `/develop`'s close)
+- [x] Agent Skill and MCP discovery for `web_socket`: skipped at `/sync` too (a small library with no skill ecosystem)
