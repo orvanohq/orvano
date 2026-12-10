@@ -475,6 +475,13 @@ public static class ContractCases
             ["project.get_overview"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/project/overview", admin, project), ct),
             // Spec 0039: the read only SQL console.
             ["realtime.connect"] = RealtimeCaseAsync,
+            ["room_rule.list"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/realtime/room_rules", admin, project), ct),
+            ["room_rule.get"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/realtime/room_rules/chat", admin, project), ct),
+            ["room_rule.create"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/realtime/room_rules", admin, project,
+                new { prefix = "*", join = new[] { "any" }, send = new[] { "users" } }), ct),
+            ["room_rule.update"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/realtime/room_rules/chat", admin, project,
+                new { send = new[] { "label:staff" } }), ct),
+            ["room_rule.delete"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/realtime/room_rules/chat", admin, project), ct),
             ["sql_query.run"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/sql", admin, project,
                 new { sql = "SELECT 1 AS one, NULL::text AS nothing", max_rows = 10 }), ct),
             ["row.list"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts?limit=1", key, project), ct),
@@ -617,6 +624,18 @@ public static class ContractCases
         await socket.SendAsync(new { type = "auth" });
         await socket.ExpectAsync("ready");
         return new HttpResponseMessage(HttpStatusCode.SwitchingProtocols);
+    }
+
+    private static readonly string[] RoomUsers = ["users"];
+
+    /// <summary>A project with the room rule <c>chat</c>, then the case's call as the admin (spec 0044).</summary>
+    private static async Task<HttpResponseMessage> RoomRuleCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Rooms", ct);
+        await AuthTestSupport.JsonAsync(await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/realtime/room_rules", admin, project,
+            new { prefix = "chat", join = RoomUsers }), ct), HttpStatusCode.Created, ct);
+        return await c.Client.SendAsync(request(admin, project), ct);
     }
 
     /// <summary>A project with <c>posts</c> and one row, then the case's call with a full scope key (client) or the admin (twins).</summary>

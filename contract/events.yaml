@@ -1091,6 +1091,72 @@ events:
         - "name"
         - "previous_name"
       additionalProperties: false
+  - type: "room_rule.created"
+    summary: "A room rule was created"
+    description: "Sent when a project gains a realtime room rule, with its prefix and its join and send lists. Live subscriptions to rooms under the prefix are checked again at this point in the log."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        prefix:
+          type: "string"
+        join:
+          type: "array"
+          items:
+            type: "string"
+        send:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "prefix"
+        - "join"
+        - "send"
+      additionalProperties: false
+  - type: "room_rule.deleted"
+    summary: "A room rule was deleted"
+    description: "Sent when a realtime room rule is deleted, with the lists it held. Rooms under its prefix fall back to a shorter prefix, the * rule or the default (signed in users)."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        prefix:
+          type: "string"
+        join:
+          type: "array"
+          items:
+            type: "string"
+        send:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "prefix"
+        - "join"
+        - "send"
+      additionalProperties: false
+  - type: "room_rule.updated"
+    summary: "A room rule changed"
+    description: "Sent when a realtime room rule's join or send list changes, with the lists after the change. A subscription that can no longer join is ended, and a member that can no longer send leaves the room."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        prefix:
+          type: "string"
+        join:
+          type: "array"
+          items:
+            type: "string"
+        send:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "prefix"
+        - "join"
+        - "send"
+      additionalProperties: false
   - type: "security_settings.updated"
     summary: "A project's auth security settings changed"
     description: "Sent when a member changes the project's auth limits, failed sign in lock or password rules on the console's Auth Security page, including a reset to the instance default. Only the settings whose effective value changed are named, with their values before and after."

@@ -237,9 +237,6 @@ abstract final class OrvanoErrorCodes {
   /// Channel not found
   static const String realtimeChannelNotFound = 'realtime.channel_not_found';
 
-  /// Channel not available yet
-  static const String realtimeChannelUnsupported = 'realtime.channel_unsupported';
-
   /// Too many realtime connections
   static const String realtimeConnectionLimit = 'realtime.connection_limit';
 
@@ -255,6 +252,9 @@ abstract final class OrvanoErrorCodes {
   /// Message not understood
   static const String realtimeMessageInvalid = 'realtime.message_invalid';
 
+  /// Payload too large
+  static const String realtimePayloadTooLarge = 'realtime.payload_too_large';
+
   /// Project deleted
   static const String realtimeProjectGone = 'realtime.project_gone';
 
@@ -266,6 +266,15 @@ abstract final class OrvanoErrorCodes {
 
   /// Stream restarted
   static const String realtimeRestarting = 'realtime.restarting';
+
+  /// Room full
+  static const String realtimeRoomFull = 'realtime.room_full';
+
+  /// Too many room messages
+  static const String realtimeRoomRateLimited = 'realtime.room_rate_limited';
+
+  /// Sending not allowed
+  static const String realtimeSendForbidden = 'realtime.send_forbidden';
 
   /// Session ended
   static const String realtimeSessionEnded = 'realtime.session_ended';

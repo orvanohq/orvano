@@ -38,12 +38,6 @@ internal sealed partial class RealtimeConnection
             return;
         }
 
-        if (name.Kind == ChannelKind.Reserved)
-        {
-            TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelUnsupported, "presence and broadcast channels are not available yet.", id: id));
-            return;
-        }
-
         var filter = message.Field("filter");
         if (filter is not null && name.Kind != ChannelKind.Table)
         {
@@ -62,6 +56,9 @@ internal sealed partial class RealtimeConnection
                 }
 
                 Install(new Subscription(id!, channel, name, ChannelKeys.Account(user.Value), null), null);
+                return;
+            case ChannelKind.Presence or ChannelKind.Broadcast:
+                await SubscribeRoomAsync(id!, channel, name, caller).ConfigureAwait(false);
                 return;
             case ChannelKind.Storage:
                 if (!caller.HasScope(ApiScopes.StorageRead))
@@ -230,6 +227,9 @@ internal sealed partial class RealtimeConnection
                 entry.RemoveSubscription(this, removed);
                 TryEnqueue(ServerFrames.Unsubscribed(id, RealtimeProtocol.ReasonRequested));
             }
+
+            // Spec 0044, AC-4: unsubscribing from a presence channel leaves its room.
+            LeaveRoomOf(entry, removed);
         }
 
         _services.Metrics.Unsubscribed(removed.Name.MetricName);

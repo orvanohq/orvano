@@ -30,9 +30,9 @@ public sealed class McpConventionTests
             .Where(e => e.Mark is not null)
             .Select(e => $"{e.Mark!.Name} {e.Name}")
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["apply_migration migration.apply", "create_bucket bucket.create", "describe_schema schema.get", "generate_types schema.types", "get_project_overview project.get_overview",
-            "insert_rows table_row.create_many", "list_buckets bucket.list", "list_files bucket_file.list", "plan_migration migration.plan", "query_rows table_row.list",
-            "set_table_permissions table.plan_rules"], tools);
+        Assert.Equal(["apply_migration migration.apply", "create_bucket bucket.create", "create_room_rule room_rule.create", "delete_room_rule room_rule.delete", "describe_schema schema.get",
+            "generate_types schema.types", "get_project_overview project.get_overview", "insert_rows table_row.create_many", "list_buckets bucket.list", "list_files bucket_file.list",
+            "list_room_rules room_rule.list", "plan_migration migration.plan", "query_rows table_row.list", "set_table_permissions table.plan_rules", "update_room_rule room_rule.update"], tools);
     }
 
     // covers: AC-4

@@ -12,6 +12,7 @@ internal sealed class ConnectionServices(
     IEnumerable<ICredentialCheck> checks,
     ISchemaOverview schemas,
     IBucketReadRules buckets,
+    Persistence.RoomRuleStore roomRules,
     IOptions<RealtimeOptions> options,
     RealtimeMetrics metrics,
     TimeProvider time,
@@ -26,6 +27,8 @@ internal sealed class ConnectionServices(
     public ISchemaOverview Schemas { get; } = schemas;
 
     public IBucketReadRules Buckets { get; } = buckets;
+
+    public Persistence.RoomRuleStore RoomRules { get; } = roomRules;
 
     public RealtimeOptions Options => options.Value;
 
