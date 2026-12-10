@@ -333,6 +333,9 @@ test.describe("AC-6: the docs home", () => {
       content.getByRole("link", { name: "Check your server" }),
     ).toHaveAttribute("href", "/docs/start/check-your-server/");
     await expect(
+      content.getByRole("link", { name: "Known gaps in the alpha" }),
+    ).toHaveAttribute("href", "/docs/start/known-gaps/");
+    await expect(
       content.getByRole("link", { name: "Orvano on GitHub" }),
     ).toHaveAttribute("href", "https://github.com/orvanohq/orvano");
   });
@@ -348,8 +351,8 @@ test.describe("AC-6: the docs home", () => {
   // protection after Google and Apple sign in; spec 0029 adds Install a release after Overview; spec 0028 adds Database,
   // with Tables and migrations, after Start here; spec 0027 adds Users and labels after Google and Apple sign in;
   // spec 0030 adds Permissions after Tables and migrations; spec 0031 adds CLI, with CLI quickstart and CLI reference, after Database;
-  // spec 0035 adds MCP server after Agent tokens.
-  test("the sidebar starts with Start here, holding Overview, Install a release, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then CLI, then Concepts, then API, then SDKs", async ({
+  // spec 0035 adds MCP server after Agent tokens; spec 0040 adds Known gaps in the alpha after Install a release.
+  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then CLI, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -365,6 +368,7 @@ test.describe("AC-6: the docs home", () => {
     await expect(sidebar.getByRole("link")).toHaveText([
       "Overview",
       "Install a release",
+      "Known gaps in the alpha",
       "Check your server",
       "First run",
       "Members and roles",

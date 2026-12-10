@@ -1,0 +1,38 @@
+---
+title: Known gaps in the alpha
+description: What the Orvano private alpha does not have yet, what is still rough, and the problems the alpha gate found that are not fixed.
+---
+
+The private alpha is the first release you can run for a real app: a server with sign in, tables with owner rules, typed models in the SDKs, the `orvano` command line tool and an MCP server for coding agents. It is not the whole product yet. This page lists what is missing and what is rough, so you can tell a gap from a bug. If something you need is not here and does not work, please [open an issue](https://github.com/orvanohq/orvano/issues).
+
+## Not built yet
+
+These come in later releases. The number is the feature in the [roadmap](https://github.com/orvanohq/orvano/blob/main/docs/scope/index.md).
+
+| Area                | What is missing                                                                                                                                 | Comes with         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Storage             | Buckets and files, signed URLs, resumable uploads, S3 compatible storage, image transforms, file columns                                        | features 42 to 48  |
+| Realtime            | Live row changes, presence and broadcast, and realtime in the SDKs                                                                              | features 49 to 53  |
+| Functions           | Server functions, their triggers, logs and push deploys                                                                                         | features 54 to 61  |
+| Webhooks            | Signed webhook delivery, retries and replay                                                                                                     | features 62 and 63 |
+| Email to your users | Sending your own emails and topics (auth emails already work)                                                                                   | features 64 and 65 |
+| Command line        | Config as code, the full command set and a local dev stack; today the CLI does sign in, link, migrations and types                              | features 66 to 68  |
+| SDKs                | A C# SDK; today there are TypeScript (with Next.js helpers) and Dart (with Flutter)                                                             | feature 69         |
+| Agents              | Skills for coding agents, OAuth sign in for agents, an approval queue, the full MCP tool set, MCP resources and prompts, and a local MCP server | features 70 to 78  |
+| Sites               | Hosting static sites and Next.js apps, custom domains and preview URLs                                                                          | features 81 to 85  |
+| Console             | The project overview, a unified logs page, the command palette and a completeness pass                                                          | features 86 to 89  |
+
+## Still rough
+
+- **Unsigned command line tool.** The `orvano` binaries are not code signed, so macOS and Windows warn the first time you run one. Signing comes with features 73 and 98.
+- **No install script.** You download the bundle and run Compose yourself ([Install a release](/docs/start/install-a-release/)). An install script and a setup check come with features 93 and 94.
+- **No upgrade or backup command.** You upgrade by changing `ORVANO_VERSION` and pulling, and you back up with `pg_dump`. Built in upgrades and backups come with features 95 and 96.
+- **No stable API promise.** Anything may change between alpha releases. Pin an exact version and read the release notes before you upgrade.
+- **One server only.** Orvano runs as one Compose stack on one machine. There is no clustering or high availability.
+- **No `date` column type.** Use `datetime` for dates for now.
+
+## Found by the alpha gate
+
+The [alpha gate](https://github.com/orvanohq/orvano/blob/main/docs/specs/0040-private-alpha-gate/index.md) runs a todo app against a fresh server from the published release, and has a coding agent change its schema through MCP. Problems it found that are not fixed yet:
+
+- None so far.
