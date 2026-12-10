@@ -78,5 +78,6 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0032 Rows API](../docs/specs/0032-rows-api/index.md): the `/docs/database/rows/` page and `samples/typescript/query-rows.ts`
 - [0035 MCP server v0](../docs/specs/0035-mcp-server-v0/index.md): the `/docs/start/mcp/` page and `samples/typescript/mcp-client.ts` (the official TypeScript MCP client, a dev dependency)
 - [0036 Typed models and SDK queries](../docs/specs/0036-typed-models-sdk-queries/index.md): the `/docs/database/typed-queries/` page, `samples/typescript/typed-queries.ts` and `samples/dart/typed_queries.dart`
+- [0038 Server transactions](../docs/specs/0038-server-transactions/index.md): the `/docs/database/transactions/` page and `samples/typescript/run-transaction.ts`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
