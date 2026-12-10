@@ -128,7 +128,7 @@ One permission language across database, storage and functions, compiled to Post
 - Principals: `any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`. `guests` means a caller with no app user, so an agent token without the `admin` scope matches it. Teams come later.
 - Actions: `read`, `create`, `update`, `delete`. Update and delete also need read.
 - Rules live at table/bucket level, plus an owner rule ("only the row's or file's owner"). Server API keys and project members (gated by their role) bypass rules; agent tokens never do unless the token has the `admin` scope.
-- Rules change through the `set_rules` migration operation. The owner rule compiles to `owner_id = orvano_rls.uid()` in the RLS `USING` clause (the claim functions live in `orvano_rls`, not `auth`); in v1 only `owner_id` is compared with the caller (spec 0030).
+- Table rules change through the `set_rules` migration operation; bucket rules change through the bucket endpoints (spec 0043). The owner rule compiles to `owner_id = orvano_rls.uid()` in the RLS `USING` clause (the claim functions live in `orvano_rls`, not `auth`); in v1 only `owner_id` is compared with the caller (spec 0030).
 
 ### Config as code
 
@@ -177,7 +177,7 @@ Status: **locked** for v1.
 - **Files:** upload, download, list, delete, replace. Metadata (owner, size, MIME, SHA-256, custom JSON) lives in Postgres; bytes on local disk (default) or any S3-compatible store (AWS S3, Cloudflare R2, MinIO).
 - **Uploads:** single request for small files; chunked, resumable uploads (tus protocol) above \~10 MB. SDKs pick the mode automatically and resume after a dropped connection.
 - **Permissions:** bucket-level rules plus the owner rule, same language as the database.
-- **Access:** `/v1/storage/{bucket}/{fileId}`; signed, expiring URLs for private files; plain URLs for public buckets.
+- **Access:** files are served at `/v1/storage/files/{projectId}/{bucket}/{fileId}`: plain for public buckets, with `?expires=&signature=` for a signed, expiring link to a private file. `public` grants plain links only; listing and reading through the API follow the bucket's rules (spec 0043).
 - **Image transforms:** `?w=&h=&fit=cover|contain&format=webp|jpeg|png&q=` using ImageSharp or NetVips; results cached on disk with a size cap; limits on maximum output dimensions to stop abuse.
 - **Database link:** the `file` column type references a file; deleting a row can optionally delete its files.
 - **Console:** file browser with previews, drag-and-drop upload, bucket settings.

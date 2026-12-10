@@ -18,10 +18,19 @@ Spec [0041](../specs/0041-buckets-files/index.md) · code `server/src/Modules/Or
 - [x] Verify it: `/check verify buckets & files`
 - [x] Test it: `/test buckets & files` (path traversal, limits and headers, asked for by the parent session)
 
-### 43. Storage permissions & signed URLs · needs a decision · Beta
+### 43. Storage permissions & signed URLs · in-progress · Beta
 Who may read and write files. A gap here leaks private files, so it gets the stricter tier.
 **Done when:** bucket rules and the owner rule use the same permission engine as the database; private files need a valid session or a signed URL that expires; public buckets serve plain URLs; tests prove one user cannot read another user's private file.
-- [ ] Design it (spec): `/architect storage permissions & signed urls`
+Spec [0043](../specs/0043-storage-permissions-signed-urls/index.md) · code `server/src/Modules/Orvano.Modules.Storage/`
+- [x] Design it (spec): `/architect storage permissions & signed urls`
+- [x] Build it: `/develop storage permissions & signed urls`
+  - [x] The thread: rule columns, bucket rules on create and update, the read path under rules with list filtering (AC-1, AC-2, AC-4, AC-5, AC-8, AC-17, AC-18)
+  - [x] Writes under rules: upload owner, update, replace, delete, the agent refusal, the isolation suite (AC-3, AC-6, AC-7, AC-9)
+  - [x] Links: signing, `file.serve`, headers, the `files` rate tier (AC-10 to AC-15)
+  - [x] Realtime: stored read rules and `storage.file.left` (AC-16)
+  - [x] Surfaces: contract, SDKs, MCP descriptions, docs page and samples (AC-19 to AC-21)
+- [ ] Verify it: `/check verify storage permissions & signed urls`
+- [ ] Test it: `/test storage permissions & signed urls`
 
 ### 44. Resumable uploads · needs a decision
 Large files upload in chunks and survive a dropped connection.
@@ -46,6 +55,7 @@ Wires the database's `file` column type to storage.
 ### 48. Storage console · needs a decision
 The console pages for buckets and files.
 **Done when:** the console lists buckets, browses files with previews, uploads by drag and drop, and edits bucket settings and rules.
+Inherits from feature 43 (spec 0043): the rules editor sends `rules` on `bucket.update` with only the changed lists, and previews load through `bucket_file.sign_url` links, since downloads are attachments. Signing many files in one call, for a gallery, is raised here if the console needs it.
 - [ ] Design it (spec): `/architect storage console`
 
 ## Deferred

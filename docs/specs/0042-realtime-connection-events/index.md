@@ -3,6 +3,8 @@
 **Date**: 2026-12-09
 **Status**: Accepted
 
+> Amended 2026-12-10 by [spec 0043](../0043-storage-permissions-signed-urls/index.md): handed row 43 is done. `IBucketReadRules` answers each bucket's stored `read` list (`public` is not part of it), `bucket.updated` is the rules change event, a user or guest may subscribe to `storage.{bucket}` only when that list can let them read some file, and an owner move sends `storage.file.left` (`file_id`, `bucket`, `bucket_id`) to a subscriber who loses the file.
+
 ## Summary
 
 This spec adds realtime: a client opens one WebSocket at `/v1/realtime`, signs in on it with a message, and subscribes to `db.{table}`, `db.{table}.{rowId}`, `storage.{bucket}` and `account`. Each Orvano process follows the ordered event log (spec 0008) with one dispatcher, and checks every event for every subscriber with the same rule evaluator the REST API is proven equal to (spec 0030), in memory, before it sends anything. The same log also tells the dispatcher when a session ends, a key is revoked, a label changes or a table's rules change, so those take effect at the right place in the stream, not at the next reconnect. For building, this means a new `Orvano.Modules.Realtime` module, one anonymous `GET /v1/realtime` route, a small JSON protocol described in a new generated file `contract/realtime.yaml`, one credential check per module that the identify stages and the socket share, and no new table.

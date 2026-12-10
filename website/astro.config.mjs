@@ -68,7 +68,10 @@ export default defineConfig({
         },
         {
           label: "Storage",
-          items: [{ slug: "docs/storage/buckets-files" }],
+          items: [
+            { slug: "docs/storage/buckets-files" },
+            { slug: "docs/storage/permissions" },
+          ],
         },
         {
           label: "Realtime",

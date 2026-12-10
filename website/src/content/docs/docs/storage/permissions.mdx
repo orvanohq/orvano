@@ -1,0 +1,110 @@
+---
+title: File permissions and links
+description: Decide who may read, upload, change and delete the files in a bucket, keep each user's files private, serve public files by plain link, and hand out signed links that expire.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every bucket has four rules, the same kind a table has (see [Permissions](/docs/database/permissions/)). They decide what your app's users and guests may do with its files. Server API keys, agent tokens with `admin` and console members are not held by them.
+
+A new bucket has four empty lists, so it is closed to users and guests until you open it.
+
+## Bucket rules
+
+Set `rules` when you create a bucket, or change them later with `PATCH /v1/storage/buckets/{bucket}` as a developer:
+
+```json
+{
+  "name": "documents",
+  "rules": {
+    "read": ["owner"],
+    "create": ["users"],
+    "update": ["owner"],
+    "delete": ["owner"]
+  }
+}
+```
+
+| Rule     | What it allows                                                 |
+| -------- | -------------------------------------------------------------- |
+| `read`   | List, get and download files, and sign links to them           |
+| `create` | Upload a new file                                              |
+| `update` | Change a file's name, metadata or owner, and replace its bytes |
+| `delete` | Delete a file                                                  |
+
+Each rule is a list of principals, and a caller who matches any one of them is allowed:
+
+| Principal    | Who it matches                               |
+| ------------ | -------------------------------------------- |
+| `any`        | Everyone, signed in or not                   |
+| `guests`     | Callers with no credential                   |
+| `users`      | Any signed in user                           |
+| `owner`      | The user whose ID is the file's `owner_id`   |
+| `user:usr_…` | One user                                     |
+| `label:name` | Users with that label (see Users and labels) |
+
+In a `PATCH`, a list you leave out keeps its value and `[]` empties it. The answer holds all four lists in a fixed order. `update` and `delete` need something in `read`. A rules change counts on the next request, and shows in the audit log and in `bucket.updated`.
+
+An agent token without the `admin` scope may not send `rules` or `public` at all (`403` `agent.approval_required`): opening a bucket is your call.
+
+<Sample file="typescript/set-bucket-rules.ts" />
+
+## The owner rule
+
+`owner` is how each user keeps their own files:
+
+- **Uploading.** A signed in user's file is owned by them. They may send `owner_id` only with their own ID; someone else's answers `403` `storage.permission_denied`. A guest's or an agent's upload has no owner. A server key may name any user.
+- **Changing.** Moving a file to another owner is checked against `update` both before and after, so a user cannot give a file away under an owner only rule.
+- **Listing.** A user sees only the files their rules let them read. Under `read: ["owner"]`, `GET /v1/storage/documents/files` lists just their own; paging and `prefix` work as usual.
+
+## What a caller gets back
+
+| Situation                                                    | Answer                            |
+| ------------------------------------------------------------ | --------------------------------- |
+| No rule in the bucket can ever match the caller              | `404` `storage.bucket_not_found`  |
+| The bucket is open to the caller, but this file is not       | `404` `storage.file_not_found`    |
+| The caller may see the file, but not take this action on it  | `403` `storage.permission_denied` |
+| The caller may never read in this bucket and asks for a list | `403` `storage.permission_denied` |
+
+So a user never learns that another user's private file exists.
+
+## Public buckets
+
+`"public": true` lets anyone fetch a file of the bucket by its plain link, with no credential:
+
+```text
+https://orvano.example.com/v1/storage/files/prj_…/avatars/fil_…
+```
+
+Build it with the SDK's `publicFileUrl("avatars", fileId)`, or from the fields above. `public` changes nothing else: listing, reading through the API and signing still follow `read`. So a public `avatars` bucket with `read: ["owner"]` serves every avatar by link but lists only your own. Turning `public` off stops plain links at once. A plain link to a private bucket answers `404`.
+
+## Signed links
+
+A signed link lets anyone holding it fetch one file until it expires, with no credential. Use it for an `<img>` tag, a download button or an email.
+
+```http
+GET /v1/storage/documents/files/fil_…/url?expires_in=600
+```
+
+```json
+{
+  "url": "https://orvano.example.com/v1/storage/files/prj_…/documents/fil_…?expires=1765364400&signature=…",
+  "expires_at": "2026-12-10T11:00:00Z"
+}
+```
+
+- Only a caller who may read the file can sign it. Members sign through `GET /v1/storage/buckets/{bucket}/files/{file_id}/url`.
+- `expires_in` is in seconds: 1 hour by default, at most 7 days (`Storage:SignedUrls:DefaultLifetime` and `MaxLifetime`). Signing writes nothing.
+- The link names its project, bucket, file and the file's current bytes, under a key derived from your server's master key. Changing any part of it, or the expiry, answers `404` `storage.file_not_found`. Past the expiry it answers `403` `storage.url_expired`.
+- To void a link early, replace or delete the file. A rename or an owner move keeps it working. Rotating the master key voids every link.
+- A link is a bearer capability: whoever holds it can fetch the file. Keep lifetimes short for private files.
+
+<Sample file="typescript/signed-url.ts" />
+
+## How files are served
+
+Both kinds of link send the same safe download headers as the API: the file comes as an attachment, with `X-Content-Type-Options: nosniff` and a sandbox `Content-Security-Policy`, so an uploaded HTML or SVG file never runs as a page on your server. They also send `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy: cross-origin`, answer `Range` and `If-None-Match`, and count in their own rate limit per address (`Api:RateLimits:FileUrls`, 1,200 a minute by default), apart from the API's.
+
+## Realtime
+
+The `storage.{bucket}` channel follows the same `read` rule as the API. A user may subscribe when the rule can let them read some file in the bucket, and gets a file's event only when they could read that file at that moment. When a file moves away from a user, they get `storage.file.left` with its ID. When a rules change closes the bucket to them, their subscription ends with `realtime.channel_gone`. See [Realtime events](/docs/realtime/).

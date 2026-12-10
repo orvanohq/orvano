@@ -24,6 +24,7 @@ Spec [0031](../specs/0031-cli-core/index.md) · code in `cli/Orvano.Cli/` and `s
 A project fully described by `orvano.json` plus migration files, so people and agents never drift apart.
 **Done when:** `orvano.json` plus migrations describe tables, buckets, functions, webhooks, email topics and auth settings; `orvano plan` shows the diff against the linked project and `orvano apply` executes it; `orvano db pull` and the console export bring a project made by clicking into files; applying the same files to a second project gives the same setup.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
+The `storage` commands include signing a link (`bucket_file.sign_url`, spec 0043).
 - [ ] Design it (spec): `/architect config as code`
 
 ### 67. Full CLI command set
