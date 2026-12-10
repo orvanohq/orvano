@@ -76,6 +76,8 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
 4. The run builds the images as a `sha-<commit>` candidate, smoke tests them on both processors, builds the CLI and packages, then waits at `Publish`. Read the run, then approve it in the `release` environment.
 5. `Publish` promotes the tested images by digest, publishes npm and pub.dev, and creates the GitHub Release with generated notes. `Fresh server check` then downloads the bundle and runs it with no login.
 
+6. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
+
 Push one tag at a time, and wait for its run to finish. GitHub keeps only one waiting run per concurrency group, so a third tag pushed while one runs and one waits replaces the waiting one.
 
 ### Which tags a version gets
