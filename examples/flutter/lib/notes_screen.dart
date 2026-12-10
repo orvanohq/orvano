@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:orvano_flutter/orvano_flutter.dart';
 
 import 'orvano_types.dart';
 
 /// The signed in user's notes, read and written through the typed `db.table` builder (spec 0036). The note types come
-/// from `orvano_types.dart`, which `orvano types --lang dart` writes.
+/// from `orvano_types.dart`, which `orvano types --lang dart` writes. The list stays live (spec 0048): it reads again
+/// when a note changes here or on another device, and when the channel says it may have missed something.
 class NotesScreen extends StatefulWidget {
   /// The notes screen.
   const NotesScreen({super.key});
@@ -18,6 +21,7 @@ class _NotesScreenState extends State<NotesScreen> {
   List<Note> _notes = const [];
   bool _loading = true;
   String? _error;
+  RealtimeChannel? _live;
 
   TableQuery<Note, NoteInsert, NoteUpdate> get _table =>
       OrvanoProvider.of(context).client.db.table(Tables.notes);
@@ -25,6 +29,19 @@ class _NotesScreenState extends State<NotesScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_live == null) {
+      // Listen before the first read; a change written in between then still arrives.
+      final live = OrvanoProvider.of(context).client.realtime
+          .channel('db.notes');
+      live.stream.listen((_) => _reload(), onError: (Object _) {});
+      live.statusChanges.listen((status) {
+        // Subscribed (again): read once, so nothing written while it opened is missed.
+        if (status == ChannelStatus.subscribed) {
+          _reload();
+        }
+      });
+      _live = live;
+    }
     if (_loading) {
       _reload();
     }
@@ -32,6 +49,7 @@ class _NotesScreenState extends State<NotesScreen> {
 
   @override
   void dispose() {
+    unawaited(_live?.close());
     _title.dispose();
     super.dispose();
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:http/http.dart' as http;
 import 'package:orvano/orvano.dart';
@@ -56,6 +57,12 @@ final class OrvanoFlutter {
   /// every Orvano link that opens the app is handled and its result added to
   /// [linkResults].
   ///
+  /// The realtime connection (`client.realtime`, spec 0048) disconnects when
+  /// the app is paused and connects again, resuming its channels, when it
+  /// comes back, because a phone freezes or kills a paused app's socket. Pass
+  /// [keepRealtimeInBackground] to keep it open while paused, for an app that
+  /// needs live presence in the background.
+  ///
   /// Throws [StateError] when an `OrvanoFlutter` for the same endpoint and
   /// project is still live (call [dispose] first) and [ArgumentError] for a bad
   /// [appScheme] or any value `Orvano` refuses. A storage that cannot be read
@@ -72,6 +79,7 @@ final class OrvanoFlutter {
     Duration timeout = const Duration(seconds: 30),
     int maxAttempts = 3,
     bool allowInsecureHttp = false,
+    bool keepRealtimeInBackground = false,
   }) async {
     if (appScheme != null && !_schemeForm.hasMatch(appScheme)) {
       throw ArgumentError.value(
@@ -115,6 +123,9 @@ final class OrvanoFlutter {
     if (handleLinks) {
       orvano._listen();
     }
+    if (!keepRealtimeInBackground) {
+      orvano._followLifecycle();
+    }
     return orvano;
   }
 
@@ -127,6 +138,8 @@ final class OrvanoFlutter {
   final PluginSeams _seams;
   final LinkResults _links = LinkResults();
   StreamSubscription<Uri>? _subscription;
+  AppLifecycleListener? _lifecycle;
+  bool _pausedRealtime = false;
   bool _signingIn = false;
   bool _disposed = false;
 
@@ -186,10 +199,31 @@ final class OrvanoFlutter {
     }
     _disposed = true;
     _live.remove(_key);
+    _lifecycle?.dispose();
+    _lifecycle = null;
     await _subscription?.cancel();
     _subscription = null;
     await _links.close();
     await client.close();
+  }
+
+  /// Disconnects realtime on `paused` (not `inactive` or `hidden`, which a
+  /// call or the app switcher cause) and connects it again on `resumed`
+  /// (spec 0048, AC-16).
+  void _followLifecycle() {
+    WidgetsFlutterBinding.ensureInitialized();
+    _lifecycle = AppLifecycleListener(
+      onPause: () {
+        _pausedRealtime = true;
+        client.realtime.disconnect();
+      },
+      onResume: () {
+        if (_pausedRealtime) {
+          _pausedRealtime = false;
+          client.realtime.connect();
+        }
+      },
+    );
   }
 
   static bool get _isMobile =>
