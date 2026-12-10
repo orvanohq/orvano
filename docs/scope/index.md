@@ -61,7 +61,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 38 | Agent tokens | M3 | done |
 | 39 | MCP server v0 | M3 | done |
 | 40 | Release pipeline | M3 | done |
-| 41 | Gate: private alpha | M3 | planned |
+| 41 | Gate: private alpha | M3 | in-progress |
 | 42 | Buckets & files | M4 | planned |
 | 43 | Storage permissions & signed URLs | M4 | planned |
 | 44 | Resumable uploads | M4 | planned |
