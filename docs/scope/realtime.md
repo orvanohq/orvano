@@ -18,18 +18,18 @@ Spec [0042](../specs/0042-realtime-connection-events/index.md)
 - [x] Verify it: `/check verify realtime connection & events`
 - [x] Test it: `/test realtime connection & events`
 
-### 50. Presence & broadcast · in-progress
+### 50. Presence & broadcast · done
 Who is in a room right now, and short lived messages to everyone in it.
 **Done when:** clients join and leave `presence.{room}` with a small state object that is cleaned up on disconnect; `broadcast.{room}` delivers messages that are never stored and are size and rate limited; room rules are set per room prefix and default to signed in users.
 Spec [0044](../specs/0044-presence-broadcast/index.md)
 - [x] Design it (spec): `/architect presence & broadcast`
-- [ ] Build it: `/develop presence & broadcast`
-  - [ ] The thread and presence: room channels, broadcast, track, sync, cleanup on every close (AC-1, AC-3, AC-4, AC-5)
-  - [ ] Room rules: the table, the five endpoints, events and audit, agents, live changes (AC-2, AC-8, AC-9, AC-10, AC-11)
-  - [ ] Limits, isolation, silence and the one process rule (AC-6, AC-7, AC-12, AC-13)
-  - [ ] Contract, SDKs, CLI, MCP, console and docs (AC-14, AC-15, AC-16, AC-17)
-- [ ] Verify it: `/check verify presence & broadcast`
-- [ ] Test it: `/test presence & broadcast`
+- [x] Build it: `/develop presence & broadcast`
+  - [x] The thread and presence: room channels, broadcast, track, sync, cleanup on every close (AC-1, AC-3, AC-4, AC-5)
+  - [x] Room rules: the table, the five endpoints, events and audit, agents, live changes (AC-2, AC-8, AC-9, AC-10, AC-11)
+  - [x] Limits, isolation, silence and the one process rule (AC-6, AC-7, AC-12, AC-13)
+  - [x] Contract, SDKs, CLI, MCP, console and docs (AC-14, AC-15, AC-16, AC-17)
+- [x] Verify it: `/check verify presence & broadcast`
+- [x] Test it: `/test presence & broadcast`
 
 ### 51. Resume after reconnect · needs a decision
 A client that drops and comes back does not miss events.
