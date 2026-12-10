@@ -7,7 +7,7 @@ import Sample from "@/components/Sample.astro";
 
 **Realtime** sends you changes as they happen. Your app opens one WebSocket to the project, signs in on it, and subscribes to channels: a table, one row, or the signed in user's own account. Every event is checked against the table's [read rules](/docs/database/permissions/) for each subscriber before it is sent, so a user only ever receives rows the REST API would show them.
 
-There is no SDK helper yet (it arrives with the realtime SDK support). Until then you speak the small JSON protocol below over any WebSocket.
+The SDKs do all of this for you: see [TypeScript and React](/docs/realtime/typescript/) and [Dart and Flutter](/docs/realtime/dart/). The rest of this page is the small JSON protocol underneath, for any other WebSocket client.
 
 ## Connect
 

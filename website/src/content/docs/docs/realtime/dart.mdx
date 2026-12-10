@@ -1,0 +1,49 @@
+---
+title: Realtime in Dart and Flutter
+description: Live rows, files, account events, presence and broadcast as Streams with orvano.realtime, a StreamBuilder that keeps a screen live, and a socket that sleeps with your Flutter app.
+---
+
+import Sample from "@/components/Sample.astro";
+
+`Orvano` and `OrvanoServer` (and through them `OrvanoFlutter.client`) have `realtime`. It opens one WebSocket when your first channel opens, signs in with the client's own credential (the session's access token, or none as a guest; the server key or agent token on `OrvanoServer`), and closes it a second after your last channel closes. It pings, renews the token before it runs out, and after a drop reconnects and [resumes](/docs/realtime/resume/), so each channel gets every event once, or a sign to fetch again. It works the same on Flutter mobile, Flutter web and the Dart VM.
+
+<Sample file="dart/realtime_channel.dart" />
+
+## Channels
+
+`realtime.channel(name, filter: {...})` opens a data channel: `db.{table}` (the optional `filter` keeps rows whose 1 to 8 columns all equal their values), `db.{table}.{row_id}`, `storage.{bucket}` or `account`. `realtime.presence(room)` and `realtime.broadcast(room)` open rooms. A bad name, or a filter on any channel but `db.{table}`, throws an `ArgumentError` at once and sends nothing. Each event passes the same [read rules](/docs/database/permissions/) the REST API answers with, for this user.
+
+A channel's `status` is `pending` until the server answers, then `subscribed`; `failed` when the server refused or ended it, and `closed` after `close()`. `statusChanges` streams each change. Close a channel in `dispose`.
+
+## Streams
+
+`channel.stream` is a broadcast `Stream<RealtimeMessage>`, a sealed type with two cases:
+
+- `RealtimeEvent`: `id` (its `evt_` ID), `type` (such as `db.row.updated`), `topic`, `occurredAt` (UTC), `data` (for a row, `{table, row}`, and `changed` on an update) and `truncated`.
+- `RealtimeResync`: the channel may have missed events; fetch what the screen shows again. `reason` says why: `realtime.resume_expired` or `realtime.resume_invalid` (gone longer than about two minutes), `realtime.resume_changed` (the user's labels, the rules or the session changed meanwhile), `realtime.resume_unavailable`, or `sdk.not_resumed` (subscribed again without a resume, such as after another user signed in).
+
+`channel.events` is the events alone. Like every broadcast stream it drops what arrives before the first listener, so listen first, then fetch once the channel is `subscribed`. A channel remembers the last 1,000 event IDs it delivered, so a resume that repeats a few never delivers one twice.
+
+When the server refuses or ends the channel, the `OrvanoRealtimeException` arrives as a stream error and the stream closes. The one exception is a refusal a sign in can lift (`realtime.channel_forbidden`, `realtime.channel_not_found`): that stream stays open, and the channel subscribes again when another user signs in. `channel.errors` streams those failures and, on rooms, messages the server refused while the room stays (`realtime.room_rate_limited`, `realtime.send_forbidden`, `realtime.room_full`).
+
+## A StreamBuilder
+
+<Sample file="flutter/realtime_stream.dart" />
+
+## Presence and broadcast
+
+`realtime.presence(room)` answers a `PresenceChannel` with `members` (each with `key`, `caller`, `state` and `self`), a `stream` of `PresenceChange` (`event` is `sync`, `join`, `update` or `leave`), `track(state)` and `untrack()`. `track` remembers the state and sends it whenever the room is subscribed, so it comes back after every reconnect. While the connection is down `members` is empty, and the reconnect's fresh `sync` fills it again. `byUser()` groups members by user.
+
+`realtime.broadcast(room)` answers a `BroadcastChannel` whose `stream` delivers `BroadcastMessage`s (`event`, `payload`, `from`). `send(event, payload)` sends at once and answers `true` when the room is subscribed; otherwise it sends nothing and answers `false`: a broadcast is never queued.
+
+A presence state over 1 KiB, a payload over 8 KiB or any message over 16 KiB throws `OrvanoRealtimeException` `realtime.payload_too_large` before anything is sent.
+
+## Status and the app lifecycle
+
+`realtime.status` is `idle`, `connecting`, `connected`, `reconnecting`, `disconnected` or `failed`; `statusChanges` streams it, `error` holds the last drop or stop, and `errors` streams errors the server sent about the connection that did not close it. `disconnect()` closes the socket and keeps your channels, the cursor and tracked states; `connect()` connects at once and resumes. The client's `close()` closes everything for good.
+
+A phone freezes or kills a paused app's socket, so `OrvanoFlutter` calls `disconnect()` when the app is paused and `connect()` when it comes back: a short absence resumes, a longer one gets a `RealtimeResync`. A call or the app switcher (`inactive`, `hidden`) keeps the socket. An app that needs live presence in the background passes `OrvanoFlutter.initialize(keepRealtimeInBackground: true)`.
+
+## Reconnecting and the credential
+
+After a drop the client waits a random 50 to 100% of 1 second, doubling up to 30 seconds (at least 5 seconds after `4029`), then reconnects and resumes; `connect()` skips the wait. It retries until you close it. A refreshed session token is sent on the open socket, and a sign in of another user or a sign out reconnects at once as the new caller. `4001` refreshes the session (a session that cannot refresh signs out and comes back as a guest); `4004`, a deleted project, stops and fails every channel. The [TypeScript page](/docs/realtime/typescript/#reconnecting-and-the-credential) has the full table; both SDKs follow it.
