@@ -133,8 +133,8 @@ until curl -fsS --max-time 10 -o /dev/null "$url/healthz"; do
 done
 
 {
-  for service in orvano orvano-executor; do
-    image="ghcr.io/orvanohq/$service:$version"
+  # Every image the stack runs: Orvano's two plus Postgres and Caddy, as the bundle pins them.
+  (cd "$dir" && docker compose -p "$project" config --images) | sort -u | while read -r image; do
     digest="$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}} (built locally, no registry digest){{end}}' "$image")"
     printf '%s %s\n' "$image" "$digest"
   done

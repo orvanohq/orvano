@@ -100,3 +100,55 @@ export function sameTypes(a: string, b: string): boolean {
     text.replace(/\r\n/g, "\n").split("\n").slice(1).join("\n");
   return body(a) === body(b);
 }
+
+/** The sample's migration file, which the gate applies with the CLI (AC-8). */
+export const notesMigrationFile = "20261209000000_notes.json";
+
+/**
+ * The export targets of an installed package that are TypeScript sources rather than compiled files: a `.ts` or
+ * `.tsx` file that is not a declaration (`.d.ts`), or anything under `src/`. The published `orvano` must have none,
+ * since the copied app no longer transpiles it (AC-9).
+ */
+export function sourceExports(exports: unknown): string[] {
+  const targets: string[] = [];
+  const walk = (value: unknown): void => {
+    if (typeof value === "string") targets.push(value);
+    else if (value && typeof value === "object")
+      Object.values(value).forEach(walk);
+  };
+  walk(exports);
+  return targets.filter(
+    (t) => t.includes("/src/") || (/\.tsx?$/.test(t) && !/\.d\.tsx?$/.test(t)),
+  );
+}
+
+/**
+ * Why `orvano db migrate status --json` does not show `file` applied with nothing pending, or undefined when it does.
+ * The answer is `{ pending, migrations: [{ file, state }] }` (spec 0031).
+ */
+export function migrationNotApplied(
+  statusJson: string,
+  file: string,
+): string | undefined {
+  let status: unknown;
+  try {
+    status = JSON.parse(statusJson);
+  } catch {
+    return "the answer is not JSON";
+  }
+  if (!status || typeof status !== "object")
+    return "the answer is not an object";
+  const { pending, migrations } = status as {
+    pending?: unknown;
+    migrations?: unknown;
+  };
+  if (!Array.isArray(migrations)) return "the answer has no migrations list";
+  const entry = (migrations as { file?: unknown; state?: unknown }[]).find(
+    (m) => m.file === file,
+  );
+  if (!entry) return `${file} is not listed`;
+  if (entry.state !== "applied")
+    return `${file} is ${String(entry.state)}, not applied`;
+  if (pending !== 0) return `${String(pending)} migrations are still pending`;
+  return undefined;
+}
