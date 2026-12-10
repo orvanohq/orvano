@@ -9,7 +9,18 @@ import { createTransport, createTusSender } from "./create-transport.ts";
 import type { AnyDatabase, GenericDatabase } from "./db/database.ts";
 import { createDb, type DbClient } from "./db/db.ts";
 import { OrvanoError } from "./errors.ts";
-import { checkTimeout } from "./options.ts";
+import {
+  checkProject,
+  checkTimeout,
+  checkUrl,
+  checkWebSocket,
+} from "./options.ts";
+import { fixedAuth } from "./realtime/auth.ts";
+import {
+  createRealtime,
+  type OrvanoRealtime,
+  type WebSocketConstructor,
+} from "./realtime/realtime.ts";
 import { withResumableUpload, type WithResumableUpload } from "./resumable.ts";
 import { isAppRuntime } from "./runtime.ts";
 
@@ -39,6 +50,8 @@ export type AdminClientBaseOptions = {
   readonly retries?: number;
   /** Milliseconds an attempt may take, 0 to 600000, where 0 means none. Default 30000. */
   readonly timeout?: number;
+  /** The WebSocket class for `realtime` (spec 0048). Default `globalThis.WebSocket`; on Node 20 pass `ws`. */
+  readonly webSocket?: WebSocketConstructor;
 };
 
 /** The message every refusal to run in an app carries. */
@@ -58,6 +71,8 @@ export type AdminClient<D extends GenericDatabase = AnyDatabase> = Omit<
   readonly file: WithResumableUpload<ServerServices["file"]>;
   /** Chained, typed queries on the project's tables, with the key's or agent's access. */
   readonly db: DbClient<D>;
+  /** Live channels with the key's or agent's access, over one socket that reconnects and resumes (spec 0048). */
+  readonly realtime: OrvanoRealtime;
 };
 
 export function createAdminClient<D extends GenericDatabase = AnyDatabase>(
@@ -119,5 +134,11 @@ export function createAdminClient<D extends GenericDatabase = AnyDatabase>(
     get: (bucket, uploadId, options) =>
       services.upload.get(bucket, uploadId, options),
   });
-  return { ...services, file, db: createDb<D>(services.row) };
+  const realtime = createRealtime({
+    base: checkUrl(options.url),
+    project: checkProject(options.project),
+    auth: fixedAuth(secret),
+    webSocket: checkWebSocket(options.webSocket),
+  });
+  return { ...services, file, db: createDb<D>(services.row), realtime };
 }

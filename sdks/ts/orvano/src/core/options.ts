@@ -1,4 +1,5 @@
 // Checks for the options every client takes (spec 0019, AC-1). A bad option throws a TypeError that names it.
+import type { WebSocketConstructor } from "./realtime/realtime.ts";
 
 /** The default number of retries after the first attempt. */
 export const defaultRetries = 2;
@@ -109,4 +110,19 @@ export function checkFetch(fetchFn: unknown): typeof globalThis.fetch {
   }
 
   return fetchFn as typeof globalThis.fetch;
+}
+
+/** Checks the `webSocket` option (spec 0048): a WebSocket class, or nothing for `globalThis.WebSocket`. */
+export function checkWebSocket(
+  webSocket: unknown,
+): WebSocketConstructor | undefined {
+  if (webSocket === undefined) {
+    return undefined;
+  }
+  if (typeof webSocket !== "function") {
+    throw new TypeError(
+      "The webSocket option must be a WebSocket class, such as the ws package's WebSocket.",
+    );
+  }
+  return webSocket as WebSocketConstructor;
 }
