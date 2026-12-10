@@ -29,6 +29,8 @@
 
 > Amended 2026-12-08 by [spec 0032](../0032-rows-api/index.md): handed row 31 is done. Rows answer a `Page` like every list, and a count is its own endpoint (`row.count`). `PageRequest` and its cursor carry `null` and boolean keys, `ToPage` takes `object?[]`, and the cursor length limit is per call (`WithCursorLimit`, default 1,024, rows 8 KiB). The validation entry codes gain `read_only` (a field the caller may not send). `.WithoutLocation()` marks a `201` that creates many resources and so sends no `Location` (the bulk row insert).
 
+> Amended 2026-12-09 by [spec 0038](../0038-server-transactions/index.md): the validation entry codes gain `step_failed`, the one entry `steps[i]` a server transaction step's problem carries when it has no field of its own.
+
 > Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): a dry run only agent token is refused with `403` `agent_token.dry_run_only` on any change sent without `Orvano-Dry-Run: true`, never turned into a dry run by `Identify`. An agent token calls a `management` endpoint only when it carries `.AllowsAgents(...)`.
 
 > Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): `/mcp` is a second route outside `/v1`. The outer `/mcp` request passes only stages 1 to 5 and the Ai module's `/mcp` gate (an `Identify` stage that acts only on `/mcp`); each tool call then runs as an in process `/v1` request through every stage.

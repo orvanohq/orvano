@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Logging;
 using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.PermissionTestSupport;
 using static Orvano.IntegrationTests.RowsTestSupport;
@@ -176,8 +177,12 @@ public sealed class TransactionsGuardTests(PostgresFixture postgres) : IClassFix
             var late = await client.TxProblemAsync(key, project, HttpStatusCode.ServiceUnavailable, "db.query_timeout",
                 new { op = "create", table = "orders", data = new { total = 1 } },
                 new { op = "update", table = "products", row_id = lamp, data = new { stock = 4 } });
-            Assert.Equal("The transaction passed its time limit of 1 seconds, so nothing changed.", late.GetProperty("detail").GetString());
+            Assert.Equal("The transaction passed its time limit of 1 second, so nothing changed.", late.GetProperty("detail").GetString());
         }
+
+        var logged = Assert.Single(host.Logs.Entries, e => e.Message.StartsWith("A server transaction passed its time limit", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Warning, logged.Level);
+        Assert.Equal($"A server transaction passed its time limit: project {project}, 2 steps, failing step 1", logged.Message);
 
         Assert.Empty(await client.ListAsync(key, project, "orders"));
         Assert.Equal(2, (await OutboxAsync(owner, project)).Count);
