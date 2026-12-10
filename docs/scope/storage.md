@@ -32,10 +32,19 @@ Spec [0043](../specs/0043-storage-permissions-signed-urls/index.md) · code `ser
 - [x] Verify it: `/check verify storage permissions & signed urls` ([report](../reviews/2026-12-10-verify-storage-permissions.md))
 - [x] Test it: `/test storage permissions & signed urls` (isolation by API, SDK and signed link; expiry, forgery and voiding; public links; scopes; headers; realtime agreement)
 
-### 44. Resumable uploads · needs a decision
-Large files upload in chunks and survive a dropped connection.
+### 44. Resumable uploads · in-progress · Beta
+Large files upload in chunks and survive a dropped connection. A gap here leaks or corrupts files, so it gets the stricter tier.
 **Done when:** files above about 10 MB upload in chunks over the tus protocol; the SDKs pick the mode on their own and resume after a dropped connection.
-- [ ] Design it (spec): `/architect resumable uploads`
+Spec [0045](../specs/0045-resumable-uploads/index.md) · code `server/src/Modules/Orvano.Modules.Storage/Uploads/`
+- [x] Design it (spec): `/architect resumable uploads`
+- [ ] Build it: `/develop resumable uploads`
+  - [ ] The thread: `storage.uploads`, `UploadKey` and the blob store methods, `.Tus()`, create, append, head, get and the finish on both route sets, the contract and its checker (AC-1 to AC-3, AC-6, AC-8, AC-9, AC-15, AC-17)
+  - [ ] Checks and safety: access and limits on every chunk, the lease, dropped connections, caps (AC-4, AC-5, AC-7, AC-11, AC-12, AC-14)
+  - [ ] The rest of the server: cancel, expiry and trim, sweep, cascades, dry runs, CORS, meters (AC-10, AC-13, AC-16, AC-18, AC-19)
+  - [ ] SDKs: TypeScript, Dart and Flutter mode choice and resume, tests (AC-20 to AC-22)
+  - [ ] Close: docs page and samples, Compose verify through Caddy (AC-19, AC-23)
+- [ ] Verify it: `/check verify resumable uploads`
+- [ ] Test it: `/test resumable uploads` (isolation, offsets, limits across chunks, trim, path traversal, asked for by the parent session)
 
 ### 45. S3 compatible storage
 A second place to keep the bytes, for people who do not want them on the server's disk.
