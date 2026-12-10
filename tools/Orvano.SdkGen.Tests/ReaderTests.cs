@@ -21,7 +21,7 @@ public sealed class ReaderTests
     {
         var contract = ReadReal();
 
-        Assert.Equal(158, contract.Operations.Count);
+        Assert.Equal(160, contract.Operations.Count);
         Assert.All(contract.Operations, o => Assert.Equal($"{o.Group}.{o.Method}", o.Id));
     }
 
@@ -529,5 +529,16 @@ public sealed class ReaderTests
             p => p.Pointer.Contains(ListPointer, StringComparison.Ordinal));
         HasProblem(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-websocket"] = "yes"), ListPointer + "/x-orvano-websocket",
             "x-orvano-websocket must be true when present.");
+    }
+
+    [Fact]
+    public void Reader_skips_a_url_operation_and_refuses_a_mark_that_is_not_true()
+    {
+        Assert.DoesNotContain(ReadReal().Operations, o => o.Id == "file.serve");
+        Assert.Contains(ReadReal().Operations, o => o.Id == "file.sign_url");
+        Assert.DoesNotContain(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-url"] = true),
+            p => p.Pointer.Contains(ListPointer, StringComparison.Ordinal));
+        HasProblem(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-url"] = "yes"), ListPointer + "/x-orvano-url",
+            "x-orvano-url must be true when present.");
     }
 }

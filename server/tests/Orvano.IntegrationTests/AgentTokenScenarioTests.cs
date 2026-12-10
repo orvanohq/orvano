@@ -359,7 +359,7 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
             .Where(e => e.Metadata.GetMetadata<AllowsAgentsMetadata>() is not null)
             .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName)
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["bucket.create", "bucket.get", "bucket.list", "bucket.update", "bucket_file.delete", "bucket_file.download", "bucket_file.get", "bucket_file.list", "bucket_file.replace", "bucket_file.update", "bucket_file.upload",
+        Assert.Equal(["bucket.create", "bucket.get", "bucket.list", "bucket.update", "bucket_file.delete", "bucket_file.download", "bucket_file.get", "bucket_file.list", "bucket_file.replace", "bucket_file.sign_url", "bucket_file.update", "bucket_file.upload",
             "migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",
             "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update"], marked);
     }

@@ -90,6 +90,17 @@ public static class StorageTestSupport
         await JsonAsync(await client.SendAsync(Files(HttpMethod.Post, $"{bucket}/files", key, project, content: Form(bytes, fileName, contentType, name, metadata, ownerId)), Cancel),
             HttpStatusCode.Created, Cancel);
 
+    /// <summary>Signs a link to a file with a bearer credential (spec 0043) and answers the URL.</summary>
+    public static async Task<string> SignUrlAsync(this HttpClient client, string? bearer, string project, string bucket, string fileId, long? expiresIn = null)
+    {
+        var query = expiresIn is { } seconds ? $"?expires_in={seconds}" : "";
+        var body = await JsonAsync(await client.SendAsync(Files(HttpMethod.Get, $"{bucket}/files/{fileId}/url{query}", bearer, project), Cancel), HttpStatusCode.OK, Cancel);
+        return body.GetProperty("url").GetString()!;
+    }
+
+    /// <summary>The path and query of a link, to send to the in memory host.</summary>
+    public static string PathOf(string url) => new Uri(url).PathAndQuery;
+
     /// <summary>The storage events of a project as <c>type resource</c>, in order.</summary>
     public static Task<List<string>> StorageOutboxAsync(string owner, string project) =>
         ColumnAsync(owner, "SELECT type || ' ' || coalesce(resource, '-') FROM core.outbox_events WHERE project_id = $1 AND (type LIKE 'storage.%' OR type LIKE 'bucket.%') ORDER BY seq",
