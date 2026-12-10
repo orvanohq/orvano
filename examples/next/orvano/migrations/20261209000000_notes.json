@@ -1,0 +1,29 @@
+{
+  "operations": [
+    { "type": "create_table", "table": "notes" },
+    {
+      "type": "add_column",
+      "table": "notes",
+      "column": "title",
+      "column_type": "text",
+      "required": true
+    },
+    {
+      "type": "add_column",
+      "table": "notes",
+      "column": "done",
+      "column_type": "boolean",
+      "default": false
+    },
+    {
+      "type": "set_rules",
+      "table": "notes",
+      "rules": {
+        "read": ["owner"],
+        "create": ["users"],
+        "update": ["owner"],
+        "delete": ["owner"]
+      }
+    }
+  ]
+}

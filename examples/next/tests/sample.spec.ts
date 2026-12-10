@@ -5,6 +5,9 @@ import { server, skipReason } from "./server";
 
 test.skip(server === undefined, skipReason);
 
+// The private alpha gate (spec 0040, AC-9) runs only the tests tagged @gate, against a fresh server with no Mailpit.
+const gate = { tag: "@gate" };
+
 const accessName = "__Host-orvano_access";
 const refreshName = "__Host-orvano_refresh";
 
@@ -77,50 +80,51 @@ async function waitForLink(mailpit: string, to: string): Promise<string> {
   );
 }
 
-test("password sign up lands on /account with cookies no page can read and no refresh token in any answer", async ({
-  page,
-  context,
-}) => {
-  const bodies: string[] = [];
-  page.on("response", async (response) => {
-    const type = response.headers()["content-type"] ?? "";
-    if (
-      type.includes("text/html") ||
-      type.includes("text/x-component") ||
-      type.includes("json")
-    ) {
-      bodies.push(await response.text().catch(() => ""));
+test(
+  "password sign up lands on /account with cookies no page can read and no refresh token in any answer",
+  gate,
+  async ({ page, context }) => {
+    const bodies: string[] = [];
+    page.on("response", async (response) => {
+      const type = response.headers()["content-type"] ?? "";
+      if (
+        type.includes("text/html") ||
+        type.includes("text/x-component") ||
+        type.includes("json")
+      ) {
+        bodies.push(await response.text().catch(() => ""));
+      }
+    });
+
+    const user = await signUp(page);
+
+    const { access, refresh } = await sessionCookies(context);
+    for (const cookie of [access, refresh]) {
+      expect(cookie).toBeDefined();
+      expect(cookie!.httpOnly).toBe(true);
+      expect(cookie!.secure).toBe(true);
+      expect(cookie!.sameSite).toBe("Lax");
+      expect(cookie!.path).toBe("/");
+      expect(cookie!.domain).toBe("app.localhost");
     }
-  });
+    expect(await page.evaluate(() => document.cookie)).not.toContain("orvano");
 
-  const user = await signUp(page);
+    await expect(page.getByTestId("client-status")).toHaveText(
+      `useSession: signed in as ${user.email}`,
+    );
+    await page
+      .getByRole("button", { name: "Read the session in the browser" })
+      .click();
+    await expect(page.getByTestId("client-read")).toHaveText(
+      `Read in the browser: ${user.email}`,
+    );
 
-  const { access, refresh } = await sessionCookies(context);
-  for (const cookie of [access, refresh]) {
-    expect(cookie).toBeDefined();
-    expect(cookie!.httpOnly).toBe(true);
-    expect(cookie!.secure).toBe(true);
-    expect(cookie!.sameSite).toBe("Lax");
-    expect(cookie!.path).toBe("/");
-    expect(cookie!.domain).toBe("app.localhost");
-  }
-  expect(await page.evaluate(() => document.cookie)).not.toContain("orvano");
-
-  await expect(page.getByTestId("client-status")).toHaveText(
-    `useSession: signed in as ${user.email}`,
-  );
-  await page
-    .getByRole("button", { name: "Read the session in the browser" })
-    .click();
-  await expect(page.getByTestId("client-read")).toHaveText(
-    `Read in the browser: ${user.email}`,
-  );
-
-  expect(bodies.length).toBeGreaterThan(0);
-  for (const body of bodies) {
-    expect(body).not.toContain(refresh!.value);
-  }
-});
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) {
+      expect(body).not.toContain(refresh!.value);
+    }
+  },
+);
 
 for (const path of ["/account", "/about"]) {
   test(`a missing access cookie is refreshed by the proxy on ${path}, never cached`, async ({
@@ -144,22 +148,23 @@ for (const path of ["/account", "/about"]) {
   });
 }
 
-test("sign out clears both cookies and /account then sends you to sign in", async ({
-  page,
-  context,
-}) => {
-  await signUp(page);
-  await expect(page.getByTestId("client-status")).toContainText("signed in");
+test(
+  "sign out clears both cookies and /account then sends you to sign in",
+  gate,
+  async ({ page, context }) => {
+    await signUp(page);
+    await expect(page.getByTestId("client-status")).toContainText("signed in");
 
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
 
-  await expect(page).toHaveURL(/\/sign-in$/);
-  const { access, refresh } = await sessionCookies(context);
-  expect(access).toBeUndefined();
-  expect(refresh).toBeUndefined();
-  await page.goto("/account");
-  await expect(page).toHaveURL(/\/sign-in$/);
-});
+    await expect(page).toHaveURL(/\/sign-in$/);
+    const { access, refresh } = await sessionCookies(context);
+    expect(access).toBeUndefined();
+    expect(refresh).toBeUndefined();
+    await page.goto("/account");
+    await expect(page).toHaveURL(/\/sign-in$/);
+  },
+);
 
 test("with the access cookie gone, the sign out button still clears both cookies", async ({
   page,
@@ -177,7 +182,7 @@ test("with the access cookie gone, the sign out button still clears both cookies
   expect(refresh).toBeUndefined();
 });
 
-test("a wrong password shows the error from Orvano", async ({ page }) => {
+test("a wrong password shows the error from Orvano", gate, async ({ page }) => {
   await submitPassword(page, "Sign in", account());
 
   await expect(
@@ -189,6 +194,10 @@ test("a wrong password shows the error from Orvano", async ({ page }) => {
 test("a magic link from the email signs in through /auth/confirm and its button", async ({
   page,
 }) => {
+  test.skip(
+    server?.mailpit_url === undefined,
+    "the server file names no Mailpit",
+  );
   const user = account();
   await page.goto("/sign-in");
   const section = page.getByRole("region", { name: "Email me a sign in link" });
@@ -198,7 +207,7 @@ test("a magic link from the email signs in through /auth/confirm and its button"
     "Check your email for the link.",
   );
 
-  const link = await waitForLink(server!.mailpit_url, user.email);
+  const link = await waitForLink(server!.mailpit_url!, user.email);
   expect(new URL(link).pathname).toBe("/auth/confirm");
   await page.goto(link);
   await expect(
@@ -231,7 +240,7 @@ test("signing out everywhere ends the session in another browser", async ({
   await other.close();
 });
 
-test("every page passes axe", async ({ page }) => {
+test("every page passes axe", gate, async ({ page }) => {
   const paths = [
     "/",
     "/about",
@@ -253,40 +262,66 @@ test("every page passes axe", async ({ page }) => {
   expect(results.violations, "/account").toEqual([]);
 });
 
-test("the typed notes page lists, adds, toggles and deletes the user's own notes (spec 0036, AC-16)", async ({
-  page,
-}) => {
-  await page.goto("/notes");
-  await expect(page).toHaveURL(/\/sign-in$/);
+test(
+  "the typed notes page lists, adds, toggles and deletes the user's own notes (spec 0036, AC-16)",
+  gate,
+  async ({ page }) => {
+    await page.goto("/notes");
+    await expect(page).toHaveURL(/\/sign-in$/);
 
-  await signUp(page);
-  await page.goto("/notes");
-  await expect(page.getByText("No notes yet.")).toBeVisible();
+    await signUp(page);
+    await page.goto("/notes");
+    await expect(page.getByText("No notes yet.")).toBeVisible();
 
-  for (const title of ["Buy milk", "Call Ada"]) {
-    await page.getByLabel("New note").fill(title);
+    for (const title of ["Buy milk", "Call Ada"]) {
+      await page.getByLabel("New note").fill(title);
+      await page.getByRole("button", { name: "Add note" }).click();
+      await expect(page.getByRole("list", { name: "Notes" })).toContainText(
+        title,
+      );
+    }
+    const notes = page
+      .getByRole("list", { name: "Notes" })
+      .getByRole("listitem");
+    await expect(notes).toHaveCount(2);
+    await expect(notes.first()).toContainText("Buy milk");
+
+    await page.getByRole("button", { name: "Mark done: Buy milk" }).click();
+    await expect(notes.first()).toContainText("Done");
+    await expect(
+      page.getByRole("button", { name: "Reopen: Buy milk" }),
+    ).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(results.violations, "/notes").toEqual([]);
+
+    await page.getByRole("button", { name: "Delete: Call Ada" }).click();
+    await expect(notes).toHaveCount(1);
+    await page.getByRole("button", { name: "Delete: Buy milk" }).click();
+    await expect(page.getByText("No notes yet.")).toBeVisible();
+  },
+);
+
+test(
+  "another user sees none of your notes (owner rule)",
+  gate,
+  async ({ page, browser }) => {
+    await signUp(page);
+    await page.goto("/notes");
+    await page.getByLabel("New note").fill("Only mine");
     await page.getByRole("button", { name: "Add note" }).click();
     await expect(page.getByRole("list", { name: "Notes" })).toContainText(
-      title,
+      "Only mine",
     );
-  }
-  const notes = page.getByRole("list", { name: "Notes" }).getByRole("listitem");
-  await expect(notes).toHaveCount(2);
-  await expect(notes.first()).toContainText("Buy milk");
 
-  await page.getByRole("button", { name: "Mark done: Buy milk" }).click();
-  await expect(notes.first()).toContainText("Done");
-  await expect(
-    page.getByRole("button", { name: "Reopen: Buy milk" }),
-  ).toBeVisible();
-
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-  expect(results.violations, "/notes").toEqual([]);
-
-  await page.getByRole("button", { name: "Delete: Call Ada" }).click();
-  await expect(notes).toHaveCount(1);
-  await page.getByRole("button", { name: "Delete: Buy milk" }).click();
-  await expect(page.getByText("No notes yet.")).toBeVisible();
-});
+    const other = await browser.newContext();
+    const otherPage = await other.newPage();
+    await signUp(otherPage);
+    await otherPage.goto("/notes");
+    await expect(otherPage.getByText("No notes yet.")).toBeVisible();
+    await expect(otherPage.getByText("Only mine")).toHaveCount(0);
+    await other.close();
+  },
+);

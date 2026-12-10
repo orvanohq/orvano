@@ -5,6 +5,7 @@ packages:
   - website
   - sdks/ts/*
   - examples/*
+  - tools/alpha-gate
 
 # Dependencies allowed (true) or not allowed (false) to run install scripts.
 allowBuilds:

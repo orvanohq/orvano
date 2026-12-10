@@ -33,3 +33,6 @@ test-results/
 playwright-report/
 blob-report/
 .sdk-test-server.json*
+
+# The private alpha gate's run folders (spec 0040): reports, logs and secrets.json.
+alpha-gate-*/
