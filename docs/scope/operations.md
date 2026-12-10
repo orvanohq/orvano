@@ -22,11 +22,11 @@ The gate that closes Phase 1: a todo app on a fresh server.
 Spec [0040](../specs/0040-private-alpha-gate/index.md) · code in `tools/alpha-gate/`, `examples/next/`
 - [x] Design it (spec): `/architect private alpha gate`
 - [ ] Build it: `/develop private alpha gate`
-  - [ ] The sample's migration file, `@gate` tests and owner isolation test (AC-8, AC-9)
-  - [ ] The gate runner, the MCP client and `server-up.sh` / `local.sh` (AC-3 to AC-7, AC-10 to AC-13)
-  - [ ] The local proof run with an agent run, and its report (AC-12, AC-13, AC-15)
-  - [ ] The known gaps page and the release runbook line (AC-14)
-  - [ ] The live run on a fresh server with a tagged release (AC-1, AC-2, AC-15)
+  - [x] The sample's migration file, `@gate` tests and owner isolation test (AC-8, AC-9)
+  - [x] The gate runner, the MCP client and `server-up.sh` / `local.sh` (AC-3 to AC-7, AC-10 to AC-13)
+  - [x] The local proof run with an agent run, and its report (AC-12, AC-13, AC-15)
+  - [x] The known gaps page and the release runbook line (AC-14)
+  - [ ] The live run on a fresh server with a tagged release (AC-1, AC-2, AC-15): remaining, needs the maintainer (tag `v0.3.0-alpha.3`, a fresh server and its DNS name); local run passed, see `docs/reviews/2026-12-09-gate-private-alpha-local.md`
 - [ ] Verify it: `/check verify private alpha gate`
 
 ## M10 (Phase 3: Launch)

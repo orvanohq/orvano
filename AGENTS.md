@@ -27,6 +27,7 @@ cd sdks/dart/orvano_flutter && flutter analyze --fatal-infos && flutter test   #
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # regenerate contract/ (add --check to compare only)
 dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs from contract/ (add --check to compare only)
+tools/alpha-gate/local.sh up                      # the private alpha gate against this checkout (spec 0040, needs Docker); tools/alpha-gate/README.md has the live run
 dotnet run --project tools/Orvano.SdkTestServer   # a real Orvano for the SDK integration tests (needs Docker); then `dart test -P integration`, `pnpm --filter orvano test:integration` or the CLI's `Integration` test class
 ```
 
@@ -83,7 +84,7 @@ Candidates found by `/architect`, not installed (read before trusting): `aaronon
 - [console/AGENTS.md](console/AGENTS.md): Next.js static export dashboard, design system and mockups
 - [website/AGENTS.md](website/AGENTS.md): Astro Starlight docs site
 - [deploy/AGENTS.md](deploy/AGENTS.md): Compose, Caddy and Dockerfiles for self hosters
-- [tools/AGENTS.md](tools/AGENTS.md): the SDK generator (`Orvano.SdkGen`), its templates and fixture contract
+- [tools/AGENTS.md](tools/AGENTS.md): the SDK generator (`Orvano.SdkGen`), its templates and fixture contract, the SDK test server and the private alpha gate (`tools/alpha-gate/`)
 - [sdks/AGENTS.md](sdks/AGENTS.md): the TypeScript and Dart SDK packages, hand written seam plus generated folders
 - [examples/next/AGENTS.md](examples/next/AGENTS.md): the Next.js sample app for the `orvano/next` helpers, and its Playwright suite
 - [examples/flutter/AGENTS.md](examples/flutter/AGENTS.md): the Flutter sample app for `orvano_flutter` on iOS and Android
