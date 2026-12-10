@@ -4,10 +4,19 @@ Buckets and files with the same permission language as the database. Part of the
 
 ## M4 (Phase 2: Core services)
 
-### 42. Buckets & files · needs a decision
+### 42. Buckets & files · in-progress
 The thinnest storage thread: make a bucket, put a file in it, get it back.
 **Done when:** a bucket carries a name, a max file size, allowed MIME types and a public or private flag; files can be uploaded in one request, downloaded, listed, replaced and deleted; metadata (owner, size, MIME, `SHA-256`, custom JSON) lives in Postgres and bytes on local disk; uploaded files are served as downloads with a strict CSP so they cannot run as pages.
-- [ ] Design it (spec): `/architect buckets & files`
+Spec [0041](../specs/0041-buckets-files/index.md)
+- [x] Design it (spec): `/architect buckets & files`
+- [ ] Build it: `/develop buckets & files`
+  - [ ] The thread: the Storage module, bucket create and get, upload and download on both route sets with the headers, events, contract shapes (AC-1 to AC-3, AC-6, AC-7, AC-11, AC-17, AC-19, AC-20)
+  - [ ] Limits and rules: size, sniffing and allow lists, names and path traversal (AC-8 to AC-10)
+  - [ ] The rest of the surface: bucket list, update, delete; file list, get, update, replace, delete; jobs, sweep, cleanup, dry run, idempotency (AC-4, AC-5, AC-12 to AC-16, AC-18)
+  - [ ] SDKs and MCP: generator shapes, transports, regenerated packages, tools (AC-20, AC-21)
+  - [ ] Close: Compose, Dockerfile, docs page and sample (AC-19, AC-22)
+- [ ] Verify it: `/check verify buckets & files`
+- [ ] Test it: `/test buckets & files` (path traversal, limits and headers, asked for by the parent session)
 
 ### 43. Storage permissions & signed URLs · needs a decision · Beta
 Who may read and write files. A gap here leaks private files, so it gets the stricter tier.
