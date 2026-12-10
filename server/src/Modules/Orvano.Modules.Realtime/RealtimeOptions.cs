@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace Orvano.Modules.Realtime;
 
-/// <summary>Settings under <c>Realtime:</c> (spec 0042, "Configuration required"), checked at startup.</summary>
+/// <summary>Settings under <c>Realtime:</c> (spec 0042 and spec 0044, "Configuration required"), checked at startup.</summary>
 internal sealed class RealtimeOptions
 {
     public const string Section = "Realtime";
@@ -60,6 +60,24 @@ internal sealed class RealtimeOptions
 
     /// <summary>How long the log may fail to read before every connection closes with 4011.</summary>
     public TimeSpan MaxDispatchOutage { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The most subscriptions one room channel holds on this process (spec 0044), counted per channel.</summary>
+    public int MaxRoomSubscribers { get; set; } = 500;
+
+    /// <summary>The most presence members one room holds on this process.</summary>
+    public int MaxPresenceMembers { get; set; } = 100;
+
+    /// <summary>The largest presence state, counted on the text as received.</summary>
+    public int MaxPresenceStateBytes { get; set; } = 1024;
+
+    /// <summary>The largest broadcast payload, counted on the text as received.</summary>
+    public int MaxBroadcastBytes { get; set; } = 8 * 1024;
+
+    /// <summary>The most presence and broadcast messages one connection may send per 10 seconds.</summary>
+    public int MaxRoomSendsPerWindow { get; set; } = 50;
+
+    /// <summary>The most presence and broadcast frames one project's rooms may queue per second on this process.</summary>
+    public int MaxRoomFramesPerSecond { get; set; } = 20_000;
 }
 
 /// <summary>The ranges of spec 0042; a setting outside them stops startup with a message naming it.</summary>
@@ -87,6 +105,12 @@ internal sealed class RealtimeOptionsValidator : IValidateOptions<RealtimeOption
         Range(errors, "DispatchBatchSize", options.DispatchBatchSize, 1, 5_000);
         Range(errors, "RulesLoadTimeout", options.RulesLoadTimeout, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(30));
         Range(errors, "MaxDispatchOutage", options.MaxDispatchOutage, TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(10));
+        Range(errors, "MaxRoomSubscribers", options.MaxRoomSubscribers, 1, 100_000);
+        Range(errors, "MaxPresenceMembers", options.MaxPresenceMembers, 1, options.MaxRoomSubscribers, "Realtime:MaxRoomSubscribers");
+        Range(errors, "MaxPresenceStateBytes", options.MaxPresenceStateBytes, 64, 16 * 1024);
+        Range(errors, "MaxBroadcastBytes", options.MaxBroadcastBytes, 256, options.MaxMessageBytes, "Realtime:MaxMessageBytes");
+        Range(errors, "MaxRoomSendsPerWindow", options.MaxRoomSendsPerWindow, 1, options.MaxMessagesPerWindow, "Realtime:MaxMessagesPerWindow");
+        Range(errors, "MaxRoomFramesPerSecond", options.MaxRoomFramesPerSecond, 100, 10_000_000);
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 

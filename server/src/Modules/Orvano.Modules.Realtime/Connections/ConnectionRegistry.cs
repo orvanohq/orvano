@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Extensions.Options;
 using Orvano.Modules.Realtime.Channels;
 using Orvano.Modules.Realtime.Dispatch;
+using Orvano.Modules.Realtime.Rooms;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Realtime.Connections;
@@ -29,8 +30,18 @@ internal sealed class ProjectEntry(ProjectId id)
     private volatile RealtimeConnection[] _connections = [];
     private volatile ImmutableDictionary<string, ImmutableArray<SubscriptionRef>> _index = ImmutableDictionary<string, ImmutableArray<SubscriptionRef>>.Empty.WithComparers(StringComparer.Ordinal);
     private volatile ProjectRules? _rules;
+    private volatile RoomRuleSet? _roomRules;
 
     public ProjectId Id { get; } = id;
+
+    /// <summary>The project's rooms in this process (spec 0044): presence members and the frame budget, under <see cref="Gate"/>.</summary>
+    public RoomState Rooms { get; } = new();
+
+    /// <summary>Raised under <see cref="Gate"/> by the dispatcher on every <c>room_rule.*</c> event (spec 0044).</summary>
+    public long RoomEpoch { get; private set; }
+
+    /// <summary>The project's room rules, or null until loaded (spec 0044, "Room rules").</summary>
+    public RoomRuleSet? RoomRules => _roomRules;
 
     public object Gate { get; } = new();
 
@@ -99,7 +110,33 @@ internal sealed class ProjectEntry(ProjectId id)
         return true;
     }
 
-    public void DropRules() => _rules = null;
+    public void DropRules()
+    {
+        _rules = null;
+        _roomRules = null;
+    }
+
+    /// <summary>Raises the room epoch and drops the room rules: called under <see cref="Gate"/> by the dispatcher.</summary>
+    public void BumpRooms()
+    {
+        RoomEpoch++;
+        _roomRules = null;
+    }
+
+    /// <summary>Installs room rules read at <see cref="RoomRuleSet.Epoch"/>, only when no room rule change has passed since (under <see cref="Gate"/>).</summary>
+    public bool TrySetRoomRules(RoomRuleSet rules)
+    {
+        if (rules.Epoch != RoomEpoch)
+        {
+            return false;
+        }
+
+        _roomRules = rules;
+        return true;
+    }
+
+    /// <summary>The live subscriptions of one room channel, by its index key.</summary>
+    public ImmutableArray<SubscriptionRef> SubscribersOf(string key) => _index.TryGetValue(key, out var refs) ? refs : [];
 }
 
 /// <summary>Why a slot was refused.</summary>
@@ -117,8 +154,10 @@ internal enum SlotRefusal
 /// Every connection of this process, by project, with the caps of spec 0042 AC-15: the instance, pending and address
 /// caps from the upgrade on, the project and credential caps once signed in.
 /// </summary>
-internal sealed class ConnectionRegistry(IOptions<RealtimeOptions> options)
+internal sealed class ConnectionRegistry
 {
+    private readonly IOptions<RealtimeOptions> _options;
+
     private readonly object _gate = new();
     private readonly Dictionary<ProjectId, ProjectEntry> _projects = [];
     private readonly Dictionary<IPAddress, int> _perAddress = [];
@@ -127,6 +166,31 @@ internal sealed class ConnectionRegistry(IOptions<RealtimeOptions> options)
     private int _total;
     private int _pending;
     private volatile ProjectEntry[] _snapshot = [];
+
+    public ConnectionRegistry(IOptions<RealtimeOptions> options, RealtimeMetrics metrics)
+    {
+        ArgumentNullException.ThrowIfNull(metrics);
+        _options = options;
+        metrics.ObserveRooms(CountRooms);
+    }
+
+    // The room gauges (spec 0044, "Observability"): members, and rooms with a subscriber, over every project entry.
+    private (long Members, long Rooms) CountRooms()
+    {
+        long members = 0;
+        long rooms = 0;
+        foreach (var entry in Projects)
+        {
+            members += entry.Rooms.MemberCount;
+            rooms += entry.Index.Keys
+                .Where(k => k.StartsWith(ChannelKeys.PresencePrefix, StringComparison.Ordinal) || k.StartsWith(ChannelKeys.BroadcastPrefix, StringComparison.Ordinal))
+                .Select(k => k[(k.IndexOf(':', StringComparison.Ordinal) + 1)..])
+                .Distinct(StringComparer.Ordinal)
+                .LongCount();
+        }
+
+        return (members, rooms);
+    }
 
     /// <summary>Every project entry with connections, for the dispatcher.</summary>
     public ImmutableArray<ProjectEntry> Projects => ImmutableCollectionsMarshal.AsImmutableArray(_snapshot);
@@ -153,7 +217,7 @@ internal sealed class ConnectionRegistry(IOptions<RealtimeOptions> options)
     /// <summary>Takes an upgrade slot against the instance, pending and address caps.</summary>
     public SlotRefusal TryOpen(RealtimeConnection connection)
     {
-        var settings = options.Value;
+        var settings = _options.Value;
         var address = connection.ClientIp;
         lock (_gate)
         {
@@ -208,7 +272,7 @@ internal sealed class ConnectionRegistry(IOptions<RealtimeOptions> options)
     /// <summary>Moves a connection from pending to signed in, against the project and credential caps.</summary>
     public SlotRefusal TrySignIn(ProjectEntry entry, string? credentialKey)
     {
-        var settings = options.Value;
+        var settings = _options.Value;
         lock (_gate)
         {
             if (entry.ReadyCount >= settings.MaxConnectionsPerProject)

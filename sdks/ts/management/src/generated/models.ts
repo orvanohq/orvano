@@ -317,6 +317,12 @@ export type CreateProjectRequest = {
   name: string;
 };
 
+export type CreateRoomRuleRequest = {
+  prefix: string;
+  join?: string[] | null;
+  send?: string[] | null;
+};
+
 export type DbRow = Record<string, unknown>;
 
 export type DbRowBulkInsert = {
@@ -691,6 +697,14 @@ export type RollApiKeyRequest = {
   grace_period_seconds?: number | null;
 };
 
+export type RoomRule = {
+  prefix: string;
+  join: string[];
+  send: string[];
+  created_at: string;
+  updated_at: string;
+};
+
 export type RotateSigningKeyRequest = {
   revoke_previous?: boolean;
 };
@@ -916,6 +930,11 @@ export type UpdatePlatformRequest = {
 
 export type UpdateProjectRequest = {
   name?: string | null;
+};
+
+export type UpdateRoomRuleRequest = {
+  join?: string[] | null;
+  send?: string[] | null;
 };
 
 export type UpdateSecurityLimits = {

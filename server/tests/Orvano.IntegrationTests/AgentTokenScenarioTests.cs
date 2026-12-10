@@ -349,7 +349,7 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
 
     // covers: AC-10
     [Fact]
-    public async Task Every_agent_mark_of_the_real_host_follows_the_rules_and_exactly_the_nineteen_operations_carry_one()
+    public async Task Every_agent_mark_of_the_real_host_follows_the_rules_and_exactly_the_listed_operations_carry_one()
     {
         await using var host = new OrvanoAppFactory(ApiTestHost.UnreachableDatabase);
         var sources = host.Services.GetRequiredService<IEnumerable<EndpointDataSource>>();
@@ -360,7 +360,8 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
             .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName)
             .Order(StringComparer.Ordinal);
         Assert.Equal(["bucket.create", "bucket.get", "bucket.list", "bucket.update", "bucket_file.delete", "bucket_file.download", "bucket_file.get", "bucket_file.list", "bucket_file.replace", "bucket_file.sign_url", "bucket_file.update", "bucket_file.upload",
-            "migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",
+            "migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "room_rule.create", "room_rule.delete", "room_rule.get", "room_rule.list", "room_rule.update",
+            "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",
             "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update"], marked);
     }
 

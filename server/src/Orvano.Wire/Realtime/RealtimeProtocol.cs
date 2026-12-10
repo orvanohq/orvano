@@ -25,6 +25,8 @@ public static class RealtimeProtocol
         new("subscribe", typeof(RealtimeSubscribe), "Subscribes to a channel; answered by subscribed or an error with the same id."),
         new("unsubscribe", typeof(RealtimeUnsubscribe), "Ends a subscription; answered by unsubscribed."),
         new("ping", typeof(RealtimePing), "Answered by pong."),
+        new("presence", typeof(RealtimePresence), "Tracks the connection in a room's presence with a state, updates it, or (state null) leaves; answered only by the room's presence messages, or an error with the same id."),
+        new("broadcast", typeof(RealtimeBroadcast), "Sends an event to everyone else subscribed to the room's broadcast channel; never stored, never echoed; answered only by an error with the same id."),
     ];
 
     /// <summary>The messages the server sends, by type.</summary>
@@ -36,10 +38,21 @@ public static class RealtimeProtocol
         new("event", typeof(RealtimeEventMessage), "One event for every matching subscription of the connection, in log order."),
         new("error", typeof(RealtimeError), "A refusal; for an ending it comes right before the close."),
         new("pong", typeof(RealtimePong), "The answer to ping."),
+        new("presence", typeof(RealtimePresenceMessage), "A room's presence for one presence subscription: sync right after subscribed, then join, update and leave in one order for every subscriber."),
+        new("broadcast", typeof(RealtimeBroadcastMessage), "A message another connection broadcast to the room, for one broadcast subscription."),
     ];
 
     /// <summary>Message types kept for later features; a client sending one gets <c>realtime.message_invalid</c>.</summary>
-    public static IReadOnlyList<string> ReservedMessages { get; } = ["presence", "broadcast", "resume"];
+    public static IReadOnlyList<string> ReservedMessages { get; } = ["resume"];
+
+    /// <summary>
+    /// A room (spec 0044, AC-1): 1 to 8 segments of letters, digits, <c>_</c> and <c>-</c> (each at most 64) joined by
+    /// dots, at most <see cref="MaxRoomLength"/> characters, compared case sensitively.
+    /// </summary>
+    public const string RoomGrammar = "^[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7}$";
+
+    /// <summary>The longest room name.</summary>
+    public const int MaxRoomLength = 128;
 
     /// <summary>The channels.</summary>
     public static IReadOnlyList<RealtimeChannelInfo> Channels { get; } =
@@ -48,8 +61,8 @@ public static class RealtimeProtocol
         new("db.{table}.{row_id}", "^db\\.[a-z][a-z0-9_]{0,62}\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "Row events of one row, its ID a lowercase UUID. The same rules as db.{table}; no filter.", false),
         new("storage.{bucket}", "^storage\\.[a-z0-9][a-z0-9_-]{0,62}$", "File events of one bucket. A server key or agent token also needs storage.read; no filter.", false),
         new("account", "^account$", "The signed in end user's own account and session events; end users only; no filter.", false),
-        new("presence.{room}", "^presence\\..+$", "Reserved for a later version: answered realtime.channel_unsupported.", false),
-        new("broadcast.{room}", "^broadcast\\..+$", "Reserved for a later version: answered realtime.channel_unsupported.", false),
+        new("presence.{room}", "^presence\\.[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7}$", "Who is in a room, each with a small state. The room's join rule decides who may subscribe (signed in users when no rule matches); tracking also needs its send rule, and realtime.write for a key or agent. The room is at most 128 characters; no filter.", false),
+        new("broadcast.{room}", "^broadcast\\.[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7}$", "Messages to everyone else in a room, never stored. The room's join rule decides who may subscribe; sending also needs its send rule, and realtime.write for a key or agent. The room is at most 128 characters; no filter.", false),
     ];
 
     /// <summary>The column types a filter may name, and the JSON kind of the value.</summary>

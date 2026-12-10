@@ -17,8 +17,11 @@ internal enum ChannelKind
     /// <summary><c>account</c>.</summary>
     Account,
 
-    /// <summary><c>presence.*</c> or <c>broadcast.*</c>, kept for feature 50.</summary>
-    Reserved,
+    /// <summary><c>presence.{room}</c> (spec 0044).</summary>
+    Presence,
+
+    /// <summary><c>broadcast.{room}</c> (spec 0044).</summary>
+    Broadcast,
 }
 
 /// <summary>A parsed channel name.</summary>
@@ -26,16 +29,21 @@ internal enum ChannelKind
 /// <param name="Table">The table, for db channels.</param>
 /// <param name="RowId">The row's ID, for a row channel.</param>
 /// <param name="Bucket">The bucket, for a storage channel.</param>
-internal sealed partial record ChannelName(ChannelKind Kind, string? Table, Guid? RowId, string? Bucket)
+/// <param name="Room">The room, for a presence or broadcast channel.</param>
+internal sealed partial record ChannelName(ChannelKind Kind, string? Table, Guid? RowId, string? Bucket, Rooms.RoomName? Room = null)
 {
-    /// <summary>The metric tag of the kind: <c>db</c>, <c>db_row</c>, <c>storage</c> or <c>account</c>.</summary>
+    /// <summary>Whether this is a presence or broadcast channel.</summary>
+    public bool IsRoom => Kind is ChannelKind.Presence or ChannelKind.Broadcast;
+
+    /// <summary>The metric tag of the kind: <c>db</c>, <c>db_row</c>, <c>storage</c>, <c>account</c>, <c>presence</c> or <c>broadcast</c>.</summary>
     public string MetricName => Kind switch
     {
         ChannelKind.Table => "db",
         ChannelKind.Row => "db_row",
         ChannelKind.Storage => "storage",
         ChannelKind.Account => "account",
-        _ => "reserved",
+        ChannelKind.Presence => "presence",
+        _ => "broadcast",
     };
 
     /// <summary>Parses a channel, or answers <see langword="null"/> when it breaks the grammar.</summary>
@@ -51,9 +59,14 @@ internal sealed partial record ChannelName(ChannelKind Kind, string? Table, Guid
             return new ChannelName(ChannelKind.Account, null, null, null);
         }
 
-        if (text.StartsWith("presence.", StringComparison.Ordinal) || text.StartsWith("broadcast.", StringComparison.Ordinal))
+        if (text.StartsWith("presence.", StringComparison.Ordinal))
         {
-            return new ChannelName(ChannelKind.Reserved, null, null, null);
+            return Rooms.RoomName.TryParse(text["presence.".Length..]) is { } room ? new ChannelName(ChannelKind.Presence, null, null, null, room) : null;
+        }
+
+        if (text.StartsWith("broadcast.", StringComparison.Ordinal))
+        {
+            return Rooms.RoomName.TryParse(text["broadcast.".Length..]) is { } room ? new ChannelName(ChannelKind.Broadcast, null, null, null, room) : null;
         }
 
         if (text.StartsWith("storage.", StringComparison.Ordinal))
@@ -107,4 +120,11 @@ internal static class ChannelKeys
     public static string Storage(string bucket) => "storage:" + bucket;
 
     public static string Account(Guid userId) => "account:" + userId.ToString("N");
+
+    /// <summary>A room channel's key: <c>presence:&lt;room&gt;</c> or <c>broadcast:&lt;room&gt;</c>.</summary>
+    public static string Room(ChannelKind kind, string room) => (kind == ChannelKind.Presence ? PresencePrefix : BroadcastPrefix) + room;
+
+    public const string PresencePrefix = "presence:";
+
+    public const string BroadcastPrefix = "broadcast:";
 }

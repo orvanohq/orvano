@@ -35,8 +35,8 @@ public sealed class RealtimeUnitTests
     [InlineData("db.notes.0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b", "Row", "notes")]
     [InlineData("account", "Account", null)]
     [InlineData("storage.avatars", "Storage", null)]
-    [InlineData("presence.lobby", "Reserved", null)]
-    [InlineData("broadcast.lobby", "Reserved", null)]
+    [InlineData("presence.lobby", "Presence", null)]
+    [InlineData("broadcast.doc.usr_1", "Broadcast", null)]
     public void Channel_names_parse_by_their_grammar(string text, string kind, string? table)
     {
         var name = ChannelName.TryParse(text);

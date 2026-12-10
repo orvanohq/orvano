@@ -132,4 +132,11 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(RealtimeEvent))]
 [JsonSerializable(typeof(RealtimeError))]
 [JsonSerializable(typeof(RealtimePong))]
+[JsonSerializable(typeof(RealtimePresence))]
+[JsonSerializable(typeof(RealtimeBroadcast))]
+[JsonSerializable(typeof(RealtimePresenceMessage))]
+[JsonSerializable(typeof(RealtimeBroadcastMessage))]
+[JsonSerializable(typeof(RoomRuleCreated))]
+[JsonSerializable(typeof(RoomRuleUpdated))]
+[JsonSerializable(typeof(RoomRuleDeleted))]
 public sealed partial class OrvanoJsonContext : JsonSerializerContext;

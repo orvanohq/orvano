@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The Realtime module (spec 0042): one WebSocket per client at /v1/realtime, a dispatcher that follows the ordered
-       event log and checks every event per subscriber in memory. No schema, no table. Exposes exactly two public entry
-       points in RealtimeModule.cs; everything else is internal. -->
+       event log and checks every event per subscriber in memory. Spec 0044 adds presence and broadcast rooms (memory
+       only) and the room rules in its one table, realtime.room_rules. Exposes exactly two public entry points in
+       RealtimeModule.cs; everything else is internal. -->
 
   <ItemGroup>
     <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
@@ -12,6 +13,10 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

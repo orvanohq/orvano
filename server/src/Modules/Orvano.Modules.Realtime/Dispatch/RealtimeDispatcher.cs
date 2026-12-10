@@ -7,6 +7,7 @@ using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Realtime.Channels;
 using Orvano.Modules.Realtime.Connections;
+using Orvano.Modules.Realtime.Rooms;
 using Orvano.Wire.Events;
 using Orvano.Wire.Realtime;
 
@@ -23,6 +24,7 @@ internal sealed partial class RealtimeDispatcher(
     IPipelineSignals signals,
     ISchemaOverview schemas,
     IBucketReadRules buckets,
+    Persistence.RoomRuleStore roomRules,
     DatabaseReadiness readiness,
     IOptions<RealtimeOptions> options,
     IOptions<EventsOptions> events,
@@ -32,8 +34,10 @@ internal sealed partial class RealtimeDispatcher(
 {
     private const int TailCheckEvery = 20;
 
+    private static readonly string[] RoomRuleTypes = [RoomRuleCreated.Type, RoomRuleUpdated.Type, RoomRuleDeleted.Type];
+
     private static readonly string[] Types =
-        [.. ControlEvents.Types, MigrationApplied.Type, .. BucketEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types];
+        [.. ControlEvents.Types, MigrationApplied.Type, .. BucketEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types, .. RoomRuleTypes];
 
     private readonly EventDelivery _delivery = new(options, metrics);
     private long _position = -1;
@@ -174,6 +178,12 @@ internal sealed partial class RealtimeDispatcher(
             return;
         }
 
+        if (RoomRuleTypes.Contains(type))
+        {
+            await OnRoomRulesChangedAsync(entry, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (AccountEvents.Types.Contains(type))
         {
             _delivery.DeliverAccount(entry, recorded);
@@ -184,6 +194,12 @@ internal sealed partial class RealtimeDispatcher(
             foreach (var connection in entry.Connections)
             {
                 connection.OnControlEvent(recorded);
+            }
+
+            // Spec 0044, AC-10: new labels may take a room or the right to send in it away.
+            if (type == UserUpdated.Type)
+            {
+                await OnLabelsChangedAsync(entry, recorded, cancellationToken).ConfigureAwait(false);
             }
 
             if (type == ProjectDeleted.Type)
@@ -281,6 +297,136 @@ internal sealed partial class RealtimeDispatcher(
         }
     }
 
+    // room_rule.*: raise the room epoch, drop the room rules, load them again, then check every room subscription and
+    // member of the project (spec 0044, AC-10). A failed load closes the project's connections 4011 (fail closed).
+    private async Task OnRoomRulesChangedAsync(ProjectEntry entry, CancellationToken cancellationToken)
+    {
+        long epoch;
+        lock (entry.Gate)
+        {
+            entry.BumpRooms();
+            epoch = entry.RoomEpoch;
+        }
+
+        var rules = await LoadRoomRulesAsync(entry, epoch, cancellationToken).ConfigureAwait(false);
+        if (rules is null)
+        {
+            return;
+        }
+
+        lock (entry.Gate)
+        {
+            if (entry.TrySetRoomRules(rules))
+            {
+                RecheckRooms(entry, rules, null);
+            }
+        }
+    }
+
+    // user.updated: the user's connections already carry the new labels; check their room subscriptions and members.
+    private async Task OnLabelsChangedAsync(ProjectEntry entry, RecordedEvent recorded, CancellationToken cancellationToken)
+    {
+        var updated = System.Text.Json.JsonSerializer.Deserialize(recorded.Event.Payload, Orvano.Wire.OrvanoJsonContext.Default.UserUpdated);
+        if (updated is null)
+        {
+            return;
+        }
+
+        var user = updated.UserId;
+        var holdsRooms = entry.Index
+            .Where(pair => IsRoomKey(pair.Key))
+            .SelectMany(pair => pair.Value)
+            .Any(reference => reference.Connection.Caller?.UserId == user);
+        if (!holdsRooms)
+        {
+            return;
+        }
+
+        RoomRuleSet? rules;
+        long epoch;
+        lock (entry.Gate)
+        {
+            rules = entry.RoomRules;
+            epoch = entry.RoomEpoch;
+        }
+
+        if (rules is null)
+        {
+            rules = await LoadRoomRulesAsync(entry, epoch, cancellationToken).ConfigureAwait(false);
+            if (rules is null)
+            {
+                return;
+            }
+        }
+
+        lock (entry.Gate)
+        {
+            if (entry.RoomRules is null)
+            {
+                entry.TrySetRoomRules(rules);
+            }
+
+            RecheckRooms(entry, entry.RoomRules ?? rules, user);
+        }
+    }
+
+    // Under the entry's gate: a subscription that can no longer join is ended with realtime.channel_forbidden (and its
+    // member leaves); a member that can no longer send leaves and is told so (spec 0044, AC-10).
+    private static void RecheckRooms(ProjectEntry entry, RoomRuleSet rules, Orvano.Wire.Ids.UserId? onlyUser)
+    {
+        foreach (var (key, references) in entry.Index)
+        {
+            if (!IsRoomKey(key))
+            {
+                continue;
+            }
+
+            foreach (var reference in references)
+            {
+                var connection = reference.Connection;
+                var caller = connection.Caller;
+                if (caller is null || (onlyUser is { } user && caller.UserId != user))
+                {
+                    continue;
+                }
+
+                var subscription = reference.Subscription;
+                var room = subscription.Name.Room!;
+                if (!rules.CanJoin(caller.Permission, room))
+                {
+                    connection.EndRoomSubscription(entry, subscription, RealtimeErrors.ChannelForbidden.Code);
+                }
+                else if (subscription.Name.Kind == ChannelKind.Presence && connection.IsMemberOf(entry, room.Text)
+                    && (!caller.HasScope(RoomRuleSet.SendScope) || !rules.CanSend(caller.Permission, room)))
+                {
+                    connection.LoseSend(entry, subscription);
+                }
+            }
+        }
+    }
+
+    private static bool IsRoomKey(string key) =>
+        key.StartsWith(ChannelKeys.PresencePrefix, StringComparison.Ordinal) || key.StartsWith(ChannelKeys.BroadcastPrefix, StringComparison.Ordinal);
+
+    // Reads the project's room rules with RulesLoadTimeout; on failure closes the project's connections with 4011.
+    private async Task<RoomRuleSet?> LoadRoomRulesAsync(ProjectEntry entry, long epoch, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await RoomRuleLoader.LoadAsync(roomRules, entry.Id, epoch, options.Value.RulesLoadTimeout, logger, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogRoomRulesFailed(logger, exception, entry.Id.ToString());
+            foreach (var connection in entry.Connections)
+            {
+                connection.End(RealtimeErrors.Restarting, RealtimeCloseCodes.Restarting, "The project's room rules could not be read; connect again.");
+            }
+
+            return null;
+        }
+    }
+
     // Reads the project's rules with RulesLoadTimeout and installs them; on failure closes the project's connections
     // with 4011 (fail closed) and answers null.
     private async Task<ProjectRules?> LoadRulesAsync(ProjectEntry entry, CancellationToken cancellationToken)
@@ -343,6 +489,9 @@ internal sealed partial class RealtimeDispatcher(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Realtime could not read the table and bucket rules of project {ProjectId}; its connections close.")]
     private static partial void LogRulesFailed(ILogger logger, Exception exception, string projectId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Realtime could not read the room rules of project {ProjectId}; its connections close.")]
+    private static partial void LogRoomRulesFailed(ILogger logger, Exception exception, string projectId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The read rules of {Table} in project {ProjectId} do not parse; realtime keeps it closed to callers under rules.")]
     private static partial void LogRulesUnparsable(ILogger logger, string projectId, string table);

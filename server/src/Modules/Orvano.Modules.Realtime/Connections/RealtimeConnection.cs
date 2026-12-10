@@ -129,6 +129,7 @@ internal sealed partial class RealtimeConnection : IDisposable
             await stoppingRegistration.DisposeAsync().ConfigureAwait(false);
             await _lifetime.CancelAsync().ConfigureAwait(false);
             Dispose();
+            LeaveRooms();
             _services.Registry.Leave(this, _entry, _signedIn, _credentialKey);
             int subscriptions;
             string kind;
@@ -176,6 +177,7 @@ internal sealed partial class RealtimeConnection : IDisposable
         }
 
         _services.Metrics.Closed(code);
+        ScheduleRoomCleanup();
         if (discard)
         {
             // A client that never reads can hold a send forever: give it the grace, then cut the socket.
@@ -373,10 +375,16 @@ internal sealed partial class RealtimeConnection : IDisposable
             case "ping":
                 TryEnqueue(ServerFrames.Pong);
                 break;
+            case "presence":
+                await PresenceAsync(message).ConfigureAwait(false);
+                break;
+            case "broadcast":
+                await BroadcastAsync(message).ConfigureAwait(false);
+                break;
             default:
                 TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, RealtimeProtocol.ReservedMessages.Contains(message.Type)
                     ? $"{message.Type} is reserved for a later version."
-                    : "The type must be auth, subscribe, unsubscribe or ping."));
+                    : "The type must be auth, subscribe, unsubscribe, ping, presence or broadcast."));
                 break;
         }
     }

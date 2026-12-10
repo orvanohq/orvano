@@ -37,20 +37,14 @@ public static class RealtimeErrors
 
     /// <summary>A message that is not a JSON object with a known <c>type</c> and fields of the right kind.</summary>
     public static readonly ErrorDefinition MessageInvalid = new("realtime.message_invalid", 400, "Message not understood",
-        "The message is not a JSON object, names an unknown or reserved type, or has a field of the wrong kind. The connection stays open.",
-        "Send one JSON object per text frame with a type of auth, subscribe, unsubscribe or ping.",
+        "The message is not a JSON object, names an unknown or reserved type, or has a field of the wrong kind. The field says which one, when there is one. The connection stays open.",
+        "Send one JSON object per text frame with a type of auth, subscribe, unsubscribe, ping, presence or broadcast.",
         Docs);
 
     /// <summary>A channel name that breaks the grammar or names no known kind.</summary>
     public static readonly ErrorDefinition ChannelInvalid = new("realtime.channel_invalid", 400, "Channel name not valid",
-        "The channel breaks the grammar or names no known kind. Channels are db.{table}, db.{table}.{row id}, storage.{bucket} and account.",
-        "Check the table or bucket name and that a row ID is a lowercase UUID.",
-        Docs);
-
-    /// <summary>A channel kind reserved for a later feature.</summary>
-    public static readonly ErrorDefinition ChannelUnsupported = new("realtime.channel_unsupported", 400, "Channel not available yet",
-        "presence.{room} and broadcast.{room} are reserved for a later version of Orvano.",
-        "Use db.{table}, db.{table}.{row id}, storage.{bucket} or account for now.",
+        "The channel breaks the grammar or names no known kind. Channels are db.{table}, db.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}.",
+        "Check the table or bucket name, that a row ID is a lowercase UUID, and that a room is 1 to 8 segments of letters, digits, _ and - joined by dots, 128 characters at most.",
         Docs);
 
     /// <summary>A table or bucket that does not exist, or that the caller can never read.</summary>
@@ -59,10 +53,10 @@ public static class RealtimeErrors
         "Check the name, and the table's read rule: a table whose read rule is empty is open only to server keys.",
         Docs);
 
-    /// <summary>A channel the caller may not use: <c>account</c> for a non user, or a key or agent without the channel's scope.</summary>
+    /// <summary>A channel the caller may not use: <c>account</c> for a non user, a key or agent without the channel's scope, or a room its rules refuse.</summary>
     public static readonly ErrorDefinition ChannelForbidden = new("realtime.channel_forbidden", 403, "Channel not allowed",
-        "The account channel is only for an end user, and a server key or agent token needs database.read for db channels and storage.read for storage channels.",
-        "Sign in as an end user for account, or use a key or agent token that holds the scope the hint names.",
+        "The account channel is only for an end user, a server key or agent token needs database.read for db channels and storage.read for storage channels, and a presence or broadcast room takes only the callers its room rules let join (signed in users when no rule matches). Also sent as the reason of an unsubscribed message when a room rule or label change takes the room away.",
+        "Sign in as an end user for account, use a key or agent token that holds the scope the hint names, or ask the project's developers to change the room rules.",
         Docs);
 
     /// <summary>A filter that is not an object of 1 to 8 allowed columns with values of their type.</summary>
@@ -143,11 +137,36 @@ public static class RealtimeErrors
         "Subscribe again to the new name, or stop showing it.",
         Docs);
 
+    /// <summary>Tracking presence or broadcasting without the room's <c>send</c> right, or a key or agent without <c>realtime.write</c> (spec 0044).</summary>
+    public static readonly ErrorDefinition SendForbidden = new("realtime.send_forbidden", 403, "Sending not allowed",
+        "The room's rules do not let this caller track presence or broadcast in it (signed in users only when no rule matches), or a server key or agent token does not hold realtime.write. Also sent when a rule or label change takes the right away from a tracked member, which then leaves the room.",
+        "Sign in as a user the room's send rule names, or use a key or agent token that holds realtime.write.",
+        Docs + "presence-broadcast/");
+
+    /// <summary>A presence state or broadcast payload over its limit (spec 0044).</summary>
+    public static readonly ErrorDefinition PayloadTooLarge = new("realtime.payload_too_large", 413, "Payload too large",
+        "A presence state is larger than limits.max_presence_state_bytes (1 KiB by default), or a broadcast payload larger than limits.max_broadcast_bytes (8 KiB by default), counted on the text as sent. The message was dropped; the connection stays open.",
+        "Send a smaller state or payload: an ID the others can look up, not the whole record.",
+        Docs + "presence-broadcast/");
+
+    /// <summary>Too many presence and broadcast messages on one connection, or too many frames in one project (spec 0044).</summary>
+    public static readonly ErrorDefinition RoomRateLimited = new("realtime.room_rate_limited", 429, "Too many room messages",
+        "This connection sent more presence and broadcast messages than limits.max_room_sends_per_window in 10 seconds, or the project's rooms on this server queued more frames in the last second than Realtime:MaxRoomFramesPerSecond allows. The message was dropped; the connection stays open.",
+        "Send less often: throttle cursor moves and typing signals to a few per second.",
+        Docs + "presence-broadcast/");
+
+    /// <summary>A room channel holds the most subscribers, or a room the most presence members (spec 0044).</summary>
+    public static readonly ErrorDefinition RoomFull = new("realtime.room_full", 409, "Room full",
+        "This room channel already holds the most subscriptions allowed on this server (Realtime:MaxRoomSubscribers, 500 by default), or its presence already holds the most members (Realtime:MaxPresenceMembers, 100 by default).",
+        "Split the room into smaller rooms, or try again when someone leaves.",
+        Docs + "presence-broadcast/");
+
     /// <summary>Every realtime code, in the order the protocol lists them.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
-        UpgradeRequired, ProtocolUnsupported, ConnectionLimit, AuthRequired, MessageInvalid, ChannelInvalid, ChannelUnsupported,
+        UpgradeRequired, ProtocolUnsupported, ConnectionLimit, AuthRequired, MessageInvalid, ChannelInvalid,
         ChannelNotFound, ChannelForbidden, FilterInvalid, SubscriptionExists, SubscriptionNotFound, SubscriptionLimit, IdentityChanged,
-        SessionEnded, CredentialRevoked, TokenExpired, ProjectGone, TooSlow, RateLimited, Restarting, ChannelGone,
+        SessionEnded, CredentialRevoked, TokenExpired, ProjectGone, TooSlow, RateLimited, Restarting, ChannelGone, SendForbidden, PayloadTooLarge,
+        RoomRateLimited, RoomFull,
     ];
 }

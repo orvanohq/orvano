@@ -165,8 +165,6 @@ export type OrvanoErrorCode =
   | "realtime.channel_invalid"
   /** Channel not found */
   | "realtime.channel_not_found"
-  /** Channel not available yet */
-  | "realtime.channel_unsupported"
   /** Too many realtime connections */
   | "realtime.connection_limit"
   /** Credential revoked */
@@ -177,6 +175,8 @@ export type OrvanoErrorCode =
   | "realtime.identity_changed"
   /** Message not understood */
   | "realtime.message_invalid"
+  /** Payload too large */
+  | "realtime.payload_too_large"
   /** Project deleted */
   | "realtime.project_gone"
   /** Subprotocol not offered */
@@ -185,6 +185,12 @@ export type OrvanoErrorCode =
   | "realtime.rate_limited"
   /** Stream restarted */
   | "realtime.restarting"
+  /** Room full */
+  | "realtime.room_full"
+  /** Too many room messages */
+  | "realtime.room_rate_limited"
+  /** Sending not allowed */
+  | "realtime.send_forbidden"
   /** Session ended */
   | "realtime.session_ended"
   /** Subscription ID in use */

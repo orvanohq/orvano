@@ -16,20 +16,35 @@ internal sealed class RealtimeMetrics
     private readonly Counter<long> _refused;
     private readonly Counter<long> _closes;
     private readonly Histogram<double> _dispatchDuration;
+    private readonly Counter<long> _roomMessages;
+    private readonly Counter<long> _roomFrames;
     private long _lag;
+    private Func<(long Members, long Rooms)>? _rooms;
 
     public RealtimeMetrics(IMeterFactory meterFactory)
     {
         ArgumentNullException.ThrowIfNull(meterFactory);
         var meter = meterFactory.Create(MeterName);
         _connections = meter.CreateUpDownCounter<long>("orvano.realtime.connections", description: "Open realtime connections, by caller kind (pending before auth).");
-        _subscriptions = meter.CreateUpDownCounter<long>("orvano.realtime.subscriptions", description: "Live subscriptions, by channel kind: db, db_row, storage or account.");
+        _subscriptions = meter.CreateUpDownCounter<long>("orvano.realtime.subscriptions", description: "Live subscriptions, by channel kind: db, db_row, storage, account, presence or broadcast.");
         _delivered = meter.CreateCounter<long>("orvano.realtime.events.delivered", description: "Event frames sent, by channel kind.");
         _refused = meter.CreateCounter<long>("orvano.realtime.events.refused", description: "Candidate deliveries refused, by reason: rules or filter.");
         _closes = meter.CreateCounter<long>("orvano.realtime.closes", description: "Connections closed, by close code.");
         _dispatchDuration = meter.CreateHistogram<double>("orvano.realtime.dispatch.duration", unit: "ms", description: "How long one dispatcher round takes.");
         meter.CreateObservableGauge("orvano.realtime.dispatch.lag", () => Interlocked.Read(ref _lag), description: "The log head minus the dispatcher's position, in events.");
+        _roomMessages = meter.CreateCounter<long>("orvano.realtime.room_messages", description: "Presence and broadcast messages received, by kind and result: sent, invalid, forbidden, too_large, rate_limited or full.");
+        _roomFrames = meter.CreateCounter<long>("orvano.realtime.room_frames", description: "Presence and broadcast frames queued to recipients, by kind.");
+        meter.CreateObservableGauge("orvano.realtime.presence.members", () => _rooms?.Invoke().Members ?? 0, description: "Presence members on this process.");
+        meter.CreateObservableGauge("orvano.realtime.rooms", () => _rooms?.Invoke().Rooms ?? 0, description: "Rooms with at least one presence or broadcast subscriber on this process.");
     }
+
+    /// <summary>Where the room gauges read from: the connection registry's project entries.</summary>
+    public void ObserveRooms(Func<(long Members, long Rooms)> rooms) => _rooms = rooms;
+
+    public void RoomMessage(string kind, string result) =>
+        _roomMessages.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("result", result));
+
+    public void RoomFrame(string kind) => _roomFrames.Add(1, new KeyValuePair<string, object?>("kind", kind));
 
     public void Connected(string caller) => _connections.Add(1, new KeyValuePair<string, object?>("caller", caller));
 

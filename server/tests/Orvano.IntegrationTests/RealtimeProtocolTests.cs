@@ -32,7 +32,7 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
                 (new { type = "subscribe", id = "s", channel = 42 }, "realtime.message_invalid", null),
                 (new { type = "subscribe", id = "s", channel = "db.Notes" }, "realtime.channel_invalid", null),
                 (new { type = "subscribe", id = "s", channel = "db.notes.42" }, "realtime.channel_invalid", null),
-                (new { type = "subscribe", id = "s", channel = "presence.lobby" }, "realtime.channel_unsupported", null),
+                (new { type = "subscribe", id = "s", channel = "presence.lob..by" }, "realtime.channel_invalid", null),
                 (new { type = "subscribe", id = "s", channel = "db.nothing" }, "realtime.channel_not_found", null),
                 (new { type = "subscribe", id = "s", channel = "db.secrets" }, "realtime.channel_not_found", null),
                 (new { type = "subscribe", id = "s", channel = "storage.avatars" }, "realtime.channel_not_found", null),
@@ -93,6 +93,7 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         {
             ["Realtime:MaxSubscriptions"] = "1",
             ["Realtime:MaxMessagesPerWindow"] = "10",
+            ["Realtime:MaxRoomSendsPerWindow"] = "10",
         });
         await using var _h = host;
         using var client = host.Client();

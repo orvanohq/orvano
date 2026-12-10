@@ -107,7 +107,9 @@ internal sealed class ContractBuilder(IServiceProvider services)
                     {
                         foreach (var name in required.Select(n => n!.GetValue<string>()).ToList())
                         {
-                            if (properties[name]?["type"] is JsonArray kinds && kinds.Any(k => k?.GetValue<string>() == "null"))
+                            // A field of any JSON (a presence state, a broadcast payload, spec 0044) exports as the schema true, which takes null.
+                            var field = properties[name];
+                            if (field is not JsonObject || (field["type"] is JsonArray kinds && kinds.Any(k => k?.GetValue<string>() == "null")))
                             {
                                 required.Remove(required.First(n => n!.GetValue<string>() == name));
                             }

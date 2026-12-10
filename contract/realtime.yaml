@@ -61,6 +61,37 @@ client_messages:
           const: "ping"
       required:
         - "type"
+  presence:
+    description: "Tracks the connection in a room's presence with a state, updates it, or (state null) leaves; answered only by the room's presence messages, or an error with the same id."
+    schema:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+          const: "presence"
+        id:
+          type: "string"
+        state: true
+      required:
+        - "type"
+        - "id"
+  broadcast:
+    description: "Sends an event to everyone else subscribed to the room's broadcast channel; never stored, never echoed; answered only by an error with the same id."
+    schema:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+          const: "broadcast"
+        id:
+          type: "string"
+        event:
+          type: "string"
+        payload: true
+      required:
+        - "type"
+        - "id"
+        - "event"
 server_messages:
   ready:
     description: "The answer to a good auth."
@@ -100,11 +131,20 @@ server_messages:
               type: "integer"
             window_seconds:
               type: "integer"
+            max_presence_state_bytes:
+              type: "integer"
+            max_broadcast_bytes:
+              type: "integer"
+            max_room_sends_per_window:
+              type: "integer"
           required:
             - "max_subscriptions"
             - "max_message_bytes"
             - "max_messages_per_window"
             - "window_seconds"
+            - "max_presence_state_bytes"
+            - "max_broadcast_bytes"
+            - "max_room_sends_per_window"
           additionalProperties: false
       required:
         - "type"
@@ -231,9 +271,96 @@ server_messages:
       required:
         - "type"
       additionalProperties: false
+  presence:
+    description: "A room's presence for one presence subscription: sync right after subscribed, then join, update and leave in one order for every subscriber."
+    schema:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+          const: "presence"
+        id:
+          type: "string"
+        room:
+          type: "string"
+        event:
+          type: "string"
+        members:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              key:
+                type: "string"
+              caller:
+                type: "object"
+                properties:
+                  type:
+                    type: "string"
+                  user_id:
+                    type:
+                      - "string"
+                      - "null"
+                    pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+                required:
+                  - "type"
+                  - "user_id"
+                additionalProperties: false
+              state: {}
+              self:
+                type:
+                  - "boolean"
+                  - "null"
+            required:
+              - "key"
+              - "caller"
+              - "state"
+            additionalProperties: false
+      required:
+        - "type"
+        - "id"
+        - "room"
+        - "event"
+        - "members"
+      additionalProperties: false
+  broadcast:
+    description: "A message another connection broadcast to the room, for one broadcast subscription."
+    schema:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+          const: "broadcast"
+        id:
+          type: "string"
+        room:
+          type: "string"
+        event:
+          type: "string"
+        payload: {}
+        from:
+          type: "object"
+          properties:
+            type:
+              type: "string"
+            user_id:
+              type:
+                - "string"
+                - "null"
+              pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+          required:
+            - "type"
+            - "user_id"
+          additionalProperties: false
+      required:
+        - "type"
+        - "id"
+        - "room"
+        - "event"
+        - "payload"
+        - "from"
+      additionalProperties: false
 reserved_messages:
-  - "presence"
-  - "broadcast"
   - "resume"
 channels:
   - pattern: "db.{table}"
@@ -253,13 +380,13 @@ channels:
     filter: false
     description: "The signed in end user's own account and session events; end users only; no filter."
   - pattern: "presence.{room}"
-    grammar: "^presence\\..+$"
+    grammar: "^presence\\.[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7}$"
     filter: false
-    description: "Reserved for a later version: answered realtime.channel_unsupported."
+    description: "Who is in a room, each with a small state. The room's join rule decides who may subscribe (signed in users when no rule matches); tracking also needs its send rule, and realtime.write for a key or agent. The room is at most 128 characters; no filter."
   - pattern: "broadcast.{room}"
-    grammar: "^broadcast\\..+$"
+    grammar: "^broadcast\\.[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7}$"
     filter: false
-    description: "Reserved for a later version: answered realtime.channel_unsupported."
+    description: "Messages to everyone else in a room, never stored. The room's join rule decides who may subscribe; sending also needs its send rule, and realtime.write for a key or agent. The room is at most 128 characters; no filter."
 filter_types:
   text:
     value: "string"
@@ -289,15 +416,13 @@ errors:
   - code: "realtime.auth_required"
     description: "The first message on a realtime connection must be auth, sent within Realtime:AuthTimeout (10 seconds by default)."
   - code: "realtime.message_invalid"
-    description: "The message is not a JSON object, names an unknown or reserved type, or has a field of the wrong kind. The connection stays open."
+    description: "The message is not a JSON object, names an unknown or reserved type, or has a field of the wrong kind. The field says which one, when there is one. The connection stays open."
   - code: "realtime.channel_invalid"
-    description: "The channel breaks the grammar or names no known kind. Channels are db.{table}, db.{table}.{row id}, storage.{bucket} and account."
-  - code: "realtime.channel_unsupported"
-    description: "presence.{room} and broadcast.{room} are reserved for a later version of Orvano."
+    description: "The channel breaks the grammar or names no known kind. Channels are db.{table}, db.{table}.{row id}, storage.{bucket}, account, presence.{room} and broadcast.{room}."
   - code: "realtime.channel_not_found"
     description: "The project has no such table or bucket, or its read rules let no caller like you read it. Both answer the same."
   - code: "realtime.channel_forbidden"
-    description: "The account channel is only for an end user, and a server key or agent token needs database.read for db channels and storage.read for storage channels."
+    description: "The account channel is only for an end user, a server key or agent token needs database.read for db channels and storage.read for storage channels, and a presence or broadcast room takes only the callers its room rules let join (signed in users when no rule matches). Also sent as the reason of an unsubscribed message when a room rule or label change takes the room away."
   - code: "realtime.filter_invalid"
     description: "A filter is an object of 1 to 8 column names and values, on db.{table} only. The column must be text, enum, integer, boolean, relation, file, id or owner_id, and the value of its type."
   - code: "realtime.subscription_exists"
@@ -324,6 +449,14 @@ errors:
     description: "The server restarted its event stream (the event log moved on without it, or could not be read for a while), so it closed this connection."
   - code: "realtime.channel_gone"
     description: "The table or bucket of this subscription was dropped or renamed, or its rules no longer let you read it. Sent as the reason of an unsubscribed message."
+  - code: "realtime.send_forbidden"
+    description: "The room's rules do not let this caller track presence or broadcast in it (signed in users only when no rule matches), or a server key or agent token does not hold realtime.write. Also sent when a rule or label change takes the right away from a tracked member, which then leaves the room."
+  - code: "realtime.payload_too_large"
+    description: "A presence state is larger than limits.max_presence_state_bytes (1 KiB by default), or a broadcast payload larger than limits.max_broadcast_bytes (8 KiB by default), counted on the text as sent. The message was dropped; the connection stays open."
+  - code: "realtime.room_rate_limited"
+    description: "This connection sent more presence and broadcast messages than limits.max_room_sends_per_window in 10 seconds, or the project's rooms on this server queued more frames in the last second than Realtime:MaxRoomFramesPerSecond allows. The message was dropped; the connection stays open."
+  - code: "realtime.room_full"
+    description: "This room channel already holds the most subscriptions allowed on this server (Realtime:MaxRoomSubscribers, 500 by default), or its presence already holds the most members (Realtime:MaxPresenceMembers, 100 by default)."
 credential_errors: "A refused auth answers the code the REST API gives that credential (auth.*, api_key.*, agent_token.*, project.mismatch), then closes 4001."
 close_codes:
   "1001":

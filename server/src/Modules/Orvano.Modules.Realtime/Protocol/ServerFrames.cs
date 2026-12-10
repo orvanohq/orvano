@@ -11,7 +11,8 @@ internal static class ServerFrames
 {
     public static byte[] Ready(ConnectionCaller caller, RealtimeOptions options) => JsonSerializer.SerializeToUtf8Bytes(
         new RealtimeReady("ready", new RealtimeCallerInfo(caller.KindName, caller.UserId), caller.ExpiresAt,
-            new RealtimeLimits(options.MaxSubscriptions, options.MaxMessageBytes, options.MaxMessagesPerWindow, RealtimeProtocol.WindowSeconds)),
+            new RealtimeLimits(options.MaxSubscriptions, options.MaxMessageBytes, options.MaxMessagesPerWindow, RealtimeProtocol.WindowSeconds,
+                options.MaxPresenceStateBytes, options.MaxBroadcastBytes, options.MaxRoomSendsPerWindow)),
         OrvanoJsonContext.Default.RealtimeReady);
 
     public static byte[] Subscribed(string id, string channel) =>
