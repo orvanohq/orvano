@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 
+import { RealtimePage } from "@/realtime/realtime-page";
 import { serviceNav } from "@/shell/nav";
-import { StubPage } from "@/shell/stub-page";
 
-const item = serviceNav.realtime;
-
-export const metadata: Metadata = { title: item.title };
+export const metadata: Metadata = { title: serviceNav.realtime.title };
 
 export default function Page() {
-  return <StubPage item={item} />;
+  return <RealtimePage />;
 }
