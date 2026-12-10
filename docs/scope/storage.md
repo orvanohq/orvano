@@ -18,7 +18,7 @@ Spec [0041](../specs/0041-buckets-files/index.md) · code `server/src/Modules/Or
 - [x] Verify it: `/check verify buckets & files`
 - [x] Test it: `/test buckets & files` (path traversal, limits and headers, asked for by the parent session)
 
-### 43. Storage permissions & signed URLs · in-progress · Beta
+### 43. Storage permissions & signed URLs · done · Beta
 Who may read and write files. A gap here leaks private files, so it gets the stricter tier.
 **Done when:** bucket rules and the owner rule use the same permission engine as the database; private files need a valid session or a signed URL that expires; public buckets serve plain URLs; tests prove one user cannot read another user's private file.
 Spec [0043](../specs/0043-storage-permissions-signed-urls/index.md) · code `server/src/Modules/Orvano.Modules.Storage/`
@@ -29,8 +29,8 @@ Spec [0043](../specs/0043-storage-permissions-signed-urls/index.md) · code `ser
   - [x] Links: signing, `file.serve`, headers, the `files` rate tier (AC-10 to AC-15)
   - [x] Realtime: stored read rules and `storage.file.left` (AC-16)
   - [x] Surfaces: contract, SDKs, MCP descriptions, docs page and samples (AC-19 to AC-21)
-- [ ] Verify it: `/check verify storage permissions & signed urls`
-- [ ] Test it: `/test storage permissions & signed urls`
+- [x] Verify it: `/check verify storage permissions & signed urls` ([report](../reviews/2026-12-10-verify-storage-permissions.md))
+- [x] Test it: `/test storage permissions & signed urls` (isolation by API, SDK and signed link; expiry, forgery and voiding; public links; scopes; headers; realtime agreement)
 
 ### 44. Resumable uploads · needs a decision
 Large files upload in chunks and survive a dropped connection.
