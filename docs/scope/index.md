@@ -64,7 +64,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 41 | Gate: private alpha | M3 | in-progress |
 | 42 | Buckets & files | M4 | done |
 | 43 | Storage permissions & signed URLs | M4 | done |
-| 44 | Resumable uploads | M4 | planned |
+| 44 | Resumable uploads | M4 | in-progress |
 | 45 | S3 compatible storage | M4 | planned |
 | 46 | Image transforms | M4 | planned |
 | 47 | File column link | M4 | planned |
