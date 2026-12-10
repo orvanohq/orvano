@@ -1,0 +1,89 @@
+---
+title: Resume after reconnect
+description: Come back after a dropped connection and get the events you missed, checked as you are now, or a clear signal to fetch again.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Networks drop. When a [realtime connection](/docs/realtime/) closes under your client (a blip, a server restart, a `4008` or `4011`), the client can reconnect and **resume**: the server sends the events it missed since its last cursor, in order, then says `resumed`. When it cannot (the gap is too long, or something changed that a replay must not cross), it says so, and your client fetches again what is on screen.
+
+<Sample file="typescript/realtime-resume.ts" />
+
+## The cursor
+
+`ready`, every `event`, every `pong` and `resumed` carry a `cursor`:
+
+```json
+{ "type": "pong", "cursor": "rsm_AT1kq0..." }
+```
+
+Keep the latest one you got. Treat it as opaque: it names a place in the server's event log and when the server issued it, signed and masked, so you cannot read or change it. It works only for the same project and the same credential: the same session of the same end user, the same server key or the same agent token, or any guest of the project. A refreshed access token of the same session keeps working; a new sign in, a rolled key or another caller does not.
+
+A quiet subscriber still gets a fresh cursor on each `pong`, so ping every 20 to 25 seconds.
+
+## Resume
+
+After the new connection's `ready`, send one `resume` with the cursor and every subscription you want, instead of separate `subscribe` messages:
+
+```json
+{
+  "type": "resume",
+  "cursor": "rsm_AUr0x8...",
+  "subscriptions": [
+    { "id": "notes", "channel": "db.notes", "filter": { "done": false } },
+    { "id": "me", "channel": "account" }
+  ]
+}
+```
+
+- Each entry is checked like a `subscribe` and answered in order with `subscribed` or an `error` carrying its `id`.
+- Then come the missed `event` frames in log order, each with its own `cursor`.
+- Then exactly one `resumed`, then live events.
+
+```json
+{
+  "type": "resumed",
+  "complete": true,
+  "reason": null,
+  "replayed": 3,
+  "cursor": "rsm_AVb9c1..."
+}
+```
+
+A connection may resume once, and only before it subscribes. A `resume` with a missing cursor or a bad `subscriptions` list answers `realtime.message_invalid` with the `field` and subscribes nothing. `presence.{room}` and `broadcast.{room}` channels cannot be resumed (rooms live in one server's memory and broadcasts are never stored): subscribe to them after `resumed`, and you get a fresh `sync`.
+
+While the server replays, your next messages wait (a connection reads one message at a time), so a `pong` can be a few seconds late.
+
+## When the server cannot replay
+
+`complete: false` means nothing was replayed, but every subscription that answered `subscribed` is live. Fetch again what is on screen, then keep the `resumed` cursor:
+
+| `reason`                      | Why                                                                                                                                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realtime.resume_invalid`     | The cursor is not this project's and this credential's, was changed, or the server's master key changed                                                                                |
+| `realtime.resume_expired`     | The cursor is older than about two minutes, the log no longer holds its place, or there is more to replay than the limits allow                                                        |
+| `realtime.resume_changed`     | While you were away, the project's table or bucket rules changed, your user's own record changed (labels, a block), or a signing key was revoked; a replay never crosses such a change |
+| `realtime.resume_unavailable` | The server is busy replaying for other clients, or could not read its log in time                                                                                                      |
+
+Your client handles all four the same way: fetch again.
+
+## Checked as you are now
+
+A replayed event passes the same check as a live one, for the caller as it is **now**: the credential you just signed in with, your current labels, and the project's rules as they are now. A replay never shows an event you could not read now, and never one from another project or another caller.
+
+## Apply events once
+
+A replay is complete relative to the cursor you send, so a few events you already have can come again, for example when you resume from a `pong` cursor, or with a subscription you added after that cursor. Apply each event once, by its `event.id`.
+
+## Limits
+
+| Limit                                 | Default    |
+| ------------------------------------- | ---------- |
+| Age of a cursor                       | 2 minutes  |
+| Log positions a resume reads          | 100,000    |
+| Events in one replay                  | 500        |
+| Replays running at once on one server | 8          |
+| Wait for a replay slot                | 5 seconds  |
+| Time for one replay                   | 10 seconds |
+
+Self hosters can change them under `Realtime:` (`ResumeWindow`, `ResumeMaxScan`, `ResumeMaxEvents`, `MaxConcurrentResumes`, `ResumeQueueTimeout`, `ResumeTimeout`). After a server restart many clients come back at once: reconnect with a random delay (the sample does), and a client that finds every slot busy fetches again.
