@@ -15,6 +15,7 @@ using Orvano.Modules.Storage.Buckets;
 using Orvano.Modules.Storage.Cleanup;
 using Orvano.Modules.Storage.Files;
 using Orvano.Modules.Storage.Persistence;
+using Orvano.Modules.Storage.Uploads;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
 
@@ -51,13 +52,15 @@ public static class StorageModule
         services.AddJob<StorageProjectRef, ForgetProjectJob>(StorageJobs.ForgetProject);
         services.AddJob<NoPayload, SweepJob>(StorageJobs.Sweep);
         services.AddSchedule(StorageJobs.Sweep.Kind, StorageJobs.SweepCron, StorageJobs.Sweep, NoPayload.Value);
+        services.AddJob<NoPayload, UploadTrimJob>(UploadTrimJob.Definition);
+        services.AddSchedule(UploadTrimJob.Definition.Kind, UploadTrimJob.Cron, UploadTrimJob.Definition, NoPayload.Value);
         return services;
     }
 
     /// <summary>
-    /// Maps <c>/v1/storage/buckets</c> with its file twins (tagged <c>management</c>) and the <c>client</c> file
-    /// endpoints under <c>/v1/storage/{bucket}/files</c>, each in the project the <c>Orvano-Project</c> header (or the
-    /// key) names.
+    /// Maps <c>/v1/storage/buckets</c> with its file and resumable upload twins (tagged <c>management</c>) and the
+    /// <c>client</c> file and upload endpoints under <c>/v1/storage/{bucket}/files</c> and <c>/v1/storage/{bucket}/uploads</c>
+    /// (spec 0045), each in the project the <c>Orvano-Project</c> header (or the key) names.
     /// </summary>
     public static RouteGroupBuilder MapStorageEndpoints(this RouteGroupBuilder v1)
     {
@@ -69,6 +72,12 @@ public static class StorageModule
         FileEndpoints.MapManagement(buckets, maxUploadBody);
         FileEndpoints.MapClient(v1, maxUploadBody);
         FileEndpoints.MapServe(v1);
+
+        // Spec 0045: an append streams at most the bytes still missing, which the handler caps; Kestrel's own limit sits
+        // one byte above the largest file so the handler sees the overflow itself.
+        var maxChunkBody = settings.MaxFileSize + 1;
+        UploadEndpoints.MapManagement(buckets, maxChunkBody);
+        UploadEndpoints.MapClient(v1, maxChunkBody);
         return v1;
     }
 }

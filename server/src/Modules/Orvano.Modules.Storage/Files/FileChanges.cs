@@ -477,7 +477,7 @@ internal static partial class FileEndpoints
     }
 
     /// <summary>The final owner of an upload under rules (AC-6), or <see langword="null"/> when the sent owner is refused.</summary>
-    private static Owned? OwnerFor(PermissionCaller caller, UserId? sent)
+    internal static Owned? OwnerFor(PermissionCaller caller, UserId? sent)
     {
         if (caller.Bypass)
         {
@@ -489,7 +489,7 @@ internal static partial class FileEndpoints
         return sent is null || sent == self ? new Owned(self) : null;
     }
 
-    private sealed record Owned(UserId? Owner);
+    internal sealed record Owned(UserId? Owner);
 
     /// <summary>
     /// The answer to a change of one file under rules (AC-5, AC-7): <c>404</c> when the caller may not read it, <c>403</c>
@@ -514,7 +514,7 @@ internal static partial class FileEndpoints
     /// locks the bucket row <c>FOR SHARE</c>, answering it as it is now (a bucket deleted meanwhile, or closed to the
     /// caller meanwhile, answers <c>storage.bucket_not_found</c>), so the caller decides again on current rules.
     /// </summary>
-    private static async Task<Held> HoldAsync(Changes changes, NpgsqlConnection connection, NpgsqlTransaction transaction, BucketRecord bucket,
+    internal static async Task<Held> HoldAsync(Changes changes, NpgsqlConnection connection, NpgsqlTransaction transaction, BucketRecord bucket,
         CancellationToken cancellationToken)
     {
         var projectId = changes.ProjectId;

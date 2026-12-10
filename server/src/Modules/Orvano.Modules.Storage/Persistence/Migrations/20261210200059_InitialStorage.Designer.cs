@@ -12,7 +12,7 @@ using Orvano.Modules.Storage.Persistence;
 namespace Orvano.Modules.Storage.Persistence.Migrations
 {
     [DbContext(typeof(StorageDbContext))]
-    [Migration("20261210162433_InitialStorage")]
+    [Migration("20261210200059_InitialStorage")]
     partial class InitialStorage
     {
         /// <inheritdoc />
@@ -195,6 +195,123 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Storage.Uploads.UploadRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BucketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bucket_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creator_id");
+
+                    b.Property<string>("CreatorType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("creator_type");
+
+                    b.Property<string>("DeclaredType")
+                        .HasColumnType("text")
+                        .HasColumnName("declared_type");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<long>("Length")
+                        .HasColumnType("bigint")
+                        .HasColumnName("length");
+
+                    b.Property<string>("Metadata")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name")
+                        .UseCollation("C");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<long>("Received")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("received");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_uploads");
+
+                    b.HasIndex("BucketId")
+                        .HasDatabaseName("ix_uploads_bucket_id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_uploads_expires_at");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_uploads_project_id");
+
+                    b.HasIndex("ProjectId", "CreatorType", "CreatorId")
+                        .HasDatabaseName("ix_uploads_receiving_creator")
+                        .HasFilter("state = 'receiving'");
+
+                    b.ToTable("uploads", "storage", t =>
+                        {
+                            t.HasCheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account')");
+
+                            t.HasCheckConstraint("ck_uploads_file_id", "(state = 'finished') = (file_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_uploads_length", "length >= 0");
+
+                            t.HasCheckConstraint("ck_uploads_metadata", "jsonb_typeof(metadata) = 'object'");
+
+                            t.HasCheckConstraint("ck_uploads_name", "octet_length(name) BETWEEN 1 AND 1024");
+
+                            t.HasCheckConstraint("ck_uploads_received", "received >= 0 AND received <= length");
+
+                            t.HasCheckConstraint("ck_uploads_state", "state IN ('receiving', 'finished')");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Storage.Files.FileRecord", b =>
                 {
                     b.HasOne("Orvano.Modules.Storage.Buckets.BucketRecord", null)
@@ -203,6 +320,16 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_files_buckets_bucket_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Storage.Uploads.UploadRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Storage.Buckets.BucketRecord", null)
+                        .WithMany()
+                        .HasForeignKey("BucketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_uploads_buckets_bucket_id");
                 });
 #pragma warning restore 612, 618
         }

@@ -3,12 +3,13 @@ using Microsoft.EntityFrameworkCore.Design;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Storage.Buckets;
 using Orvano.Modules.Storage.Files;
+using Orvano.Modules.Storage.Uploads;
 
 namespace Orvano.Modules.Storage.Persistence;
 
 /// <summary>
-/// The <c>storage</c> schema (spec 0041, "Data model"): <c>buckets</c> and <c>files</c>, both behind the project wall.
-/// File bytes live in the blob store, never here.
+/// The <c>storage</c> schema (spec 0041, "Data model"): <c>buckets</c> and <c>files</c>, and spec 0045's resumable
+/// <c>uploads</c>, all behind the project wall. File bytes live in the blob store, never here.
 /// </summary>
 internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> options) : OrvanoDbContext(options)
 {
@@ -17,6 +18,8 @@ internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> option
     public DbSet<BucketRecord> Buckets => Set<BucketRecord>();
 
     public DbSet<FileRecord> Files => Set<FileRecord>();
+
+    public DbSet<UploadRecord> Uploads => Set<UploadRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,6 +68,34 @@ internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> option
             entity.HasIndex(f => new { f.ProjectId, f.BucketId, f.Name, f.Id }).HasDatabaseName("ix_files_project_id_bucket_id_name_id");
             // Spec 0043, AC-8: a list under the owner rule reads one owner's files of a bucket in name order.
             entity.HasIndex(f => new { f.BucketId, f.OwnerId, f.Name, f.Id }).HasDatabaseName("ix_files_bucket_id_owner_id_name_id");
+        });
+
+        // Spec 0045, "Data model": a resumable upload's working state, deleted with its bucket.
+        modelBuilder.Entity<UploadRecord>(entity =>
+        {
+            entity.ToTable("uploads", table =>
+            {
+                table.HasCheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account')");
+                table.HasCheckConstraint("ck_uploads_name", "octet_length(name) BETWEEN 1 AND 1024");
+                table.HasCheckConstraint("ck_uploads_metadata", "jsonb_typeof(metadata) = 'object'");
+                table.HasCheckConstraint("ck_uploads_length", "length >= 0");
+                table.HasCheckConstraint("ck_uploads_received", "received >= 0 AND received <= length");
+                table.HasCheckConstraint("ck_uploads_state", "state IN ('receiving', 'finished')");
+                table.HasCheckConstraint("ck_uploads_file_id", "(state = 'finished') = (file_id IS NOT NULL)");
+            });
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.Id).ValueGeneratedNever();
+            entity.Property(u => u.CreatorType).IsRequired();
+            entity.Property(u => u.Name).IsRequired().UseCollation("C");
+            entity.Property(u => u.Metadata).HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'::jsonb");
+            entity.Property(u => u.Received).HasDefaultValue(0L);
+            entity.Property(u => u.State).IsRequired();
+            entity.Ignore(u => u.IsFinished);
+            entity.HasOne<BucketRecord>().WithMany().HasForeignKey(u => u.BucketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(u => u.ProjectId).HasDatabaseName("ix_uploads_project_id");
+            entity.HasIndex(u => u.BucketId).HasDatabaseName("ix_uploads_bucket_id");
+            entity.HasIndex(u => new { u.ProjectId, u.CreatorType, u.CreatorId }).HasFilter("state = 'receiving'").HasDatabaseName("ix_uploads_receiving_creator");
+            entity.HasIndex(u => u.ExpiresAt).HasDatabaseName("ix_uploads_expires_at");
         });
     }
 }

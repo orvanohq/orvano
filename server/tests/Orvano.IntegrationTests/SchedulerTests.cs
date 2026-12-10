@@ -43,7 +43,8 @@ public sealed class SchedulerTests(PostgresFixture postgres) : IClassFixture<Pos
              "db.migrations.trim|code|40 3 * * *|UTC|db.migrations.trim|{}|true|2026-11-30 03:40:00+00",
              "email.messages.trim|code|50 3 * * *|UTC|email.messages.trim|{}|true|2026-11-30 03:50:00+00",
              "events.trim|code|*/10 * * * *|UTC|events.trim|{}|true|2026-11-29 12:10:00+00", "kept.data|data", "pipeline.trim_dead|code|17 * * * *|UTC|pipeline.trim_dead|{}|true|2026-11-29 12:17:00+00",
-             "storage.sweep|code|20 4 * * *|UTC|storage.sweep|{}|true|2026-11-30 04:20:00+00"],
+             "storage.sweep|code|20 4 * * *|UTC|storage.sweep|{}|true|2026-11-30 04:20:00+00",
+             "storage.uploads.trim|code|*/15 * * * *|UTC|storage.uploads.trim|{}|true|2026-11-29 12:15:00+00"],
             await ColumnAsync(owner, """
                 SELECT CASE WHEN source = 'code'
                   THEN name || '|' || source || '|' || cron || '|' || time_zone || '|' || job_kind || '|' || payload::text || '|' || enabled || '|' || to_char(next_run_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || '+00'

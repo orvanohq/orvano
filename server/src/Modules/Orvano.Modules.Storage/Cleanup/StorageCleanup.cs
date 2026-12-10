@@ -16,14 +16,17 @@ using Orvano.Wire.Ids;
 namespace Orvano.Modules.Storage.Cleanup;
 
 /// <summary>
-/// Blobs to remove after a change commits (spec 0041): listed blob IDs of one bucket, or the whole bucket's folder.
-/// Queued in the change's own transaction, so a crash between the commit and the delete loses nothing.
+/// Blobs to remove after a change commits (spec 0041): listed blob IDs of one bucket, or the whole bucket's folder; and
+/// from spec 0045 the partial blobs of listed uploads. Queued in the change's own transaction, so a crash between the
+/// commit and the delete loses nothing.
 /// </summary>
-internal sealed record DeleteBlobs(ProjectId ProjectId, BucketId BucketId, IReadOnlyList<Guid> BlobIds, bool WholeBucket)
+internal sealed record DeleteBlobs(ProjectId ProjectId, BucketId BucketId, IReadOnlyList<Guid> BlobIds, bool WholeBucket, IReadOnlyList<Guid>? UploadIds = null)
 {
     public static DeleteBlobs Bucket(ProjectId projectId, BucketId bucketId) => new(projectId, bucketId, [], true);
 
     public static DeleteBlobs Of(ProjectId projectId, BucketId bucketId, Guid blobId) => new(projectId, bucketId, [blobId], false);
+
+    public static DeleteBlobs Upload(ProjectId projectId, BucketId bucketId, UploadId uploadId) => new(projectId, bucketId, [], false, [uploadId.Value]);
 }
 
 internal sealed record StorageProjectRef(ProjectId ProjectId);
@@ -49,7 +52,7 @@ internal static class StorageJobs
         new("storage.sweep", StorageJsonContext.Default.NoPayload, new JobOptions { MaxConcurrency = 1 });
 }
 
-/// <summary>Removes bytes whose rows are gone (spec 0041, AC-5, AC-13, AC-14).</summary>
+/// <summary>Removes bytes whose rows are gone (spec 0041, AC-5, AC-13, AC-14; spec 0045 adds partial blobs).</summary>
 internal sealed partial class DeleteBlobsJob(
     NpgsqlDataSource database,
     IProjectDirectory projects,
@@ -83,7 +86,12 @@ internal sealed partial class DeleteBlobsJob(
                     await blobs.DeleteAsync(new BlobKey(payload.ProjectId, payload.BucketId, blobId), cancellationToken).ConfigureAwait(false);
                 }
 
-                metrics.BlobsDeleted(payload.BlobIds.Count);
+                foreach (var uploadId in payload.UploadIds ?? [])
+                {
+                    await blobs.DeleteUploadAsync(new UploadKey(payload.ProjectId, payload.BucketId, UploadId.From(uploadId)), cancellationToken).ConfigureAwait(false);
+                }
+
+                metrics.BlobsDeleted(payload.BlobIds.Count + (payload.UploadIds?.Count ?? 0));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -141,6 +149,13 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobS
         {
             delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
             files = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        // Spec 0045, AC-18: the project's resumable uploads, whose bytes leave with the project's folder.
+        await using (var delete = new NpgsqlCommand("DELETE FROM storage.uploads WHERE project_id = $1", connection, transaction))
+        {
+            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         int buckets;
@@ -219,6 +234,27 @@ internal sealed partial class SweepJob(
                 if (!known.Contains(key.BlobId) && writtenAt < now - OrphanAge)
                 {
                     await blobs.DeleteAsync(key, cancellationToken).ConfigureAwait(false);
+                    orphans++;
+                }
+            }
+
+            // Spec 0045, AC-10: partial blobs older than a day that no upload row names (a crash between a delete and its blob).
+            var uploads = new HashSet<Guid>();
+            await using (var select = new NpgsqlCommand("SELECT id FROM storage.uploads WHERE project_id = $1", connection, transaction))
+            {
+                select.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+                await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    uploads.Add(reader.GetGuid(0));
+                }
+            }
+
+            await foreach (var (key, writtenAt) in blobs.ListUploadsAsync(folder, cancellationToken).ConfigureAwait(false))
+            {
+                if (!uploads.Contains(key.UploadId.Value) && writtenAt < now - StagedAge)
+                {
+                    await blobs.DeleteUploadAsync(key, cancellationToken).ConfigureAwait(false);
                     orphans++;
                 }
             }

@@ -252,6 +252,15 @@ internal static partial class ContractPostPass
         headers[ApiHeaders.RetryAfter] = Header("Whole seconds to wait before trying again.", "integer");
         headers[ApiHeaders.IdempotencyReplayed] = Header("true when the answer is replayed from an earlier request with the same Idempotency-Key.", "boolean");
 
+        // Spec 0045: the tus 1.0.0 headers of a resumable upload's answers.
+        headers[ApiHeaders.TusResumable] = Header("The tus version the server speaks: 1.0.0. On every answer of a tus operation.", "string", required: true);
+        headers[ApiHeaders.TusVersion] = Header("The tus versions the server supports: 1.0.0.", "string", required: true);
+        headers[ApiHeaders.UploadOffset] = Header("The bytes of the upload stored so far. Send the next chunk from here.", "integer", required: true);
+        headers[ApiHeaders.UploadOffset + OptionalSuffix] = Header("The bytes of the upload stored so far, when the answer concerns an upload the caller may move.", "integer");
+        headers[ApiHeaders.UploadLength] = Header("The upload's total size in bytes.", "integer", required: true);
+        headers[ApiHeaders.UploadExpires] = Header("When the upload expires unless more bytes arrive, an RFC 9110 date.", "string", required: true);
+        headers[ApiHeaders.FileId] = Header("The file the finished upload became (fil_...). Only once every byte arrived.", "string");
+
         // Spec 0010: the console session, on management operations. Spec 0013: a server key, on client and server ones.
         Child(components, "securitySchemes")[SessionScheme] = new JsonObject
         {
@@ -320,6 +329,38 @@ internal static partial class ContractPostPass
             ["in"] = "header",
             ["description"] = "true runs the call without changing anything and answers 200 with a DryRunResult.",
             ["schema"] = new JsonObject { ["type"] = "boolean" },
+        };
+        // Spec 0045: the tus 1.0.0 request headers.
+        parameters["TusResumable"] = new JsonObject
+        {
+            ["name"] = ApiHeaders.TusResumable,
+            ["in"] = "header",
+            ["required"] = true,
+            ["description"] = "The tus version the client speaks. Must be 1.0.0, else the answer is 412 storage.tus_version_unsupported.",
+            ["schema"] = new JsonObject { ["type"] = "string", ["const"] = ApiHeaders.TusProtocolVersion },
+        };
+        parameters["UploadLength"] = new JsonObject
+        {
+            ["name"] = ApiHeaders.UploadLength,
+            ["in"] = "header",
+            ["required"] = true,
+            ["description"] = "The file's total size in bytes: 1 to 19 digits, no sign, no leading zero.",
+            ["schema"] = new JsonObject { ["type"] = "string", ["pattern"] = "^(0|[1-9][0-9]{0,18})$" },
+        };
+        parameters["UploadMetadata"] = new JsonObject
+        {
+            ["name"] = ApiHeaders.UploadMetadata,
+            ["in"] = "header",
+            ["description"] = "Comma separated key and base64 value pairs, at most 32 KiB: name (else filename), filetype (else type), metadata (a JSON object) and owner_id. Other keys are ignored.",
+            ["schema"] = new JsonObject { ["type"] = "string", ["maxLength"] = 32 * 1024 },
+        };
+        parameters["UploadOffset"] = new JsonObject
+        {
+            ["name"] = ApiHeaders.UploadOffset,
+            ["in"] = "header",
+            ["required"] = true,
+            ["description"] = "Where this chunk starts: the upload's current offset, as HEAD answers it.",
+            ["schema"] = new JsonObject { ["type"] = "string", ["pattern"] = "^(0|[1-9][0-9]{0,18})$" },
         };
         parameters["Limit"] = new JsonObject
         {
@@ -397,6 +438,19 @@ internal static partial class ContractPostPass
     private static void AddParameters(string method, JsonObject operation)
     {
         var added = new List<string>();
+        if (IsTus(operation))
+        {
+            added.Add("TusResumable");
+            if (method == "post")
+            {
+                added.AddRange(["UploadLength", "UploadMetadata"]);
+            }
+            else if (method == "patch")
+            {
+                added.Add("UploadOffset");
+            }
+        }
+
         if (operation[ContractOperationTransformer.ProjectExtension] is not null)
         {
             // Spec 0013: a server operation runs in the key's own project, so the header is optional there.
@@ -449,6 +503,11 @@ internal static partial class ContractPostPass
                 names.Add(ApiHeaders.IdempotencyReplayed);
             }
 
+            if (IsTus(operation))
+            {
+                names.AddRange(TusSuccessHeaders(method));
+            }
+
             r["headers"] = HeaderRefs(names);
         }
 
@@ -456,10 +515,23 @@ internal static partial class ContractPostPass
         {
             foreach (var (status, codes) in statuses)
             {
+                List<string> names = [.. StandardHeaders];
+                if (IsTus(operation))
+                {
+                    names.Add(ApiHeaders.TusResumable);
+                    names.AddRange(status switch
+                    {
+                        "409" => [ApiHeaders.UploadOffset + OptionalSuffix, ApiHeaders.FileId],
+                        "412" => [ApiHeaders.TusVersion],
+                        "423" => [ApiHeaders.RetryAfter],
+                        _ => [],
+                    });
+                }
+
                 responses[status] = new JsonObject
                 {
                     ["description"] = codes?.GetValue<string>(),
-                    ["headers"] = HeaderRefs(StandardHeaders),
+                    ["headers"] = HeaderRefs(names),
                     ["content"] = ProblemContent(),
                 };
             }
@@ -467,6 +539,19 @@ internal static partial class ContractPostPass
 
         responses["default"] = new JsonObject { ["$ref"] = "#/components/responses/Problem" };
     }
+
+    private const string OptionalSuffix = "Optional";
+
+    private static bool IsTus(JsonObject operation) => operation[ContractOperationTransformer.TusExtension] is not null;
+
+    // Spec 0045: the headers of a tus operation's success, by its method (create, head, append, cancel).
+    private static string[] TusSuccessHeaders(string method) => method switch
+    {
+        "post" => [ApiHeaders.TusResumable, ApiHeaders.UploadOffset, ApiHeaders.UploadExpires],
+        "head" => [ApiHeaders.TusResumable, ApiHeaders.UploadOffset, ApiHeaders.UploadLength, ApiHeaders.UploadExpires, ApiHeaders.FileId],
+        "patch" => [ApiHeaders.TusResumable, ApiHeaders.UploadOffset, ApiHeaders.UploadExpires, ApiHeaders.FileId],
+        _ => [ApiHeaders.TusResumable],
+    };
 
     private static void Tags(JsonObject document)
     {
@@ -814,7 +899,9 @@ internal static partial class ContractPostPass
         var headers = new JsonObject();
         foreach (var name in names)
         {
-            headers[name] = new JsonObject { ["$ref"] = "#/components/headers/" + name };
+            // A component named <header>Optional describes the same header where it may be absent (spec 0045).
+            var header = name.EndsWith(OptionalSuffix, StringComparison.Ordinal) ? name[..^OptionalSuffix.Length] : name;
+            headers[header] = new JsonObject { ["$ref"] = "#/components/headers/" + name };
         }
 
         return headers;

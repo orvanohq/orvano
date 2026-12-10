@@ -161,6 +161,10 @@ internal static class TypeNames
 
         // Spec 0043: signed links.
         "FileSignUrlParams", "SignedFileUrl",
+
+        // Spec 0045: resumable uploads and the hand written upload options.
+        "ResumableDeps", "ResumableMode", "ResumableUpload", "TusAnswer", "TusRequest", "TusSender", "UploadForm", "UploadId", "UploadOptions",
+        "UploadProgress", "UploadService", "UploadState", "WithResumableUpload",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>

@@ -50,6 +50,7 @@ public static class OrvanoId
         Describe<MigrationId>(),
         Describe<BucketId>(),
         Describe<FileId>(),
+        Describe<UploadId>(),
     ];
 
     /// <summary>

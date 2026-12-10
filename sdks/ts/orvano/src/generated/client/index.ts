@@ -6,11 +6,13 @@ import { AuthService } from "./services/auth.ts";
 import { ContractService } from "./services/contract.ts";
 import { FileService } from "./services/file.ts";
 import { RowService } from "./services/row.ts";
+import { UploadService } from "./services/upload.ts";
 
 export * from "./services/auth.ts";
 export * from "./services/contract.ts";
 export * from "./services/file.ts";
 export * from "./services/row.ts";
+export * from "./services/upload.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
 
@@ -20,6 +22,7 @@ export type ClientServices = {
   readonly contract: ContractService;
   readonly row: RowService;
   readonly file: FileService;
+  readonly upload: UploadService;
 };
 
 /** Builds every client service on one transport. */
@@ -29,5 +32,6 @@ export function createClientServices(transport: Transport): ClientServices {
     contract: new ContractService(transport),
     row: new RowService(transport),
     file: new FileService(transport),
+    upload: new UploadService(transport),
   };
 }

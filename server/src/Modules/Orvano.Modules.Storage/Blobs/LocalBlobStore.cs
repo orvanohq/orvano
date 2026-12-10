@@ -245,6 +245,309 @@ internal sealed partial class LocalBlobStore(IOptions<StorageOptions> options) :
         return Task.FromResult(removed);
     }
 
+    public async Task<AppendResult> AppendAsync(UploadKey key, long fromOffset, Stream source, long maxBytes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentOutOfRangeException.ThrowIfNegative(fromOffset);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
+        var path = UploadPath(key);
+        FileStream? file;
+        try
+        {
+            file = OpenPartial(path, create: fromOffset == 0);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new BlobStoreUnavailableException("The storage folder cannot be written.", exception);
+        }
+
+        if (file is null)
+        {
+            return new AppendResult(0, AppendEnd.Missing);
+        }
+
+        await using (file.ConfigureAwait(false))
+        {
+            if (file.Length < fromOffset)
+            {
+                return new AppendResult(0, AppendEnd.Missing);
+            }
+
+            long written = 0;
+            var end = AppendEnd.Completed;
+            try
+            {
+                file.SetLength(fromOffset);
+                file.Position = fromOffset;
+                var buffer = new byte[BufferSize];
+                while (true)
+                {
+                    int read;
+                    try
+                    {
+                        read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (IsEarlyEnd(exception))
+                    {
+                        // Spec 0045, AC-12: the client went away or the request was aborted; keep what arrived.
+                        end = AppendEnd.Interrupted;
+                        break;
+                    }
+
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    var take = (int)Math.Min(read, maxBytes - written);
+                    if (take < read)
+                    {
+                        end = AppendEnd.OverLimit;
+                        break;
+                    }
+
+                    await file.WriteAsync(buffer.AsMemory(0, read), CancellationToken.None).ConfigureAwait(false);
+                    written += read;
+                }
+
+                if (end == AppendEnd.OverLimit)
+                {
+                    written = 0;
+                    file.SetLength(fromOffset);
+                }
+
+                await file.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                file.Flush(flushToDisk: true);
+            }
+            catch (IOException exception)
+            {
+                TryCut(file, fromOffset);
+                throw new BlobStoreUnavailableException("The storage folder cannot be written (is the disk full?).", exception);
+            }
+
+            return new AppendResult(written, end);
+        }
+    }
+
+    public async Task<byte[]> ReadHeadAsync(UploadKey key, int count, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var path = UploadPath(key);
+        try
+        {
+            var stream = new FileStream(path, new FileStreamOptions
+            {
+                Mode = System.IO.FileMode.Open,
+                Access = FileAccess.Read,
+                Share = FileShare.ReadWrite | FileShare.Delete,
+                BufferSize = 0,
+                Options = FileOptions.Asynchronous,
+            });
+            await using (stream.ConfigureAwait(false))
+            {
+                var head = new byte[count];
+                var length = 0;
+                int read;
+                while (length < count && (read = await stream.ReadAsync(head.AsMemory(length), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    length += read;
+                }
+
+                return head[..length];
+            }
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return [];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new BlobStoreUnavailableException("The storage folder cannot be read.", exception);
+        }
+    }
+
+    public async Task<BlobDigest?> HashAsync(UploadKey key, CancellationToken cancellationToken)
+    {
+        var path = UploadPath(key);
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(path, new FileStreamOptions
+            {
+                Mode = System.IO.FileMode.Open,
+                Access = FileAccess.Read,
+                Share = FileShare.Read | FileShare.Delete,
+                BufferSize = 0,
+                Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+            });
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new BlobStoreUnavailableException("The storage folder cannot be read.", exception);
+        }
+
+        await using (stream.ConfigureAwait(false))
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var head = new byte[MimeSnifferLength];
+            var headLength = 0;
+            long size = 0;
+            var buffer = new byte[1024 * 1024];
+            int read;
+            try
+            {
+                while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    if (headLength < head.Length)
+                    {
+                        var take = Math.Min(read, head.Length - headLength);
+                        buffer.AsSpan(0, take).CopyTo(head.AsSpan(headLength));
+                        headLength += take;
+                    }
+
+                    hash.AppendData(buffer, 0, read);
+                    size += read;
+                }
+            }
+            catch (IOException exception)
+            {
+                throw new BlobStoreUnavailableException("The storage folder cannot be read.", exception);
+            }
+
+            return new BlobDigest(size, hash.GetHashAndReset(), head[..headLength]);
+        }
+    }
+
+    public Task CommitUploadAsync(UploadKey upload, BlobKey file, CancellationToken cancellationToken) =>
+        Move(UploadPath(upload), KeyPath(file));
+
+    public Task UncommitUploadAsync(BlobKey file, UploadKey upload, CancellationToken cancellationToken) =>
+        Move(KeyPath(file), UploadPath(upload));
+
+    public Task DeleteUploadAsync(UploadKey key, CancellationToken cancellationToken)
+    {
+        var path = UploadPath(key);
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Already gone with its folder.
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public async IAsyncEnumerable<(UploadKey Key, DateTimeOffset WrittenAt)> ListUploadsAsync(BucketPrefix project, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var folder = PrefixPath(project);
+        if (!Directory.Exists(folder))
+        {
+            yield break;
+        }
+
+        foreach (var bucket in Directory.EnumerateDirectories(folder))
+        {
+            var uploads = Path.Combine(bucket, UploadKey.Folder);
+            if (!Directory.Exists(uploads))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(uploads))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var relative = Path.GetRelativePath(Root, file).Replace(Path.DirectorySeparatorChar, '/');
+                if (UploadKey.TryParse(relative, out var key))
+                {
+                    yield return (key.Value, new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero));
+                }
+            }
+        }
+
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    /// <summary>The full path of an upload's partial blob, after its grammar and the root check.</summary>
+    public string UploadPath(UploadKey key)
+    {
+        var relative = key.Path;
+        if (!UploadKey.IsWellFormed(relative))
+        {
+            throw new InvalidOperationException($"The upload key '{relative}' does not match the key grammar.");
+        }
+
+        return Inside(relative);
+    }
+
+    // The client went away, Kestrel cut a slow sender, or the request (or the lease) was cancelled.
+    private static bool IsEarlyEnd(Exception exception) =>
+        exception is OperationCanceledException or IOException or Microsoft.AspNetCore.Http.BadHttpRequestException
+            or Microsoft.AspNetCore.Connections.ConnectionResetException;
+
+    // A partial blob opened for writing by one writer alone; null when it is missing and may not be created.
+    private static FileStream? OpenPartial(string path, bool create)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = create ? System.IO.FileMode.OpenOrCreate : System.IO.FileMode.Open,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            BufferSize = 0,
+            Options = FileOptions.Asynchronous,
+        };
+        if (create && !OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = FileMode;
+        }
+
+        try
+        {
+            if (create)
+            {
+                CreateFolder(Path.GetDirectoryName(path)!);
+            }
+
+            return new FileStream(path, options);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static void TryCut(FileStream file, long length)
+    {
+        try
+        {
+            file.SetLength(length);
+        }
+        catch (IOException)
+        {
+            // The next append cuts it again from the stored offset.
+        }
+    }
+
+    private static Task Move(string source, string target)
+    {
+        try
+        {
+            CreateFolder(Path.GetDirectoryName(target)!);
+            File.Move(source, target, overwrite: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new BlobStoreUnavailableException("The storage folder cannot be written.", exception);
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>The full path of a key, after its grammar and the root check.</summary>
     public string KeyPath(BlobKey key)
     {

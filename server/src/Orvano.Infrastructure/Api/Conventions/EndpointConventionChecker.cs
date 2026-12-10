@@ -49,9 +49,11 @@ internal static partial class EndpointConventionChecker
                 violations.Add($"{name}: must name its method.");
             }
 
-            foreach (var verb in methods.Where(m => !AllowedMethods.Contains(m)))
+            // Spec 0045: a tus operation may also use HEAD, which tus clients send to learn an upload's offset.
+            var tus = endpoint.Metadata.GetMetadata<TusMetadata>() is not null;
+            foreach (var verb in methods.Where(m => !AllowedMethods.Contains(m) && !(tus && HttpMethods.IsHead(m))))
             {
-                violations.Add($"{name}: uses {verb}; only GET, POST, PATCH and DELETE are allowed.");
+                violations.Add($"{name}: uses {verb}; only GET, POST, PATCH and DELETE are allowed (and HEAD on a tus endpoint).");
             }
 
             foreach (var segment in pattern.PathSegments)

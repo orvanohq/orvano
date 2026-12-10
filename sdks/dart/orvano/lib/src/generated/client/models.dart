@@ -504,6 +504,77 @@ final class PublicJwk {
       ]);
 }
 
+final class ResumableUpload {
+  const ResumableUpload({
+    required this.id,
+    required this.bucket,
+    required this.bucketId,
+    required this.name,
+    required this.length,
+    required this.offset,
+    required this.expiresAt,
+    required this.createdAt,
+    required this.file,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory ResumableUpload.fromJson(Map<String, Object?> json) => ResumableUpload(
+        id: json['id'] as String,
+        bucket: json['bucket'] as String,
+        bucketId: json['bucket_id'] as String,
+        name: json['name'] as String,
+        length: json['length'] as int,
+        offset: json['offset'] as int,
+        expiresAt: DateTime.parse(json['expires_at'] as String),
+        createdAt: DateTime.parse(json['created_at'] as String),
+        file: json['file'] == null ? null : StoredFile.fromJson(json['file'] as Map<String, Object?>),
+      );
+
+  final String id;
+
+  final String bucket;
+
+  final String bucketId;
+
+  final String name;
+
+  final int length;
+
+  final int offset;
+
+  final DateTime expiresAt;
+
+  final DateTime createdAt;
+
+  final StoredFile? file;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ResumableUpload &&
+      id == other.id &&
+      bucket == other.bucket &&
+      bucketId == other.bucketId &&
+      name == other.name &&
+      length == other.length &&
+      offset == other.offset &&
+      expiresAt.microsecondsSinceEpoch == other.expiresAt.microsecondsSinceEpoch &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      file == other.file;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        bucket,
+        bucketId,
+        name,
+        length,
+        offset,
+        expiresAt.microsecondsSinceEpoch,
+        createdAt.microsecondsSinceEpoch,
+        file,
+      ]);
+}
+
 final class SignedFileUrl {
   const SignedFileUrl({
     required this.url,

@@ -357,11 +357,32 @@ abstract final class OrvanoErrorCodes {
   /// The bucket's rules do not allow this
   static const String storagePermissionDenied = 'storage.permission_denied';
 
+  /// tus version not supported
+  static const String storageTusVersionUnsupported = 'storage.tus_version_unsupported';
+
   /// Storage unavailable
   static const String storageUnavailable = 'storage.unavailable';
 
+  /// Upload busy
+  static const String storageUploadBusy = 'storage.upload_busy';
+
+  /// Upload already finished
+  static const String storageUploadFinished = 'storage.upload_finished';
+
   /// Upload not readable
   static const String storageUploadInvalid = 'storage.upload_invalid';
+
+  /// Too many open uploads
+  static const String storageUploadLimitReached = 'storage.upload_limit_reached';
+
+  /// Wrong chunk content type
+  static const String storageUploadMediaType = 'storage.upload_media_type';
+
+  /// Upload not found
+  static const String storageUploadNotFound = 'storage.upload_not_found';
+
+  /// Wrong upload offset
+  static const String storageUploadOffsetMismatch = 'storage.upload_offset_mismatch';
 
   /// Link expired
   static const String storageUrlExpired = 'storage.url_expired';

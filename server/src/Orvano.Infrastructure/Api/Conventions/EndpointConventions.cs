@@ -101,6 +101,20 @@ public sealed class ServedByUrlMetadata
     }
 }
 
+/// <summary>
+/// Marks a tus 1.0.0 operation (spec 0045: the resumable upload create, head, append and cancel). The contract keeps it
+/// as <c>x-orvano-tus: true</c>, the SDK generator makes no method for it (the SDKs hold their own tus client), and it
+/// alone may use <c>HEAD</c>.
+/// </summary>
+public sealed class TusMetadata
+{
+    internal static readonly TusMetadata Instance = new();
+
+    private TusMetadata()
+    {
+    }
+}
+
 /// <summary>The error codes an endpoint can answer, besides the platform codes. The contract lists them (spec 0007).</summary>
 public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Errors);
 
@@ -180,6 +194,17 @@ public static class EndpointConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(ServedByUrlMetadata.Instance);
+    }
+
+    /// <summary>
+    /// The endpoint speaks tus 1.0.0 (spec 0045): its headers are its interface, it may use <c>HEAD</c>, and no SDK
+    /// method is generated for it. Only for an endpoint a spec names.
+    /// </summary>
+    public static TBuilder Tus<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(TusMetadata.Instance);
     }
 
     /// <summary>Lists the error codes the endpoint can answer. The platform codes are implied.</summary>

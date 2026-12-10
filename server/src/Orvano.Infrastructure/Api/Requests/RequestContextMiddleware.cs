@@ -15,7 +15,8 @@ public sealed record RequestContextFeature(RequestId RequestId, IPAddress? Clien
 
 /// <summary>
 /// Stage 2: makes the request ID, records it and the client IP in the tenant context, opens a log scope and tags the
-/// trace span. In <c>Response.OnStarting</c> it sets <c>Orvano-Request-Id</c> and the security headers, so they
+/// trace span. In <c>Response.OnStarting</c> it sets <c>Orvano-Request-Id</c>, the security headers and on a tus
+/// operation <c>Tus-Resumable</c> (spec 0045), so they
 /// survive the exception handler clearing the response.
 /// </summary>
 internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<ApiOptions> options, ILogger<RequestContextMiddleware> logger)
@@ -37,6 +38,12 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
         response.OnStarting(() =>
         {
             response.Headers[ApiHeaders.RequestId] = text;
+
+            // Spec 0045, AC-1: every answer of a tus operation carries the protocol version, a pipeline refusal included.
+            if (context.GetEndpoint()?.Metadata.GetMetadata<Conventions.TusMetadata>() is not null)
+            {
+                response.Headers[ApiHeaders.TusResumable] = ApiHeaders.TusProtocolVersion;
+            }
             if (!ApiPaths.IsConsole(context.Request.Path))
             {
                 SecurityHeaders.Apply(context, hsts);
