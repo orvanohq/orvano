@@ -135,4 +135,4 @@ On the build machine, `docker pull` hung on Docker Desktop's credential helper; 
 
 ## What remains
 
-The live run (AC-1, AC-2): tag `v0.3.0-alpha.3` after this feature merges, approve the release, create a fresh server with its own DNS name, run `server-up.sh` there and `gate.ts run` plus an agent run from the maintainer's machine, and commit `docs/reviews/<date>-gate-private-alpha-live.md`. Until then scope row 41 stays in progress.
+The live run (AC-1), deferred by the maintainer on 2026-12-09. `v0.3.0-alpha.3` is already released (AC-2: tagged on `6049ced`, published, and its `Fresh server check` pulled the images with no login). What remains: create a fresh server with its own DNS name (never the netcup VPS, which already runs other services; a small hourly cloud server such as a 2 vCPU, 4 GB one is enough), run `server-up.sh` there and `gate.ts run` plus an agent run from the maintainer's machine, and commit `docs/reviews/<date>-gate-private-alpha-live.md`. Until then scope row 41 stays in progress.
