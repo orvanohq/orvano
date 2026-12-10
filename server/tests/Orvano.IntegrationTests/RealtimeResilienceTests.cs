@@ -37,16 +37,20 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
             Assert.Equal("subscribed", (await stuck.NextAsync()).GetProperty("type").GetString());
             stuck.Stall();
 
-            for (var i = 0; i < 25; i++)
+            // Five rounds of five: the reader drains each round, while the stalled queue fills past its 10 and closes.
+            for (var round = 0; round < 5; round++)
             {
-                await client.InsertAsync(key, project, "notes", new { title = $"note {i}" });
-            }
+                for (var i = 0; i < 5; i++)
+                {
+                    await client.InsertAsync(key, project, "notes", new { title = $"note {(round * 5) + i}" });
+                }
 
-            await host.DeliverAsync();
-            for (var i = 0; i < 25; i++)
-            {
-                var (_, row) = await reader.ExpectEventAsync();
-                Assert.Equal($"note {i}", row.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+                await host.DeliverAsync();
+                for (var i = 0; i < 5; i++)
+                {
+                    var (_, row) = await reader.ExpectEventAsync();
+                    Assert.Equal($"note {(round * 5) + i}", row.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+                }
             }
 
             // The stalled send holds its connection until the grace runs out, then the socket is cut.

@@ -84,7 +84,7 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
             Assert.Equal(4001, await socket.ExpectCloseAsync());
         }
 
-        Assert.Equal(0, host.Connections().Count);
+        await host.WaitForConnectionsAsync(0);
     }
 
     [Fact]
