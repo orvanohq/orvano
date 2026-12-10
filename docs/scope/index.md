@@ -52,7 +52,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 29 | Permission engine & RLS | M3 | done |
 | 30 | Tables & migrations | M3 | done |
 | 31 | Rows API | M3 | done |
-| 32 | Server transactions | M3 | planned |
+| 32 | Server transactions | M3 | in-progress |
 | 33 | Table editor | M3 | done |
 | 34 | Schema, permissions & migrations pages | M3 | done |
 | 35 | Read only SQL console | M3 | planned |
