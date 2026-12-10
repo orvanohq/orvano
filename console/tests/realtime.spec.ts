@@ -39,7 +39,7 @@ function section(page: Page) {
 }
 
 test.describe("realtime, room rules (spec 0044, AC-16)", () => {
-  test("lists every rule, says what applies without one, and passes axe", async ({
+  test("lists every rule and says what applies without one", async ({
     page,
     api,
   }) => {
@@ -64,14 +64,38 @@ test.describe("realtime, room rules (spec 0044, AC-16)", () => {
     expect(
       api.sent("GET /v1/realtime/room_rules")[0]!.headers["orvano-project"],
     ).toBe(sampleProject.id);
-    await axe(page);
-
-    await s.getByRole("button", { name: "Add rule" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Add room rule" }),
-    ).toBeVisible();
-    await axe(page);
   });
+
+  // Reduced motion, as on every other axe test with a dialog: a dialog caught in its fade in has its
+  // colours blended with the page behind, which axe reads as low contrast.
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`axe finds nothing on the page, the rule dialog and the delete confirm in ${colorScheme}`, async ({
+      page,
+      api,
+    }) => {
+      api.set("GET /v1/realtime/room_rules", rules(chat, quiet));
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto(realtime);
+      await hydrated(page);
+      const s = section(page);
+      await expect(s.getByRole("row", { name: /chat/ })).toBeVisible();
+      await axe(page);
+
+      await s.getByRole("button", { name: "Add rule" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add room rule" });
+      await expect(dialog).toBeVisible();
+      await axe(page);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toBeHidden();
+
+      await s.getByRole("button", { name: "Delete chat" }).click();
+      const confirm = page.getByRole("dialog", {
+        name: "Delete the chat rule?",
+      });
+      await expect(confirm).toBeVisible();
+      await axe(page);
+    });
+  }
 
   test("adds a rule with the lists typed, and shows a taken prefix on its field", async ({
     page,
@@ -151,7 +175,11 @@ test.describe("realtime, room rules (spec 0044, AC-16)", () => {
     await expect(s.getByRole("button", { name: "Add rule" })).toBeFocused();
   });
 
-  test("a viewer reads the rules with no controls", async ({ page, api }) => {
+  test("a viewer reads the rules with no controls and passes axe", async ({
+    page,
+    api,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     api.set("GET /v1/account/session", {
       status: 200,
       body: { ...signedIn, role: "viewer" },
