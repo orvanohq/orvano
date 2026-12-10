@@ -174,7 +174,7 @@ internal static partial class UploadEndpoints
             return BucketEndpoints.NotFound(bucketName);
         }
 
-        if (caller.Kind == CallerKind.Guest || UploadCreator.Of(changes.Tenant) is not { } creator)
+        if (UploadCreator.Of(changes) is not { } creator)
         {
             return FileLookup.Denied("A resumable upload needs a caller it can be bound to (a user, a key, an agent or a member); a guest uploads in one request.");
         }
@@ -368,7 +368,7 @@ internal static partial class UploadEndpoints
     {
         var db = changes.Db;
         await using var transaction = await StorageSql.BeginAsync(db, changes.Callers, cancellationToken).ConfigureAwait(false);
-        var found = await UploadStore.FindAsync(db, changes.ProjectId, bucketName, uploadId, UploadCreator.Of(changes.Tenant), changes.Time.GetUtcNow(), cancellationToken)
+        var found = await UploadStore.FindAsync(db, changes.ProjectId, bucketName, uploadId, UploadCreator.Of(changes), changes.Time.GetUtcNow(), cancellationToken)
             .ConfigureAwait(false);
         if (found is not var (upload, bucket))
         {
@@ -402,7 +402,7 @@ internal static partial class UploadEndpoints
         var db = changes.Db;
         var now = changes.Time.GetUtcNow();
         await using var transaction = await StorageSql.BeginAsync(db, changes.Callers, cancellationToken).ConfigureAwait(false);
-        var found = await UploadStore.FindAsync(db, changes.ProjectId, bucketName, uploadId, UploadCreator.Of(changes.Tenant), now, cancellationToken).ConfigureAwait(false);
+        var found = await UploadStore.FindAsync(db, changes.ProjectId, bucketName, uploadId, UploadCreator.Of(changes), now, cancellationToken).ConfigureAwait(false);
         if (found is not var (seen, _))
         {
             return NotFound(uploadId);
@@ -455,7 +455,7 @@ internal static partial class UploadEndpoints
     {
         var db = changes.Db;
         await using var transaction = await StorageSql.BeginAsync(db, changes.Callers, cancellationToken).ConfigureAwait(false);
-        var found = await UploadStore.FindAsync(db, changes.ProjectId, bucketName, uploadId, UploadCreator.Of(changes.Tenant), changes.Time.GetUtcNow(), cancellationToken)
+        var found = await UploadStore.FindAsync(db, changes.ProjectId, bucketName, uploadId, UploadCreator.Of(changes), changes.Time.GetUtcNow(), cancellationToken)
             .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return found;

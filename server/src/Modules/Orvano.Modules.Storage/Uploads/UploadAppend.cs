@@ -94,15 +94,17 @@ internal static partial class UploadAppend
             return Count(changes, UploadEndpoints.TooLarge(limit, source));
         }
 
+        // A stale offset first: a chunk sent again after its answer was lost is judged against where the upload stands,
+        // so it learns 409 and asks HEAD, never a final 413 for bytes that were already stored.
+        if (offset != upload.Received)
+        {
+            return Count(changes, OffsetMismatch(upload.Received));
+        }
+
         var missing = upload.Length - upload.Received;
         if (request.ContentLength > missing)
         {
             return Count(changes, StorageErrors.FileTooLarge.Problem($"The chunk is {request.ContentLength} bytes but only {missing} bytes of the upload are missing."));
-        }
-
-        if (offset != upload.Received)
-        {
-            return Count(changes, OffsetMismatch(upload.Received));
         }
 
         var now = changes.Time.GetUtcNow();
