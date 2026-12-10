@@ -27,7 +27,7 @@ internal static class RowBody
     public const int MaxErrors = 100;
     public const int MaxBulkRows = 1_000;
 
-    // A json value may nest 64 levels inside a bulk body's object, array and row object.
+    // A json value may nest MaxJsonDepth levels inside a bulk body's object, array and row object.
     private static readonly JsonDocumentOptions Options = WithDepth(RowValues.MaxJsonDepth + 4);
 
     /// <summary>The strict parse options with room for <paramref name="depth"/> levels.</summary>

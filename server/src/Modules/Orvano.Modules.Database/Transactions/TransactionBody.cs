@@ -17,7 +17,7 @@ internal static partial class TransactionBody
     public const int MaxSteps = 100;
     public const int MaxRows = 1_000;
 
-    /// <summary>The parse options: a <c>json</c> value may nest 64 levels inside the body, its steps, a step, its rows and a row.</summary>
+    /// <summary>The parse options: a <c>json</c> value may nest <see cref="RowValues.MaxJsonDepth"/> levels inside the body, its steps, a step, its rows and a row.</summary>
     public static readonly JsonDocumentOptions Options = RowBody.WithDepth(RowValues.MaxJsonDepth + 6);
 
     private static readonly string[] Known = ["op", "table", "ref", "row_id", "row_ref", "data", "rows", "filter", "select"];

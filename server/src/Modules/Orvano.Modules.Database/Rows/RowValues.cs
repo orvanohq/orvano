@@ -15,7 +15,7 @@ namespace Orvano.Modules.Database.Rows;
 /// </summary>
 internal static partial class RowValues
 {
-    public const int MaxJsonDepth = 64;
+    public const int MaxJsonDepth = 32;
 
     public const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'";
 

@@ -100,9 +100,12 @@ internal static class RowSql
             write(writer);
         }
 
-        using var document = JsonDocument.Parse(buffer.ToArray());
+        using var document = JsonDocument.Parse(buffer.ToArray(), ReadBack);
         return document.RootElement.Clone();
     }
+
+    // A row holds json values up to RowValues.MaxJsonDepth levels deep, inside the row, an expansion and its list.
+    private static readonly JsonDocumentOptions ReadBack = new() { MaxDepth = RowValues.MaxJsonDepth + 8 };
 
     public static JsonElement IdOnly(Guid id) => Json(writer =>
     {
