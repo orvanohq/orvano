@@ -195,6 +195,55 @@ public sealed class TransactionsGuardTests(PostgresFixture postgres) : IClassFix
         }
     }
 
+    // covers: AC-4, AC-8
+    [Fact]
+    public async Task A_request_the_caller_aborts_commits_nothing_and_leaves_the_pool_clean()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, [.. Shop, .. Table("notes", ("title", "text")), SetRules("notes", read: ["users"], create: ["any"])]);
+        var lamp = await ProductAsync(client, key, project, "lamp", 5);
+        await client.InsertAsync(key, project, "notes", new { title = "for users" });
+
+        await using (await LockRowAsync(host, project, "products", lamp))
+        {
+            using var abort = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+            // An aborted request has no answer in the contract: the pipeline logs it as 499 (client closed request).
+            var sent = client.SendAsync(ContractCheck.Skip(Tx(key, project, new
+            {
+                steps = new object[]
+                {
+                    new { op = "create", table = "orders", data = new { total = 1 } },
+                    new { op = "update", table = "products", row_id = lamp, data = new { stock = 4 } },
+                },
+            })), abort.Token);
+            await WaitForLockWaitersAsync(owner, 1);
+            await abort.CancelAsync();
+            try
+            {
+                using var answer = await sent;
+                Assert.Equal(499, (int)answer.StatusCode);
+            }
+            catch (OperationCanceledException)
+            {
+                // The client gave up before any answer: just as good.
+            }
+        }
+
+        // The aborted run rolled back: its order never lands, even well after the lock is gone (a run that missed the
+        // abort would have committed by now).
+        await Task.Delay(TimeSpan.FromSeconds(1), Cancel);
+        Assert.Empty(await client.ListAsync(key, project, "orders"));
+        Assert.Equal(5, Assert.Single(await client.ListAsync(key, project, "products")).GetProperty("stock").GetInt32());
+        Assert.Equal(2, (await OutboxAsync(owner, project)).Count);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Empty(await client.ListAsync(null, project, "notes"));
+            await client.RunTxAsync(key, project, new { op = "update", table = "products", row_id = lamp, data = new { stock = 5 - i } });
+        }
+    }
+
     // covers: AC-8
     [Fact]
     public async Task A_time_limit_out_of_range_stops_startup_naming_the_setting()

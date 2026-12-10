@@ -31,7 +31,7 @@ Spec [0032](../specs/0032-rows-api/index.md) · code in `server/src/Modules/Orva
 - [x] Verify it: `/check verify rows api`
 - [x] Test it: `/test rows api`
 
-### 32. Server transactions · in-progress · Beta
+### 32. Server transactions · done · Beta
 Several writes that succeed or fail together, for server keys and functions only.
 **Done when:** `POST /v1/db/transactions` runs several writes atomically; a failed step rolls back all of them; client tokens are refused.
 Spec [0038](../specs/0038-server-transactions/index.md) · code in `server/src/Modules/Orvano.Modules.Database/Transactions/`
@@ -43,7 +43,7 @@ Spec [0038](../specs/0038-server-transactions/index.md) · code in `server/src/M
   - [x] Bounds and access: the time limit, locks, the access matrix, dry run, idempotency, routing, isolation, metrics (AC-8, AC-11 to AC-13)
   - [x] Close: contract and SDKs, SDK integration tests, docs, amendments (AC-14)
 - [x] Verify it: `/check verify server transactions`
-- [ ] Test it: `/test server transactions`
+- [x] Test it: `/test server transactions`
 
 ### 33. Table editor · done
 The spreadsheet style page for browsing and editing rows, the console's most used screen.
