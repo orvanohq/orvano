@@ -406,4 +406,4 @@ Meter `Orvano.Realtime`: `orvano.realtime.connections` (up down counter, tag `ca
 
 - [x] Amend `docs/design/spec.md` (Realtime) and specs 0001, 0008, 0013, 0016, 0030, 0032, 0033, 0035, 0041 as *Where this spec changes earlier documents* says (in `/develop`'s close)
 - [x] Wire `storage.{bucket}` after feature 42 merges; keep the PR a draft until then
-- [ ] `/sync`: the realtime module and its rules (no bookmark, `ICredentialCheck`, `PermissionCaller.For`) in `server/AGENTS.md`; the realtime rule in root `AGENTS.md`
+- [x] `/sync`: the realtime module and its rules (no bookmark, `ICredentialCheck`, `PermissionCaller.For`) in `server/AGENTS.md`; the realtime rule in root `AGENTS.md`

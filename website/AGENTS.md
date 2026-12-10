@@ -81,6 +81,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0038 Server transactions](../docs/specs/0038-server-transactions/index.md): the `/docs/database/transactions/` page and `samples/typescript/run-transaction.ts`
 - [0039 Read only SQL console](../docs/specs/0039-read-only-sql-console/index.md): the `/docs/database/sql-console/` page and `samples/typescript/run-sql.ts`
 - [0041 Buckets and files](../docs/specs/0041-buckets-files/index.md): the Storage sidebar group, the `/docs/storage/buckets-files/` page and `samples/typescript/upload-file.ts`
+- [0042 Realtime connection and events](../docs/specs/0042-realtime-connection-events/index.md): the Realtime sidebar group, the `/docs/realtime/` page and `samples/typescript/realtime-subscribe.ts`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
