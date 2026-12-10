@@ -28007,7 +28007,7 @@
         "x-mcp": {
           "tool": "list_buckets",
           "title": "List buckets",
-          "description": "List the project's storage buckets, ordered by name, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). Each bucket shows its size limit in bytes, the file types it takes (empty takes every type) and its public flag. To see a bucket's files use list_files; an agent token without admin gets bucket_not_found there until bucket rules exist.",
+          "description": "List the project's storage buckets, ordered by name, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). Each bucket shows its size limit in bytes, the file types it takes (empty takes every type), its public flag (plain URLs for anyone) and its rules: who may read, create (upload), update and delete files, as principals such as users, owner, guests or label:staff. An agent token without admin acts under those rules like a guest, so a bucket whose rules name nothing it matches answers bucket_not_found to its file calls.",
           "read_only": true,
           "destructive": false,
           "idempotent": true
@@ -28069,7 +28069,7 @@
         "tags": [
           "bucket"
         ],
-        "summary": "Create a bucket with a size limit, the file types it takes and a public flag.",
+        "summary": "Create a bucket with a size limit, the file types it takes, a public flag and its rules.",
         "operationId": "bucket.create",
         "requestBody": {
           "content": {
@@ -28161,7 +28161,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -28265,12 +28265,13 @@
         "x-mcp": {
           "tool": "create_bucket",
           "title": "Create a bucket",
-          "description": "Create a storage bucket in the project. name: 1 to 63 characters, lowercase letters, digits, _ and -, starting with a letter or digit; not buckets; it never changes. max_file_size: the largest file in bytes (default 50 MiB). allowed_mime_types: the types it takes, such as [\"image/png\", \"image/*\"]; leave it out to take every type. public: stored, but grants nothing until bucket rules exist. Files are uploaded by app code with a server key, not by this tool.",
+          "description": "Create a storage bucket in the project. name: 1 to 63 characters, lowercase letters, digits, _ and -, starting with a letter or digit; not buckets; it never changes. max_file_size: the largest file in bytes (default 50 MiB). allowed_mime_types: the types it takes, such as [\"image/png\", \"image/*\"]; leave it out to take every type. rules: who may read, create, update and delete files for app users and guests, each a list of principals (any, guests, users, owner, user:usr_..., label:<label>); left out, nobody under rules may touch the files. public: true serves every file by a plain URL to anyone. An agent token without admin may not set rules or public (agent.approval_required); a person must. Files are uploaded by app code, not by this tool.",
           "read_only": false,
           "destructive": false,
           "idempotent": false
         },
         "x-orvano-errors": [
+          "agent.approval_required",
           "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",
@@ -28549,7 +28550,7 @@
         "tags": [
           "bucket"
         ],
-        "summary": "Change a bucket's size limit, allowed types or public flag. Its name never changes, and stored files are not checked again.",
+        "summary": "Change a bucket's size limit, allowed types, public flag or rules. Its name never changes, and stored files are not checked again.",
         "operationId": "bucket.update",
         "parameters": [
           {
@@ -28660,7 +28661,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent.approval_required, agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -28738,6 +28739,7 @@
         "x-orvano-role": "developer",
         "x-orvano-agent-scope": "storage.write",
         "x-orvano-errors": [
+          "agent.approval_required",
           "agent_token.dry_run_only",
           "agent_token.expired",
           "agent_token.invalid",
@@ -29104,7 +29106,7 @@
             }
           },
           "403": {
-            "description": "auth.role_required, auth.scope_required, project.mismatch",
+            "description": "auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -29184,7 +29186,7 @@
         "x-mcp": {
           "tool": "list_files",
           "title": "List files",
-          "description": "List the files in one storage bucket, ordered by name, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). prefix keeps only names that start with it, matched literally. Each file shows its ID, name, size in bytes, type, SHA-256, owner and metadata; the bytes are not returned. An agent token without admin gets bucket_not_found until bucket rules exist.",
+          "description": "List the files in one storage bucket, ordered by name, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). prefix keeps only names that start with it, matched literally. Each file shows its ID, name, size in bytes, type, SHA-256, owner and metadata; the bytes are not returned. An agent token without admin acts under the bucket's rules like a guest: it sees only files the read rule lets guests see, gets bucket_not_found when the rules name nothing it matches, and permission_denied when it may never read.",
           "read_only": true,
           "destructive": false,
           "idempotent": true
@@ -29209,7 +29211,8 @@
           "project.mismatch",
           "project.not_found",
           "project.required",
-          "storage.bucket_not_found"
+          "storage.bucket_not_found",
+          "storage.permission_denied"
         ],
         "x-orvano-sdk": {
           "group": "bucket_file",
@@ -29355,7 +29358,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -29529,6 +29532,7 @@
           "storage.bucket_not_found",
           "storage.file_too_large",
           "storage.mime_type_not_allowed",
+          "storage.permission_denied",
           "storage.unavailable",
           "storage.upload_invalid"
         ],
@@ -29900,7 +29904,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -30000,7 +30004,8 @@
           "project.not_found",
           "project.required",
           "storage.bucket_not_found",
-          "storage.file_not_found"
+          "storage.file_not_found",
+          "storage.permission_denied"
         ],
         "x-orvano-sdk": {
           "group": "bucket_file",
@@ -30129,7 +30134,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -30229,7 +30234,8 @@
           "project.not_found",
           "project.required",
           "storage.bucket_not_found",
-          "storage.file_not_found"
+          "storage.file_not_found",
+          "storage.permission_denied"
         ],
         "x-orvano-sdk": {
           "group": "bucket_file",
@@ -30625,7 +30631,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.csrf_failed, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -30800,6 +30806,7 @@
           "storage.file_not_found",
           "storage.file_too_large",
           "storage.mime_type_not_allowed",
+          "storage.permission_denied",
           "storage.unavailable",
           "storage.upload_invalid"
         ],
@@ -30823,6 +30830,392 @@
             "agentToken": []
           }
         ]
+      }
+    },
+    "/v1/storage/buckets/{bucket}/files/{file_id}/url": {
+      "get": {
+        "tags": [
+          "bucket_file"
+        ],
+        "summary": "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it.",
+        "operationId": "bucket_file.sign_url",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expires_in",
+            "in": "query",
+            "description": "How long the link works, in whole seconds: 1 to Storage:SignedUrls:MaxLifetime (7 days by default). Default Storage:SignedUrls:DefaultLifetime (1 hour).",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedFileUrl"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.role_required, auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.bucket_not_found, storage.file_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-role": "viewer",
+        "x-orvano-agent-scope": "storage.read",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.role_required",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.bucket_not_found",
+          "storage.file_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "bucket_file",
+          "method": "sign_url",
+          "surface": "management",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cliLogin": []
+          },
+          {
+            "agentToken": []
+          }
+        ]
+      }
+    },
+    "/v1/storage/files/{project_id}/{bucket}/{file_id}": {
+      "get": {
+        "tags": [
+          "file"
+        ],
+        "summary": "Serve a file's bytes by link: a plain link for a public bucket's file, or a signed link with expires and signature. No credential is read.",
+        "operationId": "file.serve",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "403": {
+            "description": "storage.url_expired",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "storage.file_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "storage.unavailable",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-url": true,
+        "x-orvano-errors": [
+          "storage.file_not_found",
+          "storage.unavailable",
+          "storage.url_expired"
+        ],
+        "x-orvano-sdk": {
+          "group": "file",
+          "method": "serve",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
+          "secret_response": false
+        },
+        "security": []
       }
     },
     "/v1/storage/{bucket}/files": {
@@ -30933,7 +31326,7 @@
             }
           },
           "403": {
-            "description": "auth.scope_required, project.mismatch",
+            "description": "auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -31028,7 +31421,8 @@
           "project.mismatch",
           "project.not_found",
           "project.required",
-          "storage.bucket_not_found"
+          "storage.bucket_not_found",
+          "storage.permission_denied"
         ],
         "x-orvano-sdk": {
           "group": "file",
@@ -31166,7 +31560,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -31338,6 +31732,7 @@
           "storage.bucket_not_found",
           "storage.file_too_large",
           "storage.mime_type_not_allowed",
+          "storage.permission_denied",
           "storage.unavailable",
           "storage.upload_invalid"
         ],
@@ -31694,7 +32089,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -31792,7 +32187,8 @@
           "project.not_found",
           "project.required",
           "storage.bucket_not_found",
-          "storage.file_not_found"
+          "storage.file_not_found",
+          "storage.permission_denied"
         ],
         "x-orvano-sdk": {
           "group": "file",
@@ -31913,7 +32309,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -32011,7 +32407,8 @@
           "project.not_found",
           "project.required",
           "storage.bucket_not_found",
-          "storage.file_not_found"
+          "storage.file_not_found",
+          "storage.permission_denied"
         ],
         "x-orvano-sdk": {
           "group": "file",
@@ -32392,7 +32789,7 @@
             }
           },
           "403": {
-            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch",
+            "description": "agent_token.dry_run_only, auth.role_required, auth.scope_required, project.mismatch, storage.permission_denied",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -32565,6 +32962,7 @@
           "storage.file_not_found",
           "storage.file_too_large",
           "storage.mime_type_not_allowed",
+          "storage.permission_denied",
           "storage.unavailable",
           "storage.upload_invalid"
         ],
@@ -32575,6 +32973,232 @@
           "pagination": "none",
           "idempotency_key": true,
           "dry_run": true,
+          "secret_response": false
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/storage/{bucket}/files/{file_id}/url": {
+      "get": {
+        "tags": [
+          "file"
+        ],
+        "summary": "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it.",
+        "operationId": "file.sign_url",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expires_in",
+            "in": "query",
+            "description": "How long the link works, in whole seconds: 1 to Storage:SignedUrls:MaxLifetime (7 days by default). Default Storage:SignedUrls:DefaultLifetime (1 hour).",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedFileUrl"
+                }
+              }
+            },
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "project.required",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "agent_token.expired, agent_token.invalid, agent_token.issuer_inactive, agent_token.revoked, api_key.expired, api_key.invalid, api_key.revoked, auth.cli_token_invalid, auth.session_ended, auth.token_expired, auth.token_invalid",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "auth.scope_required, project.mismatch",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project.not_found, storage.bucket_not_found, storage.file_not_found",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-orvano-scope": "storage.read",
+        "x-orvano-errors": [
+          "agent_token.expired",
+          "agent_token.invalid",
+          "agent_token.issuer_inactive",
+          "agent_token.lookups_limited",
+          "agent_token.revoked",
+          "api_key.expired",
+          "api_key.invalid",
+          "api_key.lookups_limited",
+          "api_key.revoked",
+          "auth.cli_token_invalid",
+          "auth.scope_required",
+          "auth.session_ended",
+          "auth.token_expired",
+          "auth.token_invalid",
+          "auth.token_lookups_limited",
+          "project.mismatch",
+          "project.not_found",
+          "project.required",
+          "storage.bucket_not_found",
+          "storage.file_not_found"
+        ],
+        "x-orvano-sdk": {
+          "group": "file",
+          "method": "sign_url",
+          "surface": "client",
+          "pagination": "none",
+          "idempotency_key": false,
+          "dry_run": false,
           "secret_response": false
         },
         "security": [
@@ -35724,6 +36348,7 @@
           "max_file_size",
           "allowed_mime_types",
           "public",
+          "rules",
           "created_at",
           "updated_at"
         ],
@@ -35747,6 +36372,9 @@
           },
           "public": {
             "type": "boolean"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/BucketRules"
           },
           "created_at": {
             "type": "string",
@@ -35781,6 +36409,84 @@
               "null",
               "string"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "BucketRules": {
+        "required": [
+          "read",
+          "create",
+          "update",
+          "delete"
+        ],
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "create": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "delete": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BucketRulesChange": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "create": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "delete": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -36190,6 +36896,16 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BucketRulesChange"
+              }
             ]
           }
         },
@@ -39146,6 +39862,23 @@
         },
         "additionalProperties": false
       },
+      "SignedFileUrl": {
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "SigningKeyBody": {
         "required": [
           "id",
@@ -39614,6 +40347,16 @@
             "type": [
               "null",
               "boolean"
+            ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BucketRulesChange"
+              }
             ]
           }
         },

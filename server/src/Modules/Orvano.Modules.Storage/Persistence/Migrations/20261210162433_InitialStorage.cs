@@ -26,6 +26,10 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                     max_file_size = table.Column<long>(type: "bigint", nullable: false),
                     allowed_mime_types = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'"),
                     @public = table.Column<bool>(name: "public", type: "boolean", nullable: false, defaultValue: false),
+                    rules_read = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'"),
+                    rules_create = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'"),
+                    rules_update = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'"),
+                    rules_delete = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'"),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
@@ -35,6 +39,7 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                     table.CheckConstraint("ck_buckets_allowed_mime_types", "cardinality(allowed_mime_types) <= 100");
                     table.CheckConstraint("ck_buckets_max_file_size", "max_file_size > 0");
                     table.CheckConstraint("ck_buckets_name", "name ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+                    table.CheckConstraint("ck_buckets_rules", "cardinality(rules_read) <= 50 AND cardinality(rules_create) <= 50 AND cardinality(rules_update) <= 50 AND cardinality(rules_delete) <= 50");
                 });
 
             migrationBuilder.CreateTable(
@@ -79,10 +84,10 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "ix_files_bucket_id",
+                name: "ix_files_bucket_id_owner_id_name_id",
                 schema: "storage",
                 table: "files",
-                column: "bucket_id");
+                columns: new[] { "bucket_id", "owner_id", "name", "id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_files_project_id_bucket_id_name_id",

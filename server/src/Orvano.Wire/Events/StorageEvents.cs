@@ -12,8 +12,9 @@ namespace Orvano.Wire.Events;
 /// <param name="Name">Its name, which never changes.</param>
 /// <param name="MaxFileSize">The largest file it takes, in bytes.</param>
 /// <param name="AllowedMimeTypes">The types it takes, sorted; empty for any type.</param>
-/// <param name="Public">Whether it is public.</param>
-public sealed record BucketCreated(BucketId BucketId, string Name, long MaxFileSize, IReadOnlyList<string> AllowedMimeTypes, bool Public)
+/// <param name="Public">Whether it serves plain URLs.</param>
+/// <param name="Rules">Who may read, upload, change and delete its files (spec 0043).</param>
+public sealed record BucketCreated(BucketId BucketId, string Name, long MaxFileSize, IReadOnlyList<string> AllowedMimeTypes, bool Public, BucketRulesEvent Rules)
 {
     /// <summary>The event type.</summary>
     public const string Type = "bucket.created";
@@ -22,7 +23,7 @@ public sealed record BucketCreated(BucketId BucketId, string Name, long MaxFileS
     public static EventDefinition<BucketCreated> Definition { get; } = new(
         Type,
         "A bucket was created",
-        "Sent when a storage bucket is created, with its name, size limit, allowed types and public flag.",
+        "Sent when a storage bucket is created, with its name, size limit, allowed types, public flag and rules.",
         OrvanoJsonContext.Default.BucketCreated);
 }
 
@@ -31,8 +32,9 @@ public sealed record BucketCreated(BucketId BucketId, string Name, long MaxFileS
 /// <param name="Name">Its name.</param>
 /// <param name="MaxFileSize">The largest file it takes after the change, in bytes.</param>
 /// <param name="AllowedMimeTypes">The types it takes after the change, sorted; empty for any type.</param>
-/// <param name="Public">Whether it is public after the change.</param>
-public sealed record BucketUpdated(BucketId BucketId, string Name, long MaxFileSize, IReadOnlyList<string> AllowedMimeTypes, bool Public)
+/// <param name="Public">Whether it serves plain URLs after the change.</param>
+/// <param name="Rules">Its rules after the change (spec 0043).</param>
+public sealed record BucketUpdated(BucketId BucketId, string Name, long MaxFileSize, IReadOnlyList<string> AllowedMimeTypes, bool Public, BucketRulesEvent Rules)
 {
     /// <summary>The event type.</summary>
     public const string Type = "bucket.updated";
@@ -41,9 +43,16 @@ public sealed record BucketUpdated(BucketId BucketId, string Name, long MaxFileS
     public static EventDefinition<BucketUpdated> Definition { get; } = new(
         Type,
         "A bucket changed",
-        "Sent when a bucket's size limit, allowed types or public flag change, with the settings after the change. Files already stored are not checked again.",
+        "Sent when a bucket's size limit, allowed types, public flag or rules change, with the settings after the change. Files already stored are not checked again.",
         OrvanoJsonContext.Default.BucketUpdated);
 }
+
+/// <summary>A bucket's rules in a storage event: the four principal lists the API answers (spec 0043).</summary>
+/// <param name="Read">Who may read its files.</param>
+/// <param name="Create">Who may upload files.</param>
+/// <param name="Update">Who may change a file.</param>
+/// <param name="Delete">Who may delete a file.</param>
+public sealed record BucketRulesEvent(IReadOnlyList<string> Read, IReadOnlyList<string> Create, IReadOnlyList<string> Update, IReadOnlyList<string> Delete);
 
 /// <summary>A bucket and every file in it were deleted (spec 0041).</summary>
 /// <param name="BucketId">The deleted bucket.</param>

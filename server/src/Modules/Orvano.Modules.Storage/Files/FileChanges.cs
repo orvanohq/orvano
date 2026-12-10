@@ -25,7 +25,11 @@ using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Storage.Files;
 
-/// <summary>The four changes to files (spec 0041, AC-7, AC-13, AC-14): upload, replace, update and delete.</summary>
+/// <summary>
+/// The four changes to files (spec 0041, AC-7, AC-13, AC-14): upload, replace, update and delete, each under the bucket's
+/// rules (spec 0043, AC-5 to AC-7). A file the caller may not read answers <c>storage.file_not_found</c>; one it may read
+/// but not change answers <c>storage.permission_denied</c>.
+/// </summary>
 internal static partial class FileEndpoints
 {
     /// <summary>The services every change handler needs, bound from the request's scope.</summary>
@@ -42,7 +46,8 @@ internal static partial class FileEndpoints
         IDryRunContext dryRun,
         IOptions<StorageOptions> options,
         StorageMetrics metrics,
-        TimeProvider time)
+        TimeProvider time,
+        IHttpContextAccessor http)
     {
         public StorageDbContext Db { get; } = db;
 
@@ -73,6 +78,17 @@ internal static partial class FileEndpoints
         public TimeProvider Time { get; } = time;
 
         public ProjectId ProjectId => Callers.Project;
+
+        /// <summary>A guest writes as the actor <c>anonymous</c>, and has no caller set (spec 0032, AC-18; spec 0043, AC-6).</summary>
+        public bool Anonymous => Caller.Kind == CallerKind.Guest;
+
+        /// <summary>The project's organization: the caller's, or for a guest the one the project stage found.</summary>
+        public OrganizationId? Organization => Tenant.OrganizationId ?? http.HttpContext?.Features.Get<AnonymousProject>()?.OrganizationId;
+
+        /// <summary>Writes one file event in the change's transaction, as the guest when the caller is one.</summary>
+        public Task WriteEventAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction, EventDefinition<T> definition, ProjectId projectId, string resource, T payload,
+            DateTimeOffset now, CancellationToken cancellationToken) =>
+            Outbox.WriteManyAsync(connection, transaction, definition, Organization, projectId, [(resource, payload)], now, Anonymous, cancellationToken);
     }
 
     private static async Task<Results<Created<StoredFile>, ProblemResult>> UploadAsync(
@@ -89,9 +105,15 @@ internal static partial class FileEndpoints
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (bucket is null || !StorageAccess.CanSee(changes.Caller, bucket) || !StorageAccess.CanCreate(changes.Caller, bucket, null))
+        if (bucket is null || !StorageAccess.CanSee(changes.Caller, bucket))
         {
             return BucketEndpoints.NotFound(bucketName);
+        }
+
+        // Spec 0043, AC-5: refused before a byte of the body is read when the rules can never let this caller upload.
+        if (!StorageAccess.CanEver(changes.Caller, bucket, PermissionAction.Create))
+        {
+            return FileLookup.Denied($"You may not upload files to the bucket '{bucket.Name}'.");
         }
 
         var parts = await ReceiveAsync(context, changes, bucket, fileOnly: false, cancellationToken).ConfigureAwait(false);
@@ -131,9 +153,15 @@ internal static partial class FileEndpoints
                 return PlatformErrors.ValidationFailed.Problem([.. errors]);
             }
 
+            if (OwnerFor(changes.Caller, owner) is not { } finalOwner)
+            {
+                return FileLookup.Denied("Under rules a file is owned by the user who uploads it, or by no one for a guest; owner_id may only name yourself.");
+            }
+
+            owner = finalOwner.Owner;
             if (!StorageAccess.CanCreate(changes.Caller, bucket, owner?.Value))
             {
-                return BucketEndpoints.NotFound(bucketName);
+                return FileLookup.Denied($"You may not upload files to the bucket '{bucket.Name}'.");
             }
 
             var mimeType = CheckType(changes, bucket, parts);
@@ -146,18 +174,25 @@ internal static partial class FileEndpoints
             var file = FileRecord.Create(projectId, bucket.Id, name, new StoredBytes(key.Value.BlobId, staged.Size, mimeType, staged.Sha256), owner, metadata, now);
             await using var transaction = await StorageSql.BeginAsync(db, changes.Callers, cancellationToken).ConfigureAwait(false);
             var (connection, raw) = StorageSql.Raw(db, transaction);
-            if (await HoldAsync(changes, connection, raw, bucket, cancellationToken).ConfigureAwait(false) is { } gone)
+            var held = await HoldAsync(changes, connection, raw, bucket, cancellationToken).ConfigureAwait(false);
+            if (held.Problem is { } gone)
             {
                 return gone;
+            }
+
+            // Spec 0043, AC-6: the rules may have changed while the body streamed; decide again on the locked row.
+            if (!StorageAccess.CanCreate(changes.Caller, held.Bucket!, owner?.Value))
+            {
+                return FileLookup.Denied($"You may not upload files to the bucket '{bucket.Name}'.");
             }
 
             db.Files.Add(file);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             var body = StoredFile.From(file, bucket);
-            await changes.Outbox.WriteAsync(connection, raw, StoredFileCreated.Definition, changes.Tenant.OrganizationId, projectId, bucket.Name,
+            await changes.WriteEventAsync(connection, raw, StoredFileCreated.Definition, projectId, bucket.Name,
                 new StoredFileCreated(body.ToEvent()), now, cancellationToken).ConfigureAwait(false);
             await changes.Audit.WriteAsync(connection, raw, new AuditEntry(StoredFileCreated.Type, "file", file.Id.ToString(),
-                AuditDiff.Of(null, file.Fields()), changes.Tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+                AuditDiff.Of(null, file.Fields()), changes.Organization, projectId, now, changes.Anonymous), cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             orphan = false;
@@ -193,9 +228,9 @@ internal static partial class FileEndpoints
         }
 
         var bucket = found.Bucket!;
-        if (!StorageAccess.CanUpdate(changes.Caller, bucket, found.File!.OwnerId?.Value, found.File.OwnerId?.Value))
+        if (CheckChange(changes.Caller, bucket, found.File!, fileId, (rules, caller, owner) => rules.CanUpdate(caller, owner, owner)) is { } refused)
         {
-            return FileLookup.FileNotFound(fileId);
+            return refused;
         }
 
         var parts = await ReceiveAsync(context, changes, bucket, fileOnly: true, cancellationToken).ConfigureAwait(false);
@@ -213,15 +248,22 @@ internal static partial class FileEndpoints
             var now = changes.Time.GetUtcNow();
             await using var transaction = await StorageSql.BeginAsync(db, changes.Callers, cancellationToken).ConfigureAwait(false);
             var (connection, raw) = StorageSql.Raw(db, transaction);
-            if (await HoldAsync(changes, connection, raw, bucket, cancellationToken).ConfigureAwait(false) is { } gone)
+            var held = await HoldAsync(changes, connection, raw, bucket, cancellationToken).ConfigureAwait(false);
+            if (held.Problem is { } gone)
             {
                 return gone;
             }
 
-            var file = await FileLookup.FindFileAsync(db, bucket.Id, found.File.Id, forUpdate: true, cancellationToken).ConfigureAwait(false);
+            var file = await FileLookup.FindFileAsync(db, bucket.Id, found.File!.Id, forUpdate: true, cancellationToken).ConfigureAwait(false);
             if (file is null)
             {
                 return FileLookup.FileNotFound(fileId);
+            }
+
+            // Spec 0043, AC-6: the rules or the owner may have changed while the body streamed; decide again on the locked rows.
+            if (CheckChange(changes.Caller, held.Bucket!, file, fileId, (rules, caller, owner) => rules.CanUpdate(caller, owner, owner)) is { } late)
+            {
+                return late;
             }
 
             var before = file.Fields();
@@ -229,12 +271,12 @@ internal static partial class FileEndpoints
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await QueueBlobDeleteAsync(changes, connection, raw, new BlobKey(projectId, bucket.Id, oldBlob), cancellationToken).ConfigureAwait(false);
             var body = StoredFile.From(file, bucket);
-            await changes.Outbox.WriteAsync(connection, raw, StoredFileUpdated.Definition, changes.Tenant.OrganizationId, projectId, bucket.Name,
+            await changes.WriteEventAsync(connection, raw, StoredFileUpdated.Definition, projectId, bucket.Name,
                 new StoredFileUpdated(body.ToEvent(), ContentReplaced: true, OldOwnerId: file.OwnerId), now, cancellationToken).ConfigureAwait(false);
             string[] content = ["size", "mime_type", "sha256"];
             await changes.Audit.WriteAsync(connection, raw, new AuditEntry(StoredFileUpdated.Type, "file", file.Id.ToString(),
                 AuditDiff.Of([.. before.Where(f => content.Contains(f.Name))], [.. file.Fields().Where(f => content.Contains(f.Name))]),
-                changes.Tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+                changes.Organization, projectId, now, changes.Anonymous), cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             orphan = false;
@@ -305,9 +347,9 @@ internal static partial class FileEndpoints
         var (bucket, file) = (found.Bucket!, found.File!);
         var oldOwner = file.OwnerId;
         var newOwner = request.OwnerId.HasValue ? request.OwnerId.Value : oldOwner;
-        if (!StorageAccess.CanUpdate(changes.Caller, bucket, oldOwner?.Value, newOwner?.Value))
+        if (CheckChange(changes.Caller, bucket, file, fileId, (rules, caller, owner) => rules.CanUpdate(caller, owner, newOwner?.Value)) is { } refused)
         {
-            return FileLookup.FileNotFound(fileId);
+            return refused;
         }
 
         var before = file.Fields().ToDictionary(f => f.Name, f => f.Value);
@@ -321,11 +363,11 @@ internal static partial class FileEndpoints
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         var body = StoredFile.From(file, bucket);
-        await changes.Outbox.WriteAsync(connection, raw, StoredFileUpdated.Definition, changes.Tenant.OrganizationId, projectId, bucket.Name,
+        await changes.WriteEventAsync(connection, raw, StoredFileUpdated.Definition, projectId, bucket.Name,
             new StoredFileUpdated(body.ToEvent(), ContentReplaced: false, OldOwnerId: oldOwner), now, cancellationToken).ConfigureAwait(false);
         await changes.Audit.WriteAsync(connection, raw, new AuditEntry(StoredFileUpdated.Type, "file", file.Id.ToString(),
             AuditDiff.Of([.. changed.Select(field => (field, before[field]))], [.. file.Fields().Where(f => changed.Contains(f.Name))]),
-            changes.Tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+            changes.Organization, projectId, now, changes.Anonymous), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(body);
     }
@@ -348,19 +390,19 @@ internal static partial class FileEndpoints
         }
 
         var (bucket, file) = (found.Bucket!, found.File!);
-        if (!StorageAccess.CanDelete(changes.Caller, bucket, file.OwnerId?.Value))
+        if (CheckChange(changes.Caller, bucket, file, fileId, (rules, caller, owner) => rules.CanDelete(caller, owner)) is { } refused)
         {
-            return FileLookup.FileNotFound(fileId);
+            return refused;
         }
 
         var body = StoredFile.From(file, bucket);
         db.Files.Remove(file);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await QueueBlobDeleteAsync(changes, connection, raw, new BlobKey(projectId, bucket.Id, file.BlobId), cancellationToken).ConfigureAwait(false);
-        await changes.Outbox.WriteAsync(connection, raw, StoredFileDeleted.Definition, changes.Tenant.OrganizationId, projectId, bucket.Name,
+        await changes.WriteEventAsync(connection, raw, StoredFileDeleted.Definition, projectId, bucket.Name,
             new StoredFileDeleted(body.ToEvent()), now, cancellationToken).ConfigureAwait(false);
         await changes.Audit.WriteAsync(connection, raw, new AuditEntry(StoredFileDeleted.Type, "file", file.Id.ToString(),
-            AuditDiff.Of(file.Fields(), null), changes.Tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+            AuditDiff.Of(file.Fields(), null), changes.Organization, projectId, now, changes.Anonymous), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ApiResults.NoContent();
     }
@@ -434,23 +476,59 @@ internal static partial class FileEndpoints
         }
     }
 
+    /// <summary>The final owner of an upload under rules (AC-6), or <see langword="null"/> when the sent owner is refused.</summary>
+    private static Owned? OwnerFor(PermissionCaller caller, UserId? sent)
+    {
+        if (caller.Bypass)
+        {
+            return new Owned(sent);
+        }
+
+        // A user's file is the user's own; a guest's or an agent's has no owner. owner_id may only repeat that.
+        UserId? self = caller.UserId is { } id ? UserId.From(id) : null;
+        return sent is null || sent == self ? new Owned(self) : null;
+    }
+
+    private sealed record Owned(UserId? Owner);
+
+    /// <summary>
+    /// The answer to a change of one file under rules (AC-5, AC-7): <c>404</c> when the caller may not read it, <c>403</c>
+    /// when it may read it but <paramref name="allowed"/> says no, else <see langword="null"/>.
+    /// </summary>
+    private static ProblemResult? CheckChange(PermissionCaller caller, BucketRecord bucket, FileRecord file, string fileId,
+        Func<PermissionRules, PermissionCaller, Guid?, bool> allowed)
+    {
+        var owner = file.OwnerId?.Value;
+        if (!StorageAccess.CanRead(caller, bucket, owner))
+        {
+            return FileLookup.FileNotFound(fileId);
+        }
+
+        return allowed(StorageAccess.RulesOf(bucket), caller, owner) ? null : FileLookup.Denied($"You may not change the file '{fileId}'.");
+    }
+
+    internal sealed record Held(BucketRecord? Bucket, ProblemResult? Problem);
+
     /// <summary>
     /// In the metadata transaction: holds the project (a project being deleted answers <c>project.not_found</c>) and
-    /// locks the bucket <c>FOR SHARE</c> (a bucket deleted meanwhile answers <c>storage.bucket_not_found</c>).
+    /// locks the bucket row <c>FOR SHARE</c>, answering it as it is now (a bucket deleted meanwhile, or closed to the
+    /// caller meanwhile, answers <c>storage.bucket_not_found</c>), so the caller decides again on current rules.
     /// </summary>
-    private static async Task<ProblemResult?> HoldAsync(Changes changes, NpgsqlConnection connection, NpgsqlTransaction transaction, BucketRecord bucket,
+    private static async Task<Held> HoldAsync(Changes changes, NpgsqlConnection connection, NpgsqlTransaction transaction, BucketRecord bucket,
         CancellationToken cancellationToken)
     {
         var projectId = changes.ProjectId;
         if (!await changes.Projects.HoldAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false))
         {
-            return ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists.");
+            return new Held(null, ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists."));
         }
 
         var id = bucket.Id.Value;
         var held = await changes.Db.Buckets.FromSql($"SELECT * FROM storage.buckets WHERE id = {id} FOR SHARE").AsNoTracking()
-            .AnyAsync(cancellationToken).ConfigureAwait(false);
-        return held ? null : BucketEndpoints.NotFound(bucket.Name);
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return held is null || !StorageAccess.CanSee(changes.Caller, held)
+            ? new Held(null, BucketEndpoints.NotFound(bucket.Name))
+            : new Held(held, null);
     }
 
     private static async Task QueueBlobDeleteAsync(Changes changes, NpgsqlConnection connection, NpgsqlTransaction transaction, BlobKey key,
@@ -462,7 +540,7 @@ internal static partial class FileEndpoints
         }
 
         await changes.Queue.EnqueueAsync(connection, transaction, StorageJobs.DeleteBlobs, DeleteBlobs.Of(key.ProjectId, key.BucketId, key.BlobId),
-            new EnqueueOptions { DedupeKey = $"storage.delete_blobs:{key.BlobId:N}", OrganizationId = changes.Tenant.OrganizationId, ProjectId = key.ProjectId },
+            new EnqueueOptions { DedupeKey = $"storage.delete_blobs:{key.BlobId:N}", OrganizationId = changes.Organization, ProjectId = key.ProjectId },
             cancellationToken).ConfigureAwait(false);
     }
 

@@ -56,6 +56,9 @@ internal static class FileLookup
         return query.FirstOrDefaultAsync(cancellationToken);
     }
 
+    /// <summary>A file action the caller may see but not take (spec 0043, AC-5): <c>403</c> <c>storage.permission_denied</c>.</summary>
+    public static ProblemResult Denied(string detail) => StorageErrors.PermissionDenied.Problem(detail);
+
     public static ProblemResult FileNotFound(string fileId) =>
         StorageErrors.FileNotFound.Problem($"The bucket has no file with the ID '{fileId}'.");
 }

@@ -7,8 +7,10 @@ internal static class StorageErrors
 {
     private const string Docs = "/docs/storage/buckets-files/";
 
+    private const string PermissionsDocs = "/docs/storage/permissions/";
+
     public static readonly ErrorDefinition BucketNotFound = new("storage.bucket_not_found", 404, "Bucket not found",
-        "The project has no bucket with this name, or you may not use it. Until bucket rules exist, only server keys, project members and agents with admin may use a bucket's files.",
+        "The project has no bucket with this name, or its rules let you do nothing with its files. A bucket with no rules is open only to server keys, project members and agents with admin.",
         "List the project's buckets. A bucket name is lowercase letters, digits, _ and -.",
         Docs);
 
@@ -23,8 +25,8 @@ internal static class StorageErrors
         Docs);
 
     public static readonly ErrorDefinition FileNotFound = new("storage.file_not_found", 404, "File not found",
-        "The bucket has no file with this ID. It may be in another bucket, or deleted.",
-        "List the bucket's files. A file ID starts with fil_.",
+        "The bucket has no file with this ID that you may read. It may be in another bucket, deleted, or another user's. A file link answers this for every refusal but expiry.",
+        "List the bucket's files. A file ID starts with fil_. For a link, sign a new one or check the bucket is public.",
         Docs);
 
     public static readonly ErrorDefinition FileTooLarge = new("storage.file_too_large", 413, "File too large",
@@ -47,7 +49,17 @@ internal static class StorageErrors
         "Try again later. An operator should check the free space and permissions of Storage:RootPath.",
         Docs);
 
+    public static readonly ErrorDefinition PermissionDenied = new("storage.permission_denied", 403, "The bucket's rules do not allow this",
+        "The bucket's permission rules do not let you make this change, for example deleting a file you may read but not delete, uploading a file owned by another user, or listing a bucket whose rules never let you read.",
+        "Sign in as a user the rules allow, or change the bucket's rules.",
+        PermissionsDocs);
+
+    public static readonly ErrorDefinition UrlExpired = new("storage.url_expired", 403, "Link expired",
+        "The signed file link is past the time in its expires parameter.",
+        "Ask your app for a new link (file.sign_url). A link lasts at most Storage:SignedUrls:MaxLifetime.",
+        PermissionsDocs);
+
     /// <summary>Every code the module registers.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [BucketNotFound, BucketExists, BucketLimitReached, FileNotFound, FileTooLarge, MimeTypeNotAllowed, UploadInvalid, Unavailable];
+        [BucketNotFound, BucketExists, BucketLimitReached, FileNotFound, FileTooLarge, MimeTypeNotAllowed, UploadInvalid, Unavailable, PermissionDenied, UrlExpired];
 }

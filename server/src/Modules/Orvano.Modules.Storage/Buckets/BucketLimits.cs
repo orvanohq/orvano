@@ -5,7 +5,7 @@ using Orvano.Wire.Errors;
 namespace Orvano.Modules.Storage.Buckets;
 
 /// <summary>The rules for a bucket's fields (spec 0041, AC-2): its name, its size limit and its allowed types.</summary>
-internal static partial class BucketRules
+internal static partial class BucketLimits
 {
     /// <summary>The most entries <c>allowed_mime_types</c> may hold.</summary>
     public const int MaxAllowedMimeTypes = 100;

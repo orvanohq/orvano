@@ -158,6 +158,9 @@ internal static class TypeNames
         // Spec 0041: the storage services and the upload seam.
         "BucketId", "FileDryRun", "FileId", "FileListParams", "FileMetadata", "FileService", "FormValue", "OrvanoForm", "OrvanoUpload",
         "ReplaceFileForm", "StoredFile", "UpdateFileRequest", "UploadFileForm",
+
+        // Spec 0043: signed links.
+        "FileSignUrlParams", "SignedFileUrl",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>

@@ -106,8 +106,11 @@ internal sealed record TableRules(string Name, PermissionRules? Rules, IReadOnly
 /// <summary>One bucket: its read rules (null when they did not parse).</summary>
 internal sealed record BucketRules(string Name, PermissionRules? Rules)
 {
-    /// <summary>Whether the caller may subscribe: a bypass caller always; under rules, only when the read list is not empty.</summary>
-    public bool OpenTo(PermissionCaller caller) => caller.Bypass || Rules is { Read.Count: > 0 };
+    /// <summary>
+    /// Whether the caller may subscribe: a bypass caller always; under rules, only when the read list can let it read some
+    /// file (spec 0043, AC-16), so a guest gets the same "not found" for an owner only bucket as <c>file.list</c> gives it.
+    /// </summary>
+    public bool OpenTo(PermissionCaller caller) => caller.Bypass || (Rules?.CanEver(caller, PermissionAction.Read) ?? false);
 
     /// <summary>Whether the caller may read a file with this owner. Unparsed rules refuse everyone under rules.</summary>
     public bool CanRead(PermissionCaller caller, Guid? owner) => caller.Bypass || (Rules?.CanRead(caller, owner) ?? false);

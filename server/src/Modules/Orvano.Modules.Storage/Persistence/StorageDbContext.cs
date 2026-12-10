@@ -29,12 +29,19 @@ internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> option
                 table.HasCheckConstraint("ck_buckets_name", "name ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
                 table.HasCheckConstraint("ck_buckets_max_file_size", "max_file_size > 0");
                 table.HasCheckConstraint("ck_buckets_allowed_mime_types", "cardinality(allowed_mime_types) <= 100");
+                table.HasCheckConstraint("ck_buckets_rules", "cardinality(rules_read) <= 50 AND cardinality(rules_create) <= 50 AND cardinality(rules_update) <= 50 AND cardinality(rules_delete) <= 50");
             });
             entity.HasKey(b => b.Id);
             entity.Property(b => b.Id).ValueGeneratedNever();
             entity.Property(b => b.Name).IsRequired();
             entity.Property(b => b.AllowedMimeTypes).IsRequired().HasDefaultValueSql("'{}'");
             entity.Property(b => b.Public).HasDefaultValue(false);
+
+            // Spec 0043, AC-1: the bucket's rules, four normalized principal lists; empty closes the bucket under rules.
+            entity.Property(b => b.RulesRead).IsRequired().HasDefaultValueSql("'{}'");
+            entity.Property(b => b.RulesCreate).IsRequired().HasDefaultValueSql("'{}'");
+            entity.Property(b => b.RulesUpdate).IsRequired().HasDefaultValueSql("'{}'");
+            entity.Property(b => b.RulesDelete).IsRequired().HasDefaultValueSql("'{}'");
             entity.HasIndex(b => new { b.ProjectId, b.Name }).IsUnique().HasDatabaseName("ux_buckets_project_id_name");
         });
 
@@ -56,7 +63,8 @@ internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> option
             entity.HasOne<BucketRecord>().WithMany().HasForeignKey(f => f.BucketId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(f => f.BlobId).IsUnique().HasDatabaseName("ux_files_blob_id");
             entity.HasIndex(f => new { f.ProjectId, f.BucketId, f.Name, f.Id }).HasDatabaseName("ix_files_project_id_bucket_id_name_id");
-            entity.HasIndex(f => f.BucketId).HasDatabaseName("ix_files_bucket_id");
+            // Spec 0043, AC-8: a list under the owner rule reads one owner's files of a bucket in name order.
+            entity.HasIndex(f => new { f.BucketId, f.OwnerId, f.Name, f.Id }).HasDatabaseName("ix_files_bucket_id_owner_id_name_id");
         });
     }
 }

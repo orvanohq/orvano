@@ -1184,15 +1184,15 @@ errors:
   - code: "storage.bucket_not_found"
     status: 404
     title: "Bucket not found"
-    description: "The project has no bucket with this name, or you may not use it. Until bucket rules exist, only server keys, project members and agents with admin may use a bucket's files."
+    description: "The project has no bucket with this name, or its rules let you do nothing with its files. A bucket with no rules is open only to server keys, project members and agents with admin."
     default_hint: "List the project's buckets. A bucket name is lowercase letters, digits, _ and -."
     docs_path: "/docs/storage/buckets-files/"
     type: "https://orvano.dev/errors/storage.bucket_not_found"
   - code: "storage.file_not_found"
     status: 404
     title: "File not found"
-    description: "The bucket has no file with this ID. It may be in another bucket, or deleted."
-    default_hint: "List the bucket's files. A file ID starts with fil_."
+    description: "The bucket has no file with this ID that you may read. It may be in another bucket, deleted, or another user's. A file link answers this for every refusal but expiry."
+    default_hint: "List the bucket's files. A file ID starts with fil_. For a link, sign a new one or check the bucket is public."
     docs_path: "/docs/storage/buckets-files/"
     type: "https://orvano.dev/errors/storage.file_not_found"
   - code: "storage.file_too_large"
@@ -1209,6 +1209,13 @@ errors:
     default_hint: "Upload a file of an allowed type, or add its type to the bucket's allowed_mime_types."
     docs_path: "/docs/storage/buckets-files/"
     type: "https://orvano.dev/errors/storage.mime_type_not_allowed"
+  - code: "storage.permission_denied"
+    status: 403
+    title: "The bucket's rules do not allow this"
+    description: "The bucket's permission rules do not let you make this change, for example deleting a file you may read but not delete, uploading a file owned by another user, or listing a bucket whose rules never let you read."
+    default_hint: "Sign in as a user the rules allow, or change the bucket's rules."
+    docs_path: "/docs/storage/permissions/"
+    type: "https://orvano.dev/errors/storage.permission_denied"
   - code: "storage.unavailable"
     status: 503
     title: "Storage unavailable"
@@ -1223,6 +1230,13 @@ errors:
     default_hint: "Send the file as a form part named file, as FormData or curl -F file=@path do."
     docs_path: "/docs/storage/buckets-files/"
     type: "https://orvano.dev/errors/storage.upload_invalid"
+  - code: "storage.url_expired"
+    status: 403
+    title: "Link expired"
+    description: "The signed file link is past the time in its expires parameter."
+    default_hint: "Ask your app for a new link (file.sign_url). A link lasts at most Storage:SignedUrls:MaxLifetime."
+    docs_path: "/docs/storage/permissions/"
+    type: "https://orvano.dev/errors/storage.url_expired"
   - code: "user.email_missing"
     status: 409
     title: "User has no email"

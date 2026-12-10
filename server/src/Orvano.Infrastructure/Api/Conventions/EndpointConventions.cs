@@ -87,6 +87,20 @@ public sealed class WebSocketMetadata
     }
 }
 
+/// <summary>
+/// Marks a <c>GET</c> whose address a browser opens itself, such as a file link in an <c>&lt;img&gt;</c> tag (spec 0043:
+/// <c>file.serve</c>). The contract keeps it as <c>x-orvano-url: true</c>, and the SDK generator makes no method for it;
+/// the SDKs build the address instead.
+/// </summary>
+public sealed class ServedByUrlMetadata
+{
+    internal static readonly ServedByUrlMetadata Instance = new();
+
+    private ServedByUrlMetadata()
+    {
+    }
+}
+
 /// <summary>The error codes an endpoint can answer, besides the platform codes. The contract lists them (spec 0007).</summary>
 public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Errors);
 
@@ -155,6 +169,17 @@ public static class EndpointConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(WebSocketMetadata.Instance);
+    }
+
+    /// <summary>
+    /// The endpoint is opened by its address alone, as a link (spec 0043): no SDK method wraps it. Only for an endpoint a
+    /// spec names.
+    /// </summary>
+    public static TBuilder ServedByUrl<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(ServedByUrlMetadata.Instance);
     }
 
     /// <summary>Lists the error codes the endpoint can answer. The platform codes are implied.</summary>
