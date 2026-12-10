@@ -75,6 +75,28 @@ public sealed class TransactionsThreadTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(["db.row.created api_key row"], await AuditAsync(owner, project));
     }
 
+    // covers: AC-10
+    [Fact]
+    public async Task A_delete_that_cascades_writes_events_only_for_the_rows_steps_name()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Shop);
+
+        // The items made in this very transaction go with their order by cascade, and only the steps' own rows get events.
+        await client.RunTxAsync(key, project,
+            new { op = "create", table = "orders", @ref = "order", data = new { total = 1 } },
+            new { op = "create_many", table = "order_items", rows = new[] { new Dictionary<string, object> { ["order_id"] = Ref("order"), ["sku"] = "a" }, new Dictionary<string, object> { ["order_id"] = Ref("order"), ["sku"] = "b" } } },
+            new { op = "delete", table = "orders", row_ref = "order" });
+
+        Assert.Empty(await client.ListAsync(key, project, "orders"));
+        Assert.Empty(await client.ListAsync(key, project, "order_items"));
+        Assert.Equal(["db.row.created api_key orders", "db.row.created api_key order_items", "db.row.created api_key order_items", "db.row.deleted api_key orders"],
+            await OutboxAsync(owner, project));
+        Assert.Equal(4, (await AuditAsync(owner, project)).Count);
+    }
+
     // covers: AC-14
     [Fact]
     public async Task Each_transaction_is_measured_once_by_access_and_outcome()

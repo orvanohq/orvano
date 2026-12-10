@@ -1,7 +1,7 @@
 # 0038. Server transactions: one request of ordered row steps, run on the row engine in one tenant transaction and committed once
 
 **Date**: 2026-12-09
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
