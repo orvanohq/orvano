@@ -85,6 +85,50 @@ public sealed class PermissionRules
         return caller.Bypass || (Matches(Delete, caller, owner) && Matches(Read, caller, owner));
     }
 
+    /// <summary>
+    /// Whether no principal in any of the four lists can match <paramref name="caller"/>, for any owner: the resource
+    /// looks missing (spec 0032, AC-25; spec 0043, AC-5). A row's or file's owner is the caller, nobody or another
+    /// user, so trying those three owners covers every one the resource can hold. A bypass caller is never closed out.
+    /// </summary>
+    public bool IsClosedTo(PermissionCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (caller.Bypass)
+        {
+            return false;
+        }
+
+        var owners = OwnersFor(caller);
+        return !new[] { Read, Create, Update, Delete }.Any(list => list.Any(p => owners.Any(o => p.Matches(caller, o))));
+    }
+
+    /// <summary>Whether the rules can ever let <paramref name="caller"/> take <paramref name="action"/> on some row or file.</summary>
+    public bool CanEver(PermissionCaller caller, PermissionAction action)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (caller.Bypass)
+        {
+            return true;
+        }
+
+        var owners = OwnersFor(caller);
+        return action switch
+        {
+            PermissionAction.Read => owners.Any(o => CanRead(caller, o)),
+            PermissionAction.Create => CanCreate(caller, caller.UserId),
+            PermissionAction.Update => owners.Any(o => CanUpdate(caller, o, o)),
+            PermissionAction.Delete => owners.Any(o => CanDelete(caller, o)),
+            _ => false,
+        };
+    }
+
+    // The three owners a row can have as seen by the caller: the caller, nobody and someone else.
+    private static Guid?[] OwnersFor(PermissionCaller caller)
+    {
+        var other = Guid.CreateVersion7();
+        return caller.UserId is { } self ? [self, null, other] : [null, other];
+    }
+
     private static bool Matches(IReadOnlyList<Principal> list, PermissionCaller caller, Guid? owner) => list.Any(p => p.Matches(caller, owner));
 
     private static List<Principal> Normalize(IEnumerable<Principal> principals)

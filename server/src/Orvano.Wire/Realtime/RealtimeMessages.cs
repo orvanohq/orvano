@@ -68,7 +68,7 @@ public sealed record RealtimeEventMessage(string Type, IReadOnlyList<string> Sub
 
 /// <summary>A delivered event. It carries no actor.</summary>
 /// <param name="Id">The event's ID (<c>evt_</c>), the same as in the event log and webhooks.</param>
-/// <param name="Type">The event type, such as <c>db.row.created</c> or <c>db.row.left</c>.</param>
+/// <param name="Type">The event type, such as <c>db.row.created</c>, <c>db.row.left</c> or <c>storage.file.left</c>.</param>
 /// <param name="Topic">The topic, such as <c>db.messages.created</c>.</param>
 /// <param name="OccurredAt">When the change happened.</param>
 /// <param name="Data">The event's data: for rows <c>{table, row}</c>, <c>{table, row, changed}</c> or <c>{table, row: {id}}</c>.</param>

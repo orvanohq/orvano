@@ -12,7 +12,7 @@ using Orvano.Modules.Storage.Persistence;
 namespace Orvano.Modules.Storage.Persistence.Migrations
 {
     [DbContext(typeof(StorageDbContext))]
-    [Migration("20261210063700_InitialStorage")]
+    [Migration("20261210162433_InitialStorage")]
     partial class InitialStorage
     {
         /// <inheritdoc />
@@ -62,6 +62,34 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("public");
 
+                    b.PrimitiveCollection<string[]>("RulesCreate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("rules_create")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.PrimitiveCollection<string[]>("RulesDelete")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("rules_delete")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.PrimitiveCollection<string[]>("RulesRead")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("rules_read")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.PrimitiveCollection<string[]>("RulesUpdate")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("rules_update")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -80,6 +108,8 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                             t.HasCheckConstraint("ck_buckets_max_file_size", "max_file_size > 0");
 
                             t.HasCheckConstraint("ck_buckets_name", "name ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+
+                            t.HasCheckConstraint("ck_buckets_rules", "cardinality(rules_read) <= 50 AND cardinality(rules_create) <= 50 AND cardinality(rules_update) <= 50 AND cardinality(rules_delete) <= 50");
                         });
                 });
 
@@ -147,8 +177,8 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_files_blob_id");
 
-                    b.HasIndex("BucketId")
-                        .HasDatabaseName("ix_files_bucket_id");
+                    b.HasIndex("BucketId", "OwnerId", "Name", "Id")
+                        .HasDatabaseName("ix_files_bucket_id_owner_id_name_id");
 
                     b.HasIndex("ProjectId", "BucketId", "Name", "Id")
                         .HasDatabaseName("ix_files_project_id_bucket_id_name_id");

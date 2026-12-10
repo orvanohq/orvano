@@ -38,6 +38,13 @@ internal sealed class ApiRateLimiter : IDisposable
     public static (string Key, string Tier) Partition(HttpContext context)
     {
         var tenant = context.RequestServices.GetRequiredService<TenantContextHolder>();
+
+        // Spec 0043, AC-15: a file link endpoint reads no credential and counts per address in its own partition.
+        if (context.GetEndpoint()?.Metadata.GetMetadata<FileRateLimitMetadata>() is not null)
+        {
+            return ("files:" + CallerKeys.ForAddress(tenant.ClientIp), Tiers.Files);
+        }
+
         if (!tenant.IsSet)
         {
             return (CallerKeys.ForAddress(tenant.ClientIp), Tiers.Anonymous);
@@ -56,6 +63,7 @@ internal sealed class ApiRateLimiter : IDisposable
     {
         Tiers.Anonymous => settings.Anonymous,
         Tiers.User => settings.User,
+        Tiers.Files => settings.FileUrls,
         _ => settings.Server,
     };
 
@@ -71,6 +79,7 @@ internal sealed class ApiRateLimiter : IDisposable
         public const string User = "user";
         public const string Server = "server";
         public const string Forward = "forward";
+        public const string Files = "files";
     }
 }
 

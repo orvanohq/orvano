@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Net.Http.Headers;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
@@ -50,11 +49,11 @@ internal static partial class FileEndpoints
     private static readonly ErrorDefinition[] UploadErrors =
     [
         ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, StorageErrors.BucketNotFound, StorageErrors.FileTooLarge,
-        StorageErrors.MimeTypeNotAllowed, StorageErrors.UploadInvalid, StorageErrors.Unavailable,
+        StorageErrors.MimeTypeNotAllowed, StorageErrors.UploadInvalid, StorageErrors.Unavailable, StorageErrors.PermissionDenied,
     ];
 
     private const string ListFilesTool = """
-        List the files in one storage bucket, ordered by name, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). prefix keeps only names that start with it, matched literally. Each file shows its ID, name, size in bytes, type, SHA-256, owner and metadata; the bytes are not returned. An agent token without admin gets bucket_not_found until bucket rules exist.
+        List the files in one storage bucket, ordered by name, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). prefix keeps only names that start with it, matched literally. Each file shows its ID, name, size in bytes, type, SHA-256, owner and metadata; the bytes are not returned. An agent token without admin acts under the bucket's rules like a guest: it sees only files the read rule lets guests see, gets bucket_not_found when the rules name nothing it matches, and permission_denied when it may never read.
         """;
 
     /// <summary>The definitions, in the order they map.</summary>
@@ -62,7 +61,7 @@ internal static partial class FileEndpoints
     [
         new("list", "GET", "", ListAsync, false,
             "List a bucket's files ordered by name, optionally only names starting with a prefix.",
-            ReadErrors, b => b.WithCursorLimit(MaxCursorLength)),
+            [.. ReadErrors, StorageErrors.PermissionDenied], b => b.WithCursorLimit(MaxCursorLength)),
         new("upload", "POST", "", UploadAsync, true,
             "Upload a file in one multipart/form-data request: a part named file, and optionally name, metadata (a JSON object) and owner_id.",
             UploadErrors, b => b.Accepts<UploadFileForm>(Multipart, AnyType).WithStreamedBody(maxUploadBody)),
@@ -75,13 +74,15 @@ internal static partial class FileEndpoints
             b => b.Produces<Stream>(StatusCodes.Status200OK, Binary)),
         new("update", "PATCH", "/{file_id}", UpdateAsync, true,
             "Rename a file, replace its metadata or change its owner. Its bytes stay.",
-            [.. ReadErrors, StorageErrors.FileNotFound]),
+            [.. ReadErrors, StorageErrors.FileNotFound, StorageErrors.PermissionDenied]),
         new("replace", "POST", "/{file_id}/content", ReplaceAsync, true,
             "Replace a file's bytes with a multipart/form-data body holding only a part named file. Its ID, name, metadata and owner stay.",
             [.. UploadErrors, StorageErrors.FileNotFound], b => b.Accepts<ReplaceFileForm>(Multipart, AnyType).WithStreamedBody(maxUploadBody)),
+        new("sign_url", "GET", "/{file_id}/url", SignUrlAsync, false, SignUrlSummary,
+            [.. ReadErrors, StorageErrors.FileNotFound]),
         new("delete", "DELETE", "/{file_id}", DeleteAsync, true,
             "Delete a file. Its bytes leave the disk shortly after.",
-            [.. ReadErrors, StorageErrors.FileNotFound]),
+            [.. ReadErrors, StorageErrors.FileNotFound, StorageErrors.PermissionDenied]),
     ];
 
     /// <summary>Maps the <c>client</c> endpoints under <c>/v1/storage/{bucket}/files</c>.</summary>
@@ -150,16 +151,25 @@ internal static partial class FileEndpoints
 
         await using var transaction = await StorageSql.BeginAsync(db, callers, cancellationToken).ConfigureAwait(false);
         var bucket = await BucketEndpoints.FindAsync(db, bucketName, tracked: false, cancellationToken).ConfigureAwait(false);
-        if (bucket is null || !StorageAccess.CanSee(callers.Caller, bucket) || !StorageAccess.CanRead(callers.Caller, bucket, null))
+        if (bucket is null || !StorageAccess.CanSee(callers.Caller, bucket))
         {
             return BucketEndpoints.NotFound(bucketName);
         }
 
+        // Spec 0043, AC-8: the rules filter in SQL, before the page is cut.
+        var scope = StorageAccess.ReadScopeOf(callers.Caller, bucket);
+        if (scope == ReadScope.None)
+        {
+            return FileLookup.Denied($"You may not list the files of the bucket '{bucket.Name}'.");
+        }
+
+        Guid? onlyOwner = scope == ReadScope.Own ? callers.Caller.UserId : null;
         var bucketId = bucket.Id.Value;
         var rows = await db.Files
             .FromSql($"""
                 SELECT * FROM storage.files
                 WHERE bucket_id = {bucketId}
+                  AND ({onlyOwner}::uuid IS NULL OR owner_id = {onlyOwner}::uuid)
                   AND ({afterName}::text IS NULL OR (name, id) > ({afterName}::text COLLATE "C", {afterId}::uuid))
                   AND ({prefix}::text IS NULL OR name ^@ ({prefix}::text COLLATE "C"))
                 ORDER BY name COLLATE "C", id
@@ -223,29 +233,7 @@ internal static partial class FileEndpoints
             return FileLookup.FileNotFound(fileId);
         }
 
-        var key = new Blobs.BlobKey(file.ProjectId, bucket.Id, file.BlobId);
-        Stream? stream;
-        try
-        {
-            stream = await blobs.OpenReadAsync(key, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Blobs.BlobStoreUnavailableException exception)
-        {
-            LogUnreadable(logger, file.Id.ToString(), exception);
-            stream = null;
-        }
-
-        if (stream is null)
-        {
-            LogMissing(logger, file.Id.ToString(), bucket.Name);
-            metrics.Download(StatusCodes.Status503ServiceUnavailable);
-            return StorageErrors.Unavailable.Problem($"The bytes of the file {file.Id} cannot be read right now.");
-        }
-
-        DownloadHeaders.Apply(context.Response, file.Name);
-        metrics.Download(StatusCodes.Status200OK);
-        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(file.Sha256)}\"");
-        return TypedResults.Stream(stream, file.MimeType, fileDownloadName: null, lastModified: file.UpdatedAt, entityTag: etag, enableRangeProcessing: true);
+        return await SendAsync(context, bucket, file, blobs, metrics, logger, DownloadHeaders.CacheControl, cancellationToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The bytes of file {FileId} in bucket {Bucket} are missing from the blob store")]
@@ -262,13 +250,13 @@ internal static class DownloadHeaders
 
     public const string CacheControl = "private, no-cache";
 
-    public static void Apply(HttpResponse response, string name)
+    public static void Apply(HttpResponse response, string name, string cacheControl = CacheControl)
     {
         ArgumentNullException.ThrowIfNull(response);
         var headers = response.Headers;
         headers.ContentDisposition = FileNames.ContentDisposition(name);
         headers.XContentTypeOptions = "nosniff";
         headers.ContentSecurityPolicy = ContentSecurityPolicy;
-        headers.CacheControl = CacheControl;
+        headers.CacheControl = cacheControl;
     }
 }

@@ -21,6 +21,9 @@ internal static class RowEvents
 /// <summary>The file event types the <c>storage.{bucket}</c> channel delivers (spec 0042, AC-14).</summary>
 internal static class FileEvents
 {
+    /// <summary>Sent in place of <c>storage.file.updated</c> to a subscriber that could read the file before an owner move and cannot after it (spec 0043, AC-16).</summary>
+    public const string LeftType = "storage.file.left";
+
     public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         StoredFileCreated.Type, StoredFileUpdated.Type, StoredFileDeleted.Type,
@@ -152,7 +155,9 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
     /// <summary>
     /// A file event, to the subscriptions on its bucket (the envelope's <c>resource</c>) whose caller may read the file
     /// under the bucket's rules. Created sends <c>{file}</c>, updated <c>{file, content_replaced}</c> (never the old
-    /// owner), deleted only <c>{file_id, bucket, bucket_id}</c>.
+    /// owner), deleted only <c>{file_id, bucket, bucket_id}</c>. An owner move sends <c>storage.file.left</c> with
+    /// <c>{file_id, bucket, bucket_id}</c> instead to a subscriber that could read the file under its old owner and cannot
+    /// under its new one (spec 0043, AC-16), as <c>db.row.left</c> does for rows.
     /// </summary>
     public void DeliverFile(ProjectEntry entry, ProjectRules rules, RecordedEvent recorded)
     {
@@ -168,7 +173,16 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
 
         rules.Buckets.TryGetValue(bucket, out var bucketRules);
         var ownerKnown = TryOwner(file, "owner_id", out var owner);
+        var oldOwnerKnown = false;
+        Guid? oldOwner = null;
+        if (envelope.Type == StoredFileUpdated.Type && payload.TryGetProperty("old_owner_id", out var oldOwnerElement))
+        {
+            oldOwnerKnown = TryOwnerValue(oldOwnerElement, out oldOwner);
+        }
+
+        var moved = ownerKnown && oldOwnerKnown && oldOwner != owner;
         var accepted = new Dictionary<RealtimeConnection, List<Subscription>>();
+        var left = new Dictionary<RealtimeConnection, List<Subscription>>();
         foreach (var candidate in candidates)
         {
             var caller = candidate.Connection.Caller;
@@ -182,6 +196,10 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
             {
                 Add(accepted, candidate);
             }
+            else if (moved && bucketRules is not null && bucketRules.CanRead(permission, oldOwner))
+            {
+                Add(left, candidate);
+            }
             else
             {
                 metrics.Refused("rules");
@@ -191,6 +209,12 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
         if (accepted.Count > 0)
         {
             Send(accepted, recorded.Position, FileBody(envelope, bucket, file), "storage");
+        }
+
+        if (left.Count > 0)
+        {
+            var body = Body(envelope, FileEvents.LeftType, EventTopic.Of(FileEvents.LeftType, bucket), ShortFile(bucket, file), truncated: null);
+            Send(left, recorded.Position, body, "storage");
         }
     }
 

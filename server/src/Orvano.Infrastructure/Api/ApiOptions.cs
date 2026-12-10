@@ -52,6 +52,9 @@ public sealed class RateLimitOptions
 
     /// <summary>Requests per window for an API key, an agent or the system.</summary>
     public int Server { get; set; } = 3000;
+
+    /// <summary>File link requests per window, counted by address apart from the anonymous budget (spec 0043).</summary>
+    public int FileUrls { get; set; } = 1200;
 }
 
 /// <summary>The <c>Api:Idempotency</c> settings.</summary>
@@ -94,6 +97,7 @@ internal sealed class ApiOptionsValidator : IValidateOptions<ApiOptions>
         var limits = options.RateLimits;
         Range(errors, "Api:RateLimits:Window", limits.Window, TimeSpan.FromSeconds(1), TimeSpan.FromHours(1));
         Range(errors, "Api:RateLimits:Anonymous", limits.Anonymous, 1, 1_000_000);
+        Range(errors, "Api:RateLimits:FileUrls", limits.FileUrls, 1, 1_000_000);
         Range(errors, "Api:RateLimits:User", limits.User, 1, 1_000_000);
         Range(errors, "Api:RateLimits:Server", limits.Server, 1, 1_000_000);
 

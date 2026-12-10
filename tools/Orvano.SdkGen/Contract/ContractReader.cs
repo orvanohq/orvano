@@ -42,7 +42,7 @@ internal sealed partial class ContractReader
     private static readonly HashSet<string> OperationKeys =
     [
         "operationId", "summary", "description", "tags", "x-orvano-sdk", "x-orvano-errors", "x-orvano-role", "x-orvano-scope", "x-orvano-agent-scope", "x-mcp",
-        "x-orvano-websocket", "security", "parameters", "requestBody", "responses",
+        "x-orvano-websocket", "x-orvano-url", "security", "parameters", "requestBody", "responses",
     ];
 
     private static readonly HashSet<string> HintKeys = ["group", "method", "surface", "pagination", "idempotency_key", "dry_run", "secret_response"];
@@ -435,6 +435,17 @@ internal sealed partial class ContractReader
             if (websocket is not JsonValue flag || !flag.TryGetValue<bool>(out var on) || !on)
             {
                 Problem(_openApi, pointer + "/x-orvano-websocket", "x-orvano-websocket must be true when present.");
+            }
+
+            return null;
+        }
+
+        // A link a browser opens by its address (spec 0043: file.serve): the SDKs build the address, no method fetches it.
+        if (operation["x-orvano-url"] is { } link)
+        {
+            if (link is not JsonValue flag || !flag.TryGetValue<bool>(out var on) || !on)
+            {
+                Problem(_openApi, pointer + "/x-orvano-url", "x-orvano-url must be true when present.");
             }
 
             return null;

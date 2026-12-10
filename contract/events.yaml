@@ -418,7 +418,7 @@ events:
       additionalProperties: false
   - type: "bucket.created"
     summary: "A bucket was created"
-    description: "Sent when a storage bucket is created, with its name, size limit, allowed types and public flag."
+    description: "Sent when a storage bucket is created, with its name, size limit, allowed types, public flag and rules."
     resource: null
     payload:
       type: "object"
@@ -436,12 +436,38 @@ events:
             type: "string"
         public:
           type: "boolean"
+        rules:
+          type: "object"
+          properties:
+            read:
+              type: "array"
+              items:
+                type: "string"
+            create:
+              type: "array"
+              items:
+                type: "string"
+            update:
+              type: "array"
+              items:
+                type: "string"
+            delete:
+              type: "array"
+              items:
+                type: "string"
+          required:
+            - "read"
+            - "create"
+            - "update"
+            - "delete"
+          additionalProperties: false
       required:
         - "bucket_id"
         - "name"
         - "max_file_size"
         - "allowed_mime_types"
         - "public"
+        - "rules"
       additionalProperties: false
   - type: "bucket.deleted"
     summary: "A bucket was deleted"
@@ -464,7 +490,7 @@ events:
       additionalProperties: false
   - type: "bucket.updated"
     summary: "A bucket changed"
-    description: "Sent when a bucket's size limit, allowed types or public flag change, with the settings after the change. Files already stored are not checked again."
+    description: "Sent when a bucket's size limit, allowed types, public flag or rules change, with the settings after the change. Files already stored are not checked again."
     resource: null
     payload:
       type: "object"
@@ -482,12 +508,38 @@ events:
             type: "string"
         public:
           type: "boolean"
+        rules:
+          type: "object"
+          properties:
+            read:
+              type: "array"
+              items:
+                type: "string"
+            create:
+              type: "array"
+              items:
+                type: "string"
+            update:
+              type: "array"
+              items:
+                type: "string"
+            delete:
+              type: "array"
+              items:
+                type: "string"
+          required:
+            - "read"
+            - "create"
+            - "update"
+            - "delete"
+          additionalProperties: false
       required:
         - "bucket_id"
         - "name"
         - "max_file_size"
         - "allowed_mime_types"
         - "public"
+        - "rules"
       additionalProperties: false
   - type: "cli_login.approved"
     summary: "A CLI sign in was approved"

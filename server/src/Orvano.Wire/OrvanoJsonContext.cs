@@ -110,6 +110,7 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(BucketId))]
 [JsonSerializable(typeof(FileId))]
 [JsonSerializable(typeof(BucketCreated))]
+[JsonSerializable(typeof(BucketRulesEvent))]
 [JsonSerializable(typeof(BucketUpdated))]
 [JsonSerializable(typeof(BucketDeleted))]
 [JsonSerializable(typeof(StoredFileCreated))]

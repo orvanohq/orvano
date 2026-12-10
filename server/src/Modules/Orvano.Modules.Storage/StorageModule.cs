@@ -68,6 +68,7 @@ public static class StorageModule
         BucketEndpoints.Map(buckets);
         FileEndpoints.MapManagement(buckets, maxUploadBody);
         FileEndpoints.MapClient(v1, maxUploadBody);
+        FileEndpoints.MapServe(v1);
         return v1;
     }
 }

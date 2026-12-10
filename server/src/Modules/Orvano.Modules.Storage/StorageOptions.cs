@@ -23,8 +23,21 @@ internal sealed class StorageOptions
     /// <summary>Buckets one project may hold: 1 to 10,000, default 100.</summary>
     public int MaxBucketsPerProject { get; set; } = 100;
 
+    /// <summary>Signed file links (spec 0043).</summary>
+    public SignedUrlOptions SignedUrls { get; set; } = new();
+
     /// <summary>A new bucket's <c>max_file_size</c> when the create names none: the smaller of 50 MiB and <see cref="MaxFileSize"/>.</summary>
     public long DefaultBucketFileSize => Math.Min(50 * MiB, MaxFileSize);
+}
+
+/// <summary>The <c>Storage:SignedUrls</c> settings (spec 0043, "Configuration required").</summary>
+internal sealed class SignedUrlOptions
+{
+    /// <summary>A link's lifetime when <c>expires_in</c> is left out: 1 minute to <see cref="MaxLifetime"/>, default 1 hour.</summary>
+    public TimeSpan DefaultLifetime { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>The longest lifetime a link may ask for: 1 minute to 30 days, default 7 days.</summary>
+    public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromDays(7);
 }
 
 /// <summary>Checks the <c>Storage</c> settings.</summary>
@@ -52,6 +65,16 @@ internal sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
         if (options.MaxBucketsPerProject is < 1 or > 10_000)
         {
             errors.Add("The setting Storage:MaxBucketsPerProject must be between 1 and 10000.");
+        }
+
+        var links = options.SignedUrls;
+        if (links.MaxLifetime < TimeSpan.FromMinutes(1) || links.MaxLifetime > TimeSpan.FromDays(30) || links.MaxLifetime.Ticks % TimeSpan.TicksPerSecond != 0)
+        {
+            errors.Add("The setting Storage:SignedUrls:MaxLifetime must be whole seconds between 00:01:00 (1 minute) and 30.00:00:00 (30 days).");
+        }
+        else if (links.DefaultLifetime < TimeSpan.FromMinutes(1) || links.DefaultLifetime > links.MaxLifetime || links.DefaultLifetime.Ticks % TimeSpan.TicksPerSecond != 0)
+        {
+            errors.Add("The setting Storage:SignedUrls:DefaultLifetime must be whole seconds between 00:01:00 (1 minute) and Storage:SignedUrls:MaxLifetime.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
