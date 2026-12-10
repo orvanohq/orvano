@@ -99,6 +99,8 @@ export type OrvanoErrorCode =
   | "console.not_built"
   /** No such column */
   | "db.column_not_found"
+  /** The row no longer matches the filter */
+  | "db.condition_failed"
   /** The table's rules do not allow this */
   | "db.permission_denied"
   /** The query took too long */

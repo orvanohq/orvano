@@ -35,13 +35,13 @@ internal sealed partial class TransactionRunner(
         int? committed = null;
         try
         {
+            var caller = requests.Caller;
+            access = caller.Bypass ? "bypass" : "rules";
             CheckQuery(context.Request.Query);
             using var document = RowBody.Parse(BodyOf(context), TransactionBody.Options);
             var steps = TransactionBody.Read(document.RootElement);
             TransactionBody.CheckNames(steps);
 
-            var caller = requests.Caller;
-            access = caller.Bypass ? "bypass" : "rules";
             var limit = options.Value.Transactions.Timeout;
             using var deadline = new CancellationTokenSource(limit, time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, deadline.Token);
@@ -102,7 +102,7 @@ internal sealed partial class TransactionRunner(
                 // never through RowErrors.Map.
                 TimedOut(logger, opened?.ToString() ?? "", steps.Count, current?.Index ?? -1);
                 throw new ApiException(DatabaseErrors.QueryTimeout,
-                    $"The transaction passed its time limit of {limit.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} seconds, so nothing changed.");
+                    $"The transaction passed its time limit of {limit.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} {(limit == TimeSpan.FromSeconds(1) ? "second" : "seconds")}, so nothing changed.");
             }
         }
         catch (ApiException exception)

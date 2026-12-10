@@ -486,6 +486,14 @@ public static class ContractCases
             ["table_row.create_many"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/tables/posts/rows/bulk", admin, project, new { rows = new[] { new { title = "Second" } } }), ct),
             ["table_row.update"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Patch, $"/v1/db/tables/posts/rows/{row}", admin, project, new { title = "First!" }), ct),
             ["table_row.delete"] = async (c, ct) => await RowTwinCaseAsync(c, (admin, project, row) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/db/tables/posts/rows/{row}", admin, project), ct),
+            ["transaction.run"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/transactions", key, project, new
+            {
+                steps = new object[]
+                {
+                    new { op = "create", table = "posts", data = new { title = "Second" } },
+                    new { op = "update", table = "posts", row_id = row, data = new { title = "First!" }, filter = "title.eq.First" },
+                },
+            }), ct),
             ["email_message.list"] = EmailMessageCaseAsync,
             ["account_email.list"] = AccountEmailCaseAsync,
             ["account.send_password_reset"] = async (c, ct) =>

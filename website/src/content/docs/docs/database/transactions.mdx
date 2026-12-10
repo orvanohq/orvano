@@ -1,0 +1,162 @@
+---
+title: Transactions
+description: Run up to 100 row changes across your tables in one request from your server, so all of them happen or none does.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A transaction sends several row changes in one request: create an order, add its items, lower a product's stock and clear the cart. Orvano runs them in order inside one Postgres transaction and commits once. If any step fails, nothing of it stays: no row, no event, no audit row.
+
+Transactions are for your server. Call them with a server API key or an agent token, never from an app. If an app needs an atomic change, have it call your own backend, which then runs the transaction.
+
+<Sample file="typescript/run-transaction.ts" />
+
+## The request
+
+`POST /v1/db/transactions` with `Orvano-Project` and a body of 1 to 100 steps:
+
+```json
+{
+  "steps": [
+    {
+      "op": "create",
+      "table": "orders",
+      "ref": "order",
+      "data": { "total": 40 }
+    },
+    {
+      "op": "create_many",
+      "table": "order_items",
+      "rows": [
+        { "order_id": { "$ref": "order" }, "sku": "lamp" },
+        { "order_id": { "$ref": "order" }, "sku": "bulb" }
+      ]
+    },
+    {
+      "op": "update",
+      "table": "products",
+      "row_id": "0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b",
+      "data": { "stock": 4 },
+      "filter": "stock.eq.5"
+    },
+    {
+      "op": "delete",
+      "table": "carts",
+      "row_id": "0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5c"
+    }
+  ]
+}
+```
+
+Each step names its `op` and `table`, plus only the fields its op takes:
+
+| `op`          | Takes                                                      | Does                                   |
+| ------------- | ---------------------------------------------------------- | -------------------------------------- |
+| `create`      | `data`, optional `ref` and `select`                        | Creates one row                        |
+| `create_many` | `rows` (1 to 1,000 objects), optional `select`             | Creates the rows in the order you sent |
+| `update`      | `row_id` or `row_ref`, `data`, optional `filter`, `select` | Changes the columns you send           |
+| `delete`      | `row_id` or `row_ref`, optional `filter`                   | Deletes one row                        |
+
+Values, `select` and `filter` follow the [Rows API](/docs/database/rows/) exactly: the same types, the same grammar, the same limits. A step with a key its op does not take is refused as `request.unknown_field`.
+
+## The result
+
+`200` with one result per step, in step order:
+
+```json
+{
+  "results": [
+    {
+      "op": "create",
+      "table": "orders",
+      "row": { "id": "…", "total": 40 },
+      "rows": null
+    },
+    {
+      "op": "create_many",
+      "table": "order_items",
+      "rows": [{ "id": "…" }, { "id": "…" }],
+      "row": null
+    },
+    {
+      "op": "update",
+      "table": "products",
+      "row": { "id": "…", "stock": 4 },
+      "rows": null
+    },
+    { "op": "delete", "table": "carts", "row": { "id": "…" }, "rows": null }
+  ]
+}
+```
+
+`create` and `update` answer `row`, `create_many` answers `rows`, and `delete` answers `row` with the ID only.
+
+## Refs: link steps together
+
+A row you create in one step often belongs to a row you create in an earlier one. Give the earlier `create` step a `ref`, a lowercase name, and point at it later:
+
+- `{"$ref": "order"}` as the whole value of a `relation` column, in `data` or in a `rows` object. The step named must be an earlier `create` on the table the column points to.
+- `row_ref: "order"` on an `update` or `delete` step, instead of `row_id`. The step named must be an earlier `create` on the same table.
+
+Refs work nowhere else: in a `json` column `{"$ref": "order"}` is stored as written, and a `filter` is never searched for them. A `create_many` row cannot be named.
+
+## Guard a change with `filter`
+
+A transaction has no reads and no arithmetic, so you cannot say "stock minus one". Read the value first, then guard the change: `filter: "stock.eq.5"` on the update means "only if the stock is still 5". Postgres checks the filter on the newest version of the row when it locks it, so two servers can never both take the last item.
+
+When the filter no longer matches, the whole transaction rolls back and answers `409` `db.condition_failed`: someone changed the row first. Read it again and try once more. A row that does not exist answers `404` `db.row_not_found`, and under rules a row you may not change answers `403` `db.permission_denied`.
+
+## When a step fails
+
+The answer is the failing step's problem, and it names the step, counting from 0:
+
+```json
+{
+  "code": "db.unique_violation",
+  "status": 409,
+  "detail": "Step 1 (create_many order_items): …",
+  "errors": [
+    {
+      "in": "body",
+      "field": "steps[1].rows[0].sku",
+      "code": "unique",
+      "detail": "…"
+    }
+  ]
+}
+```
+
+Fields are named under the step (`steps[1].data.title`, `steps[1].rows[0].sku`, `steps[2].filter[0]`). A problem with no field of its own gets one entry on `steps[i]` with the code `step_failed`.
+
+The whole body is checked before any row statement runs, in this order, and the first kind that fails answers every failure of its kind at once: bad JSON, unknown keys, the shape of each step (ops, IDs, refs, limits), missing tables, writes the rules can never allow, unknown columns, and finally the values. So a body with a typo never half runs.
+
+## Limits and the time limit
+
+- 1 to 100 steps, and at most 1,000 rows in all (a `create`, `update` or `delete` counts 1, a `create_many` its row count).
+- The Rows API's limits on each `filter` and `select`, and the 1 MiB body limit.
+- The whole run has a time limit, `Database:Transactions:Timeout` (1 second to 2 minutes, 30 seconds by default). Past it the answer is `503` `db.query_timeout` and nothing changed.
+- Waiting too long for a row another request holds, or a deadlock, answers `409` `db.row_locked`. Retry with the same `Idempotency-Key`.
+
+Each step sees what earlier steps did, and rows other requests committed before the step started (Postgres's `READ COMMITTED`). Rows you read before the transaction can change under you, which is what the `filter` guard is for.
+
+## Who may call it
+
+| Caller                                        | Answer                                                                                             |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A server key with `database.write`            | Runs every step; rules do not apply, so you may set `owner_id`                                     |
+| An agent token with `database.write`          | Runs under the table rules, or bypasses them with `admin`; the issuer must be at least a developer |
+| A key or agent token without `database.write` | `403` `auth.scope_required`                                                                        |
+| An app user's access token, a console session | `403` `auth.forbidden`                                                                             |
+| No credential                                 | `401` `auth.required`                                                                              |
+
+Under rules each step gets the same checks as the Rows API: a table closed to the caller looks missing, and a change the rules never allow is refused before any statement runs.
+
+## Dry runs and retries
+
+`Orvano-Dry-Run: true` runs every step and rolls back, answering what the transaction would return with every event it would write. `Idempotency-Key` makes a retry safe: the same key answers the first result without running again. A saved answer larger than the server's limit is kept without its body, and a replay then answers `409` `idempotency.response_unavailable`; send `select: "id"` on big steps to keep answers small.
+
+## Events and audit rows
+
+Every row change writes its `db.row.created`, `db.row.updated` or `db.row.deleted` event and audit row, in step order, exactly like the Rows API. All rows a transaction creates or changes get the same `created_at` and `updated_at`. Rows a `delete` removes by `cascade` or `set_null` write no event, as in the Rows API.
+
+A table's rules are read once, when the transaction starts. A rules change applied while a transaction runs takes effect for the next one.

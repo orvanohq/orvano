@@ -7,6 +7,8 @@
 
 > Amended 2026-12-09 by [spec 0037](../0037-table-editor/index.md): handed row 33 is done. The console's Rows tab reads and changes rows through the `table_row.*` twins (members skip the rules) and builds the same `filter`, `sort` and `select` strings.
 
+> Amended 2026-12-09 by [spec 0038](../0038-server-transactions/index.md): handed row 32 is done. `RowEngine.CreateAsync` takes the IDs a transaction made, `UpdateAsync` and `DeleteAsync` take a guard filter, and the checks `RowRequests.RunAsync` runs are shared with `TransactionRunner`. A `json` value nests at most 32 levels, not 64: a 64 level value passed the check, then failed as a `500` in the read back, the event payload and the response.
+
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): handed row 37 is done: the SDK builders send this spec's `filter`, `sort`, `select`, `limit` and `cursor` through `row.*`, with one encoding rule per value kind.
 
 ## Summary

@@ -54,6 +54,19 @@ public sealed class TransactionBodyUnitTests
         Assert.Equal("A delete step takes op, table, row_id, row_ref, filter.", e.Hint);
     }
 
+    [Fact]
+    public void An_optional_field_sent_as_null_counts_as_left_out() // covers: AC-2
+    {
+        var steps = Read("""{"steps":[{"op":"update","table":"a","ref":null,"row_id":"0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b","row_ref":null,"data":{"x":1},"rows":null,"filter":null,"select":null}]}""");
+
+        var step = Assert.Single(steps);
+        Assert.Null(step.Filter);
+        Assert.Null(step.Select);
+        Assert.Null(step.Ref);
+        Assert.Equal(["steps[0].data required"], Fields(Refused("""{"steps":[{"op":"create","table":"a","data":null}]}""")));
+        Assert.Equal(["steps[0].op invalid_value"], Fields(Refused("""{"steps":[{"op":null,"table":"a"}]}""")));
+    }
+
     [Theory]
     [InlineData("""{}""", "steps required")]
     [InlineData("""{"steps":{}}""", "steps invalid_type")]

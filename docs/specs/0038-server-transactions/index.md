@@ -265,7 +265,7 @@ Tracer Bullet: one thin transaction end to end first, then every op and rule, th
 
 ## Follow-up
 
-- [ ] Amend `docs/design/spec.md` (Transactions bullet), specs 0006 and 0032 as in *Where this spec changes earlier documents* (in `/develop`'s close)
-- [ ] Add the five Deferred items to the Database scope
+- [x] Amend `docs/design/spec.md` (Transactions bullet), specs 0006 and 0032 as in *Where this spec changes earlier documents* (in `/develop`'s close)
+- [x] Add the five Deferred items to the Database scope
 - [x] Cross check (another model) applied: the cancel decided by token and a commit that takes none, the field mapping under `steps[i]`, the `MaxJsonDepth + 6` parse depth, refs to rows this transaction made skipping the readability check, IDs sorted across steps, the three argument `CanUpdate`, `ref` and `$ref` codes pinned, the generated SDK names and the `DbTransactionOp` enum, the table name kept out of a hostile `detail`, the transaction limit winning over statement and lock timeouts, update results always readable, the best effort `409` decision, the replay rule, the issuer and session checks pinned, the routing changes for user tokens and guests, one `created_at` per transaction and cascades without events, metrics never counted twice, name checks before the transaction opens, the rules change gap
 - [ ] `/sync`: the `Transactions/` folder and the shared front in `server/AGENTS.md`, the `transaction` server service in `sdks/AGENTS.md` if it needs a line

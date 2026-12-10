@@ -36,12 +36,12 @@ Several writes that succeed or fail together, for server keys and functions only
 **Done when:** `POST /v1/db/transactions` runs several writes atomically; a failed step rolls back all of them; client tokens are refused.
 Spec [0038](../specs/0038-server-transactions/index.md) · code in `server/src/Modules/Orvano.Modules.Database/Transactions/`
 - [x] Design it (spec): `/architect server transactions`
-- [ ] Build it: `/develop server transactions`
-  - [ ] The thread: `transaction.run` with create steps, made IDs, the shared front, one commit and the step naming (AC-1, AC-3, AC-4, AC-10)
-  - [ ] Every op, refs, the order of checks and the limits (AC-2, AC-5, AC-6, AC-9)
-  - [ ] The `filter` guard and `db.condition_failed` (AC-7)
-  - [ ] Bounds and access: the time limit, locks, the access matrix, dry run, idempotency, routing, isolation, metrics (AC-8, AC-11 to AC-13)
-  - [ ] Close: contract and SDKs, SDK integration tests, docs, amendments (AC-14)
+- [x] Build it: `/develop server transactions`
+  - [x] The thread: `transaction.run` with create steps, made IDs, the shared front, one commit and the step naming (AC-1, AC-3, AC-4, AC-10)
+  - [x] Every op, refs, the order of checks and the limits (AC-2, AC-5, AC-6, AC-9)
+  - [x] The `filter` guard and `db.condition_failed` (AC-7)
+  - [x] Bounds and access: the time limit, locks, the access matrix, dry run, idempotency, routing, isolation, metrics (AC-8, AC-11 to AC-13)
+  - [x] Close: contract and SDKs, SDK integration tests, docs, amendments (AC-14)
 - [ ] Verify it: `/check verify server transactions`
 - [ ] Test it: `/test server transactions`
 

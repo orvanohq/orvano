@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
 using static Orvano.IntegrationTests.PermissionTestSupport;
@@ -71,5 +73,48 @@ public sealed class TransactionsThreadTests(PostgresFixture postgres) : IClassFi
         Assert.Single(await client.ListAsync(key, project, "order_items"));
         Assert.Equal(["db.row.created api_key order_items"], await OutboxAsync(owner, project));
         Assert.Equal(["db.row.created api_key row"], await AuditAsync(owner, project));
+    }
+
+    // covers: AC-14
+    [Fact]
+    public async Task Each_transaction_is_measured_once_by_access_and_outcome()
+    {
+        var measured = new ConcurrentBag<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name.StartsWith("orvano.db.", StringComparison.Ordinal))
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => measured.Add(instrument.Name == "orvano.db.transactions.steps"
+            ? $"{instrument.Name} {value}"
+            : instrument.Name + string.Concat(tags.ToArray().OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $" {t.Key}={t.Value}"))));
+        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+            measured.Add(instrument.Name + (value >= 0 ? string.Concat(tags.ToArray().OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $" {t.Key}={t.Value}")) : " negative")));
+        listener.Start();
+
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Shop);
+        var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: ["database.read", "database.write"]);
+
+        var marker = Guid.NewGuid().ToString("N")[..8];
+        await client.RunTxAsync(key, project,
+            new { op = "create", table = "orders", data = new { total = 1 } },
+            new { op = "create_many", table = "order_items", rows = new[] { new { sku = marker + "a" }, new { sku = marker + "b" } } },
+            new { op = "create", table = "orders", data = new { total = 2 } });
+        await client.TxProblemAsync(key, project, HttpStatusCode.BadRequest, "request.validation_failed", new { op = "upsert", table = "orders" });
+        await client.TxProblemAsync(agent, project, HttpStatusCode.NotFound, "db.table_not_found", new { op = "delete", table = "orders", row_id = "0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b" });
+
+        Assert.Contains("orvano.db.transactions.requests access=bypass outcome=ok", measured);
+        Assert.Contains("orvano.db.transactions.duration access=bypass outcome=ok", measured);
+        Assert.Contains("orvano.db.transactions.steps 3", measured);
+        Assert.Contains("orvano.db.transactions.requests access=bypass outcome=invalid", measured);
+        Assert.Contains("orvano.db.transactions.requests access=rules outcome=not_found", measured);
+        Assert.DoesNotContain("orvano.db.transactions.duration negative", measured);
+        Assert.DoesNotContain(measured, m => m.StartsWith("orvano.db.rows.requests", StringComparison.Ordinal));
     }
 }

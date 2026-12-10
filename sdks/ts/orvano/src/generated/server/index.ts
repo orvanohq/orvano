@@ -7,6 +7,7 @@ import { ContractService } from "../client/services/contract.ts";
 import { RowService } from "../client/services/row.ts";
 import { AgentTokenServerService } from "./services/agent-token.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
+import { TransactionServerService } from "./services/transaction.ts";
 import { UserServerService } from "./services/user.ts";
 
 export * from "../client/services/auth.ts";
@@ -14,6 +15,7 @@ export * from "../client/services/contract.ts";
 export * from "../client/services/row.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
+export * from "./services/transaction.ts";
 export * from "./services/user.ts";
 export type * from "../client/models.ts";
 export type * from "./errors.ts";
@@ -25,6 +27,7 @@ export type ServerServices = {
   readonly apiKey: ApiKeyServerService;
   readonly auth: AuthService;
   readonly contract: ContractService;
+  readonly transaction: TransactionServerService;
   readonly row: RowService;
   readonly user: UserServerService;
 };
@@ -36,6 +39,7 @@ export function createServerServices(transport: Transport): ServerServices {
     apiKey: new ApiKeyServerService(transport),
     auth: new AuthService(transport),
     contract: new ContractService(transport),
+    transaction: new TransactionServerService(transport),
     row: new RowService(transport),
     user: new UserServerService(transport),
   };

@@ -523,6 +523,13 @@ errors:
     default_hint: "Fix the column names, or read the table's columns with GET /v1/db/tables/{table}."
     docs_path: "/docs/database/rows/"
     type: "https://orvano.dev/errors/db.column_not_found"
+  - code: "db.condition_failed"
+    status: 409
+    title: "The row no longer matches the filter"
+    description: "A transaction step's filter did not match the row when the step locked it: another change got there first, so the whole transaction rolled back. The row exists and you may change it."
+    default_hint: "Read the row again, then send the transaction with the values you read in filter."
+    docs_path: "/docs/database/transactions/"
+    type: "https://orvano.dev/errors/db.condition_failed"
   - code: "db.confirmation_required"
     status: 422
     title: "Confirm what this migration drops"

@@ -132,7 +132,8 @@ internal static class TypeNames
         "BrowserSessionState", "BrowserTab", "CallOptions", "CallSignal", "ChangePasswordRequest", "ClientIpOption", "ClientOptions",
         "ClientServices", "ColumnKind", "CompareColumn", "ContractService", "CookieReader", "CookieWriter", "CreateUserRequest",
         "CreateUserSessionRequest", "Credential", "CredentialHeaders", "Credentials", "CurrentAgentToken", "CurrentUserSession", "DbClient",
-        "DbQuery", "DbRow", "DbRowBulkInsert", "DbRowBulkResult", "DbRowCount", "DirectSender", "DryRunEffects", "DryRunEvent", "DryRunFile",
+        "DbQuery", "DbRow", "DbRowBulkInsert", "DbRowBulkResult", "DbRowCount", "DbTransactionOp", "DbTransactionRequest", "DbTransactionResult",
+        "DbTransactionStep", "DbTransactionStepResult", "DirectSender", "DryRunEffects", "DryRunEvent", "DryRunFile",
         "DryRunResult", "EmailLinkInput", "EmailLinkResult", "EqColumn", "ErrorCatalogDocument", "ErrorCatalogEntry", "ErrorCode",
         "EventCatalogDocument", "EventCatalogEntry", "FieldProblem", "FilterValue", "Forwarding", "GenericDatabase", "GenericTable", "HeaderSource",
         "HttpTransport", "IdTokenSignInRequest", "Jwks", "KeptVerifier", "KeyCredentials", "LinkResults", "MagicLinkSignInRequest",
@@ -150,7 +151,7 @@ internal static class TypeNames
         "SendEmailVerificationRequest", "SendMagicLinkRequest", "SendPasscodeRequest", "ServerClient", "ServerServices", "ServerSession",
         "ServerSessionState", "SessionCookieOptions", "SessionEvent", "SessionManager", "SessionManagerOptions", "SessionState", "SessionStorage",
         "SessionStore", "SignOutReason", "SortColumn", "StartOAuthOptions", "StartOAuthRequest", "TableOf", "TableQuery", "TextColumn", "TokenAnswer",
-        "TokenPair", "Transport", "TransportOptions", "UpdateUserRequest", "User", "UserId", "UserIdentity", "UserIdentityId", "UserListParams",
+        "TokenPair", "TransactionServerDryRun", "TransactionServerService", "Transport", "TransportOptions", "UpdateUserRequest", "User", "UserId", "UserIdentity", "UserIdentityId", "UserListParams",
         "UserListSessionsParams", "UserServerDryRun", "UserServerService", "UserSession", "UserSessionId", "UserTokens", "ValueOf",
         "VerifyEmailRequest", "WriteOptions",
     ];

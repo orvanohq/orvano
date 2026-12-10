@@ -7,6 +7,7 @@ import '../client/services/contract.dart';
 import '../client/services/row.dart';
 import 'services/agent_token.dart';
 import 'services/api_key.dart';
+import 'services/transaction.dart';
 import 'services/user.dart';
 
 export '../client/models.dart';
@@ -17,6 +18,7 @@ export 'errors.dart';
 export 'models.dart';
 export 'services/agent_token.dart';
 export 'services/api_key.dart';
+export 'services/transaction.dart';
 export 'services/user.dart';
 
 /// The server services, one per group. The hand written clients extend it.
@@ -27,6 +29,7 @@ base class ServerServices {
         apiKey = ApiKeyServerService(transport),
         auth = AuthService(transport),
         contract = ContractService(transport),
+        transaction = TransactionServerService(transport),
         row = RowService(transport),
         user = UserServerService(transport);
 
@@ -37,6 +40,8 @@ base class ServerServices {
   final AuthService auth;
 
   final ContractService contract;
+
+  final TransactionServerService transaction;
 
   final RowService row;
 

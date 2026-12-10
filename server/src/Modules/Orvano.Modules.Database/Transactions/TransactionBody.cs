@@ -211,7 +211,8 @@ internal static partial class TransactionBody
                 {
                     var op = step.TryGetProperty("op", out var opValue) && opValue.ValueKind == JsonValueKind.String ? TransactionStep.OpOf(opValue.GetString()) : null;
                     var takes = op is { } known ? KeysOf(known) : Known;
-                    foreach (var property in step.EnumerateObject().Where(p => !takes.Contains(p.Name, StringComparer.Ordinal)))
+                    foreach (var property in step.EnumerateObject().Where(p => !takes.Contains(p.Name, StringComparer.Ordinal)
+                        && !(p.Value.ValueKind == JsonValueKind.Null && Known.Contains(p.Name, StringComparer.Ordinal))))
                     {
                         var isKnown = Known.Contains(property.Name, StringComparer.Ordinal);
                         Add(unknown, new FieldError("body", $"steps[{index}].{Shorten(property.Name)}", "unknown_field",
@@ -229,6 +230,10 @@ internal static partial class TransactionBody
             throw WalkFailures.UnknownProblem(unknown, hint);
         }
     }
+
+    // An optional field sent as null counts as left out (the contract's optional fields are nullable, spec 0038).
+    private static bool Present(JsonElement element, string key, out JsonElement value) =>
+        element.TryGetProperty(key, out value) && value.ValueKind != JsonValueKind.Null;
 
     private static string[] KeysOf(DbTransactionOp op) => op switch
     {
@@ -353,7 +358,7 @@ internal static partial class TransactionBody
                 break;
 
             case DbTransactionOp.CreateMany:
-                if (!element.TryGetProperty("rows", out rows))
+                if (!Present(element, "rows", out rows))
                 {
                     Add(errors, new FieldError("body", path + ".rows", "required", "This field is required."));
                     return null;
@@ -401,7 +406,7 @@ internal static partial class TransactionBody
 
     private static JsonElement DataOf(JsonElement element, string path, List<FieldError> errors, bool update)
     {
-        if (!element.TryGetProperty("data", out var data))
+        if (!Present(element, "data", out var data))
         {
             Add(errors, new FieldError("body", path + ".data", "required", "This field is required."));
             return default;
@@ -424,7 +429,7 @@ internal static partial class TransactionBody
     private static string? RefOf(JsonElement element, int index, string table, List<FieldError> errors, Dictionary<string, (int Index, string Table)> refs)
     {
         var path = $"steps[{index}]";
-        if (!element.TryGetProperty("ref", out var value))
+        if (!Present(element, "ref", out var value))
         {
             return null;
         }
@@ -447,8 +452,8 @@ internal static partial class TransactionBody
 
     private static (Guid? RowId, int? RowRef) RowOf(JsonElement element, string path, string table, List<FieldError> errors, Dictionary<string, (int Index, string Table)> refs)
     {
-        var hasId = element.TryGetProperty("row_id", out var id);
-        var hasRef = element.TryGetProperty("row_ref", out var named);
+        var hasId = Present(element, "row_id", out var id);
+        var hasRef = Present(element, "row_ref", out var named);
         if (hasId && hasRef)
         {
             Add(errors, new FieldError("body", path + ".row_ref", "invalid_value", "Send row_id or row_ref, not both."));
@@ -486,7 +491,7 @@ internal static partial class TransactionBody
 
     private static string? Text(JsonElement element, string key, string path, List<FieldError> errors)
     {
-        if (!element.TryGetProperty(key, out var value))
+        if (!Present(element, key, out var value))
         {
             return null;
         }

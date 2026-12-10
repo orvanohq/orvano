@@ -252,6 +252,39 @@ test(
 );
 
 test(
+  "a server transaction creates a note and changes it through a ref (spec 0038)",
+  { skip },
+  async () => {
+    const server = admin();
+    const title = `tx ${crypto.randomUUID()}`;
+    const { results } = await server.transaction.run({
+      steps: [
+        { op: "create", table: "notes", ref: "note", data: { title } },
+        {
+          op: "update",
+          table: "notes",
+          row_ref: "note",
+          data: { done: true },
+          select: "id,title,done",
+        },
+      ],
+    });
+
+    assert.deepEqual(
+      results.map((r) => r.op),
+      ["create", "update"],
+    );
+    const [create, update] = results;
+    assert.ok(create?.row && update?.row);
+    assert.equal(update.row.id, create.row.id);
+    assert.equal(update.row.title, title);
+    assert.equal(update.row.done, true);
+    assert.equal(update.rows, null);
+    await server.row.delete("notes", String(create.row.id));
+  },
+);
+
+test(
   "the admin client creates and reads a user and starts a session for them",
   { skip },
   async () => {

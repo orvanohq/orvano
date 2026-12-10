@@ -6,7 +6,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:orvano/orvano.dart';
-import 'package:orvano/server.dart' show OrvanoServer;
+import 'package:orvano/server.dart'
+    show DbTransactionOp, DbTransactionStep, OrvanoServer;
 import 'package:test/test.dart';
 
 // The Flutter sample's committed types, the file schema.types must equal (spec 0036, AC-16).
@@ -115,6 +116,43 @@ void main() {
         expect(event.actor.id, current.id);
       }
     });
+
+    test(
+      'a transaction creates a note and changes it through a ref (spec 0038)',
+      () async {
+        final orvano = newServer();
+        final title = 'tx ${server.email('tx')}';
+        final result = await orvano.transaction.run(
+          steps: [
+            DbTransactionStep(
+              op: DbTransactionOp.create,
+              table: 'notes',
+              ref: 'note',
+              data: {'title': title},
+            ),
+            const DbTransactionStep(
+              op: DbTransactionOp.update,
+              table: 'notes',
+              rowRef: 'note',
+              data: {'done': true},
+              select: 'id,title,done',
+            ),
+          ],
+        );
+
+        expect(result.results.map((r) => r.op), [
+          DbTransactionOp.create,
+          DbTransactionOp.update,
+        ]);
+        final made = result.results[0].row!;
+        final changed = result.results[1].row!;
+        expect(changed['id'], made['id']);
+        expect(changed['title'], title);
+        expect(changed['done'], isTrue);
+        expect(result.results[1].rows, isNull);
+        await orvano.row.delete('notes', made['id']! as String);
+      },
+    );
 
     test('a dry run creates nothing', () async {
       final orvano = newServer();
