@@ -1,0 +1,313 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Events;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Realtime.Connections;
+using Orvano.Wire.Events;
+using Orvano.Wire.Realtime;
+
+namespace Orvano.Modules.Realtime.Dispatch;
+
+/// <summary>
+/// The one reader of the event log for realtime in this process (spec 0042, "Dispatcher", AC-17): follows the log from
+/// the head, in position order, holding no bookmark, and hands each event to the connections of its project. It never
+/// waits for a socket; it awaits the database only for the log reads and the bounded rules loads.
+/// </summary>
+internal sealed partial class RealtimeDispatcher(
+    ConnectionRegistry registry,
+    IEventLog log,
+    IPipelineSignals signals,
+    ISchemaOverview schemas,
+    DatabaseReadiness readiness,
+    IOptions<RealtimeOptions> options,
+    IOptions<EventsOptions> events,
+    RealtimeMetrics metrics,
+    TimeProvider time,
+    ILogger<RealtimeDispatcher> logger)
+{
+    private const int TailCheckEvery = 20;
+
+    private static readonly string[] Types = [.. ControlEvents.Types, MigrationApplied.Type, .. RowEvents.Types, .. AccountEvents.Types];
+
+    private readonly EventDelivery _delivery = new(options, metrics);
+    private long _position = -1;
+    private long _seenHead;
+    private int _rounds;
+    private long? _failingSince;
+
+    /// <summary>The position the dispatcher has handled up to, for tests and the lag gauge.</summary>
+    public long Position => Volatile.Read(ref _position);
+
+    /// <summary>The loop: waits for the database, then dispatches until stopped. Run by <see cref="RealtimeDispatcherService"/>.</summary>
+    public async Task RunAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await readiness.WaitAsync(stoppingToken).ConfigureAwait(false);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var seen = signals.Generation(PipelineSignal.Events);
+                var moved = await DispatchOnceAsync(stoppingToken).ConfigureAwait(false);
+                if (!moved)
+                {
+                    await signals.WaitAsync(PipelineSignal.Events, seen, events.Value.PollInterval, stoppingToken).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Stopping: the service closes the connections.
+        }
+    }
+
+    /// <summary>Closes every connection with <c>1001</c> on a clean stop (AC-18).</summary>
+    public void CloseForStop()
+    {
+        foreach (var connection in registry.All())
+        {
+            connection.Close(RealtimeCloseCodes.Stopping, "server stopping", null);
+        }
+    }
+
+    /// <summary>
+    /// One round: reads one window of the log and dispatches it. Answers whether the position moved over events,
+    /// so the loop reads again at once instead of waiting.
+    /// </summary>
+    internal async Task<bool> DispatchOnceAsync(CancellationToken cancellationToken)
+    {
+        long head;
+        IReadOnlyList<RecordedEvent> window;
+        long upTo;
+        try
+        {
+            head = await log.GetHeadAsync(cancellationToken).ConfigureAwait(false);
+            Volatile.Write(ref _seenHead, head);
+            metrics.Lag(_position < 0 ? 0 : head - _position);
+            if (_position < 0)
+            {
+                Volatile.Write(ref _position, head);
+                _failingSince = null;
+                return false;
+            }
+
+            if (head < _position)
+            {
+                LogReset(logger, "the log head is below the dispatcher's position", _position, head);
+                Reset(head);
+                return false;
+            }
+
+            if (registry.Projects.IsEmpty)
+            {
+                Volatile.Write(ref _position, head);
+                _failingSince = null;
+                return false;
+            }
+
+            if (head == _position)
+            {
+                _failingSince = null;
+                return false;
+            }
+
+            if (++_rounds % TailCheckEvery == 0)
+            {
+                var tail = await log.GetTailAsync(cancellationToken).ConfigureAwait(false);
+                if (tail > _position + 1)
+                {
+                    LogReset(logger, "the log was trimmed past the dispatcher's position", _position, head);
+                    Reset(head);
+                    return false;
+                }
+            }
+
+            upTo = Math.Min(head, _position + options.Value.DispatchBatchSize);
+            window = await log.ReadWindowAsync(_position, upTo, Types, cancellationToken).ConfigureAwait(false);
+            _failingSince = null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogReadFailed(logger, exception);
+            var now = time.GetTimestamp();
+            _failingSince ??= now;
+            if (time.GetElapsedTime(_failingSince.Value, now) >= options.Value.MaxDispatchOutage)
+            {
+                LogReset(logger, "the log could not be read for too long", _position, -1);
+                CloseAll(RealtimeErrors.Restarting, "The server lost its event log for too long; connect again.");
+                _position = -1;
+                _failingSince = null;
+            }
+
+            await Task.Delay(events.Value.PollInterval, time, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        foreach (var recorded in window)
+        {
+            var started = Stopwatch.GetTimestamp();
+            await DispatchAsync(recorded, cancellationToken).ConfigureAwait(false);
+            metrics.Dispatched(Stopwatch.GetElapsedTime(started));
+        }
+
+        Volatile.Write(ref _position, upTo);
+        return true;
+    }
+
+    private async Task DispatchAsync(RecordedEvent recorded, CancellationToken cancellationToken)
+    {
+        if (recorded.Event.ProjectId is not { } projectId || registry.Find(projectId) is not { } entry)
+        {
+            return;
+        }
+
+        var type = recorded.Event.Type;
+        if (type == MigrationApplied.Type)
+        {
+            await OnMigrationAsync(entry, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (AccountEvents.Types.Contains(type))
+        {
+            _delivery.DeliverAccount(entry, recorded);
+        }
+
+        if (ControlEvents.Types.Contains(type))
+        {
+            foreach (var connection in entry.Connections)
+            {
+                connection.OnControlEvent(recorded);
+            }
+
+            if (type == ProjectDeleted.Type)
+            {
+                lock (entry.Gate)
+                {
+                    entry.Bump();
+                }
+            }
+
+            return;
+        }
+
+        if (RowEvents.Types.Contains(type))
+        {
+            var rules = entry.Rules ?? await LoadRulesAsync(entry, cancellationToken).ConfigureAwait(false);
+            if (rules is not null)
+            {
+                _delivery.DeliverRow(entry, rules, recorded);
+            }
+        }
+    }
+
+    // migration.applied: raise the epoch, drop the rules, load them again, then end the subscriptions whose table went
+    // away, closed to their caller, or no longer fits their filter (AC-13).
+    private async Task OnMigrationAsync(ProjectEntry entry, CancellationToken cancellationToken)
+    {
+        lock (entry.Gate)
+        {
+            entry.Bump();
+        }
+
+        var rules = await LoadRulesAsync(entry, cancellationToken).ConfigureAwait(false);
+        if (rules is null)
+        {
+            return;
+        }
+
+        lock (entry.Gate)
+        {
+            foreach (var reference in entry.Index.Values.SelectMany(refs => refs))
+            {
+                var subscription = reference.Subscription;
+                if (subscription.Name.Table is not { } table)
+                {
+                    continue;
+                }
+
+                var caller = reference.Connection.Caller;
+                if (caller is null)
+                {
+                    continue;
+                }
+
+                var gone = !rules.Tables.TryGetValue(table, out var tableRules)
+                    || !tableRules.OpenTo(caller.Permission)
+                    || (subscription.Filter is { } filter && !filter.FitsTable(tableRules.Fields));
+                if (gone)
+                {
+                    reference.Connection.EndSubscription(entry, subscription, RealtimeErrors.ChannelGone.Code);
+                }
+            }
+        }
+    }
+
+    // Reads the project's rules with RulesLoadTimeout and installs them; on failure closes the project's connections
+    // with 4011 (fail closed) and answers null.
+    private async Task<ProjectRules?> LoadRulesAsync(ProjectEntry entry, CancellationToken cancellationToken)
+    {
+        long epoch;
+        lock (entry.Gate)
+        {
+            epoch = entry.Epoch;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(options.Value.RulesLoadTimeout);
+            var rules = ProjectRules.From(await schemas.GetAsync(entry.Id, timeout.Token).ConfigureAwait(false), epoch);
+            foreach (var table in rules.Unparsable)
+            {
+                LogRulesUnparsable(logger, entry.Id.ToString(), table);
+            }
+
+            lock (entry.Gate)
+            {
+                entry.TrySetRules(rules);
+            }
+
+            return rules;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogRulesFailed(logger, exception, entry.Id.ToString());
+            foreach (var connection in entry.Connections)
+            {
+                connection.End(RealtimeErrors.Restarting, RealtimeCloseCodes.Restarting, "The project's table rules could not be read; connect again.");
+            }
+
+            return null;
+        }
+    }
+
+    private void Reset(long head)
+    {
+        CloseAll(RealtimeErrors.Restarting, "The server restarted its event stream; connect again.");
+        Volatile.Write(ref _position, head);
+        _failingSince = null;
+    }
+
+    private void CloseAll(Orvano.Wire.Errors.ErrorDefinition error, string message)
+    {
+        foreach (var connection in registry.All())
+        {
+            connection.End(error, RealtimeCloseCodes.Restarting, message);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Realtime restarts its event stream: {Reason} (position {Position}, head {Head}).")]
+    private static partial void LogReset(ILogger logger, string reason, long position, long head);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Realtime could not read the event log.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Realtime could not read the table rules of project {ProjectId}; its connections close.")]
+    private static partial void LogRulesFailed(ILogger logger, Exception exception, string projectId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The read rules of table {Table} in project {ProjectId} do not parse; realtime keeps it closed to callers under rules.")]
+    private static partial void LogRulesUnparsable(ILogger logger, string projectId, string table);
+}

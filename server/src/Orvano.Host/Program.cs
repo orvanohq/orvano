@@ -15,6 +15,7 @@ using Orvano.Modules.Database;
 using Orvano.Modules.Email;
 using Orvano.Modules.Projects;
 using Orvano.Modules.Storage;
+using Orvano.Modules.Realtime;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
 if (HealthProbe.IsRequested(args))
@@ -72,6 +73,8 @@ builder.Services.AddAiModule();
 
 // Buckets and files (spec 0041). After Projects, whose directory it reads, and after the Database module.
 builder.Services.AddStorageModule();
+// Realtime (spec 0042). Last: it reads the credential checks and the schema overview the modules above register.
+builder.Services.AddRealtimeModule();
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseBootstrapCheck>(DatabaseBootstrapCheck.Name, tags: [ReadinessTag.Ready])
@@ -91,7 +94,11 @@ if (contract.Options is not null)
 
 var app = builder.Build();
 
-// First, so every response (health and console included) carries Orvano-Request-Id. Nothing may sit between its stages.
+// The WebSocket upgrade for /v1/realtime (spec 0042): it only adds the upgrade feature and writes no response, so it
+// may come before the pipeline.
+app.UseWebSockets();
+
+// First to answer, so every response (health and console included) carries Orvano-Request-Id. Nothing may sit between its stages.
 app.UseOrvanoApi();
 
 app.MapLiveness();
@@ -108,6 +115,7 @@ v1.MapEmailEndpoints();
 v1.MapDatabaseEndpoints();
 v1.MapAiEndpoints(app);
 v1.MapStorageEndpoints();
+v1.MapRealtimeEndpoints();
 
 if (contract.Options is { } export)
 {

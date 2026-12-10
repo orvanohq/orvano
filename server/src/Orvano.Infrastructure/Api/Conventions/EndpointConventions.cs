@@ -74,6 +74,19 @@ public sealed class StreamedBodyMetadata(long maxRequestBodySize) : Microsoft.As
     public long? MaxRequestBodySize { get; } = maxRequestBodySize;
 }
 
+/// <summary>
+/// Marks a <c>GET</c> that upgrades to a WebSocket and answers <c>101</c> (spec 0042: <c>realtime.connect</c>). The
+/// contract keeps it as <c>x-orvano-websocket: true</c>, and the SDK generator makes no method for it.
+/// </summary>
+public sealed class WebSocketMetadata
+{
+    internal static readonly WebSocketMetadata Instance = new();
+
+    private WebSocketMetadata()
+    {
+    }
+}
+
 /// <summary>The error codes an endpoint can answer, besides the platform codes. The contract lists them (spec 0007).</summary>
 public sealed record DeclaredErrorsMetadata(IReadOnlyList<ErrorDefinition> Errors);
 
@@ -131,6 +144,17 @@ public static class EndpointConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(WithoutLocationMetadata.Instance);
+    }
+
+    /// <summary>
+    /// The endpoint upgrades to a WebSocket: its success is <c>101</c>, described with <c>Produces(101)</c> (spec 0042).
+    /// Only for an endpoint a spec names.
+    /// </summary>
+    public static TBuilder WebSocket<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(WebSocketMetadata.Instance);
     }
 
     /// <summary>Lists the error codes the endpoint can answer. The platform codes are implied.</summary>

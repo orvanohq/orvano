@@ -16,7 +16,9 @@ internal static class ContractLint
         {
             var name = $"{method.ToUpperInvariant()} {path}";
             var responses = operation["responses"] as JsonObject ?? [];
-            var successes = responses.Where(r => r.Key.StartsWith('2')).ToList();
+            // Spec 0042: a WebSocket upgrade's success is its 101.
+            var websocket = operation[ContractOperationTransformer.WebSocketExtension]?.GetValue<bool>() == true;
+            var successes = responses.Where(r => r.Key.StartsWith('2') || (websocket && r.Key == "101")).ToList();
             if (successes.Count == 0)
             {
                 violations.Add($"{name}: describes no success response.");

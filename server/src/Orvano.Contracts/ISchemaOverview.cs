@@ -27,5 +27,15 @@ public sealed record SchemaSummary(int Version, DateTimeOffset? UpdatedAt, IRead
 /// <param name="Create">Who may create rows.</param>
 /// <param name="Update">Who may update rows.</param>
 /// <param name="Delete">Who may delete rows.</param>
+/// <param name="Fields">Each column with its type, aligned with <paramref name="Columns"/> (spec 0042).</param>
 public sealed record TableSummary(string Name, IReadOnlyList<string> Columns, IReadOnlyList<string> Read, IReadOnlyList<string> Create,
-    IReadOnlyList<string> Update, IReadOnlyList<string> Delete);
+    IReadOnlyList<string> Update, IReadOnlyList<string> Delete, IReadOnlyList<ColumnSummary> Fields);
+
+/// <summary>One column in short (spec 0042, for realtime filters).</summary>
+/// <param name="Name">The column name.</param>
+/// <param name="Type">Its type: <c>text</c>, <c>integer</c>, <c>decimal</c>, <c>boolean</c>, <c>datetime</c>, <c>json</c>,
+/// <c>enum</c>, <c>file</c>, <c>relation</c>, or for the system columns <c>id</c>, <c>owner_id</c>, <c>created_at</c> and
+/// <c>updated_at</c> the column's own name.</param>
+/// <param name="Required">Whether the column is required (never null).</param>
+/// <param name="Values">An <c>enum</c> column's values in order; otherwise empty.</param>
+public sealed record ColumnSummary(string Name, string Type, bool Required, IReadOnlyList<string> Values);

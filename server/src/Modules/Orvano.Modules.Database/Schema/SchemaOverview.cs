@@ -16,6 +16,12 @@ internal sealed class SchemaOverview(NpgsqlDataSource database) : ISchemaOvervie
         var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new SchemaSummary(schema.Version, schema.UpdatedAt, [.. schema.Document.Tables.Select(table => new TableSummary(
-            table.Name, [.. table.Columns.Select(c => c.Name)], table.Rules.Read, table.Rules.Create, table.Rules.Update, table.Rules.Delete))]);
+            table.Name, [.. table.Columns.Select(c => c.Name)], table.Rules.Read, table.Rules.Create, table.Rules.Update, table.Rules.Delete,
+            [.. table.Columns.Select(Field)]))]);
     }
+
+    // A system column is named by itself (id, owner_id, created_at, updated_at), so a reader never mistakes the owner
+    // column for a plain uuid (spec 0042).
+    private static ColumnSummary Field(ColumnModel column) =>
+        new(column.Name, column.System ? column.Name : column.Type.ToName(), column.Required, column.Values ?? []);
 }

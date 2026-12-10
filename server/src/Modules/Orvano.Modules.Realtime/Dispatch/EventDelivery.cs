@@ -1,0 +1,281 @@
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Events;
+using Orvano.Modules.Realtime.Channels;
+using Orvano.Modules.Realtime.Connections;
+using Orvano.Modules.Realtime.Protocol;
+using Orvano.Wire.Events;
+using Orvano.Wire.Ids;
+using Orvano.Wire.Realtime;
+
+namespace Orvano.Modules.Realtime.Dispatch;
+
+/// <summary>The row event types realtime delivers (spec 0042, AC-6).</summary>
+internal static class RowEvents
+{
+    public const string LeftType = "db.row.left";
+
+    public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal) { RowCreated.Type, RowUpdated.Type, RowDeleted.Type };
+}
+
+/// <summary>The event types the <c>account</c> channel delivers to its user (spec 0042, AC-10).</summary>
+internal static class AccountEvents
+{
+    public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        UserUpdated.Type, UserEmailVerified.Type, UserPasswordChanged.Type, UserIdentityLinked.Type, UserIdentityRemoved.Type,
+        UserSessionCreated.Type, UserSessionEnded.Type,
+    };
+
+    public static bool IsSessionEvent(string type) => type is UserSessionCreated.Type or UserSessionEnded.Type;
+}
+
+/// <summary>
+/// Checks one event against the candidate subscriptions and queues one frame per connection (spec 0042,
+/// "Permission check"). Every body is built once per event, the per connection frame only wraps it.
+/// </summary>
+internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeMetrics metrics)
+{
+    /// <summary>A row event: the permission check, then the filter, then <c>db.row.left</c> for an owner move.</summary>
+    public void DeliverRow(ProjectEntry entry, ProjectRules rules, RecordedEvent recorded)
+    {
+        var envelope = recorded.Event;
+        var payload = envelope.Payload;
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("table", out var tableElement) || tableElement.GetString() is not { } table
+            || !payload.TryGetProperty("row", out var row) || row.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var rowId = row.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
+            && Guid.TryParse(idElement.GetString(), out var parsedId) ? parsedId : (Guid?)null;
+        var index = entry.Index;
+        var candidates = index.TryGetValue(ChannelKeys.Table(table), out var onTable) ? onTable : [];
+        if (rowId is { } id && index.TryGetValue(ChannelKeys.Row(table, id), out var onRow))
+        {
+            candidates = candidates.AddRange(onRow);
+        }
+
+        if (candidates.IsEmpty)
+        {
+            return;
+        }
+
+        rules.Tables.TryGetValue(table, out var tableRules);
+        var ownerKnown = TryOwner(row, "owner_id", out var owner);
+        var isUpdate = envelope.Type == RowUpdated.Type;
+        var oldOwnerKnown = false;
+        Guid? oldOwner = null;
+        if (isUpdate && payload.TryGetProperty("old_owner_id", out var oldOwnerElement))
+        {
+            oldOwnerKnown = TryOwnerValue(oldOwnerElement, out oldOwner);
+        }
+
+        var moved = isUpdate && ownerKnown && oldOwnerKnown && oldOwner != owner;
+        var accepted = new Dictionary<RealtimeConnection, List<Subscription>>();
+        var left = new Dictionary<RealtimeConnection, List<Subscription>>();
+        foreach (var candidate in candidates)
+        {
+            var subscription = candidate.Subscription;
+            if (subscription.Name.RowId is { } wanted && wanted != rowId)
+            {
+                continue;
+            }
+
+            var caller = candidate.Connection.Caller;
+            if (caller is null || !candidate.Connection.Accepts(recorded.Position))
+            {
+                continue;
+            }
+
+            var permission = caller.Permission;
+            var canRead = permission.Bypass || (ownerKnown && tableRules is not null && tableRules.CanRead(permission, owner));
+            if (canRead)
+            {
+                if (subscription.Filter is null || subscription.Filter.Matches(row))
+                {
+                    Add(accepted, candidate);
+                }
+                else
+                {
+                    metrics.Refused("filter");
+                }
+            }
+            else if (moved && tableRules is not null && tableRules.CanRead(permission, oldOwner))
+            {
+                Add(left, candidate);
+            }
+            else
+            {
+                metrics.Refused("permission");
+            }
+        }
+
+        if (accepted.Count > 0)
+        {
+            var body = RowBody(envelope, table, row, recorded.Event.Type);
+            Send(accepted, recorded.Position, body, "db");
+        }
+
+        if (left.Count > 0)
+        {
+            var body = Body(envelope, RowEvents.LeftType, EventTopic.Of(RowEvents.LeftType, table), ShortRow(table, row), truncated: null);
+            Send(left, recorded.Position, body, "db");
+        }
+    }
+
+    /// <summary>An account event, to the <c>account</c> subscriptions of its user only.</summary>
+    public void DeliverAccount(ProjectEntry entry, RecordedEvent recorded)
+    {
+        var envelope = recorded.Event;
+        var payload = envelope.Payload;
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("user_id", out var userElement)
+            || !UserId.TryParse(userElement.GetString(), null, out var user)
+            || !entry.Index.TryGetValue(ChannelKeys.Account(user.Value), out var subscribers))
+        {
+            return;
+        }
+
+        var session = AccountEvents.IsSessionEvent(envelope.Type);
+        var shared = session ? null : Body(envelope, envelope.Type, EventTopic.Of(envelope.Type, envelope.Resource), payload, truncated: null);
+        foreach (var group in subscribers.GroupBy(r => r.Connection))
+        {
+            var connection = group.Key;
+            if (connection.Caller is not { } caller || caller.UserId != user)
+            {
+                continue;
+            }
+
+            var body = shared ?? Body(envelope, envelope.Type, EventTopic.Of(envelope.Type, envelope.Resource), SessionData(payload, caller.SessionId), truncated: null);
+            if (connection.Deliver(recorded.Position, [.. group.Select(r => r.Subscription)], ids => ServerFrames.Event(ids, body)))
+            {
+                metrics.Delivered("account");
+            }
+        }
+    }
+
+    private void Send(Dictionary<RealtimeConnection, List<Subscription>> groups, long position, byte[] body, string channel)
+    {
+        foreach (var (connection, subscriptions) in groups)
+        {
+            if (connection.Deliver(position, subscriptions, ids => ServerFrames.Event(ids, body)))
+            {
+                metrics.Delivered(channel);
+            }
+        }
+    }
+
+    // created {table,row}; updated {table,row,changed}; deleted {table,row:{id}}; over MaxEventBytes the short form.
+    private byte[] RowBody(EventEnvelope envelope, string table, JsonElement row, string type)
+    {
+        var topic = EventTopic.Of(type, envelope.Resource);
+        if (type == RowDeleted.Type)
+        {
+            return Body(envelope, type, topic, ShortRow(table, row), truncated: null);
+        }
+
+        var data = WriteObject(writer =>
+        {
+            writer.WriteString("table", table);
+            writer.WritePropertyName("row");
+            row.WriteTo(writer);
+            if (type == RowUpdated.Type && envelope.Payload.TryGetProperty("changed", out var changed))
+            {
+                writer.WritePropertyName("changed");
+                changed.WriteTo(writer);
+            }
+        });
+        var body = Body(envelope, type, topic, data, truncated: null);
+        return body.Length <= options.Value.MaxEventBytes ? body : Body(envelope, type, topic, ShortRow(table, row), truncated: true);
+    }
+
+    private static byte[] Body(EventEnvelope envelope, string type, string topic, JsonElement data, bool? truncated) =>
+        ServerFrames.EventBody(new RealtimeEvent(envelope.Id, type, topic, envelope.OccurredAt, data, truncated));
+
+    private static JsonElement ShortRow(string table, JsonElement row) => WriteObject(writer =>
+    {
+        writer.WriteString("table", table);
+        writer.WriteStartObject("row");
+        if (row.TryGetProperty("id", out var id))
+        {
+            writer.WritePropertyName("id");
+            id.WriteTo(writer);
+        }
+
+        writer.WriteEndObject();
+    });
+
+    // A session event's data: every field but session_id, plus current (AC-10).
+    private static JsonElement SessionData(JsonElement payload, UserSessionId? connectionSession) => WriteObject(writer =>
+    {
+        var current = false;
+        foreach (var property in payload.EnumerateObject())
+        {
+            if (property.NameEquals("session_id"))
+            {
+                current = connectionSession is { } mine && UserSessionId.TryParse(property.Value.GetString(), null, out var theirs) && theirs == mine;
+                continue;
+            }
+
+            property.WriteTo(writer);
+        }
+
+        writer.WriteBoolean("current", current);
+    });
+
+    private static JsonElement WriteObject(Action<Utf8JsonWriter> write)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            write(writer);
+            writer.WriteEndObject();
+        }
+
+        using var document = JsonDocument.Parse(stream.ToArray());
+        return document.RootElement.Clone();
+    }
+
+    private static void Add(Dictionary<RealtimeConnection, List<Subscription>> groups, SubscriptionRef candidate)
+    {
+        if (!groups.TryGetValue(candidate.Connection, out var list))
+        {
+            list = [];
+            groups[candidate.Connection] = list;
+        }
+
+        list.Add(candidate.Subscription);
+    }
+
+    // The row's owner: a JSON null or missing key is no owner; anything that does not parse refuses (never throws).
+    private static bool TryOwner(JsonElement row, string name, out Guid? owner)
+    {
+        if (!row.TryGetProperty(name, out var element))
+        {
+            owner = null;
+            return true;
+        }
+
+        return TryOwnerValue(element, out owner);
+    }
+
+    private static bool TryOwnerValue(JsonElement element, out Guid? owner)
+    {
+        owner = null;
+        if (element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (element.ValueKind == JsonValueKind.String && UserId.TryParse(element.GetString(), null, out var user))
+        {
+            owner = user.Value;
+            return true;
+        }
+
+        return false;
+    }
+}

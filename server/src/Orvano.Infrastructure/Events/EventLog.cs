@@ -27,6 +27,15 @@ public interface IEventLog
 
     /// <summary>Returns when the relay has moved new events, or when <paramref name="timeout"/> passes.</summary>
     Task WaitForNewAsync(TimeSpan timeout, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The events in the position window <c>(after, upTo]</c> whose type is one of <paramref name="types"/>, in position
+    /// order (spec 0042): a reader that wants a few types never parses the others' payloads.
+    /// </summary>
+    Task<IReadOnlyList<RecordedEvent>> ReadWindowAsync(long after, long upTo, IReadOnlyCollection<string> types, CancellationToken cancellationToken);
+
+    /// <summary>The lowest position still in the log, or 0 when it is empty: a reader behind it lost events to the trim (spec 0042).</summary>
+    Task<long> GetTailAsync(CancellationToken cancellationToken);
 }
 
 internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signals) : IEventLog
@@ -50,6 +59,25 @@ internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signa
         await using var command = new NpgsqlCommand("SELECT position FROM core.events WHERE id = $1", connection);
         command.Parameters.Add(new NpgsqlParameter { Value = id.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long position ? position : null;
+    }
+
+    public async Task<IReadOnlyList<RecordedEvent>> ReadWindowAsync(long after, long upTo, IReadOnlyCollection<string> types, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        if (upTo <= after || types.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await EventRows.ReadAsync(connection, null, after, upTo, [.. types], cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<long> GetTailAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("SELECT min(position) FROM core.events", connection);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long tail ? tail : 0;
     }
 
     public Task WaitForNewAsync(TimeSpan timeout, CancellationToken cancellationToken) =>

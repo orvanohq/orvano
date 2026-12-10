@@ -1,0 +1,225 @@
+using Orvano.Modules.Realtime.Channels;
+using Orvano.Modules.Realtime.Dispatch;
+using Orvano.Modules.Realtime.Protocol;
+using Orvano.Wire;
+using Orvano.Wire.Api;
+using Orvano.Wire.Realtime;
+
+namespace Orvano.Modules.Realtime.Connections;
+
+internal sealed partial class RealtimeConnection
+{
+    private const int SubscribeAttempts = 3;
+
+    // spec 0042, AC-3 to AC-5, AC-10 and AC-14.
+    private async Task SubscribeAsync(ClientMessage message)
+    {
+        if (!message.TryGetString("id", out var id) || !ClientMessage.IsSubscriptionId(id))
+        {
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, "id must be 1 to 64 letters, digits, underscores or hyphens."));
+            return;
+        }
+
+        if (!message.TryGetString("channel", out var channel) || channel is null)
+        {
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, "channel must be a string.", id: id));
+            return;
+        }
+
+        if (RefuseCount(id))
+        {
+            return;
+        }
+
+        var name = ChannelName.TryParse(channel);
+        if (name is null)
+        {
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelInvalid, $"{Shorten(channel)} is not a channel.", id: id));
+            return;
+        }
+
+        if (name.Kind == ChannelKind.Reserved)
+        {
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelUnsupported, "presence and broadcast channels are not available yet.", id: id));
+            return;
+        }
+
+        var filter = message.Field("filter");
+        if (filter is not null && name.Kind != ChannelKind.Table)
+        {
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.FilterInvalid, "Only a db.{table} channel takes a filter.", id: id));
+            return;
+        }
+
+        var caller = Caller!;
+        switch (name.Kind)
+        {
+            case ChannelKind.Account:
+                if (caller.ActorType != ActorType.User || caller.UserId is not { } user)
+                {
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelForbidden, "The account channel is only for a signed in end user.", id: id));
+                    return;
+                }
+
+                Install(new Subscription(id!, channel, name, ChannelKeys.Account(user.Value), null), null);
+                return;
+            case ChannelKind.Storage:
+                if (!caller.HasScope(ApiScopes.StorageRead))
+                {
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelForbidden, "This credential does not hold storage.read.", $"Use a credential that holds {ApiScopes.StorageRead}.", id));
+                    return;
+                }
+
+                // Storage arrives with feature 42 (build plan step 7): until then no bucket exists.
+                TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no bucket {name.Bucket} you may read.", id: id));
+                return;
+            default:
+                if (!caller.HasScope(ApiScopes.DatabaseRead))
+                {
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelForbidden, "This credential does not hold database.read.", $"Use a credential that holds {ApiScopes.DatabaseRead}.", id));
+                    return;
+                }
+
+                await SubscribeTableAsync(id!, channel, name, filter, caller).ConfigureAwait(false);
+                return;
+        }
+    }
+
+    private async Task SubscribeTableAsync(string id, string channel, ChannelName name, System.Text.Json.JsonElement? filter, ConnectionCaller caller)
+    {
+        var entry = _entry!;
+        for (var attempt = 0; attempt < SubscribeAttempts; attempt++)
+        {
+            long epoch;
+            lock (entry.Gate)
+            {
+                epoch = entry.Epoch;
+            }
+
+            ProjectRules rules;
+            try
+            {
+                rules = ProjectRules.From(await _services.Schemas.GetAsync(ProjectId, _lifetime.Token).ConfigureAwait(false), epoch);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                LogSchemaFailed(_services.Logger, exception, Id);
+                TryEnqueue(ServerFrames.Error(RealtimeErrors.Restarting, "The table could not be read right now.", "Try again shortly.", id));
+                return;
+            }
+
+            if (!rules.Tables.TryGetValue(name.Table!, out var table) || !table.OpenTo(caller.Permission))
+            {
+                TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no table {name.Table} you may read.", id: id));
+                return;
+            }
+
+            RowFilter? rowFilter = null;
+            if (filter is { } sent)
+            {
+                rowFilter = RowFilter.TryRead(sent, table.Fields, out var field, out var problem);
+                if (rowFilter is null)
+                {
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.FilterInvalid, problem ?? "The filter is not valid.", id: id, field: field));
+                    return;
+                }
+            }
+
+            var key = name.Kind == ChannelKind.Row ? ChannelKeys.Row(name.Table!, name.RowId!.Value) : ChannelKeys.Table(name.Table!);
+            if (Install(new Subscription(id, channel, name, key, rowFilter), rules))
+            {
+                return;
+            }
+        }
+
+        TryEnqueue(ServerFrames.Error(RealtimeErrors.Restarting, "The project's tables kept changing while subscribing.", "Try again.", id));
+    }
+
+    // Joins the index unless a rules change passed since the read (then the caller reads again). Answers true when done.
+    private bool Install(Subscription subscription, ProjectRules? rules)
+    {
+        var entry = _entry!;
+        lock (entry.Gate)
+        {
+            if (rules is not null && rules.Epoch != entry.Epoch)
+            {
+                return false;
+            }
+
+            if (rules is not null && entry.Rules is null)
+            {
+                entry.TrySetRules(rules);
+            }
+
+            lock (Gate)
+            {
+                if (_close is not null || RefuseCount(subscription.Id))
+                {
+                    return true;
+                }
+
+                // subscribed goes into the queue before the index can hand the dispatcher this subscription.
+                _subscriptions[subscription.Id] = subscription;
+                TryEnqueue(ServerFrames.Subscribed(subscription.Id, subscription.Channel));
+                entry.AddSubscription(this, subscription);
+            }
+        }
+
+        _services.Metrics.Subscribed(subscription.Name.MetricName);
+        return true;
+    }
+
+    // Under the gate or not: refuses a repeated ID or one past the cap, with its error.
+    private bool RefuseCount(string? id)
+    {
+        lock (Gate)
+        {
+            if (_subscriptions.ContainsKey(id!))
+            {
+                TryEnqueue(ServerFrames.Error(RealtimeErrors.SubscriptionExists, $"This connection already has the subscription {id}.", id: id));
+                return true;
+            }
+
+            if (_subscriptions.Count >= Options.MaxSubscriptions)
+            {
+                TryEnqueue(ServerFrames.Error(RealtimeErrors.SubscriptionLimit, $"This connection already holds {Options.MaxSubscriptions} subscriptions.", id: id));
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    private void Unsubscribe(ClientMessage message)
+    {
+        if (!message.TryGetString("id", out var id) || id is null)
+        {
+            TryEnqueue(ServerFrames.Error(RealtimeErrors.MessageInvalid, "id must be a string."));
+            return;
+        }
+
+        var entry = _entry!;
+        Subscription? removed;
+        lock (entry.Gate)
+        {
+            lock (Gate)
+            {
+                if (!_subscriptions.Remove(id, out removed))
+                {
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.SubscriptionNotFound, $"This connection has no subscription {Shorten(id)}.", id: ClientMessage.IsSubscriptionId(id) ? id : null));
+                    return;
+                }
+
+                entry.RemoveSubscription(this, removed);
+                TryEnqueue(ServerFrames.Unsubscribed(id, RealtimeProtocol.ReasonRequested));
+            }
+        }
+
+        _services.Metrics.Unsubscribed(removed.Name.MetricName);
+    }
+
+    private static string Shorten(string text) => text.Length <= 80 ? text : text[..80] + "...";
+
+    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "Realtime connection {ConnectionId} could not read its project's tables.")]
+    private static partial void LogSchemaFailed(Microsoft.Extensions.Logging.ILogger logger, Exception exception, Guid connectionId);
+}
