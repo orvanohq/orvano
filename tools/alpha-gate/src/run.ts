@@ -6,7 +6,14 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
 import { AdminApi, field } from "./api.ts";
-import { copySample, prepareCopy, sameTypes } from "./app.ts";
+import {
+  copySample,
+  migrationNotApplied,
+  notesMigrationFile,
+  prepareCopy,
+  sameTypes,
+  sourceExports,
+} from "./app.ts";
 import { Cli, downloadCli } from "./cli.ts";
 import { run, runOk } from "./exec.ts";
 import { Mcp, renderCalls } from "./mcp.ts";
@@ -319,15 +326,14 @@ export async function gateRun(
         `\`orvano db migrate up --yes\`: ${up.stdout.trim().replace(/\s+/g, " ")}`,
       );
       const status = await c.ok(["db", "migrate", "status", "--json"], appDir);
-      if (!status.stdout.includes("20261209000000_notes")) {
+      const problem = migrationNotApplied(status.stdout, notesMigrationFile);
+      if (problem) {
         throw new StepFailure(
-          `orvano db migrate status does not list the notes file:\n${status.stdout}`,
+          `orvano db migrate status --json: ${problem}\n${status.stdout}`,
         );
       }
-      const parsed = JSON.parse(status.stdout) as unknown;
-      const pending = JSON.stringify(parsed).includes('"pending"');
       note(
-        `\`orvano db migrate status --json\` lists \`20261209000000_notes.json\`${pending ? " (the answer mentions pending)" : " as applied"}.`,
+        `\`orvano db migrate status --json\` lists \`${notesMigrationFile}\` as applied, with nothing pending.`,
       );
     });
 
@@ -358,10 +364,10 @@ export async function gateRun(
       const installed = JSON.parse(
         readFileSync(join(appDir, "node_modules/orvano/package.json"), "utf8"),
       ) as { version: string; exports?: unknown };
-      const exports = JSON.stringify(installed.exports ?? {});
-      if (exports.includes("/src/") || exports.includes('.ts"')) {
+      const sources = sourceExports(installed.exports);
+      if (sources.length > 0) {
         throw new StepFailure(
-          `The installed orvano package exports TypeScript sources: ${exports}`,
+          `The installed orvano package exports TypeScript sources: ${sources.join(", ")}`,
         );
       }
       await runOk("npx", ["playwright", "install", "chromium"], {

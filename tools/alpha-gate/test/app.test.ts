@@ -4,10 +4,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
+  migrationNotApplied,
+  notesMigrationFile,
   rewriteNextConfig,
   rewritePackageJson,
   rewritePlaywrightConfig,
   sameTypes,
+  sourceExports,
 } from "../src/app.ts";
 import { StepFailure } from "../src/report.ts";
 
@@ -80,9 +83,7 @@ test("sameTypes ignores only the first line", () => {
 });
 
 test("the sample's migration file holds the SDK test server's notes table", () => {
-  const file = JSON.parse(
-    read("orvano/migrations/20261209000000_notes.json"),
-  ) as {
+  const file = JSON.parse(read(`orvano/migrations/${notesMigrationFile}`)) as {
     operations: { type: string; column?: string }[];
   };
   assert.deepEqual(Object.keys(file), ["operations"]);
@@ -91,5 +92,65 @@ test("the sample's migration file holds the SDK test server's notes table", () =
       (o) => `${o.type}${o.column === undefined ? "" : ` ${o.column}`}`,
     ),
     ["create_table", "add_column title", "add_column done", "set_rules"],
+  );
+});
+
+test("compiled exports with declaration files pass; a TypeScript source export is named", () => {
+  const sdk = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../../../sdks/ts/orvano/package.json"),
+      "utf8",
+    ),
+  ) as { publishConfig?: { exports?: unknown } };
+  assert.deepEqual(
+    sourceExports({
+      ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+      "./next": {
+        types: "./dist/next/server.d.ts",
+        node: "./dist/next/server.js",
+      },
+    }),
+    [],
+  );
+  assert.deepEqual(
+    sourceExports({
+      ".": "./src/index.ts",
+      "./x": { types: "./dist/x.d.ts", default: "./lib/x.tsx" },
+    }),
+    ["./src/index.ts", "./lib/x.tsx"],
+  );
+  if (sdk.publishConfig?.exports !== undefined) {
+    assert.deepEqual(sourceExports(sdk.publishConfig.exports), []);
+  }
+});
+
+test("migrate status passes only when the file is applied and nothing is pending", () => {
+  const status = (state: string, pending: number) =>
+    JSON.stringify({
+      project: { id: "prj_1", name: "todo" },
+      schema_version: 1,
+      pending,
+      migrations: [{ file: notesMigrationFile, state, version: 1 }],
+      remote_only: [],
+    });
+  assert.equal(
+    migrationNotApplied(status("applied", 0), notesMigrationFile),
+    undefined,
+  );
+  assert.match(
+    migrationNotApplied(status("pending", 1), notesMigrationFile) ?? "",
+    /is pending, not applied/,
+  );
+  assert.match(
+    migrationNotApplied(status("applied", 2), notesMigrationFile) ?? "",
+    /2 migrations are still pending/,
+  );
+  assert.match(
+    migrationNotApplied(status("applied", 0), "other.json") ?? "",
+    /other.json is not listed/,
+  );
+  assert.equal(
+    migrationNotApplied("Applied.", notesMigrationFile),
+    "the answer is not JSON",
   );
 });
