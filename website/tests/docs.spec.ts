@@ -351,8 +351,9 @@ test.describe("AC-6: the docs home", () => {
   // protection after Google and Apple sign in; spec 0029 adds Install a release after Overview; spec 0028 adds Database,
   // with Tables and migrations, after Start here; spec 0027 adds Users and labels after Google and Apple sign in;
   // spec 0030 adds Permissions after Tables and migrations; spec 0031 adds CLI, with CLI quickstart and CLI reference, after Database;
-  // spec 0035 adds MCP server after Agent tokens; spec 0040 adds Known gaps in the alpha after Install a release.
-  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then CLI, then Concepts, then API, then SDKs", async ({
+  // spec 0035 adds MCP server after Agent tokens; spec 0040 adds Known gaps in the alpha after Install a release;
+  // spec 0041 adds Storage, with Buckets and files, after Database.
+  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then Storage, then CLI, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -360,6 +361,7 @@ test.describe("AC-6: the docs home", () => {
     await expect(sidebar.locator(".group-label")).toHaveText([
       "Start here",
       "Database",
+      "Storage",
       "CLI",
       "Concepts",
       "API",
@@ -391,6 +393,7 @@ test.describe("AC-6: the docs home", () => {
       "Rows",
       "Transactions",
       "Typed queries",
+      "Buckets and files",
       "CLI quickstart",
       "CLI reference",
       "IDs",

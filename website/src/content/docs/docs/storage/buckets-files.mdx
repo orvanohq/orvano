@@ -1,0 +1,147 @@
+---
+title: Buckets and files
+description: Store files in buckets with a size limit and a list of allowed types, upload them in one request, and download them safely as attachments.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A bucket is a named place for files in your project, such as `avatars` or `invoices`. Each bucket has a size limit per file, a list of file types it accepts, and a public or private flag. A file goes into a bucket in one request and comes back out as a download. You can list, rename, replace and delete files too.
+
+What Orvano knows about a file (its name, size, type, SHA-256 fingerprint, owner and your own JSON) lives in Postgres. The bytes live on your server's disk, in the `orvano-storage` volume. A file's name never becomes a path on disk: the bytes are stored under Orvano's own IDs, so a name like `../../etc/passwd` is just text.
+
+<Sample file="typescript/upload-file.ts" />
+
+## Who can use files
+
+In this release, files are for your server and your team:
+
+- A **server API key** with `storage.read` (list, get, download) and `storage.write` (upload, update, replace, delete).
+- A **member** in the console: viewers read, developers change. Only developers and admins manage buckets.
+- An **agent token** with the same storage scopes. An agent can create and change buckets, but never delete one.
+
+App users and guests get `404` `storage.bucket_not_found` for now: every bucket is closed to them. Per bucket rules, an owner rule, public buckets and signed links that expire come with storage permissions. The `public` flag is stored today and starts to matter then.
+
+## Buckets
+
+Create a bucket as a developer with `POST /v1/storage/buckets` and `Orvano-Project`:
+
+```json
+{
+  "name": "avatars",
+  "max_file_size": 5242880,
+  "allowed_mime_types": ["image/*"],
+  "public": false
+}
+```
+
+| Field                | Rules                                                                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`               | 1 to 63 lowercase letters, digits, `-` and `_`, starting with a letter or digit. `buckets` is reserved. Unique in the project, and it never changes |
+| `max_file_size`      | Bytes, from 1 up to the server's `Storage:MaxFileSize` (5 GiB by default). Default 50 MiB                                                           |
+| `allowed_mime_types` | Up to 100 types such as `application/pdf`, or a family such as `image/*`. Empty accepts every type                                                  |
+| `public`             | `false` by default                                                                                                                                  |
+
+A project holds up to 100 buckets (`storage.bucket_limit_reached`). Change the limit, the types or the flag with `PATCH /v1/storage/buckets/{bucket}`; files already stored stay. Deleting a bucket deletes its files; the bytes leave the disk shortly after.
+
+## Uploading
+
+`POST /v1/storage/{bucket}/files` takes a `multipart/form-data` body with these parts:
+
+| Part       | Required | What it is                                                                                   |
+| ---------- | -------- | -------------------------------------------------------------------------------------------- |
+| `file`     | yes      | The bytes, with the file's type as the part's `Content-Type`                                 |
+| `name`     | no       | The file's name in the bucket, such as `users/ada/avatar.png`. Default: the part's file name |
+| `metadata` | no       | A JSON object of your own, up to 8 KiB                                                       |
+| `owner_id` | no       | A `usr_` ID, the user the file belongs to                                                    |
+
+With curl:
+
+```bash
+curl https://orvano.example.com/v1/storage/avatars/files \
+  -H "Authorization: Bearer $ORVANO_API_KEY" \
+  -F "file=@avatar.png;type=image/png" \
+  -F "name=users/ada/avatar.png" \
+  -F 'metadata={"alt":"Ada"}'
+```
+
+The answer is `201` with the stored file:
+
+```json
+{
+  "id": "fil_01jf8zq3k2m4n5p6q7r8s9t0v1",
+  "bucket": "avatars",
+  "bucket_id": "bkt_01jf8zq1a2b3c4d5e6f7g8h9j0",
+  "name": "users/ada/avatar.png",
+  "size": 48213,
+  "mime_type": "image/png",
+  "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "owner_id": null,
+  "metadata": { "alt": "Ada" },
+  "created_at": "2026-12-09T10:00:00Z",
+  "updated_at": "2026-12-09T10:00:00Z"
+}
+```
+
+Names are up to 1,024 bytes of UTF-8 and may use `/` to look like folders. A name may not start or end with `/`, hold `//`, a `.` or `..` segment, a backslash or a control character. Names are not unique: two files may share one, and the `fil_` ID is what tells them apart. To change a file's bytes and keep its ID, replace it instead of uploading again.
+
+### Limits
+
+Orvano refuses an upload before it costs you disk:
+
+- Larger than the bucket's `max_file_size`, or the server's `Storage:MaxUploadSize` (100 MiB by default): `413` `storage.file_too_large`. Orvano checks `Content-Length` first, then counts the bytes as they arrive, so a chunked upload stops at the limit too.
+- A type the bucket does not accept: `415` `storage.mime_type_not_allowed`.
+- A body that is not a well formed `multipart/form-data` form (JSON, raw bytes, no boundary), has no `file` part or has a part Orvano does not know: `400` `storage.upload_invalid`.
+
+Nothing of a refused upload stays on disk.
+
+### File types
+
+Orvano does not take the declared type on trust. It reads the first bytes of the file and knows the common signatures: PNG, JPEG, GIF, WebP, TIFF, AVIF, HEIC, PDF, ZIP, gzip, 7z, RAR, WebAssembly, MP3, FLAC, WAV, Ogg, MP4, QuickTime, WebM and AVI. When it recognises the file, that type wins. So a PDF uploaded as `image/png` is stored as `application/pdf`, and a bucket for images refuses it.
+
+Some formats are containers: a Word document is a ZIP inside, an MP4 can hold only audio. For those, a declared type of the same family stays (`application/vnd.openxmlformats-officedocument.wordprocessingml.document` for a ZIP, `audio/mp4` for an MP4). Text formats such as HTML, SVG, CSV and JSON have no signature, so they keep their declared type, and a file nothing matches is `application/octet-stream` when it declares none.
+
+## Listing and reading
+
+- `GET /v1/storage/{bucket}/files` lists files ordered by name, with `prefix` (such as `users/ada/`), `limit` and `cursor` (see [Pagination](/docs/api/pagination/)).
+- `GET /v1/storage/{bucket}/files/{file_id}` reads one file's details.
+- `PATCH /v1/storage/{bucket}/files/{file_id}` renames it or changes `metadata` or `owner_id` (`null` clears the owner).
+
+## Downloading
+
+`GET /v1/storage/{bucket}/files/{file_id}/content` sends the bytes. Every download carries these headers, whatever the file:
+
+```http
+Content-Type: image/png
+Content-Disposition: attachment; filename="avatar.png"; filename*=UTF-8''avatar.png
+Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'
+X-Content-Type-Options: nosniff
+Cache-Control: private, no-cache
+ETag: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+Accept-Ranges: bytes
+```
+
+The file always downloads as an attachment and never opens as a page on your Orvano domain. That matters because anyone who can upload can upload HTML or an SVG with a script in it. Opened as a page, it could read the console's cookies; as a sandboxed attachment, it cannot run at all. The file name in the header keeps only safe ASCII characters, with the full name in `filename*`.
+
+Downloads support `Range` (`206 Partial Content`, or `416` when the range is past the end) and `If-None-Match` with the `ETag` (`304 Not Modified`), so players and download managers resume where they stopped.
+
+## Replacing and deleting
+
+`POST /v1/storage/{bucket}/files/{file_id}/content` with a form holding only a `file` part replaces the bytes. The ID, name, metadata and owner stay; the size, type, hash and `updated_at` change, and the bucket's limits apply again.
+
+`DELETE /v1/storage/{bucket}/files/{file_id}` deletes the file (`204`). The old bytes of a replace or a delete leave the disk in a background job right after the change commits.
+
+## Dry runs, retries and events
+
+Every change takes `Orvano-Dry-Run: true` (Orvano checks everything, writes nothing, and lists the file it would have written under `effects.files`) and `Idempotency-Key` (a retried upload stores the file once). See [Dry runs](/docs/api/dry-runs/) and [Safe retries](/docs/api/safe-retries/).
+
+Each change writes an [event](/docs/concepts/events/) and an audit row: `bucket.created`, `bucket.updated` and `bucket.deleted`, and `storage.file.created`, `storage.file.updated` and `storage.file.deleted` with the bucket name as the resource. A file event carries the file as the API answers it; `storage.file.updated` adds `content_replaced` and the `old_owner_id`.
+
+## The console and SDKs
+
+Members use the same endpoints under `/v1/storage/buckets/{bucket}/files`, through the console session. In the SDKs, a server uses `admin.file` (`upload`, `list`, `listAll`, `get`, `download`, `update`, `replace`, `delete`), and `@orvano/management` has `bucket` and `bucketFile`. In Dart, upload with `OrvanoUpload.bytes(...)`, or `OrvanoUpload.stream(...)` with its length for a large file; a download answers a `Uint8List`.
+
+Downloads through the SDKs hold the whole file in memory. For a large file, call the endpoint yourself and stream the body.
+
+## Running your own server
+
+The bytes live in the `orvano-storage` volume, mounted at `/var/lib/orvano/storage` (`ORVANO_STORAGE_PATH`). Back it up together with Postgres; see the deploy README. Orvano will not start when the folder is relative or not writable, and once a day it removes bytes that no file names any more.
