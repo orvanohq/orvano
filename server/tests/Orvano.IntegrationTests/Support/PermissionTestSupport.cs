@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using NpgsqlTypes;
 using Orvano.Infrastructure.Api;
@@ -28,12 +29,16 @@ public static class PermissionTestSupport
 
     /// <summary>A host with the key, user and row probes.</summary>
     public static Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartWithRowsAsync(PostgresFixture postgres, CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, string>? more = null) =>
+        IReadOnlyDictionary<string, string>? more = null, TimeProvider? clock = null) =>
         StartAsync(postgres, cancellationToken, more, services =>
         {
             KeyProbes.Register(services);
             UserProbes.Register(services);
             RowProbes.Register(services);
+            if (clock is not null)
+            {
+                services.Replace(ServiceDescriptor.Singleton(clock));
+            }
         });
 
     /// <summary>A <c>set_rules</c> operation; a null action is left out (kept).</summary>
