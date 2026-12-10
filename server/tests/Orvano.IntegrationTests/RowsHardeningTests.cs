@@ -18,7 +18,7 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static readonly string[] Reserved = ["tables", "migrations", "schema", "transactions", "types"];
+    private static readonly string[] Reserved = ["tables", "migrations", "schema", "transactions", "types", "sql"];
 
     private static readonly HttpMethod[] Methods = [HttpMethod.Get, HttpMethod.Post, HttpMethod.Patch, HttpMethod.Delete];
 
@@ -69,6 +69,9 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
         // GET /v1/db/types is schema.types since spec 0036, a management route a key is refused; any other method still reaches no table.
         Assert.Contains("key GET /v1/db/types -> 403 auth.forbidden", seen);
         Assert.Contains("key POST /v1/db/types -> 404 db.table_not_found", seen);
+        // POST /v1/db/sql is sql_query.run since spec 0039, a management route a key is refused; GET still reaches no table.
+        Assert.Contains("key POST /v1/db/sql -> 403 auth.forbidden", seen);
+        Assert.Contains("key GET /v1/db/sql -> 404 db.table_not_found", seen);
         Assert.Contains("member GET /v1/db/tables/migrations/rows -> 404 db.table_not_found", seen);
         Assert.Equal(0, (await client.RowsJsonAsync(Rows(HttpMethod.Get, "posts/count", key, project))).GetProperty("count").GetInt64());
     }

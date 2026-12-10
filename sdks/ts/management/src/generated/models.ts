@@ -296,6 +296,25 @@ export type DbRowCount = {
   count: number;
 };
 
+export type DbSqlColumn = {
+  name: string;
+  type: string;
+};
+
+export type DbSqlRequest = {
+  sql: string;
+  max_rows?: number | null;
+};
+
+export type DbSqlResult = {
+  columns: DbSqlColumn[];
+  rows: (string | null)[][];
+  row_count: number;
+  truncated: boolean;
+  values_truncated: boolean;
+  duration_ms: number;
+};
+
 export type DbTypes = {
   lang: string;
   schema_version: number;

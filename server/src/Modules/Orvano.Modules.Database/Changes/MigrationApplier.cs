@@ -171,6 +171,23 @@ internal sealed partial class MigrationApplier(
                     $"The migration ran longer than {options.Value.Migrations.ApplyTimeout} and was stopped.", migrationId, projectId, started).ConfigureAwait(false);
             }
         }
+
+        // Spec 0039, AC-2: the SQL console login's SELECT and select policy on every table, in the same transaction, so a
+        // new table has them when the apply commits. Not part of the plan, so plans and their SQL are unchanged.
+        try
+        {
+            await ProjectSqlLogin.EnsureTablesAsync(transaction.Connection, transaction.Transaction, projectId, bound.Token).ConfigureAwait(false);
+        }
+        catch (PostgresException exception)
+        {
+            throw await FailedAsync(transaction, statements.Count, statements.Count, exception.SqlState,
+                $"Giving the SQL console read access to the tables failed: {exception.MessageText}", migrationId, projectId, started).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (bound.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw await FailedAsync(transaction, statements.Count, statements.Count, PostgresErrorCodes.QueryCanceled,
+                $"The migration ran longer than {options.Value.Migrations.ApplyTimeout} and was stopped.", migrationId, projectId, started).ConfigureAwait(false);
+        }
     }
 
     private async Task<ApiException> FailedAsync(TenantTransaction transaction, int statement, int count, string sqlState, string message, MigrationId migrationId, ProjectId projectId, long started)

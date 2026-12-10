@@ -15,6 +15,7 @@ using Orvano.Modules.Database.Cleanup;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Rows;
 using Orvano.Modules.Database.Schema;
+using Orvano.Modules.Database.Sql;
 using Orvano.Modules.Database.Transactions;
 using Orvano.Modules.Database.Types;
 using Orvano.Wire.Api;
@@ -28,7 +29,7 @@ public static class DatabaseModule
     /// <summary>
     /// Registers the module: the <c>Database:Migrations</c> settings (checked at startup), its DbContext on the
     /// <c>db_meta</c> schema, the migration applier, the project delete consumer and job, the daily trim of expired
-    /// plans, the type generator behind <see cref="ISchemaTypes"/>, its events, errors and meter.
+    /// plans, the type generator behind <see cref="ISchemaTypes"/>, the SQL console's runner and gate (spec 0039), its events, errors and meter.
     /// </summary>
     public static IServiceCollection AddDatabaseModule(this IServiceCollection services)
     {
@@ -46,6 +47,8 @@ public static class DatabaseModule
         services.AddScoped<RowRequests>();
         services.AddScoped<TransactionRunner>();
         services.AddSingleton<ISchemaTypes, SchemaTypes>();
+        services.AddSingleton<SqlGate>();
+        services.AddScoped<SqlRunner>();
         services.AddEventConsumer<DbProjectsConsumer>();
         services.AddJob<DbProjectRef, ForgetProjectJob>(DatabaseJobs.ForgetProject);
         services.AddJob<NoPayload, TrimMigrationsJob>(DatabaseJobs.TrimMigrations);
@@ -58,7 +61,7 @@ public static class DatabaseModule
     }
 
     /// <summary>
-    /// Maps <c>/v1/db/schema</c>, <c>/v1/db/types</c>, <c>/v1/db/tables/{table}</c>, <c>/v1/db/migrations</c> and the row twins under
+    /// Maps <c>/v1/db/schema</c>, <c>/v1/db/types</c>, <c>/v1/db/tables/{table}</c>, <c>/v1/db/migrations</c>, <c>/v1/db/sql</c> and the row twins under
     /// <c>/v1/db/tables/{table}/rows</c>, tagged <c>management</c>, and the Rows API under <c>/v1/db/{table}</c>, tagged
     /// <c>client</c> (spec 0032), and the server transaction <c>POST /v1/db/transactions</c>, tagged <c>server</c>
     /// (spec 0038), all in the project.
@@ -71,6 +74,7 @@ public static class DatabaseModule
         MigrationEndpoints.Map(db.MapGroup("/migrations"));
         RulesEndpoints.Map(db);
         RowEndpoints.MapManagement(db);
+        SqlEndpoints.Map(db);
         RowEndpoints.MapClient(v1);
         TransactionEndpoints.Map(v1);
         return v1;

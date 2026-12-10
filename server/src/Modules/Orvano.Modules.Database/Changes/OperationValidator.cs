@@ -18,7 +18,7 @@ internal static partial class OperationValidator
     public const int MaxIndexColumns = 8;
     public const int MaxEnumValues = 100;
 
-    private static readonly HashSet<string> ReservedTables = new(StringComparer.Ordinal) { "tables", "migrations", "schema", "transactions", "types" };
+    private static readonly HashSet<string> ReservedTables = new(StringComparer.Ordinal) { "tables", "migrations", "schema", "transactions", "types", "sql" };
     private static readonly HashSet<string> ReservedColumns = new(StringComparer.Ordinal) { "id", "created_at", "updated_at", "owner_id" };
 
     private static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)

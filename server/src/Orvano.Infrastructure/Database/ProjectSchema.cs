@@ -18,6 +18,12 @@ public static partial class ProjectSchema
     /// <summary>The role for callers that obey permission rules.</summary>
     public static string ApiRole(ProjectId project) => Checked(project + "_api");
 
+    /// <summary>
+    /// The project's SQL console login (spec 0039): it can only read the project's own tables and can become no role,
+    /// so SQL text Orvano did not write runs only on it.
+    /// </summary>
+    public static string SqlRole(ProjectId project) => Checked(project + "_sql");
+
     /// <summary>Quotes a checked project name as a Postgres identifier.</summary>
     public static string Quote(string name) => "\"" + Checked(name) + "\"";
 
@@ -29,6 +35,6 @@ public static partial class ProjectSchema
             ? name
             : throw new ArgumentException("Not a valid project schema or role name.", nameof(name));
 
-    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}(_owner|_api)?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^prj_[0-9a-hjkmnp-tv-z]{26}(_owner|_api|_sql)?$", RegexOptions.CultureInvariant)]
     private static partial Regex ValidName();
 }

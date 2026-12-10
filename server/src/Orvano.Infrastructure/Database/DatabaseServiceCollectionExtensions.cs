@@ -76,6 +76,7 @@ public static class DatabaseServiceCollectionExtensions
         services.AddSingleton<DatabaseBootstrapCheck>();
         services.AddSingleton(new DatabaseSchemaRegistry());
         services.AddSingleton<AppLoginEnsurer>();
+        services.AddSingleton<ProjectSqlLogin>();
         services.AddSingleton<MigrationRunner>();
         services.AddHostedService<DatabaseBootstrapService>();
 

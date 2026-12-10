@@ -102,6 +102,18 @@ public static class ErrorDefinitionExtensions
         return new ProblemResult(definition, FieldCountDetail(errors.Length), null, errors, null);
     }
 
+    /// <summary>
+    /// The problem with its own detail and hint and a list of entries, such as a Postgres refusal whose SQLSTATE rides in
+    /// <c>errors[0].code</c> (spec 0039). A null <paramref name="hint"/> means the definition's default.
+    /// </summary>
+    public static ProblemResult Problem(this ErrorDefinition definition, string detail, string? hint, IReadOnlyList<FieldError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+        ArgumentNullException.ThrowIfNull(errors);
+        return new ProblemResult(definition, detail, hint, errors, null);
+    }
+
     internal static string FieldCountDetail(int count) =>
         count == 1 ? "1 field failed validation." : $"{count} fields failed validation.";
 }

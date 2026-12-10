@@ -423,6 +423,19 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
             return;
         }
 
+        // Spec 0039: a grid of text cells where a cell may be null (the SQL console's rows); the framework drops the
+        // nullability of a generic argument.
+        if (context.JsonPropertyInfo?.AttributeProvider is PropertyInfo grid && grid.GetCustomAttribute<NullableCellsAttribute>() is not null)
+        {
+            schema.Type = JsonSchemaType.Array;
+            schema.Items = new OpenApiSchema
+            {
+                Type = JsonSchemaType.Array,
+                Items = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null },
+            };
+            return;
+        }
+
         var info = context.JsonTypeInfo;
 
         // Spec 0032: a list of free form objects (rows) refers to their named schema; the framework drops a converter

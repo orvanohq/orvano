@@ -85,7 +85,8 @@ public sealed class TenancyTests(PostgresFixture postgres) : IClassFixture<Postg
         var roles = await ColumnAsync(Owner,
             "SELECT rolname || ':' || rolcanlogin || ':' || rolinherit || ':' || rolsuper || ':' || rolbypassrls FROM pg_roles WHERE rolname LIKE $1 ORDER BY 1",
             Cancel, schema + "%");
-        Assert.Equal([$"{schema}_api:false:false:false:false", $"{schema}_owner:false:false:false:false"], roles);
+        // The SQL console's login (spec 0039) is the one role that may log in.
+        Assert.Equal([$"{schema}_api:false:false:false:false", $"{schema}_owner:false:false:false:false", $"{schema}_sql:true:false:false:false"], roles);
 
         var outbox = await ColumnAsync(Owner,
             "SELECT type || '|' || organization_id || '|' || actor_type || '|' || actor_id || '|' || payload::text FROM core.outbox_events WHERE project_id = $1",
