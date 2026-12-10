@@ -162,3 +162,40 @@ final class OrvanoRowHiddenException extends OrvanoException {
   @override
   String toString() => 'OrvanoRowHiddenException(${ids.length} created)';
 }
+
+/// A realtime failure (spec 0048, AC-15): a channel the server refused or ended, a connection that dropped or
+/// stopped, or a message the SDK refused to send because it is too large.
+///
+/// [code] is the server's code, such as `realtime.channel_forbidden`, or one of the SDK's own (`sdk.connection_lost`,
+/// `sdk.open_timeout`, `sdk.ping_timeout`, `sdk.binary_frame`, `sdk.frame_too_large`, `sdk.not_resumed`,
+/// `sdk.realtime_closed`). It never holds a token.
+final class OrvanoRealtimeException extends OrvanoException {
+  /// A realtime failure.
+  const OrvanoRealtimeException({
+    required this.code,
+    required this.message,
+    this.hint,
+    this.field,
+    this.closeCode,
+  });
+
+  /// The stable error code.
+  final String code;
+
+  /// What went wrong, for people.
+  final String message;
+
+  /// What to do about it, for people.
+  final String? hint;
+
+  /// The field of the message the server refused, such as `filter`.
+  final String? field;
+
+  /// The WebSocket close code that came with it, or null.
+  final int? closeCode;
+
+  @override
+  String toString() =>
+      'OrvanoRealtimeException($code: $message'
+      '${closeCode == null ? '' : ', close $closeCode'})';
+}

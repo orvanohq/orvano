@@ -166,6 +166,17 @@ internal static class TypeNames
         "OrvanoResumable", "OrvanoUploadFile", "ResumableDeps", "ResumableFileService", "ResumableManagementServices", "ResumableMode",
         "ResumableOptions", "ResumableSender", "ResumableSetup", "ResumableUpload", "TusAnswer", "TusRequest", "TusSender", "UploadForm",
         "UploadId", "UploadOptions", "UploadProgress", "UploadRoutes", "UploadService", "UploadState", "WithResumableUpload",
+
+        // Spec 0048: realtime in the SDKs, the React hooks and the internal protocol and channel types.
+        "AnyCore", "BroadcastChannel", "BroadcastCore", "BroadcastFrame", "BroadcastHandle", "BroadcastMessage", "ChannelCore",
+        "ChannelFilter", "ChannelHost", "ChannelKind", "ChannelStatus", "DataCore", "DataHandle", "ErrorFrame", "EventFrame",
+        "FixedRealtimeAuth", "OrvanoRealtime", "OrvanoRealtimeError", "OrvanoRealtimeException", "PongFrame", "PresenceChange",
+        "PresenceChannel", "PresenceCore", "PresenceEvent", "PresenceFrame", "PresenceHandle", "PresenceMember", "RawCaller", "RawMember",
+        "ReadyFrame", "RealtimeAuth", "RealtimeAuthChange", "RealtimeAuthKind", "RealtimeCaller", "RealtimeChannel", "RealtimeConnection",
+        "RealtimeErrorInit", "RealtimeEvent", "RealtimeLimits", "RealtimeMessage", "RealtimeOptions", "RealtimeResync", "RealtimeSeams",
+        "RealtimeStatus", "RealtimeTimings", "ResumedFrame", "ServerFrame", "SocketConnector", "SubscribedFrame", "TimerFactory",
+        "UnsubscribedFrame", "UseBroadcastOptions", "UsePresenceOptions", "UseRealtimeOptions", "WebSocketConstructor", "WebSocketEventLike",
+        "WebSocketLike",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>

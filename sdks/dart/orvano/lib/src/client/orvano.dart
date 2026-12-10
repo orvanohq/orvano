@@ -1,6 +1,8 @@
 import 'package:http/http.dart' as http;
 
 import '../db/query.dart';
+import '../realtime/connection.dart';
+import '../realtime/realtime.dart';
 import '../generated/client/client.dart';
 import 'http_transport.dart';
 import 'pkce.dart';
@@ -52,6 +54,14 @@ final class Orvano extends ClientServices {
       session = OrvanoSession.internal(parts.manager),
       super(parts.transport) {
     parts.manager.auth = auth;
+    realtime = OrvanoRealtime.internal(
+      RealtimeConnection(
+        endpoint: _transport.endpoint,
+        project: _transport.project,
+        auth: parts.manager.realtimeAuth(),
+        seams: parts.seams,
+      ),
+    );
   }
 
   final HttpTransport _transport;
@@ -60,6 +70,10 @@ final class Orvano extends ClientServices {
 
   /// The user's session: read it, listen to it, sign out, read emailed links.
   final OrvanoSession session;
+
+  /// Live channels as the signed in user, or a guest (spec 0048): rows, files, account events, presence and
+  /// broadcast over one socket that renews the session's token and resumes after a drop.
+  late final OrvanoRealtime realtime;
 
   /// Files (spec 0041). `upload` sends a file above 10 MiB in chunks over tus when a user is signed in, and resumes
   /// after a dropped connection (spec 0045); a guest uploads in one request.
@@ -130,8 +144,12 @@ final class Orvano extends ClientServices {
   }
 
   /// Aborts every call in flight with `OrvanoAbortedException`, waits for pending storage writes, closes
-  /// [OrvanoSession.changes], and closes the HTTP client when the SDK made it. A call afterwards throws [StateError].
-  Future<void> close() => _transport.close();
+  /// [OrvanoSession.changes] and [realtime], and closes the HTTP client when the SDK made it. A call afterwards throws
+  /// [StateError].
+  Future<void> close() async {
+    await realtime.close();
+    await _transport.close();
+  }
 }
 
 final class _Parts {

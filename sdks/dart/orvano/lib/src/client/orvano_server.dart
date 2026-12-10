@@ -2,6 +2,9 @@ import 'package:http/http.dart' as http;
 
 import '../generated/server/server.dart';
 import '../db/query.dart';
+import '../realtime/auth.dart';
+import '../realtime/connection.dart';
+import '../realtime/realtime.dart';
 import 'credentials.dart';
 import 'http_transport.dart';
 import 'resumable.dart';
@@ -36,9 +39,20 @@ final class OrvanoServer extends ServerServices {
            allowInsecureHttp: allowInsecureHttp,
            seams: Seams(),
          ),
+         Seams(),
+         (apiKey ?? agentToken)!,
        );
 
-  OrvanoServer._(HttpTransport super.transport) : _transport = transport;
+  OrvanoServer._(HttpTransport super.transport, Seams seams, String secret)
+    : _transport = transport,
+      realtime = OrvanoRealtime.internal(
+        RealtimeConnection(
+          endpoint: transport.endpoint,
+          project: transport.project,
+          auth: FixedRealtimeAuth(secret),
+          seams: seams,
+        ),
+      );
 
   final HttpTransport _transport;
 
@@ -63,9 +77,16 @@ final class OrvanoServer extends ServerServices {
   /// The project every project call names.
   String get project => _transport.project;
 
-  /// Aborts every call in flight and closes the HTTP client when the SDK made it. A call afterwards throws
-  /// [StateError].
-  Future<void> close() => _transport.close();
+  /// Live channels with the server key or agent token (spec 0048): rows, files, presence and broadcast over one
+  /// socket that resumes after a drop. A key is never renewed; an agent token's end stops it.
+  final OrvanoRealtime realtime;
+
+  /// Aborts every call in flight, closes [realtime], and closes the HTTP client when the SDK made it. A call
+  /// afterwards throws [StateError].
+  Future<void> close() async {
+    await realtime.close();
+    await _transport.close();
+  }
 }
 
 HttpTransport _serverTransport({
@@ -111,16 +132,21 @@ OrvanoServer createOrvanoServer({
   int maxAttempts = 3,
   bool allowInsecureHttp = false,
   Seams? seams,
-}) => OrvanoServer._(
-  _serverTransport(
-    endpoint: endpoint,
-    project: project,
-    apiKey: apiKey,
-    agentToken: agentToken,
-    httpClient: httpClient,
-    timeout: timeout,
-    maxAttempts: maxAttempts,
-    allowInsecureHttp: allowInsecureHttp,
-    seams: seams ?? Seams(),
-  ),
-);
+}) {
+  final used = seams ?? Seams();
+  return OrvanoServer._(
+    _serverTransport(
+      endpoint: endpoint,
+      project: project,
+      apiKey: apiKey,
+      agentToken: agentToken,
+      httpClient: httpClient,
+      timeout: timeout,
+      maxAttempts: maxAttempts,
+      allowInsecureHttp: allowInsecureHttp,
+      seams: used,
+    ),
+    used,
+    (apiKey ?? agentToken)!,
+  );
+}
