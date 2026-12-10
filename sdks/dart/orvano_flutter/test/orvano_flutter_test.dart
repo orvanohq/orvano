@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
@@ -63,6 +64,7 @@ void main() {
     String? appScheme = scheme,
     bool handleLinks = true,
     String project0 = project,
+    bool keepRealtimeInBackground = false,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
     final orvano = await OrvanoFlutter.initialize(
@@ -72,6 +74,7 @@ void main() {
       appScheme: appScheme,
       handleLinks: handleLinks,
       httpClient: server,
+      keepRealtimeInBackground: keepRealtimeInBackground,
     );
     live.add(orvano);
     return orvano;
@@ -83,6 +86,62 @@ void main() {
     iosClientId: 'ios.apps.example.com',
     serverClientId: 'web.apps.example.com',
   );
+
+  group('realtime and the app lifecycle (spec 0048, AC-16)', () {
+    void move(List<AppLifecycleState> states) {
+      for (final state in states) {
+        TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+          state,
+        );
+      }
+    }
+
+    const toPaused = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ];
+    const toResumed = [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ];
+
+    tearDown(() => move([AppLifecycleState.resumed]));
+
+    test(
+      'pausing the app disconnects realtime and resuming connects it',
+      () async {
+        final orvano = await start();
+        move([AppLifecycleState.resumed]);
+        move([AppLifecycleState.inactive]);
+        expect(orvano.client.realtime.status, RealtimeStatus.idle);
+        move(toPaused.sublist(1));
+        expect(orvano.client.realtime.status, RealtimeStatus.disconnected);
+        move(toResumed);
+        expect(orvano.client.realtime.status, RealtimeStatus.idle);
+      },
+    );
+
+    test(
+      'an inactive app keeps realtime, and a resume it did not pause connects nothing',
+      () async {
+        final orvano = await start();
+        move([AppLifecycleState.resumed, AppLifecycleState.inactive]);
+        move([AppLifecycleState.resumed]);
+        expect(orvano.client.realtime.status, RealtimeStatus.idle);
+        orvano.client.realtime.disconnect();
+        move([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+        expect(orvano.client.realtime.status, RealtimeStatus.disconnected);
+      },
+    );
+
+    test('keepRealtimeInBackground keeps it open while paused', () async {
+      final orvano = await start(keepRealtimeInBackground: true);
+      move([AppLifecycleState.resumed, ...toPaused]);
+      expect(orvano.client.realtime.status, RealtimeStatus.idle);
+    });
+  });
 
   group('initialize (AC-11, AC-12)', () {
     test(
