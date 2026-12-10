@@ -68,6 +68,7 @@ public sealed class RealtimeAuthTests(PostgresFixture postgres) : IClassFixture<
         (object First, string Code)[] cases =
         [
             (new { type = "ping" }, "realtime.auth_required"),
+            (new { type = "subscribe", id = "s1", channel = "db.notes" }, "realtime.auth_required"),
             (new { type = "auth", token = "a.b.c" }, "auth.token_invalid"),
             (new { type = "auth", token = "orl_" + new string('2', 48) }, "auth.token_invalid"),
             (new { type = "auth", token = "something else" }, "auth.token_invalid"),
