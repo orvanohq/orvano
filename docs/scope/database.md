@@ -42,7 +42,7 @@ Spec [0038](../specs/0038-server-transactions/index.md) · code in `server/src/M
   - [x] The `filter` guard and `db.condition_failed` (AC-7)
   - [x] Bounds and access: the time limit, locks, the access matrix, dry run, idempotency, routing, isolation, metrics (AC-8, AC-11 to AC-13)
   - [x] Close: contract and SDKs, SDK integration tests, docs, amendments (AC-14)
-- [ ] Verify it: `/check verify server transactions`
+- [x] Verify it: `/check verify server transactions`
 - [ ] Test it: `/test server transactions`
 
 ### 33. Table editor · done

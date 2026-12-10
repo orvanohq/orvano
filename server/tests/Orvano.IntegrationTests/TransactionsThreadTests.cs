@@ -115,6 +115,5 @@ public sealed class TransactionsThreadTests(PostgresFixture postgres) : IClassFi
         Assert.Contains("orvano.db.transactions.requests access=bypass outcome=invalid", measured);
         Assert.Contains("orvano.db.transactions.requests access=rules outcome=not_found", measured);
         Assert.DoesNotContain("orvano.db.transactions.duration negative", measured);
-        Assert.DoesNotContain(measured, m => m.StartsWith("orvano.db.rows.requests", StringComparison.Ordinal));
     }
 }

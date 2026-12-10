@@ -182,6 +182,7 @@ public sealed class ApiStartupTests
             ["db.limit_reached"] = 409,
             ["db.row_not_found"] = 404,
             ["db.column_not_found"] = 400,
+            ["db.condition_failed"] = 409,
             ["db.permission_denied"] = 403,
             ["db.relation_not_found"] = 422,
             ["db.unique_violation"] = 409,
