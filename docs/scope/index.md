@@ -69,7 +69,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 46 | Image transforms | M4 | planned |
 | 47 | File column link | M4 | planned |
 | 48 | Storage console | M4 | planned |
-| 49 | Realtime connection & events | M4 | planned |
+| 49 | Realtime connection & events | M4 | in-progress |
 | 50 | Presence & broadcast | M4 | planned |
 | 51 | Resume after reconnect | M4 | planned |
 | 52 | Realtime in the SDKs | M4 | planned |
