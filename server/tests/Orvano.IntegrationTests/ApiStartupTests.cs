@@ -226,6 +226,8 @@ public sealed class ApiStartupTests
             ["storage.mime_type_not_allowed"] = 415,
             ["storage.upload_invalid"] = 400,
             ["storage.unavailable"] = 503,
+            ["storage.permission_denied"] = 403,
+            ["storage.url_expired"] = 403,
             ["realtime.auth_required"] = 401,
             ["realtime.channel_forbidden"] = 403,
             ["realtime.channel_gone"] = 404,

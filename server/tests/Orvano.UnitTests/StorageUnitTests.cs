@@ -35,21 +35,21 @@ public sealed class StorageUnitTests : IDisposable
     [InlineData("a.b", false)]
     [InlineData("", false)]
     public void Bucket_names_are_lowercase_slugs_and_never_the_reserved_word(string name, bool ok) =>
-        Assert.Equal(ok, BucketRules.CheckName(name) is null);
+        Assert.Equal(ok, BucketLimits.CheckName(name) is null);
 
     [Fact]
     public void A_bucket_name_is_at_most_63_characters() =>
-        Assert.Equal((true, false), (BucketRules.CheckName(new string('a', 63)) is null, BucketRules.CheckName(new string('a', 64)) is null));
+        Assert.Equal((true, false), (BucketLimits.CheckName(new string('a', 63)) is null, BucketLimits.CheckName(new string('a', 64)) is null));
 
     [Fact]
     public void The_allow_list_is_deduplicated_sorted_and_checked()
     {
-        Assert.Null(BucketRules.CheckAllowedMimeTypes(["image/png", "image/*", "image/png", "application/pdf"], out var normalized));
+        Assert.Null(BucketLimits.CheckAllowedMimeTypes(["image/png", "image/*", "image/png", "application/pdf"], out var normalized));
         Assert.Equal(["application/pdf", "image/*", "image/png"], normalized);
-        Assert.NotNull(BucketRules.CheckAllowedMimeTypes(["*/*"], out _));
-        Assert.NotNull(BucketRules.CheckAllowedMimeTypes(["Image/PNG"], out _));
-        Assert.NotNull(BucketRules.CheckAllowedMimeTypes([null], out _));
-        Assert.NotNull(BucketRules.CheckAllowedMimeTypes([.. Enumerable.Range(0, 101).Select(i => $"image/x{i}")], out _));
+        Assert.NotNull(BucketLimits.CheckAllowedMimeTypes(["*/*"], out _));
+        Assert.NotNull(BucketLimits.CheckAllowedMimeTypes(["Image/PNG"], out _));
+        Assert.NotNull(BucketLimits.CheckAllowedMimeTypes([null], out _));
+        Assert.NotNull(BucketLimits.CheckAllowedMimeTypes([.. Enumerable.Range(0, 101).Select(i => $"image/x{i}")], out _));
     }
 
     [Theory]

@@ -502,9 +502,10 @@ public static class ContractCases
             // Spec 0041: buckets and files, the client set with a key and the management twins with the admin.
             ["bucket.list"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "", admin, project), ct),
             ["bucket.create"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Post, "", admin, project,
-                new { name = "docs", max_file_size = 1024, allowed_mime_types = new[] { "application/pdf" }, @public = true }), ct),
+                new { name = "docs", max_file_size = 1024, allowed_mime_types = new[] { "application/pdf" }, @public = true, rules = new { read = new[] { "owner", "label:staff" }, create = new[] { "users" } } }), ct),
             ["bucket.get"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "/photos", admin, project), ct),
-            ["bucket.update"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Patch, "/photos", admin, project, new { @public = true }), ct),
+            ["bucket.update"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Patch, "/photos", admin, project,
+                new { @public = true, rules = new { read = new[] { "users" }, delete = Array.Empty<string>() } }), ct),
             ["bucket.delete"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Delete, "/photos", admin, project), ct),
             ["file.list"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Get, "photos/files?prefix=c&limit=5", key, project), ct),
             ["file.upload"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Post, "photos/files", key, project,
@@ -526,6 +527,17 @@ public static class ContractCases
             ["bucket_file.replace"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Post, $"/photos/files/{file}/content", admin, project,
                 content: StorageTestSupport.Form(StorageTestSupport.Png)), ct),
             ["bucket_file.delete"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Delete, $"/photos/files/{file}", admin, project), ct),
+            // Spec 0043: signing a link on both surfaces, and fetching a signed link with no credential.
+            ["file.sign_url"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Get, $"photos/files/{file}/url?expires_in=600", key, project), ct),
+            ["bucket_file.sign_url"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, $"/photos/files/{file}/url", admin, project), ct),
+            ["file.serve"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var (project, key) = await c.Client.StorageProjectAsync(admin);
+                var file = await c.Client.UploadAsync(key, project, StorageTestSupport.Png, name: "cat.png");
+                var url = await c.Client.SignUrlAsync(key, project, "photos", file.GetProperty("id").GetString()!);
+                return await c.Client.GetAsync(new Uri(url).PathAndQuery, ct);
+            },
             ["email_message.list"] = EmailMessageCaseAsync,
             ["account_email.list"] = AccountEmailCaseAsync,
             ["account.send_password_reset"] = async (c, ct) =>
