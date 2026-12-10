@@ -234,9 +234,9 @@ export const authUserPage = {
 } as const satisfies SubNavItem;
 
 /**
- * The Database area's sub pages (spec 0034, AC-1): the table tabs, which take `?table=`, and the Migrations page. The
- * landing page is the rail item itself; with `?table=` the same route is the Rows tab (spec 0037, AC-1), so `rows`
- * shares the Database entry's route and title.
+ * The Database area's sub pages (spec 0034, AC-1): the table tabs, which take `?table=`, the Migrations page and the
+ * SQL console (spec 0039, AC-20). The landing page is the rail item itself; with `?table=` the same route is the Rows
+ * tab (spec 0037, AC-1), so `rows` shares the Database entry's route and title.
  */
 export const databaseNav = {
   rows: {
@@ -263,6 +263,11 @@ export const databaseNav = {
     label: "Migrations",
     title: "Migrations",
     route: "/project/database/migrations/",
+  },
+  sql: {
+    label: "SQL console",
+    title: "SQL console",
+    route: "/project/database/sql/",
   },
 } as const satisfies Record<string, SubNavItem>;
 

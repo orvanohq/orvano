@@ -93,6 +93,7 @@ const databasePages = [
   ["the permissions tab", tablePath("permissions", "posts")],
   ["the indexes tab", tablePath("indexes", "posts")],
   ["the migrations page", migrationsPath()],
+  ["the SQL console", projectPath("/project/database/sql/")],
 ] as const;
 
 for (const colorScheme of ["light", "dark"] as const) {
