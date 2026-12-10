@@ -85,7 +85,7 @@ Names are up to 1,024 bytes of UTF-8 and may use `/` to look like folders. A nam
 
 Orvano refuses an upload before it costs you disk:
 
-- Larger than the bucket's `max_file_size`, or the server's `Storage:MaxUploadSize` (100 MiB by default): `413` `storage.file_too_large`. Orvano checks `Content-Length` first, then counts the bytes as they arrive, so a chunked upload stops at the limit too.
+- Larger than the bucket's `max_file_size`, or the server's `Storage:MaxUploadSize` (100 MiB by default): `413` `storage.file_too_large`. Orvano checks `Content-Length` first, then counts the bytes as they arrive, so a chunked upload stops at the limit too. For larger files, or any file that should survive a dropped connection, use a [resumable upload](/docs/storage/resumable-uploads/): the SDKs switch to it on their own above 10 MiB.
 - A type the bucket does not accept: `415` `storage.mime_type_not_allowed`.
 - A body that is not a well formed `multipart/form-data` form (JSON, raw bytes, no boundary), has no `file` part or has a part Orvano does not know: `400` `storage.upload_invalid`.
 

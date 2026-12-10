@@ -359,6 +359,7 @@ test.describe("AC-6: the docs home", () => {
   // spec 0041 adds Storage, with Buckets and files, after Database.
   // spec 0042 adds Realtime, with Realtime events, after Database; spec 0044 adds Presence and broadcast and Room rules; spec 0046 adds Resume after reconnect.
   // spec 0043 adds File permissions and links after Buckets and files.
+  // spec 0045 adds Resumable uploads after File permissions and links.
   test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then Storage, then Realtime, then CLI, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
@@ -402,6 +403,7 @@ test.describe("AC-6: the docs home", () => {
       "Typed queries",
       "Buckets and files",
       "File permissions and links",
+      "Resumable uploads",
       "Realtime events",
       "Presence and broadcast",
       "Room rules",
