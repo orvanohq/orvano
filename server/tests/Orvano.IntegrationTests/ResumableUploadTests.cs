@@ -8,6 +8,7 @@ using static Orvano.IntegrationTests.UploadTestSupport;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Resumable uploads over tus (spec 0045): the thread, offsets, the tus version, limits across chunks and dry runs.</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class ResumableUploadTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

@@ -13,6 +13,7 @@ using static Orvano.IntegrationTests.UploadTestSupport;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Spec 0045, AC-10, AC-13 and AC-18: expiry, the trim, the sweep of orphan partials, and bucket and project deletes.</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class ResumableUploadExpiryTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

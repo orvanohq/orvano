@@ -11,6 +11,7 @@ using static Orvano.IntegrationTests.UserTestSupport;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Signed links and public plain links (spec 0043, AC-10 to AC-15).</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class StorageLinkTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

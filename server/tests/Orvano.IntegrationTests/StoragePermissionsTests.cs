@@ -10,6 +10,7 @@ using static Orvano.IntegrationTests.UserTestSupport;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Bucket rules and the owner rule on files (spec 0043, AC-1 to AC-9, AC-17).</summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class StoragePermissionsTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

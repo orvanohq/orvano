@@ -141,6 +141,29 @@ public static class StorageTestSupport
             : [];
     }
 
+    /// <summary>
+    /// Writes a blob behind Orvano's back at <paramref name="key"/> (a path relative to the root with <c>/</c>): in the
+    /// host's S3 bucket on S3 (spec 0047), else on disk. For orphans and strays the sweep should find.
+    /// </summary>
+    public static async Task PlantAsync(this OrvanoAppFactory host, string key, byte[] bytes)
+    {
+        if (host.S3Bucket is { } bucket)
+        {
+            await S3TestServer.WriteAsync(bucket, key, bytes);
+            return;
+        }
+
+        var path = Path.Combine(host.StorageRoot, key.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, bytes);
+    }
+
+    /// <summary>Whether the host's store holds a blob at <paramref name="key"/> (S3 or disk, as <see cref="PlantAsync"/>).</summary>
+    public static bool Holds(this OrvanoAppFactory host, string key) =>
+        host.S3Bucket is { } bucket
+            ? S3TestServer.ReadAsync(bucket, key).GetAwaiter().GetResult() is not null
+            : File.Exists(Path.Combine(host.StorageRoot, key.Replace('/', Path.DirectorySeparatorChar)));
+
     /// <summary>The staged files under <c>tmp/</c>.</summary>
     public static List<string> Staged(this OrvanoAppFactory host)
     {

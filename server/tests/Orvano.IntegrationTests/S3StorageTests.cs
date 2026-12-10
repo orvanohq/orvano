@@ -143,6 +143,42 @@ public sealed class S3StorageTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task A_resumable_upload_keeps_its_part_on_disk_until_the_finish_sends_it_and_survives_a_failed_send()
+    {
+        var (host, bucket, admin) = await StartOnS3Async();
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.StorageProjectAsync(admin);
+        var bytes = UploadTestSupport.Bytes(1500);
+
+        var (location, _) = await client.CreateUploadAsync(key, project, bytes.Length);
+        using (await client.SendAllAsync(location, key, project, bytes[..1000], 500))
+        {
+        }
+
+        Assert.Single(host.LocalBlobs());
+        Assert.Empty(await S3TestServer.KeysAsync(bucket, "projects/"));
+
+        // The store goes away before the last chunk: the finish's send fails, the part stays and the upload waits one byte short.
+        using var s3 = await S3TestServer.ClientAsync();
+        await s3.DeleteObjectAsync(bucket, "orvano-store.json", Cancel);
+        await s3.DeleteBucketAsync(bucket, Cancel);
+        await ProblemAsync(await client.SendAsync(UploadTestSupport.Append(location, key, project, 1000, bytes[1000..]), Cancel),
+            HttpStatusCode.ServiceUnavailable, "storage.unavailable");
+        Assert.Equal(bytes.Length - 1, await client.OffsetAsync(location, key, project));
+        Assert.Single(host.LocalBlobs());
+
+        await S3TestServer.CreateBucketAsync(bucket);
+        using var last = await client.SendAllAsync(location, key, project, bytes, 500, from: bytes.Length - 1);
+
+        var blob = Assert.Single(await S3TestServer.KeysAsync(bucket, "projects/"));
+        Assert.Equal(bytes, await S3TestServer.ReadAsync(bucket, blob));
+        Assert.Empty(host.LocalBlobs());
+        var download = await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{UploadTestSupport.HeaderOf(last, "Orvano-File-Id")}/content", key, project), Cancel);
+        Assert.Equal(bytes, await download.Content.ReadAsByteArrayAsync(Cancel));
+    }
+
+    [Fact]
     public async Task A_prefix_delete_empties_the_bucket_folder_in_pages_with_its_multipart_uploads_and_local_parts()
     {
         var (host, bucket, _) = await StartOnS3Async();

@@ -15,6 +15,7 @@ namespace Orvano.IntegrationTests;
 /// Resumable uploads under attack (spec 0045, the Beta list): an upload belongs to the caller that made it, one writer at a
 /// time, a dropped connection keeps what arrived, hostile IDs and names never reach the disk, and rules count on every chunk.
 /// </summary>
+[Trait("Storage", "blobs")] // runs again on S3 in CI (spec 0047)
 public sealed class ResumableUploadSecurityTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
