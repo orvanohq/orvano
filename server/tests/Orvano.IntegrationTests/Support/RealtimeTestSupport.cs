@@ -27,6 +27,17 @@ public static class RealtimeTestSupport
 
     internal static ConnectionRegistry Connections(this OrvanoAppFactory host) => host.Services.GetRequiredService<ConnectionRegistry>();
 
+    /// <summary>Waits until the server holds <paramref name="count"/> connections: a closed one leaves after its close frame.</summary>
+    internal static async Task WaitForConnectionsAsync(this OrvanoAppFactory host, int count)
+    {
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (host.Connections().Count != count)
+        {
+            Assert.True(DateTime.UtcNow < until, $"Expected {count} connections, still {host.Connections().Count}.");
+            await Task.Delay(20, Cancel);
+        }
+    }
+
     /// <summary>Moves the outbox into the log and hands every new event to the sockets.</summary>
     internal static async Task DeliverAsync(this OrvanoAppFactory host)
     {
@@ -150,7 +161,14 @@ internal sealed class RealtimeClient(WebSocket socket) : IAsyncDisposable
             {
                 if (Socket.State == WebSocketState.CloseReceived)
                 {
-                    await Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+                    try
+                    {
+                        await Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+                    }
+                    catch (Exception exception) when (exception is IOException or ObjectDisposedException or WebSocketException)
+                    {
+                        // The server already let go of its side; the close it sent is what the test reads.
+                    }
                 }
 
                 return null;

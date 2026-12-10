@@ -126,7 +126,7 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
                 Assert.Equal("after every ending", row.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
             }
 
-            Assert.Equal(2, host.Connections().Count);
+            await host.WaitForConnectionsAsync(2);
 
             // Deleting the project ends what is left with 4004.
             Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{project}", admin), Cancel)).StatusCode);
@@ -263,6 +263,36 @@ public sealed class RealtimeControlTests(PostgresFixture postgres) : IClassFixtu
             Assert.Equal(("notes", "realtime.channel_gone"), (dropped.GetProperty("id").GetString(), dropped.GetProperty("reason").GetString()));
             await socket.ExpectNothingAsync();
             await guest.ExpectNothingAsync();
+        }
+    }
+
+    [Fact]
+    public async Task The_recheck_ends_a_session_that_ended_without_an_event()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, AnyNotes);
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        var steady = await client.SignedInUserAsync(key, project, Cancel);
+        await host.StartRealtimeAsync();
+
+        var (gone, _) = await host.SignedInAsync(project, user.AccessToken);
+        var (kept, _) = await host.SignedInAsync(project, steady.AccessToken);
+        await using (gone)
+        await using (kept)
+        {
+            // Test only: the row goes with no user_session.ended, so only the recheck can notice.
+            await TenancyTestHelpers.ExecuteAsync(postgres.SuperuserFor(owner), "DELETE FROM auth.user_sessions WHERE id = $1", Cancel,
+                Orvano.Wire.Ids.UserSessionId.Parse(user.SessionId, null).Value);
+            foreach (var connection in host.Connections().All())
+            {
+                await connection.RecheckOnceAsync();
+            }
+
+            await gone.ExpectErrorAsync("realtime.session_ended");
+            Assert.Equal(4001, await gone.ExpectCloseAsync());
+            await kept.ExpectNothingAsync();
         }
     }
 }

@@ -620,7 +620,26 @@ internal sealed partial class RealtimeConnection : IDisposable
 
         if (result.Credential is not { } checkedCredential)
         {
-            Refuse(result.RefusalCode ?? CredentialErrors.TokenInvalid.Code, result.RefusalDetail ?? "The credential was refused.", null);
+            // A recheck ends the connection the way the log would (AC-11, AC-12), with the realtime code for the cause.
+            var code = result.RefusalCode;
+            if (code == CredentialErrors.TokenLookupsLimited.Code || code == CredentialErrors.ApiKeyLookupsLimited.Code || code == CredentialErrors.AgentTokenLookupsLimited.Code)
+            {
+                return;
+            }
+
+            if (code == CredentialErrors.TokenExpired.Code || code == CredentialErrors.ApiKeyExpired.Code || code == CredentialErrors.AgentTokenExpired.Code)
+            {
+                End(RealtimeErrors.TokenExpired, RealtimeCloseCodes.Credential, "The credential expired before a new auth message renewed it.");
+            }
+            else if (code == CredentialErrors.SessionEnded.Code)
+            {
+                End(RealtimeErrors.SessionEnded, RealtimeCloseCodes.Credential, "The session behind this connection ended.");
+            }
+            else
+            {
+                End(RealtimeErrors.CredentialRevoked, RealtimeCloseCodes.Credential, "The credential behind this connection is no longer valid.");
+            }
+
             return;
         }
 
