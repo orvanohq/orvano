@@ -481,3 +481,179 @@ HttpTransport createHttpTransport({
   maxAttempts: maxAttempts,
   seams: seams,
 );
+
+/// A `2xx` answer to a tus request (spec 0045): its status and headers, names in lowercase.
+final class TusAnswer {
+  /// An answer.
+  const TusAnswer(this.status, this.headers);
+
+  /// The status.
+  final int status;
+
+  /// The headers, names in lowercase.
+  final Map<String, String> headers;
+}
+
+/// Sends one tus 1.0.0 request of a resumable upload (spec 0045, AC-21) with [transport]'s endpoint, project,
+/// credentials and `401` recovery, but no retries (the upload decides what to send again) and [timeout] for the
+/// attempt. A refusal throws like any call; a HEAD's refusal has no body, so it throws [OrvanoResponseException]
+/// with its status. Not exported: it stays outside the `Transport` seam.
+Future<TusAnswer> sendTus(
+  HttpTransport transport, {
+  required String operation,
+  required String method,
+  required String path,
+  required Map<String, String> headers,
+  Uint8List? body,
+  required Duration timeout,
+  Future<void>? abortTrigger,
+}) async {
+  if (transport.isClosed) {
+    throw StateError('This Orvano client is closed.');
+  }
+  final signal = CallSignal(abortTrigger, transport._closed.future);
+  await Future<void>.value();
+  signal.check();
+  // What the credentials see: the call this request belongs to. A HEAD reads like a GET.
+  final call = ApiCall(
+    operation: operation,
+    method: method == 'HEAD' ? 'GET' : method,
+    path: path,
+    projectScope: ProjectScope.required,
+  );
+  await signal.race(transport._credentials.prepare(call, signal));
+  var repeated = false;
+  while (true) {
+    signal.check();
+    final attempt = transport._credentials.begin(call);
+    attempt.sentAt = transport._seams.now();
+    try {
+      final answer = await transport._attemptTus(
+        call,
+        method,
+        headers,
+        body,
+        attempt.bearer,
+        timeout,
+        signal,
+      );
+      return answer;
+    } on OrvanoAbortedException {
+      rethrow;
+    } on OrvanoException catch (error) {
+      final unauthorized =
+          (error is OrvanoApiException && error.status == 401) ||
+          (error is OrvanoResponseException && error.status == 401);
+      if (!repeated && unauthorized) {
+        final problem = error is OrvanoApiException
+            ? error
+            : OrvanoApiException(
+                status: 401,
+                code: 'auth.token_invalid',
+                fieldErrors: const [],
+              );
+        if (await signal.race(
+          transport._credentials.unauthorized(call, attempt, problem, signal),
+        )) {
+          repeated = true;
+          continue;
+        }
+      }
+      rethrow;
+    }
+  }
+}
+
+extension on HttpTransport {
+  Future<TusAnswer> _attemptTus(
+    ApiCall call,
+    String method,
+    Map<String, String> tusHeaders,
+    Uint8List? body,
+    String? bearer,
+    Duration timeout,
+    CallSignal signal,
+  ) async {
+    final abort = Completer<void>();
+    var timedOut = false;
+    final timer = Timer(timeout, () {
+      timedOut = true;
+      if (!abort.isCompleted) {
+        abort.complete();
+      }
+    });
+    signal.fired.then((_) {
+      if (!abort.isCompleted) {
+        abort.complete();
+      }
+    });
+    Object stopped() => timedOut && !signal.isFired
+        ? OrvanoNetworkException(
+            isTimeout: true,
+            cause: TimeoutException('The attempt passed $timeout.', timeout),
+          )
+        : const OrvanoAbortedException();
+
+    final request =
+        http.AbortableRequest(
+            method,
+            Uri.parse('$endpoint${call.path}'),
+            abortTrigger: abort.future,
+          )
+          ..followRedirects = false
+          ..headers.addAll(_headers(call, null, bearer))
+          ..headers.addAll(tusHeaders)
+          ..headers['Tus-Resumable'] = '1.0.0';
+    if (body != null) {
+      request
+        ..headers['Content-Type'] = 'application/offset+octet-stream'
+        ..bodyBytes = body;
+    }
+
+    final int status;
+    final Map<String, String> headers;
+    final Uint8List bytes;
+    try {
+      final response = await raceAgainst(
+        _client.send(request),
+        abort.future,
+        stopped,
+      );
+      status = response.statusCode;
+      headers = response.headers;
+      bytes = await raceAgainst(
+        response.stream.toBytes(),
+        abort.future,
+        stopped,
+      );
+    } on OrvanoException {
+      rethrow;
+    } on http.RequestAbortedException {
+      throw stopped();
+    } on Exception catch (cause) {
+      if (abort.isCompleted) {
+        throw stopped();
+      }
+      throw OrvanoNetworkException(isTimeout: false, cause: cause);
+    } finally {
+      timer.cancel();
+    }
+    if (status >= 200 && status < 300) {
+      return TusAnswer(status, {
+        for (final MapEntry(:key, :value) in headers.entries)
+          key.toLowerCase(): value,
+      });
+    }
+    _read(status, headers, bytes);
+    throw OrvanoResponseException(
+      status: status,
+      requestId: headers['orvano-request-id'],
+    );
+  }
+}
+
+/// [transport]'s attempt timeout, for the tus chunk timeouts. Not exported.
+Duration attemptTimeoutOf(HttpTransport transport) => transport._timeout;
+
+/// [transport]'s test seams, for the waits between tus attempts. Not exported.
+Seams seamsOf(HttpTransport transport) => transport._seams;

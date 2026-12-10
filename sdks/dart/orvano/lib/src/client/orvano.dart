@@ -4,6 +4,7 @@ import '../db/query.dart';
 import '../generated/client/client.dart';
 import 'http_transport.dart';
 import 'pkce.dart';
+import 'resumable.dart';
 import 'seams.dart';
 import 'session.dart';
 import 'session_storage.dart';
@@ -59,6 +60,15 @@ final class Orvano extends ClientServices {
 
   /// The user's session: read it, listen to it, sign out, read emailed links.
   final OrvanoSession session;
+
+  /// Files (spec 0041). `upload` sends a file above 10 MiB in chunks over tus when a user is signed in, and resumes
+  /// after a dropped connection (spec 0045); a guest uploads in one request.
+  @override
+  ResumableFileService get file => _file;
+  late final ResumableFileService _file = ResumableFileService(
+    _transport,
+    eligible: _manager.isSignedIn,
+  );
 
   /// Queries on the project's tables (spec 0036): `db.from('posts')` on maps, or `db.table(Tables.posts)` typed
   /// through the file `orvano types --lang dart` writes.

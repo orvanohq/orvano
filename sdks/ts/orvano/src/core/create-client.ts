@@ -4,7 +4,7 @@ import {
   createClientServices,
   type ClientServices,
 } from "../generated/client/index.ts";
-import { createTransport } from "./create-transport.ts";
+import { createTransport, createTusSender } from "./create-transport.ts";
 import type { AnyDatabase, GenericDatabase } from "./db/database.ts";
 import { createDb, type DbClient } from "./db/db.ts";
 import { emailLinkHandler, type EmailLinkResult } from "./email-link.ts";
@@ -21,6 +21,7 @@ import {
   checkTimeout,
   checkUrl,
 } from "./options.ts";
+import { withResumableUpload, type WithResumableUpload } from "./resumable.ts";
 import { SessionManager, type OrvanoSession } from "./session.ts";
 import { defaultStore, memoryStore, type SessionStore } from "./store.ts";
 
@@ -43,37 +44,41 @@ export type ClientOptions = {
  * A user client: every client service, the session helpers, and `db`, the query builder typed by `D` (the `Database`
  * type `orvano types --lang ts` writes; spec 0036).
  */
-export type OrvanoClient<D extends GenericDatabase = AnyDatabase> =
-  ClientServices & {
-    /** Chained, typed queries on the project's tables: `db.from("posts").eq("published", true)`. */
-    readonly db: DbClient<D>;
-    /** The signed in user's session on this device. */
-    readonly session: OrvanoSession;
-    /**
-     * Starts a Google or Apple sign in (spec 0022): keeps a PKCE verifier in `storage`, asks Orvano for the provider's
-     * address and, in a browser page, goes there. The provider sends the browser back to `redirectUrl`, which calls
-     * `handleEmailLink` to finish. A second start replaces the first one's verifier.
-     */
-    readonly startOAuth: (
-      options: StartOAuthOptions,
-    ) => Promise<OAuthStartResult>;
-    /**
-     * Handles an Orvano email link or sign in landing (default: the page's own address): verifies an email, signs in
-     * with a magic link or a Google or Apple sign in, or answers a reset token. Answers `null` when the address holds
-     * no link.
-     */
-    readonly handleEmailLink: (
-      url?: string | URL,
-    ) => Promise<EmailLinkResult | null>;
-    /**
-     * The plain link to a file in a public bucket (spec 0043), such as for an `<img src>`: anyone may fetch it with no
-     * credential while the bucket is public. It only builds the address and sends nothing. For a file in a private
-     * bucket, sign a link with `file.signUrl` instead.
-     */
-    readonly publicFileUrl: (bucket: string, fileId: string) => string;
-    /** Removes the `storage` listener and every `onChange` listener. */
-    readonly dispose: () => void;
-  };
+export type OrvanoClient<D extends GenericDatabase = AnyDatabase> = Omit<
+  ClientServices,
+  "file"
+> & {
+  /** Files; `upload` sends a file above 10 MiB in resumable chunks (spec 0045). */
+  readonly file: WithResumableUpload<ClientServices["file"]>;
+  /** Chained, typed queries on the project's tables: `db.from("posts").eq("published", true)`. */
+  readonly db: DbClient<D>;
+  /** The signed in user's session on this device. */
+  readonly session: OrvanoSession;
+  /**
+   * Starts a Google or Apple sign in (spec 0022): keeps a PKCE verifier in `storage`, asks Orvano for the provider's
+   * address and, in a browser page, goes there. The provider sends the browser back to `redirectUrl`, which calls
+   * `handleEmailLink` to finish. A second start replaces the first one's verifier.
+   */
+  readonly startOAuth: (
+    options: StartOAuthOptions,
+  ) => Promise<OAuthStartResult>;
+  /**
+   * Handles an Orvano email link or sign in landing (default: the page's own address): verifies an email, signs in
+   * with a magic link or a Google or Apple sign in, or answers a reset token. Answers `null` when the address holds
+   * no link.
+   */
+  readonly handleEmailLink: (
+    url?: string | URL,
+  ) => Promise<EmailLinkResult | null>;
+  /**
+   * The plain link to a file in a public bucket (spec 0043), such as for an `<img src>`: anyone may fetch it with no
+   * credential while the bucket is public. It only builds the address and sends nothing. For a file in a private
+   * bucket, sign a link with `file.signUrl` instead.
+   */
+  readonly publicFileUrl: (bucket: string, fileId: string) => string;
+  /** Removes the `storage` listener and every `onChange` listener. */
+  readonly dispose: () => void;
+};
 
 /** Builds a user client. It sends nothing until you call a method. */
 export function createClient<D extends GenericDatabase = AnyDatabase>(
@@ -129,10 +134,25 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
     credential: session,
   });
   const services = createClientServices(transport);
+  // A user with no session uploads in one request: a resumable upload needs a caller it can be bound to.
+  const file = withResumableUpload(services.file, {
+    send: createTusSender({
+      url: options.url,
+      project,
+      fetch: fetchFn,
+      credential: session,
+    }),
+    timeout,
+    routes: "client",
+    eligible: async () => (await session.get()) !== null,
+    get: (bucket, uploadId, options) =>
+      services.upload.get(bucket, uploadId, options),
+  });
   const verifiers = new OAuthVerifiers(store, project);
 
   return {
     ...services,
+    file,
     db: createDb<D>(services.row),
     session: {
       get: () => session.get(),

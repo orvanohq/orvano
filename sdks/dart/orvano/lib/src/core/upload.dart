@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// A file to upload (spec 0041): its bytes, or a byte stream with its length, plus a file name and a content type.
+/// A file to upload (spec 0041): its bytes, a byte stream with its length, or a source that reads any range (spec
+/// 0045), plus a file name and a content type.
 ///
 /// Orvano sniffs the bytes and trusts [contentType] only for formats it cannot recognise, and a bucket may refuse a
-/// type. An upload made [OrvanoUpload.stream] is sent once and never retried, since a stream can be read only once.
+/// type. An upload made [OrvanoUpload.stream] is sent once and never retried in one request, since a stream can be
+/// read only once; over tus (a file above 10 MiB) it holds one chunk in memory at a time, so it resumes only within the
+/// chunk that was cut. Bytes and ranged uploads resume from any offset.
 final class OrvanoUpload {
   /// An upload of [bytes], which a failed call may send again.
   OrvanoUpload.bytes(
@@ -13,6 +17,7 @@ final class OrvanoUpload {
     this.contentType = 'application/octet-stream',
   }) : _bytes = bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
        _stream = null,
+       _read = null,
        length = bytes.length;
 
   /// An upload read from [stream], which must hold exactly [length] bytes. It is sent once: a failed call is not
@@ -23,7 +28,24 @@ final class OrvanoUpload {
     required this.fileName,
     this.contentType = 'application/octet-stream',
   }) : _bytes = null,
-       _stream = stream {
+       _stream = stream,
+       _read = null {
+    if (length < 0) {
+      throw ArgumentError.value(length, 'length', 'Must not be negative.');
+    }
+  }
+
+  /// An upload of [length] bytes that [read] gives range by range (spec 0045): `read(start, end)` answers the bytes
+  /// from [start] up to, not including, [end], and may be called again for any range, so the upload retries and
+  /// resumes from any offset. `orvano_flutter`'s `OrvanoUploadFile.fromFile` builds one on `File.openRead`.
+  OrvanoUpload.ranged({
+    required this.length,
+    required this.fileName,
+    this.contentType = 'application/octet-stream',
+    required Stream<List<int>> Function(int start, int end) read,
+  }) : _bytes = null,
+       _stream = null,
+       _read = read {
     if (length < 0) {
       throw ArgumentError.value(length, 'length', 'Must not be negative.');
     }
@@ -31,7 +53,14 @@ final class OrvanoUpload {
 
   final Uint8List? _bytes;
   final Stream<List<int>>? _stream;
-  bool _read = false;
+  final Stream<List<int>> Function(int start, int end)? _read;
+  bool _opened = false;
+
+  // A stream upload sent over tus: what is left of the stream, and the chunk it read last.
+  StreamIterator<List<int>>? _iterator;
+  List<int> _pending = const [];
+  int _heldStart = 0;
+  Uint8List _held = Uint8List(0);
 
   /// The number of bytes.
   final int length;
@@ -42,8 +71,11 @@ final class OrvanoUpload {
   /// The declared content type, such as `image/png`.
   final String contentType;
 
-  /// Whether the upload can be sent more than once: true for bytes, false for a stream.
-  bool get isReplayable => _bytes != null;
+  /// Whether the upload can be sent more than once: true for bytes and ranged uploads, false for a stream.
+  bool get isReplayable => _stream == null;
+
+  /// Whether any range can be read again: true for bytes and ranged uploads, false for a stream.
+  bool get canSeek => _stream == null;
 
   /// The bytes, as a stream. A stream upload gives its stream once and throws [StateError] after.
   Stream<List<int>> open() {
@@ -51,11 +83,85 @@ final class OrvanoUpload {
     if (bytes != null) {
       return Stream<List<int>>.value(bytes);
     }
-    if (_read) {
+    final read = _read;
+    if (read != null) {
+      return read(0, length);
+    }
+    if (_opened) {
       throw StateError('A stream upload can be sent only once.');
     }
-    _read = true;
+    _opened = true;
     return _stream!;
+  }
+
+  /// The bytes from [start] up to, not including, [end] (spec 0045, a tus chunk). Bytes and ranged uploads answer
+  /// any range; a stream upload answers the next range in order or a part of the last one it gave, and throws
+  /// [StateError] for anything else (it cannot go back further than one chunk).
+  Future<Uint8List> range(int start, int end) async {
+    if (start < 0 || end < start || end > length) {
+      throw RangeError('The range $start to $end is outside 0 to $length.');
+    }
+    final bytes = _bytes;
+    if (bytes != null) {
+      return Uint8List.sublistView(bytes, start, end);
+    }
+    final read = _read;
+    if (read != null) {
+      final builder = BytesBuilder(copy: false);
+      await for (final part in read(start, end)) {
+        builder.add(part);
+      }
+      final answer = builder.takeBytes();
+      if (answer.length != end - start) {
+        throw StateError(
+          'The ranged upload gave ${answer.length} bytes for the range $start to $end.',
+        );
+      }
+      return answer;
+    }
+    final heldEnd = _heldStart + _held.length;
+    if (start >= _heldStart && end <= heldEnd) {
+      return Uint8List.sublistView(_held, start - _heldStart, end - _heldStart);
+    }
+    if (start != heldEnd) {
+      throw StateError(
+        'A stream upload can resume only within the chunk it sent last; read it again with OrvanoUpload.ranged.',
+      );
+    }
+    if (_iterator == null) {
+      if (_opened) {
+        throw StateError('A stream upload can be sent only once.');
+      }
+      _opened = true;
+      _iterator = StreamIterator<List<int>>(_stream!);
+    }
+    final iterator = _iterator!;
+    final builder = BytesBuilder(copy: false);
+    var count = 0;
+    final wanted = end - start;
+    if (_pending.isNotEmpty) {
+      final take = _pending.length < wanted ? _pending.length : wanted;
+      builder.add(_pending.sublist(0, take));
+      _pending = _pending.sublist(take);
+      count += take;
+    }
+    while (count < wanted && await iterator.moveNext()) {
+      final part = iterator.current;
+      final take = part.length < wanted - count ? part.length : wanted - count;
+      builder.add(part.sublist(0, take));
+      if (take < part.length) {
+        _pending = part.sublist(take);
+      }
+      count += take;
+    }
+    if (count != wanted) {
+      throw StateError(
+        'The stream upload ended after ${start + count} of its $length bytes.',
+      );
+    }
+    _heldStart = start;
+    _held = builder.takeBytes();
+    return _held;
   }
 }
 

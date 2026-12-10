@@ -5,10 +5,12 @@ import {
   createServerServices,
   type ServerServices,
 } from "../generated/server/index.ts";
-import { createTransport } from "./create-transport.ts";
+import { createTransport, createTusSender } from "./create-transport.ts";
 import type { AnyDatabase, GenericDatabase } from "./db/database.ts";
 import { createDb, type DbClient } from "./db/db.ts";
 import { OrvanoError } from "./errors.ts";
+import { checkTimeout } from "./options.ts";
+import { withResumableUpload, type WithResumableUpload } from "./resumable.ts";
 import { isAppRuntime } from "./runtime.ts";
 
 /** The options of `createAdminClient`: exactly one of `apiKey` and `agentToken`. */
@@ -48,11 +50,15 @@ const agentTokenPattern = /^ora_[0-9a-hjkmnp-tv-z]{48}$/;
 
 /** Builds a server client with a server key or an agent token. It keeps no session and stores nothing. */
 /** A server client: every server service, and `db`, the query builder typed by `D` (spec 0036). */
-export type AdminClient<D extends GenericDatabase = AnyDatabase> =
-  ServerServices & {
-    /** Chained, typed queries on the project's tables, with the key's or agent's access. */
-    readonly db: DbClient<D>;
-  };
+export type AdminClient<D extends GenericDatabase = AnyDatabase> = Omit<
+  ServerServices,
+  "file"
+> & {
+  /** Files; `upload` sends a file above 10 MiB in resumable chunks (spec 0045). */
+  readonly file: WithResumableUpload<ServerServices["file"]>;
+  /** Chained, typed queries on the project's tables, with the key's or agent's access. */
+  readonly db: DbClient<D>;
+};
 
 export function createAdminClient<D extends GenericDatabase = AnyDatabase>(
   options: AdminClientOptions,
@@ -86,6 +92,10 @@ export function createAdminClient<D extends GenericDatabase = AnyDatabase>(
   }
 
   const authorization = { Authorization: `Bearer ${secret}` };
+  const credential = {
+    headers: (call: { readonly authenticated: boolean }) =>
+      call.authenticated ? authorization : {},
+  };
   const services = createServerServices(
     createTransport({
       url: options.url,
@@ -93,10 +103,21 @@ export function createAdminClient<D extends GenericDatabase = AnyDatabase>(
       fetch: options.fetch,
       retries: options.retries,
       timeout: options.timeout,
-      credential: {
-        headers: (call) => (call.authenticated ? authorization : {}),
-      },
+      credential,
     }),
   );
-  return { ...services, db: createDb<D>(services.row) };
+  const file = withResumableUpload(services.file, {
+    send: createTusSender({
+      url: options.url,
+      project: options.project,
+      fetch: options.fetch,
+      credential,
+    }),
+    timeout: checkTimeout(options.timeout),
+    routes: "client",
+    eligible: () => true,
+    get: (bucket, uploadId, options) =>
+      services.upload.get(bucket, uploadId, options),
+  });
+  return { ...services, file, db: createDb<D>(services.row) };
 }

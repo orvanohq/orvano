@@ -12,4 +12,5 @@ export 'package:orvano/orvano.dart';
 export 'src/errors.dart' show OrvanoSignInException;
 export 'src/orvano_flutter.dart' show OrvanoFlutter, OrvanoGoogleOptions;
 export 'src/secure_session_storage.dart' show SecureSessionStorage;
+export 'src/upload_file.dart' show OrvanoUploadFile;
 export 'src/widgets.dart' show AuthStateBuilder, OrvanoProvider;

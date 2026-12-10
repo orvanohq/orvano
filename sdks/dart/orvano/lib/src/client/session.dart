@@ -522,6 +522,12 @@ final class SessionManager implements Credentials {
     }
   }
 
+  /// Whether a user is signed in, once the storage was read (spec 0045: only a signed in user uploads over tus).
+  Future<bool> isSignedIn() async {
+    await _ensureRestored();
+    return _held != null;
+  }
+
   // ---- credentials ----
 
   @override
