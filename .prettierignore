@@ -1,4 +1,4 @@
-# Prettier formats the console, the docs site, the hand written TypeScript SDK files and the sample apps (AGENTS.md, Tooling).
+# Prettier formats the console, the docs site, the hand written TypeScript SDK files, the sample apps and the alpha gate (AGENTS.md, Tooling).
 # Generated output and lockfiles are never formatted.
 node_modules/
 .next/

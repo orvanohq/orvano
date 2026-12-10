@@ -48,7 +48,7 @@ while IFS= read -r path; do
   if [[ "$path" == *.md || "$path" == *.mdx ]]; then
     case "$path" in
       examples/flutter/*) ;;
-      console/* | website/* | sdks/ts/* | examples/*) web=true ;;
+      console/* | website/* | sdks/ts/* | examples/* | tools/alpha-gate/*) web=true ;;
     esac
     # The Flutter docs live beside the package and the sample.
     case "$path" in
@@ -66,6 +66,7 @@ while IFS= read -r path; do
 
   # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/).
   case "$path" in
+    tools/alpha-gate/*) ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/*) dotnet=true ;;
   esac
   if dotnet_root "$path"; then dotnet=true; fi
@@ -74,7 +75,7 @@ while IFS= read -r path; do
   # both sites read the design tokens, and Prettier reads .editorconfig.
   case "$path" in
     examples/flutter/*) ;;
-    console/* | website/* | sdks/ts/* | examples/* | contract/* | docs/design/design-system/* | .prettierrc* | .prettierignore | .editorconfig) web=true ;;
+    console/* | website/* | sdks/ts/* | examples/* | tools/alpha-gate/* | contract/* | docs/design/design-system/* | .prettierrc* | .prettierignore | .editorconfig) web=true ;;
   esac
   if node_root "$path"; then web=true; fi
 
@@ -114,13 +115,13 @@ while IFS= read -r path; do
   # Both images and the Compose smoke test: what the Dockerfiles copy, and the stack itself. The smoke test
   # compares the served contract with contract/.
   case "$path" in
-    server/src/* | console/* | sdks/ts/* | examples/next/package.json | deploy/* | contract/* | .dockerignore) images=true ;;
+    server/src/* | console/* | sdks/ts/* | examples/next/package.json | tools/alpha-gate/package.json | deploy/* | contract/* | .dockerignore) images=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
   # The release scripts and the publish dry runs (spec 0029, AC-16): the scripts, what they stamp or bundle, and
   # the CLI and version they build.
   case "$path" in
-    .github/* | deploy/* | sdks/* | cli/* | Directory.Build.props) release=true ;;
+    .github/* | deploy/* | sdks/* | cli/* | Directory.Build.props | tools/alpha-gate/*.sh) release=true ;;
   esac
   if node_root "$path"; then release=true; fi
 done

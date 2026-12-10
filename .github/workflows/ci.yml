@@ -109,7 +109,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Check formatting
-        run: pnpm exec prettier --check console website sdks/ts examples
+        run: pnpm exec prettier --check console website sdks/ts examples tools/alpha-gate
       # Also ESLint on both TypeScript SDK packages (spec 0019, AC-17).
       # The console and website lints also check tokens.css against tokens.json and fail on raw colours
       # (spec 0003, AC-5; spec 0004, AC-2). The website lint also enforces the sample rules (AC-10).
@@ -490,6 +490,9 @@ jobs:
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: Test the release scripts
         run: .github/scripts/release-test.sh
+      # The private alpha gate's server scripts (spec 0040), with the shellcheck the runner image carries.
+      - name: Lint the gate scripts
+        run: shellcheck tools/alpha-gate/server-up.sh tools/alpha-gate/local.sh
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
