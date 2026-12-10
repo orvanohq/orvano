@@ -73,7 +73,7 @@ Spec [0034](../specs/0034-schema-pages/index.md) · code in `console/src/databas
   - [x] Roles, accessibility, docs and close (AC-16 to AC-18)
 - [x] Verify it: `/check verify schema, permissions & migrations pages`
 
-### 35. Read only SQL console · in progress
+### 35. Read only SQL console · done · Beta
 A place to run queries against a project without any risk of changing data.
 **Done when:** a member can run `SELECT` statements in a read only transaction with a statement timeout; anything that writes is refused; results show in a grid. It builds the raw SQL wall of spec 0005 (a login per project) first, handed here by spec 0028.
 Spec [0039](../specs/0039-read-only-sql-console/index.md) · code in `server/src/Modules/Orvano.Modules.Database/Sql/`, `server/src/Orvano.Infrastructure/Database/ProjectSqlLogin.cs` and `console/src/database/sql/`
@@ -85,7 +85,7 @@ Spec [0039](../specs/0039-read-only-sql-console/index.md) · code in `server/src
   - [x] The console page (AC-20 to AC-23)
   - [x] Close: SdkGen, the reserved name, docs and sample, amendments (AC-24)
 - [x] Verify it: `/check verify read only sql console`
-- [ ] Test it: `/test read only sql console`
+- [x] Test it: `/test read only sql console`
 
 ### 37. Typed models & SDK queries · done
 Generated row types and the chained query style in the SDKs, so app code is typed end to end.
