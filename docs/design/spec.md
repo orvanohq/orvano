@@ -195,7 +195,7 @@ Status: **locked** for v1.
 - **Permissions:** every event is checked per subscriber with the same rule engine as the REST API before delivery. Broadcast and presence rooms use rules set per room prefix (default: signed-in users). (Amended by [spec 0044](../specs/0044-presence-broadcast/index.md): a room rule has a `join` and a `send` list of table rule principals, the longest matching prefix wins, then `*`, then `users` for both; rules live in the Realtime module's `realtime.room_rules`.)
 - **Presence:** join/leave/state per room, with a small custom state object (e.g. `{ "typing": true }`); cleaned up on disconnect.
 - **Broadcast:** ephemeral messages to everyone in a room, never stored; size and rate limited.
-- **Reliability:** events come from the ordered event log, which keeps them for 24 hours by default (spec 0008); the client resumes with a last-event id and receives missed events after reconnecting. Feature 50 decides how far back a client may resume.
+- **Reliability:** events come from the ordered event log, which keeps them for 24 hours by default (spec 0008); the client resumes with the signed `cursor` of the last event or `pong` it got and receives the missed events after reconnecting, on any process, checked for the caller as it is now; a gap over about two minutes, or a rules change or credential ending in the gap, answers `complete: false` and the client fetches again (spec 0046).
 - **SDKs:** Dart `Stream`, TypeScript callback or async iterator; docs show `StreamBuilder` and a React hook.
 - **Console:** live event inspector, active connection count.
 - **Later:** offline sync, full filter syntax, change streams to external sinks, function execution events.
