@@ -84,7 +84,7 @@ The build kept every acceptance criterion and changed these details; this sectio
 - **Rooms live on the connection and the project entry.** There is no separate `Rooms` or `FrameBudget` class: `Rooms/RoomState.cs` holds a room's members and the project's frame bucket, `Connections/RealtimeConnection.Rooms.cs` holds subscribe, track, broadcast, the per connection window and the one removal path, and `Rooms/RoomRuleLoader.cs` reads the rules. The parsed rule is `ParsedRoomRule` and the stored row `StoredRoomRule`.
 - **A member's own `leave`.** Untracking, unsubscribing and losing a right send the `leave` frame to the member's own connection too (with `self: true`) while it still holds the presence subscription, so a client sees its own state go the same way it saw it arrive. A closing connection gets nothing (AC-4).
 - **The contract and any JSON.** A client message field typed as any JSON (`broadcast.payload`, `presence.state`) exports as the schema `true` and is never listed as required; `ContractBuilder` treats a field whose schema is not an object as optional.
-- **Two host test.** AC-12's documented limit is covered by the docs and the per process design; the integration suite runs one host per test (see `verify.md`).
+- **Two host test.** `RealtimeRoomLimitsTests` starts a second host on the same database with the same master key: a broadcast on the first never reaches the second, whose own sockets still talk to each other and whose sync is empty.
 
 ### Projects and files this feature creates or changes
 

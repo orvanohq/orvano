@@ -82,6 +82,39 @@ public sealed class RoomRuleEndpointTests(PostgresFixture postgres) : IClassFixt
 
     // covers: AC-8
     [Fact]
+    public async Task An_idempotency_key_replays_a_create_and_a_delete_without_a_second_event()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Rules", Cancel);
+        var superuser = postgres.SuperuserFor(owner);
+        const string Events = "SELECT count(*) FROM core.outbox_events WHERE type LIKE 'room_rule.%'";
+
+        HttpRequestMessage Keyed(HttpMethod method, string path, string key, object? body = null)
+        {
+            var request = InProject(method, path, admin, project, body);
+            request.Headers.Add("Idempotency-Key", key);
+            return request;
+        }
+
+        using var first = await client.SendAsync(Keyed(HttpMethod.Post, Path, "create-lobby", new { prefix = "lobby", join = AnyOne }), Cancel);
+        var created = await JsonAsync(first, HttpStatusCode.Created, Cancel);
+        using var again = await client.SendAsync(Keyed(HttpMethod.Post, Path, "create-lobby", new { prefix = "lobby", join = AnyOne }), Cancel);
+        Assert.Equal(created.GetRawText(), (await JsonAsync(again, HttpStatusCode.Created, Cancel)).GetRawText());
+        Assert.Equal("true", again.Headers.GetValues("Idempotency-Replayed").Single());
+        Assert.False(first.Headers.Contains("Idempotency-Replayed"));
+        Assert.Equal(1L, await ScalarAsync<long>(superuser, Events, Cancel));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Keyed(HttpMethod.Delete, $"{Path}/lobby", "delete-lobby"), Cancel)).StatusCode);
+        using var deletedAgain = await client.SendAsync(Keyed(HttpMethod.Delete, $"{Path}/lobby", "delete-lobby"), Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, deletedAgain.StatusCode);
+        Assert.Equal("true", deletedAgain.Headers.GetValues("Idempotency-Replayed").Single());
+        Assert.Equal(2L, await ScalarAsync<long>(superuser, Events, Cancel));
+    }
+
+    // covers: AC-8
+    [Fact]
     public async Task The_star_rule_works_in_the_path_and_bad_prefixes_and_principals_are_named()
     {
         var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
