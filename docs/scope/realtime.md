@@ -31,14 +31,24 @@ Spec [0044](../specs/0044-presence-broadcast/index.md)
 - [x] Verify it: `/check verify presence & broadcast`
 - [x] Test it: `/test presence & broadcast`
 
-### 51. Resume after reconnect · needs a decision
-A client that drops and comes back does not miss events.
+### 51. Resume after reconnect · done · Beta
+A client that drops and comes back does not miss events. A replay that showed more than the caller may read now would leak data, so it gets the stricter tier.
 **Done when:** a client that reconnects with its last event id receives the events it missed from a short buffer (about 2 minutes); a longer gap is reported so the client can fetch again.
-- [ ] Design it (spec): `/architect resume after reconnect`
+Spec [0046](../specs/0046-realtime-resume/index.md)
+- [x] Design it (spec): `/architect resume after reconnect`
+- [x] Build it: `/develop resume after reconnect`
+  - [x] The thread: the signed cursor, `resume`, the hold, the log pass, the flush and `resumed` (AC-1, AC-2, AC-3, AC-4, AC-9)
+  - [x] The checks: the shared matcher, the caller and rules of now, the credential binding (AC-4, AC-5, AC-6)
+  - [x] The boundaries: changes in the gap, the epoch and caller check, the window, scan, frame and slot bounds, rooms refused (AC-1, AC-7, AC-8, AC-11)
+  - [x] Resilience and silence: two processes on one database, metrics, logs, nothing written (AC-9, AC-10, AC-12)
+  - [x] Contract, SDK regeneration, the Resume page and its sample (AC-13, AC-14)
+- [x] Verify it: `/check verify resume after reconnect`
+- [x] Test it: `/test resume after reconnect`
 
 ### 52. Realtime in the SDKs · needs a decision
 The hand written socket clients for Dart and TypeScript.
 **Done when:** Dart exposes channels as a `Stream` and TypeScript as a callback or an async iterator; both reconnect and resume on their own; the docs show a `StreamBuilder` example and a React hook.
+**Note:** resume is in the protocol since spec [0046](../specs/0046-realtime-resume/index.md): the SDK clients keep the latest `cursor` from `ready`, `event`, `pong` and `resumed`, ping every 20 to 25 seconds, and after a drop reconnect with jittered backoff, send `auth`, then one `resume` with the cursor and every non room subscription; on `complete: false` they tell the app to fetch again, subscribe room channels after `resumed`, and apply each event once by `event.id`.
 - [ ] Design it (spec): `/architect realtime in the sdks`
 
 ### 53. Realtime console · needs a decision

@@ -1,7 +1,7 @@
 # 0046. Resume after reconnect: a signed cursor on every event, and a replay read back from the log under the caller's checks of now
 
 **Date**: 2026-12-10
-**Status**: Proposed
+**Status**: Accepted
 
 ## Summary
 
@@ -83,7 +83,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `server/src/Modules/Orvano.Modules.Realtime/RealtimeOptions.cs`, `RealtimeMetrics.cs` | The resume settings and instruments |
 | `server/src/Orvano.Wire/Realtime/` | `RealtimeResume`, `RealtimeResumeEntry`, `RealtimeResumed`; `cursor` on `RealtimeEventMessage` and `RealtimePong`; the four codes in `RealtimeErrors`; `RealtimeProtocol` lists them and drops `resume` from the reserved list |
 | `server/src/Orvano.Infrastructure/Events/EventLog.cs` | `ReadProjectWindowAsync(project, after, upTo, types, limit)` |
-| `server/tests/` | `Orvano.UnitTests/Realtime/ResumeCursorTests.cs`, `Orvano.IntegrationTests/RealtimeResumeTests.cs` and `RealtimeResumeIsolationTests.cs`, the drift test and contract cases updated |
+| `server/tests/` | `Orvano.UnitTests/Realtime/ResumeCursorTests.cs`, `Orvano.IntegrationTests/RealtimeResumeTests.cs`, `RealtimeResumeIsolationTests.cs` and `RealtimeResumeEdgeTests.cs`, the drift test and contract cases updated |
 | `contract/`, `sdks/` | Regenerated |
 | `website/src/content/docs/docs/realtime/resume.mdx`, `website/samples/typescript/realtime-resume.ts`, `website/astro.config.mjs`, `website/tests/docs.spec.ts`, `realtime/index.mdx` | The page, its sample, the sidebar entry and test, the gap line |
 
@@ -260,6 +260,6 @@ Meter `Orvano.Realtime` gains `orvano.realtime.resumes` (counter, tag `outcome`:
 
 ## Follow-up
 
-- [ ] Amend spec 0042 (AC-20 gap, *Protocol*, handed row 51), spec 0044 (handed row 51), spec 0008 (`ReadProjectWindowAsync`) and `docs/design/spec.md` (Realtime) as *Where this spec changes earlier documents* says (in `/develop`'s close)
-- [ ] Feature 52's scope row: the SDK clients keep the cursor and resume (*Handed to later specs*)
+- [x] Amend spec 0042 (AC-20 gap, *Protocol*, handed row 51), spec 0044 (handed row 51), spec 0008 (`ReadProjectWindowAsync`) and `docs/design/spec.md` (Realtime) as *Where this spec changes earlier documents* says (in `/develop`'s close)
+- [x] Feature 52's scope row: the SDK clients keep the cursor and resume (*Handed to later specs*)
 - [ ] `/sync`: the resume rule (cursor bound to the credential, replay checked as the caller is now, nothing written) in `server/AGENTS.md` and the realtime line of root `AGENTS.md`

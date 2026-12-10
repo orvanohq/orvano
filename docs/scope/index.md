@@ -71,7 +71,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 48 | Storage console | M4 | planned |
 | 49 | Realtime connection & events | M4 | done |
 | 50 | Presence & broadcast | M4 | in-progress |
-| 51 | Resume after reconnect | M4 | planned |
+| 51 | Resume after reconnect | M4 | done |
 | 52 | Realtime in the SDKs | M4 | planned |
 | 53 | Realtime console | M4 | planned |
 | 54 | Function sandbox & executor | M5 | planned |
