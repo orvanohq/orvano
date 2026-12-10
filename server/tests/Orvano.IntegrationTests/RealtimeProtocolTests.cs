@@ -10,6 +10,7 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    // covers: AC-3, AC-4, AC-5, AC-10
     [Fact]
     public async Task Each_bad_subscribe_answers_its_code_and_keeps_the_connection()
     {
@@ -84,6 +85,7 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         }
     }
 
+    // covers: AC-15
     [Fact]
     public async Task The_limits_close_what_breaks_them()
     {
@@ -135,6 +137,7 @@ public sealed class RealtimeProtocolTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(4001, await silent.ExpectCloseAsync());
     }
 
+    // covers: AC-1
     [Fact]
     public async Task An_upgrade_without_the_subprotocol_is_refused()
     {

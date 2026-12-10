@@ -16,6 +16,7 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
 
     private static readonly object AnyNotes = SetRules("notes", read: ["any"], create: ["users"]);
 
+    // covers: AC-16
     [Fact]
     public async Task A_client_that_stops_reading_is_closed_and_never_delays_the_others()
     {
@@ -60,6 +61,7 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         }
     }
 
+    // covers: AC-17
     [Fact]
     public async Task A_log_trimmed_past_the_dispatcher_or_a_head_below_it_closes_every_socket_with_4011()
     {
@@ -101,6 +103,7 @@ public sealed class RealtimeResilienceTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(cursors, await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM core.event_cursors", Cancel));
     }
 
+    // covers: AC-18
     [Fact]
     public async Task A_clean_stop_closes_with_1001_and_no_log_line_holds_a_token_filter_or_row()
     {

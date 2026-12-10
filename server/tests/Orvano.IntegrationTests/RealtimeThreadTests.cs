@@ -11,6 +11,7 @@ public sealed class RealtimeThreadTests(PostgresFixture postgres) : IClassFixtur
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    // covers: AC-1, AC-2, AC-3, AC-6, AC-17
     [Fact]
     public async Task A_guest_receives_a_created_row_it_may_read()
     {
@@ -43,6 +44,7 @@ public sealed class RealtimeThreadTests(PostgresFixture postgres) : IClassFixtur
         await socket.ExpectNothingAsync();
     }
 
+    // covers: AC-1, AC-15
     [Fact]
     public async Task The_upgrade_is_checked_before_any_socket()
     {
