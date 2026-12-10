@@ -67,6 +67,10 @@ export default defineConfig({
           ],
         },
         {
+          label: "Storage",
+          items: [{ slug: "docs/storage/buckets-files" }],
+        },
+        {
           label: "CLI",
           items: [
             { slug: "docs/cli/quickstart" },

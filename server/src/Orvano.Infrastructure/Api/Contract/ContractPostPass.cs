@@ -60,6 +60,16 @@ internal static partial class ContractPostPass
         schemas.Remove("Stream");
         foreach (var (_, _, operation) in ContractLint.Operations(document))
         {
+            // An upload's route takes any content type so its handler answers a wrong one itself; the contract
+            // names only the form.
+            if (operation["requestBody"]?["content"] is JsonObject content && content.ContainsKey("multipart/form-data"))
+            {
+                foreach (var other in content.Select(c => c.Key).Where(k => k != "multipart/form-data").ToList())
+                {
+                    content.Remove(other);
+                }
+            }
+
             if (operation["requestBody"]?["content"]?["multipart/form-data"] is not JsonObject media
                 || media["schema"]?["$ref"]?.GetValue<string>() is not { } reference
                 || schemas[reference[Schemas.Length..]] is not JsonObject form

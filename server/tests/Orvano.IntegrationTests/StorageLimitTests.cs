@@ -178,9 +178,9 @@ public sealed class StorageLimitTests(PostgresFixture postgres) : IClassFixture<
         async Task InvalidAsync(HttpContent content) =>
             await ProblemAsync(await client.SendAsync(Files(HttpMethod.Post, "photos/files", key, project, content: content), Cancel), HttpStatusCode.BadRequest, "storage.upload_invalid");
 
-        // A body that is not multipart never reaches the handler: the router answers 415, as it does for a JSON operation.
-        await ProblemAsync(await client.SendAsync(Files(HttpMethod.Post, "photos/files", key, project, content: new StringContent("""{"name":"x"}""", Encoding.UTF8, "application/json")), Cancel),
-            HttpStatusCode.UnsupportedMediaType, "request.unsupported_media_type");
+        // A body that is not multipart reaches the handler (the route takes any content type) and is refused there.
+        await InvalidAsync(new StringContent("""{"name":"x"}""", Encoding.UTF8, "application/json"));
+        await InvalidAsync(new ByteArrayContent(Png));
         var bytes = new ByteArrayContent(Png);
         bytes.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("multipart/form-data");
         await InvalidAsync(bytes);

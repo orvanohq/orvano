@@ -34,6 +34,10 @@ internal static partial class FileEndpoints
 
     private const string Multipart = "multipart/form-data";
 
+    // AC-7: the router lets every content type through, so a body that is not multipart reaches the upload reader and
+    // answers 400 storage.upload_invalid rather than the router's bare 415; the contract keeps only the multipart body.
+    private const string AnyType = "*/*";
+
     private const string Binary = "application/octet-stream";
 
     /// <summary>One endpoint definition, mapped on both surfaces.</summary>
@@ -61,7 +65,7 @@ internal static partial class FileEndpoints
             ReadErrors, b => b.WithCursorLimit(MaxCursorLength)),
         new("upload", "POST", "", UploadAsync, true,
             "Upload a file in one multipart/form-data request: a part named file, and optionally name, metadata (a JSON object) and owner_id.",
-            UploadErrors, b => b.Accepts<UploadFileForm>(Multipart).WithStreamedBody(maxUploadBody)),
+            UploadErrors, b => b.Accepts<UploadFileForm>(Multipart, AnyType).WithStreamedBody(maxUploadBody)),
         new("get", "GET", "/{file_id}", GetAsync, false,
             "Get a file's name, size, type, SHA-256, owner and metadata.",
             [.. ReadErrors, StorageErrors.FileNotFound]),
@@ -74,7 +78,7 @@ internal static partial class FileEndpoints
             [.. ReadErrors, StorageErrors.FileNotFound]),
         new("replace", "POST", "/{file_id}/content", ReplaceAsync, true,
             "Replace a file's bytes with a multipart/form-data body holding only a part named file. Its ID, name, metadata and owner stay.",
-            [.. UploadErrors, StorageErrors.FileNotFound], b => b.Accepts<ReplaceFileForm>(Multipart).WithStreamedBody(maxUploadBody)),
+            [.. UploadErrors, StorageErrors.FileNotFound], b => b.Accepts<ReplaceFileForm>(Multipart, AnyType).WithStreamedBody(maxUploadBody)),
         new("delete", "DELETE", "/{file_id}", DeleteAsync, true,
             "Delete a file. Its bytes leave the disk shortly after.",
             [.. ReadErrors, StorageErrors.FileNotFound]),
