@@ -18,6 +18,30 @@ internal static class RowEvents
     public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal) { RowCreated.Type, RowUpdated.Type, RowDeleted.Type };
 }
 
+/// <summary>The file event types the <c>storage.{bucket}</c> channel delivers (spec 0042, AC-14).</summary>
+internal static class FileEvents
+{
+    public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        StoredFileCreated.Type, StoredFileUpdated.Type, StoredFileDeleted.Type,
+    };
+}
+
+/// <summary>The bucket events that change what a <c>storage.{bucket}</c> channel may see (spec 0042, AC-14).</summary>
+internal static class BucketEvents
+{
+    public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        BucketCreated.Type, BucketUpdated.Type, BucketDeleted.Type,
+    };
+
+    /// <summary>The bucket name a bucket event carries, or null.</summary>
+    public static string? NameOf(JsonElement payload) =>
+        payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+            ? name.GetString()
+            : null;
+}
+
 /// <summary>The event types the <c>account</c> channel delivers to its user (spec 0042, AC-10).</summary>
 internal static class AccountEvents
 {
@@ -108,7 +132,7 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
             }
             else
             {
-                metrics.Refused("permission");
+                metrics.Refused("rules");
             }
         }
 
@@ -122,6 +146,51 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
         {
             var body = Body(envelope, RowEvents.LeftType, EventTopic.Of(RowEvents.LeftType, table), ShortRow(table, row), truncated: null);
             Send(left, recorded.Position, body, "db");
+        }
+    }
+
+    /// <summary>
+    /// A file event, to the subscriptions on its bucket (the envelope's <c>resource</c>) whose caller may read the file
+    /// under the bucket's rules. Created sends <c>{file}</c>, updated <c>{file, content_replaced}</c> (never the old
+    /// owner), deleted only <c>{file_id, bucket, bucket_id}</c>.
+    /// </summary>
+    public void DeliverFile(ProjectEntry entry, ProjectRules rules, RecordedEvent recorded)
+    {
+        var envelope = recorded.Event;
+        var payload = envelope.Payload;
+        if (envelope.Resource is not { } bucket
+            || payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("file", out var file) || file.ValueKind != JsonValueKind.Object
+            || !entry.Index.TryGetValue(ChannelKeys.Storage(bucket), out var candidates))
+        {
+            return;
+        }
+
+        rules.Buckets.TryGetValue(bucket, out var bucketRules);
+        var ownerKnown = TryOwner(file, "owner_id", out var owner);
+        var accepted = new Dictionary<RealtimeConnection, List<Subscription>>();
+        foreach (var candidate in candidates)
+        {
+            var caller = candidate.Connection.Caller;
+            if (caller is null || !candidate.Connection.Accepts(recorded.Position))
+            {
+                continue;
+            }
+
+            var permission = caller.Permission;
+            if (permission.Bypass || (ownerKnown && bucketRules is not null && bucketRules.CanRead(permission, owner)))
+            {
+                Add(accepted, candidate);
+            }
+            else
+            {
+                metrics.Refused("rules");
+            }
+        }
+
+        if (accepted.Count > 0)
+        {
+            Send(accepted, recorded.Position, FileBody(envelope, bucket, file), "storage");
         }
     }
 
@@ -190,6 +259,46 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
         var body = Body(envelope, type, topic, data, truncated: null);
         return body.Length <= options.Value.MaxEventBytes ? body : Body(envelope, type, topic, ShortRow(table, row), truncated: true);
     }
+
+    private byte[] FileBody(EventEnvelope envelope, string bucket, JsonElement file)
+    {
+        var type = envelope.Type;
+        var topic = EventTopic.Of(type, bucket);
+        if (type == StoredFileDeleted.Type)
+        {
+            return Body(envelope, type, topic, ShortFile(bucket, file), truncated: null);
+        }
+
+        var data = WriteObject(writer =>
+        {
+            writer.WritePropertyName("file");
+            file.WriteTo(writer);
+            if (type == StoredFileUpdated.Type && envelope.Payload.TryGetProperty("content_replaced", out var replaced))
+            {
+                writer.WritePropertyName("content_replaced");
+                replaced.WriteTo(writer);
+            }
+        });
+        var body = Body(envelope, type, topic, data, truncated: null);
+        return body.Length <= options.Value.MaxEventBytes ? body : Body(envelope, type, topic, ShortFile(bucket, file), truncated: true);
+    }
+
+    // A deleted or cut file event: only which file of which bucket.
+    private static JsonElement ShortFile(string bucket, JsonElement file) => WriteObject(writer =>
+    {
+        if (file.TryGetProperty("id", out var id))
+        {
+            writer.WritePropertyName("file_id");
+            id.WriteTo(writer);
+        }
+
+        writer.WriteString("bucket", bucket);
+        if (file.TryGetProperty("bucket_id", out var bucketId))
+        {
+            writer.WritePropertyName("bucket_id");
+            bucketId.WriteTo(writer);
+        }
+    });
 
     private static byte[] Body(EventEnvelope envelope, string type, string topic, JsonElement data, bool? truncated) =>
         ServerFrames.EventBody(new RealtimeEvent(envelope.Id, type, topic, envelope.OccurredAt, data, truncated));

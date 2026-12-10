@@ -5,6 +5,7 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Realtime.Channels;
 using Orvano.Modules.Realtime.Connections;
 using Orvano.Wire.Events;
 using Orvano.Wire.Realtime;
@@ -21,6 +22,7 @@ internal sealed partial class RealtimeDispatcher(
     IEventLog log,
     IPipelineSignals signals,
     ISchemaOverview schemas,
+    IBucketReadRules buckets,
     DatabaseReadiness readiness,
     IOptions<RealtimeOptions> options,
     IOptions<EventsOptions> events,
@@ -30,7 +32,8 @@ internal sealed partial class RealtimeDispatcher(
 {
     private const int TailCheckEvery = 20;
 
-    private static readonly string[] Types = [.. ControlEvents.Types, MigrationApplied.Type, .. RowEvents.Types, .. AccountEvents.Types];
+    private static readonly string[] Types =
+        [.. ControlEvents.Types, MigrationApplied.Type, .. BucketEvents.Types, .. RowEvents.Types, .. FileEvents.Types, .. AccountEvents.Types];
 
     private readonly EventDelivery _delivery = new(options, metrics);
     private long _position = -1;
@@ -165,9 +168,9 @@ internal sealed partial class RealtimeDispatcher(
         }
 
         var type = recorded.Event.Type;
-        if (type == MigrationApplied.Type)
+        if (type == MigrationApplied.Type || BucketEvents.Types.Contains(type))
         {
-            await OnMigrationAsync(entry, cancellationToken).ConfigureAwait(false);
+            await OnRulesChangedAsync(entry, recorded, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -194,23 +197,47 @@ internal sealed partial class RealtimeDispatcher(
             return;
         }
 
-        if (RowEvents.Types.Contains(type))
+        if (RowEvents.Types.Contains(type) || FileEvents.Types.Contains(type))
         {
             var rules = entry.Rules ?? await LoadRulesAsync(entry, cancellationToken).ConfigureAwait(false);
-            if (rules is not null)
+            if (rules is null)
+            {
+                return;
+            }
+
+            if (FileEvents.Types.Contains(type))
+            {
+                _delivery.DeliverFile(entry, rules, recorded);
+            }
+            else
             {
                 _delivery.DeliverRow(entry, rules, recorded);
             }
         }
     }
 
-    // migration.applied: raise the epoch, drop the rules, load them again, then end the subscriptions whose table went
-    // away, closed to their caller, or no longer fits their filter (AC-13).
-    private async Task OnMigrationAsync(ProjectEntry entry, CancellationToken cancellationToken)
+    // migration.applied or bucket.*: raise the epoch, drop the rules, load them again, then end the subscriptions whose
+    // table or bucket went away, closed to their caller, or no longer fits their filter (AC-13, AC-14). bucket.deleted
+    // ends its bucket's subscriptions at its place in the log, even when a bucket of the same name exists again by now.
+    private async Task OnRulesChangedAsync(ProjectEntry entry, RecordedEvent recorded, CancellationToken cancellationToken)
     {
         lock (entry.Gate)
         {
             entry.Bump();
+        }
+
+        if (recorded.Event.Type == BucketDeleted.Type && BucketEvents.NameOf(recorded.Event.Payload) is { } deleted)
+        {
+            lock (entry.Gate)
+            {
+                foreach (var reference in entry.Index.TryGetValue(ChannelKeys.Storage(deleted), out var onBucket) ? onBucket : [])
+                {
+                    if (reference.Connection.Accepts(recorded.Position))
+                    {
+                        reference.Connection.EndSubscription(entry, reference.Subscription, RealtimeErrors.ChannelGone.Code);
+                    }
+                }
+            }
         }
 
         var rules = await LoadRulesAsync(entry, cancellationToken).ConfigureAwait(false);
@@ -224,20 +251,28 @@ internal sealed partial class RealtimeDispatcher(
             foreach (var reference in entry.Index.Values.SelectMany(refs => refs))
             {
                 var subscription = reference.Subscription;
-                if (subscription.Name.Table is not { } table)
-                {
-                    continue;
-                }
-
                 var caller = reference.Connection.Caller;
                 if (caller is null)
                 {
                     continue;
                 }
 
-                var gone = !rules.Tables.TryGetValue(table, out var tableRules)
-                    || !tableRules.OpenTo(caller.Permission)
-                    || (subscription.Filter is { } filter && !filter.FitsTable(tableRules.Fields));
+                bool gone;
+                if (subscription.Name.Table is { } table)
+                {
+                    gone = !rules.Tables.TryGetValue(table, out var tableRules)
+                        || !tableRules.OpenTo(caller.Permission)
+                        || (subscription.Filter is { } filter && !filter.FitsTable(tableRules.Fields));
+                }
+                else if (subscription.Name.Bucket is { } bucket)
+                {
+                    gone = !rules.Buckets.TryGetValue(bucket, out var bucketRules) || !bucketRules.OpenTo(caller.Permission);
+                }
+                else
+                {
+                    continue;
+                }
+
                 if (gone)
                 {
                     reference.Connection.EndSubscription(entry, subscription, RealtimeErrors.ChannelGone.Code);
@@ -260,7 +295,7 @@ internal sealed partial class RealtimeDispatcher(
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(options.Value.RulesLoadTimeout);
-            var rules = ProjectRules.From(await schemas.GetAsync(entry.Id, timeout.Token).ConfigureAwait(false), epoch);
+            var rules = await ProjectRules.LoadAsync(schemas, buckets, entry.Id, epoch, timeout.Token).ConfigureAwait(false);
             foreach (var table in rules.Unparsable)
             {
                 LogRulesUnparsable(logger, entry.Id.ToString(), table);
@@ -278,7 +313,7 @@ internal sealed partial class RealtimeDispatcher(
             LogRulesFailed(logger, exception, entry.Id.ToString());
             foreach (var connection in entry.Connections)
             {
-                connection.End(RealtimeErrors.Restarting, RealtimeCloseCodes.Restarting, "The project's table rules could not be read; connect again.");
+                connection.End(RealtimeErrors.Restarting, RealtimeCloseCodes.Restarting, "The project's table and bucket rules could not be read; connect again.");
             }
 
             return null;
@@ -306,9 +341,9 @@ internal sealed partial class RealtimeDispatcher(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Realtime could not read the event log.")]
     private static partial void LogReadFailed(ILogger logger, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Realtime could not read the table rules of project {ProjectId}; its connections close.")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "Realtime could not read the table and bucket rules of project {ProjectId}; its connections close.")]
     private static partial void LogRulesFailed(ILogger logger, Exception exception, string projectId);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The read rules of table {Table} in project {ProjectId} do not parse; realtime keeps it closed to callers under rules.")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "The read rules of {Table} in project {ProjectId} do not parse; realtime keeps it closed to callers under rules.")]
     private static partial void LogRulesUnparsable(ILogger logger, string projectId, string table);
 }

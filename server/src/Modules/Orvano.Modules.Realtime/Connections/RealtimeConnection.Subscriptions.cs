@@ -70,8 +70,7 @@ internal sealed partial class RealtimeConnection
                     return;
                 }
 
-                // Storage arrives with feature 42 (build plan step 7): until then no bucket exists.
-                TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no bucket {name.Bucket} you may read.", id: id));
+                await SubscribeWithRulesAsync(id!, channel, name, null, caller).ConfigureAwait(false);
                 return;
             default:
                 if (!caller.HasScope(ApiScopes.DatabaseRead))
@@ -80,12 +79,13 @@ internal sealed partial class RealtimeConnection
                     return;
                 }
 
-                await SubscribeTableAsync(id!, channel, name, filter, caller).ConfigureAwait(false);
+                await SubscribeWithRulesAsync(id!, channel, name, filter, caller).ConfigureAwait(false);
                 return;
         }
     }
 
-    private async Task SubscribeTableAsync(string id, string channel, ChannelName name, System.Text.Json.JsonElement? filter, ConnectionCaller caller)
+    // A table, row or bucket channel: checked against the project's rules read at one epoch (AC-4, AC-5, AC-14).
+    private async Task SubscribeWithRulesAsync(string id, string channel, ChannelName name, System.Text.Json.JsonElement? filter, ConnectionCaller caller)
     {
         var entry = _entry!;
         for (var attempt = 0; attempt < SubscribeAttempts; attempt++)
@@ -99,40 +99,57 @@ internal sealed partial class RealtimeConnection
             ProjectRules rules;
             try
             {
-                rules = ProjectRules.From(await _services.Schemas.GetAsync(ProjectId, _lifetime.Token).ConfigureAwait(false), epoch);
+                rules = await ProjectRules.LoadAsync(_services.Schemas, _services.Buckets, ProjectId, epoch, _lifetime.Token).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 LogSchemaFailed(_services.Logger, exception, Id);
-                TryEnqueue(ServerFrames.Error(RealtimeErrors.Restarting, "The table could not be read right now.", "Try again shortly.", id));
+                TryEnqueue(ServerFrames.Error(RealtimeErrors.Restarting, "The project's tables and buckets could not be read right now.", "Try again shortly.", id));
                 return;
             }
 
-            if (!rules.Tables.TryGetValue(name.Table!, out var table) || !table.OpenTo(caller.Permission))
+            Subscription subscription;
+            if (name.Kind == ChannelKind.Storage)
             {
-                TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no table {name.Table} you may read.", id: id));
-                return;
-            }
-
-            RowFilter? rowFilter = null;
-            if (filter is { } sent)
-            {
-                rowFilter = RowFilter.TryRead(sent, table.Fields, out var field, out var problem);
-                if (rowFilter is null)
+                // A bucket closed to a rules caller answers like a missing one, as the file endpoints do.
+                if (!rules.Buckets.TryGetValue(name.Bucket!, out var bucket) || !bucket.OpenTo(caller.Permission))
                 {
-                    TryEnqueue(ServerFrames.Error(RealtimeErrors.FilterInvalid, problem ?? "The filter is not valid.", id: id, field: field));
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no bucket {name.Bucket} you may read.", id: id));
                     return;
                 }
+
+                subscription = new Subscription(id, channel, name, ChannelKeys.Storage(name.Bucket!), null);
+            }
+            else
+            {
+                if (!rules.Tables.TryGetValue(name.Table!, out var table) || !table.OpenTo(caller.Permission))
+                {
+                    TryEnqueue(ServerFrames.Error(RealtimeErrors.ChannelNotFound, $"The project has no table {name.Table} you may read.", id: id));
+                    return;
+                }
+
+                RowFilter? rowFilter = null;
+                if (filter is { } sent)
+                {
+                    rowFilter = RowFilter.TryRead(sent, table.Fields, out var field, out var problem);
+                    if (rowFilter is null)
+                    {
+                        TryEnqueue(ServerFrames.Error(RealtimeErrors.FilterInvalid, problem ?? "The filter is not valid.", id: id, field: field));
+                        return;
+                    }
+                }
+
+                var key = name.Kind == ChannelKind.Row ? ChannelKeys.Row(name.Table!, name.RowId!.Value) : ChannelKeys.Table(name.Table!);
+                subscription = new Subscription(id, channel, name, key, rowFilter);
             }
 
-            var key = name.Kind == ChannelKind.Row ? ChannelKeys.Row(name.Table!, name.RowId!.Value) : ChannelKeys.Table(name.Table!);
-            if (Install(new Subscription(id, channel, name, key, rowFilter), rules))
+            if (Install(subscription, rules))
             {
                 return;
             }
         }
 
-        TryEnqueue(ServerFrames.Error(RealtimeErrors.Restarting, "The project's tables kept changing while subscribing.", "Try again.", id));
+        TryEnqueue(ServerFrames.Error(RealtimeErrors.Restarting, "The project's tables or buckets kept changing while subscribing.", "Try again.", id));
     }
 
     // Joins the index unless a rules change passed since the read (then the caller reads again). Answers true when done.
@@ -220,6 +237,6 @@ internal sealed partial class RealtimeConnection
 
     private static string Shorten(string text) => text.Length <= 80 ? text : text[..80] + "...";
 
-    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "Realtime connection {ConnectionId} could not read its project's tables.")]
+    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "Realtime connection {ConnectionId} could not read its project's tables and buckets.")]
     private static partial void LogSchemaFailed(Microsoft.Extensions.Logging.ILogger logger, Exception exception, Guid connectionId);
 }

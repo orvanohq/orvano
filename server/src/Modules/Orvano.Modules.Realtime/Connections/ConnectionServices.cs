@@ -11,6 +11,7 @@ internal sealed class ConnectionServices(
     IEventLog log,
     IEnumerable<ICredentialCheck> checks,
     ISchemaOverview schemas,
+    IBucketReadRules buckets,
     IOptions<RealtimeOptions> options,
     RealtimeMetrics metrics,
     TimeProvider time,
@@ -23,6 +24,8 @@ internal sealed class ConnectionServices(
     public IEventLog Log { get; } = log;
 
     public ISchemaOverview Schemas { get; } = schemas;
+
+    public IBucketReadRules Buckets { get; } = buckets;
 
     public RealtimeOptions Options => options.Value;
 

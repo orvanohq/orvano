@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
@@ -25,8 +26,8 @@ public static class StorageModule
     /// <summary>
     /// Registers the module: the <c>Storage</c> settings (checked at startup), its DbContext on the <c>storage</c>
     /// schema, the local blob store and its startup check, the bucket and file events and errors, the
-    /// <c>storage_projects</c> consumer, the blob delete and forget jobs, the daily sweep and the <c>Orvano.Storage</c>
-    /// meter. Call it after <c>AddProjectsModule</c>, whose directory it reads.
+    /// <c>storage_projects</c> consumer, the blob delete and forget jobs, the daily sweep, the <c>Orvano.Storage</c>
+    /// meter and <see cref="IBucketReadRules"/> for realtime (spec 0042). Call it after <c>AddProjectsModule</c>, whose directory it reads.
     /// </summary>
     public static IServiceCollection AddStorageModule(this IServiceCollection services)
     {
@@ -40,6 +41,7 @@ public static class StorageModule
         services.AddSingleton<IBlobStore, LocalBlobStore>();
         services.AddHostedService<StorageRootCheck>();
         services.AddScoped<FileEndpoints.Changes>();
+        services.AddSingleton<IBucketReadRules, Access.BucketReadRules>();
         services.AddEvents(
             BucketCreated.Definition, BucketUpdated.Definition, BucketDeleted.Definition,
             StoredFileCreated.Definition, StoredFileUpdated.Definition, StoredFileDeleted.Definition);
