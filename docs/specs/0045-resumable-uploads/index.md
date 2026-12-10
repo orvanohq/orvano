@@ -1,7 +1,7 @@
 # 0045. Resumable uploads: tus 1.0.0 (creation, termination, expiration) on both storage route sets, partial bytes under the bucket's folder, one leased writer per upload, and SDKs that choose the mode and resume
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
