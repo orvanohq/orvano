@@ -40,7 +40,7 @@ Set up once (recommended): free ports 80, 443 and 3100, then run `tools/alpha-ga
 
 ## The live run (needs the maintainer)
 
-- [ ] `v0.3.0-alpha.3` (or later) is tagged on `main` after this feature merges, the release run is approved, and both GHCR packages pull with no login → AC-2
+- [x] `v0.3.0-alpha.3` (or later) is tagged on `main` after this feature merges, the release run is approved, and both GHCR packages pull with no login (tag on `6049ced`, [release run](https://github.com/orvanohq/orvano/actions/runs/48475247321) passed `Fresh server check`; npm and pub.dev hold 0.3.0-alpha.3) → AC-2
 - [ ] A new Ubuntu 24.04 server (2 vCPU, 4 GB, Docker from Docker's apt repository only) with a new DNS name; never the netcup VPS → AC-1
 - [ ] `server-up.sh 0.3.0-alpha.3 --domain <name>` brings it up with a trusted certificate → AC-3
 - [ ] `gate.ts run --url https://<name> --version 0.3.0-alpha.3 --digests digests.txt` passes every step with the CLI from the release and `orvano` from npm → AC-4 to AC-11

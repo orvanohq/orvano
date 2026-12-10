@@ -26,7 +26,7 @@ Spec [0040](../specs/0040-private-alpha-gate/index.md) · code in `tools/alpha-g
   - [x] The gate runner, the MCP client and `server-up.sh` / `local.sh` (AC-3 to AC-7, AC-10 to AC-13)
   - [x] The local proof run with an agent run, and its report (AC-12, AC-13, AC-15)
   - [x] The known gaps page and the release runbook line (AC-14)
-  - [ ] The live run on a fresh server with a tagged release (AC-1, AC-2, AC-15): remaining, needs the maintainer (tag `v0.3.0-alpha.3`, a fresh server and its DNS name); local run passed, see `docs/reviews/2026-12-09-gate-private-alpha-local.md`
+  - [ ] The live run on a fresh server with a tagged release (AC-1, AC-2, AC-15): deferred by the maintainer on 2026-12-09. `v0.3.0-alpha.3` is released (AC-2 met); what remains is a fresh server with its own DNS name, `server-up.sh` there, `gate.ts run` plus an agent run, and the live report. Local run passed, see `docs/reviews/2026-12-09-gate-private-alpha-local.md`
 - [ ] Verify it: `/check verify private alpha gate`
 
 ## M10 (Phase 3: Launch)
