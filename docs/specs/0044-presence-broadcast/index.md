@@ -1,7 +1,7 @@
 # 0044. Presence and broadcast: rooms held in the memory of one process, room rules owned by the Realtime module and changed through audited, outboxed endpoints
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -323,5 +323,5 @@ Meter `Orvano.Realtime`: `orvano.realtime.subscriptions` gains channel tags `pre
 
 ## Follow-up
 
-- [ ] Amend `docs/design/spec.md` (Realtime) and specs 0001, 0013, 0033 and 0042 as *Where this spec changes earlier documents* says (in `/develop`'s close)
-- [ ] `/sync`: the room rules table, the per process rule and the room rule endpoints in `server/AGENTS.md`; the realtime rule in root `AGENTS.md` gains rooms
+- [x] Amend `docs/design/spec.md` (Realtime) and specs 0001, 0013, 0033 and 0042 as *Where this spec changes earlier documents* says (in `/develop`'s close)
+- [x] `/sync`: the room rules table, the per process rule and the room rule endpoints in `server/AGENTS.md`; the realtime rule in root `AGENTS.md` gains rooms
