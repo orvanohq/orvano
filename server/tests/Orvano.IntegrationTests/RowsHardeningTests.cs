@@ -60,7 +60,10 @@ public sealed class RowsHardeningTests(PostgresFixture postgres) : IClassFixture
         // A key reaches a management route only to be refused, and a reserved name never opens a table. A method no
         // route has answers 405. Nothing answers 2xx or 5xx.
         var allowed = new HashSet<string> { "404 db.table_not_found", "403 auth.forbidden", "405 route.method_not_allowed" };
-        Assert.DoesNotContain(seen, s => !allowed.Contains(s[(s.IndexOf("-> ", StringComparison.Ordinal) + 3)..]));
+        // POST /v1/db/transactions is transaction.run since spec 0038: a row body is not a transaction, and nothing runs.
+        Assert.Contains("key POST /v1/db/transactions -> 400 request.unknown_field", seen);
+        Assert.DoesNotContain(seen, s => s != "key POST /v1/db/transactions -> 400 request.unknown_field"
+            && !allowed.Contains(s[(s.IndexOf("-> ", StringComparison.Ordinal) + 3)..]));
         Assert.Contains("key POST /v1/db/schema -> 404 db.table_not_found", seen);
         Assert.Contains("key GET /v1/db/schema -> 403 auth.forbidden", seen);
         // GET /v1/db/types is schema.types since spec 0036, a management route a key is refused; any other method still reaches no table.
