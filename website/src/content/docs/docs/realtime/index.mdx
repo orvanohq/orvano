@@ -41,7 +41,10 @@ The token is an end user's access token, a server key (`ork_…`) or an agent to
     "max_subscriptions": 100,
     "max_message_bytes": 16384,
     "max_messages_per_window": 100,
-    "window_seconds": 10
+    "window_seconds": 10,
+    "max_presence_state_bytes": 1024,
+    "max_broadcast_bytes": 8192,
+    "max_room_sends_per_window": 50
   }
 }
 ```
@@ -65,12 +68,14 @@ An access token lives 15 minutes. Before `expires_at`, refresh the session as us
 
 The `id` is yours (up to 64 letters, digits, `_` or `-`), unique on the connection. The answer is `subscribed` with the same `id`, or an `error` with that `id`. `{"type": "unsubscribe", "id": "room"}` ends it.
 
-| Channel               | What it carries                                     | Who may subscribe                                                                                                                                           |
-| --------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db.{table}`          | Row events of one table, with an optional filter    | Anyone; a key or agent token also needs `database.read`                                                                                                     |
-| `db.{table}.{row_id}` | Row events of one row (its ID a lowercase UUID)     | The same as `db.{table}`                                                                                                                                    |
-| `storage.{bucket}`    | File events of one bucket                           | A key or an agent token holding `storage.read`, or a user or guest the bucket's `read` rule can let read some file; others get `realtime.channel_not_found` |
-| `account`             | The signed in user's own account and session events | End users only                                                                                                                                              |
+| Channel               | What it carries                                                                      | Who may subscribe                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db.{table}`          | Row events of one table, with an optional filter                                     | Anyone; a key or agent token also needs `database.read`                                                                                                     |
+| `db.{table}.{row_id}` | Row events of one row (its ID a lowercase UUID)                                      | The same as `db.{table}`                                                                                                                                    |
+| `storage.{bucket}`    | File events of one bucket                                                            | A key or an agent token holding `storage.read`, or a user or guest the bucket's `read` rule can let read some file; others get `realtime.channel_not_found` |
+| `account`             | The signed in user's own account and session events                                  | End users only                                                                                                                                              |
+| `presence.{room}`     | Who is in a room, with a state each ([presence](/docs/realtime/presence-broadcast/)) | Whoever the room's [rules](/docs/realtime/room-rules/) let join; signed in users by default                                                                 |
+| `broadcast.{room}`    | Short messages to everyone else in a room, never stored                              | The same as `presence.{room}`                                                                                                                               |
 
 A table that does not exist and a table whose read rules are empty for you answer the same, `realtime.channel_not_found`. Whether a row with an ID exists is never checked.
 
@@ -166,4 +171,3 @@ Errors that keep the connection open answer with `error` and a code from the [er
 - **No resume.** A reconnect starts from now; events while you were away are not sent again. Fetch what is on screen after a reconnect.
 - **No events for cascades.** A row deleted or set to null by a relation's `on_delete` writes no event, so subscribers do not hear of it.
 - **No retraction.** A rule or label change does not take back events already sent.
-- **No presence or broadcast.** The channels `presence.{room}` and `broadcast.{room}` are reserved and answer `realtime.channel_unsupported`.

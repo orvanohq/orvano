@@ -216,7 +216,7 @@ REVOKE ALL ON FUNCTION projects.find_api_key(bytea) FROM PUBLIC;
 | `functions.read` | Read functions, runs and logs |
 | `functions.write` | Call a function |
 | `realtime.read` | Subscribe to channels |
-| `realtime.write` | Broadcast and set presence |
+| `realtime.write` | Broadcast and set presence (Amended by [spec 0044](../0044-presence-broadcast/index.md): also needed by an agent token to change room rules) |
 | `sites.read` | Read sites and deployments |
 | `sites.write` | Deploy and promote |
 | `storage.read` | List and download files, make signed links |
