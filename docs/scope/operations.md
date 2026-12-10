@@ -16,10 +16,18 @@ Spec [0029](../specs/0029-release-pipeline/index.md) · code in `.github/workflo
   - [x] The CI release check, the docs page, SDK install lines and `RELEASING.md` (AC-16, AC-19)
 - [x] Verify it: `/check verify release pipeline`
 
-### 41. Gate: private alpha · needs a decision
+### 41. Gate: private alpha · in-progress
 The gate that closes Phase 1: a todo app on a fresh server.
 **Done when:** on a fresh server, a tagged release comes up with Compose; a todo app with sign in, one table with owner permissions and typed models runs against it through the SDKs; an agent adds a column through MCP; the known gaps are written down.
-- [ ] Design it (spec): `/architect private alpha gate`
+Spec [0040](../specs/0040-private-alpha-gate/index.md) · code in `tools/alpha-gate/`, `examples/next/`
+- [x] Design it (spec): `/architect private alpha gate`
+- [ ] Build it: `/develop private alpha gate`
+  - [ ] The sample's migration file, `@gate` tests and owner isolation test (AC-8, AC-9)
+  - [ ] The gate runner, the MCP client and `server-up.sh` / `local.sh` (AC-3 to AC-7, AC-10 to AC-13)
+  - [ ] The local proof run with an agent run, and its report (AC-12, AC-13, AC-15)
+  - [ ] The known gaps page and the release runbook line (AC-14)
+  - [ ] The live run on a fresh server with a tagged release (AC-1, AC-2, AC-15)
+- [ ] Verify it: `/check verify private alpha gate`
 
 ## M10 (Phase 3: Launch)
 
