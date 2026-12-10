@@ -3,11 +3,13 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:orvano/orvano.dart';
 import 'package:orvano/server.dart'
     show DbTransactionOp, DbTransactionStep, OrvanoServer;
+import 'package:orvano/src/client/pkce.dart' show sha256;
 import 'package:test/test.dart';
 
 // The Flutter sample's committed types, the file schema.types must equal (spec 0036, AC-16).
@@ -39,6 +41,30 @@ final class TestStorage implements SessionStorage {
         .toIso8601String();
     return jsonEncode(json);
   }
+}
+
+/// Sends half of the second tus chunk to the server, then fails as a dropped connection would (spec 0045).
+final class DroppingClient extends http.BaseClient {
+  final http.Client _inner = http.Client();
+  int patches = 0;
+  bool dropped = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method == 'PATCH' && ++patches == 2) {
+      final body = await request.finalize().toBytes();
+      final half = http.Request('PATCH', request.url)
+        ..headers.addAll(request.headers)
+        ..bodyBytes = body.sublist(0, body.length ~/ 2);
+      await (await _inner.send(half)).stream.drain<void>();
+      dropped = true;
+      throw http.ClientException('The connection dropped.', request.url);
+    }
+    return _inner.send(request);
+  }
+
+  @override
+  void close() => _inner.close();
 }
 
 /// The Dart SDK against a real Orvano (spec 0020, AC-22).
@@ -181,6 +207,48 @@ void main() {
       final jwks = await newServer().auth.getJwks(server.project);
       expect(jwks.keys, isNotEmpty);
     });
+
+    test(
+      'a file above 10 MiB goes over tus and resumes after a dropped chunk (spec 0045)',
+      () async {
+        final dropping = DroppingClient();
+        final orvano = OrvanoServer(
+          endpoint: server.url,
+          project: server.project,
+          apiKey: server.serverKey,
+          httpClient: dropping,
+        );
+        closers.add(() async {
+          await orvano.close();
+          dropping.close();
+        });
+        const size = 12 * 1024 * 1024 + 123;
+        final random = Random.secure();
+        final bytes = Uint8List.fromList([
+          for (var i = 0; i < size; i++) random.nextInt(256),
+        ]);
+        final progress = <int>[];
+        final name =
+            'sdk-dart-${DateTime.now().microsecondsSinceEpoch}/large.bin';
+
+        final stored = await orvano.file.upload(
+          server.bucket,
+          file: OrvanoUpload.bytes(bytes, fileName: 'large.bin'),
+          name: name,
+          chunkSize: 4 * 1024 * 1024,
+          onProgress: (sent, total) => progress.add(sent),
+        );
+        expect(dropping.dropped, isTrue);
+        expect(stored.size, size);
+        expect(
+          stored.sha256,
+          sha256(bytes).map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
+        );
+        expect(progress.last, size);
+        expect(await orvano.file.download(server.bucket, stored.id), bytes);
+        await orvano.file.delete(server.bucket, stored.id);
+      },
+    );
 
     test('uploads, lists, downloads and deletes a file (spec 0041)', () async {
       final files = newServer().file;

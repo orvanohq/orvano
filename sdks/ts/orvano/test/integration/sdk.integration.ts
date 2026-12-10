@@ -570,6 +570,70 @@ test(
   },
 );
 
+test(
+  "a file above 10 MiB goes over tus, resumes after a dropped chunk and keeps its SHA-256 (spec 0045)",
+  { skip },
+  async () => {
+    const { url, project, server_key } = config();
+    const bucket = config().bucket ?? "sdk-files";
+    const size = 12 * 1024 * 1024 + 123;
+    const bytes = new Uint8Array(size);
+    for (let i = 0; i < size; i += 65_536) {
+      crypto.getRandomValues(bytes.subarray(i, Math.min(size, i + 65_536)));
+    }
+
+    // The second chunk reaches the server only half way, then the connection "drops".
+    let patches = 0;
+    let dropped = false;
+    const dropping: typeof fetch = async (input, init) => {
+      if (init?.method === "PATCH" && ++patches === 2) {
+        const body = init.body as Blob;
+        await fetch(input, {
+          ...init,
+          body: body.slice(0, Math.floor(body.size / 2)),
+        });
+        dropped = true;
+        throw new TypeError("the connection dropped");
+      }
+      return fetch(input, init);
+    };
+    const files = createAdminClient({
+      url,
+      project,
+      apiKey: server_key,
+      fetch: dropping,
+    }).file;
+
+    const progress: number[] = [];
+    const name = `sdk-ts-${crypto.randomUUID()}/large.bin`;
+    const stored = await files.upload(
+      bucket,
+      { file: new Blob([bytes], { type: "application/octet-stream" }), name },
+      {
+        chunkSize: 4 * 1024 * 1024,
+        onProgress: (p) => progress.push(p.sent),
+      },
+    );
+    assert.ok(dropped);
+    assert.equal(stored.name, name);
+    assert.equal(stored.size, size);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    assert.equal(
+      stored.sha256,
+      Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join(""),
+    );
+    assert.equal(progress.at(-1), size);
+    // The resume went on from the half chunk the server kept.
+    assert.ok(
+      progress.some((sent) => sent % (4 * 1024 * 1024) !== 0 && sent !== size),
+    );
+
+    const downloaded = await files.download(bucket, stored.id);
+    assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), bytes);
+    await files.delete(bucket, stored.id);
+  },
+);
+
 /** Waits up to 15 seconds for the email to `to` and answers the first link in it that carries `orvano_token`. */
 async function waitForLink(mailpit: string, to: string): Promise<string> {
   const deadline = Date.now() + 15_000;
