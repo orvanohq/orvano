@@ -45,7 +45,8 @@ The token is an end user's access token, a server key (`ork_…`) or an agent to
     "max_presence_state_bytes": 1024,
     "max_broadcast_bytes": 8192,
     "max_room_sends_per_window": 50
-  }
+  },
+  "cursor": "rsm_AT1kq0..."
 }
 ```
 
@@ -113,7 +114,8 @@ A filter on `db.{table}` is an object of 1 to 8 columns, joined with AND, each c
         "body": "Hi"
       }
     }
-  }
+  },
+  "cursor": "rsm_AUr0x8..."
 }
 ```
 
@@ -140,17 +142,17 @@ Signing out, a revoked key or agent token, a revoked signing key, a blocked or d
 
 Errors that keep the connection open answer with `error` and a code from the [error list](/docs/api/errors/) under `realtime.`. These close it:
 
-| Close code | Means                                                                | What your client should do                    |
-| ---------- | -------------------------------------------------------------------- | --------------------------------------------- |
-| `1001`     | The server is stopping                                               | Reconnect after a backoff                     |
-| `1003`     | You sent a binary frame                                              | Send JSON text frames only                    |
-| `1009`     | A message was larger than 16 KiB                                     | Send smaller messages                         |
-| `4001`     | The credential was refused, expired or revoked, or the session ended | Sign in or refresh, then reconnect            |
-| `4003`     | A renew named another caller                                         | Reconnect with the new credential             |
-| `4004`     | The project was deleted                                              | Stop                                          |
-| `4008`     | Your client read too slowly and its send queue filled                | Reconnect, then fetch again what is on screen |
-| `4011`     | The server restarted its event stream                                | Reconnect, then fetch again what is on screen |
-| `4029`     | More than 100 messages in 10 seconds, or a connection limit          | Reconnect after a backoff                     |
+| Close code | Means                                                                | What your client should do             |
+| ---------- | -------------------------------------------------------------------- | -------------------------------------- |
+| `1001`     | The server is stopping                                               | Reconnect after a backoff, then resume |
+| `1003`     | You sent a binary frame                                              | Send JSON text frames only             |
+| `1009`     | A message was larger than 16 KiB                                     | Send smaller messages                  |
+| `4001`     | The credential was refused, expired or revoked, or the session ended | Sign in or refresh, then reconnect     |
+| `4003`     | A renew named another caller                                         | Reconnect with the new credential      |
+| `4004`     | The project was deleted                                              | Stop                                   |
+| `4008`     | Your client read too slowly and its send queue filled                | Reconnect and resume                   |
+| `4011`     | The server restarted its event stream                                | Reconnect and resume                   |
+| `4029`     | More than 100 messages in 10 seconds, or a connection limit          | Reconnect after a backoff, then resume |
 
 ## Limits
 
@@ -164,10 +166,10 @@ Errors that keep the connection open answer with `error` and a code from the [er
 | Connections per address                 | 50      |
 | Connections per credential              | 20      |
 
-`{"type": "ping"}` answers `pong`. The full protocol, with a JSON Schema for every message, is in `contract/realtime.yaml` in the repository.
+`{"type": "ping"}` answers `pong`. `ready`, every `event` and every `pong` carry a `cursor`: keep the latest one, and after a drop [resume](/docs/realtime/resume/) from it to get what you missed. The full protocol, with a JSON Schema for every message, is in `contract/realtime.yaml` in the repository.
 
 ## Not promised yet
 
-- **No resume.** A reconnect starts from now; events while you were away are not sent again. Fetch what is on screen after a reconnect.
+- **Resume covers about two minutes.** A client that comes back within that window [resumes](/docs/realtime/resume/) and gets what it missed; after a longer gap, or a rules change while it was away, it fetches again what is on screen.
 - **No events for cascades.** A row deleted or set to null by a relation's `on_delete` writes no event, so subscribers do not hear of it.
 - **No retraction.** A rule or label change does not take back events already sent.
