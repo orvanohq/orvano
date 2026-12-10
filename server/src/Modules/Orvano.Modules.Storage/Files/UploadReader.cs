@@ -137,6 +137,13 @@ internal static class UploadReader
             await DiscardAsync(blobs, blob).ConfigureAwait(false);
             throw TooLarge(limit, source);
         }
+        catch (IOException exception)
+        {
+            // The store wraps its own disk errors (BlobStoreUnavailableException), so an IOException here is the body
+            // itself ending early: cut before its closing boundary, or the client went away (spec 0041, AC-7).
+            await DiscardAsync(blobs, blob).ConfigureAwait(false);
+            throw Invalid($"The body ended before its closing boundary: {exception.Message}");
+        }
         catch
         {
             await DiscardAsync(blobs, blob).ConfigureAwait(false);
