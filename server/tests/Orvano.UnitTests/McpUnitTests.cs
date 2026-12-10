@@ -80,7 +80,7 @@ public sealed class McpUnitTests
     public void The_committed_contract_gives_the_pinned_tools_with_closed_inlined_input_schemas()
     {
         var tools = McpTools.FromContract(Committed());
-        Assert.Equal(["apply_migration", "describe_schema", "generate_types", "get_project_overview", "insert_rows", "plan_migration", "query_rows", "set_table_permissions"],
+        Assert.Equal(["apply_migration", "create_bucket", "describe_schema", "generate_types", "get_project_overview", "insert_rows", "list_buckets", "list_files", "plan_migration", "query_rows", "set_table_permissions"],
             tools.Select(t => t.Name));
         foreach (var tool in tools)
         {

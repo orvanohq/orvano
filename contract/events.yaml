@@ -416,6 +416,79 @@ events:
         - "kind"
         - "changed"
       additionalProperties: false
+  - type: "bucket.created"
+    summary: "A bucket was created"
+    description: "Sent when a storage bucket is created, with its name, size limit, allowed types and public flag."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        bucket_id:
+          type: "string"
+          pattern: "^bkt_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        max_file_size:
+          type: "integer"
+        allowed_mime_types:
+          type: "array"
+          items:
+            type: "string"
+        public:
+          type: "boolean"
+      required:
+        - "bucket_id"
+        - "name"
+        - "max_file_size"
+        - "allowed_mime_types"
+        - "public"
+      additionalProperties: false
+  - type: "bucket.deleted"
+    summary: "A bucket was deleted"
+    description: "Sent when a bucket is deleted together with every file in it. The files send no events of their own; file_count says how many there were."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        bucket_id:
+          type: "string"
+          pattern: "^bkt_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        file_count:
+          type: "integer"
+      required:
+        - "bucket_id"
+        - "name"
+        - "file_count"
+      additionalProperties: false
+  - type: "bucket.updated"
+    summary: "A bucket changed"
+    description: "Sent when a bucket's size limit, allowed types or public flag change, with the settings after the change. Files already stored are not checked again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        bucket_id:
+          type: "string"
+          pattern: "^bkt_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        max_file_size:
+          type: "integer"
+        allowed_mime_types:
+          type: "array"
+          items:
+            type: "string"
+        public:
+          type: "boolean"
+      required:
+        - "bucket_id"
+        - "name"
+        - "max_file_size"
+        - "allowed_mime_types"
+        - "public"
+      additionalProperties: false
   - type: "cli_login.approved"
     summary: "A CLI sign in was approved"
     description: "Sent when a person signed in to the console approves a CLI sign in request. The CLI receives its token when it next polls, which sends account.signed_in."
@@ -1132,6 +1205,177 @@ events:
         - "from_address"
         - "has_password"
         - "changed"
+      additionalProperties: false
+  - type: "storage.file.created"
+    summary: "A file was uploaded"
+    description: "Sent when a file is uploaded into a bucket. file holds the file as the API answers it; the resource is the bucket's name."
+    resource: "bucket"
+    payload:
+      type: "object"
+      properties:
+        file:
+          type: "object"
+          properties:
+            id:
+              type: "string"
+              pattern: "^fil_[0-9a-hjkmnp-tv-z]{26}$"
+            bucket:
+              type: "string"
+            bucket_id:
+              type: "string"
+              pattern: "^bkt_[0-9a-hjkmnp-tv-z]{26}$"
+            name:
+              type: "string"
+            size:
+              type: "integer"
+            mime_type:
+              type: "string"
+            sha256:
+              type: "string"
+            owner_id:
+              type:
+                - "string"
+                - "null"
+              pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+            metadata: {}
+            created_at:
+              type: "string"
+              format: "date-time"
+            updated_at:
+              type: "string"
+              format: "date-time"
+          required:
+            - "id"
+            - "bucket"
+            - "bucket_id"
+            - "name"
+            - "size"
+            - "mime_type"
+            - "sha256"
+            - "owner_id"
+            - "metadata"
+            - "created_at"
+            - "updated_at"
+          additionalProperties: false
+      required:
+        - "file"
+      additionalProperties: false
+  - type: "storage.file.deleted"
+    summary: "A file was deleted"
+    description: "Sent when one file is deleted. Deleting a bucket sends bucket.deleted instead of one event per file. file holds the file as it was; the resource is the bucket's name."
+    resource: "bucket"
+    payload:
+      type: "object"
+      properties:
+        file:
+          type: "object"
+          properties:
+            id:
+              type: "string"
+              pattern: "^fil_[0-9a-hjkmnp-tv-z]{26}$"
+            bucket:
+              type: "string"
+            bucket_id:
+              type: "string"
+              pattern: "^bkt_[0-9a-hjkmnp-tv-z]{26}$"
+            name:
+              type: "string"
+            size:
+              type: "integer"
+            mime_type:
+              type: "string"
+            sha256:
+              type: "string"
+            owner_id:
+              type:
+                - "string"
+                - "null"
+              pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+            metadata: {}
+            created_at:
+              type: "string"
+              format: "date-time"
+            updated_at:
+              type: "string"
+              format: "date-time"
+          required:
+            - "id"
+            - "bucket"
+            - "bucket_id"
+            - "name"
+            - "size"
+            - "mime_type"
+            - "sha256"
+            - "owner_id"
+            - "metadata"
+            - "created_at"
+            - "updated_at"
+          additionalProperties: false
+      required:
+        - "file"
+      additionalProperties: false
+  - type: "storage.file.updated"
+    summary: "A file changed"
+    description: "Sent when a file's bytes are replaced (content_replaced true) or its name, metadata or owner change. file holds the file after the change and old_owner_id the owner before it; the resource is the bucket's name."
+    resource: "bucket"
+    payload:
+      type: "object"
+      properties:
+        file:
+          type: "object"
+          properties:
+            id:
+              type: "string"
+              pattern: "^fil_[0-9a-hjkmnp-tv-z]{26}$"
+            bucket:
+              type: "string"
+            bucket_id:
+              type: "string"
+              pattern: "^bkt_[0-9a-hjkmnp-tv-z]{26}$"
+            name:
+              type: "string"
+            size:
+              type: "integer"
+            mime_type:
+              type: "string"
+            sha256:
+              type: "string"
+            owner_id:
+              type:
+                - "string"
+                - "null"
+              pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+            metadata: {}
+            created_at:
+              type: "string"
+              format: "date-time"
+            updated_at:
+              type: "string"
+              format: "date-time"
+          required:
+            - "id"
+            - "bucket"
+            - "bucket_id"
+            - "name"
+            - "size"
+            - "mime_type"
+            - "sha256"
+            - "owner_id"
+            - "metadata"
+            - "created_at"
+            - "updated_at"
+          additionalProperties: false
+        content_replaced:
+          type: "boolean"
+        old_owner_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "file"
+        - "content_replaced"
+        - "old_owner_id"
       additionalProperties: false
   - type: "user.created"
     summary: "A user was created"

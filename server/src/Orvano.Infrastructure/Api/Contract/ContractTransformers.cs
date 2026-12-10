@@ -392,6 +392,18 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
             }
 
             WireSchemaRules.CopyInto(created, schema);
+
+            // Spec 0041: a nullable ID that null clears (a file's owner) says so, and the post pass names it oneOf
+            // null or the ID's reference, the shape an answer's nullable ID has.
+            if (Nullable.GetUnderlyingType(inner) is { } underlying && OrvanoId.FindByType(underlying) is { } idKind)
+            {
+                schema.Type = JsonSchemaType.String | JsonSchemaType.Null;
+                schema.Format = null;
+                schema.Pattern = WireSchemaRules.IdPattern(idKind.Prefix);
+                schema.Metadata?.Remove("x-schema-id");
+                return;
+            }
+
             if (!inner.IsValueType && property.AttributeProvider is PropertyInfo member && schema.Type is { } type
                 && Nullability.Create(member).GenericTypeArguments is [{ ReadState: NullabilityState.Nullable }])
             {

@@ -368,7 +368,13 @@ internal sealed partial class TypeScriptTarget
 
         if (operation.BodySchema is not null)
         {
-            call.Add(Field("body", "body"));
+            // Spec 0041: a multipart form body travels part by part.
+            call.Add(Field(operation.BodyKind == BodyKind.Form ? "form" : "body", "body"));
+        }
+
+        if (operation.Response.Kind == ResponseKind.Binary && !dryRun)
+        {
+            call.Add(Field("answer", CodeText.TsString("binary")));
         }
 
         call.Add(Field("authenticated", Bool(operation.Authenticated)));
@@ -506,6 +512,8 @@ internal sealed partial class TypeScriptTarget
                 return $"Page<{Naming.ModelName(operation.Response.SchemaName!)}>";
             case ResponseKind.Unknown:
                 return "unknown";
+            case ResponseKind.Binary:
+                return "Blob";
             default:
                 return "void";
         }
@@ -600,6 +608,8 @@ internal sealed partial class TypeScriptTarget
                 }];
             case UnknownType:
                 return ["unknown"];
+            case BinaryType:
+                return ["Blob"];
             case NamedType named:
                 used.Models.Add(named.SchemaName);
                 var name = Naming.ModelName(named.SchemaName);

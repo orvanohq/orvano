@@ -37,7 +37,7 @@ internal sealed class DartTarget
         "Orvano", "OrvanoServer", "HttpTransport", "OrvanoException", "OrvanoApiException", "OrvanoResponseException",
         "OrvanoNetworkException", "OrvanoAbortedException", "OrvanoSessionStorageException", "OrvanoFieldError",
         "AuthState", "AuthEvent", "AuthSession", "SessionStorage", "MemorySessionStorage", "OrvanoSession",
-        "AuthLinkResult", "AuthLinkAction",
+        "AuthLinkResult", "AuthLinkAction", "OrvanoUpload", "OrvanoForm",
     };
 
     /// <summary>Group names that would clash with a member of <c>Orvano</c> or of <c>Object</c> (spec 0020, AC-19).</summary>
@@ -554,7 +554,7 @@ internal sealed class DartTarget
             Field("path", PathExpression(operation, positional)),
             query.Count == 0 ? Field("query", "const <String, String>{}") : new CallFieldView("query", "<String, String>{", true, query),
             headers.Count == 0 ? Field("headers", "const <String, String>{}") : new CallFieldView("headers", "<String, String>{", true, headers),
-            operation.BodySchema is null ? Field("body", "null")
+            operation.BodySchema is null || operation.BodyKind == BodyKind.Form ? Field("body", "null")
                 : named.FirstOrDefault(n => n.Location == "map") is { } map ? Field("body", map.Entry!)
                 : body.Count == 0 ? Field("body", $"<String, Object?>{{}}")
                 : new CallFieldView("body", "<String, Object?>{", true, body),
@@ -566,6 +566,17 @@ internal sealed class DartTarget
             Field("secretResponse", Bool(operation.SecretResponse)),
             Field(AbortTrigger, AbortTrigger),
         };
+
+        // Spec 0041: a multipart form body travels part by part, and a binary answer as its bytes.
+        if (operation.BodyKind == BodyKind.Form)
+        {
+            call.Insert(6, new CallFieldView("form", "OrvanoForm(<String, Object?>{", true, body, "})"));
+        }
+
+        if (operation.Response.Kind == ResponseKind.Binary && !dryRun)
+        {
+            call.Insert(call.Count - 1, Field("binaryAnswer", "true"));
+        }
 
         var (returns, answer) = Answer(operation, dryRun, used);
         var signature = Signature(declarations, [.. named.Select(n => n.Declaration)]);
@@ -744,6 +755,8 @@ internal sealed class DartTarget
                 return ($"Page<{DartType(item, null, null, used)}>", $"Page.fromJson({source} as {Map}, (item) => {Read(item, "item", null, null, used, 0)})");
             case ResponseKind.Unknown:
                 return ("Object?", source);
+            case ResponseKind.Binary:
+                return ("Uint8List", source == "json" ? "json! as Uint8List" : $"{source} as Object?");
             default:
                 return ("void", null);
         }
@@ -765,6 +778,7 @@ internal sealed class DartTarget
         NullableType nullable => NullableDartType(nullable.Inner, owner, field, used),
         ScalarType scalar => Scalar(scalar.Kind),
         UnknownType => "Object?",
+        BinaryType => "OrvanoUpload",
         ArrayType array => $"List<{DartType(array.Item, owner, field, used)}>",
         InlineEnumType => UseInline(owner, field, used),
         NamedType named => Named(named.SchemaName, used),
@@ -990,7 +1004,7 @@ internal sealed class DartTarget
 
     internal sealed record CheckView(string Condition, string Message);
 
-    internal sealed record CallFieldView(string Name, string Value, bool HasEntries, IReadOnlyList<string> Entries);
+    internal sealed record CallFieldView(string Name, string Value, bool HasEntries, IReadOnlyList<string> Entries, string Close = "}");
 
     internal sealed record MethodView(
         IReadOnlyList<string> Doc,

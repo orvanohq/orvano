@@ -81,6 +81,10 @@ services:
       # The address Google and Apple send people back to (spec 0022). Empty means the address each request came in on;
       # set it when the instance answers under more than one host name.
       Auth__OAuth__CallbackBaseUrl: ${ORVANO_OAUTH_CALLBACK_BASE_URL:-}
+      # Uploaded files (spec 0041). The volume below is mounted at the default; change both together.
+      Storage__RootPath: ${ORVANO_STORAGE_PATH:-/var/lib/orvano/storage}
+    volumes:
+      - orvano-storage:/var/lib/orvano/storage
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
     # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
     # secrets:
@@ -133,5 +137,6 @@ networks:
 
 volumes:
   postgres-data: {}
+  orvano-storage: {}
   caddy-data: {}
   caddy-config: {}

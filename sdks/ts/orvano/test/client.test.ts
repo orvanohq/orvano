@@ -166,3 +166,28 @@ test("a dry run sets dryRun, is not idempotent and takes no idempotency key", as
   assert.equal(transport.only.call.idempotent, false);
   assert.equal(transport.only.options, undefined);
 });
+
+test("a form operation sends its body as form parts, and a download asks for bytes (spec 0041)", async () => {
+  const bytes = new Blob(["png"]);
+  const transport = new FakeTransport(widget("w"), bytes);
+  const { widget: service } = createClientServices(transport);
+  const body = {
+    picture: new Blob(["png"], { type: "image/png" }),
+    caption: "front",
+    dimensions: { width: 1, height: 2 },
+  };
+
+  await service.attachPicture(widgetId, body, { idempotencyKey: "key-1" });
+  const answer = await service.getPicture(widgetId);
+
+  const [attach, download] = transport.calls;
+  assert.equal(attach!.call.operation, "widget.attach_picture");
+  assert.equal(attach!.call.method, "POST");
+  assert.equal(attach!.call.form, body);
+  assert.equal(attach!.call.body, undefined);
+  assert.equal(attach!.call.idempotent, true);
+  assert.deepEqual(attach!.options, { idempotencyKey: "key-1" });
+  assert.equal(download!.call.operation, "widget.get_picture");
+  assert.equal(download!.call.answer, "binary");
+  assert.equal(answer, bytes);
+});

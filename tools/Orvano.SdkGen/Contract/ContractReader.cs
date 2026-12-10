@@ -21,6 +21,8 @@ internal sealed partial class ContractReader
     private const string SchemaPrefix = "#/components/schemas/";
     private const string ParameterPrefix = "#/components/parameters/";
     private const string ResponsePrefix = "#/components/responses/";
+    private const string FormMedia = "multipart/form-data";
+    private const string BinaryMedia = "application/octet-stream";
 
     /// <summary>The fixed parameters that never become part of a method (spec 0015, "Names the generator relies on").</summary>
     public const string IdempotencyKeyParameter = "IdempotencyKey";
@@ -74,6 +76,8 @@ internal sealed partial class ContractReader
     private readonly List<(string Name, Func<SchemaRecord, bool> Expect, string Pointer, string Message)> _expectations = [];
     private readonly Dictionary<string, (string? Fixed, ParameterRecord? Parameter)> _componentParameters = new(StringComparer.Ordinal);
     private readonly HashSet<string> _errorCodes = new(StringComparer.Ordinal);
+    private readonly List<(string Name, List<string> Json, string Pointer)> _forms = [];
+    private readonly HashSet<string> _jsonUses = new(StringComparer.Ordinal);
 
     private ContractReader(string displayFolder)
     {
@@ -397,6 +401,7 @@ internal sealed partial class ContractReader
 
         ProcessPending();
         CheckExpectations();
+        CheckForms();
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var draft in drafts)
@@ -561,8 +566,13 @@ internal sealed partial class ContractReader
             Problem(_openApi, pointer + "/parameters", "An operation takes Project or ProjectOptional, not both.");
         }
 
-        var (bodySchema, bodyRequired) = ReadRequestBody(operation["requestBody"], pointer + "/requestBody");
+        var (bodySchema, bodyKind, bodyRequired) = ReadRequestBody(operation["requestBody"], pointer + "/requestBody");
         var response = ReadResponses(operation["responses"], pointer + "/responses");
+        if (response?.Kind == ResponseKind.Binary && (httpMethod != "get" || dryRun || cursor))
+        {
+            // A download only reads: a dry run, a page or a change would need a JSON answer (spec 0041).
+            Problem(_openApi, pointer + "/responses/200", "A binary answer belongs to a GET with no dry run and no pagination.");
+        }
 
         if (_problems.Count > before || id is null || group is null || method is null || response is null)
         {
@@ -592,6 +602,7 @@ internal sealed partial class ContractReader
                 : ProjectScope.None,
             Parameters = parameters,
             BodySchema = bodySchema,
+            BodyKind = bodyKind,
             BodyRequired = bodyRequired,
             Response = response,
             Pointer = pointer,
@@ -738,17 +749,17 @@ internal sealed partial class ContractReader
         return Scalar(type, schema);
     }
 
-    private (string? Schema, bool Required) ReadRequestBody(JsonNode? node, string pointer)
+    private (string? Schema, BodyKind Kind, bool Required) ReadRequestBody(JsonNode? node, string pointer)
     {
         if (node is null)
         {
-            return (null, false);
+            return (null, BodyKind.Json, false);
         }
 
         if (node is not JsonObject body)
         {
             Problem(_openApi, pointer, "requestBody must be an object.");
-            return (null, false);
+            return (null, BodyKind.Json, false);
         }
 
         CheckKeys(_openApi, body, pointer, RequestBodyKeys, "a request body");
@@ -756,14 +767,25 @@ internal sealed partial class ContractReader
         if (body["content"] is not JsonObject content)
         {
             Problem(_openApi, pointer + "/content", "A request body needs content.");
-            return (null, false);
+            return (null, BodyKind.Json, false);
         }
 
-        CheckKeys(_openApi, content, pointer + "/content", ["application/json", "application/merge-patch+json"], "request body content");
+        CheckKeys(_openApi, content, pointer + "/content", ["application/json", "application/merge-patch+json", FormMedia], "request body content");
+        if (content[FormMedia] is JsonObject form)
+        {
+            if (content.Count != 1)
+            {
+                Problem(_openApi, pointer + "/content", $"A {FormMedia} body is the only content of its request body.");
+                return (null, BodyKind.Json, false);
+            }
+
+            return (ReadFormBody(form, Pointer(pointer, "content", FormMedia)), BodyKind.Form, required);
+        }
+
         if (content["application/json"] is not JsonObject media)
         {
             Problem(_openApi, pointer + "/content", "A request body needs application/json content.");
-            return (null, false);
+            return (null, BodyKind.Json, false);
         }
 
         var mediaPointer = Pointer(pointer, "content", "application/json");
@@ -771,18 +793,161 @@ internal sealed partial class ContractReader
         if (media["schema"] is not JsonObject schema || schema["$ref"] is null)
         {
             Problem(_openApi, mediaPointer + "/schema", "A body that is not a $ref is not supported.");
-            return (null, false);
+            return (null, BodyKind.Json, false);
         }
 
         CheckKeys(_openApi, schema, mediaPointer + "/schema", ["$ref"], "a body schema");
         var name = SchemaReference(schema, mediaPointer + "/schema");
         if (name is not null)
         {
+            _jsonUses.Add(name);
             Expect(name, mediaPointer + "/schema/$ref", s => s is ObjectSchema or MapSchema, $"A body $ref must point to an object or free form object schema, and {name} is not one.");
         }
 
-        return (name, required);
+        return (name, BodyKind.Json, required);
     }
+
+    // Spec 0041: a multipart form body. Its schema is checked once every schema is read (CheckForms).
+    private string? ReadFormBody(JsonObject media, string pointer)
+    {
+        CheckKeys(_openApi, media, pointer, ["schema", "encoding"], "a form media type");
+        if (media["schema"] is not JsonObject schema || schema["$ref"] is null)
+        {
+            Problem(_openApi, pointer + "/schema", "A form body must be a $ref.");
+            return null;
+        }
+
+        CheckKeys(_openApi, schema, pointer + "/schema", ["$ref"], "a body schema");
+        var name = SchemaReference(schema, pointer + "/schema");
+        if (name is null)
+        {
+            return null;
+        }
+
+        var json = new List<string>();
+        if (media["encoding"] is { } encodingNode)
+        {
+            if (encodingNode is not JsonObject encoding)
+            {
+                Problem(_openApi, pointer + "/encoding", "encoding must be an object.");
+                return null;
+            }
+
+            foreach (var (property, value) in encoding)
+            {
+                var entryPointer = Pointer(pointer, "encoding", property);
+                if (value is not JsonObject entry)
+                {
+                    Problem(_openApi, entryPointer, "An encoding entry must be an object.");
+                    continue;
+                }
+
+                CheckKeys(_openApi, entry, entryPointer, ["contentType"], "an encoding entry");
+                if (entry["contentType"]?.GetValueKind() != JsonValueKind.String || (string)entry["contentType"]! != "application/json")
+                {
+                    Problem(_openApi, entryPointer + "/contentType", "contentType must be application/json.");
+                    continue;
+                }
+
+                json.Add(property);
+            }
+        }
+
+        _forms.Add((name, json, pointer));
+        return name;
+    }
+
+    // A form schema: exactly one required binary property (the file), the others text (a string, or a $ref to a string
+    // or string enum schema) or JSON (a $ref to an object or map schema), never null; encoding names exactly the JSON
+    // ones. A binary property lives only in a form schema, and a form schema only in form bodies.
+    private void CheckForms()
+    {
+        var formNames = _forms.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var (name, json, pointer) in _forms)
+        {
+            if (!_schemas.TryGetValue(name, out var schema))
+            {
+                continue;
+            }
+
+            var schemaPointer = Pointer("/components/schemas", name);
+            if (schema is not ObjectSchema form)
+            {
+                Problem(_openApi, pointer + "/schema/$ref", $"A form body $ref must point to an object schema, and {name} is not one.");
+                continue;
+            }
+
+            var binaries = form.Properties.Where(p => p.Type is BinaryType).ToList();
+            if (binaries.Count != 1 || !binaries[0].Required)
+            {
+                Problem(_openApi, schemaPointer, "A form schema has exactly one binary property, and it is required.");
+            }
+
+            var expectedJson = new List<string>();
+            foreach (var property in form.Properties.Where(p => p.Type is not BinaryType))
+            {
+                var propertyPointer = Pointer(schemaPointer, "properties", property.WireName);
+                switch (property.Type)
+                {
+                    case ScalarType { Kind: ScalarKind.String }:
+                        break;
+                    case NamedType { SchemaName: var target } when _schemas.GetValueOrDefault(target) is StringSchema or EnumSchema:
+                        break;
+                    case NamedType { SchemaName: var target } when _schemas.GetValueOrDefault(target) is ObjectSchema or MapSchema:
+                        expectedJson.Add(property.WireName);
+                        break;
+                    default:
+                        Problem(_openApi, propertyPointer, "A form property is binary, a string, or a $ref to a string, enum, object or map schema, and never null.");
+                        break;
+                }
+            }
+
+            foreach (var extra in json.Except(expectedJson, StringComparer.Ordinal))
+            {
+                Problem(_openApi, Pointer(pointer, "encoding", extra), $"{extra} is not an object or map property of {name}.");
+            }
+
+            foreach (var missing in expectedJson.Except(json, StringComparer.Ordinal))
+            {
+                Problem(_openApi, pointer + "/encoding", $"The object property {missing} of {name} needs an encoding of application/json.");
+            }
+
+            if (_jsonUses.Contains(name))
+            {
+                Problem(_openApi, schemaPointer, $"The form schema {name} is also used as JSON.");
+            }
+        }
+
+        foreach (var (name, schema) in _schemas)
+        {
+            if (schema is not ObjectSchema o)
+            {
+                continue;
+            }
+
+            foreach (var property in o.Properties)
+            {
+                if (property.Type is NamedType { SchemaName: var target } && formNames.Contains(target)
+                    || property.Type is NullableType { Inner: NamedType { SchemaName: var nullableTarget } } && formNames.Contains(nullableTarget))
+                {
+                    Problem(_openApi, Pointer("/components/schemas", name, "properties", property.WireName), "A form schema is used only as a form body.");
+                }
+
+                if (!formNames.Contains(name) && ContainsBinary(property.Type))
+                {
+                    Problem(_openApi, Pointer("/components/schemas", name, "properties", property.WireName), "A binary property is accepted only in a form body schema.");
+                }
+            }
+        }
+    }
+
+    private static bool ContainsBinary(TypeRef type) => type switch
+    {
+        BinaryType => true,
+        ArrayType a => ContainsBinary(a.Item),
+        NullableType n => ContainsBinary(n.Inner),
+        _ => false,
+    };
 
     private ResponseShape? ReadResponses(JsonNode? node, string pointer)
     {
@@ -842,6 +1007,20 @@ internal sealed partial class ContractReader
             return null;
         }
 
+        if (content[BinaryMedia] is JsonObject bytes)
+        {
+            var bytesPointer = Pointer(successPointer, "content", BinaryMedia);
+            CheckKeys(_openApi, content, successPointer + "/content", [BinaryMedia], "binary answer content");
+            CheckKeys(_openApi, bytes, bytesPointer, ["schema"], "a media type");
+            if (successCode != "200" || bytes["schema"] is not JsonObject binary || !IsBinary(binary))
+            {
+                Problem(_openApi, bytesPointer, $"A binary answer is a 200 whose schema is exactly {{type: string, format: binary}}.");
+                return null;
+            }
+
+            return new ResponseShape(ResponseKind.Binary, null);
+        }
+
         CheckKeys(_openApi, content, successPointer + "/content", ["application/json"], "success answer content");
         var mediaPointer = Pointer(successPointer, "content", "application/json");
         if (content["application/json"] is not JsonObject media)
@@ -869,6 +1048,7 @@ internal sealed partial class ContractReader
             return null;
         }
 
+        _jsonUses.Add(name);
         Expect(name, mediaPointer + "/schema/$ref", s => s is ObjectSchema or MapSchema, $"An answer $ref must point to an object or free form object schema, and {name} is not one.");
         return new ResponseShape(ResponseKind.Model, name);
     }
@@ -1141,6 +1321,8 @@ internal sealed partial class ContractReader
             case "object":
                 Problem(_openApi, pointer + "/type", "An inline object as a property is not supported. Name it under components/schemas.");
                 return null;
+            case "string" when schema["format"]?.GetValueKind() == JsonValueKind.String && (string)schema["format"]! == "binary":
+                return Nullable(BinaryType.Instance, nullable);
             case not null when ScalarTypes.Contains(type):
                 if (schema["items"] is not null)
                 {
@@ -1245,6 +1427,11 @@ internal sealed partial class ContractReader
         "number" => new ScalarType(ScalarKind.Number),
         _ => new ScalarType(ScalarKind.Boolean),
     };
+
+    private static bool IsBinary(JsonObject schema) =>
+        schema.Count == 2
+        && schema["type"]?.GetValueKind() == JsonValueKind.String && (string)schema["type"]! == "string"
+        && schema["format"]?.GetValueKind() == JsonValueKind.String && (string)schema["format"]! == "binary";
 
     private static TypeRef Nullable(TypeRef type, bool nullable) => nullable ? new NullableType(type) : type;
 

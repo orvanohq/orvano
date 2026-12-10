@@ -58,6 +58,9 @@ public static class ContractChecker
         var isProblem = Media(exchange.ResponseContentType) == "application/problem+json";
         JsonNode? problem = null;
 
+        // Spec 0041: a download answers the file's bytes under the file's own type, which may even be JSON.
+        var binary = match?["responses"]?["200"]?["content"]?["application/octet-stream"] is not null;
+
         // 1: a problem body matches Problem.
         if (isProblem)
         {
@@ -127,14 +130,15 @@ public static class ContractChecker
         }
         else
         {
-            // 3: the status is declared, or the body is a problem.
-            if (!responses.ContainsKey(status) && !isProblem)
+            // 3: the status is declared, or the body is a problem. Spec 0041: a binary download also answers a range
+            // (206, 416) and a match of its ETag (304), which the contract names in the description only.
+            if (!responses.ContainsKey(status) && !isProblem && !(binary && exchange.Status is 206 or 304 or 416))
             {
                 return Fail(3, "", $"status {status} is not declared");
             }
 
             // 4: a declared success with a JSON body has the declared type and matches its schema.
-            if (exchange.Status is >= 200 and < 300 && responses[status] is JsonObject declared && IsJson(exchange.ResponseContentType))
+            if (exchange.Status is >= 200 and < 300 && !binary && responses[status] is JsonObject declared && IsJson(exchange.ResponseContentType))
             {
                 var media = Media(exchange.ResponseContentType)!;
                 if (declared["content"]?[media]?["schema"] is not { } schema)

@@ -504,6 +504,89 @@ final class PublicJwk {
       ]);
 }
 
+final class StoredFile {
+  const StoredFile({
+    required this.id,
+    required this.bucket,
+    required this.bucketId,
+    required this.name,
+    required this.size,
+    required this.mimeType,
+    required this.sha256,
+    required this.ownerId,
+    required this.metadata,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory StoredFile.fromJson(Map<String, Object?> json) => StoredFile(
+        id: json['id'] as String,
+        bucket: json['bucket'] as String,
+        bucketId: json['bucket_id'] as String,
+        name: json['name'] as String,
+        size: json['size'] as int,
+        mimeType: json['mime_type'] as String,
+        sha256: json['sha256'] as String,
+        ownerId: json['owner_id'] as String?,
+        metadata: json['metadata'] as Map<String, Object?>,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+      );
+
+  final String id;
+
+  final String bucket;
+
+  final String bucketId;
+
+  final String name;
+
+  final int size;
+
+  final String mimeType;
+
+  final String sha256;
+
+  final String? ownerId;
+
+  final Map<String, Object?> metadata;
+
+  final DateTime createdAt;
+
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StoredFile &&
+      id == other.id &&
+      bucket == other.bucket &&
+      bucketId == other.bucketId &&
+      name == other.name &&
+      size == other.size &&
+      mimeType == other.mimeType &&
+      sha256 == other.sha256 &&
+      ownerId == other.ownerId &&
+      jsonEquals(metadata, other.metadata) &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        bucket,
+        bucketId,
+        name,
+        size,
+        mimeType,
+        sha256,
+        ownerId,
+        jsonHash(metadata),
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+      ]);
+}
+
 final class User {
   const User({
     required this.id,

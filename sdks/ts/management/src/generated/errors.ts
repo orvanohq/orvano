@@ -241,6 +241,22 @@ export type OrvanoErrorCode =
   | "signing_key.limit_reached"
   /** Signing key not found */
   | "signing_key.not_found"
+  /** Bucket name taken */
+  | "storage.bucket_exists"
+  /** Too many buckets */
+  | "storage.bucket_limit_reached"
+  /** Bucket not found */
+  | "storage.bucket_not_found"
+  /** File not found */
+  | "storage.file_not_found"
+  /** File too large */
+  | "storage.file_too_large"
+  /** File type not allowed */
+  | "storage.mime_type_not_allowed"
+  /** Storage unavailable */
+  | "storage.unavailable"
+  /** Upload not readable */
+  | "storage.upload_invalid"
   /** Email already in use */
   | "user.email_taken"
   /** Identity not found */

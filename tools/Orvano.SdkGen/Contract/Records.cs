@@ -46,6 +46,15 @@ internal sealed record NamedType(string SchemaName) : TypeRef;
 /// <summary><c>type: array</c>.</summary>
 internal sealed record ArrayType(TypeRef Item) : TypeRef;
 
+/// <summary>
+/// <c>type: string</c> with <c>format: binary</c>: raw bytes. Accepted only as a property of a <c>multipart/form-data</c>
+/// body (spec 0041); a binary answer is <see cref="ResponseKind.Binary"/>.
+/// </summary>
+internal sealed record BinaryType : TypeRef
+{
+    public static readonly BinaryType Instance = new();
+}
+
 /// <summary>The empty schema <c>{}</c>: any JSON value.</summary>
 internal sealed record UnknownType : TypeRef
 {
@@ -105,6 +114,22 @@ internal enum ResponseKind
 
     /// <summary><c>204</c> or <c>202</c> with no content.</summary>
     NoContent,
+
+    /// <summary><c>200</c> with <c>application/octet-stream</c> and a binary string: the bytes (spec 0041).</summary>
+    Binary,
+}
+
+/// <summary>How a request body travels.</summary>
+internal enum BodyKind
+{
+    /// <summary><c>application/json</c>.</summary>
+    Json,
+
+    /// <summary>
+    /// <c>multipart/form-data</c> (spec 0041): one part per property; a binary property is the file, an object or map
+    /// property is JSON (its <c>encoding</c> says <c>application/json</c>), anything else is text.
+    /// </summary>
+    Form,
 }
 
 /// <summary>The one success answer of an operation.</summary>
@@ -135,6 +160,7 @@ internal sealed record OperationRecord
     public required ProjectScope ProjectScope { get; init; }
     public required IReadOnlyList<ParameterRecord> Parameters { get; init; }
     public string? BodySchema { get; init; }
+    public BodyKind BodyKind { get; init; }
     public bool BodyRequired { get; init; }
     public required ResponseShape Response { get; init; }
     public required string Pointer { get; init; }

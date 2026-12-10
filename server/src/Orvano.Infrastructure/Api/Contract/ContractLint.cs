@@ -97,11 +97,12 @@ internal static class ContractLint
         }
     }
 
-    // A $ref, an array of a $ref, or the free form schema.
+    // A $ref, an array of a $ref, the free form schema, or (spec 0041) bytes: an inline binary string.
     private static bool IsNamed(JsonNode? schema) => schema switch
     {
         null => true,
         JsonObject o when o.Count == 0 => true,
+        JsonObject o when o.Count == 2 && o["type"]?.GetValue<string>() == "string" && o["format"]?.GetValue<string>() == "binary" => true,
         JsonObject o when o.ContainsKey("$ref") => true,
         JsonObject o when o["items"] is JsonObject items && items.ContainsKey("$ref") => true,
         _ => false,

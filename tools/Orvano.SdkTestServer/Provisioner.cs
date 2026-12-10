@@ -23,6 +23,12 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
     /// <summary>Spec 0025: the identifier of the test project's ios and android platforms, and so its app scheme.</summary>
     public const string AppScheme = "com.orvano.example";
 
+    /// <summary>
+    /// Spec 0041: the bucket the SDK suites upload to with the server key. The suites share it, so each uses unique file
+    /// names and never counts the whole list.
+    /// </summary>
+    public const string Bucket = "sdk-files";
+
     /// <summary>Spec 0025: the Google iOS client ID the test project accepts as a native audience.</summary>
     public const string GoogleIosClientId = "stub-ios-client.apps.example.com";
 
@@ -142,6 +148,13 @@ internal sealed partial class Provisioner(Uri host, string root) : IDisposable
         var secret = await CreateKeyAsync(project, "SDK tests", scopes, cancellationToken);
         var forwarding = await CreateKeyAsync(project, "SDK tests forwarding", [ForwardScope], cancellationToken);
         return new Provisioned(project, secret, forwarding);
+    }
+
+    /// <summary>Creates <see cref="Bucket"/> in <paramref name="project"/> as the admin, through the public API (spec 0041).</summary>
+    public async Task CreateBucketAsync(string project, CancellationToken cancellationToken)
+    {
+        using var bucket = await SendAsync(HttpMethod.Post, "/v1/storage/buckets", new JsonObject { ["name"] = Bucket }, project, cancellationToken);
+        await ExpectAsync(bucket, HttpStatusCode.Created, "POST /v1/storage/buckets");
     }
 
     /// <summary>

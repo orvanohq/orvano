@@ -2,6 +2,8 @@
 // describes its call as one ApiCall and hands it to Transport.request. Generated code uses nothing else from the
 // core. Change this file only through an amendment to spec 0015: three cores and every template depend on it.
 
+import 'upload.dart';
+
 /// Whether `Orvano-Project` applies to a call.
 enum ProjectScope { none, optional, required }
 
@@ -15,6 +17,7 @@ final class ApiCall {
     this.query = const {},
     this.headers = const {},
     this.body,
+    this.form,
     this.authenticated = true,
     this.projectScope = ProjectScope.none,
     this.idempotent = false,
@@ -22,6 +25,7 @@ final class ApiCall {
     this.dryRun = false,
     this.secretResponse = false,
     this.abortTrigger,
+    this.binaryAnswer = false,
   });
 
   /// The operation ID, such as `project.create`.
@@ -41,6 +45,12 @@ final class ApiCall {
 
   /// The JSON body, or null for none.
   final Object? body;
+
+  /// A `multipart/form-data` body (spec 0041), or null for none. A call has a [body] or a [form], never both.
+  final OrvanoForm? form;
+
+  /// A success answer is the bytes (spec 0041): the transport answers them as a `Uint8List`, whatever their type.
+  final bool binaryAnswer;
 
   /// False means the call must work with no credential.
   final bool authenticated;
@@ -67,6 +77,6 @@ final class ApiCall {
 
 /// Sends calls. The hand written core implements it (feature 22).
 abstract interface class Transport {
-  /// Answers the decoded JSON body, or null for 204 and 202.
+  /// Answers the decoded JSON body (a `Uint8List` for a [ApiCall.binaryAnswer]), or null for 204 and 202.
   Future<Object?> request(ApiCall call);
 }

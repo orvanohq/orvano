@@ -33,6 +33,8 @@ type TestServer = {
   oauth_providers?: string;
   /** An agent token holding database.read (spec 0033). */
   agent_token?: string;
+  /** A bucket the server key uploads to (spec 0041). Shared by every suite: use unique names, never count the list. */
+  bucket?: string;
 };
 
 const repoRoot = resolve(
@@ -520,6 +522,43 @@ test(
     const other = createClient<Database>({ url, project, storage: null });
     await other.auth.signUpWithPassword({ email: newEmail(), password });
     assert.equal(await other.db.from("notes").count(), 0);
+  },
+);
+
+test(
+  "upload, list, download and delete a file with the server key (spec 0041)",
+  { skip },
+  async () => {
+    const bucket = config().bucket ?? "sdk-files";
+    const files = admin().file;
+    const prefix = `sdk-ts-${crypto.randomUUID()}/`;
+    const bytes = new Uint8Array([0, 1, 2, 250, 255]);
+
+    const stored = await files.upload(bucket, {
+      file: new Blob([bytes], { type: "application/octet-stream" }),
+      name: `${prefix}data.bin`,
+      metadata: { suite: "ts" },
+    });
+    assert.equal(stored.name, `${prefix}data.bin`);
+    assert.equal(stored.size, bytes.length);
+    assert.deepEqual(stored.metadata, { suite: "ts" });
+
+    const listed = await files.list(bucket, { prefix });
+    assert.deepEqual(
+      listed.data.map((f) => f.id),
+      [stored.id],
+    );
+
+    const downloaded = await files.download(bucket, stored.id);
+    assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), bytes);
+
+    await files.delete(bucket, stored.id);
+    await assert.rejects(
+      files.download(bucket, stored.id),
+      (error: unknown) =>
+        error instanceof OrvanoApiError &&
+        error.code === "storage.file_not_found",
+    );
   },
 );
 

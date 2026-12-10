@@ -11,13 +11,17 @@ public sealed class ReaderTests
     private const string Widget = "/v1/widgets/{widget_id}";
     private const string CreatePointer = "/paths/~1v1~1widgets/post";
     private const string ListPointer = "/paths/~1v1~1widgets/get";
+    private const string Picture = "/v1/widgets/{widget_id}/picture";
+    private const string AttachPointer = "/paths/~1v1~1widgets~1{widget_id}~1picture/post";
+    private const string GetPicturePointer = "/paths/~1v1~1widgets~1{widget_id}~1picture/get";
+    private const string FormPointer = AttachPointer + "/requestBody/content/multipart~1form-data";
 
     [Fact]
     public void Reader_accepts_every_operation_of_the_real_contract()
     {
         var contract = ReadReal();
 
-        Assert.Equal(139, contract.Operations.Count);
+        Assert.Equal(158, contract.Operations.Count);
         Assert.All(contract.Operations, o => Assert.Equal($"{o.Group}.{o.Method}", o.Id));
     }
 
@@ -26,9 +30,11 @@ public sealed class ReaderTests
     {
         var contract = ReadFixture();
 
-        Assert.Equal(13, contract.Operations.Count);
+        Assert.Equal(15, contract.Operations.Count);
         Assert.Contains(contract.Operations, o => o.Surface == Surface.Management);
         Assert.Contains(contract.Operations, o => o.Response.Kind == ResponseKind.NoContent);
+        Assert.Contains(contract.Operations, o => o.BodyKind == BodyKind.Form);
+        Assert.Contains(contract.Operations, o => o.Response.Kind == ResponseKind.Binary);
     }
 
     [Fact]
@@ -344,5 +350,174 @@ public sealed class ReaderTests
         var problems = ReadChanged(d => Schema(d, "WidgetBody")["properties"]!["metadata"] = new JsonObject());
 
         Assert.Empty(problems);
+    }
+
+    // ---- spec 0041: multipart form bodies and binary answers ----
+
+    [Fact]
+    public void A_form_body_reads_its_file_and_its_parts()
+    {
+        var contract = ReadFixture();
+
+        var attach = contract.Operations.Single(o => o.Id == "widget.attach_picture");
+        Assert.Equal(BodyKind.Form, attach.BodyKind);
+        Assert.Equal("AttachPictureForm", attach.BodySchema);
+        var form = Assert.IsType<ObjectSchema>(contract.Schemas["AttachPictureForm"]);
+        var picture = form.Properties.Single(p => p.WireName == "picture");
+        Assert.IsType<BinaryType>(picture.Type);
+        Assert.True(picture.Required);
+        Assert.Equal(BodyKind.Json, contract.Operations.Single(o => o.Id == "widget.create").BodyKind);
+    }
+
+    [Fact]
+    public void A_binary_answer_reads_as_bytes()
+    {
+        var contract = ReadFixture();
+
+        var download = contract.Operations.Single(o => o.Id == "widget.get_picture");
+        Assert.Equal(ResponseKind.Binary, download.Response.Kind);
+        Assert.Null(download.Response.SchemaName);
+    }
+
+    [Fact]
+    public void A_form_beside_another_content_stops_the_run()
+    {
+        var problems = ReadChanged(d => Operation(d, Picture, "post")["requestBody"]!["content"]!["application/json"] =
+            Parse("""{"schema": {"$ref": "#/components/schemas/Dimensions"}}"""));
+
+        HasProblem(problems, AttachPointer + "/requestBody/content", "is the only content");
+    }
+
+    [Fact]
+    public void An_inline_form_schema_stops_the_run()
+    {
+        var problems = ReadChanged(d => Operation(d, Picture, "post")["requestBody"]!["content"]!["multipart/form-data"]!["schema"] =
+            Parse("""{"type": "object"}"""));
+
+        HasProblem(problems, FormPointer + "/schema", "A form body must be a $ref");
+    }
+
+    [Fact]
+    public void An_encoding_that_is_not_JSON_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+            Operation(d, Picture, "post")["requestBody"]!["content"]!["multipart/form-data"]!["encoding"]!["dimensions"]!["contentType"] = "text/plain");
+
+        HasProblem(problems, FormPointer + "/encoding/dimensions/contentType", "contentType must be application/json");
+    }
+
+    [Fact]
+    public void An_encoding_of_a_text_part_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+            Operation(d, Picture, "post")["requestBody"]!["content"]!["multipart/form-data"]!["encoding"]!["caption"] =
+                Parse("""{"contentType": "application/json"}"""));
+
+        HasProblem(problems, FormPointer + "/encoding/caption", "caption is not an object or map property of AttachPictureForm");
+    }
+
+    [Fact]
+    public void An_object_part_without_its_encoding_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+            Operation(d, Picture, "post")["requestBody"]!["content"]!["multipart/form-data"]!.AsObject().Remove("encoding"));
+
+        HasProblem(problems, FormPointer + "/encoding", "The object property dimensions of AttachPictureForm needs an encoding");
+    }
+
+    [Fact]
+    public void A_form_without_a_required_file_stops_the_run()
+    {
+        var problems = ReadChanged(d => Schema(d, "AttachPictureForm")["required"] = new JsonArray());
+
+        HasProblem(problems, "/components/schemas/AttachPictureForm", "exactly one binary property, and it is required");
+    }
+
+    [Fact]
+    public void A_form_with_two_files_stops_the_run()
+    {
+        var problems = ReadChanged(d => Schema(d, "AttachPictureForm")["properties"]!["caption"] = Parse("""{"type": "string", "format": "binary"}"""));
+
+        HasProblem(problems, "/components/schemas/AttachPictureForm", "exactly one binary property");
+    }
+
+    [Fact]
+    public void A_form_part_that_is_a_number_stops_the_run()
+    {
+        var problems = ReadChanged(d => Schema(d, "AttachPictureForm")["properties"]!["caption"] = Parse("""{"type": "integer"}"""));
+
+        HasProblem(problems, "/components/schemas/AttachPictureForm/properties/caption", "A form property is binary, a string");
+    }
+
+    [Fact]
+    public void A_binary_property_outside_a_form_stops_the_run()
+    {
+        var problems = ReadChanged(d => Schema(d, "WidgetBody")["properties"]!["note"] = Parse("""{"type": "string", "format": "binary"}"""));
+
+        HasProblem(problems, "/components/schemas/WidgetBody/properties/note", "accepted only in a form body schema");
+    }
+
+    [Fact]
+    public void A_form_schema_used_as_JSON_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+            Operation(d, Widgets, "post")["requestBody"]!["content"]!["application/json"]!["schema"] =
+                Parse("""{"$ref": "#/components/schemas/AttachPictureForm"}"""));
+
+        HasProblem(problems, "/components/schemas/AttachPictureForm", "The form schema AttachPictureForm is also used as JSON");
+    }
+
+    [Fact]
+    public void A_form_schema_as_a_property_stops_the_run()
+    {
+        var problems = ReadChanged(d => Schema(d, "WidgetBody")["properties"]!["note"] = Parse("""{"$ref": "#/components/schemas/AttachPictureForm"}"""));
+
+        HasProblem(problems, "/components/schemas/WidgetBody/properties/note", "A form schema is used only as a form body");
+    }
+
+    [Fact]
+    public void A_binary_answer_with_another_schema_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+            Operation(d, Picture, "get")["responses"]!["200"]!["content"]!["application/octet-stream"]!["schema"]!["maxLength"] = 10);
+
+        HasProblem(problems, GetPicturePointer + "/responses/200/content/application~1octet-stream", "A binary answer is a 200 whose schema is exactly");
+    }
+
+    [Fact]
+    public void A_binary_answer_that_is_not_a_200_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+        {
+            var responses = Operation(d, Picture, "get")["responses"]!.AsObject();
+            responses["201"] = responses["200"]!.DeepClone();
+            responses.Remove("200");
+        });
+
+        HasProblem(problems, GetPicturePointer + "/responses/201/content/application~1octet-stream", "A binary answer is a 200");
+    }
+
+    [Fact]
+    public void A_binary_answer_beside_JSON_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+            Operation(d, Picture, "get")["responses"]!["200"]!["content"]!["application/json"] =
+                Parse("""{"schema": {"$ref": "#/components/schemas/WidgetBody"}}"""));
+
+        Assert.Contains(problems, p => p.Pointer.StartsWith(GetPicturePointer + "/responses/200/content", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_binary_answer_to_a_change_stops_the_run()
+    {
+        var problems = ReadChanged(d =>
+        {
+            var path = d["paths"]![Picture]!.AsObject();
+            var download = path["get"]!.DeepClone();
+            path.Remove("get");
+            path["delete"] = download;
+        });
+
+        HasProblem(problems, "/paths/~1v1~1widgets~1{widget_id}~1picture/delete/responses/200", "A binary answer belongs to a GET");
     }
 }

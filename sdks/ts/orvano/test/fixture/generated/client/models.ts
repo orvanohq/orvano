@@ -3,6 +3,14 @@
 /** An account or a user. */
 export type ActorId = `acc_${string}` | `usr_${string}`;
 
+/** A picture and what to say about it. */
+export type AttachPictureForm = {
+  picture: Blob;
+  caption?: string;
+  label?: Label;
+  dimensions?: Dimensions;
+};
+
 export type CreateWidgetRequest = {
   /**
    * The widget's name.

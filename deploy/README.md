@@ -83,6 +83,7 @@ All of them live in `deploy/.env`, which git ignores.
 | `ORVANO_MASTER_KEY` | yes, or the file | The master key: base64 of 32 random bytes, from `openssl rand -base64 32` |
 | `ORVANO_MASTER_KEY_FILE` | instead of the key | A path inside the container to a file holding the key, such as a Compose secret |
 | `ORVANO_PREVIOUS_MASTER_KEYS` | no | Old master keys, separated by commas, only while rotating or after restoring an old backup |
+| `ORVANO_STORAGE_PATH` | no | Where uploaded files live inside the container. Default `/var/lib/orvano/storage`, where the `orvano-storage` volume is mounted; change both together |
 | `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
 If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with an error that names `Secrets:MasterKey` and never becomes healthy (the key may come from a file, so Compose cannot check it).
@@ -117,6 +118,16 @@ See [Secrets encryption](https://orvano.dev/docs/concepts/secrets-encryption/) f
 On its first start, Orvano creates a second Postgres login named `orvano_app` (the user in your connection string plus `_app`) and serves every request through it. You set nothing for it: its password is derived from `POSTGRES_PASSWORD`, and it follows that password at the next start if you change it. The login you configure is used only while Orvano starts and when it creates a project. See [Project isolation](https://orvano.dev/docs/concepts/project-isolation/) for why.
 
 If you restore a backup, restore it as the `orvano` login with `--no-owner`. Orvano then creates its roles again on the next start, by itself.
+
+### Backing up uploaded files
+
+Files uploaded to buckets keep their details (name, size, type, owner) in Postgres and their bytes in the `orvano-storage` volume, so a backup needs both, taken close together. Back up the database first, then the volume: a file uploaded in between only leaves bytes no row names, which Orvano's daily sweep removes. For example:
+
+```bash
+docker run --rm -v orvano_orvano-storage:/data -v "$PWD":/backup busybox tar czf /backup/orvano-storage.tgz -C /data .
+```
+
+The volume name starts with your Compose project name (`orvano_` above). Restore the archive into an empty volume before Orvano starts.
 
 ### The SQL console logins
 
@@ -169,7 +180,7 @@ To make your browser trust it, add `caddy-root.crt` to your system's trust store
 - Three private networks. `caddy` reaches `orvano` only. `orvano` reaches Postgres and the executor. The executor cannot reach Postgres, and neither Postgres nor the executor has a route outside.
 - The `orvano` and `orvano-executor` containers run as a non root user on a chiseled image (no shell, no package manager) with a read only root filesystem and no Linux capabilities. You debug them from their logs, or with a temporary debug container.
 - Every log line from `orvano`, `orvano-executor` and `caddy` is one JSON object. Logs rotate at 10 MB, five files per container.
-- Data lives in three named volumes: `postgres-data`, `caddy-data` (certificates) and `caddy-config`.
+- Data lives in four named volumes: `postgres-data`, `orvano-storage` (uploaded files), `caddy-data` (certificates) and `caddy-config`.
 
 ## Smoke test
 

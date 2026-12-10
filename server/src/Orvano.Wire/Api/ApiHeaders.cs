@@ -59,9 +59,10 @@ public static class ApiHeaders
 
     /// <summary>The request headers a browser may send across origins (CORS, spec 0012).</summary>
     public static IReadOnlyList<string> AllowedRequestHeaders { get; } =
-        ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project, TraceParent, TraceState];
+        ["Authorization", "Content-Type", IdempotencyKey, DryRun, Project, TraceParent, TraceState, "Range", "If-None-Match"];
 
     /// <summary>The response headers a browser may read across origins (CORS, spec 0012).</summary>
     public static IReadOnlyList<string> ExposedResponseHeaders { get; } =
-        [RequestId, RateLimitLimit, RateLimitRemaining, RateLimitReset, RetryAfter, Location, IdempotencyReplayed, DryRun];
+        [RequestId, RateLimitLimit, RateLimitRemaining, RateLimitReset, RetryAfter, Location, IdempotencyReplayed, DryRun,
+            "Content-Disposition", "ETag", "Last-Modified", "Content-Range", "Accept-Ranges"];
 }

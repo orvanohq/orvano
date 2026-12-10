@@ -4,6 +4,7 @@ import 'package:orvano/src/core/core.dart';
 
 import '../client/services/auth.dart';
 import '../client/services/contract.dart';
+import '../client/services/file.dart';
 import '../client/services/row.dart';
 import 'services/agent_token.dart';
 import 'services/api_key.dart';
@@ -13,6 +14,7 @@ import 'services/user.dart';
 export '../client/models.dart';
 export '../client/services/auth.dart';
 export '../client/services/contract.dart';
+export '../client/services/file.dart';
 export '../client/services/row.dart';
 export 'errors.dart';
 export 'models.dart';
@@ -31,6 +33,7 @@ base class ServerServices {
         contract = ContractService(transport),
         transaction = TransactionServerService(transport),
         row = RowService(transport),
+        file = FileService(transport),
         user = UserServerService(transport);
 
   final AgentTokenServerService agentToken;
@@ -44,6 +47,8 @@ base class ServerServices {
   final TransactionServerService transaction;
 
   final RowService row;
+
+  final FileService file;
 
   final UserServerService user;
 }

@@ -2,7 +2,7 @@
 
 import { walkPages } from "../../../../../src/core/index.ts";
 import type { CallOptions, Page, Transport, WriteOptions } from "../../../../../src/core/index.ts";
-import type { ActorId, CreateWidgetRequest, DryRunResult, Part, UpdateWidgetRequest, Widget, WidgetId } from "../models.ts";
+import type { ActorId, AttachPictureForm, CreateWidgetRequest, DryRunResult, Part, UpdateWidgetRequest, Widget, WidgetId } from "../models.ts";
 
 /** Query parameters of `widget.list`. */
 export type WidgetListParams = {
@@ -157,6 +157,59 @@ export class WidgetService {
   }
 
   /**
+   * Download a widget's picture.
+   *
+   * Needs the scope widgets.read.
+   * Errors: `auth.required`, `widget.not_found`.
+   */
+  getPicture(
+    widgetId: WidgetId,
+    options?: CallOptions,
+  ): Promise<Blob> {
+    return this.#transport.request<Blob>(
+      {
+        operation: "widget.get_picture",
+        method: "GET",
+        path: `/v1/widgets/${encodeURIComponent(widgetId)}/picture`,
+        answer: "binary",
+        authenticated: true,
+        projectScope: "none",
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Attach a picture to a widget.
+   *
+   * Needs the scope widgets.write.
+   * Errors: `auth.required`, `widget.not_found`.
+   */
+  attachPicture(
+    widgetId: WidgetId,
+    body: AttachPictureForm,
+    options?: WriteOptions,
+  ): Promise<Widget> {
+    return this.#transport.request<Widget>(
+      {
+        operation: "widget.attach_picture",
+        method: "POST",
+        path: `/v1/widgets/${encodeURIComponent(widgetId)}/picture`,
+        form: body,
+        authenticated: true,
+        projectScope: "none",
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
    * Get one part of a widget.
    *
    * Needs the scope widgets.read.
@@ -234,6 +287,33 @@ export class WidgetDryRun {
         method: "PATCH",
         path: `/v1/widgets/${encodeURIComponent(widgetId)}`,
         body,
+        authenticated: true,
+        projectScope: "none",
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Attach a picture to a widget.
+   *
+   * Needs the scope widgets.write.
+   * Errors: `auth.required`, `widget.not_found`.
+   */
+  attachPicture(
+    widgetId: WidgetId,
+    body: AttachPictureForm,
+    options?: CallOptions,
+  ): Promise<DryRunResult<Widget>> {
+    return this.#transport.request<DryRunResult<Widget>>(
+      {
+        operation: "widget.attach_picture",
+        method: "POST",
+        path: `/v1/widgets/${encodeURIComponent(widgetId)}/picture`,
+        form: body,
         authenticated: true,
         projectScope: "none",
         idempotent: false,

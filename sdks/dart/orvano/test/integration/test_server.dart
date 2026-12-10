@@ -18,6 +18,7 @@ final class TestServer {
     this.oidcUrl,
     this.appScheme,
     this.agentToken,
+    this.bucket,
   );
 
   /// Reads the file named by `ORVANO_TEST_SERVER`, else `.sdk-test-server.json` at the repo root.
@@ -43,6 +44,7 @@ final class TestServer {
       json['oidc_url'] as String?,
       json['app_scheme'] as String?,
       json['agent_token'] as String?,
+      json['bucket'] as String? ?? 'sdk-files',
     );
   }
 
@@ -52,6 +54,9 @@ final class TestServer {
 
   /// An agent token holding `database.read` (spec 0033), when the server minted one.
   final String? agentToken;
+
+  /// The bucket the server key uploads to (spec 0041). Every suite shares it: use unique names, never count the list.
+  final String bucket;
   final String mailpitUrl;
   final String redirectUrl;
 
