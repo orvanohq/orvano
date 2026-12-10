@@ -218,6 +218,14 @@ public sealed class ApiStartupTests
             ["agent_token.expired"] = 401,
             ["agent_token.issuer_inactive"] = 401,
             ["agent_token.lookups_limited"] = 429,
+            ["storage.bucket_not_found"] = 404,
+            ["storage.bucket_exists"] = 409,
+            ["storage.bucket_limit_reached"] = 409,
+            ["storage.file_not_found"] = 404,
+            ["storage.file_too_large"] = 413,
+            ["storage.mime_type_not_allowed"] = 415,
+            ["storage.upload_invalid"] = 400,
+            ["storage.unavailable"] = 503,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));
