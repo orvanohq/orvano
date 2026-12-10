@@ -25,6 +25,27 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
         AddColumn("items", "file", "file"),
     ];
 
+    // Spec 0038 amended the limit: a json value 32 levels deep is created, read back and listed (it used to answer 500 at 64).
+    [Fact]
+    public async Task A_json_value_at_the_depth_limit_round_trips_and_one_level_more_is_refused()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RowsProjectAsync(admin, Items);
+        static JsonElement Deep(int levels) =>
+            JsonDocument.Parse(string.Concat(Enumerable.Repeat("{\"a\":", levels)) + "1" + new string('}', levels), new JsonDocumentOptions { MaxDepth = 128 }).RootElement;
+
+        var created = await client.InsertAsync(key, project, "items", new Dictionary<string, object?> { ["title"] = "deep", ["data"] = Deep(32) });
+        Assert.Equal(Deep(32).GetRawText(), created.GetProperty("data").GetRawText());
+        Assert.Single(await client.ListAsync(key, project, "items"));
+        Assert.Single(await PayloadsAsync(owner, project, "db.row.created"));
+
+        var refused = await client.RowsProblemAsync(Rows(HttpMethod.Post, "items", key, project, new Dictionary<string, object?> { ["title"] = "deeper", ["data"] = Deep(33) }),
+            HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Equal(["body data invalid_value"], Errors(refused));
+    }
+
     [Fact]
     public async Task Every_column_type_round_trips_in_its_wire_format()
     {

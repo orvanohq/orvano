@@ -36,7 +36,7 @@ Console members reach the same rows through `/v1/db/tables/{table}/rows` (the ta
 | `decimal`                  | a string, exact, such as `"12.50"` | a string or a number                     |
 | `boolean`                  | `true` or `false`                  | a boolean                                |
 | `datetime`                 | UTC with six fraction digits       | ISO 8601 with an offset or `Z`           |
-| `json`                     | the JSON value                     | any JSON value, nested at most 64 deep   |
+| `json`                     | the JSON value                     | any JSON value, nested at most 32 deep   |
 | `relation`, `file`, `id`   | a lowercase UUID                   | a UUID in any case                       |
 | `owner_id`                 | a `usr_` ID or `null`              | only with a key or as a member           |
 | `created_at`, `updated_at` | as `datetime`                      | never                                    |
