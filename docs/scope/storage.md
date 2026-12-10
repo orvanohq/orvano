@@ -46,10 +46,18 @@ Spec [0045](../specs/0045-resumable-uploads/index.md) · code `server/src/Module
 - [x] Verify it: `/check verify resumable uploads` ([report](../reviews/2026-12-10-verify-resumable-uploads.md))
 - [x] Test it: `/test resumable uploads` (isolation across keys, users, agents and projects; offsets and the lease; limits across chunks; trim; dropped connections; path traversal)
 
-### 45. S3 compatible storage
+### 45. S3 compatible storage · in-progress
 A second place to keep the bytes, for people who do not want them on the server's disk.
 **Done when:** an instance can store bytes in any S3 compatible store instead of local disk through config alone, with the same behavior.
+Spec [0047](../specs/0047-s3-compatible-storage/index.md) · code `server/src/Modules/Orvano.Modules.Storage/Blobs/`
+- [x] Design it (spec): `/architect s3 compatible storage`
 - [ ] Build it: `/develop s3 compatible storage`
+  - [ ] The thread: settings, `S3BlobStore` commit, read and delete, the store choice, the test S3 server, one round trip (AC-1, AC-2, AC-4, AC-7)
+  - [ ] Same bytes and resumable: checksums, multipart, the finish's send before its transaction (AC-5, AC-6)
+  - [ ] Deletes, sweep and startup safety: prefix deletes, stale multipart aborts, probe, marker and sample check (AC-3, AC-8 to AC-12, AC-14)
+  - [ ] Both backends and close: the storage suite on S3 in CI, Compose, the docs page (AC-4, AC-13)
+- [ ] Verify it: `/check verify s3 compatible storage`
+- [ ] Test it: `/test s3 compatible storage` (the storage suite on both backends, isolation and traversal on S3)
 
 ### 46. Image transforms · needs a decision
 Resize and convert images on the way out.
