@@ -84,7 +84,7 @@ Spec [0039](../specs/0039-read-only-sql-console/index.md) · code in `server/src
   - [x] Bounds: timeouts, caps, gates, dry run, the ignored key, logging and metrics, access (AC-8, AC-11, AC-13, AC-15 to AC-17, AC-19)
   - [x] The console page (AC-20 to AC-23)
   - [x] Close: SdkGen, the reserved name, docs and sample, amendments (AC-24)
-- [ ] Verify it: `/check verify read only sql console`
+- [x] Verify it: `/check verify read only sql console`
 - [ ] Test it: `/test read only sql console`
 
 ### 37. Typed models & SDK queries · done
