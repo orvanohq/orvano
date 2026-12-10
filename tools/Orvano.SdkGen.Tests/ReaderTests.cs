@@ -520,4 +520,14 @@ public sealed class ReaderTests
 
         HasProblem(problems, "/paths/~1v1~1widgets~1{widget_id}~1picture/delete/responses/200", "A binary answer belongs to a GET");
     }
+
+    [Fact]
+    public void Reader_skips_a_websocket_operation_and_refuses_a_mark_that_is_not_true()
+    {
+        Assert.DoesNotContain(ReadReal().Operations, o => o.Id == "realtime.connect");
+        Assert.DoesNotContain(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-websocket"] = true),
+            p => p.Pointer.Contains(ListPointer, StringComparison.Ordinal));
+        HasProblem(ReadChanged(d => Operation(d, Widgets, "get")["x-orvano-websocket"] = "yes"), ListPointer + "/x-orvano-websocket",
+            "x-orvano-websocket must be true when present.");
+    }
 }

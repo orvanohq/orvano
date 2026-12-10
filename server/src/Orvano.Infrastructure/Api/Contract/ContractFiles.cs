@@ -40,6 +40,7 @@ internal static class ContractFiles
             new ContractFile(ContractDocument.OpenApiFile, Json(documents.OpenApi)),
             new ContractFile(ContractDocument.EventsFile, Yaml(EventsTree(documents.Events))),
             new ContractFile(ContractDocument.ErrorsFile, Yaml(ErrorsTree(documents.Errors))),
+            new ContractFile(ContractDocument.RealtimeFile, Yaml(documents.Realtime)),
         ];
     }
 

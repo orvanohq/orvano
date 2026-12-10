@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
@@ -473,6 +474,7 @@ public static class ContractCases
                 new { read = new[] { "guests" }, create = new[] { "users" }, description = "Open posts" }), ct),
             ["project.get_overview"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/project/overview", admin, project), ct),
             // Spec 0039: the read only SQL console.
+            ["realtime.connect"] = RealtimeCaseAsync,
             ["sql_query.run"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/sql", admin, project,
                 new { sql = "SELECT 1 AS one, NULL::text AS nothing", max_rows = 10 }), ct),
             ["row.list"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts?limit=1", key, project), ct),
@@ -584,6 +586,25 @@ public static class ContractCases
         await c.Client.MigrateAsync(admin, project, DbTestSupport.CreateTable("posts"), DbTestSupport.AddColumn("posts", "title", "text", unique: true));
         var planned = await c.Client.PlannedAsync(admin, project, DbTestSupport.AddColumn("posts", "body", "text"));
         return await c.Client.SendAsync(request(admin, project, planned.GetProperty("id").GetString()!), ct);
+    }
+
+    /// <summary>
+    /// The WebSocket upgrade (spec 0042): a plain GET goes through the checking client and must answer the contract's
+    /// 426 problem; then a real upgrade signs in as a guest. A 101 has no HTTP body to check, so the case answers 101.
+    /// </summary>
+    private static async Task<HttpResponseMessage> RealtimeCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        using (var plain = await c.Client.GetAsync($"/v1/realtime?project={project}", ct))
+        {
+            Assert.Equal(HttpStatusCode.UpgradeRequired, plain.StatusCode);
+        }
+
+        await using var socket = await c.Factory.ConnectAsync(project);
+        await socket.SendAsync(new { type = "auth" });
+        await socket.ExpectAsync("ready");
+        return new HttpResponseMessage(HttpStatusCode.SwitchingProtocols);
     }
 
     /// <summary>A project with <c>posts</c> and one row, then the case's call with a full scope key (client) or the admin (twins).</summary>

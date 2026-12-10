@@ -1,0 +1,168 @@
+---
+title: Realtime events
+description: Open one WebSocket to your project, sign in on it, and receive row and account events as they happen, checked against the same read rules as the REST API.
+---
+
+import Sample from "@/components/Sample.astro";
+
+**Realtime** sends you changes as they happen. Your app opens one WebSocket to the project, signs in on it, and subscribes to channels: a table, one row, or the signed in user's own account. Every event is checked against the table's [read rules](/docs/database/permissions/) for each subscriber before it is sent, so a user only ever receives rows the REST API would show them.
+
+There is no SDK helper yet (it arrives with the realtime SDK support). Until then you speak the small JSON protocol below over any WebSocket.
+
+## Connect
+
+Open a WebSocket to `/v1/realtime` with the project in the query string and the subprotocol `orvano.v1`:
+
+```text
+wss://orvano.example.com/v1/realtime?project=prj_01jf8k2m4q0000000000000000
+Sec-WebSocket-Protocol: orvano.v1
+```
+
+The upgrade itself carries no credential, so it reads no cookie and no `Authorization` header. It answers `426` `realtime.upgrade_required` to a plain request, `400` `realtime.protocol_unsupported` without the subprotocol, `404` `project.not_found` for an unknown project and `429` `realtime.connection_limit` when the server holds too many connections.
+
+Every message after that is a JSON text frame with a `type`.
+
+## Sign in
+
+The first message must be `auth`, within 10 seconds:
+
+```json
+{ "type": "auth", "token": "eyJhbGciOiJFUzI1NiIs..." }
+```
+
+The token is an end user's access token, a server key (`ork_…`) or an agent token (`ora_…`). A key or agent token needs the scope `realtime.read`. Leave `token` out to connect as a guest, who sees what the rules let anyone read. The answer is `ready`:
+
+```json
+{
+  "type": "ready",
+  "caller": { "type": "user", "user_id": "usr_01jf8k2m4q0000000000000000" },
+  "expires_at": "2026-12-09T10:15:00Z",
+  "limits": {
+    "max_subscriptions": 100,
+    "max_message_bytes": 16384,
+    "max_messages_per_window": 100,
+    "window_seconds": 10
+  }
+}
+```
+
+A refused credential answers an `error` with the code the REST API gives it (`auth.token_invalid`, `auth.token_expired`, `auth.session_ended`, `api_key.revoked`, `auth.scope_required` and so on), then closes with `4001`.
+
+### Renew before `expires_at`
+
+An access token lives 15 minutes. Before `expires_at`, refresh the session as usual and send `auth` again with the new token on the same socket. The answer is a new `ready`, and your subscriptions stay. The new token must be for the same caller (the same user, key or agent token); another caller answers `realtime.identity_changed` and closes with `4003`. If you do not renew in time, the connection closes with `4001` `realtime.token_expired`.
+
+## Subscribe
+
+```json
+{
+  "type": "subscribe",
+  "id": "room",
+  "channel": "db.messages",
+  "filter": { "room_id": 42 }
+}
+```
+
+The `id` is yours (up to 64 letters, digits, `_` or `-`), unique on the connection. The answer is `subscribed` with the same `id`, or an `error` with that `id`. `{"type": "unsubscribe", "id": "room"}` ends it.
+
+| Channel               | What it carries                                     | Who may subscribe                                                                                                                |
+| --------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `db.{table}`          | Row events of one table, with an optional filter    | Anyone; a key or agent token also needs `database.read`                                                                          |
+| `db.{table}.{row_id}` | Row events of one row (its ID a lowercase UUID)     | The same as `db.{table}`                                                                                                         |
+| `storage.{bucket}`    | File events of one bucket                           | A key, or an agent token with `admin`, holding `storage.read`; others get `realtime.channel_not_found` until bucket rules arrive |
+| `account`             | The signed in user's own account and session events | End users only                                                                                                                   |
+
+A table that does not exist and a table whose read rules are empty for you answer the same, `realtime.channel_not_found`. Whether a row with an ID exists is never checked.
+
+### Filters
+
+A filter on `db.{table}` is an object of 1 to 8 columns, joined with AND, each compared for equality. A filter only narrows what the read rules already let you see; it can never widen them.
+
+| Column type              | Value                         |
+| ------------------------ | ----------------------------- |
+| `text`                   | A string, compared exactly    |
+| `enum`                   | One of the column's values    |
+| `integer`                | A JSON integer within 64 bits |
+| `boolean`                | `true` or `false`             |
+| `relation`, `file`, `id` | A UUID string                 |
+| `owner_id`               | A `usr_` ID                   |
+
+`null` matches a missing value, on a column that is not required. Any other column or value answers `realtime.filter_invalid` with the column in `field`.
+
+## Events
+
+```json
+{
+  "type": "event",
+  "subscriptions": ["room"],
+  "event": {
+    "id": "evt_01jf8k2m4q0000000000000000",
+    "type": "db.row.created",
+    "topic": "db.messages.created",
+    "occurred_at": "2026-12-09T10:01:02Z",
+    "data": {
+      "table": "messages",
+      "row": {
+        "id": "0190a9b2-7c3d-7e4f-8a1b-2c3d4e5f6a7b",
+        "room_id": 42,
+        "body": "Hi"
+      }
+    }
+  }
+}
+```
+
+One message carries every subscription of the connection the event matched. Events arrive in the order they happened.
+
+- `db.row.created` carries the row, `db.row.updated` the row and `changed` (the columns that changed), and `db.row.deleted` only the row's `id`.
+- `db.row.left` tells a subscriber who could read a row that it moved to an owner they cannot read. It carries only the `id`, whatever the filter.
+- An event over 64 KiB is sent with only the row's `id` and `"truncated": true`; read the row with the [Rows API](/docs/database/rows/).
+- The `account` channel carries `user.updated`, `user.email_verified`, `user.password_changed`, `user.identity_linked`, `user.identity_removed`, `user_session.created` and `user_session.ended` for your user only. The session events never carry a session ID; `current` says whether the event is about this connection's own session.
+- No event carries the actor.
+
+### Permissions live
+
+Each event is checked with the rules and labels in force at its place in the stream. When a user gains the label a rule needs, they receive the events after that change; when they lose it, they stop, without reconnecting. When a migration changes a table's rules, the events after it are checked with the new rules. A subscription whose table is dropped, renamed or closed to you ends with `unsubscribed` and the reason `realtime.channel_gone`.
+
+Signing out, a revoked key or agent token, a revoked signing key, a blocked or deleted user and a deleted project end the connection at the event that caused it: nothing written after that reaches the socket.
+
+## Example
+
+<Sample file="typescript/realtime-subscribe.ts" />
+
+## Errors and close codes
+
+Errors that keep the connection open answer with `error` and a code from the [error list](/docs/api/errors/) under `realtime.`. These close it:
+
+| Close code | Means                                                                | What your client should do                    |
+| ---------- | -------------------------------------------------------------------- | --------------------------------------------- |
+| `1001`     | The server is stopping                                               | Reconnect after a backoff                     |
+| `1003`     | You sent a binary frame                                              | Send JSON text frames only                    |
+| `1009`     | A message was larger than 16 KiB                                     | Send smaller messages                         |
+| `4001`     | The credential was refused, expired or revoked, or the session ended | Sign in or refresh, then reconnect            |
+| `4003`     | A renew named another caller                                         | Reconnect with the new credential             |
+| `4004`     | The project was deleted                                              | Stop                                          |
+| `4008`     | Your client read too slowly and its send queue filled                | Reconnect, then fetch again what is on screen |
+| `4011`     | The server restarted its event stream                                | Reconnect, then fetch again what is on screen |
+| `4029`     | More than 100 messages in 10 seconds, or a connection limit          | Reconnect after a backoff                     |
+
+## Limits
+
+| Limit                                   | Default |
+| --------------------------------------- | ------- |
+| Subscriptions per connection            | 100     |
+| Message size from the client            | 16 KiB  |
+| Messages from the client per 10 seconds | 100     |
+| Event size before it is sent short      | 64 KiB  |
+| Queued messages per connection          | 1,000   |
+| Connections per address                 | 50      |
+| Connections per credential              | 20      |
+
+`{"type": "ping"}` answers `pong`. The full protocol, with a JSON Schema for every message, is in `contract/realtime.yaml` in the repository.
+
+## Not promised yet
+
+- **No resume.** A reconnect starts from now; events while you were away are not sent again. Fetch what is on screen after a reconnect.
+- **No events for cascades.** A row deleted or set to null by a relation's `on_delete` writes no event, so subscribers do not hear of it.
+- **No retraction.** A rule or label change does not take back events already sent.
+- **No presence or broadcast.** The channels `presence.{room}` and `broadcast.{room}` are reserved and answer `realtime.channel_unsupported`.

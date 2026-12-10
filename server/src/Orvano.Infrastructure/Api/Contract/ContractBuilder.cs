@@ -12,14 +12,16 @@ using Orvano.Infrastructure.Core;
 using Orvano.Wire.Contract;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
+using Orvano.Wire.Realtime;
 
 namespace Orvano.Infrastructure.Api.Contract;
 
-/// <summary>The three contract documents of one host, before they are written.</summary>
+/// <summary>The contract documents of one host, before they are written.</summary>
 /// <param name="OpenApi">The OpenAPI document as a JSON tree, in its canonical form.</param>
 /// <param name="Events">The event catalog.</param>
 /// <param name="Errors">The error catalog.</param>
-internal sealed record ContractDocuments(JsonObject OpenApi, EventCatalogDocument Events, ErrorCatalogDocument Errors);
+/// <param name="Realtime">The realtime protocol (spec 0042).</param>
+internal sealed record ContractDocuments(JsonObject OpenApi, EventCatalogDocument Events, ErrorCatalogDocument Errors, JsonObject Realtime);
 
 /// <summary>
 /// Builds the contract of the composed host (spec 0007, "The contract builder"): reads the OpenAPI document through
@@ -48,7 +50,7 @@ internal sealed class ContractBuilder(IServiceProvider services)
 
         var tree = JsonNode.Parse(json)?.AsObject() ?? throw new InvalidOperationException("The OpenAPI document is empty.");
         ContractPostPass.Apply(tree);
-        return new ContractDocuments(tree, Events(), Errors(tree));
+        return new ContractDocuments(tree, Events(), Errors(tree), Realtime());
     }
 
     private ErrorCatalogDocument Errors(JsonObject openApi)
@@ -74,6 +76,96 @@ internal sealed class ContractBuilder(IServiceProvider services)
             .Select(d => new EventCatalogEntry(d.Type, d.Summary, d.Description, d.Resource, Element(options.GetJsonSchemaAsNode(d.PayloadType, exporter))))
             .ToList();
         return new EventCatalogDocument(CatalogVersion, Element(options.GetJsonSchemaAsNode(typeof(EventEnvelope), exporter)), entries);
+    }
+
+    // contract/realtime.yaml (spec 0042): the socket protocol, from the Wire facts and records, so it cannot drift.
+    private JsonObject Realtime()
+    {
+        var options = services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+        var exporter = new JsonSchemaExporterOptions
+        {
+            TreatNullObliviousAsNonNullable = true,
+            TransformSchemaNode = WireSchemaRules.TransformCatalogNode,
+        };
+
+        JsonObject Messages(IReadOnlyList<RealtimeMessageInfo> messages, bool fromClient)
+        {
+            var result = new JsonObject();
+            foreach (var message in messages)
+            {
+                var schema = options.GetJsonSchemaAsNode(message.Shape, exporter);
+                if (schema["properties"]?["type"] is JsonObject type)
+                {
+                    type["const"] = message.Type;
+                }
+
+                // The server reads a client message leniently: a nullable field may be left out, and unknown ones are ignored.
+                if (fromClient && schema is JsonObject shape)
+                {
+                    shape.Remove("additionalProperties");
+                    if (shape["required"] is JsonArray required && shape["properties"] is JsonObject properties)
+                    {
+                        foreach (var name in required.Select(n => n!.GetValue<string>()).ToList())
+                        {
+                            if (properties[name]?["type"] is JsonArray kinds && kinds.Any(k => k?.GetValue<string>() == "null"))
+                            {
+                                required.Remove(required.First(n => n!.GetValue<string>() == name));
+                            }
+                        }
+                    }
+                }
+
+                result[message.Type] = new JsonObject { ["description"] = message.Description, ["schema"] = schema };
+            }
+
+            return result;
+        }
+
+        var channels = new JsonArray();
+        foreach (var channel in RealtimeProtocol.Channels)
+        {
+            channels.Add(new JsonObject
+            {
+                ["pattern"] = channel.Pattern,
+                ["grammar"] = channel.Grammar,
+                ["filter"] = channel.Filter,
+                ["description"] = channel.Description,
+            });
+        }
+
+        var filterTypes = new JsonObject();
+        foreach (var filter in RealtimeProtocol.FilterTypes)
+        {
+            filterTypes[filter.Column] = new JsonObject { ["value"] = filter.Value, ["description"] = filter.Description };
+        }
+
+        var errors = new JsonArray();
+        foreach (var error in RealtimeErrors.All.Where(e => e != RealtimeErrors.UpgradeRequired && e != RealtimeErrors.ProtocolUnsupported && e != RealtimeErrors.ConnectionLimit))
+        {
+            errors.Add(new JsonObject { ["code"] = error.Code, ["description"] = error.Description });
+        }
+
+        var closeCodes = new JsonObject();
+        foreach (var close in RealtimeProtocol.CloseCodes)
+        {
+            closeCodes[close.Code.ToString(CultureInfo.InvariantCulture)] = new JsonObject { ["meaning"] = close.Meaning, ["client_should"] = close.ClientShould };
+        }
+
+        return new JsonObject
+        {
+            ["version"] = CatalogVersion,
+            ["protocol"] = RealtimeProtocol.Subprotocol,
+            ["endpoint"] = RealtimeProtocol.ConnectOperation,
+            ["window_seconds"] = RealtimeProtocol.WindowSeconds,
+            ["client_messages"] = Messages(RealtimeProtocol.ClientMessages, fromClient: true),
+            ["server_messages"] = Messages(RealtimeProtocol.ServerMessages, fromClient: false),
+            ["reserved_messages"] = new JsonArray([.. RealtimeProtocol.ReservedMessages.Select(m => (JsonNode)m)]),
+            ["channels"] = channels,
+            ["filter_types"] = filterTypes,
+            ["errors"] = errors,
+            ["credential_errors"] = "A refused auth answers the code the REST API gives that credential (auth.*, api_key.*, agent_token.*, project.mismatch), then closes 4001.",
+            ["close_codes"] = closeCodes,
+        };
     }
 
     // A copy of the schema with every reference to a component replaced by the component itself.

@@ -213,6 +213,50 @@ export type OrvanoErrorCode =
   | "project.required"
   /** Too many requests */
   | "rate_limit.exceeded"
+  /** Send auth first */
+  | "realtime.auth_required"
+  /** Channel not allowed */
+  | "realtime.channel_forbidden"
+  /** Channel gone */
+  | "realtime.channel_gone"
+  /** Channel name not valid */
+  | "realtime.channel_invalid"
+  /** Channel not found */
+  | "realtime.channel_not_found"
+  /** Channel not available yet */
+  | "realtime.channel_unsupported"
+  /** Too many realtime connections */
+  | "realtime.connection_limit"
+  /** Credential revoked */
+  | "realtime.credential_revoked"
+  /** Filter not valid */
+  | "realtime.filter_invalid"
+  /** Different caller */
+  | "realtime.identity_changed"
+  /** Message not understood */
+  | "realtime.message_invalid"
+  /** Project deleted */
+  | "realtime.project_gone"
+  /** Subprotocol not offered */
+  | "realtime.protocol_unsupported"
+  /** Too many messages */
+  | "realtime.rate_limited"
+  /** Stream restarted */
+  | "realtime.restarting"
+  /** Session ended */
+  | "realtime.session_ended"
+  /** Subscription ID in use */
+  | "realtime.subscription_exists"
+  /** Too many subscriptions */
+  | "realtime.subscription_limit"
+  /** Subscription not found */
+  | "realtime.subscription_not_found"
+  /** Credential expired */
+  | "realtime.token_expired"
+  /** Client too slow */
+  | "realtime.too_slow"
+  /** WebSocket upgrade required */
+  | "realtime.upgrade_required"
   /** Invalid request */
   | "request.invalid"
   /** Request timeout */

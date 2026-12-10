@@ -47,6 +47,7 @@ The generator is strict. It never guesses: a construct it does not know stops th
 - **Files (spec 0041).** A `multipart/form-data` request body (a `$ref` to an object schema with one required `format: binary` property, an `encoding` of `application/json` for each object or map part) becomes a form call: TypeScript takes the form object with a `Blob` for the file and the core builds `FormData`; Dart takes named parameters with an `OrvanoUpload` (bytes, or a stream with its length) and the core streams the multipart body with its exact `Content-Length`. A `200` `application/octet-stream` answer of `{type: string, format: binary}` on a plain `GET` answers a `Blob` (TypeScript) or a `Uint8List` (Dart). Anything else about either shape stops the run.
 - **Fixed names.** The parameters `IdempotencyKey`, `DryRun`, `Csrf`, `Project`, `ProjectOptional`, `Cursor` and `Limit`, and the schemas `ProjectId` and `DryRunResult`, are part of the contract. Renaming one breaks the generator on purpose.
 - **Hints must agree.** `dry_run` and `idempotency_key` must match the header parameters, and `pagination: cursor` needs the `Cursor` parameter and a page shaped answer. Every code in `x-orvano-errors` must be in `errors.yaml`.
+- **A WebSocket upgrade has no method.** An operation marked `x-orvano-websocket: true` (today only `realtime.connect`, spec 0042) is skipped: it answers `101` and then speaks the protocol in `contract/realtime.yaml`, which the SDKs wrap by hand. Any other value of the mark is refused.
 
 ## How it works
 
