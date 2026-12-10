@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Npgsql;
+using Orvano.Infrastructure.Database;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.KeyTestSupport;
 
@@ -44,4 +47,31 @@ public static class TransactionsTestSupport
 
     /// <summary>The <c>{"$ref": name}</c> marker.</summary>
     public static Dictionary<string, string> Ref(string name) => new() { ["$ref"] = name };
+
+    /// <summary>Holds a row lock in a bypass tenant transaction of the project until the answer is disposed (it rolls back).</summary>
+    public static async Task<TenantTransaction> LockRowAsync(OrvanoAppFactory host, string project, string table, string id)
+    {
+        var transaction = await TenancyTestHelpers.TenantDatabaseOf(host.Services).BeginAsync(ProjectId.Parse(project, null), TenantAccess.Bypass, null, Cancel);
+        await using var command = new NpgsqlCommand($"SELECT 1 FROM \"{table}\" WHERE id = $1 FOR UPDATE", transaction.Connection, transaction.Transaction);
+        command.Parameters.Add(new NpgsqlParameter { Value = Guid.Parse(id) });
+        await command.ExecuteScalarAsync(Cancel);
+        return transaction;
+    }
+
+    /// <summary>Waits until <paramref name="count"/> statements wait for a lock in the test's Postgres (one per class), for up to 10 seconds.</summary>
+    public static async Task WaitForLockWaitersAsync(string owner, int count)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            var waiting = await TenancyTestHelpers.ScalarAsync<long>(owner, "SELECT count(*) FROM pg_locks WHERE NOT granted", Cancel);
+            if (waiting >= count)
+            {
+                return;
+            }
+
+            await Task.Delay(50, Cancel);
+        }
+
+        throw new TimeoutException($"Fewer than {count} statements waited for a lock.");
+    }
 }
