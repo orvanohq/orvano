@@ -42,7 +42,7 @@ internal sealed partial class ContractReader
     private static readonly HashSet<string> OperationKeys =
     [
         "operationId", "summary", "description", "tags", "x-orvano-sdk", "x-orvano-errors", "x-orvano-role", "x-orvano-scope", "x-orvano-agent-scope", "x-mcp",
-        "security", "parameters", "requestBody", "responses",
+        "x-orvano-websocket", "security", "parameters", "requestBody", "responses",
     ];
 
     private static readonly HashSet<string> HintKeys = ["group", "method", "surface", "pagination", "idempotency_key", "dry_run", "secret_response"];
@@ -427,6 +427,17 @@ internal sealed partial class ContractReader
         if (id is null)
         {
             Problem(_openApi, pointer + "/operationId", "An operation needs an operationId.");
+        }
+
+        // A WebSocket upgrade (spec 0042) answers 101 and then speaks its own protocol: no SDK method wraps it.
+        if (operation["x-orvano-websocket"] is { } websocket)
+        {
+            if (websocket is not JsonValue flag || !flag.TryGetValue<bool>(out var on) || !on)
+            {
+                Problem(_openApi, pointer + "/x-orvano-websocket", "x-orvano-websocket must be true when present.");
+            }
+
+            return null;
         }
 
         if (operation["x-orvano-sdk"] is not JsonObject hint)

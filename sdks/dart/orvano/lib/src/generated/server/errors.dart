@@ -228,6 +228,72 @@ abstract final class OrvanoErrorCodes {
   /// Too many requests
   static const String rateLimitExceeded = 'rate_limit.exceeded';
 
+  /// Send auth first
+  static const String realtimeAuthRequired = 'realtime.auth_required';
+
+  /// Channel not allowed
+  static const String realtimeChannelForbidden = 'realtime.channel_forbidden';
+
+  /// Channel gone
+  static const String realtimeChannelGone = 'realtime.channel_gone';
+
+  /// Channel name not valid
+  static const String realtimeChannelInvalid = 'realtime.channel_invalid';
+
+  /// Channel not found
+  static const String realtimeChannelNotFound = 'realtime.channel_not_found';
+
+  /// Channel not available yet
+  static const String realtimeChannelUnsupported = 'realtime.channel_unsupported';
+
+  /// Too many realtime connections
+  static const String realtimeConnectionLimit = 'realtime.connection_limit';
+
+  /// Credential revoked
+  static const String realtimeCredentialRevoked = 'realtime.credential_revoked';
+
+  /// Filter not valid
+  static const String realtimeFilterInvalid = 'realtime.filter_invalid';
+
+  /// Different caller
+  static const String realtimeIdentityChanged = 'realtime.identity_changed';
+
+  /// Message not understood
+  static const String realtimeMessageInvalid = 'realtime.message_invalid';
+
+  /// Project deleted
+  static const String realtimeProjectGone = 'realtime.project_gone';
+
+  /// Subprotocol not offered
+  static const String realtimeProtocolUnsupported = 'realtime.protocol_unsupported';
+
+  /// Too many messages
+  static const String realtimeRateLimited = 'realtime.rate_limited';
+
+  /// Stream restarted
+  static const String realtimeRestarting = 'realtime.restarting';
+
+  /// Session ended
+  static const String realtimeSessionEnded = 'realtime.session_ended';
+
+  /// Subscription ID in use
+  static const String realtimeSubscriptionExists = 'realtime.subscription_exists';
+
+  /// Too many subscriptions
+  static const String realtimeSubscriptionLimit = 'realtime.subscription_limit';
+
+  /// Subscription not found
+  static const String realtimeSubscriptionNotFound = 'realtime.subscription_not_found';
+
+  /// Credential expired
+  static const String realtimeTokenExpired = 'realtime.token_expired';
+
+  /// Client too slow
+  static const String realtimeTooSlow = 'realtime.too_slow';
+
+  /// WebSocket upgrade required
+  static const String realtimeUpgradeRequired = 'realtime.upgrade_required';
+
   /// Invalid request
   static const String requestInvalid = 'request.invalid';
 

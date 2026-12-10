@@ -17,7 +17,8 @@ public sealed class ContractCaseTests(PostgresFixture postgres, OidcStubFixture 
 
         using var response = await call(new ContractCaseContext(host, client, oidc.Stub), Cancel);
 
-        Assert.True(response.IsSuccessStatusCode, $"{operationId} answered {(int)response.StatusCode}.");
+        // realtime.connect answers 101, the WebSocket upgrade (spec 0042).
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.SwitchingProtocols, $"{operationId} answered {(int)response.StatusCode}.");
     }
 
     [Fact]

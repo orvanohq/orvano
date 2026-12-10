@@ -71,6 +71,10 @@ export default defineConfig({
           items: [{ slug: "docs/storage/buckets-files" }],
         },
         {
+          label: "Realtime",
+          items: [{ slug: "docs/realtime" }],
+        },
+        {
           label: "CLI",
           items: [
             { slug: "docs/cli/quickstart" },

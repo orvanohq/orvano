@@ -40,7 +40,10 @@ public static class ContractDocument
     /// <summary>The file that holds the error catalog.</summary>
     public const string ErrorsFile = "errors.yaml";
 
-    /// <summary>The command that writes the three files, run from the repo root.</summary>
+    /// <summary>The file that holds the realtime protocol (spec 0042).</summary>
+    public const string RealtimeFile = "realtime.yaml";
+
+    /// <summary>The command that writes the files, run from the repo root.</summary>
     public const string ExportCommand = "dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export";
 
     /// <summary>The usage line of the export command.</summary>
