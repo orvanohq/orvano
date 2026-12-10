@@ -16,6 +16,8 @@
 > Amended 2026-12-08 by [spec 0031](../0031-cli-core/index.md): `cli/Orvano.Cli.Tests` exists and may reference the `Orvano.Cli` executable, a case in `ReferenceRules.cs` beside the `Orvano.SdkGen.Tests` one.
 
 > Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): Realtime needs no pub/sub in v1, even with several `orvano` processes: each process follows the shared event log (`core.events`) itself, so Valkey is not needed for realtime.
+>
+> Amended 2026-12-10 by [spec 0044](../0044-presence-broadcast/index.md): presence and broadcast are the exception. Rooms live in the memory of the process that holds the socket, so several `orvano` processes need the proxy to route `/v1/realtime` by its `project` query parameter. A backplane for rooms across processes is a later scale feature, not part of v1.
 
 ## Summary
 

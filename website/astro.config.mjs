@@ -75,7 +75,11 @@ export default defineConfig({
         },
         {
           label: "Realtime",
-          items: [{ slug: "docs/realtime" }],
+          items: [
+            { slug: "docs/realtime" },
+            { slug: "docs/realtime/presence-broadcast" },
+            { slug: "docs/realtime/room-rules" },
+          ],
         },
         {
           label: "CLI",

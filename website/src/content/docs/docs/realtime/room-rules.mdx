@@ -1,0 +1,88 @@
+---
+title: Room rules
+description: Decide per room prefix who may join a presence or broadcast room and who may send in it. Signed in users may do both when no rule matches.
+---
+
+A **room rule** says who may join the [presence and broadcast](/docs/realtime/presence-broadcast/) rooms under a prefix, and who may track presence or broadcast in them. It holds two lists of principals, `join` and `send`. A project holds at most 100 rules.
+
+## Which rule applies
+
+For a room, the rule whose prefix matches the most leading segments wins:
+
+| Rule prefix  | Covers                                                       |
+| ------------ | ------------------------------------------------------------ |
+| `chat`       | `chat`, `chat.lobby`, `chat.team1.random`, but not `chatter` |
+| `chat.staff` | `chat.staff` and below, before `chat`                        |
+| `*`          | Every room no other rule matches                             |
+
+With no matching rule and no `*` rule, the built in default applies: `join` and `send` are both `["users"]`, so signed in users may join and send, and guests may not.
+
+A server key, and an agent token with the `admin` scope, pass every rule. A key or agent token still needs `realtime.read` to connect and `realtime.write` to send.
+
+## Principals
+
+The lists take the same principals as [table rules](/docs/database/permissions/):
+
+| Principal       | Matches                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `any`           | Everyone, guests included                                          |
+| `guests`        | Callers with no credential                                         |
+| `users`         | Any signed in end user                                             |
+| `owner`         | A signed in user whose own `usr_` ID is one of the room's segments |
+| `user:usr_…`    | One user                                                           |
+| `label:<label>` | Users holding the [label](/docs/start/users-and-labels/)           |
+
+An empty list allows nobody. `owner` means "my ID is part of this room's name", not that both people agreed: with `owner` on `dm`, user A may join `dm.usr_A.usr_B` before B does. For a room only two given users may enter, write `user:` rules or send from your server with a key.
+
+Everyone who may join a room sees its members' user IDs, so think twice before letting `any` or `guests` join a room signed in users share.
+
+## Changes take effect at once
+
+A rule change, or a change to a user's labels, applies to live connections without a reconnect. A subscription that can no longer join gets `unsubscribed` with `reason` `realtime.channel_forbidden` and leaves the room. A member that may still join but no longer send leaves the presence list and gets an `error` `realtime.send_forbidden`; its subscription stays. A caller a change newly allows must subscribe again.
+
+## The API
+
+Five `management` endpoints in the project of the `Orvano-Project` header. Viewers read; developers and admins change.
+
+```http
+POST /v1/realtime/room_rules
+Orvano-Project: prj_01jf8k2m4q0000000000000000
+Content-Type: application/json
+
+{ "prefix": "lobby", "join": ["any"], "send": ["users"] }
+```
+
+| Call                                      | Does                                                                                         |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `GET /v1/realtime/room_rules`             | Lists the rules by prefix, paged with `limit` and `cursor`                                   |
+| `GET /v1/realtime/room_rules/{prefix}`    | One rule                                                                                     |
+| `POST /v1/realtime/room_rules`            | Creates a rule; a list left out is `["users"]`                                               |
+| `PATCH /v1/realtime/room_rules/{prefix}`  | Changes `join`, `send` or both; a list left out stays, `[]` allows nobody, `null` is refused |
+| `DELETE /v1/realtime/room_rules/{prefix}` | Deletes the rule; its rooms fall back to a shorter prefix, `*` or the default                |
+
+Send `*` in the path as is, or as `%2A`. Every change writes a `room_rule.created`, `room_rule.updated` or `room_rule.deleted` event and an audit row. `Orvano-Dry-Run` and `Idempotency-Key` work as on every change.
+
+| Code                           | Status | When                                                       |
+| ------------------------------ | ------ | ---------------------------------------------------------- |
+| `realtime.room_rule_not_found` | 404    | No rule has this prefix                                    |
+| `realtime.room_rule_exists`    | 409    | A rule for this prefix exists; update it instead           |
+| `realtime.room_rule_limit`     | 409    | The project already holds 100 rules                        |
+| `request.validation_failed`    | 400    | A bad prefix, or a bad principal at `join[i]` or `send[i]` |
+
+An agent token reads rules with `realtime.read`. Changing them takes `realtime.write` and `admin`; without `admin` it gets `agent.approval_required`, since a person changes who may enter rooms. On [MCP](/docs/start/mcp/) the tools are `list_room_rules`, `create_room_rule`, `update_room_rule` and `delete_room_rule`.
+
+## The CLI
+
+```bash
+orvano realtime rules list
+orvano realtime rules create lobby --join any --send users
+orvano realtime rules update chat.staff --join label:staff --send label:staff
+orvano realtime rules update lobby --send ''
+orvano realtime rules delete lobby
+```
+
+Lists are comma separated; `''` sends an empty list. Every command takes `--json` and `--dry-run`.
+
+## The console
+
+The project's **Realtime** page lists every rule with its lists and says what applies when none matches. Developers and admins add, edit and delete rules there; viewers read them.

@@ -1,0 +1,151 @@
+---
+title: Presence and broadcast
+description: Show who is in a room with a small state per person, and send short signals such as cursor moves to everyone in it, without writing anything to your database.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A **room** is a name your app picks, such as `doc_42` or `chat.lobby`. On the same [realtime connection](/docs/realtime/) you use for row events, you can:
+
+- join `presence.{room}` to see who else is there, each with a small state you choose (a name, a colour, "typing"), and
+- join `broadcast.{room}` to send and receive short messages (a cursor move, a reaction) that go to everyone else in the room right away.
+
+Nothing about presence or broadcast is ever stored: states and payloads live only in the server's memory and in the frames it sends. Who may join and send is set per room prefix by [room rules](/docs/realtime/room-rules/); with no rule, signed in users may do both.
+
+<Sample file="typescript/realtime-presence.ts" />
+
+## Rooms
+
+A room is 1 to 8 segments joined by dots, each segment 1 to 64 letters, digits, `_` or `-`, at most 128 characters in all, compared case sensitively: `lobby`, `doc.team1.notes`, `dm.usr_01jf8k2m4q0000000000000000`. Anything else answers `realtime.channel_invalid`. Neither channel takes a filter.
+
+Rooms belong to one project. Two projects with a room of the same name share nothing.
+
+Subscribe as you subscribe to any channel:
+
+```json
+{ "type": "subscribe", "id": "who", "channel": "presence.doc_42" }
+```
+
+The answer is `subscribed`, or an `error` with your `id`:
+
+| Code                           | Why                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------ |
+| `realtime.channel_forbidden`   | The room rules do not let this caller join (the hint never says which rule)          |
+| `realtime.room_full`           | The room channel already holds 500 subscriptions on this server                      |
+| `realtime.subscription_exists` | This connection already subscribes to the same room channel; the hint names its `id` |
+
+## Presence
+
+Right after `subscribed`, you get one `presence` frame with `event` `sync` listing everyone tracked in the room now (possibly nobody). Subscribing alone does not put you in the room; track yourself with a state:
+
+```json
+{
+  "type": "presence",
+  "id": "who",
+  "state": { "name": "Ada", "color": "#3b82f6" }
+}
+```
+
+The first `presence` message sends `join` to every presence subscriber of the room, you included; later ones send `update`. Send `"state": null`, or leave `state` out, to untrack, which sends `leave`. A state is a JSON object of at most 1 KiB.
+
+Every presence frame looks like this:
+
+```json
+{
+  "type": "presence",
+  "id": "who",
+  "room": "doc_42",
+  "event": "join",
+  "members": [
+    {
+      "key": "Jx0d2lH0bbzCwq2v3Y8u9A",
+      "caller": { "type": "user", "user_id": "usr_01jf8k2m4q0000000000000000" },
+      "state": { "name": "Ada", "color": "#3b82f6" },
+      "self": true
+    }
+  ]
+}
+```
+
+- `sync` lists every member; `join` and `update` carry the one member with its new state; `leave` carries the member as it was.
+- `key` tells members apart (one user on two devices is two members). It is new on each join and stays the same through updates.
+- `caller` comes from the server, never from your state: `type` is `user`, `guest`, `api_key` or `agent`, and `user_id` is the user's `usr_` ID or `null`. No key, token or session ID is ever sent.
+- `self` is there, and `true`, only in frames to the member's own connection.
+
+Everyone who may join a room sees each member's `user_id`. A rule that lets guests join a room shows them the IDs of the signed in members there.
+
+### When a member leaves
+
+A member leaves, and the others get `leave`, when its connection:
+
+- untracks, or unsubscribes from the presence channel,
+- loses the room or the right to send after a [room rule](/docs/realtime/room-rules/) or label change,
+- closes for any reason: you close it, the keep alive times out, its queue overflows, the server restarts, or its credential ends (a sign out, a blocked or deleted user, a revoked key or agent token, a deleted project, an expired token).
+
+Renewing the token for the same caller keeps every room. A member never outlives its connection.
+
+## Broadcast
+
+Send to everyone else subscribed to the room's broadcast channel:
+
+```json
+{
+  "type": "broadcast",
+  "id": "live",
+  "event": "cursor",
+  "payload": { "x": 412, "y": 120 }
+}
+```
+
+`event` is 1 to 64 letters, digits or `_ . : -`. `payload` is any JSON value (or left out, sent on as `null`) of at most 8 KiB; it is passed on exactly as you sent it. Each other subscriber gets:
+
+```json
+{
+  "type": "broadcast",
+  "id": "live",
+  "room": "doc_42",
+  "event": "cursor",
+  "payload": { "x": 412, "y": 120 },
+  "from": { "type": "user", "user_id": "usr_01jf8k2m4q0000000000000000" }
+}
+```
+
+Your own broadcasts never come back to you. One sender's broadcasts reach each recipient in the order sent; nothing is promised across senders.
+
+## Answers and limits
+
+A good `presence` or `broadcast` message gets no answer. A refused one gets an `error` with the subscription `id`, never repeating your state or payload. Checks run in this order, and the first failure answers:
+
+| Check                                                                         | Code                                                          |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 100 messages per 10 seconds on the connection                                 | closes `4029`                                                 |
+| `id` names one of your subscriptions, of the right kind                       | `realtime.subscription_not_found`, `realtime.message_invalid` |
+| The state is an object, the event name is valid                               | `realtime.message_invalid` with `field`                       |
+| State at most 1 KiB, payload at most 8 KiB                                    | `realtime.payload_too_large`                                  |
+| The room rules let you send; a key or agent token also holds `realtime.write` | `realtime.send_forbidden`                                     |
+| A new member fits the room (100 members)                                      | `realtime.room_full`                                          |
+| 50 presence and broadcast messages per 10 seconds on the connection           | `realtime.room_rate_limited`                                  |
+| 20,000 frames per second to recipients in the project                         | `realtime.room_rate_limited`                                  |
+
+`realtime.room_rate_limited` drops only that message and keeps the socket open, so slow down and carry on. Untracking needs no right and is never limited. A recipient whose send queue is full is closed with `4008`; that never slows the sender or anyone else. `ready.limits` tells you the sizes in force: `max_presence_state_bytes`, `max_broadcast_bytes` and `max_room_sends_per_window`.
+
+| Setting                           | Default | What it limits                                       |
+| --------------------------------- | ------- | ---------------------------------------------------- |
+| `Realtime:MaxRoomSubscribers`     | 500     | Subscriptions per room channel                       |
+| `Realtime:MaxPresenceMembers`     | 100     | Tracked members per room                             |
+| `Realtime:MaxPresenceStateBytes`  | 1 KiB   | One presence state                                   |
+| `Realtime:MaxBroadcastBytes`      | 8 KiB   | One broadcast payload                                |
+| `Realtime:MaxRoomSendsPerWindow`  | 50      | Presence and broadcast messages per 10 seconds       |
+| `Realtime:MaxRoomFramesPerSecond` | 20,000  | Frames queued to recipients, per project, per second |
+
+## One server process
+
+Rooms live in the memory of the server process that holds the socket. The Compose stack runs one `orvano` process, so every room is whole. If you run several, route `/v1/realtime` by its `project` query parameter so a project's sockets meet on one process, for example in Caddy:
+
+```text
+reverse_proxy /v1/realtime* orvano-1:8080 orvano-2:8080 {
+	lb_policy query project
+}
+```
+
+Row, file and account events need no such routing: every process reads them from the same log.

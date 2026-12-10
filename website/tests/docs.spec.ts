@@ -354,7 +354,7 @@ test.describe("AC-6: the docs home", () => {
   // spec 0030 adds Permissions after Tables and migrations; spec 0031 adds CLI, with CLI quickstart and CLI reference, after Database;
   // spec 0035 adds MCP server after Agent tokens; spec 0040 adds Known gaps in the alpha after Install a release;
   // spec 0041 adds Storage, with Buckets and files, after Database.
-  // spec 0042 adds Realtime, with Realtime events, after Database.
+  // spec 0042 adds Realtime, with Realtime events, after Database; spec 0044 adds Presence and broadcast and Room rules.
   // spec 0043 adds File permissions and links after Buckets and files.
   test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then Storage, then Realtime, then CLI, then Concepts, then API, then SDKs", async ({
     page,
@@ -400,6 +400,8 @@ test.describe("AC-6: the docs home", () => {
       "Buckets and files",
       "File permissions and links",
       "Realtime events",
+      "Presence and broadcast",
+      "Room rules",
       "CLI quickstart",
       "CLI reference",
       "IDs",
