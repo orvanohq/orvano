@@ -187,6 +187,8 @@ Status: **locked** for v1.
 
 Status: **locked** for v1.
 
+> Amended 2026-12-10 by [spec 0042](../specs/0042-realtime-connection-events/index.md): the client signs in with an `auth` message on the socket, not a header; events carry no actor; a deleted row is sent as its ID only; several API processes need no Valkey for realtime, since each reads the shared event log; the console's connection count and inspector come with feature 53.
+
 - **Connection:** one WebSocket per client at `wss://<host>/v1/realtime`, small JSON protocol (`subscribe`, `unsubscribe`, `event`, `presence`, `broadcast`, `ping`). Plain WebSocket, not SignalR, so the Dart and TS SDKs stay thin. Runs inside the API process; Valkey pub/sub only when running several API instances.
 - **Channels:** `db.{table}`, `db.{table}.{rowId}`, `storage.{bucket}`, `account` (the signed-in user's own events), `presence.{room}`, `broadcast.{room}`.
 - **Filters:** table subscriptions accept equality filters (`room_id=42`, combinable with AND).

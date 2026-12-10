@@ -13,6 +13,8 @@
 
 > Amended 2026-12-09 by [spec 0039](../0039-read-only-sql-console/index.md): handed row 35 is done. Caller SQL runs on the project's own SQL login, a role no claims policy applies to (its one policy is `USING (true)` for reads), never through `ICallerDatabase`; that login is the rule's one exception.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): handed row "Realtime, functions" is done for realtime: `PermissionRules.CanRead` with the connection's `PermissionCaller`. The bypass decision moves into one shared `PermissionCaller.For(...)` that `CallerDatabase` and realtime both call.
+
 ## Summary
 
 This spec adds Orvano's permission engine: one small rule language (who may `read`, `create`, `update` and `delete`: `any`, `guests`, `users`, `owner`, `user:<id>`, `label:<label>`) that every service reuses, compiled for tables into Postgres row level security (RLS, the database filtering rows per caller). You set a table's rules with a new migration operation, `set_rules`, so a rule change is planned, previewed with its SQL and warnings, and applied like any other schema change. Every tenant request then runs through one runner that picks the project role and sets the caller's claims (who they are and their labels) for one transaction: app users and guests run under the rules, server keys, project members and agent tokens with the `admin` scope skip them. Tests prove one user can never read or change another user's rows.

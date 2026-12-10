@@ -11,6 +11,8 @@
 
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): handed row 37 is done: the SDK builders send this spec's `filter`, `sort`, `select`, `limit` and `cursor` through `row.*`, with one encoding rule per value kind.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): handed row 49 is done: realtime checks `db.row.*` with `CanRead` on `row.owner_id`, and uses `old_owner_id` for `db.row.left`.
+
 ## Summary
 
 This spec adds the Rows API: the automatic REST endpoints every table gets, so an app can list, read, create, update and delete rows and insert many at once without writing a server. A list takes a small filter language (`status.eq.published,views.gt.10`), a sort, a `select` that can pull in a related row one level deep, a cursor for paging, and a separate count. Orvano turns all of that into parameterized SQL (values sent apart from the SQL text, never pasted in) against the table's schema document, and runs every statement through the caller runner of spec 0030, so Postgres row level security (the database filtering rows per caller) decides what each caller sees. Each change writes a `db.row.*` event and an audit row; the console, the CLI and later the MCP server and server transactions reuse the same engine.

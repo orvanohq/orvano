@@ -4,19 +4,19 @@ Live events, presence and broadcast over one WebSocket per client. Part of the [
 
 ## M4 (Phase 2: Core services)
 
-### 49. Realtime connection & events · in-progress · Beta
+### 49. Realtime connection & events · done · Beta
 One socket, a small JSON protocol, and row, file and account events checked against the same rules as the REST API. A gap here leaks data, so it gets the stricter tier.
 **Done when:** a client opens one WebSocket at `/v1/realtime` and subscribes to `db.{table}`, `db.{table}.{rowId}`, `storage.{bucket}` and `account`; table subscriptions accept equality filters joined with AND; events come from the outbox; each event is checked per subscriber with the permission engine before delivery.
 Spec [0042](../specs/0042-realtime-connection-events/index.md)
 - [x] Design it (spec): `/architect realtime connection & events`
-- [ ] Build it: `/develop realtime connection & events`
+- [x] Build it: `/develop realtime connection & events`
   - [x] The thread: `/v1/realtime`, guest `auth`, `db.{table}` and the dispatcher on the log (AC-1, AC-2, AC-3, AC-6, AC-17)
   - [x] Credential checks shared with the identify stages, rows in full, filters and the isolation suite (AC-2, AC-4, AC-5, AC-7, AC-8, AC-9)
   - [x] Control events: endings, labels, rules, expiry, renew, recheck and the `account` channel (AC-10, AC-11, AC-12, AC-13)
   - [x] Limits, backpressure, contract (`realtime.yaml`), docs page and sample (AC-15, AC-16, AC-18, AC-19, AC-20)
-  - [ ] `storage.{bucket}` once feature 42 is on main (AC-14)
-- [ ] Verify it: `/check verify realtime connection & events`
-- [ ] Test it: `/test realtime connection & events`
+  - [x] `storage.{bucket}` once feature 42 is on main (AC-14)
+- [x] Verify it: `/check verify realtime connection & events`
+- [x] Test it: `/test realtime connection & events`
 
 ### 50. Presence & broadcast · needs a decision
 Who is in a room right now, and short lived messages to everyone in it.

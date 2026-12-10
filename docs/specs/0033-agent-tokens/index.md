@@ -9,6 +9,8 @@
 
 > Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): nineteen operations carry `.AllowsAgents`: with spec 0037's `schema.stats` and spec 0036's `schema.types`, `project.get_overview` (none) and `table.plan_rules` (`database.write`) join. `AgentCaller` gains `ExpiresAt`. The feature 39 follow up is done.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): `AgentTokenIdentifyStage`'s checks move into one method the stage and the socket's `ICredentialCheck` share; behaviour unchanged. `agent_token.revoked` and an expiry close the token's realtime connections.
+
 ## Summary
 
 This spec gives coding agents their own credential, so an agent never holds a server key or a person's CLI login. A person (a developer or admin) issues an agent token (`ora_…`) for one project, with a name (the agent's name), a list of scopes (named permissions such as `database.write`), an expiry (8 hours by default, 30 days at most) and an optional "dry run only" flag. The token is shown once, stored only as a hash, and can be revoked at any time. Every call it makes is checked twice: against its own scopes, and against the issuing person's current role, so it never does more than that person could do today. Without the `admin` scope it obeys the table permission rules like a signed out visitor. Every change it makes is written to the audit log under the agent's name. Building it means a new `Ai` module with one table, one pipeline stage, a few changes to the `Authorize` stage, seven endpoints, a console section, CLI commands, SDK support and a docs page.

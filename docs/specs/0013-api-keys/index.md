@@ -15,6 +15,8 @@
 
 > Amended 2026-12-08 by [spec 0033](../0033-agent-tokens/index.md): the scope step also runs for an agent token on a `management` endpoint marked `.AllowsAgents(scope)`, and its detail says "this credential" instead of "this key". `CallerScopes` carries `admin` for an agent token that holds it. An agent token's other project in `Orvano-Project` answers `403` `project.mismatch` too.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): handed rows 49 and 50 are done for 49: `api_key.revoked` closes a key's realtime connections, its `expires_at` closes them on time, and a recheck runs every 15 minutes. `ApiKeyIdentifyStage`'s checks move into one method the stage and the socket's `ICredentialCheck` share; behaviour unchanged.
+
 ## Summary
 
 This spec gives a project server keys: long random secrets (`ork_…`) that a backend sends as a bearer token (a secret in the `Authorization` header) to call Orvano without a person signed in. A key is shown once, stored only as a hash, bound to one project, limited to an explicit list of scopes (named permissions such as `database.read`), and can expire, be revoked, or be rolled (replaced by a new key while the old one keeps working for a grace period). Keys skip permission rules, so the scope list is the only limit on them; that is why every `client` and `server` endpoint must name the one scope it needs, and a test fails the build when one does not. For building, this means one table, one narrow database function, one new pipeline stage, three new steps in the existing `Authorize` stage, seven endpoints and an API keys section on the console Settings page.

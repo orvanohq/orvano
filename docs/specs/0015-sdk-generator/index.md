@@ -15,6 +15,8 @@
 
 > Amended 2026-12-09 by [spec 0035](../0035-mcp-server-v0/index.md): the reader accepts and ignores the operation extension `x-mcp`. Handoff row 39 is done without a generator target: tool shapes come from `Orvano.Wire`'s `McpTools` at runtime, and feature 78 reuses `McpTools` in the CLI.
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): the reader skips an operation marked `x-orvano-websocket` (today `realtime.connect`): a WebSocket upgrade has no method to generate.
+
 ## Summary
 
 Orvano gets its own code generator, `tools/Orvano.SdkGen`. It reads the three contract files and writes the service classes of the TypeScript and Dart SDKs, so a method never has to be written twice and never drifts from the API. The generated code knows nothing about HTTP, sign in or retries: every method describes its call and hands it to one small interface (the seam) that the hand written cores of features 21 and 22 will implement. Console only (`management`) operations go into a private package that is never published, and one console screen moves onto it to prove the whole pipe. CI fails when the committed SDK code is not what the generator would write.

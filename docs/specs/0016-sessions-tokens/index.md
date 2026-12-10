@@ -21,6 +21,8 @@
 
 > Amended 2026-12-08 by [spec 0030](../0030-permission-engine-rls/index.md): handed row 29 is done: a user caller's row requests run as `prj_<s>_api` through `ICallerDatabase`, with `uid` from `sub` and labels read fresh with the session (never the token's `labels` claim).
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): `UserTokenIdentifyStage`'s checks move into one method the stage and the socket's `ICredentialCheck` share; behaviour unchanged.
+
 ## Summary
 
 This spec builds the session every end user sign in method will end in. Signing in gives two tokens: a short lived access token (a JWT, a signed JSON note that says who the user is, valid for 15 minutes, signed with the project's own ES256 key) and a long lived refresh token (a random secret, stored only as a hash, swapped for a new one on every use). Orvano checks the session behind every access token on each request, so signing out works at once; a refresh token used twice ends the whole session, except inside a 10 second grace that keeps two browser tabs from signing each other out. Because no sign in method exists yet, a server key can create a user and start a session for them (useful forever for custom sign in from your own backend); each project's signing key can be rotated with a 20 minute overlap, and a public JWKS endpoint (the list of public keys) lets any backend check the tokens itself. For building, this means two new tables and a changed one, one new pipeline stage, thirteen endpoints, a console section and a docs page.

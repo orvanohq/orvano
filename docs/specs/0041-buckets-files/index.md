@@ -3,6 +3,8 @@
 **Date**: 2026-12-09
 **Status**: Accepted
 
+> Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): handed row 49 is done: `storage.{bucket}` reads each bucket's effective read rules through `IBucketReadRules` (Contracts), which the Storage module answers from `StorageAccess.RulesOf`. File events go to subscribers who may read the file; `bucket.*` events reload the rules and `bucket.deleted` ends the bucket's subscriptions.
+
 ## Summary
 
 This spec adds storage: a project gets buckets (a name, a size limit, the file types it accepts, and a public or private flag), and files go into a bucket in one request, come back out as downloads, and can be listed, renamed, replaced and deleted. What Orvano knows about a file (who owns it, its size, its type, its SHA-256 fingerprint, your own JSON) lives in Postgres; the bytes live on the server's disk, under paths built only from Orvano's own IDs, so a file name can never reach the file system. Every download is sent as an attachment with `nosniff` and a sandboxing CSP (a browser rule that stops the file from running as a page), so an uploaded HTML or SVG file can never read your cookies. Who besides keys, members and `admin` agents may touch files comes next, in feature 43, which plugs bucket rules into the same seam.
