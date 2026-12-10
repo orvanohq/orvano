@@ -15,6 +15,7 @@ using Orvano.Modules.Database.Cleanup;
 using Orvano.Modules.Database.Persistence;
 using Orvano.Modules.Database.Rows;
 using Orvano.Modules.Database.Schema;
+using Orvano.Modules.Database.Transactions;
 using Orvano.Modules.Database.Types;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
@@ -43,6 +44,7 @@ public static class DatabaseModule
         services.AddSingleton<Orvano.Contracts.ISchemaOverview, Schema.SchemaOverview>();
         services.AddScoped<RowEngine>();
         services.AddScoped<RowRequests>();
+        services.AddScoped<TransactionRunner>();
         services.AddSingleton<ISchemaTypes, SchemaTypes>();
         services.AddEventConsumer<DbProjectsConsumer>();
         services.AddJob<DbProjectRef, ForgetProjectJob>(DatabaseJobs.ForgetProject);
@@ -58,7 +60,8 @@ public static class DatabaseModule
     /// <summary>
     /// Maps <c>/v1/db/schema</c>, <c>/v1/db/types</c>, <c>/v1/db/tables/{table}</c>, <c>/v1/db/migrations</c> and the row twins under
     /// <c>/v1/db/tables/{table}/rows</c>, tagged <c>management</c>, and the Rows API under <c>/v1/db/{table}</c>, tagged
-    /// <c>client</c> (spec 0032), all in the project.
+    /// <c>client</c> (spec 0032), and the server transaction <c>POST /v1/db/transactions</c>, tagged <c>server</c>
+    /// (spec 0038), all in the project.
     /// </summary>
     public static IEndpointRouteBuilder MapDatabaseEndpoints(this RouteGroupBuilder v1)
     {
@@ -69,6 +72,7 @@ public static class DatabaseModule
         RulesEndpoints.Map(db);
         RowEndpoints.MapManagement(db);
         RowEndpoints.MapClient(v1);
+        TransactionEndpoints.Map(v1);
         return v1;
     }
 }
