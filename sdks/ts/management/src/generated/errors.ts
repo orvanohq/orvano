@@ -297,10 +297,14 @@ export type OrvanoErrorCode =
   | "storage.file_too_large"
   /** File type not allowed */
   | "storage.mime_type_not_allowed"
+  /** The bucket's rules do not allow this */
+  | "storage.permission_denied"
   /** Storage unavailable */
   | "storage.unavailable"
   /** Upload not readable */
   | "storage.upload_invalid"
+  /** Link expired */
+  | "storage.url_expired"
   /** Email already in use */
   | "user.email_taken"
   /** Identity not found */

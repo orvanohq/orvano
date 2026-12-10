@@ -65,6 +65,12 @@ export type OrvanoClient<D extends GenericDatabase = AnyDatabase> =
     readonly handleEmailLink: (
       url?: string | URL,
     ) => Promise<EmailLinkResult | null>;
+    /**
+     * The plain link to a file in a public bucket (spec 0043), such as for an `<img src>`: anyone may fetch it with no
+     * credential while the bucket is public. It only builds the address and sends nothing. For a file in a private
+     * bucket, sign a link with `file.signUrl` instead.
+     */
+    readonly publicFileUrl: (bucket: string, fileId: string) => string;
     /** Removes the `storage` listener and every `onChange` listener. */
     readonly dispose: () => void;
   };
@@ -73,7 +79,7 @@ export type OrvanoClient<D extends GenericDatabase = AnyDatabase> =
 export function createClient<D extends GenericDatabase = AnyDatabase>(
   options: ClientOptions,
 ): OrvanoClient<D> {
-  checkUrl(options.url);
+  const base = checkUrl(options.url);
   const project = checkProject(options.project);
   const fetchFn = checkFetch(options.fetch);
   const retries = checkRetries(options.retries);
@@ -136,6 +142,8 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
     },
     startOAuth: oauthStarter(services.auth, verifiers),
     handleEmailLink: emailLinkHandler(services.auth, verifiers),
+    publicFileUrl: (bucket, fileId) =>
+      `${base}/v1/storage/files/${project}/${encodeURIComponent(bucket)}/${encodeURIComponent(fileId)}`,
     dispose: () => {
       session.dispose();
     },

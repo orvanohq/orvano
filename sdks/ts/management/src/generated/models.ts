@@ -153,11 +153,26 @@ export type Bucket = {
   max_file_size: number;
   allowed_mime_types: string[];
   public: boolean;
+  rules: BucketRules;
   created_at: string;
   updated_at: string;
 };
 
 export type BucketId = `bkt_${string}`;
+
+export type BucketRules = {
+  read: string[];
+  create: string[];
+  update: string[];
+  delete: string[];
+};
+
+export type BucketRulesChange = {
+  read?: string[] | null;
+  create?: string[] | null;
+  update?: string[] | null;
+  delete?: string[] | null;
+};
 
 export type ClaimRequest = {
   setup_token: SecretValue;
@@ -283,6 +298,7 @@ export type CreateBucketRequest = {
   max_file_size?: number | null;
   allowed_mime_types?: string[] | null;
   public?: boolean | null;
+  rules?: BucketRulesChange | null;
 };
 
 export type CreateInvitationRequest = {
@@ -772,6 +788,11 @@ export type SignInRequest = {
   password: SecretValue;
 };
 
+export type SignedFileUrl = {
+  url: string;
+  expires_at: string;
+};
+
 export type SigningKey = {
   id: SigningKeyId;
   algorithm: string;
@@ -865,6 +886,7 @@ export type UpdateBucketRequest = {
   max_file_size?: number | null;
   allowed_mime_types?: string[] | null;
   public?: boolean | null;
+  rules?: BucketRulesChange | null;
 };
 
 export type UpdateFileRequest = {
