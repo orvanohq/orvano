@@ -163,7 +163,7 @@ public sealed class UploadUnitTests : IDisposable
         Assert.Equal(SHA256.HashData(bytes), digest.Sha256);
 
         var fileKey = new BlobKey(key.ProjectId, key.BucketId, Guid.CreateVersion7());
-        await store.CommitUploadAsync(key, fileKey, Cancel);
+        await store.CommitUploadAsync(key, fileKey, digest, Cancel);
         Assert.Null(await store.HashAsync(key, Cancel));
         await store.UncommitUploadAsync(fileKey, key, Cancel);
         Assert.Equal(3000, (await store.HashAsync(key, Cancel))!.Size);

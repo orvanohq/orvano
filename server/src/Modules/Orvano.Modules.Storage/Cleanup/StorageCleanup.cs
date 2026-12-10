@@ -35,6 +35,7 @@ internal sealed record StorageProjectRef(ProjectId ProjectId);
 [JsonSerializable(typeof(DeleteBlobs))]
 [JsonSerializable(typeof(StorageProjectRef))]
 [JsonSerializable(typeof(NoPayload))]
+[JsonSerializable(typeof(Blobs.StoreMarker))]
 internal sealed partial class StorageJsonContext : JsonSerializerContext;
 
 internal static class StorageJobs
@@ -94,8 +95,9 @@ internal sealed partial class DeleteBlobsJob(
                 metrics.BlobsDeleted(payload.BlobIds.Count + (payload.UploadIds?.Count ?? 0));
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BlobStoreUnavailableException)
         {
+            // Spec 0047: an S3 failure is a BlobStoreUnavailableException whose inner exception holds only the status and code.
             LogDeleteFailed(logger, payload.ProjectId, payload.BucketId, exception);
             throw;
         }

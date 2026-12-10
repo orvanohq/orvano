@@ -9,7 +9,9 @@ namespace Orvano.Modules.Storage.Persistence;
 
 /// <summary>
 /// The <c>storage</c> schema (spec 0041, "Data model"): <c>buckets</c> and <c>files</c>, and spec 0045's resumable
-/// <c>uploads</c>, all behind the project wall. File bytes live in the blob store, never here.
+/// <c>uploads</c>, all behind the project wall. File bytes live in the blob store, never here. Spec 0047 adds the
+/// instance wide <c>store_identity</c> (one row, no project wall) and the <c>recent_blobs</c> function for the startup
+/// checks.
 /// </summary>
 internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> options) : OrvanoDbContext(options)
 {
@@ -20,6 +22,12 @@ internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> option
     public DbSet<FileRecord> Files => Set<FileRecord>();
 
     public DbSet<UploadRecord> Uploads => Set<UploadRecord>();
+
+    /// <summary>The instance's one store identity row (spec 0047, AC-9): the app login may only read and insert it.</summary>
+    public const string StoreIdentityTable = "store_identity";
+
+    /// <summary>The newest file blobs across projects, IDs only, for the startup sample check (spec 0047, AC-10).</summary>
+    public const string RecentBlobs = "recent_blobs";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -97,6 +105,14 @@ internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> option
             entity.HasIndex(u => new { u.ProjectId, u.CreatorType, u.CreatorId }).HasFilter("state = 'receiving'").HasDatabaseName("ix_uploads_receiving_creator");
             entity.HasIndex(u => u.ExpiresAt).HasDatabaseName("ix_uploads_expires_at");
         });
+
+        // Spec 0047, "Data model": one row, made at the first startup; ties an S3 bucket's marker to this database.
+        modelBuilder.Entity<StoreIdentityRecord>(entity =>
+        {
+            entity.ToTable(StoreIdentityTable, table => table.HasCheckConstraint("ck_store_identity_singleton", "singleton"));
+            entity.HasKey(i => i.Singleton);
+            entity.Property(i => i.Singleton).HasDefaultValue(true).ValueGeneratedNever();
+        });
     }
 }
 
@@ -109,4 +125,14 @@ internal sealed class StorageDbContextDesignTimeFactory : IDesignTimeDbContextFa
                 npgsql => npgsql.MigrationsHistoryTable(OrvanoDbContextOptions.HistoryTable, StorageDbContext.Schema))
             .UseSnakeCaseNamingConvention()
             .Options);
+}
+
+/// <summary>The <c>storage.store_identity</c> row (spec 0047): read and written with raw SQL by <c>StoreCheck</c> only.</summary>
+internal sealed class StoreIdentityRecord
+{
+    public bool Singleton { get; set; } = true;
+
+    public Guid Id { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }

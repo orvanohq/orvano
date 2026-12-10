@@ -43,6 +43,21 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "store_identity",
+                schema: "storage",
+                columns: table => new
+                {
+                    singleton = table.Column<bool>(type: "boolean", nullable: false, defaultValue: true),
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_store_identity", x => x.singleton);
+                    table.CheckConstraint("ck_store_identity_singleton", "singleton");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "files",
                 schema: "storage",
                 columns: table => new
@@ -175,13 +190,34 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
             migrationBuilder.EnableProjectWall("storage", "buckets");
             migrationBuilder.EnableProjectWall("storage", "files");
             migrationBuilder.EnableProjectWall("storage", "uploads");
+
+            // Spec 0047: store_identity is instance wide (no project_id, so no wall); the app login may only read and
+            // insert it (appendOnlyTables). recent_blobs is the startup sample check's one read across projects: IDs
+            // only, at most 20 rows, granted to the app login through functions.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION storage.recent_blobs(max_rows integer)
+                  RETURNS TABLE (project_id uuid, bucket_id uuid, blob_id uuid)
+                  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  SELECT f.project_id, f.bucket_id, f.blob_id
+                  FROM storage.files f
+                  ORDER BY f.created_at DESC, f.id DESC
+                  LIMIT least(max_rows, 20)
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION storage.recent_blobs(integer) FROM PUBLIC;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP FUNCTION storage.recent_blobs(integer);");
+
             migrationBuilder.DropTable(
                 name: "files",
+                schema: "storage");
+
+            migrationBuilder.DropTable(
+                name: "store_identity",
                 schema: "storage");
 
             migrationBuilder.DropTable(

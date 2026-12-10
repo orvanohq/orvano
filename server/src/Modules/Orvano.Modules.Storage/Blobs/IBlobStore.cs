@@ -1,12 +1,19 @@
 namespace Orvano.Modules.Storage.Blobs;
 
 /// <summary>
-/// Where file bytes live (spec 0041): local disk in this feature, S3 by <c>Storage:Backend</c> in feature 45. A write
-/// is staged first (counted, hashed and size checked while it streams), then committed under its key or discarded, so
-/// a refused upload never lands next to real files.
+/// Where file bytes live (spec 0041): local disk, or an S3 compatible bucket by <c>Storage:Backend</c> (spec 0047). A
+/// write is staged first in the local work folder (counted, hashed and size checked while it streams), then committed
+/// under its key or discarded, so a refused upload never lands next to real files. Unfinished resumable uploads stay in
+/// the local work folder on both backends.
 /// </summary>
 internal interface IBlobStore
 {
+    /// <summary>Where the blobs live, for startup messages: the setting and its value (never a credential).</summary>
+    string Location { get; }
+
+    /// <summary>Whether this store keeps a store marker (spec 0047, AC-9): only S3 does.</summary>
+    bool KeepsMarker { get; }
+
     /// <summary>
     /// Copies <paramref name="source"/> into a staged blob, counting and hashing as it goes. Throws
     /// <see cref="BlobTooLargeException"/> (after removing what it wrote) at the first byte past <paramref name="limit"/>.
@@ -21,6 +28,18 @@ internal interface IBlobStore
 
     /// <summary>Opens a blob for reading (seekable, shared with deletes), or <see langword="null"/> when its bytes are missing.</summary>
     Task<Stream?> OpenReadAsync(BlobKey key, CancellationToken cancellationToken);
+
+    /// <summary>Whether a blob's bytes are in the store (spec 0047, AC-10). Throws when the store cannot answer.</summary>
+    Task<bool> ExistsAsync(BlobKey key, CancellationToken cancellationToken);
+
+    /// <summary>Proves the store can write, read and delete (spec 0047, AC-3); throws <see cref="BlobStoreUnavailableException"/> otherwise.</summary>
+    Task ProbeAsync(CancellationToken cancellationToken);
+
+    /// <summary>The store marker's text, or <see langword="null"/> when there is none (spec 0047, AC-9).</summary>
+    Task<string?> ReadMarkerAsync(CancellationToken cancellationToken);
+
+    /// <summary>Writes the store marker only when none exists; answers <see langword="false"/> when one already did.</summary>
+    Task<bool> TryWriteMarkerAsync(string text, CancellationToken cancellationToken);
 
     /// <summary>Deletes one blob; a missing one is not an error.</summary>
     Task DeleteAsync(BlobKey key, CancellationToken cancellationToken);
@@ -56,10 +75,17 @@ internal interface IBlobStore
     /// </summary>
     Task<BlobDigest?> HashAsync(UploadKey key, CancellationToken cancellationToken);
 
-    /// <summary>Moves a finished upload's partial blob to a file's blob key. Never overwrites.</summary>
-    Task CommitUploadAsync(UploadKey upload, BlobKey file, CancellationToken cancellationToken);
+    /// <summary>
+    /// Places a finished upload's partial blob under a file's blob key (spec 0047, AC-6): a move on disk, a send on S3
+    /// that keeps the partial blob (<paramref name="digest"/> gives the checksum). The caller removes the partial blob
+    /// with <see cref="DeleteUploadAsync"/> after its commit. Never overwrites.
+    /// </summary>
+    Task CommitUploadAsync(UploadKey upload, BlobKey file, BlobDigest digest, CancellationToken cancellationToken);
 
-    /// <summary>Moves a file blob back to its upload when the finish's transaction failed. Never overwrites.</summary>
+    /// <summary>
+    /// Undoes <see cref="CommitUploadAsync"/> when the finish did not commit: moves the blob back on disk, deletes the
+    /// sent object on S3 (where the partial blob was kept). Never overwrites.
+    /// </summary>
     Task UncommitUploadAsync(BlobKey file, UploadKey upload, CancellationToken cancellationToken);
 
     /// <summary>Deletes an upload's partial blob; a missing one is not an error.</summary>

@@ -19,9 +19,10 @@ namespace Orvano.Modules.Storage.Uploads;
 /// The finish of a resumable upload (spec 0045, AC-8): the request that brings the offset to the length reads the whole
 /// partial blob once (size, SHA-256, first bytes), then in one storage transaction holds the project and the bucket,
 /// decides again on the locked rows exactly as the one request upload does, inserts the file, writes
-/// <c>storage.file.created</c> and its audit row, marks the upload finished and moves the blob into place before the
-/// commit. A refusal deletes the upload; any other failure moves the blob back and leaves the upload one byte short,
-/// so the client sends its last chunk again.
+/// <c>storage.file.created</c> and its audit row and marks the upload finished. Spec 0047 (AC-6) puts the bytes in place
+/// before that transaction opens (a move on disk, a send on S3 that keeps the partial blob, removed after the commit).
+/// A refusal undoes the placement and deletes the upload; any other failure undoes it and leaves the upload one byte
+/// short, so the client sends its last chunk again.
 /// </summary>
 internal static partial class UploadFinish
 {
@@ -73,8 +74,26 @@ internal static partial class UploadFinish
             var mimeType = MimeTypes.Decide(digest.Head, upload.DeclaredType);
             var projectId = upload.ProjectId;
             var fileKey = new BlobKey(projectId, upload.BucketId, Guid.CreateVersion7());
-            var moved = false;
+
+            // Spec 0047, AC-6: the bytes go into place before the transaction opens (no store call runs inside an open
+            // transaction): a move on disk, a send on S3 that keeps the partial blob. Every outcome but a commit undoes it.
+            var placed = false;
+            if (!changes.DryRun.Active)
+            {
+                try
+                {
+                    await changes.Blobs.CommitUploadAsync(key, fileKey, digest, cancellationToken).ConfigureAwait(false);
+                    placed = true;
+                }
+                catch (BlobStoreUnavailableException)
+                {
+                    return new Outcome(null, null, null, StorageErrors.Unavailable.Problem(
+                        "The file could not be stored just now; the upload still misses its last byte. Ask HEAD and send the last chunk again."));
+                }
+            }
+
             ProblemResult? refusal = null;
+            var committed = false;
             try
             {
                 await using var transaction = await StorageSql.BeginAsync(db, changes.Callers, cancellationToken).ConfigureAwait(false);
@@ -102,6 +121,8 @@ internal static partial class UploadFinish
                     {
                         // Another writer took over a lapsed lease, or the row is gone: this request no longer owns the finish.
                         await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                        db.ChangeTracker.Clear();
+                        await UnplaceAsync(changes, logger, placed, fileKey, key).ConfigureAwait(false);
                         released = true;
                         return new Outcome(null, null, null, row is null ? UploadEndpoints.NotFound(upload.Id.ToString())
                             : row.IsFinished ? UploadEndpoints.Finished(row) : UploadEndpoints.Busy());
@@ -131,15 +152,16 @@ internal static partial class UploadFinish
                     {
                         changes.DryRun.RecordFile(fileKey.Path, "create");
                     }
-                    else
-                    {
-                        await changes.Blobs.CommitUploadAsync(key, fileKey, CancellationToken.None).ConfigureAwait(false);
-                        moved = true;
-                    }
 
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    committed = true;
                     db.ChangeTracker.Clear();
                     released = true;
+                    if (placed)
+                    {
+                        await RemovePartAsync(changes, logger, key).ConfigureAwait(false);
+                    }
+
                     changes.Metrics.Upload("created");
                     changes.Metrics.Stored(digest.Size);
                     changes.Metrics.Resumable("finished");
@@ -147,29 +169,22 @@ internal static partial class UploadFinish
                     return new Outcome(finished, heldBucket, file, null);
                 }
             }
-            catch (Exception exception) when (exception is DbUpdateException or NpgsqlException or BlobStoreUnavailableException or TimeoutException)
+            catch (Exception exception) when (!committed && exception is DbUpdateException or NpgsqlException or BlobStoreUnavailableException or TimeoutException)
             {
                 db.ChangeTracker.Clear();
-                if (moved)
-                {
-                    await MoveBackAsync(changes, logger, fileKey, key).ConfigureAwait(false);
-                }
-
+                await UnplaceAsync(changes, logger, placed, fileKey, key).ConfigureAwait(false);
                 return new Outcome(null, null, null, StorageErrors.Unavailable.Problem(
                     "The file could not be stored just now; the upload still misses its last byte. Ask HEAD and send the last chunk again."));
             }
-            catch
+            catch when (!committed)
             {
                 db.ChangeTracker.Clear();
-                if (moved)
-                {
-                    await MoveBackAsync(changes, logger, fileKey, key).ConfigureAwait(false);
-                }
-
+                await UnplaceAsync(changes, logger, placed, fileKey, key).ConfigureAwait(false);
                 throw;
             }
 
-            // A refusal on the locked rows ends the upload and its bytes.
+            // A refusal on the locked rows ends the upload and its bytes (the placed copy first, then the part).
+            await UnplaceAsync(changes, logger, placed, fileKey, key).ConfigureAwait(false);
             await UploadAppend.EndAsync(changes, upload, lease).ConfigureAwait(false);
             released = true;
             return new Outcome(null, null, null, refusal);
@@ -199,8 +214,14 @@ internal static partial class UploadFinish
         return row;
     }
 
-    private static async Task MoveBackAsync(Changes changes, ILogger logger, BlobKey fileKey, UploadKey key)
+    // Undoes a placed finish: moves the blob back on disk, deletes the sent object on S3 (the part was kept).
+    private static async Task UnplaceAsync(Changes changes, ILogger logger, bool placed, BlobKey fileKey, UploadKey key)
     {
+        if (!placed)
+        {
+            return;
+        }
+
         try
         {
             await changes.Blobs.UncommitUploadAsync(fileKey, key, CancellationToken.None).ConfigureAwait(false);
@@ -211,6 +232,22 @@ internal static partial class UploadFinish
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Could not move the bytes of upload {UploadId} back after its finish failed; the client must start over")]
+    // After the commit: on S3 the partial blob was kept by the send, so it goes now; on disk it was moved and this is a no op.
+    private static async Task RemovePartAsync(Changes changes, ILogger logger, UploadKey key)
+    {
+        try
+        {
+            await changes.Blobs.DeleteUploadAsync(key, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogPartLeft(logger, key.UploadId.ToString(), exception);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not undo the placed bytes of upload {UploadId} after its finish did not commit; on disk the client must start over, on S3 the sweep removes the object")]
     private static partial void LogMoveBackFailed(ILogger logger, string uploadId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not remove the partial blob of finished upload {UploadId}; the upload trim removes it")]
+    private static partial void LogPartLeft(ILogger logger, string uploadId, Exception exception);
 }
