@@ -9,6 +9,8 @@
 
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): the Flutter client exposes `db` through the re exported Dart client, every SDK class it adds starts with `Orvano` or `Row` so `material.dart`'s `Table` and `Column` stay usable, and the sample gains a typed notes screen (`examples/flutter/lib/notes_screen.dart`).
 
+> Amended 2026-12-10 by [spec 0048](../0048-realtime-sdks/index.md): `OrvanoFlutter.initialize` gains `keepRealtimeInBackground` (default false): an `AppLifecycleListener` disconnects `client.realtime` when the app is paused and connects it again on resume. The sample's notes screen reads again on every `db.notes` event.
+
 ## Summary
 
 This spec builds `orvano_flutter`, the package a Flutter app adds to use Orvano. It keeps the user's tokens in the phone's secure storage (the iOS keychain, the Android keystore), signs in with Google and Apple through the phone's own sign in sheets, falls back to a browser tab that returns to the app where no native sheet exists (Apple on Android), hands emailed links (magic link, verify, reset) to the Dart SDK, and gives a widget, `AuthStateBuilder`, that rebuilds when the user signs in or out. Native sign in needs one new server endpoint that checks a Google or Apple ID token (a signed statement from the provider saying who the person is) and signs the user in, each token only once; the browser fallback needs the server to accept the app's own URL scheme as a return address. A sample app in `examples/flutter/` signs in on iOS and Android, and a new CI job analyzes, tests and builds it.
