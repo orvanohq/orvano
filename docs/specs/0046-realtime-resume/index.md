@@ -262,4 +262,4 @@ Meter `Orvano.Realtime` gains `orvano.realtime.resumes` (counter, tag `outcome`:
 
 - [x] Amend spec 0042 (AC-20 gap, *Protocol*, handed row 51), spec 0044 (handed row 51), spec 0008 (`ReadProjectWindowAsync`) and `docs/design/spec.md` (Realtime) as *Where this spec changes earlier documents* says (in `/develop`'s close)
 - [x] Feature 52's scope row: the SDK clients keep the cursor and resume (*Handed to later specs*)
-- [ ] `/sync`: the resume rule (cursor bound to the credential, replay checked as the caller is now, nothing written) in `server/AGENTS.md` and the realtime line of root `AGENTS.md`
+- [x] `/sync`: the resume rule (cursor bound to the credential, replay checked as the caller is now, nothing written) in `server/AGENTS.md` and the realtime line of root `AGENTS.md`

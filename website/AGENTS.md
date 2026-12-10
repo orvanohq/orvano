@@ -83,6 +83,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0041 Buckets and files](../docs/specs/0041-buckets-files/index.md): the Storage sidebar group, the `/docs/storage/buckets-files/` page and `samples/typescript/upload-file.ts`
 - [0042 Realtime connection and events](../docs/specs/0042-realtime-connection-events/index.md): the Realtime sidebar group, the `/docs/realtime/` page and `samples/typescript/realtime-subscribe.ts`
 - [0044 Presence and broadcast](../docs/specs/0044-presence-broadcast/index.md): the `/docs/realtime/presence-broadcast/` and `/docs/realtime/room-rules/` pages and `samples/typescript/realtime-presence.ts`
+- [0046 Resume after reconnect](../docs/specs/0046-realtime-resume/index.md): the `/docs/realtime/resume/` page and `samples/typescript/realtime-resume.ts`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
