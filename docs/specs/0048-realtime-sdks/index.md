@@ -1,7 +1,7 @@
 # 0048. Realtime in the SDKs: one hand written socket client per SDK that reconnects and resumes on its own, with channels as callbacks and async iterators in TypeScript, Streams in Dart, and React hooks in `orvano/react`
 
 **Date**: 2026-12-10
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

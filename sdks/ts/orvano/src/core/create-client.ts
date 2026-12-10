@@ -20,7 +20,13 @@ import {
   checkRetries,
   checkTimeout,
   checkUrl,
+  checkWebSocket,
 } from "./options.ts";
+import {
+  createRealtime,
+  type OrvanoRealtime,
+  type WebSocketConstructor,
+} from "./realtime/realtime.ts";
 import { withResumableUpload, type WithResumableUpload } from "./resumable.ts";
 import { SessionManager, type OrvanoSession } from "./session.ts";
 import { defaultStore, memoryStore, type SessionStore } from "./store.ts";
@@ -38,6 +44,8 @@ export type ClientOptions = {
   readonly retries?: number;
   /** Milliseconds an attempt may take, 0 to 600000, where 0 means none. Default 30000. */
   readonly timeout?: number;
+  /** The WebSocket class for `realtime` (spec 0048). Default `globalThis.WebSocket`. */
+  readonly webSocket?: WebSocketConstructor;
 };
 
 /**
@@ -54,6 +62,11 @@ export type OrvanoClient<D extends GenericDatabase = AnyDatabase> = Omit<
   readonly db: DbClient<D>;
   /** The signed in user's session on this device. */
   readonly session: OrvanoSession;
+  /**
+   * Live channels as the signed in user (or a guest), over one socket that reconnects and resumes on its own
+   * (spec 0048). It follows sign in, sign out and every refresh of the session.
+   */
+  readonly realtime: OrvanoRealtime;
   /**
    * Starts a Google or Apple sign in (spec 0022): keeps a PKCE verifier in `storage`, asks Orvano for the provider's
    * address and, in a browser page, goes there. The provider sends the browser back to `redirectUrl`, which calls
@@ -76,7 +89,7 @@ export type OrvanoClient<D extends GenericDatabase = AnyDatabase> = Omit<
    * bucket, sign a link with `file.signUrl` instead.
    */
   readonly publicFileUrl: (bucket: string, fileId: string) => string;
-  /** Removes the `storage` listener and every `onChange` listener. */
+  /** Closes `realtime` and removes the `storage` listener and every `onChange` listener. */
   readonly dispose: () => void;
 };
 
@@ -89,6 +102,7 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
   const fetchFn = checkFetch(options.fetch);
   const retries = checkRetries(options.retries);
   const timeout = checkTimeout(options.timeout);
+  const webSocket = checkWebSocket(options.webSocket);
 
   let store: SessionStore;
   let watchOtherTabs = false;
@@ -149,6 +163,12 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
       services.upload.get(bucket, uploadId, options),
   });
   const verifiers = new OAuthVerifiers(store, project);
+  const realtime = createRealtime({
+    base,
+    project,
+    auth: session.realtimeAuth(),
+    webSocket,
+  });
 
   return {
     ...services,
@@ -161,10 +181,12 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
       clear: () => session.clear(),
     },
     startOAuth: oauthStarter(services.auth, verifiers),
+    realtime,
     handleEmailLink: emailLinkHandler(services.auth, verifiers),
     publicFileUrl: (bucket, fileId) =>
       `${base}/v1/storage/files/${project}/${encodeURIComponent(bucket)}/${encodeURIComponent(fileId)}`,
     dispose: () => {
+      realtime.close();
       session.dispose();
     },
   };

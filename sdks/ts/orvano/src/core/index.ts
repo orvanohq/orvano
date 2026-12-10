@@ -52,3 +52,30 @@ export type {
 } from "./db/database.ts";
 export type { FilterValue } from "./db/encode.ts";
 export type { SelectResult } from "./db/select.ts";
+export { createRealtime, realtimeUrl } from "./realtime/realtime.ts";
+export type {
+  OrvanoRealtime,
+  RealtimeOptions,
+  RealtimeSeams,
+  RealtimeStatus,
+  WebSocketConstructor,
+  WebSocketEventLike,
+  WebSocketLike,
+} from "./realtime/realtime.ts";
+export { fixedAuth } from "./realtime/auth.ts";
+export type { RealtimeAuth, RealtimeAuthChange } from "./realtime/auth.ts";
+export { OrvanoRealtimeError } from "./realtime/errors.ts";
+export type { RealtimeErrorInit } from "./realtime/errors.ts";
+export type {
+  BroadcastChannel,
+  BroadcastMessage,
+  ChannelFilter,
+  ChannelStatus,
+  PresenceChange,
+  PresenceChannel,
+  PresenceMember,
+  RealtimeCaller,
+  RealtimeChannel,
+  RealtimeEvent,
+  RealtimeMessage,
+} from "./realtime/channels.ts";

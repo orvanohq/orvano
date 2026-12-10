@@ -17,6 +17,7 @@ import {
   type CredentialHeaders,
 } from "./create-transport.ts";
 import { OrvanoApiError, OrvanoNetworkError } from "./errors.ts";
+import type { RealtimeAuth } from "./realtime/auth.ts";
 import { browserGlobals } from "./runtime.ts";
 import { storeKey, type SessionStore } from "./store.ts";
 import type { ApiCall, CallOptions, Transport } from "./transport.ts";
@@ -253,6 +254,36 @@ export class SessionManager implements Credential, OrvanoSession {
     }
     this.#onStorage = undefined;
     this.#listeners.clear();
+  }
+
+  // ---- Realtime (spec 0048)
+
+  /** The session as the realtime client's credential source (AC-6, AC-8). */
+  realtimeAuth(): RealtimeAuth {
+    return {
+      token: () => this.getAccessToken(),
+      renew: async (current) => {
+        await this.#load();
+        const held = this.#current;
+        if (held === null) {
+          return null;
+        }
+        // A newer token than the refused one is enough; otherwise refresh (a session that cannot signs out).
+        const next =
+          held.access_token !== current
+            ? await this.#fresh()
+            : await this.#refresh();
+        return next?.access_token ?? null;
+      },
+      onChange: (listener) =>
+        this.onChange((event) => {
+          listener(
+            event.session === null
+              ? { kind: "signed_out", userId: null }
+              : { kind: event.type, userId: event.session.user.id },
+          );
+        }),
+    };
   }
 
   // ---- Credential
