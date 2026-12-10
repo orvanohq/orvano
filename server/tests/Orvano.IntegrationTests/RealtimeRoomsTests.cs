@@ -399,6 +399,78 @@ public sealed class RealtimeRoomsTests(PostgresFixture postgres) : IClassFixture
 
     // covers: AC-4
     [Fact]
+    public async Task A_revoked_signing_key_an_expired_token_and_a_deleted_project_remove_their_members()
+    {
+        var clock = new TimerClock();
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, clock: clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.RoomProjectAsync(admin);
+        var (_, watcherKey) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.RealtimeRead, ApiScopes.RealtimeWrite], "Watcher");
+        var oldKid = await client.SignedInUserAsync(key, project, Cancel);
+        var alsoOldKid = await client.SignedInUserAsync(key, project, Cancel);
+        var keys = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/signing_keys", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        var firstKey = keys.GetProperty("data")[0].GetProperty("id").GetString()!;
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/signing_keys", admin, project, new { }), Cancel), HttpStatusCode.Created, Cancel);
+        var expiring = await client.SignedInUserAsync(key, project, Cancel);
+        await host.StartRealtimeAsync();
+
+        var (watcher, _) = await host.SignedInAsync(project, watcherKey);
+        var sockets = new List<RealtimeClient>();
+        await using (watcher)
+        {
+            try
+            {
+                await watcher.SubscribeAsync("pr", "presence.room");
+                await watcher.ExpectPresenceAsync("sync", "pr");
+                await watcher.SendAsync(new { type = "presence", id = "pr", state = new { n = 0 } });
+                await watcher.ExpectPresenceAsync("join", "pr");
+                foreach (var user in new[] { oldKid, alsoOldKid, expiring })
+                {
+                    var (socket, _) = await host.SignedInAsync(project, user.AccessToken);
+                    sockets.Add(socket);
+                    await socket.SubscribeAsync("pr", "presence.room");
+                    await socket.ExpectPresenceAsync("sync", "pr");
+                    await socket.SendAsync(new { type = "presence", id = "pr", state = new { n = sockets.Count } });
+                    await watcher.ExpectPresenceAsync("join", "pr");
+                }
+
+                // Revoking the key that signed two of the tokens takes both out of the room at its place in the log.
+                Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/signing_keys/{firstKey}", admin, project), Cancel)).StatusCode);
+                await host.DeliverAsync();
+                var left = new List<int>();
+                for (var i = 0; i < 2; i++)
+                {
+                    left.Add(Assert.Single(Members(await watcher.ExpectPresenceAsync("leave", "pr"))).GetProperty("state").GetProperty("n").GetInt32());
+                }
+
+                Assert.Equal([1, 2], left.Order());
+
+                // The third token runs out without a renew: its member leaves when the socket closes.
+                clock.Advance(TimeSpan.FromMinutes(16));
+                Assert.Equal(3, Assert.Single(Members(await watcher.ExpectPresenceAsync("leave", "pr"))).GetProperty("state").GetProperty("n").GetInt32());
+                await host.WaitForConnectionsAsync(1);
+
+                // Deleting the project closes the watcher too, and no member of any room is left behind.
+                Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{project}", admin), Cancel)).StatusCode);
+                await host.DeliverAsync();
+                await watcher.ExpectErrorAsync("realtime.project_gone");
+                Assert.Equal(4004, await watcher.ExpectCloseAsync());
+                await host.WaitForConnectionsAsync(0);
+                Assert.Equal(0, host.Connections().Projects.Sum(e => e.Rooms.MemberCount));
+            }
+            finally
+            {
+                foreach (var socket in sockets)
+                {
+                    await socket.DisposeAsync();
+                }
+            }
+        }
+    }
+
+    // covers: AC-4
+    [Fact]
     public async Task Unsubscribing_from_presence_leaves_the_room()
     {
         var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
