@@ -203,7 +203,8 @@ public sealed class PermissionIsolationTests(PostgresFixture postgres) : IClassF
         var dry = await JsonAsync(await client.ApplyAsync(admin, project, plan.GetProperty("id").GetString()!, dryRun: true), HttpStatusCode.OK, Cancel);
         Assert.Equal("applied", dry.GetProperty("result").GetProperty("status").GetString());
         Assert.Contains(dry.GetProperty("effects").GetProperty("sql").EnumerateArray(), s => s.GetString()!.StartsWith("CREATE POLICY \"orvano_read\"", StringComparison.Ordinal));
-        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_policies WHERE schemaname = $1", Cancel, project));
+        // Only the SQL console's own policy (spec 0039) is left: no rules policy survived the dry run.
+        Assert.Equal(["orvano_console_read"], await ColumnAsync(owner, "SELECT policyname FROM pg_policies WHERE schemaname = $1", Cancel, project));
         Assert.Equal("""{"read":[],"create":[],"update":[],"delete":[]}""",
             (await client.SchemaAsync(admin, project)).GetProperty("tables")[0].GetProperty("rules").GetRawText());
 

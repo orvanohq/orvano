@@ -50,7 +50,8 @@ public sealed class PermissionRulesTests(PostgresFixture postgres) : IClassFixtu
         using var client = host.Client();
         var project = await client.CreateProjectIdAsync(admin, "Notes", Cancel);
         await client.MigrateAsync(admin, project, CreateTable("notes"), SetRules("notes", read: ["owner"]));
-        Assert.Equal(["orvano_read"], await ColumnAsync(owner, "SELECT policyname FROM pg_policies WHERE schemaname = $1", Cancel, project));
+        // orvano_console_read is the SQL console's policy (spec 0039), not one of the rules.
+        Assert.Equal(["orvano_console_read", "orvano_read"], await ColumnAsync(owner, "SELECT policyname FROM pg_policies WHERE schemaname = $1 ORDER BY policyname", Cancel, project));
 
         Assert.Equal(("operations[0].table", "table_not_found"), await SchemaErrorAsync(client, admin, project, SetRules("nope", read: ["any"])));
         Assert.Equal(("operations[0]", "no_change"), await SchemaErrorAsync(client, admin, project, SetRules("notes", read: ["owner"])));
@@ -68,7 +69,7 @@ public sealed class PermissionRulesTests(PostgresFixture postgres) : IClassFixtu
         var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["guests"]));
 
         await client.MigrateAsync(admin, project, Op("rename_table", "notes", new { new_name = "memos" }));
-        Assert.Equal(["memos orvano_create", "memos orvano_read"],
+        Assert.Equal(["memos orvano_console_read", "memos orvano_create", "memos orvano_read"],
             await ColumnAsync(owner, "SELECT tablename || ' ' || policyname FROM pg_policies WHERE schemaname = $1 ORDER BY policyname", Cancel, project));
         await client.CreatedRowAsync(null, project, "still open", table: "memos");
         Assert.Equal(["still open"], await client.TitlesAsync(null, project, "memos"));

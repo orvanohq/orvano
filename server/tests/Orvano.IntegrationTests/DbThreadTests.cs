@@ -76,6 +76,7 @@ public sealed class DbThreadTests(PostgresFixture postgres) : IClassFixture<Post
         await AssertPostgresErrorAsync("42501", () => AsRoleAsync(host, project, "api", "INSERT INTO posts (title) VALUES ('x')"));
         await AssertPostgresErrorAsync("42501", () => AsRoleAsync(host, project, "api", "CREATE TABLE sneaky (id int)"));
         Assert.Equal(["true|false"], await ColumnAsync(owner, "SELECT relrowsecurity || '|' || relforcerowsecurity FROM pg_class WHERE relname = 'posts' AND relnamespace = $1::regnamespace", Cancel, project));
-        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM pg_policies WHERE schemaname = $1", Cancel, project));
+        // The one policy is the SQL console's (spec 0039), and it names only the console's login, never the api role.
+        Assert.Equal([$"orvano_console_read|{{{project}_sql}}"], await ColumnAsync(owner, "SELECT policyname || '|' || roles::text FROM pg_policies WHERE schemaname = $1", Cancel, project));
     }
 }
