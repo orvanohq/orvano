@@ -9,6 +9,7 @@ using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.FileColumnTestSupport;
 using static Orvano.IntegrationTests.KeyTestSupport;
 using static Orvano.IntegrationTests.PermissionTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.RowsTestSupport;
 using static Orvano.IntegrationTests.StorageTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -120,6 +121,37 @@ public sealed class FileColumnIsolationTests(PostgresFixture postgres) : IClassF
 
         // B may also write A's file into B's own post, since B may read it.
         Assert.Equal(doc, LinkOf(await client.InsertAsync(b.AccessToken, project, "posts", new { doc }), "doc").Id);
+    }
+
+    [Fact]
+    public async Task A_bucket_made_again_under_the_same_name_answers_only_its_own_files()
+    {
+        // covers: AC-2 (a deleted bucket changes no schema document), AC-5 (no link for a file that is gone), AC-11
+        var (host, _, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.FileProjectAsync(admin);
+        var a = await client.SignedInUserAsync(key, project, Cancel);
+        var old = await client.UploadIdAsync(a.AccessToken, project, "private");
+        var post = (await client.InsertAsync(a.AccessToken, project, "posts", new { photo = old })).GetProperty("id").GetString()!;
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.SendAsync(InProject(HttpMethod.Delete, "/v1/storage/buckets/private", admin, project), Cancel)).StatusCode);
+        Assert.Equal((old, null, null), LinkOf(await client.RowsJsonAsync(Rows(HttpMethod.Get, $"posts/{post}", a.AccessToken, project)), "photo"));
+
+        // The column still names the bucket; a new bucket of that name answers for its own files only.
+        await client.CreateBucketAsync(admin, project, PrivateBucket);
+        var schema = await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/schema", admin, project), Cancel);
+        Assert.Contains("\"bucket\":\"private\"", await schema.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
+        Assert.Equal((old, null, null), LinkOf(await client.RowsJsonAsync(Rows(HttpMethod.Get, $"posts/{post}", a.AccessToken, project)), "photo"));
+        await ApiTestHost.ProblemAsync(await client.SendAsync(Rows(HttpMethod.Post, "posts", a.AccessToken, project, new { photo = old }), Cancel),
+            (HttpStatusCode)422, "db.file_not_found");
+
+        var fresh = await client.UploadIdAsync(a.AccessToken, project, "private");
+        var link = LinkOf(await client.InsertAsync(a.AccessToken, project, "posts", new { photo = fresh }), "photo");
+        Assert.Equal(fresh, link.Id);
+        Assert.NotNull(link.Url);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(link.Url, Cancel)).StatusCode);
     }
 
     [Fact]
