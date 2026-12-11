@@ -48,12 +48,12 @@ internal static partial class InvocationRules
             throw Invalid("request.method must be 1 to 16 uppercase letters");
         }
 
-        if (http.Path is null || !http.Path.StartsWith('/') || http.Path.Length > 2048 || http.Path.Any(c => c <= ' ' || c is '#' or '\\' or (char)0x7f))
+        if (http.Path is null || !http.Path.StartsWith('/') || System.Text.Encoding.UTF8.GetByteCount(http.Path) > 2048 || http.Path.Any(c => c <= ' ' || c is '#' or '\\' or (char)0x7f))
         {
             throw Invalid("request.path must start with / and hold no space, control character, # or backslash, at most 2048 bytes");
         }
 
-        if (http.Query is not null && (http.Query.Length > 8192 || http.Query.Any(c => c <= ' ' || c is '#' or (char)0x7f)))
+        if (http.Query is not null && (System.Text.Encoding.UTF8.GetByteCount(http.Query) > 8192 || http.Query.Any(c => c <= ' ' || c is '#' or (char)0x7f)))
         {
             throw Invalid("request.query must hold no space, control character or #, at most 8192 bytes");
         }
@@ -116,11 +116,15 @@ internal static partial class InvocationRules
             throw OutOfRange($"limits.concurrency must be from 1 to {settings.MaxContainersPerProject}");
         }
 
-        if (http.BodyBase64 is { } body && (long)body.Length * 3 / 4 > settings.MaxBodyBytes + 3)
+        if (http.BodyBase64 is { } body && DecodedLength(body) > settings.MaxBodyBytes)
         {
             throw new SandboxProblemException(SandboxErrors.BodyTooLarge);
         }
     }
+
+    /// <summary>The byte count a base64 text decodes to (its padding counted off); the decode itself checks the rest.</summary>
+    private static long DecodedLength(string base64) =>
+        ((long)base64.Length / 4 * 3) - (base64.EndsWith("==", StringComparison.Ordinal) ? 2 : base64.EndsWith('=') ? 1 : 0);
 
     public static bool IsToken(string text) =>
         text.Length is > 0 and <= 256 && text.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c));

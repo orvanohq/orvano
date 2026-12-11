@@ -1,0 +1,129 @@
+using System.Net;
+using Microsoft.Extensions.Configuration;
+using Orvano.Executor.Sandbox;
+using Orvano.Modules.Functions.Commands;
+using Orvano.Modules.Functions.Executor;
+
+namespace Orvano.Executor.Tests.Unit;
+
+/// <summary>The executor's and orvano's settings checks (spec 0053, AC-1 and AC-2), and the subnet pool.</summary>
+public sealed class SettingsTests
+{
+    [Fact]
+    public void The_defaults_with_a_token_pass() => Assert.Empty(ExecutorSettingsValidator.Check(Settings.Make()));
+
+    [Theory]
+    [InlineData("Token", "")]
+    [InlineData("Token", "short")]
+    [InlineData("Token", "has a space in it 0123456789abcdefghij")]
+    [InlineData("Docker:Url", "unix:///var/run/docker.sock")]
+    [InlineData("Docker:Url", "/var/run/docker.sock")]
+    [InlineData("Docker:Url", "http://docker-socket-proxy:2375/v1.44")]
+    [InlineData("Sandbox:Instance", "Main")]
+    [InlineData("Sandbox:Instance", "")]
+    [InlineData("Sandbox:Runtime", "runsc; rm -rf /")]
+    [InlineData("Sandbox:SubnetPool", "10.213.0.0")]
+    [InlineData("Sandbox:SubnetPool", "fd00::/64")]
+    [InlineData("Sandbox:SubnetPool", "127.0.0.0/8")]
+    [InlineData("Sandbox:SubnetPool", "169.254.0.0/16")]
+    [InlineData("Builds:BaseImages", "node:22-alpine,not a ref")]
+    [InlineData("Egress:RunHosts", "ex*.com")]
+    [InlineData("Egress:Ports", "80,0")]
+    [InlineData("Egress:Ports", "80,http")]
+    [InlineData("Egress:AllowPrivate", "10.0.0.0")]
+    public void A_bad_setting_is_refused_naming_it(string setting, string value)
+    {
+        var errors = ExecutorSettingsValidator.Check(Settings.Make(s => Set(s, setting, value)));
+
+        Assert.Contains(errors, e => e.Contains($"Executor:{setting}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_subnet_prefix_that_leaves_too_few_addresses_is_refused()
+    {
+        var errors = ExecutorSettingsValidator.Check(Settings.Make(s =>
+        {
+            s.Sandbox.SubnetPrefix = 28;
+            s.Sandbox.MaxContainersPerProject = 12;
+        }));
+
+        Assert.Contains(errors, e => e.Contains("Executor:Sandbox:SubnetPrefix", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_list_setting_replaces_its_default_instead_of_adding_to_it()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Executor:Egress:RunHosts"] = "api.example.com, *.example.org",
+        }).Build();
+        var settings = configuration.GetSection("Executor").Get<ExecutorSettings>()!;
+
+        Assert.Equal(["api.example.com", "*.example.org"], settings.Egress.RunHostList);
+    }
+
+    [Fact]
+    public void The_subnet_pool_hands_out_the_first_free_block()
+    {
+        var pool = SubnetPool.Parse("10.213.0.0/16");
+
+        Assert.Equal(IPNetwork.Parse("10.213.0.0/24"), pool.FirstFree(24, []));
+        Assert.Equal(IPNetwork.Parse("10.213.2.0/24"), pool.FirstFree(24, [IPNetwork.Parse("10.213.0.0/23")]));
+        Assert.Equal(IPNetwork.Parse("10.213.1.0/24"), pool.FirstFree(24, [IPNetwork.Parse("10.213.0.0/24"), IPNetwork.Parse("172.17.0.0/16")]));
+        Assert.Null(SubnetPool.Parse("10.213.0.0/24").FirstFree(24, [IPNetwork.Parse("10.0.0.0/8")]));
+        Assert.Equal(IPAddress.Parse("10.213.0.2"), SubnetPool.HostAt(IPNetwork.Parse("10.213.0.0/24"), 2));
+    }
+
+    [Theory]
+    [InlineData("", "test-executor-token-0123456789abcdefghijklmnop", 2)]
+    [InlineData("http://orvano-executor:8080", "short", 2)]
+    [InlineData("http://127.0.0.1:1", "test-executor-token-0123456789abcdefghijklmnop", 1)]
+    public async Task The_status_command_names_a_bad_setting_or_an_unreachable_executor(string url, string token, int exit)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Executor:BaseUrl"] = url,
+            ["Executor:Token"] = token,
+        }).Build();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(exit, await ExecutorCommands.RunAsync(["executor", "status"], configuration, output, error, TestContext.Current.CancellationToken));
+        Assert.Contains(exit == 2 ? "Executor:" : "executor", error.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task The_status_command_refuses_other_words()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(2, await ExecutorCommands.RunAsync(["executor", "start"], new ConfigurationBuilder().Build(), output, error,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("http://orvano-executor:8080", true)]
+    [InlineData("https://executor.internal", false)]
+    [InlineData("orvano-executor:8080", false)]
+    [InlineData("ftp://executor", false)]
+    public void The_executor_base_url_must_be_absolute_plain_http(string url, bool valid) =>
+        Assert.Equal(valid, ExecutorOptions.HasValidBaseUrl(new ExecutorOptions { BaseUrl = url }));
+
+    private static void Set(ExecutorSettings s, string setting, string value)
+    {
+        switch (setting)
+        {
+            case "Token": s.Token = value; break;
+            case "Docker:Url": s.Docker.Url = value; break;
+            case "Sandbox:Instance": s.Sandbox.Instance = value; break;
+            case "Sandbox:Runtime": s.Sandbox.Runtime = value; break;
+            case "Sandbox:SubnetPool": s.Sandbox.SubnetPool = value; break;
+            case "Builds:BaseImages": s.Builds.BaseImages = value; break;
+            case "Egress:RunHosts": s.Egress.RunHosts = value; break;
+            case "Egress:Ports": s.Egress.Ports = value; break;
+            case "Egress:AllowPrivate": s.Egress.AllowPrivate = value; break;
+            default: throw new ArgumentOutOfRangeException(nameof(setting));
+        }
+    }
+}

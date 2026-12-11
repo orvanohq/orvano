@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Orvano.Executor.Tests.Support;
 using Orvano.Wire.Sandbox;
@@ -81,24 +80,8 @@ public sealed class TracerBulletTests(SandboxEnvironment sandbox)
         Assert.True(sandbox.ListenerHits > hits);
     }
 
-    internal SandboxInvocationRequest Invocation(string pathAndQuery, string? body = null, string? projectId = null, string? imageId = null,
-        SandboxLimits? limits = null, IReadOnlyDictionary<string, string>? env = null, string key = "probe")
-    {
-        var parts = pathAndQuery.Split('?', 2);
-        return new SandboxInvocationRequest(
-            projectId ?? sandbox.ProbeProjectId,
-            imageId ?? sandbox.ProbeImageId,
-            key,
-            limits ?? new SandboxLimits(256, 0.5, 15000, 4),
-            env,
-            new SandboxHttpRequest(body is null ? "GET" : "POST", parts[0], parts.Length > 1 ? parts[1] : null, null,
-                body is null ? null : Convert.ToBase64String(Encoding.UTF8.GetBytes(body))));
-    }
+    private SandboxInvocationRequest Invocation(string pathAndQuery, string? body = null, string key = "probe") =>
+        sandbox.Invocation(pathAndQuery, body, key: key);
 
-    internal static JsonElement Body(SandboxInvocationResult result)
-    {
-        Assert.True(result.Outcome == SandboxOutcome.Ok, $"Outcome {result.Outcome}");
-        using var document = JsonDocument.Parse(Convert.FromBase64String(result.BodyBase64 ?? ""));
-        return document.RootElement.Clone();
-    }
+    private static JsonElement Body(SandboxInvocationResult result) => Calls.Body(result);
 }

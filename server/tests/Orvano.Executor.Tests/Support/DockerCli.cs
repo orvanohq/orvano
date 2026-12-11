@@ -38,10 +38,10 @@ public static class DockerCli
     }
 
     /// <summary>The IDs <c>docker ... ls -q</c> lists for a filter.</summary>
-    public static async Task<IReadOnlyList<string>> ListAsync(string kind, string filter)
+    public static async Task<IReadOnlyList<string>> ListAsync(string kind, params string[] filters)
     {
         var all = kind == "container" ? new[] { "-a" } : [];
-        var output = await OutputAsync([kind, "ls", "-q", .. all, "--filter", filter]);
+        var output = await OutputAsync([kind, "ls", "-q", .. all, .. filters.SelectMany(f => new[] { "--filter", f })]);
         return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }

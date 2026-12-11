@@ -10,7 +10,7 @@ The boundary around untrusted code, for both builds and runs. Sites reuse it in 
 Spec [0053](../specs/0053-function-sandbox-executor/index.md)
 - [x] Design it (spec): `/architect function sandbox & executor`
 - [ ] Build it: `/develop function sandbox & executor`
-  - [ ] Tracer bullet: wire types, Functions module and `executor status`, control API, Docker client, Compose and AppHost, one build, run and egress call end to end (AC-1 to AC-7, AC-10, AC-12, AC-13)
+  - [x] Tracer bullet: wire types, Functions module and `executor status`, control API, Docker client, Compose and AppHost, one build, run and egress call end to end (AC-1 to AC-7, AC-10, AC-12, AC-13)
   - [ ] Thicken runs, builds and egress: input rules, admission and eviction, failure outcomes, image delete, every egress rule, cleanup and purge (AC-3, AC-5 to AC-7, AC-11)
   - [ ] Prove the wall: socket proxy allowlist, isolation and escape suites with positive controls, the gVisor CI job (AC-1, AC-4, AC-8 to AC-10)
   - [ ] Close: metrics and the log scan, docs page, deploy README (AC-14, AC-15)

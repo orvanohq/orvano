@@ -235,11 +235,32 @@ internal sealed class BuildRunner(
             WorkingDir = "/workspace",
             Entrypoint = [""],
             Cmd = [.. spec.StartCommand],
-            Env = [.. (baseImage.Config?.Env ?? []).Where(e => e.StartsWith("PATH=", StringComparison.Ordinal))],
+            Env = CommitEnv(baseImage.Config?.Env, inspect?.Config?.Env),
             Labels = naming.Labels("image", spec.ProjectId),
         };
         var imageId = await docker.CommitAsync(name, naming.ImageRepo(spec.ProjectId), spec.BuildId, commit, CancellationToken.None);
         await FinishAsync(writer, spec, null, null, imageId, watch);
+    }
+
+    /// <summary>
+    /// The image's variables: the base image's own, and every variable only the build set (the proxy, <c>HOME</c>,
+    /// <c>ORVANO_SANDBOX</c>, any later build variable) named with an empty value. Docker's commit keeps each variable
+    /// of the container that the commit does not name, so naming them is the only way to leave none behind.
+    /// </summary>
+    internal static List<string> CommitEnv(IReadOnlyList<string>? baseEnv, IReadOnlyList<string>? containerEnv)
+    {
+        static string Name(string entry) => entry.Split('=', 2)[0];
+        var result = new List<string>(baseEnv ?? []);
+        var names = result.Select(Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var entry in containerEnv ?? [])
+        {
+            if (names.Add(Name(entry)))
+            {
+                result.Add(Name(entry) + "=");
+            }
+        }
+
+        return result;
     }
 
     private async Task FinishAsync(LineWriter writer, SandboxBuildRequest spec, string? reason, long? exitCode, string? imageId, Stopwatch watch)
@@ -275,12 +296,12 @@ internal sealed class BuildRunner(
             if (budget < 0)
             {
                 truncated = true;
-                await writer.WriteAsync(new SandboxBuildLine("log", Stream: "system", Line: "log truncated"), ct);
+                await writer.WriteAsync(new SandboxBuildLine("log", Stream: "system", Line: "log truncated"), ct, flush: false);
                 return;
             }
 
             var text = Encoding.UTF8.GetString(bytes.GetRange(0, count).ToArray()).TrimEnd('\r');
-            await writer.WriteAsync(new SandboxBuildLine("log", Stream: stream, Line: text), ct);
+            await writer.WriteAsync(new SandboxBuildLine("log", Stream: stream, Line: text), ct, flush: false);
         }
 
         try
@@ -310,12 +331,17 @@ internal sealed class BuildRunner(
                         buffer.Add(b);
                     }
                 }
+
+                // Once per Docker frame, not per line: a loud build must not fall behind the 2 MB json-file log.
+                await writer.FlushAsync(ct);
             }
 
             foreach (var (kind, buffer) in pending.Where(p => p.Value.Count > 0))
             {
                 await Emit(kind, buffer);
             }
+
+            await writer.FlushAsync(ct);
         }
         catch (Exception e) when (e is IOException or DockerException or DockerUnavailableException or OperationCanceledException)
         {
@@ -514,17 +540,30 @@ internal sealed class BuildRunner(
 
     private static SandboxProblemException Invalid(string detail) => new(SandboxErrors.InvalidRequest, detail);
 
-    /// <summary>Writes one NDJSON line at a time and flushes it. Only the log pump writes until it ends, then the result.</summary>
+    /// <summary>Writes NDJSON lines, flushing each unless told to wait. Only the log pump writes until it ends, then the result.</summary>
     private sealed class LineWriter(Stream body)
     {
-        public async Task WriteAsync(SandboxBuildLine line, CancellationToken ct)
+        public async Task WriteAsync(SandboxBuildLine line, CancellationToken ct, bool flush = true)
         {
             var bytes = JsonSerializer.SerializeToUtf8Bytes(line, SandboxJsonContext.Default.SandboxBuildLine);
-            try
+            await GuardAsync(async () =>
             {
                 await body.WriteAsync(bytes, ct);
                 await body.WriteAsync("\n"u8.ToArray(), ct);
-                await body.FlushAsync(ct);
+                if (flush)
+                {
+                    await body.FlushAsync(ct);
+                }
+            });
+        }
+
+        public Task FlushAsync(CancellationToken ct) => GuardAsync(() => body.FlushAsync(ct));
+
+        private static async Task GuardAsync(Func<Task> write)
+        {
+            try
+            {
+                await write();
             }
             catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
             {
