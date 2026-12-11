@@ -14,6 +14,7 @@ using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Storage.Access;
 using Orvano.Modules.Storage.Buckets;
 using Orvano.Modules.Storage.Persistence;
+using Orvano.Modules.Storage.Transforms;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Paging;
@@ -70,8 +71,8 @@ internal static partial class FileEndpoints
             [.. ReadErrors, StorageErrors.FileNotFound]),
         new("download", "GET", "/{file_id}/content", DownloadAsync, false,
             "Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304.",
-            [.. ReadErrors, StorageErrors.FileNotFound, StorageErrors.Unavailable],
-            b => b.Produces<Stream>(StatusCodes.Status200OK, Binary)),
+            [.. ReadErrors, StorageErrors.FileNotFound, StorageErrors.Unavailable, StorageErrors.TransformUnsupported, StorageErrors.ImageTooLarge, StorageErrors.TransformBusy],
+            b => b.Produces<Stream>(StatusCodes.Status200OK, Binary).WithTransformParameters()),
         new("update", "PATCH", "/{file_id}", UpdateAsync, true,
             "Rename a file, replace its metadata or change its owner. Its bytes stay.",
             [.. ReadErrors, StorageErrors.FileNotFound, StorageErrors.PermissionDenied]),
@@ -209,10 +210,18 @@ internal static partial class FileEndpoints
         StorageDbContext db,
         ICallerDatabase callers,
         Blobs.IBlobStore blobs,
+        ImageTransforms transforms,
         StorageMetrics metrics,
         ILogger<StorageMetrics> logger,
         CancellationToken cancellationToken)
     {
+        // Spec 0049, AC-2: the parameters are read from the query text itself (case sensitive), checked before any lookup.
+        var transform = TransformParams.Parse(QueryPairs.Of(context.Request), transforms.MaxDimension, out var transformErrors);
+        if (transformErrors.Count > 0)
+        {
+            return PlatformErrors.ValidationFailed.Problem([.. transformErrors]);
+        }
+
         FileLookup.Found found;
         await using (var transaction = await StorageSql.BeginAsync(db, callers, cancellationToken).ConfigureAwait(false))
         {
@@ -231,6 +240,12 @@ internal static partial class FileEndpoints
         {
             metrics.Download(StatusCodes.Status404NotFound);
             return FileLookup.FileNotFound(fileId);
+        }
+
+        if (transform is not null)
+        {
+            var credentialed = callers.Caller.Kind != CallerKind.Guest;
+            return await transforms.SendAsync(context, bucket, file, transform, credentialed, DownloadHeaders.CacheControl, cancellationToken).ConfigureAwait(false);
         }
 
         return await SendAsync(context, bucket, file, blobs, metrics, logger, DownloadHeaders.CacheControl, cancellationToken).ConfigureAwait(false);

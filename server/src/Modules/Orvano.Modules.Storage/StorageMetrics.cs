@@ -19,6 +19,9 @@ internal sealed class StorageMetrics
     private readonly Counter<long> _resumableAppends;
     private readonly Counter<long> _s3Requests;
     private readonly Histogram<double> _s3Duration;
+    private readonly Counter<long> _transforms;
+    private readonly Histogram<double> _transformDuration;
+    private Func<long>? _cacheBytes;
 
     public StorageMetrics(IMeterFactory meterFactory)
     {
@@ -35,6 +38,9 @@ internal sealed class StorageMetrics
         _resumableAppends = meter.CreateCounter<long>("orvano.storage.resumable.appends", description: "Resumable upload chunks, by answer status.");
         _s3Requests = meter.CreateCounter<long>("orvano.storage.s3.requests", description: "Calls to the S3 store (spec 0047), by operation and outcome: ok, not_found or error.");
         _s3Duration = meter.CreateHistogram<double>("orvano.storage.s3.duration", unit: "s", description: "How long each call to the S3 store took, by operation.");
+        _transforms = meter.CreateCounter<long>("orvano.storage.transforms", description: "Image transform requests (spec 0049), by outcome: hit, made, refused, busy or failed.");
+        _transformDuration = meter.CreateHistogram<double>("orvano.storage.transform.duration", unit: "s", description: "How long each image transform took, from reading the source to the written result.");
+        meter.CreateObservableGauge("orvano.storage.transform.cache.bytes", () => _cacheBytes?.Invoke() ?? 0, unit: "By", description: "The bytes the image transform cache holds.");
         _urlsServed = meter.CreateCounter<long>("orvano.storage.urls.served", description: "Requests to file links, by kind (plain or signed) and status: 200, 403 for an expired link, 404 or 503.");
     }
 
@@ -73,6 +79,14 @@ internal sealed class StorageMetrics
         _s3Requests.Add(1, op, new KeyValuePair<string, object?>("outcome", outcome));
         _s3Duration.Record(elapsed.TotalSeconds, op);
     }
+
+    /// <summary>One image transform request (spec 0049, AC-19).</summary>
+    public void Transform(string outcome) => _transforms.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void TransformTook(TimeSpan elapsed) => _transformDuration.Record(elapsed.TotalSeconds);
+
+    /// <summary>Where the cache size gauge reads from.</summary>
+    public void ObserveCache(Func<long> bytes) => _cacheBytes = bytes;
 
     public void BlobsDeleted(long count)
     {

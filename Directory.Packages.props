@@ -41,6 +41,10 @@
   <ItemGroup Label="Storage">
     <!-- The S3 compatible blob store (spec 0047), also used by the integration tests to read the test store. Apache-2.0. -->
     <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />
+    <!-- Image transforms (spec 0049): Skia through SkiaSharp, MIT. The Linux native files carry no fontconfig or other
+         system library beyond glibc and libstdc++, which the chiseled image already holds; keep both on one version. -->
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
   <ItemGroup Label="Microsoft.Extensions">
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />

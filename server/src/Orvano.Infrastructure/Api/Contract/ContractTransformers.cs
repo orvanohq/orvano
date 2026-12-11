@@ -317,12 +317,15 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
 
             foreach (var parameter in query.Parameters)
             {
+                var integer = parameter.Minimum is not null || parameter.Maximum is not null;
                 var schema = new OpenApiSchema
                 {
-                    Type = JsonSchemaType.String,
-                    Pattern = parameter.Pattern,
-                    Format = parameter.Format,
-                    MaxLength = parameter.MaxLength,
+                    Type = integer ? JsonSchemaType.Integer : JsonSchemaType.String,
+                    Format = integer ? "int32" : parameter.Format,
+                    Pattern = integer ? null : parameter.Pattern,
+                    MaxLength = integer ? null : parameter.MaxLength,
+                    Minimum = parameter.Minimum?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Maximum = parameter.Maximum?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 };
                 if (parameter.Values is { } values)
                 {
