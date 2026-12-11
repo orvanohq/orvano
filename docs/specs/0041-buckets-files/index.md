@@ -275,7 +275,7 @@ Meter `Orvano.Storage`: `orvano.storage.uploads` (by outcome: `created`, `replac
 
 - **43**: rules per bucket (set like table rules), `StorageAccess.RulesOf`, the owner rule with `owner_id` set to the caller on a user's upload, list filtered by owner in SQL, `public` buckets readable by anyone, signed expiring URLs, and inline serving for safe types where it makes sense.
 - **44**: tus resumable uploads writing through the same `BlobWriter` checks and ending in the same insert; the SDKs pick the mode.
-- **45**: an S3 `IBlobStore` chosen by `Storage:Backend`; the sweep's `ListAsync` and the delete job already go through the interface.
+- **45**: an S3 `IBlobStore` chosen by `Storage:Backend`; the sweep's `ListAsync` and the delete job already go through the interface. Done: [spec 0047](../0047-s3-compatible-storage/index.md).
 - **46**: transforms read through `IBlobStore` and cache under `RootPath/cache`.
 - **47**: the `file` column stores a `fil_` ID; reading a row resolves a link through `file.get`.
 - **48**: the console uses `@orvano/management`'s `bucket` and `bucket_file` services.

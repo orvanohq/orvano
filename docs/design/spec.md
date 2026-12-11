@@ -71,7 +71,7 @@ The AI agent path is not a side door: MCP calls land in the same API modules and
 | `orvano-executor` | Builds and runs functions and Next.js sites in sandboxed containers; serves static site files | Talks to Docker through a restricted socket proxy (`docker-socket-proxy`), never the raw socket |
 | `postgres` | PostgreSQL 17, platform + tenant schemas | Bundled; or `DATABASE_URL` to an external one |
 | `valkey` (optional) | Pub/sub and shared cache | Only for multiple `orvano` instances |
-| `minio` (optional) | S3-compatible storage | Default is local disk volume |
+| `minio` (optional) | S3-compatible storage | Default is local disk volume. Not shipped in Compose: `ORVANO_STORAGE_BACKEND=s3` points `orvano` at a store you run or rent (spec 0047) |
 
 **Minimum server:** 2 vCPU, 4 GB RAM, Linux x64 or arm64, Docker Engine with Compose v2.
 

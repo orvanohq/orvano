@@ -1,0 +1,169 @@
+---
+title: S3 compatible storage
+description: Keep your uploaded files in AWS S3, Cloudflare R2, Backblaze B2 or your own S3 server instead of the server's disk, with nothing to change in your app.
+---
+
+By default Orvano keeps file bytes on your server's disk, in the `orvano-storage` volume. You can keep them in an S3 compatible bucket instead: AWS S3, Cloudflare R2, Backblaze B2, or an S3 server you run yourself, such as MinIO, Garage or SeaweedFS. It is a server setting only. Your app, the SDKs, the API, signed links, bucket rules and resumable uploads all work the same on both.
+
+Orvano streams every download itself and never hands out a link to the store, so your bucket stays private and the bucket rules keep deciding who reads what.
+
+## Set it up
+
+1. Make an empty bucket just for Orvano. Do not share it with anything else: once a day Orvano deletes bytes under `projects/` that no file names.
+2. Make a key that can use only that bucket (see [The key's rights](#the-keys-rights)).
+3. Add the settings to your `.env` and restart with `docker compose up -d --wait`.
+
+```dotenv
+ORVANO_STORAGE_BACKEND=s3
+ORVANO_S3_BUCKET=orvano-files
+ORVANO_S3_ACCESS_KEY_ID=...
+ORVANO_S3_SECRET_ACCESS_KEY=...
+# AWS: the region, and no endpoint.
+ORVANO_S3_REGION=eu-central-1
+# Anything else: the endpoint (see the examples below).
+# ORVANO_S3_ENDPOINT=https://s3.example.com
+```
+
+Orvano checks the bucket before it says it is ready: it writes, reads and deletes a small probe object, then writes `orvano-store.json` at the bucket root. If the store cannot be reached, the key lacks a right or the bucket does not exist, Orvano keeps trying for a minute, then stops and logs which setting to check and the store's error code (such as `AccessDenied` or `NoSuchBucket`). It never logs the key.
+
+If you already have files on disk, move them first: see [Move existing files](#move-existing-files).
+
+## The settings
+
+| `.env`                        | What it does                                                                                                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORVANO_STORAGE_BACKEND`      | `local` (the default, the volume) or `s3`                                                                                                                                   |
+| `ORVANO_S3_BUCKET`            | The bucket name. Required with `s3`                                                                                                                                         |
+| `ORVANO_S3_ENDPOINT`          | The store's address with no path, such as `https://s3.example.com`. Leave it empty for AWS                                                                                  |
+| `ORVANO_S3_REGION`            | The region. Required for AWS; for other stores the one they ask for, or empty                                                                                               |
+| `ORVANO_S3_ACCESS_KEY_ID`     | The key. Leave both key settings empty on AWS to use the server's own role (instance profile, container role or web identity)                                               |
+| `ORVANO_S3_SECRET_ACCESS_KEY` | The key's secret                                                                                                                                                            |
+| `ORVANO_S3_FORCE_PATH_STYLE`  | `true` sends requests to `endpoint/bucket`, `false` to `bucket.endpoint`. Empty picks `true` with an endpoint and `false` for AWS                                           |
+| `ORVANO_S3_ALLOW_HTTP`        | `true` allows an `http` endpoint that is not on the same machine. Use it only on a private network you trust: the key and your files cross it                               |
+| `ORVANO_S3_SHA256_CHECKSUMS`  | `true` (the default) sends each file's SHA-256 so the store refuses bytes that changed on the way. Set `false` for a store that refuses it; Orvano then sends MD5 checksums |
+
+An `http` endpoint on `localhost` or `127.0.0.1` is allowed without `ORVANO_S3_ALLOW_HTTP`.
+
+### Examples
+
+AWS S3:
+
+```dotenv
+ORVANO_STORAGE_BACKEND=s3
+ORVANO_S3_REGION=eu-central-1
+ORVANO_S3_BUCKET=orvano-files
+```
+
+Cloudflare R2 (your account ID is in the R2 dashboard):
+
+```dotenv
+ORVANO_STORAGE_BACKEND=s3
+ORVANO_S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+ORVANO_S3_REGION=auto
+ORVANO_S3_BUCKET=orvano-files
+```
+
+Backblaze B2 (the endpoint is on the bucket's page):
+
+```dotenv
+ORVANO_STORAGE_BACKEND=s3
+ORVANO_S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+ORVANO_S3_REGION=us-west-004
+ORVANO_S3_BUCKET=orvano-files
+```
+
+Your own S3 server on the same private network:
+
+```dotenv
+ORVANO_STORAGE_BACKEND=s3
+ORVANO_S3_ENDPOINT=http://minio.internal:9000
+ORVANO_S3_ALLOW_HTTP=true
+ORVANO_S3_BUCKET=orvano-files
+```
+
+## The key's rights
+
+Orvano needs to read, write, delete and list objects in its bucket, and to start, finish and cancel multipart uploads. It never sets an access list or a bucket policy. On AWS, this policy is enough:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
+      "Resource": "arn:aws:s3:::orvano-files"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Resource": "arn:aws:s3:::orvano-files/*"
+    }
+  ]
+}
+```
+
+On R2, make an API token with Object Read and Write on that bucket only. On B2, make an application key limited to that bucket with read and write access.
+
+## Abandoned multipart uploads
+
+Files larger than 100 MiB go to the store in parts. When a send fails, Orvano cancels its multipart upload, and once a day it cancels any under `projects/` older than a day. If the server stops at the wrong moment, parts can stay until then, and most stores charge for them. Add a lifecycle rule to the bucket as a second line of defence: on AWS, "Delete expired object delete markers or incomplete multipart uploads" after 1 day; R2 and B2 have the same rule under their bucket settings.
+
+## What stays on the server's disk
+
+The `orvano-storage` volume (`ORVANO_STORAGE_PATH`) is still needed with S3:
+
+- A one request upload is written there first, while Orvano checks its size, type and SHA-256, then sent to the bucket and removed.
+- A [resumable upload](/docs/storage/resumable-uploads/) keeps its chunks there until the last one arrives. Then Orvano sends the whole file to the bucket and removes the chunks.
+
+So the volume needs room for the uploads in flight, not for your files.
+
+## Backups
+
+Back up Postgres and the bucket together: Postgres knows the files and the bucket holds their bytes. Turning on versioning in the bucket protects you from a delete you did not mean.
+
+The bucket and the database belong to each other. Orvano makes an ID for the database at the first start and writes it into `orvano-store.json`, and it refuses to start when a bucket's marker names another database. Restoring the same database onto the same bucket works. A copy of the database (a staging server made from a backup, say) has the same ID, so Orvano cannot tell it apart: never point a copy at the live bucket, or deleting a file in the copy deletes the bytes the live server still needs. Copy the bucket too and point the copy there.
+
+## Move existing files
+
+The bytes have the same names on disk and in the bucket: `projects/<project>/<bucket>/<xx>/<blob>`. Moving them is a copy while Orvano is stopped. Uploads that were halfway through a resumable upload are not carried over; their clients start them again.
+
+From the volume to a bucket, with [rclone](https://rclone.org) in a container (find your volume's name with `docker volume ls`; it ends in `orvano-storage`):
+
+```bash
+docker compose stop orvano
+docker run --rm -v <your volume>:/data:ro \
+  -e RCLONE_CONFIG_DEST_TYPE=s3 -e RCLONE_CONFIG_DEST_PROVIDER=Other \
+  -e RCLONE_CONFIG_DEST_ENDPOINT=https://s3.example.com \
+  -e RCLONE_CONFIG_DEST_ACCESS_KEY_ID=... -e RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY=... \
+  rclone/rclone copy /data/projects dest:orvano-files/projects --exclude "/*/*/uploads/**"
+```
+
+Then set the S3 settings in `.env` and start again with `docker compose up -d --wait`. For AWS, set `RCLONE_CONFIG_DEST_PROVIDER=AWS` and `RCLONE_CONFIG_DEST_REGION` instead of the endpoint.
+
+From a bucket back to the volume, copy the other way, then give the files to the user Orvano runs as:
+
+```bash
+docker compose stop orvano
+docker run --rm -v <your volume>:/data -e RCLONE_CONFIG_SRC_TYPE=s3 ... \
+  rclone/rclone copy src:orvano-files/projects /data/projects
+docker run --rm -v <your volume>:/data alpine sh -c \
+  'chown -R 1654:1654 /data/projects && find /data/projects -type d -exec chmod 700 {} + && find /data/projects -type f -exec chmod 600 {} +'
+```
+
+Then set `ORVANO_STORAGE_BACKEND=local` and start again.
+
+### The check at every start
+
+At every start, on both backends, Orvano looks for the bytes of the five newest files. If there are files and none of them is in the store you configured, it stops and says so, naming the backend (`Storage:Backend`, your `ORVANO_STORAGE_BACKEND`) and the bucket or folder. That catches a move you forgot, or a typo in the bucket name, before anyone sees a missing file.
+
+If you know the bytes are gone for good and want to start anyway, set `Storage__AllowMissingFiles: "true"` under the `orvano` service's `environment` in a `compose.override.yaml`, start once, then remove it. It skips only this check, never the marker check.
+
+## Monitoring
+
+The `Orvano.Storage` meter counts every request to the store in `orvano.storage.s3.requests` (tags `operation` and `outcome`: `ok`, `not_found` or `error`) and times them in `orvano.storage.s3.duration` (seconds, tag `operation`). When the store fails, file requests answer `503` `storage.unavailable` and the log names the operation, the file's key and the store's error code.
