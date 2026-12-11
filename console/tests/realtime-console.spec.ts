@@ -288,6 +288,36 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
     });
   }
 
+  test("reading waits while the tab is hidden and goes on when it is visible", async ({
+    page,
+    api,
+  }) => {
+    api.set(Open, { status: 200, body: session });
+    api.set(Read, idle);
+    await page.goto(realtime);
+    await hydrated(page);
+    await live(page).getByRole("button", { name: "Start" }).click();
+    await expect.poll(() => api.sent(Read).length).toBeGreaterThan(1);
+
+    const setHidden = (hidden: boolean) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+    await setHidden(true);
+    // One read may already be on its way.
+    await page.waitForTimeout(250);
+    const reads = api.sent(Read).length;
+    await page.waitForTimeout(600);
+    expect(api.sent(Read)).toHaveLength(reads);
+
+    await setHidden(false);
+    await expect.poll(() => api.sent(Read).length).toBeGreaterThan(reads);
+  });
+
   test("keeps the newest 500 and says so", async ({ page, api }) => {
     api.set(Open, { status: 200, body: session });
     api.set(
