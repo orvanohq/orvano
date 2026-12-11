@@ -23,14 +23,18 @@ function lastBody(
 }
 
 test.describe("Settings (spec 0052, AC-18, AC-19)", () => {
-  test("Save sends only what changed and is off until something does", async ({
+  test("Save sends only what changed, is off until something does, and stays saved", async ({
     page,
     api,
   }) => {
     answerBucket(api);
     api.set(updateKey, {
       status: 200,
-      body: bucket("photos", { max_file_size: 10 * 1024 * 1024 }),
+      // The server's answer carries a new updated_at, as a real save does.
+      body: bucket("photos", {
+        max_file_size: 10 * 1024 * 1024,
+        updated_at: "2026-12-11T09:00:00.000000Z",
+      }),
     });
     await page.goto(storagePath("settings/", "&bucket=photos"));
     await hydrated(page);
@@ -47,6 +51,11 @@ test.describe("Settings (spec 0052, AC-18, AC-19)", () => {
       page.getByRole("status").filter({ hasText: "Settings saved." }),
     ).toBeVisible();
     expect(lastBody(api, updateKey)).toEqual({ max_file_size: 10485760 });
+    await expect(page.getByLabel("Max file size")).toHaveValue("10");
+    await expect(save).toBeDisabled();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Settings saved." }),
+    ).toBeVisible();
   });
 
   test("turning Public on asks first; turning it off says plain links stop", async ({

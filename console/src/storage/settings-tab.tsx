@@ -54,7 +54,7 @@ export function SettingsTab() {
       {(props) => (
         <div className="flex flex-col gap-6">
           {props.canChange ? (
-            <SettingsForm key={props.bucket.updated_at} {...props} />
+            <SettingsForm key={props.bucket.id} {...props} />
           ) : (
             <ReadOnlySettings bucket={props.bucket} />
           )}
@@ -120,6 +120,8 @@ function SettingsForm({ project, bucket }: BucketTabProps) {
           queryKey: browseBucketKey(project, bucket.name),
         });
       }
+      // The saved bucket becomes the form's base, so Save turns off and Reset goes back to it.
+      form.reset(valuesOf(next));
       setStatus("Settings saved.");
     } catch (error) {
       setMessage(
