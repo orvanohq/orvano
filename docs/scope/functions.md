@@ -4,10 +4,18 @@ User code in Node.js, Dart and .NET, built and run in sandboxed containers by th
 
 ## M5 (Phase 2: Core services)
 
-### 54. Function sandbox & executor · needs a decision · Beta
+### 54. Function sandbox & executor · in-progress · Beta
 The boundary around untrusted code, for both builds and runs. Sites reuse it in M8. A gap here hands over the server, so it gets the stricter tier.
 **Done when:** the executor builds and runs each function in its own container through the restricted socket proxy, never the raw socket; containers have CPU and memory limits, a read only root filesystem, no route to the platform network and an egress allowlist; warm containers are reused; gVisor can be turned on as extra hardening; tests prove a function cannot reach Postgres or the host.
-- [ ] Design it (spec): `/architect function sandbox & executor`
+Spec [0053](../specs/0053-function-sandbox-executor/index.md)
+- [x] Design it (spec): `/architect function sandbox & executor`
+- [ ] Build it: `/develop function sandbox & executor`
+  - [ ] Tracer bullet: wire types, Functions module and `executor status`, control API, Docker client, Compose and AppHost, one build, run and egress call end to end (AC-1 to AC-7, AC-10, AC-12, AC-13)
+  - [ ] Thicken runs, builds and egress: input rules, admission and eviction, failure outcomes, image delete, every egress rule, cleanup and purge (AC-3, AC-5 to AC-7, AC-11)
+  - [ ] Prove the wall: socket proxy allowlist, isolation and escape suites with positive controls, the gVisor CI job (AC-1, AC-4, AC-8 to AC-10)
+  - [ ] Close: metrics and the log scan, docs page, deploy README (AC-14, AC-15)
+- [ ] Verify it: `/check verify function sandbox & executor`
+- [ ] Test it: `/test function sandbox & executor` (Beta: escapes, limits, network isolation, timeouts, other projects unreachable)
 
 ### 55. Function runtimes & builds · needs a decision
 The three runtimes and the build path that turns source into a runnable image.
