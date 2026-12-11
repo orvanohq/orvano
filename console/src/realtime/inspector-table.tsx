@@ -37,7 +37,7 @@ export function InspectorTable({
   onOpen: (event: RealtimeInspectorEvent, opener: HTMLElement) => void;
 }) {
   return (
-    <TableScroll label="Live events">
+    <TableScroll label="Events, newest first" className="max-h-[36rem]">
       <Table>
         <caption className="sr-only">
           Live events of this project, newest first

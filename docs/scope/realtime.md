@@ -69,7 +69,7 @@ Spec [0050](../specs/0050-realtime-console/index.md) · code: `server/src/Module
   - [x] Stats from process memory and its MCP tool (AC-1, AC-2)
   - [x] Filters, gaps and limits, then the Beta suite: access, isolation, silence (AC-5, AC-7 to AC-11)
   - [x] Console Connections and Live events, contract, SDKs and the docs page (AC-12 to AC-15)
-- [ ] Verify it: `/check verify realtime console`
+- [x] Verify it: `/check verify realtime console`
 - [ ] Test it: `/test realtime console`
 
 ## Deferred

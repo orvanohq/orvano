@@ -332,6 +332,16 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
       live(page).getByText("Showing the newest 500 events."),
     ).toBeVisible();
     await expect(live(page).getByRole("row")).toHaveCount(501);
+    // The list scrolls in its own box under one landmark named apart from the section.
+    await expect(
+      page.getByRole("region", { name: "Live events", exact: true }),
+    ).toHaveCount(1);
+    const list = live(page).getByRole("region", {
+      name: "Events, newest first",
+    });
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+      true,
+    );
   });
 
   test("busy waits and retries, and an expired inspector offers Start again", async ({
