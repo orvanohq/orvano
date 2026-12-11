@@ -205,6 +205,68 @@ test.describe("browsing a bucket (spec 0052, AC-9, AC-10)", () => {
     expect(browses(api).some((p) => p.get("cursor") === "c1")).toBe(true);
   });
 
+  test("a folder of 1,000 files pages in by 100, keeps the selection across Load more, and selects all of them", async ({
+    page,
+    api,
+  }) => {
+    // covers: AC-3, AC-10, AC-19 (a large list in the console)
+    answerBucket(api);
+    const names = Array.from(
+      { length: 1000 },
+      (_, i) => `f${String(i).padStart(4, "0")}.txt`,
+    );
+    const pageOf = (n: number) =>
+      apiPage(
+        names
+          .slice(n * 100, n * 100 + 100)
+          .map((name) =>
+            fileEntry(storedFile(name, { mime_type: "text/plain" })),
+          ),
+        n < 9 ? `c${n + 1}` : null,
+      );
+    api.set(browseKey(), { status: 200, body: pageOf(0) });
+    for (let n = 1; n < 10; n++) {
+      api.set(`${browseKey()}?thumbnail=320&limit=100&cursor=c${n}`, {
+        status: 200,
+        body: pageOf(n),
+      });
+    }
+    await page.goto(filesPath());
+    await hydrated(page);
+    const rows = page
+      .getByRole("region", { name: "Files" })
+      .getByRole("row")
+      .filter({ has: page.getByRole("link") });
+    await expect(rows).toHaveCount(100);
+
+    // A selection made on the first page stays while more load.
+    await page
+      .getByRole("checkbox", { name: "Select every loaded file" })
+      .check();
+    await expect(page.getByText("100 files selected")).toBeVisible();
+    for (let n = 1; n < 10; n++) {
+      await page.getByRole("button", { name: "Load more" }).click();
+      await expect(rows).toHaveCount((n + 1) * 100);
+    }
+    await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText("100 files selected")).toBeVisible();
+    expect(new Set(browses(api).map((p) => p.get("cursor"))).size).toBe(10);
+
+    // Selecting all takes every loaded file, and the delete question names ten and counts the rest.
+    await page
+      .getByRole("checkbox", { name: "Select every loaded file" })
+      .check();
+    await expect(page.getByText("1000 files selected")).toBeVisible();
+    await page.getByRole("button", { name: "Delete selected" }).click();
+    const ask = page.getByRole("dialog", { name: "Delete 1000 files?" });
+    await expect(ask.getByRole("listitem")).toHaveCount(11);
+    await expect(ask.getByRole("listitem").last()).toHaveText("and 990 more");
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByText("1000 files selected")).toBeVisible();
+  });
+
   test("the empty bucket, the empty folder and no match have their own words", async ({
     page,
     api,

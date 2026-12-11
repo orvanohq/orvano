@@ -1,6 +1,13 @@
 import type { Locator } from "@playwright/test";
 
-import { expect, page as apiPage, problem, signedIn, test } from "./fixtures";
+import {
+  expect,
+  page as apiPage,
+  problem,
+  signedIn,
+  test,
+  unauthorized,
+} from "./fixtures";
 import { hydrated } from "./helpers";
 import {
   answerBucket,
@@ -603,6 +610,181 @@ test.describe("cancel, pause and resume (spec 0052, AC-16, AC-17)", () => {
     await hydrated(page);
     await page.locator('input[type="file"]').setInputFiles([bytes("a.txt", 1)]);
     await expect(row(page, "a.txt")).toContainText("No bucket named photos.");
+  });
+});
+
+/** Picks a file of `size` bytes with a fixed last modified time, so a second pick is the same file to resume (AC-17). */
+async function pickSameFile(
+  page: import("@playwright/test").Page,
+  name: string,
+  size: number,
+) {
+  await page.locator('input[type="file"]').evaluate(
+    (input: HTMLInputElement, { name, size }) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(
+        new File([new Uint8Array(size)], name, {
+          lastModified: 1_700_000_000_000,
+        }),
+      );
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    { name, size },
+  );
+}
+
+test.describe("upload failures (spec 0052, AC-15, AC-17)", () => {
+  test("a 401 in the middle of a tus upload opens sign in once, empties the queue and keeps the address to resume", async ({
+    page,
+    api,
+  }) => {
+    // covers: AC-15, AC-17
+    answerBucket(api);
+    const tus = new TusMock();
+    tus.hook = async (route, request) => {
+      if (request.method() === "PATCH" && tus.of("PATCH").length === 2) {
+        await route.fulfill({
+          status: 401,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            status: 401,
+            code: "auth.session_ended",
+            title: "",
+            detail: "The session ended.",
+            hint: "",
+          }),
+        });
+        return true;
+      }
+      return false;
+    };
+    await tus.install(page);
+    await page.goto(filesPath());
+    await hydrated(page);
+    const before = api.sent("GET /v1/account/session").length;
+    api.set("GET /v1/account/session", unauthorized);
+    await pickSameFile(page, "big.bin", 20 * MiB);
+
+    await expect(page).toHaveURL(/\/console\/sign-in\//);
+    await expect(page.getByRole("region", { name: "Uploads" })).toHaveCount(0);
+    // One read of the session learns it ended: no loop toward the rate limit.
+    expect(
+      api.sent("GET /v1/account/session").length - before,
+    ).toBeLessThanOrEqual(2);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("orvano.console.uploads"),
+      ),
+    ).toContain("upl_mock1");
+    expect(tus.of("DELETE")).toHaveLength(0);
+
+    // Signed in again, the same file on the same folder continues where the server stopped.
+    api.set("GET /v1/account/session", { status: 200, body: signedIn });
+    tus.appendDelay = 1500;
+    await page.goto(filesPath());
+    await hydrated(page);
+    await pickSameFile(page, "big.bin", 20 * MiB);
+    await expect(row(page, "big.bin")).toContainText("Resumed at 40%");
+    await expect(row(page, "big.bin")).toContainText("Done", {
+      timeout: 15_000,
+    });
+    expect(tus.of("POST")).toHaveLength(1);
+  });
+
+  test("a 403 during an upload fails it with the server's detail and reads the session again", async ({
+    page,
+    api,
+  }) => {
+    // covers: AC-15, AC-21
+    answerBucket(api);
+    const tus = new TusMock();
+    tus.hook = async (route, request) => {
+      if (request.method() === "POST") {
+        await route.fulfill({
+          status: 403,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            status: 403,
+            code: "auth.role_required",
+            title: "",
+            detail: "This needs the developer role.",
+            hint: "",
+          }),
+        });
+        return true;
+      }
+      return false;
+    };
+    await tus.install(page);
+    await page.goto(filesPath());
+    await hydrated(page);
+    const before = api.sent("GET /v1/account/session").length;
+    api.set("GET /v1/account/session", {
+      status: 200,
+      body: { ...signedIn, role: "viewer" },
+    });
+    await page.locator('input[type="file"]').setInputFiles([bytes("a.txt", 3)]);
+
+    await expect(row(page, "a.txt")).toContainText(
+      "This needs the developer role.",
+    );
+    await expect
+      .poll(() => api.sent("GET /v1/account/session").length)
+      .toBeGreaterThan(before);
+    await expect(
+      page.getByRole("button", { name: "Upload", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      row(page, "a.txt").getByRole("button", { name: "Retry a.txt" }),
+    ).toBeVisible();
+  });
+
+  test("a connection dropped in a chunk keeps what arrived, and the upload continues from the server's offset", async ({
+    page,
+    api,
+  }) => {
+    // covers: AC-15, AC-16
+    answerBucket(api);
+    const tus = new TusMock();
+    let dropped = false;
+    tus.hook = async (route, request, upload) => {
+      if (request.method() === "PATCH" && !dropped && upload) {
+        dropped = true;
+        // Half the chunk reached the server before the connection went.
+        upload.offset = 4 * MiB;
+        await route.abort("connectionreset");
+        return true;
+      }
+      return false;
+    };
+    await tus.install(page);
+    await page.goto(filesPath());
+    await hydrated(page);
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([bytes("big.bin", 11 * MiB)]);
+
+    const retry = row(page, "big.bin").getByRole("button", {
+      name: "Retry big.bin",
+    });
+    // The SDK may resume by itself; if it gives up, the tray offers Retry.
+    await expect(
+      row(page, "big.bin")
+        .getByText(/Done|Failed/)
+        .first(),
+    ).toBeVisible({ timeout: 15_000 });
+    if (await retry.isVisible()) {
+      await retry.click();
+    }
+    await expect(row(page, "big.bin")).toContainText("Done", {
+      timeout: 15_000,
+    });
+    expect(tus.of("POST")).toHaveLength(1);
+    const appends = tus.of("PATCH");
+    expect(appends.at(-1)!.headers["upload-offset"]).toBe(String(4 * MiB));
+    expect(appends.at(-1)!.bytes).toBe(7 * MiB);
+    expect(tus.uploads.get("upl_mock1")!.offset).toBe(11 * MiB);
   });
 });
 
