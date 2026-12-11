@@ -1,7 +1,7 @@
 # 0052. Storage console: a bucket area like the Database area, a folder browse endpoint with signed thumbnails, and resumable drag and drop uploads
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
