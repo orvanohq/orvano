@@ -151,7 +151,7 @@ export class MigrationService {
    * Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm.
    *
    * Needs the role developer.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.migration_expired`, `db.migration_failed`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.migration_expired`, `db.migration_failed`, `db.migration_invalid`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   apply(
     migrationId: MigrationId,
@@ -241,7 +241,7 @@ export class MigrationDryRun {
    * Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm.
    *
    * Needs the role developer.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.migration_expired`, `db.migration_failed`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.confirmation_required`, `db.migration_expired`, `db.migration_failed`, `db.migration_invalid`, `db.migration_not_found`, `db.migration_not_planned`, `db.plan_stale`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   apply(
     migrationId: MigrationId,

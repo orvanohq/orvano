@@ -194,6 +194,8 @@ export async function typing(
   posts.gt("owner_id", "usr_1");
   // @ts-expect-error: gt on json
   posts.gt("meta", "x");
+  // @ts-expect-error: gt on a file column (spec 0051: a file ID has no order)
+  posts.gt("cover", "fil_1");
   // @ts-expect-error: contains on a non text column
   posts.contains("views", "1");
   // @ts-expect-error: contains on an enum

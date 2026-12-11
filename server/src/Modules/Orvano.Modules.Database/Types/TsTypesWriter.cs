@@ -20,6 +20,9 @@ internal static class TsTypesWriter
         Line(text, "/** Any JSON value, as a `json` column holds it. */");
         Line(text, "export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };");
         Line(text);
+        Line(text, "/** A file column's value as a row answers it (spec 0051): `url` works with no credential until `expires_at`, or is `null`. */");
+        Line(text, "export type OrvanoFileLink = { id: string; url: string | null; expires_at: string | null };");
+        Line(text);
         Line(text, "/** The project's tables: pass it to `createClient<Database>(...)`. */");
         Line(text, "export type Database = {");
         if (model.Tables.Count == 0)
@@ -61,7 +64,7 @@ internal static class TsTypesWriter
     private static void WriteTable(StringBuilder text, TypeTable table)
     {
         Line(text, $"    {table.Name}: {{");
-        Members(text, "row", table.Columns.Select(c => $"{c.Name}: {TypeOf(c)}{(c.Nullable ? " | null" : "")};"));
+        Members(text, "row", table.Columns.Select(c => $"{c.Name}: {RowTypeOf(c)}{(c.Nullable ? " | null" : "")};"));
         Members(text, "insert", table.Insertable.Select(c =>
             $"{c.Name}{(c.InsertRequired ? "" : "?")}: {TypeOf(c)}{(c.Nullable ? " | null" : "")};"));
         Members(text, "update", table.Insertable.Select(c => $"{c.Name}?: {TypeOf(c)}{(c.Nullable ? " | null" : "")};"));
@@ -87,6 +90,9 @@ internal static class TsTypesWriter
 
         Line(text, "      };");
     }
+
+    /// <summary>A row answers a file column as its link object (spec 0051, AC-15); a write sends the <c>fil_</c> ID text.</summary>
+    private static string RowTypeOf(TypeColumn column) => column.Kind == TypeKind.File ? "OrvanoFileLink" : TypeOf(column);
 
     private static string TypeOf(TypeColumn column) => column.Kind switch
     {

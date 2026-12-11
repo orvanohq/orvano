@@ -114,7 +114,7 @@ internal static class DartTypesWriter
         {
             Line(text);
             Line(text, $"  /// `{table.Name}.{column.Name}`.");
-            Line(text, $"  final {DartType(column)}{(column.Nullable || column.Kind == TypeKind.Json ? "?" : "")} {column.RowMember};");
+            Line(text, $"  final {RowDartType(column)}{(column.Nullable || column.Kind == TypeKind.Json ? "?" : "")} {column.RowMember};");
         }
 
         foreach (var column in expansions)
@@ -130,7 +130,7 @@ internal static class DartTypesWriter
         Line(text, "  Map<String, Object?> toJson() => <String, Object?>{");
         foreach (var column in table.Columns)
         {
-            Line(text, $"        '{column.Name}': {Encode(column, column.RowMember, column.Nullable)},");
+            Line(text, $"        '{column.Name}': {EncodeRow(column)},");
         }
 
         foreach (var column in expansions)
@@ -246,9 +246,16 @@ internal static class DartTypesWriter
     {
         TypeKind.Text => ("OrvanoTextColumn", table.Row),
         TypeKind.Json => ("OrvanoColumn", $"{table.Row}, Object?"),
-        TypeKind.Boolean or TypeKind.OwnerId => ("OrvanoEqColumn", $"{table.Row}, {DartType(column)}"),
+        TypeKind.Boolean or TypeKind.OwnerId or TypeKind.File => ("OrvanoEqColumn", $"{table.Row}, {DartType(column)}"),
         _ => ("OrvanoCompareColumn", $"{table.Row}, {DartType(column)}"),
     };
+
+    /// <summary>A row's field: a file column reads as its link (spec 0051, AC-15), a write takes the <c>fil_</c> ID text.</summary>
+    private static string RowDartType(TypeColumn column) => column.Kind == TypeKind.File ? "OrvanoFileLink" : DartType(column);
+
+    private static string EncodeRow(TypeColumn column) => column.Kind == TypeKind.File
+        ? column.Nullable ? $"{column.RowMember}?.toJson()" : $"{column.RowMember}.toJson()"
+        : Encode(column, column.RowMember, column.Nullable);
 
     private static string DartType(TypeColumn column) => column.Kind switch
     {
@@ -270,6 +277,7 @@ internal static class DartTypesWriter
             TypeKind.Boolean => $"RowJson.boolean{orNull}({args})",
             TypeKind.Datetime => $"RowJson.dateTime{orNull}({args})",
             TypeKind.Json => column.Nullable ? $"json['{column.Name}']" : $"RowJson.value({args})",
+            TypeKind.File => $"RowJson.fileLink{orNull}({args})",
             TypeKind.Enum => column.Nullable
                 ? $"RowJson.stringOrNull({args}) as {column.EnumType}?"
                 : $"{column.EnumType}(RowJson.string({args}))",

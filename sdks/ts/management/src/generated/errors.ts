@@ -105,6 +105,8 @@ export type OrvanoErrorCode =
   | "db.column_not_found"
   /** Confirm what this migration drops */
   | "db.confirmation_required"
+  /** The file does not exist */
+  | "db.file_not_found"
   /** Too many open plans */
   | "db.limit_reached"
   /** The plan expired */

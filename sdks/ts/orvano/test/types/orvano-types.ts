@@ -3,6 +3,9 @@
 /** Any JSON value, as a `json` column holds it. */
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
+/** A file column's value as a row answers it (spec 0051): `url` works with no credential until `expires_at`, or is `null`. */
+export type OrvanoFileLink = { id: string; url: string | null; expires_at: string | null };
+
 /** The project's tables: pass it to `createClient<Database>(...)`. */
 export type Database = {
   tables: {
@@ -112,7 +115,7 @@ export type Database = {
         views: number;
         price: string | null;
         meta: Json | null;
-        cover: string | null;
+        cover: OrvanoFileLink | null;
         published_at: string | null;
         author_id: string | null;
         parent_id: string | null;

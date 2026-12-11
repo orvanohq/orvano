@@ -116,7 +116,7 @@ internal static class TypeNames
     private static bool IsVowel(char c) => c is 'a' or 'e' or 'i' or 'o' or 'u';
 
     /// <summary>The file's own top level names.</summary>
-    public static readonly string[] FileNames = ["Json", "Database", "Tables"];
+    public static readonly string[] FileNames = ["Json", "OrvanoFileLink", "Database", "Tables"];
 
     /// <summary>
     /// Every capitalized name the SDK packages declare (<c>orvano</c> on npm, <c>orvano</c> and <c>orvano_flutter</c> on
@@ -158,6 +158,9 @@ internal static class TypeNames
         // Spec 0041: the storage services and the upload seam.
         "BucketId", "FileDryRun", "FileId", "FileListParams", "FileMetadata", "FileService", "FormValue", "OrvanoForm", "OrvanoUpload",
         "ReplaceFileForm", "StoredFile", "UpdateFileRequest", "UploadFileForm",
+
+        // Spec 0051: a file column's link object.
+        "OrvanoFileLink",
 
         // Spec 0043: signed links.
         "FileSignUrlParams", "SignedFileUrl",

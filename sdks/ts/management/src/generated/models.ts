@@ -230,6 +230,8 @@ export type ColumnModel = {
   references: string | null;
   on_delete: OnDelete | (string & {}) | null;
   system: boolean;
+  bucket?: string | null;
+  on_row_delete?: OnRowDelete | (string & {}) | null;
 };
 
 export type ColumnType =
@@ -528,6 +530,8 @@ export type MigrationOperation = {
   values?: string[] | null;
   references?: string | null;
   on_delete?: string | null;
+  bucket?: string | null;
+  on_row_delete?: string | null;
   unique?: boolean | null;
   columns?: string[] | null;
   index?: string | null;
@@ -590,6 +594,8 @@ export type OAuthProvider = {
 };
 
 export type OnDelete = "restrict" | "cascade" | "set_null";
+
+export type OnRowDelete = "keep" | "delete";
 
 export type OrganizationId = `org_${string}`;
 
