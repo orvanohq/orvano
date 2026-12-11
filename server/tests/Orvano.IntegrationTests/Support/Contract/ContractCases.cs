@@ -482,6 +482,10 @@ public static class ContractCases
             ["room_rule.update"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/realtime/room_rules/chat", admin, project,
                 new { send = new[] { "label:staff" } }), ct),
             ["room_rule.delete"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/realtime/room_rules/chat", admin, project), ct),
+            // Spec 0050: the realtime console.
+            ["realtime_stats.get"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/realtime/stats", admin, project), ct),
+            ["realtime_inspector.open"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, InspectorTestSupport.OpenPath, admin, project), ct),
+            ["realtime_inspector.read"] = InspectorCaseAsync,
             ["sql_query.run"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/sql", admin, project,
                 new { sql = "SELECT 1 AS one, NULL::text AS nothing", max_rows = 10 }), ct),
             ["row.list"] = async (c, ct) => await RowCaseAsync(c, (key, project, row) => KeyTestSupport.WithKey(HttpMethod.Get, "/v1/db/posts?limit=1", key, project), ct),
@@ -646,6 +650,19 @@ public static class ContractCases
         await AuthTestSupport.JsonAsync(await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/realtime/room_rules", admin, project,
             new { prefix = "chat", join = RoomUsers }), ct), HttpStatusCode.Created, ct);
         return await c.Client.SendAsync(request(admin, project), ct);
+    }
+
+    /// <summary>An inspector opened before a row is created, then a read that answers that row's event (spec 0050).</summary>
+    private static async Task<HttpResponseMessage> InspectorCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Inspected", ct);
+        await c.Client.MigrateAsync(admin, project, DbTestSupport.CreateTable("posts"), DbTestSupport.AddColumn("posts", "title", "text"));
+        var (_, key) = await c.Client.CreateKeyAsync(admin, project, ct, [Wire.Api.ApiScopes.DatabaseWrite]);
+        var cursor = await c.Client.OpenInspectorAsync(admin, project);
+        await AuthTestSupport.JsonAsync(await c.Client.SendAsync(KeyTestSupport.WithKey(HttpMethod.Post, "/v1/db/posts", key, project, new { title = "Seen" }), ct), HttpStatusCode.Created, ct);
+        await c.Factory.Relay().RelayOnceAsync(ct);
+        return await c.Client.SendAsync(InspectorTestSupport.ReadRequest(admin, project, cursor, "limit=10"), ct);
     }
 
     /// <summary>A project with <c>posts</c> and one row, then the case's call with a full scope key (client) or the admin (twins).</summary>

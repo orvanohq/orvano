@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -78,10 +80,10 @@ internal static class InspectorEndpoints
     }
 
     private static async Task<Results<Ok<RealtimeInspectorPage>, ProblemResult>> ReadAsync(
-        [FromQuery(Name = "cursor")] string? cursor,
-        [FromQuery(Name = "limit")] string? limit,
-        [FromQuery(Name = "channel")] string? channel,
-        [FromQuery(Name = "types")] string? types,
+        [Description("The cursor realtime_inspector.open or the last read answered (ins_...).")][FromQuery(Name = "cursor"), Required] string? cursor,
+        [Description("The most events to answer: 1 to Realtime:InspectorMaxEvents (100 by default), which is also the default.")][FromQuery(Name = "limit")] int? limit,
+        [Description("Only events on this realtime channel: db.{table}, db.{table}.{row id}, storage.{bucket} or account.")][FromQuery(Name = "channel")] string? channel,
+        [Description("Only these event types, separated by commas, such as db.row.created,db.row.deleted.")][FromQuery(Name = "types")] string? types,
         HttpContext context,
         ITenantContext tenant,
         IKeyedHash hash,
@@ -96,15 +98,15 @@ internal static class InspectorEndpoints
         var query = context.Request.Query;
         var errors = new List<FieldError>();
         var max = settings.InspectorMaxEvents;
-        var count = max;
+        var count = limit ?? max;
         if (query["cursor"].Count != 1 || string.IsNullOrEmpty(cursor))
         {
             errors.Add(new FieldError("query", "cursor", "required", "cursor is required, once: the cursor realtime_inspector.open or the last read answered."));
         }
 
-        if (query["limit"].Count > 1 || (limit is not null && (!int.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out count) || count < 1 || count > max)))
+        if (count < 1 || count > max)
         {
-            errors.Add(new FieldError("query", "limit", "invalid_value", $"limit is a whole number from 1 to {max}, given once."));
+            errors.Add(new FieldError("query", "limit", "out_of_range", $"limit is 1 to {max}."));
         }
 
         ChannelName? channelName = null;

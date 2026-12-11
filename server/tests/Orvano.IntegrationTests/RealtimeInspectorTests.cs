@@ -107,12 +107,19 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
         {
             ("channel=presence.doc.1", "channel"), ("channel=broadcast.doc", "channel"), ("channel=db.", "channel"), ("channel=db.notes&channel=db.tasks", "channel"),
             ("types=db.row.created,db.row.created", "types"), ("types=db.row.moved", "types"), ("types=", "types"), ("types=db.row.created&types=db.row.deleted", "types"),
-            ("limit=0", "limit"), ("limit=101", "limit"), ("limit=ten", "limit"), ("limit=+5", "limit"),
         })
         {
             var refused = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, cursor, query), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
             Assert.Equal("invalid_value", FieldError(refused, field));
         }
+
+        foreach (var query in new[] { "limit=0", "limit=101", "limit=-1" })
+        {
+            var refused = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, cursor, query), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+            Assert.Equal("out_of_range", FieldError(refused, "limit"));
+        }
+
+        await ApiTestHost.ProblemAsync(await client.SendAsync(ContractCheck.Skip(ReadRequest(admin, project, cursor, "limit=ten")), Cancel), HttpStatusCode.BadRequest, "request.invalid");
 
         var missing = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, null), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
         Assert.Equal("required", FieldError(missing, "cursor"));

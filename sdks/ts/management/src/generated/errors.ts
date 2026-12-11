@@ -231,6 +231,12 @@ export type OrvanoErrorCode =
   | "realtime.filter_invalid"
   /** Different caller */
   | "realtime.identity_changed"
+  /** Inspector busy */
+  | "realtime.inspector_busy"
+  /** Inspector cursor not valid */
+  | "realtime.inspector_cursor_invalid"
+  /** Inspector session ended */
+  | "realtime.inspector_expired"
   /** Message not understood */
   | "realtime.message_invalid"
   /** Payload too large */
