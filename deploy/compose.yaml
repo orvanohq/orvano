@@ -83,6 +83,18 @@ services:
       Auth__OAuth__CallbackBaseUrl: ${ORVANO_OAUTH_CALLBACK_BASE_URL:-}
       # Uploaded files (spec 0041). The volume below is mounted at the default; change both together.
       Storage__RootPath: ${ORVANO_STORAGE_PATH:-/var/lib/orvano/storage}
+      # Keep file bytes in an S3 compatible bucket instead of the volume (spec 0047): set the backend to s3 and the
+      # bucket, plus the endpoint for anything but AWS. The volume still holds staged writes and unfinished uploads.
+      # https://orvano.dev/docs/storage/s3/
+      Storage__Backend: ${ORVANO_STORAGE_BACKEND:-local}
+      Storage__S3__ServiceUrl: ${ORVANO_S3_ENDPOINT:-}
+      Storage__S3__Region: ${ORVANO_S3_REGION:-}
+      Storage__S3__Bucket: ${ORVANO_S3_BUCKET:-}
+      Storage__S3__AccessKeyId: ${ORVANO_S3_ACCESS_KEY_ID:-}
+      Storage__S3__SecretAccessKey: ${ORVANO_S3_SECRET_ACCESS_KEY:-}
+      Storage__S3__ForcePathStyle: ${ORVANO_S3_FORCE_PATH_STYLE:-}
+      Storage__S3__AllowHttp: ${ORVANO_S3_ALLOW_HTTP:-false}
+      Storage__S3__Sha256Checksums: ${ORVANO_S3_SHA256_CHECKSUMS:-true}
     volumes:
       - orvano-storage:/var/lib/orvano/storage
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in

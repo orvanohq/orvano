@@ -178,7 +178,7 @@ internal sealed partial class StoreCheck(
             }
         }
 
-        throw Stop($"The bytes of this database's {sample.Count} newest files are not in {blobs.Location} (Storage:Backend is {options.Value.Backend}). "
+        throw Stop($"The bytes of this database's {sample.Count} newest files are not in {blobs.Location}, and Storage:Backend is {options.Value.Backend}. "
             + $"If the files live in another store, point the settings at it, or copy them over first: {MoveGuide}. "
             + "If you know the bytes are gone, set Storage:AllowMissingFiles to true to start anyway.");
     }
@@ -209,7 +209,7 @@ internal sealed partial class StoreCheck(
 
     private readonly record struct StoreIdentity(Guid Id, DateTimeOffset CreatedAt);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "The file store did not pass its probe (attempt {Attempt}): {Reason}; trying again")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "The file store did not pass its probe (attempt {Attempt}), trying again: {Reason}")]
     private static partial void LogProbeRetry(ILogger logger, int attempt, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Wrote the store marker {Key} for store identity {Identity}")]
