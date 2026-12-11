@@ -1,7 +1,7 @@
 # 0054. Email sending and topics: trusted callers send to users and topics, users manage their own subscriptions, every topic email carries a one click unsubscribe, and a project can bring its own SMTP
 
 **Date**: 2026-12-11
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
