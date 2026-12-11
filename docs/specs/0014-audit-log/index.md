@@ -11,6 +11,8 @@
 
 > Amended 2026-12-09 by [spec 0039](../0039-read-only-sql-console/index.md): a new audit only action, `sql_query.ran` (target type `project`), one row per SQL console run with the text cut at 2,000 code points, the outcome, the SQLSTATE, the row count and the time; it has no event, like the sign in failure row, and is written fail closed.
 
+> Amended 2026-12-10 by [spec 0050](../0050-realtime-console/index.md): a new audit only action, `realtime_inspector.opened` (target type `project`, `diff` after `{expires_at}`), one row per start of the live event inspector, written fail closed with no event, like `sql_query.ran`; `AuditCoverage` needs no probe entry for it.
+
 ## Summary
 
 Every change in Orvano already writes an audit row (who did what, to what, from where and when). This spec makes those rows trustworthy and readable: the database itself refuses to edit or remove them, an admin can list and filter them through the API and on the Audit log page, and a self hoster may switch on a retention time after which old rows are trimmed (never anything younger than 90 days). A check in every test host fails the build when a feature writes an event without its audit row. For building, this means triggers, a check, seven indexes and two functions (a guard and a trim) on the existing table, a small `Audit/` folder in `Orvano.Infrastructure` with two read endpoints and one job, and the console page.

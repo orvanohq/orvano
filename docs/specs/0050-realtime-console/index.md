@@ -191,6 +191,9 @@ The Realtime page keeps `PageHeader`, then **Connections** (a row of stat tiles 
 
 ## Build plan
 
+Manual checks: [verify.md](verify.md).
+
+
 1. The thread: `realtime_inspector.open` (cursor, audit row) and `realtime_inspector.read` (window read, `InspectBody`, channels) with no filters, the options and errors, one integration test with a row event end to end, satisfies **AC-3**, **AC-4**, **AC-6**
 2. Stats: `realtime_stats.get` from the registry with its MCP tool and tests over real sockets, satisfies **AC-1**, **AC-2**
 3. Filters, gaps and limits: channel and type filters, the gap answer, scan, byte and limit bounds, `InspectorGate`, the read timeout, satisfies **AC-5**, **AC-7**, **AC-8**

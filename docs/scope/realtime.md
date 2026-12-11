@@ -62,13 +62,13 @@ Spec [0048](../specs/0048-realtime-sdks/index.md) · code `sdks/ts/orvano/src/co
 ### 53. Realtime console · in-progress · Beta
 A window into what is flowing right now. The inspector is an operator view that passes rules, so a leak here shows data to the wrong role: it gets the stricter tier.
 **Done when:** the console shows a live event inspector and the active connection count.
-Spec [0050](../specs/0050-realtime-console/index.md)
+Spec [0050](../specs/0050-realtime-console/index.md) · code: `server/src/Modules/Orvano.Modules.Realtime/Inspector/`, `Stats/`, `console/src/realtime/`
 - [x] Design it (spec): `/architect realtime console`
-- [ ] Build it: `/develop realtime console`
-  - [ ] The thread: open with its audit row, the signed cursor, the window read with the socket's bodies (AC-3, AC-4, AC-6)
-  - [ ] Stats from process memory and its MCP tool (AC-1, AC-2)
-  - [ ] Filters, gaps and limits, then the Beta suite: access, isolation, silence (AC-5, AC-7 to AC-11)
-  - [ ] Console Connections and Live events, contract, SDKs and the docs page (AC-12 to AC-15)
+- [x] Build it: `/develop realtime console`
+  - [x] The thread: open with its audit row, the signed cursor, the window read with the socket's bodies (AC-3, AC-4, AC-6)
+  - [x] Stats from process memory and its MCP tool (AC-1, AC-2)
+  - [x] Filters, gaps and limits, then the Beta suite: access, isolation, silence (AC-5, AC-7 to AC-11)
+  - [x] Console Connections and Live events, contract, SDKs and the docs page (AC-12 to AC-15)
 - [ ] Verify it: `/check verify realtime console`
 - [ ] Test it: `/test realtime console`
 
