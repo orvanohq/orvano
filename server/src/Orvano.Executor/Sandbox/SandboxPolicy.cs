@@ -48,23 +48,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
     public ContainerCreateBody Container(ContainerPlan plan)
     {
         var s = Settings;
-        var proxy = $"http://{plan.ProxyAddress}:{s.Egress.Port.ToString(CultureInfo.InvariantCulture)}";
-        var env = new List<string>
-        {
-            $"PORT={AppPort.ToString(CultureInfo.InvariantCulture)}",
-            $"HTTP_PROXY={proxy}",
-            $"HTTPS_PROXY={proxy}",
-            $"http_proxy={proxy}",
-            $"https_proxy={proxy}",
-            "NO_PROXY=",
-            "no_proxy=",
-            "ORVANO_SANDBOX=1",
-        };
-        if (plan.Kind == SandboxKind.Build)
-        {
-            env.Add("HOME=/tmp");
-        }
-
+        var env = FixedEnv(plan);
         foreach (var (name, value) in plan.Env ?? new Dictionary<string, string>())
         {
             env.Add($"{name}={value}");
@@ -114,6 +98,29 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         return body;
     }
 
+    /// <summary>The variables the sandbox sets itself, in order, before the function's own.</summary>
+    private List<string> FixedEnv(ContainerPlan plan)
+    {
+        var proxy = $"http://{plan.ProxyAddress}:{Settings.Egress.Port.ToString(CultureInfo.InvariantCulture)}";
+        var env = new List<string>
+        {
+            $"PORT={AppPort.ToString(CultureInfo.InvariantCulture)}",
+            $"HTTP_PROXY={proxy}",
+            $"HTTPS_PROXY={proxy}",
+            $"http_proxy={proxy}",
+            $"https_proxy={proxy}",
+            "NO_PROXY=",
+            "no_proxy=",
+            "ORVANO_SANDBOX=1",
+        };
+        if (plan.Kind == SandboxKind.Build)
+        {
+            env.Add("HOME=/tmp");
+        }
+
+        return env;
+    }
+
     /// <summary>Refuses any body that is not exactly the shape <see cref="Container"/> builds for this plan.</summary>
     public void Check(ContainerCreateBody body, ContainerPlan plan)
     {
@@ -128,6 +135,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         Require(body.Hostname == "sandbox", "Hostname");
         Require(body.WorkingDir == (build ? "/workspace" : null), "WorkingDir");
         Require(body.Entrypoint is [""], "Entrypoint");
+        Require(body.Cmd is not null && body.Cmd.SequenceEqual(plan.Cmd, StringComparer.Ordinal), "Cmd");
         Require(!body.AttachStdin && !body.AttachStdout && !body.AttachStderr && !body.Tty && !body.OpenStdin && !body.NetworkDisabled, "attach and tty");
         Require(body.Labels is { Count: 3 } labels
                 && labels.GetValueOrDefault(Naming.SandboxLabel) == (build ? "build" : "run")
@@ -203,21 +211,18 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
             "network Labels");
     }
 
-    private static bool EnvIsSafe(List<string> env, ContainerPlan plan)
+    private bool EnvIsSafe(List<string> env, ContainerPlan plan)
     {
-        var expected = 8 + (plan.Kind == SandboxKind.Build ? 1 : 0) + (plan.Env?.Count ?? 0);
-        if (env.Count != expected)
+        // Exactly the fixed variables, values included, then the function's own, none of them reserved or repeated.
+        var fixedEnv = FixedEnv(plan);
+        var own = plan.Env ?? new Dictionary<string, string>();
+        if (env.Count != fixedEnv.Count + own.Count || !env.Take(fixedEnv.Count).SequenceEqual(fixedEnv, StringComparer.Ordinal))
         {
             return false;
         }
 
-        // The fixed variables come first; the function's own variables after them, none of them reserved.
         var names = env.Select(e => e[..Math.Max(0, e.IndexOf('=', StringComparison.Ordinal))]).ToList();
-        var fixedNames = names.Take(expected - (plan.Env?.Count ?? 0));
-        var ownNames = names.Skip(expected - (plan.Env?.Count ?? 0));
-        string[] required = ["PORT", "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy", "ORVANO_SANDBOX"];
-        return fixedNames.Take(8).SequenceEqual(required)
-               && ownNames.All(n => n.Length > 0 && !IsReservedEnv(n))
+        return names.Skip(fixedEnv.Count).All(n => n.Length > 0 && !IsReservedEnv(n))
                && names.Distinct(StringComparer.Ordinal).Count() == names.Count;
     }
 
