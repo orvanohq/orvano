@@ -127,12 +127,13 @@ try
     await app.RunAsync();
 }
 #pragma warning disable CA1031 // Every failure out of the host is fatal: it has been logged, so only the exit code is left.
-catch (Exception)
+catch (Exception) when (System.Reflection.Assembly.GetEntryAssembly() == typeof(Program).Assembly)
 #pragma warning restore CA1031
 {
     // A startup failure, such as a setting that fails validation, leaves the host after it has logged it ("Hosting
     // failed to start"). Left unhandled, the runtime would abort with SIGABRT, which the kernel never delivers to a
     // container's PID 1 that has no handler for it: the process would spin at full CPU instead of exiting.
+    // Only in its own process: under WebApplicationFactory the exception is how the factory learns that startup failed.
     return 1;
 }
 
