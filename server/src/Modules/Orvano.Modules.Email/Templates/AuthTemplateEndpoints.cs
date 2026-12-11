@@ -50,7 +50,7 @@ internal sealed record AuthTemplateBody(string Kind, string Subject, string Html
 
 /// <summary>The project's four auth email templates.</summary>
 /// <param name="Templates">The four, in the order <c>verification</c>, <c>magic_link</c>, <c>passcode</c>, <c>password_reset</c>.</param>
-/// <param name="SmtpConfigured">Whether the instance has SMTP settings. Without them no auth email can be sent.</param>
+/// <param name="SmtpConfigured">Whether the project or the instance has SMTP settings (spec 0054, AC-22). Without them no auth email can be sent.</param>
 internal sealed record AuthTemplateListBody(IReadOnlyList<AuthTemplateBody> Templates, bool SmtpConfigured);
 
 /// <summary>The fields to change. The first edit copies any field not sent from the built in default.</summary>

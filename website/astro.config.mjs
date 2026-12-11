@@ -53,6 +53,8 @@ export default defineConfig({
             { slug: "docs/start/audit-log" },
             { slug: "docs/start/email" },
             { slug: "docs/start/account-emails" },
+            { slug: "docs/email/sending" },
+            { slug: "docs/email/topics" },
           ],
         },
         {

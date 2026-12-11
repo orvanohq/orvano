@@ -44,6 +44,9 @@ orvano.WithEnvironment("Auth__AllowedOrigins__0", console.GetEndpoint("http"));
 // Every link orvano makes (invite and reset links, spec 0024) starts with its public URL: here the console dev server.
 orvano.WithEnvironment("Api__PublicUrl", console.GetEndpoint("http"));
 
+// A project's own SMTP settings refuse private hosts (spec 0054, AC-21); the dev Mailpit is on localhost.
+orvano.WithEnvironment("Email__Smtp__AllowPrivateHosts", "true");
+
 // Mailpit catches every email orvano sends (spec 0017); its web UI shows them. It is not wired into orvano: SMTP lives
 // in the database, so save host localhost, port 1025, security none in the console's Instance settings, Email. The tag
 // matches the tests' MailpitContainer.

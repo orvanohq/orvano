@@ -56,7 +56,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
                 "core.event_log_state:SELECT", "core.events:SELECT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE",
                 "core.jobs:DELETE,INSERT,SELECT,UPDATE", "core.outbox_events:INSERT", "core.schedules:DELETE,INSERT,SELECT,UPDATE",
                 "db_meta.migrations:DELETE,INSERT,SELECT,UPDATE", "db_meta.schemas:DELETE,INSERT,SELECT,UPDATE",
-                "email.account_messages:DELETE,INSERT,SELECT,UPDATE", "email.auth_templates:DELETE,INSERT,SELECT,UPDATE", "email.messages:DELETE,INSERT,SELECT,UPDATE", "email.smtp_settings:DELETE,INSERT,SELECT,UPDATE",
+                "email.account_messages:DELETE,INSERT,SELECT,UPDATE", "email.auth_templates:DELETE,INSERT,SELECT,UPDATE", "email.messages:DELETE,INSERT,SELECT,UPDATE", "email.project_smtp_settings:DELETE,INSERT,SELECT,UPDATE", "email.sends:DELETE,INSERT,SELECT,UPDATE", "email.smtp_settings:DELETE,INSERT,SELECT,UPDATE", "email.topic_subscriptions:DELETE,INSERT,SELECT,UPDATE", "email.topics:DELETE,INSERT,SELECT,UPDATE",
                 "projects.api_keys:DELETE,INSERT,SELECT,UPDATE", "projects.members:DELETE,INSERT,SELECT,UPDATE", "projects.organizations:DELETE,INSERT,SELECT,UPDATE", "projects.platforms:DELETE,INSERT,SELECT,UPDATE",
                 "projects.projects:DELETE,INSERT,SELECT,UPDATE", "realtime.room_rules:DELETE,INSERT,SELECT,UPDATE",
                 "storage.buckets:DELETE,INSERT,SELECT,UPDATE", "storage.files:DELETE,INSERT,SELECT,UPDATE",

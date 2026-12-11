@@ -1,0 +1,62 @@
+---
+title: Sending email
+description: Send email to your project's users from your backend or the console, to a list of users or to everyone on a topic, through your own SMTP server.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Orvano can email your project's users for you: a receipt to one user, a note to a handful, or news to everyone on a [topic](/docs/email/topics/). You write the subject and the text (and HTML, if you like), Orvano fills in each user's address, sends one email per user in the background and tells you how each went.
+
+Only your backend and your team can send. An app signed in as a user never can, so nobody can use your project to send spam.
+
+## Before you send
+
+Orvano needs an SMTP server to hand the email to. A project uses its own SMTP settings when it has them, else the instance's (see [Email](/docs/start/email/)):
+
+- **Project settings**: the console's **Email** page, **SMTP** tab. An admin enters the host, port, security, sign in and the sender address. The sender name defaults to the project's name.
+- **Instance settings**: **Instance settings**, **Email**, shared by every project that has none of its own.
+
+A project's own SMTP host must be on the public internet: Orvano refuses hosts that resolve to a private, loopback or link local address, so a project member cannot make your server connect inside your network. When you test against a local mail catcher, set `Email:Smtp:AllowPrivateHosts` to `true`.
+
+With project settings, sign up, password reset and passwordless emails for that project go through them too.
+
+## Send from your backend
+
+A server key with `email.write` sends with `POST /v1/emails`. Give exactly one of:
+
+- `user_ids`: 1 to 500 of the project's users. Use this for mail the user expects, like a receipt. It ignores topics and opt outs.
+- `topic`: a topic's key. The email goes to everyone subscribed when you send, and each email carries an unsubscribe link.
+
+<Sample file="typescript/send-topic-email.ts" />
+
+The subject (one line, up to 200 characters), the text (required) and the HTML (optional) may use these variables:
+
+| Variable              | What it holds                                              |
+| --------------------- | ---------------------------------------------------------- |
+| `{{app_name}}`        | The project's name                                         |
+| `{{email}}`           | The recipient's address                                    |
+| `{{topic_name}}`      | The topic's name, in a topic send only                     |
+| `{{unsubscribe_url}}` | The recipient's own unsubscribe link, in a topic send only |
+
+Any other name is refused before anything is sent. Without `html` the email is text only. `reply_to` sets where replies go.
+
+## Follow a send
+
+A send answers at once with `status: queued`. Orvano then makes one email per recipient (the fan out), and sends them a few at a time, so a large send never holds up sign in emails. `GET /v1/emails/{send_id}` shows where it stands:
+
+- `status`: `queued` until the fan out is done, then `sending` while any email waits, then `done`.
+- `recipients`: `estimated` (counted when you sent), and `queued`, `sent`, `failed` and `skipped`.
+
+A user who is blocked, has no email address or was deleted is skipped, and so is a topic subscriber who leaves before their email goes out. A failed email is tried again with growing waits for up to 24 hours, then marked failed with the mail server's last answer. The console's **Auth**, **Emails** list shows only sign in emails; each send's emails show under its row on the **Email** page.
+
+## The daily limit
+
+Each project may send to at most 10,000 recipients in any 24 hours (`Email:Sending:DailyRecipientLimit`). A send that would pass it answers `429` `email.send_limit_reached` and says when room frees up. Skipped recipients still count, so the limit holds however a send turns out.
+
+## From the console
+
+The **Email** page, **Send** tab, sends the same way: pick users by email or a topic, write the subject and text, preview the HTML, and confirm. **Recent sends** lists each send with its counts. Developers and admins can send; viewers see everything read only.
+
+## Agents
+
+An [agent token](/docs/start/agent-tokens/) with `email.write` may only dry run a send (`Orvano-Dry-Run: true`): it learns whether the send would work and to how many people, but a real send answers `403` `agent.approval_required`. A person or your backend sends.

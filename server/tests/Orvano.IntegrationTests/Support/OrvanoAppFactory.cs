@@ -284,6 +284,13 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Storage:AllowMissingFiles", "true");
         }
 
+        // Spec 0054: project SMTP settings point at a Mailpit on a loopback or private address, so the private host
+        // guard is off unless a test turns it on.
+        if (!given.ContainsKey("Email:Smtp:AllowPrivateHosts"))
+        {
+            builder.UseSetting("Email:Smtp:AllowPrivateHosts", "true");
+        }
+
         if (given.TryGetValue("Storage:Backend", out var backend))
         {
             S3Bucket = backend == "s3" && given.TryGetValue("Storage:S3:Bucket", out var bucket) ? bucket : null;

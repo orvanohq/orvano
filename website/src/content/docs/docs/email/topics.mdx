@@ -1,0 +1,46 @@
+---
+title: Email topics
+description: Let your users choose which email they get with topics they subscribe to, an unsubscribe link in every topic email, and opt outs your backend cannot undo.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A topic is a list your users can be on, such as `news` or `product-updates`. You [send to a topic](/docs/email/sending/), and Orvano emails everyone subscribed at that moment, with an unsubscribe link in each email.
+
+## Make a topic
+
+On the console's **Email** page, **Topics** tab, or from your backend with `POST /v1/topics`:
+
+- `key`: lowercase letters, digits, `_` and `-`, starting with a letter or digit. It never changes.
+- `name`: what your users see, up to 100 characters.
+- `description`: optional, up to 500 characters.
+- `self_service`: whether users may subscribe themselves (on by default). Turn it off for a list only your backend puts people on.
+
+A project holds up to 100 topics (`Email:Topics:MaxPerProject`). Deleting a topic deletes every subscription it had, opt outs included, and emails still waiting for it are skipped.
+
+## Who is on a topic
+
+Each user is on a topic in one of two states: **subscribed**, or **opted out** (the user said no). A user with neither is simply not on it.
+
+- **The user** subscribes to a self service topic and leaves any topic they are on, from your app.
+- **Your backend** subscribes a user with `POST /v1/topics/{topic}/subscribers` and takes them off with `DELETE`. It cannot subscribe a user who opted out (`409` `email.subscriber_opted_out`), and taking someone off keeps an opt out on record.
+- **The unsubscribe link** in a topic email opts the user out.
+
+So once a user says no, only they can say yes again. The console lists each topic's subscribers with their email and lets developers take someone off; it never adds anyone.
+
+## In your app
+
+A signed in user reads and changes their own topics. The list holds every self service topic plus any other topic the user is on:
+
+<Sample file="dart/email_topics.dart" />
+
+In TypeScript the same calls are `orvano.emailSubscription.list()`, `subscribe({ topic })` and `unsubscribe(topic)`. Only a signed in user may call them; a key, an agent or a guest gets `403`.
+
+## The unsubscribe link
+
+Every topic email carries the user's own link, in two places:
+
+- A line at the end of the text and the HTML: "You get this email because you subscribed to ... Unsubscribe: ...". Put `{{unsubscribe_url}}` in your text or HTML to place the link yourself; that part then gets no footer.
+- The `List-Unsubscribe` and `List-Unsubscribe-Post` headers, so mail apps show their own unsubscribe button, which works in one click.
+
+The link opens a page in your console, at `/console/unsubscribe/`, that shows the project and the topic and asks the user to confirm. Opening it changes nothing, so a link scanner cannot unsubscribe anyone. The link holds no address, never expires, and works only for its user and topic. It stops working when the topic or the user is deleted, or when you rotate the instance's master key.

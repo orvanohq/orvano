@@ -5,7 +5,7 @@
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018 and AC-15 of spec 0021. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021 and AC-28 of spec 0054. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
@@ -580,6 +580,36 @@ link_token="$(mail_text_to "$link_email" | grep -oE 'orvano_token=ore_[0-9a-z]{4
   || fail "the magic link sign in did not answer 201: $(cat "$WORK/api.body")"
 [[ "$(jq -r '.session.sign_in_method' "$WORK/api.body")" == magic_link ]] || fail "the magic link session has the wrong method: $(cat "$WORK/api.body")"
 pass "passcode -> 202, the code from Mailpit, sign in -> 201; magic link -> 202, the link from Mailpit, sign in -> 201"
+
+# Spec 0054, AC-28: with a key holding auth.write, email.read and email.write, make a topic, subscribe a new user, send
+# to the topic and find the email in Mailpit with its List-Unsubscribe header on the public URL; then the one click
+# POST to that link through Caddy opts the user out.
+[[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke email","scopes":["auth.write","email.read","email.write"]}')" == 201 ]] \
+  || fail "the email key create did not answer 201: $(cat "$WORK/api.body")"
+email_key_headers=(-H "Authorization: Bearer $(jq -r .secret "$WORK/api.body")" -H 'Content-Type: application/json')
+topic_email="topic-smoke@users.example.com"
+[[ "$(api POST /v1/topics "${email_key_headers[@]}" -d '{"key":"news","name":"Smoke news"}')" == 201 ]] \
+  || fail "the topic create did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/users "${email_key_headers[@]}" -d "$(jq -nc --arg e "$topic_email" '{email:$e}')")" == 201 ]] \
+  || fail "the topic user create did not answer 201: $(cat "$WORK/api.body")"
+topic_user="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST /v1/topics/news/subscribers "${email_key_headers[@]}" -d "$(jq -nc --arg u "$topic_user" '{user_id:$u}')")" == 200 ]] \
+  || fail "the subscriber add did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/emails "${email_key_headers[@]}" -d '{"topic":"news","subject":"{{topic_name}}","text":"Hello from the smoke test."}')" == 201 ]] \
+  || fail "the topic send did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r .recipients.estimated "$WORK/api.body")" == 1 ]] || fail "the topic send does not count one recipient: $(cat "$WORK/api.body")"
+topic_arrived() { [[ -n "$(mail_text_to "$topic_email")" ]]; }
+poll_until 30000 "the topic email in Mailpit" topic_arrived
+topic_mail_id="$(mailpit_api /api/v1/messages 2>/dev/null | jq -r --arg e "$topic_email" '[.messages[] | select(.To[].Address == $e) | .ID] | first // ""')"
+unsubscribe_url="$(mailpit_api "/api/v1/message/$topic_mail_id/headers" | jq -r '."List-Unsubscribe"[0] // ""' | tr -d '<>')"
+[[ "$unsubscribe_url" =~ ^https://localhost/v1/email/unsubscribe\?token=[A-Za-z0-9_-]{107}$ ]] \
+  || fail "the topic email has no List-Unsubscribe link on https://localhost: '$unsubscribe_url'"
+[[ "$(mailpit_api "/api/v1/message/$topic_mail_id/headers" | jq -r '."List-Unsubscribe-Post"[0] // ""')" == List-Unsubscribe=One-Click ]] \
+  || fail "the topic email has no List-Unsubscribe-Post header"
+[[ "$(api POST "${unsubscribe_url#https://localhost}" -H 'Content-Type: application/x-www-form-urlencoded' -d 'List-Unsubscribe=One-Click')" == 200 \
+  && "$(jq -r .subscribed "$WORK/api.body")" == false ]] || fail "the one click unsubscribe did not opt out: $(cat "$WORK/api.body")"
+pass "POST /v1/topics and /v1/emails -> 201, the topic email in Mailpit carries List-Unsubscribe, and its one click POST -> 200 unsubscribed"
 
 # Spec 0024, AC-21: invite with email and find the link in Mailpit, starting with the stack's public URL.
 emailed_invite="emailed-invite@orvano.example.com"
