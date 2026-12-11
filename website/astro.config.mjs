@@ -73,6 +73,7 @@ export default defineConfig({
             { slug: "docs/storage/permissions" },
             { slug: "docs/storage/resumable-uploads" },
             { slug: "docs/storage/transforms" },
+            { slug: "docs/storage/file-columns" },
             { slug: "docs/storage/s3" },
           ],
         },

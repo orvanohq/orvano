@@ -29,17 +29,20 @@ Console members reach the same rows through `/v1/db/tables/{table}/rows` (the ta
 
 ## Values
 
-| Column type                | You read                           | You send                                 |
-| -------------------------- | ---------------------------------- | ---------------------------------------- |
-| `text`, `enum`             | a string                           | a string (an `enum` value from its list) |
-| `integer`                  | a number                           | a whole number within 64 bits            |
-| `decimal`                  | a string, exact, such as `"12.50"` | a string or a number                     |
-| `boolean`                  | `true` or `false`                  | a boolean                                |
-| `datetime`                 | UTC with six fraction digits       | ISO 8601 with an offset or `Z`           |
-| `json`                     | the JSON value                     | any JSON value, nested at most 32 deep   |
-| `relation`, `file`, `id`   | a lowercase UUID                   | a UUID in any case                       |
-| `owner_id`                 | a `usr_` ID or `null`              | only with a key or as a member           |
-| `created_at`, `updated_at` | as `datetime`                      | never                                    |
+| Column type                | You read                            | You send                                 |
+| -------------------------- | ----------------------------------- | ---------------------------------------- |
+| `text`, `enum`             | a string                            | a string (an `enum` value from its list) |
+| `integer`                  | a number                            | a whole number within 64 bits            |
+| `decimal`                  | a string, exact, such as `"12.50"`  | a string or a number                     |
+| `boolean`                  | `true` or `false`                   | a boolean                                |
+| `datetime`                 | UTC with six fraction digits        | ISO 8601 with an offset or `Z`           |
+| `json`                     | the JSON value                      | any JSON value, nested at most 32 deep   |
+| `relation`, `id`           | a lowercase UUID                    | a UUID in any case                       |
+| `file`                     | `{ id, url, expires_at }` or `null` | a `fil_` ID or `null`                    |
+| `owner_id`                 | a `usr_` ID or `null`               | only with a key or as a member           |
+| `created_at`, `updated_at` | as `datetime`                       | never                                    |
+
+A `file` value must name a file in the column's bucket that you may read, and each row answers a ready link to it: see [File columns](/docs/storage/file-columns/).
 
 Orvano sets `id`, `created_at`, `updated_at` and `owner_id`. As an app user, `owner_id` is always you; a guest's rows have no owner. A column you leave out on create takes its default. Every mistake names the field: a misspelt column answers `request.unknown_field` with the closest name in the `hint`, and a wrong value answers `request.validation_failed` with one entry per field (`rows[2].title` in a bulk create).
 
@@ -57,7 +60,7 @@ filter=deleted_at.is_null.true
 | Op                       | Works on                                              |
 | ------------------------ | ----------------------------------------------------- |
 | `eq`, `neq`, `in`        | every type but `json`                                 |
-| `gt`, `gte`, `lt`, `lte` | every type but `boolean`, `json`, `owner_id`          |
+| `gt`, `gte`, `lt`, `lte` | every type but `boolean`, `json`, `owner_id`, `file`  |
 | `contains`               | `text`, case insensitive, `%` and `_` taken literally |
 | `is_null`                | every column, with `true` or `false`                  |
 
