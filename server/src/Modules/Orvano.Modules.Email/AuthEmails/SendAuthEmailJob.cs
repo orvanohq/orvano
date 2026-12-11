@@ -8,6 +8,7 @@ using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Persistence;
+using Orvano.Modules.Email.Sends;
 using Orvano.Modules.Email.Smtp;
 using Orvano.Modules.Email.Templates;
 
@@ -29,7 +30,7 @@ internal sealed partial class SendAuthEmailJob(
     TimeProvider time,
     ILogger<SendAuthEmailJob> logger) : IJobHandler<SendAuthEmailPayload>
 {
-    public const string NotConfigured = "SMTP is not configured on this instance.";
+    public const string NotConfigured = "SMTP is not configured for this project or instance.";
     public const string Expired = "The email expired before it could be sent.";
     public const string PasswordUnreadable = "The saved SMTP password can no longer be read. Save it again.";
 
@@ -77,8 +78,8 @@ internal sealed partial class SendAuthEmailJob(
             var values = SampleValues.Values(kind, appName, payload.To, variables.Link ?? variables.Code ?? "",
                 ExpiresIn.Minutes(payload.RequestedAt, payload.ExpiresAt));
             var rendered = TemplateRenderer.Render(content.Subject, content.Html, content.Text, values);
-            var message = MessageBuilder.Build(appName, settings.FromAddress, payload.To, rendered,
-                MessageBuilder.AuthMessageId(payload.EmailId, settings.FromAddress), time.GetUtcNow());
+            var message = MessageBuilder.Build(SendNames.FromName(settings, appName), settings.Settings.FromAddress, payload.To, rendered,
+                MessageBuilder.AuthMessageId(payload.EmailId, settings.Settings.FromAddress), time.GetUtcNow());
             failure = await sender.SendAsync(endpoint, message, cancellationToken).ConfigureAwait(false);
         }
 
@@ -95,7 +96,7 @@ internal sealed partial class SendAuthEmailJob(
     /// project's name. <see langword="null"/> ends the job: the project is gone, the row is final, or it was just
     /// marked failed (no settings, or expired).
     /// </summary>
-    private async Task<(SmtpSettings Settings, TemplateContent Content, string AppName)?> PrepareAsync(
+    private async Task<(EffectiveSettings Settings, TemplateContent Content, string AppName)?> PrepareAsync(
         NpgsqlConnection connection,
         SendAuthEmailPayload payload,
         Contracts.AuthEmailKind kind,
@@ -117,7 +118,7 @@ internal sealed partial class SendAuthEmailJob(
         }
 
         var now = time.GetUtcNow();
-        var settings = await SmtpSettingsStore.ReadAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        var settings = await EffectiveSmtp.ReadAsync(connection, transaction, payload.ProjectId, cancellationToken).ConfigureAwait(false);
         string? final = null;
         if (settings is null)
         {

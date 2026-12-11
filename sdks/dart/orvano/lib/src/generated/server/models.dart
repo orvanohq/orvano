@@ -641,3 +641,239 @@ final class DbTransactionStepResult {
         jsonHash(rows),
       ]);
 }
+
+final class EmailSend {
+  const EmailSend({
+    required this.id,
+    required this.topic,
+    required this.userIds,
+    required this.subject,
+    required this.status,
+    required this.error,
+    required this.recipients,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory EmailSend.fromJson(Map<String, Object?> json) => EmailSend(
+        id: json['id'] as String,
+        topic: json['topic'] as String?,
+        userIds: json['user_ids'] == null ? null : (json['user_ids'] as List<Object?>).map((e) => e as String).toList(),
+        subject: json['subject'] as String,
+        status: json['status'] as String,
+        error: json['error'] as String?,
+        recipients: EmailSendRecipients.fromJson(json['recipients'] as Map<String, Object?>),
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+      );
+
+  final String id;
+
+  final String? topic;
+
+  final List<String>? userIds;
+
+  final String subject;
+
+  final String status;
+
+  final String? error;
+
+  final EmailSendRecipients recipients;
+
+  final DateTime createdAt;
+
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmailSend &&
+      id == other.id &&
+      topic == other.topic &&
+      jsonEquals(userIds, other.userIds) &&
+      subject == other.subject &&
+      status == other.status &&
+      error == other.error &&
+      recipients == other.recipients &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        topic,
+        jsonHash(userIds),
+        subject,
+        status,
+        error,
+        recipients,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+      ]);
+}
+
+final class EmailSendRecipients {
+  const EmailSendRecipients({
+    required this.estimated,
+    required this.queued,
+    required this.sent,
+    required this.failed,
+    required this.skipped,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory EmailSendRecipients.fromJson(Map<String, Object?> json) => EmailSendRecipients(
+        estimated: json['estimated'] as int,
+        queued: json['queued'] as int,
+        sent: json['sent'] as int,
+        failed: json['failed'] as int,
+        skipped: json['skipped'] as int,
+      );
+
+  final int estimated;
+
+  final int queued;
+
+  final int sent;
+
+  final int failed;
+
+  final int skipped;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmailSendRecipients &&
+      estimated == other.estimated &&
+      queued == other.queued &&
+      sent == other.sent &&
+      failed == other.failed &&
+      skipped == other.skipped;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        estimated,
+        queued,
+        sent,
+        failed,
+        skipped,
+      ]);
+}
+
+final class EmailTopic {
+  const EmailTopic({
+    required this.id,
+    required this.key,
+    required this.name,
+    required this.description,
+    required this.selfService,
+    required this.subscriberCount,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory EmailTopic.fromJson(Map<String, Object?> json) => EmailTopic(
+        id: json['id'] as String,
+        key: json['key'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String?,
+        selfService: json['self_service'] as bool,
+        subscriberCount: json['subscriber_count'] as int,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+      );
+
+  final String id;
+
+  final String key;
+
+  final String name;
+
+  final String? description;
+
+  final bool selfService;
+
+  final int subscriberCount;
+
+  final DateTime createdAt;
+
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmailTopic &&
+      id == other.id &&
+      key == other.key &&
+      name == other.name &&
+      description == other.description &&
+      selfService == other.selfService &&
+      subscriberCount == other.subscriberCount &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        key,
+        name,
+        description,
+        selfService,
+        subscriberCount,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+      ]);
+}
+
+final class TopicSubscriber {
+  const TopicSubscriber({
+    required this.userId,
+    this.email,
+    required this.state,
+    required this.changedBy,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory TopicSubscriber.fromJson(Map<String, Object?> json) => TopicSubscriber(
+        userId: json['user_id'] as String,
+        email: json['email'] as String?,
+        state: json['state'] as String,
+        changedBy: json['changed_by'] as String,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+      );
+
+  final String userId;
+
+  final String? email;
+
+  final String state;
+
+  final String changedBy;
+
+  final DateTime createdAt;
+
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TopicSubscriber &&
+      userId == other.userId &&
+      email == other.email &&
+      state == other.state &&
+      changedBy == other.changedBy &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        userId,
+        email,
+        state,
+        changedBy,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+      ]);
+}

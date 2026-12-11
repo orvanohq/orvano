@@ -4,6 +4,8 @@ import 'package:orvano/src/core/core.dart';
 
 import 'services/auth.dart';
 import 'services/contract.dart';
+import 'services/email_subscription.dart';
+import 'services/email_unsubscribe.dart';
 import 'services/file.dart';
 import 'services/row.dart';
 import 'services/upload.dart';
@@ -12,6 +14,8 @@ export 'errors.dart';
 export 'models.dart';
 export 'services/auth.dart';
 export 'services/contract.dart';
+export 'services/email_subscription.dart';
+export 'services/email_unsubscribe.dart';
 export 'services/file.dart';
 export 'services/row.dart';
 export 'services/upload.dart';
@@ -23,6 +27,8 @@ base class ClientServices {
       : auth = AuthService(transport),
         contract = ContractService(transport),
         row = RowService(transport),
+        emailSubscription = EmailSubscriptionService(transport),
+        emailUnsubscribe = EmailUnsubscribeService(transport),
         file = FileService(transport),
         upload = UploadService(transport);
 
@@ -31,6 +37,10 @@ base class ClientServices {
   final ContractService contract;
 
   final RowService row;
+
+  final EmailSubscriptionService emailSubscription;
+
+  final EmailUnsubscribeService emailUnsubscribe;
 
   final FileService file;
 

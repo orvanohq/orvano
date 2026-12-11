@@ -325,6 +325,13 @@ export type CreateRoomRuleRequest = {
   send?: string[] | null;
 };
 
+export type CreateTopicRequest = {
+  key: string;
+  name: string;
+  description?: string | null;
+  self_service?: boolean | null;
+};
+
 export type DbRow = Record<string, unknown>;
 
 export type DbRowBulkInsert = {
@@ -392,6 +399,7 @@ export type EmailId = `eml_${string}`;
 
 export type EmailMessage = {
   id: EmailId;
+  send_id: EmailSendId | null;
   kind: string;
   to: string;
   user_id: UserId | null;
@@ -402,6 +410,41 @@ export type EmailMessage = {
   updated_at: string;
   sent_at: string | null;
 };
+
+export type EmailSend = {
+  id: EmailSendId;
+  topic: string | null;
+  user_ids: UserId[] | null;
+  subject: string;
+  status: string;
+  error: string | null;
+  recipients: EmailSendRecipients;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EmailSendId = `snd_${string}`;
+
+export type EmailSendRecipients = {
+  estimated: number;
+  queued: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+};
+
+export type EmailTopic = {
+  id: EmailTopicId;
+  key: string;
+  name: string;
+  description: string | null;
+  self_service: boolean;
+  subscriber_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EmailTopicId = `tpc_${string}`;
 
 export type EventId = `evt_${string}`;
 
@@ -802,6 +845,15 @@ export type SecuritySettings = {
   updated_at: string | null;
 };
 
+export type SendEmailRequest = {
+  user_ids?: UserId[] | null;
+  topic?: string | null;
+  subject: string;
+  text: string;
+  html?: string | null;
+  reply_to?: string | null;
+};
+
 export type SendTestEmailRequest = {
   to: string;
 };
@@ -954,6 +1006,15 @@ export type TestEmail = {
   sent_at: string | null;
 };
 
+export type TopicSubscriber = {
+  user_id: UserId;
+  email?: string | null;
+  state: string;
+  changed_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type UpdateAccountRequest = {
   name?: string;
   new_password?: SecretValue;
@@ -1043,6 +1104,12 @@ export type UpdateSmtpSettingsRequest = {
   password?: string | null;
   from_address?: string | null;
   from_name?: string | null;
+};
+
+export type UpdateTopicRequest = {
+  name?: string | null;
+  description?: string | null;
+  self_service?: boolean | null;
 };
 
 export type UpdateUserRequest = {

@@ -4,12 +4,16 @@ import type { Transport } from "../../core/index.ts";
 
 import { AuthService } from "./services/auth.ts";
 import { ContractService } from "./services/contract.ts";
+import { EmailSubscriptionService } from "./services/email-subscription.ts";
+import { EmailUnsubscribeService } from "./services/email-unsubscribe.ts";
 import { FileService } from "./services/file.ts";
 import { RowService } from "./services/row.ts";
 import { UploadService } from "./services/upload.ts";
 
 export * from "./services/auth.ts";
 export * from "./services/contract.ts";
+export * from "./services/email-subscription.ts";
+export * from "./services/email-unsubscribe.ts";
 export * from "./services/file.ts";
 export * from "./services/row.ts";
 export * from "./services/upload.ts";
@@ -21,6 +25,8 @@ export type ClientServices = {
   readonly auth: AuthService;
   readonly contract: ContractService;
   readonly row: RowService;
+  readonly emailSubscription: EmailSubscriptionService;
+  readonly emailUnsubscribe: EmailUnsubscribeService;
   readonly file: FileService;
   readonly upload: UploadService;
 };
@@ -31,6 +37,8 @@ export function createClientServices(transport: Transport): ClientServices {
     auth: new AuthService(transport),
     contract: new ContractService(transport),
     row: new RowService(transport),
+    emailSubscription: new EmailSubscriptionService(transport),
+    emailUnsubscribe: new EmailUnsubscribeService(transport),
     file: new FileService(transport),
     upload: new UploadService(transport),
   };

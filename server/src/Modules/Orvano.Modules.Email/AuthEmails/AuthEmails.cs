@@ -40,7 +40,8 @@ internal sealed partial class AuthEmails(IJobQueue queue, ISecretProtector secre
         return id;
     }
 
-    public Task<bool> IsConfiguredAsync(CancellationToken cancellationToken) => SmtpSettingsStore.ExistsAsync(database, cancellationToken);
+    public async Task<bool> IsConfiguredAsync(ProjectId project, CancellationToken cancellationToken) =>
+        await EffectiveSmtp.ReadAsync(database, project, cancellationToken).ConfigureAwait(false) is not null;
 
     /// <summary>The rules of AC-12; answers the recipient as checked.</summary>
     internal static string Check(AuthEmailRequest request, DateTimeOffset now)

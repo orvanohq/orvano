@@ -14,8 +14,11 @@ using Orvano.Modules.Email.AccountEmails;
 using Orvano.Modules.Email.AuthEmails;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Persistence;
+using Orvano.Modules.Email.Sends;
 using Orvano.Modules.Email.Smtp;
 using Orvano.Modules.Email.Templates;
+using Orvano.Modules.Email.Topics;
+using Orvano.Modules.Email.Unsubscribe;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
 
@@ -49,6 +52,9 @@ public static class EmailModule
         services.AddEventConsumer<EmailUsersConsumer>();
         services.AddJob<EmailProjectRef, ForgetProjectJob>(EmailJobs.ForgetProject);
         services.AddJob<NoPayload, TrimMessagesJob>(EmailJobs.TrimMessages);
+        services.AddScoped<SubscriptionChanges>();
+        services.AddJob<ExpandSendPayload, ExpandSendJob>(EmailJobs.ExpandSend);
+        services.AddJob<SendMessagePayload, SendMessageJob>(EmailJobs.SendMessage);
         services.AddSchedule(EmailJobs.TrimMessages.Kind, EmailJobs.TrimCron, EmailJobs.TrimMessages, NoPayload.Value);
 
         services.AddErrors([.. EmailErrors.All]);
@@ -56,13 +62,24 @@ public static class EmailModule
             SmtpSettingsUpdated.Definition,
             SmtpSettingsDeleted.Definition,
             AuthTemplateUpdated.Definition,
-            AuthTemplateReset.Definition);
+            AuthTemplateReset.Definition,
+            EmailTopicChanged.Created,
+            EmailTopicChanged.Updated,
+            EmailTopicChanged.Deleted,
+            TopicSubscriptionChanged.Subscribed,
+            TopicSubscriptionChanged.OptedOut,
+            TopicSubscriptionChanged.Removed,
+            EmailSendCreated.Definition,
+            ProjectSmtpSettingsUpdated.Definition,
+            ProjectSmtpSettingsDeleted.Definition);
         return services;
     }
 
     /// <summary>
-    /// Maps <c>/v1/email/smtp</c> and <c>/v1/email/account_messages</c> (admins only) and <c>/v1/email/auth_templates</c>
-    /// and <c>/v1/email/messages</c> (in the project), tagged <c>management</c>.
+    /// Maps <c>/v1/email/smtp</c> and <c>/v1/email/account_messages</c> (admins only) and <c>/v1/email/auth_templates</c>,
+    /// <c>/v1/email/messages</c>, <c>/v1/email/topics</c>, <c>/v1/email/sends</c> and <c>/v1/email/project_smtp</c> (in the
+    /// project), tagged <c>management</c>; the <c>server</c> twins <c>/v1/topics</c> and <c>/v1/emails</c>; and the
+    /// <c>client</c> routes <c>/v1/email/subscriptions</c> (a signed in user) and <c>/v1/email/unsubscribe</c> (the link).
     /// </summary>
     public static IEndpointRouteBuilder MapEmailEndpoints(this RouteGroupBuilder v1)
     {
@@ -72,6 +89,13 @@ public static class EmailModule
         AuthTemplateEndpoints.Map(email.MapGroup("/auth_templates").WithSurface(ApiSurface.Management).RequiresProject());
         EmailMessageEndpoints.Map(email.MapGroup("/messages").WithSurface(ApiSurface.Management).RequiresProject());
         AccountMessageEndpoints.Map(email.MapGroup("/account_messages").WithSurface(ApiSurface.Management));
+        TopicEndpoints.MapManagement(email.MapGroup("/topics").WithSurface(ApiSurface.Management).RequiresProject());
+        SendEndpoints.MapManagement(email.MapGroup("/sends").WithSurface(ApiSurface.Management).RequiresProject());
+        ProjectSmtpSettingsEndpoints.Map(email.MapGroup("/project_smtp").WithSurface(ApiSurface.Management).RequiresProject());
+        SubscriptionEndpoints.Map(email.MapGroup("/subscriptions").WithSurface(ApiSurface.Client).RequiresProject());
+        UnsubscribeEndpoints.Map(email.MapGroup("/unsubscribe").WithSurface(ApiSurface.Client));
+        TopicEndpoints.MapServer(v1.MapGroup("/topics").WithSurface(ApiSurface.Server).RequiresProject());
+        SendEndpoints.MapServer(v1.MapGroup("/emails").WithSurface(ApiSurface.Server).RequiresProject());
         return v1;
     }
 }

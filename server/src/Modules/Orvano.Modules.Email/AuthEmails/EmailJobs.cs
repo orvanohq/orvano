@@ -62,6 +62,17 @@ internal sealed record SealedLink(string Link);
 /// <param name="ProjectId">The deleted project.</param>
 internal sealed record EmailProjectRef(ProjectId ProjectId);
 
+/// <summary>The payload of <c>email.expand_send</c> (spec 0054): IDs only.</summary>
+/// <param name="SendId">The send to fan out.</param>
+/// <param name="ProjectId">Its project.</param>
+internal sealed record ExpandSendPayload(EmailSendId SendId, ProjectId ProjectId);
+
+/// <summary>The payload of <c>email.send_message</c> (spec 0054): IDs only; the job reads the rest under its row lock.</summary>
+/// <param name="EmailId">The message row.</param>
+/// <param name="ProjectId">Its project.</param>
+/// <param name="SendId">Its send.</param>
+internal sealed record SendMessagePayload(EmailId EmailId, ProjectId ProjectId, EmailSendId SendId);
+
 /// <summary>The JSON metadata of the Email module's job payloads.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(SendAuthEmailPayload))]
@@ -69,6 +80,8 @@ internal sealed record EmailProjectRef(ProjectId ProjectId);
 [JsonSerializable(typeof(SendAccountEmailPayload))]
 [JsonSerializable(typeof(SealedLink))]
 [JsonSerializable(typeof(EmailProjectRef))]
+[JsonSerializable(typeof(ExpandSendPayload))]
+[JsonSerializable(typeof(SendMessagePayload))]
 [JsonSerializable(typeof(NoPayload))]
 internal sealed partial class EmailJsonContext : JsonSerializerContext;
 
@@ -94,6 +107,24 @@ internal static class EmailJobs
     /// <summary><c>email.send_account</c> (spec 0024): the same limits as <see cref="SendAuth"/>, with no project.</summary>
     public static readonly JobDefinition<SendAccountEmailPayload> SendAccount =
         new("email.send_account", EmailJsonContext.Default.SendAccountEmailPayload, new JobOptions { MaxAttempts = 100, Timeout = TimeSpan.FromMinutes(5) });
+
+    /// <summary>
+    /// <c>email.expand_send</c> (spec 0054, AC-14): one run handles every batch of a send, so 30 minutes; 20 tries, and
+    /// the last one marks the send expanded with its error.
+    /// </summary>
+    public static readonly JobDefinition<ExpandSendPayload> ExpandSend =
+        new("email.expand_send", EmailJsonContext.Default.ExpandSendPayload, new JobOptions { MaxAttempts = 20, Timeout = TimeSpan.FromMinutes(30) });
+
+    /// <summary>
+    /// <c>email.send_message</c> (spec 0054, AC-15): the same limits as <see cref="SendAuth"/>, and at most
+    /// <see cref="SendMessageConcurrency"/> at once per process, so a large send never takes every worker from auth emails.
+    /// </summary>
+    public static readonly JobDefinition<SendMessagePayload> SendMessage =
+        new("email.send_message", EmailJsonContext.Default.SendMessagePayload,
+            new JobOptions { MaxAttempts = 100, Timeout = TimeSpan.FromMinutes(5), MaxConcurrency = SendMessageConcurrency });
+
+    /// <summary>The most send messages one process runs at once; below the default <c>Jobs:Concurrency</c> of 8.</summary>
+    public const int SendMessageConcurrency = 4;
 
     public static readonly JobDefinition<EmailProjectRef> ForgetProject =
         new("email.forget_project", EmailJsonContext.Default.EmailProjectRef, new JobOptions());

@@ -16,6 +16,7 @@ using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Persistence;
+using Orvano.Modules.Email.Sends;
 using Orvano.Modules.Email.Smtp;
 using Orvano.Wire;
 using Orvano.Wire.Errors;
@@ -117,7 +118,7 @@ internal static partial class AuthTemplateEndpoints
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await EmailSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         var stored = await AuthTemplateStore.ReadAllAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var configured = await SmtpSettingsStore.ReadAsync(connection, transaction, cancellationToken).ConfigureAwait(false) is not null;
+        var configured = await EffectiveSmtp.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false) is not null;
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(new AuthTemplateListBody(
             [.. TemplateKinds.All.Select(k => AuthTemplateBody.From(k, stored.GetValueOrDefault(k)))], configured));
@@ -312,13 +313,13 @@ internal static partial class AuthTemplateEndpoints
             return ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists.");
         }
 
-        SmtpSettings? settings;
+        EffectiveSettings? settings;
         StoredTemplate? stored;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
             await EmailSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-            settings = await SmtpSettingsStore.ReadAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+            settings = await EffectiveSmtp.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
             stored = await AuthTemplateStore.ReadAsync(connection, transaction, projectId, parsed, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -335,7 +336,8 @@ internal static partial class AuthTemplateEndpoints
 
         var content = stored?.Content ?? BuiltInTemplates.For(parsed);
         var email = TemplateRenderer.Render(content.Subject, content.Html, content.Text, SampleValues.For(parsed, project.Name, account.Email));
-        var message = MessageBuilder.Build(project.Name, settings.FromAddress, account.Email, email, MessageBuilder.FreshMessageId(settings.FromAddress), time.GetUtcNow());
+        var message = MessageBuilder.Build(SendNames.FromName(settings, project.Name), settings.Settings.FromAddress, account.Email, email,
+            MessageBuilder.FreshMessageId(settings.Settings.FromAddress), time.GetUtcNow());
         return await SmtpSettingsEndpoints.SendAsync(reader, sender, metrics, time, settings, message, account.Email, "template_test", cancellationToken).ConfigureAwait(false);
     }
 

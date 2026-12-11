@@ -51,6 +51,8 @@ public static class OrvanoId
         Describe<BucketId>(),
         Describe<FileId>(),
         Describe<UploadId>(),
+        Describe<EmailTopicId>(),
+        Describe<EmailSendId>(),
     ];
 
     /// <summary>

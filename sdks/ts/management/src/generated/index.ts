@@ -14,11 +14,14 @@ import { BucketUploadService } from "./services/bucket-upload.ts";
 import { BucketService } from "./services/bucket.ts";
 import { CliLoginService } from "./services/cli-login.ts";
 import { EmailMessageService } from "./services/email-message.ts";
+import { EmailSendService } from "./services/email-send.ts";
+import { EmailTopicService } from "./services/email-topic.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { MemberService } from "./services/member.ts";
 import { MigrationService } from "./services/migration.ts";
 import { OauthProviderService } from "./services/oauth-provider.ts";
 import { PlatformService } from "./services/platform.ts";
+import { ProjectSmtpSettingsService } from "./services/project-smtp-settings.ts";
 import { ProjectService } from "./services/project.ts";
 import { RealtimeInspectorService } from "./services/realtime-inspector.ts";
 import { RealtimeStatsService } from "./services/realtime-stats.ts";
@@ -45,11 +48,14 @@ export * from "./services/bucket-upload.ts";
 export * from "./services/bucket.ts";
 export * from "./services/cli-login.ts";
 export * from "./services/email-message.ts";
+export * from "./services/email-send.ts";
+export * from "./services/email-topic.ts";
 export * from "./services/invitation.ts";
 export * from "./services/member.ts";
 export * from "./services/migration.ts";
 export * from "./services/oauth-provider.ts";
 export * from "./services/platform.ts";
+export * from "./services/project-smtp-settings.ts";
 export * from "./services/project.ts";
 export * from "./services/realtime-inspector.ts";
 export * from "./services/realtime-stats.ts";
@@ -84,7 +90,10 @@ export type ManagementServices = {
   readonly accountEmail: AccountEmailService;
   readonly authTemplate: AuthTemplateService;
   readonly emailMessage: EmailMessageService;
+  readonly projectSmtpSettings: ProjectSmtpSettingsService;
+  readonly emailSend: EmailSendService;
   readonly smtpSettings: SmtpSettingsService;
+  readonly emailTopic: EmailTopicService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
   readonly oauthProvider: OauthProviderService;
@@ -119,7 +128,10 @@ export function createManagementServices(transport: Transport): ManagementServic
     accountEmail: new AccountEmailService(transport),
     authTemplate: new AuthTemplateService(transport),
     emailMessage: new EmailMessageService(transport),
+    projectSmtpSettings: new ProjectSmtpSettingsService(transport),
+    emailSend: new EmailSendService(transport),
     smtpSettings: new SmtpSettingsService(transport),
+    emailTopic: new EmailTopicService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),
     oauthProvider: new OauthProviderService(transport),

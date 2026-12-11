@@ -5,6 +5,8 @@
  * A newer server may answer others, so any string is allowed too.
  */
 export type OrvanoErrorCode =
+  /** A person must approve this */
+  | "agent.approval_required"
   /** This token may only dry run */
   | "agent_token.dry_run_only"
   /** Agent token expired */
@@ -123,6 +125,24 @@ export type OrvanoErrorCode =
   | "db.unique_violation"
   /** Invalid dry run header */
   | "dry_run.invalid"
+  /** Not a user of this project */
+  | "email.recipient_not_found"
+  /** Daily sending limit reached */
+  | "email.send_limit_reached"
+  /** No such send */
+  | "email.send_not_found"
+  /** SMTP is not set up */
+  | "email.smtp_not_configured"
+  /** The user opted out of this topic */
+  | "email.subscriber_opted_out"
+  /** That topic key is taken */
+  | "email.topic_exists"
+  /** Too many topics */
+  | "email.topic_limit_reached"
+  /** No such email topic */
+  | "email.topic_not_found"
+  /** This unsubscribe link does not work */
+  | "email.unsubscribe_link_invalid"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

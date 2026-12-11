@@ -3,6 +3,9 @@
 /// The error codes of an Orvano problem answer: every code the calls of this package declare, and every platform
 /// code. A newer server may answer others, so a code stays a [String].
 abstract final class OrvanoErrorCodes {
+  /// A person must approve this
+  static const String agentApprovalRequired = 'agent.approval_required';
+
   /// This token may only dry run
   static const String agentTokenDryRunOnly = 'agent_token.dry_run_only';
 
@@ -179,6 +182,33 @@ abstract final class OrvanoErrorCodes {
 
   /// Invalid dry run header
   static const String dryRunInvalid = 'dry_run.invalid';
+
+  /// Not a user of this project
+  static const String emailRecipientNotFound = 'email.recipient_not_found';
+
+  /// Daily sending limit reached
+  static const String emailSendLimitReached = 'email.send_limit_reached';
+
+  /// No such send
+  static const String emailSendNotFound = 'email.send_not_found';
+
+  /// SMTP is not set up
+  static const String emailSmtpNotConfigured = 'email.smtp_not_configured';
+
+  /// The user opted out of this topic
+  static const String emailSubscriberOptedOut = 'email.subscriber_opted_out';
+
+  /// That topic key is taken
+  static const String emailTopicExists = 'email.topic_exists';
+
+  /// Too many topics
+  static const String emailTopicLimitReached = 'email.topic_limit_reached';
+
+  /// No such email topic
+  static const String emailTopicNotFound = 'email.topic_not_found';
+
+  /// This unsubscribe link does not work
+  static const String emailUnsubscribeLinkInvalid = 'email.unsubscribe_link_invalid';
 
   /// Invalid ID
   static const String idInvalid = 'id.invalid';

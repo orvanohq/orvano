@@ -21,9 +21,13 @@ public interface IAuthEmails
     /// <exception cref="ArgumentException">The request breaks a rule of spec 0017, AC-12. Nothing is queued.</exception>
     Task<EmailId> QueueAsync(DbConnection connection, DbTransaction transaction, AuthEmailRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Whether the instance has SMTP settings, so a caller can refuse early instead of queuing an email that cannot go.</summary>
+    /// <summary>
+    /// Whether the project's email can go: the project has its own SMTP settings or the instance has some (spec 0054,
+    /// AC-22), so a caller can refuse early instead of queuing an email that cannot go.
+    /// </summary>
+    /// <param name="project">The project the email is for.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    Task<bool> IsConfiguredAsync(CancellationToken cancellationToken);
+    Task<bool> IsConfiguredAsync(ProjectId project, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -211,6 +211,47 @@ final class DryRunResult<T> {
       ]);
 }
 
+final class EmailSubscription {
+  const EmailSubscription({
+    required this.topic,
+    required this.name,
+    required this.description,
+    required this.subscribed,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory EmailSubscription.fromJson(Map<String, Object?> json) => EmailSubscription(
+        topic: json['topic'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String?,
+        subscribed: json['subscribed'] as bool,
+      );
+
+  final String topic;
+
+  final String name;
+
+  final String? description;
+
+  final bool subscribed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmailSubscription &&
+      topic == other.topic &&
+      name == other.name &&
+      description == other.description &&
+      subscribed == other.subscribed;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        topic,
+        name,
+        description,
+        subscribed,
+      ]);
+}
+
 final class ErrorCatalogDocument {
   const ErrorCatalogDocument({
     required this.version,
@@ -814,6 +855,41 @@ final class StoredFile {
         jsonHash(metadata),
         createdAt.microsecondsSinceEpoch,
         updatedAt.microsecondsSinceEpoch,
+      ]);
+}
+
+final class UnsubscribeLink {
+  const UnsubscribeLink({
+    required this.projectName,
+    required this.topicName,
+    required this.subscribed,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory UnsubscribeLink.fromJson(Map<String, Object?> json) => UnsubscribeLink(
+        projectName: json['project_name'] as String,
+        topicName: json['topic_name'] as String,
+        subscribed: json['subscribed'] as bool,
+      );
+
+  final String projectName;
+
+  final String topicName;
+
+  final bool subscribed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UnsubscribeLink &&
+      projectName == other.projectName &&
+      topicName == other.topicName &&
+      subscribed == other.subscribed;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        projectName,
+        topicName,
+        subscribed,
       ]);
 }
 

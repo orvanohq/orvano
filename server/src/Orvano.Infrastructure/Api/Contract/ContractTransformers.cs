@@ -484,6 +484,14 @@ internal sealed class ContractSchemaTransformer : IOpenApiSchemaTransformer
             return;
         }
 
+        // Spec 0054: a list of IDs (a send's users); the framework drops a converter type's items, and the post pass
+        // names the ID.
+        if (info.Kind == JsonTypeInfoKind.Enumerable && info.ElementType is { } idElement && OrvanoId.FindByType(idElement) is { } listed)
+        {
+            schema.Items = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = WireSchemaRules.IdPattern(listed.Prefix) };
+            return;
+        }
+
         // Spec 0032: an object whose keys are data (a row's columns), not a fixed set of properties.
         if (info.Type.GetCustomAttribute<FreeFormObjectAttribute>() is not null)
         {

@@ -153,12 +153,24 @@ export type OrvanoErrorCode =
   | "db.unique_violation"
   /** Invalid dry run header */
   | "dry_run.invalid"
+  /** Not a user of this project */
+  | "email.recipient_not_found"
   /** The email could not be sent */
   | "email.send_failed"
+  /** Daily sending limit reached */
+  | "email.send_limit_reached"
+  /** No such send */
+  | "email.send_not_found"
   /** SMTP is not set up */
   | "email.smtp_not_configured"
   /** No such email template */
   | "email.template_not_found"
+  /** That topic key is taken */
+  | "email.topic_exists"
+  /** Too many topics */
+  | "email.topic_limit_reached"
+  /** No such email topic */
+  | "email.topic_not_found"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

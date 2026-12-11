@@ -705,6 +705,13 @@ errors:
     default_hint: "Send Orvano-Dry-Run: true for a dry run, or leave the header out."
     docs_path: "/docs/api/errors/#dry_run.invalid"
     type: "https://orvano.dev/errors/dry_run.invalid"
+  - code: "email.recipient_not_found"
+    status: 422
+    title: "Not a user of this project"
+    description: "One or more user IDs are not users of this project."
+    default_hint: "Send only to IDs from this project's users."
+    docs_path: "/docs/email/sending/"
+    type: "https://orvano.dev/errors/email.recipient_not_found"
   - code: "email.send_failed"
     status: 502
     title: "The email could not be sent"
@@ -712,6 +719,20 @@ errors:
     default_hint: "Check the host, port, security and credentials in Instance settings, Email, then send a test again."
     docs_path: "/docs/start/email/"
     type: "https://orvano.dev/errors/email.send_failed"
+  - code: "email.send_limit_reached"
+    status: 429
+    title: "Daily sending limit reached"
+    description: "This send would take the project past its daily recipient limit."
+    default_hint: "Wait until the time in the detail, or ask your admin to raise Email:Sending:DailyRecipientLimit."
+    docs_path: "/docs/email/sending/"
+    type: "https://orvano.dev/errors/email.send_limit_reached"
+  - code: "email.send_not_found"
+    status: 404
+    title: "No such send"
+    description: "The project has no send with this ID. Old sends are trimmed."
+    default_hint: "Sends are kept for Email:Messages:Retention; list the recent sends."
+    docs_path: "/docs/email/sending/"
+    type: "https://orvano.dev/errors/email.send_not_found"
   - code: "email.smtp_not_configured"
     status: 409
     title: "SMTP is not set up"
@@ -719,6 +740,13 @@ errors:
     default_hint: "An admin saves the SMTP settings in the console, under Instance settings, Email."
     docs_path: "/docs/start/email/"
     type: "https://orvano.dev/errors/email.smtp_not_configured"
+  - code: "email.subscriber_opted_out"
+    status: 409
+    title: "The user opted out of this topic"
+    description: "The user left this topic themselves, so only they can join it again."
+    default_hint: "Only the user can subscribe again, from your app."
+    docs_path: "/docs/email/topics/"
+    type: "https://orvano.dev/errors/email.subscriber_opted_out"
   - code: "email.template_not_found"
     status: 404
     title: "No such email template"
@@ -726,6 +754,34 @@ errors:
     default_hint: "Use verification, magic_link, passcode or password_reset."
     docs_path: "/docs/start/email/"
     type: "https://orvano.dev/errors/email.template_not_found"
+  - code: "email.topic_exists"
+    status: 409
+    title: "That topic key is taken"
+    description: "The project already has a topic with this key."
+    default_hint: "Pick another key, or update the existing topic."
+    docs_path: "/docs/email/topics/"
+    type: "https://orvano.dev/errors/email.topic_exists"
+  - code: "email.topic_limit_reached"
+    status: 409
+    title: "Too many topics"
+    description: "The project has as many topics as the instance allows."
+    default_hint: "Delete a topic you no longer use, or ask your admin to raise Email:Topics:MaxPerProject."
+    docs_path: "/docs/email/topics/"
+    type: "https://orvano.dev/errors/email.topic_limit_reached"
+  - code: "email.topic_not_found"
+    status: 404
+    title: "No such email topic"
+    description: "The project has no topic with this key, or it is not one you may join."
+    default_hint: "List the project's topics, or create this one."
+    docs_path: "/docs/email/topics/"
+    type: "https://orvano.dev/errors/email.topic_not_found"
+  - code: "email.unsubscribe_link_invalid"
+    status: 404
+    title: "This unsubscribe link does not work"
+    description: "The link is damaged, or its topic or account is gone."
+    default_hint: "The topic or the account may be gone; you get no more email from it."
+    docs_path: "/docs/email/topics/"
+    type: "https://orvano.dev/errors/email.unsubscribe_link_invalid"
   - code: "id.invalid"
     status: 400
     title: "Invalid ID"

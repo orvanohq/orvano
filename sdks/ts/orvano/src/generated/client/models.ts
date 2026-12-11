@@ -49,6 +49,13 @@ export type DryRunResult<T> = {
   effects: DryRunEffects;
 };
 
+export type EmailSubscription = {
+  topic: string;
+  name: string;
+  description: string | null;
+  subscribed: boolean;
+};
+
 export type ErrorCatalogDocument = {
   version: number;
   type_base: string;
@@ -208,6 +215,16 @@ export type StoredFile = {
   metadata: FileMetadata;
   created_at: string;
   updated_at: string;
+};
+
+export type SubscribeRequest = {
+  topic: string;
+};
+
+export type UnsubscribeLink = {
+  project_name: string;
+  topic_name: string;
+  subscribed: boolean;
 };
 
 export type UpdateFileRequest = {

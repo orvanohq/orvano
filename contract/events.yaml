@@ -626,6 +626,111 @@ events:
         - "changed"
         - "old_owner_id"
       additionalProperties: false
+  - type: "email_send.created"
+    summary: "An email was sent to users or a topic"
+    description: "Sent when a server key or a developer sends an email. It is queued: each recipient's message goes out in the background."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        send_id:
+          type: "string"
+          pattern: "^snd_[0-9a-hjkmnp-tv-z]{26}$"
+        topic:
+          type:
+            - "string"
+            - "null"
+        user_count:
+          type:
+            - "integer"
+            - "null"
+        estimated:
+          type: "integer"
+      required:
+        - "project_id"
+        - "send_id"
+        - "topic"
+        - "user_count"
+        - "estimated"
+      additionalProperties: false
+  - type: "email_topic.created"
+    summary: "An email topic was created"
+    description: "Sent when a server key or a developer creates an email topic users can subscribe to, such as news."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        topic_id:
+          type: "string"
+          pattern: "^tpc_[0-9a-hjkmnp-tv-z]{26}$"
+        key:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "topic_id"
+        - "key"
+        - "changed"
+      additionalProperties: false
+  - type: "email_topic.deleted"
+    summary: "An email topic was deleted"
+    description: "Sent when a topic is deleted, with every subscription it had. Queued emails to it are skipped."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        topic_id:
+          type: "string"
+          pattern: "^tpc_[0-9a-hjkmnp-tv-z]{26}$"
+        key:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "topic_id"
+        - "key"
+        - "changed"
+      additionalProperties: false
+  - type: "email_topic.updated"
+    summary: "An email topic was changed"
+    description: "Sent when a topic's name, description or self service flag changes. changed names the fields."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        topic_id:
+          type: "string"
+          pattern: "^tpc_[0-9a-hjkmnp-tv-z]{26}$"
+        key:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "topic_id"
+        - "key"
+        - "changed"
+      additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"
     description: "Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it."
@@ -1091,6 +1196,58 @@ events:
         - "name"
         - "previous_name"
       additionalProperties: false
+  - type: "project_smtp_settings.deleted"
+    summary: "A project's SMTP settings were removed"
+    description: "Sent when an admin removes the project's own SMTP settings. The project's email then uses the instance's settings."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        host:
+          type: "string"
+        from_address:
+          type: "string"
+      required:
+        - "project_id"
+        - "host"
+        - "from_address"
+      additionalProperties: false
+  - type: "project_smtp_settings.updated"
+    summary: "A project's SMTP settings were saved"
+    description: "Sent when an admin saves the project's own SMTP settings, which then send all of the project's email, auth emails included."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        host:
+          type: "string"
+        port:
+          type: "integer"
+        security:
+          type: "string"
+        from_address:
+          type: "string"
+        has_password:
+          type: "boolean"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "host"
+        - "port"
+        - "security"
+        - "from_address"
+        - "has_password"
+        - "changed"
+      additionalProperties: false
   - type: "room_rule.created"
     summary: "A room rule was created"
     description: "Sent when a project gains a realtime room rule, with its prefix and its join and send lists. Live subscriptions to rooms under the prefix are checked again at this point in the log."
@@ -1494,6 +1651,87 @@ events:
         - "file"
         - "content_replaced"
         - "old_owner_id"
+      additionalProperties: false
+  - type: "topic_subscription.opted_out"
+    summary: "A user unsubscribed from an email topic"
+    description: "Sent when a user leaves a topic in the app or with the unsubscribe link. Only the user can subscribe again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        topic_id:
+          type: "string"
+          pattern: "^tpc_[0-9a-hjkmnp-tv-z]{26}$"
+        topic:
+          type: "string"
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        changed_by:
+          type: "string"
+      required:
+        - "project_id"
+        - "topic_id"
+        - "topic"
+        - "user_id"
+        - "changed_by"
+      additionalProperties: false
+  - type: "topic_subscription.removed"
+    summary: "A user was taken off an email topic"
+    description: "Sent when a server key or a developer removes a user's subscription. The user may subscribe again."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        topic_id:
+          type: "string"
+          pattern: "^tpc_[0-9a-hjkmnp-tv-z]{26}$"
+        topic:
+          type: "string"
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        changed_by:
+          type: "string"
+      required:
+        - "project_id"
+        - "topic_id"
+        - "topic"
+        - "user_id"
+        - "changed_by"
+      additionalProperties: false
+  - type: "topic_subscription.subscribed"
+    summary: "A user subscribed to an email topic"
+    description: "Sent when a user subscribes to a topic in the app, or a server key subscribes them. changed_by says which."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        topic_id:
+          type: "string"
+          pattern: "^tpc_[0-9a-hjkmnp-tv-z]{26}$"
+        topic:
+          type: "string"
+        user_id:
+          type: "string"
+          pattern: "^usr_[0-9a-hjkmnp-tv-z]{26}$"
+        changed_by:
+          type: "string"
+      required:
+        - "project_id"
+        - "topic_id"
+        - "topic"
+        - "user_id"
+        - "changed_by"
       additionalProperties: false
   - type: "user.created"
     summary: "A user was created"

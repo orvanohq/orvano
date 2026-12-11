@@ -4,17 +4,23 @@ import 'package:orvano/src/core/core.dart';
 
 import '../client/services/auth.dart';
 import '../client/services/contract.dart';
+import '../client/services/email_subscription.dart';
+import '../client/services/email_unsubscribe.dart';
 import '../client/services/file.dart';
 import '../client/services/row.dart';
 import '../client/services/upload.dart';
 import 'services/agent_token.dart';
 import 'services/api_key.dart';
+import 'services/email.dart';
+import 'services/topic.dart';
 import 'services/transaction.dart';
 import 'services/user.dart';
 
 export '../client/models.dart';
 export '../client/services/auth.dart';
 export '../client/services/contract.dart';
+export '../client/services/email_subscription.dart';
+export '../client/services/email_unsubscribe.dart';
 export '../client/services/file.dart';
 export '../client/services/row.dart';
 export '../client/services/upload.dart';
@@ -22,6 +28,8 @@ export 'errors.dart';
 export 'models.dart';
 export 'services/agent_token.dart';
 export 'services/api_key.dart';
+export 'services/email.dart';
+export 'services/topic.dart';
 export 'services/transaction.dart';
 export 'services/user.dart';
 
@@ -35,8 +43,12 @@ base class ServerServices {
         contract = ContractService(transport),
         transaction = TransactionServerService(transport),
         row = RowService(transport),
+        emailSubscription = EmailSubscriptionService(transport),
+        emailUnsubscribe = EmailUnsubscribeService(transport),
+        email = EmailServerService(transport),
         file = FileService(transport),
         upload = UploadService(transport),
+        topic = TopicServerService(transport),
         user = UserServerService(transport);
 
   final AgentTokenServerService agentToken;
@@ -51,9 +63,17 @@ base class ServerServices {
 
   final RowService row;
 
+  final EmailSubscriptionService emailSubscription;
+
+  final EmailUnsubscribeService emailUnsubscribe;
+
+  final EmailServerService email;
+
   final FileService file;
 
   final UploadService upload;
+
+  final TopicServerService topic;
 
   final UserServerService user;
 }

@@ -119,6 +119,10 @@ export type OrvanoErrorCode =
   | "db.unique_violation"
   /** Invalid dry run header */
   | "dry_run.invalid"
+  /** No such email topic */
+  | "email.topic_not_found"
+  /** This unsubscribe link does not work */
+  | "email.unsubscribe_link_invalid"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */
