@@ -85,7 +85,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 62 | Webhook endpoints & signed delivery | M5 | planned |
 | 63 | Webhook retries, log & replay | M5 | planned |
 | 64 | Email sending & topics | M5 | done |
-| 65 | Email templates, scheduling & log | M5 | planned |
+| 65 | Email templates, scheduling & log | M5 | in-progress |
 | 66 | Config as code | M6 | planned |
 | 67 | Full CLI command set | M6 | planned |
 | 68 | Local dev stack | M6 | planned |
