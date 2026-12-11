@@ -32,6 +32,7 @@ import {
   type ColumnFormValues,
 } from "./column-shape";
 import { columnFieldOf, operationPath, splitProblem } from "./field-errors";
+import { useBucketNames } from "./buckets";
 import { addColumn, createTable, describe } from "./operations";
 import { useMigrationFlow } from "./review/use-migration-flow";
 import { tableHref } from "./routes";
@@ -77,6 +78,7 @@ function Body({
 }) {
   const id = useId();
   const flow = useMigrationFlow();
+  const buckets = useBucketNames();
   const router = useRouter();
   const schema = useSchema(project);
   const [name, setName] = useState("");
@@ -266,6 +268,7 @@ function Body({
               }
               errors={rowErrors(k)}
               targets={targets}
+              buckets={buckets.data}
               mode="add"
               disabled={busy}
             />

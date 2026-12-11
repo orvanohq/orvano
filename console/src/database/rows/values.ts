@@ -2,7 +2,7 @@ import type { ColumnModel } from "@orvano/management";
 
 import { userIdPattern } from "@/users/users";
 
-import { kindOf, uuidPattern } from "./rows";
+import { fileLinkOf, kindOf, uuidPattern } from "./rows";
 
 /** What a field's text means: no value, a value to send, or why it cannot be sent (AC-13). */
 export type FieldResult =
@@ -15,6 +15,9 @@ const integerPattern = /^-?[0-9]+$/;
 /** ISO 8601 with a date, a time and an offset (`Z` or `+02:00`), as spec 0034's defaults. */
 const datetimePattern =
   /^(\d{4})-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** A file ID as the API writes it (spec 0051, AC-3): `fil_` and 26 Crockford base32 characters. */
+export const filePattern = /^fil_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 
 const none: FieldResult = { kind: "none" };
 const value = (v: unknown): FieldResult => ({ kind: "value", value: v });
@@ -77,8 +80,11 @@ export function readField(column: ColumnModel, text: string): FieldResult {
       return (column.values ?? []).includes(trimmed)
         ? value(trimmed)
         : error("Choose one of the values.");
-    case "relation":
     case "file":
+      return filePattern.test(trimmed)
+        ? value(trimmed)
+        : error("Use a file ID like fil_01jd8x3k9m2n4p5q6r7s8t9v0w.");
+    case "relation":
     case "id":
       return uuidPattern.test(trimmed)
         ? value(trimmed)
@@ -97,6 +103,9 @@ export function fieldText(column: ColumnModel, v: unknown): string {
   }
   if (kindOf(column) === "json") {
     return JSON.stringify(v, null, 2);
+  }
+  if (kindOf(column) === "file") {
+    return fileLinkOf(v)?.id ?? "";
   }
   return typeof v === "string" ? v : String(v);
 }

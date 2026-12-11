@@ -92,6 +92,10 @@ export function columnFieldOf(name: string): string | undefined {
       return "references";
     case "on_delete":
       return "onDelete";
+    case "bucket":
+      return "bucket";
+    case "on_row_delete":
+      return "onRowDelete";
     case "unique":
       return "unique";
     default:

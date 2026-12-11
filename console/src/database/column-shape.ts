@@ -4,8 +4,10 @@ import {
   columnTypes,
   onDeleteValues,
   type ColumnTypeName,
+  onRowDeleteValues,
   type NewColumn,
   type OnDeleteValue,
+  type OnRowDeleteValue,
 } from "./operations";
 
 /** Table and column names (spec 0028, AC-10): a lowercase letter, then up to 62 lowercase letters, digits or `_`. */
@@ -83,6 +85,9 @@ export type ColumnFormValues = {
   values: string[];
   references: string;
   onDelete: OnDeleteValue;
+  /** A file column's bucket (spec 0051); "" is none chosen. */
+  bucket: string;
+  onRowDelete: OnRowDeleteValue;
 };
 
 export const emptyColumn: ColumnFormValues = {
@@ -95,6 +100,8 @@ export const emptyColumn: ColumnFormValues = {
   values: [],
   references: "",
   onDelete: "restrict",
+  bucket: "",
+  onRowDelete: "keep",
 };
 
 const decimalPattern = /^-?[0-9]{1,1000}(\.[0-9]{1,1000})?$/;
@@ -243,7 +250,7 @@ export function checkColumn(
   v: ColumnFormValues,
   ctx: z.RefinementCtx,
   prefix: (string | number)[] = [],
-  options: { checkName?: boolean } = {},
+  options: { checkName?: boolean; requireBucket?: boolean } = {},
 ) {
   const issue = (path: string, message: string) =>
     ctx.addIssue({ code: "custom", path: [...prefix, path], message });
@@ -272,6 +279,9 @@ export function checkColumn(
       );
     }
   }
+  if (v.type === "file" && v.bucket === "" && options.requireBucket !== false) {
+    issue("bucket", "Choose the bucket this column's files live in.");
+  }
   const result = readDefault(v.type, v.defaultText, v.datetimeMode, v.values);
   if (result.kind === "error") {
     issue("defaultText", result.message);
@@ -289,6 +299,8 @@ export const columnFields = z.object({
   values: z.array(z.string()),
   references: z.string(),
   onDelete: z.enum(onDeleteValues),
+  bucket: z.string(),
+  onRowDelete: z.enum(onRowDeleteValues),
 });
 
 /** One column's form fields as `add_column` takes them; call after the fields pass {@link checkColumn}. */
@@ -303,6 +315,8 @@ export function toNewColumn(v: ColumnFormValues): NewColumn {
     values: v.type === "enum" ? v.values : null,
     references: v.type === "relation" ? v.references : null,
     on_delete: v.type === "relation" ? v.onDelete : null,
+    bucket: v.type === "file" ? v.bucket : null,
+    on_row_delete: v.type === "file" ? v.onRowDelete : null,
   };
 }
 
@@ -322,7 +336,7 @@ export const columnTypeLabels: Record<ColumnTypeName, string> = {
 /** Every problem of one column's fields, by field (the first message per field). */
 export function columnErrors(
   v: ColumnFormValues,
-  options: { checkName?: boolean } = {},
+  options: { checkName?: boolean; requireBucket?: boolean } = {},
 ): Partial<Record<keyof ColumnFormValues, string>> {
   const result = columnFields
     .superRefine((value, ctx) => checkColumn(value, ctx, [], options))
@@ -346,6 +360,8 @@ export function columnToForm(column: {
   values: string[] | null;
   references: string | null;
   on_delete: string | null;
+  bucket?: string | null;
+  on_row_delete?: string | null;
 }): ColumnFormValues {
   return {
     name: column.name,
@@ -367,5 +383,7 @@ export function columnToForm(column: {
     )
       ? (column.on_delete as OnDeleteValue)
       : "restrict",
+    bucket: column.bucket ?? "",
+    onRowDelete: column.on_row_delete === "delete" ? "delete" : "keep",
   };
 }

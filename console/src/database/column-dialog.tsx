@@ -48,6 +48,7 @@ import {
   renameColumn,
   type ColumnChange,
 } from "./operations";
+import { useBucketNames } from "./buckets";
 import { focusHeading, useMigrationFlow } from "./review/use-migration-flow";
 
 /** The ordered field list, for focusing the first field with an error. */
@@ -59,6 +60,8 @@ const fieldOrder: ColumnField[] = [
   "values",
   "references",
   "onDelete",
+  "bucket",
+  "onRowDelete",
   "defaultText",
 ];
 
@@ -148,6 +151,14 @@ export function editChange(
   if (current.type === "relation" && current.onDelete !== snapshot.onDelete) {
     change.on_delete = current.onDelete;
   }
+  if (current.type === "file") {
+    if (current.bucket !== snapshot.bucket && current.bucket !== "") {
+      change.bucket = current.bucket;
+    }
+    if (current.onRowDelete !== snapshot.onRowDelete) {
+      change.on_row_delete = current.onRowDelete;
+    }
+  }
   return {
     rename: current.name !== snapshot.name ? current.name : null,
     change,
@@ -203,6 +214,7 @@ function ColumnDialogBody({
   opener: RefObject<HTMLElement | null>;
 }) {
   const flow = useMigrationFlow();
+  const buckets = useBucketNames();
   const mode = column ? "edit" : "add";
   // The column as the dialog opened, so a refetch while it is open does not move what "changed" means.
   const [snapshot] = useState(() =>
@@ -223,6 +235,8 @@ function ColumnDialogBody({
     setMessage(null);
     const found = columnErrors(values, {
       checkName: mode === "add" || values.name !== snapshot.name,
+      // A file column made before spec 0051 has no bucket; editing its name alone must not demand one.
+      requireBucket: mode === "add",
     });
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -321,6 +335,7 @@ function ColumnDialogBody({
           }}
           errors={errors}
           targets={tables}
+          buckets={buckets.data}
           mode={mode}
           disabled={busy}
         />

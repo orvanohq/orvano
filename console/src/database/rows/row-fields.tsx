@@ -262,7 +262,13 @@ function FieldInput({
           className={
             kind === "integer" || kind === "decimal" ? undefined : "font-mono"
           }
-          placeholder={kind === "owner_id" ? "usr_…" : undefined}
+          placeholder={
+            kind === "owner_id"
+              ? "usr_…"
+              : kind === "file"
+                ? "fil_…"
+                : undefined
+          }
           onChange={(e) => onText(e.target.value)}
         />
       );

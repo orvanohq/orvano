@@ -84,6 +84,48 @@ export function kindOf(column: ColumnModel): ValueKind {
   }
 }
 
+/** A file column's value as a row answers it (spec 0051, AC-5). */
+export type FileLinkValue = {
+  id: string;
+  url: string | null;
+  expires_at: string | null;
+};
+
+/** Reads a file cell's wire value as its link, or `null` for no value or a shape this console does not know. */
+export function fileLinkOf(v: unknown): FileLinkValue | null {
+  if (typeof v !== "object" || v === null) {
+    return null;
+  }
+  const { id, url, expires_at } = v as Record<string, unknown>;
+  if (typeof id !== "string") {
+    return null;
+  }
+  return {
+    id,
+    url: typeof url === "string" ? url : null,
+    expires_at: typeof expires_at === "string" ? expires_at : null,
+  };
+}
+
+/** The file columns whose files a row delete also deletes (spec 0051, AC-9), in schema order. */
+export function deletingFileColumns(table: TableModel): ColumnModel[] {
+  return table.columns.filter(
+    (c) => c.type === "file" && c.on_row_delete === "delete",
+  );
+}
+
+/** The note a delete dialog adds for a table with `delete` file columns (AC-17), or `null` for none. */
+export function fileDeleteNote(table: TableModel): string | null {
+  const columns = deletingFileColumns(table);
+  if (columns.length === 0) {
+    return null;
+  }
+  const names = columns.map((c) => c.name).join(", ");
+  return columns.length === 1
+    ? `The file in ${names} is deleted from its bucket too.`
+    : `The files in ${names} are deleted from their buckets too.`;
+}
+
 /** The type as a header shows it (AC-4): the Schema tab's name, or `→ <target>` for a relation. */
 export function typeLabel(column: ColumnModel): string {
   if (column.type === "relation") {

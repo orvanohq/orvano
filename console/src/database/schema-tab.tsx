@@ -140,7 +140,7 @@ export function SchemaTab({ table, schema, canChange }: TabProps) {
   );
 }
 
-/** A column's type as `schema.get` gives it, with its enum values or its relation target (AC-3). */
+/** A column's type as `schema.get` gives it, with its enum values, its relation target or its bucket (AC-3; spec 0051). */
 function TypeCell({ column }: { column: ColumnModel }) {
   if (column.type === "relation") {
     return (
@@ -150,6 +150,20 @@ function TypeCell({ column }: { column: ColumnModel }) {
         </span>
         <span className="text-caption text-ink-muted">
           on delete {(column.on_delete ?? "restrict").replace("_", " ")}
+        </span>
+      </span>
+    );
+  }
+  if (column.type === "file") {
+    return (
+      <span className="flex flex-col">
+        <span className="font-mono text-mono-small text-ink">
+          file in {column.bucket ?? "no bucket"}
+        </span>
+        <span className="text-caption text-ink-muted">
+          {column.on_row_delete === "delete"
+            ? "row delete deletes the file"
+            : "row delete keeps the file"}
         </span>
       </span>
     );
