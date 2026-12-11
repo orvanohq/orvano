@@ -22,6 +22,7 @@ public sealed class DbOperationTests(PostgresFixture postgres) : IClassFixture<P
         using var client = host.Client();
         var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
         var json = new Dictionary<string, object?> { ["a"] = "it's $$;", ["b"] = new object?[] { 1, 2.5, null } };
+        await client.CreateBucketAsync(admin, project, new { name = "files" });
 
         await client.MigrateAsync(admin, project,
             CreateTable("authors"),
@@ -34,7 +35,7 @@ public sealed class DbOperationTests(PostgresFixture postgres) : IClassFixture<P
             AddColumn("things", "now_at", "datetime", @default: "now"),
             AddColumn("things", "j", "json", @default: json),
             AddColumn("things", "e", "enum", @default: "draft", values: ["draft", "published"]),
-            AddColumn("things", "f", "file"),
+            AddColumn("things", "f", "file", bucket: "files"),
             AddColumn("things", "r", "relation", references: "authors"),
             AddColumn("things", "title", "text", required: true, @default: "untitled"));
 
@@ -85,7 +86,7 @@ public sealed class DbOperationTests(PostgresFixture postgres) : IClassFixture<P
             AddColumn("posts", "n", "integer", @default: 1.5),
             AddColumn("posts", "d", "decimal", @default: "1e5"),
             AddColumn("posts", "at", "datetime", @default: "2026-01-02 03:04"),
-            AddColumn("posts", "f", "file", @default: "x"),
+            AddColumn("posts", "f", "file", @default: "x", bucket: "files"),
         ]), HttpStatusCode.BadRequest, "request.validation_failed");
 
         Assert.Equal(["operations[1].default", "operations[2].default", "operations[3].default", "operations[4].default", "operations[5].default"],
