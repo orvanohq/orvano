@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderOpen, LayoutGrid, List, Search } from "lucide-react";
+import { FolderOpen, LayoutGrid, List, Search, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
@@ -10,6 +10,8 @@ import {
   useRef,
   useState,
 } from "react";
+
+import type { StorageEntry } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/empty-state";
@@ -26,8 +28,13 @@ import {
 import { bucketHref } from "../routes";
 import { Breadcrumb } from "./breadcrumb";
 import { browseKey, useBrowse } from "./browse";
-import { EntryGrid, EntryTable } from "./entry-views";
+import { DeleteFilesDialog } from "./delete-dialogs";
+import type { Doomed } from "./delete-files";
+import { EntryGrid, EntryTable, entryHref } from "./entry-views";
+import { FileChanges } from "./file-changes";
 import { FileSheet } from "./file-sheet";
+import { useCopyLink } from "./link-actions";
+import { RowMenu } from "./row-menu";
 import { isFolder } from "./prefix";
 import { useFilesView } from "./view-setting";
 import {
@@ -147,16 +154,38 @@ function FilesBody({ project, bucket }: BucketTabProps) {
         )}
       </div>
       <Entries
+        key={`${bucket.name}\n${prefix}\n${filter}`}
         project={project}
         bucket={bucket.name}
         prefix={prefix}
         filter={filter}
         view={view}
+        canChange={canUpload}
       />
       <FileSheet
         project={project}
         bucket={bucket}
         fileId={fileId}
+        actions={
+          canUpload
+            ? (file) => (
+                <FileChanges
+                  project={project}
+                  bucket={bucket.name}
+                  file={file}
+                  onDeleted={() =>
+                    router.replace(
+                      bucketHref(storageNav.files.route, project, bucket.name, {
+                        prefix,
+                        filter,
+                      }),
+                      { scroll: false },
+                    )
+                  }
+                />
+              )
+            : undefined
+        }
         onClose={() =>
           router.replace(
             bucketHref(storageNav.files.route, project, bucket.name, {
@@ -248,14 +277,24 @@ function Entries({
   prefix,
   filter,
   view,
+  canChange,
 }: {
   project: string;
   bucket: string;
   prefix: string;
   filter: string;
   view: "list" | "grid";
+  canChange: boolean;
 }) {
   const browse = useBrowse(project, bucket, prefix, filter);
+  // The selection lives as long as this folder and filter (the parent keys it); Load more keeps it (AC-10).
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
+  const [doomed, setDoomed] = useState<Doomed[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const deleteOpener = useRef<HTMLElement | null>(null);
+  const { copy, view: copyView } = useCopyLink(project, bucket);
   const entries = browse.data?.pages.flatMap((page) => page.data) ?? [];
   const queryKey = JSON.stringify(browseKey(project, bucket, prefix, filter));
   const { refetch } = browse;
@@ -294,9 +333,102 @@ function Entries({
   }
 
   const props = { project, bucket, prefix, filter, entries, onStale };
+  const files = entries.filter((e) => e.kind === "file" && e.file);
+  const selection = canChange
+    ? {
+        selected: new Set(selected.keys()),
+        toggle: (entry: StorageEntry, on: boolean) => {
+          const next = new Map(selected);
+          if (on) {
+            next.set(entry.file!.id, entry.path);
+          } else {
+            next.delete(entry.file!.id);
+          }
+          setSelected(next);
+        },
+        toggleAll: (on: boolean) =>
+          setSelected(
+            on ? new Map(files.map((e) => [e.file!.id, e.path])) : new Map(),
+          ),
+      }
+    : undefined;
+  const rowActions = (entry: StorageEntry) => (
+    <RowMenu
+      project={project}
+      bucket={bucket}
+      entry={entry}
+      href={entryHref(project, bucket, entry, prefix, filter)}
+      canChange={canChange}
+      onCopy={(e) => void copy(e.file!, 3600)}
+      onProblem={setProblem}
+      onDelete={(e) => {
+        deleteOpener.current = document.activeElement as HTMLElement | null;
+        setDoomed([{ id: e.file!.id, name: e.path }]);
+      }}
+    />
+  );
   return (
     <div className="flex flex-col gap-3">
-      {view === "grid" ? <EntryGrid {...props} /> : <EntryTable {...props} />}
+      {selected.size > 0 && view === "list" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-subtle px-3 py-2">
+          <p className="text-small text-ink">
+            {selected.size === 1
+              ? "1 file selected"
+              : `${selected.size} files selected`}
+          </p>
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={(event) => {
+              deleteOpener.current = event.currentTarget;
+              setDoomed([...selected].map(([id, name]) => ({ id, name })));
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            Delete selected
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setSelected(new Map())}
+          >
+            Clear selection
+          </Button>
+        </div>
+      )}
+      {problem && (
+        <p role="alert" className="text-small text-danger-ink">
+          {problem}
+        </p>
+      )}
+      {copyView}
+      {view === "grid" ? (
+        <EntryGrid {...props} />
+      ) : (
+        <EntryTable {...props} selection={selection} rowActions={rowActions} />
+      )}
+      <DeleteFilesDialog
+        project={project}
+        bucket={bucket}
+        files={doomed}
+        onOpenChange={(open) => !open && setDoomed(null)}
+        onDeleted={(ids) => {
+          const next = new Map(selected);
+          for (const id of ids) {
+            next.delete(id);
+          }
+          setSelected(next);
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const back = deleteOpener.current;
+          if (back?.isConnected) {
+            back.focus();
+          } else {
+            focusBucketHeading();
+          }
+        }}
+      />
       {browse.isError && (
         <LoadFailed
           error={browse.error}
