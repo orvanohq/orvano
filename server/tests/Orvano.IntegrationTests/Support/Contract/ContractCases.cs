@@ -562,6 +562,46 @@ public static class ContractCases
                 return await c.Client.GetAsync(new Uri(url).PathAndQuery, ct);
             },
             ["email_message.list"] = EmailMessageCaseAsync,
+            // Spec 0054: topics, subscriptions, sends, the unsubscribe link and project SMTP settings.
+            ["topic.list"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, "/v1/topics"), ct),
+            ["topic.create"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Post, "/v1/topics", new { key = "offers", name = "Offers", self_service = false }), ct),
+            ["topic.get"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, "/v1/topics/news"), ct),
+            ["topic.update"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Patch, "/v1/topics/news", new { name = "Weekly news" }), ct),
+            ["topic.delete"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Delete, "/v1/topics/news"), ct),
+            ["topic.list_subscribers"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, "/v1/topics/news/subscribers?state=subscribed"), ct),
+            ["topic.add_subscriber"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Post, "/v1/topics/news/subscribers", new { user_id = e.Other }), ct),
+            ["topic.remove_subscriber"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Delete, $"/v1/topics/news/subscribers/{e.User.UserId}"), ct),
+            ["email_topic.list"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/topics", e.Admin, e.Project.Id), ct),
+            ["email_topic.create"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/email/topics", e.Admin, e.Project.Id,
+                new { key = "offers", name = "Offers", description = "Deals now and then." }), ct),
+            ["email_topic.get"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/topics/news", e.Admin, e.Project.Id), ct),
+            ["email_topic.update"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/email/topics/news", e.Admin, e.Project.Id,
+                new { description = (string?)null }), ct),
+            ["email_topic.delete"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/email/topics/news", e.Admin, e.Project.Id), ct),
+            ["email_topic.list_subscribers"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/topics/news/subscribers", e.Admin, e.Project.Id), ct),
+            ["email_topic.remove_subscriber"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Delete,
+                $"/v1/email/topics/news/subscribers/{e.User.UserId}", e.Admin, e.Project.Id), ct),
+            ["email_subscription.list"] = async (c, ct) => await EmailCaseAsync(c, e => UserTestSupport.WithUser(HttpMethod.Get, "/v1/email/subscriptions", e.User.AccessToken, e.Project.Id), ct),
+            ["email_subscription.subscribe"] = async (c, ct) => await EmailCaseAsync(c, e => UserTestSupport.WithUser(HttpMethod.Post, "/v1/email/subscriptions", e.User.AccessToken, e.Project.Id,
+                new { topic = "tips" }), ct),
+            ["email_subscription.unsubscribe"] = async (c, ct) => await EmailCaseAsync(c, e => UserTestSupport.WithUser(HttpMethod.Delete, "/v1/email/subscriptions/news", e.User.AccessToken, e.Project.Id), ct),
+            ["email.send"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Post, "/v1/emails",
+                new { topic = "news", subject = "News from {{app_name}}", text = "Hi {{email}}.", html = "<p>Hi</p>", reply_to = "help@example.com" }), ct),
+            ["email.list_sends"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, "/v1/emails?limit=10"), ct),
+            ["email.get_send"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, $"/v1/emails/{e.Send}"), ct),
+            ["email_send.create"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/email/sends", e.Admin, e.Project.Id,
+                new { user_ids = new[] { e.User.UserId }, subject = "Your order", text = "It shipped." }), ct),
+            ["email_send.list"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/sends", e.Admin, e.Project.Id), ct),
+            ["email_send.get"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/email/sends/{e.Send}", e.Admin, e.Project.Id), ct),
+            ["email_unsubscribe.get"] = async (c, ct) => await EmailCaseAsync(c, e => new HttpRequestMessage(HttpMethod.Get, $"/v1/email/unsubscribe?token={e.Token}"), ct),
+            ["email_unsubscribe.confirm"] = async (c, ct) => await EmailCaseAsync(c, e => new HttpRequestMessage(HttpMethod.Post, $"/v1/email/unsubscribe?token={e.Token}")
+            {
+                Content = new FormUrlEncodedContent([new KeyValuePair<string, string>("List-Unsubscribe", "One-Click")]),
+            }, ct),
+            ["project_smtp_settings.get"] = async (c, ct) => await ProjectSmtpCaseAsync(c, HttpMethod.Get, "", null, ct),
+            ["project_smtp_settings.update"] = async (c, ct) => await ProjectSmtpCaseAsync(c, HttpMethod.Patch, "", new { from_name = "Store Mail" }, ct),
+            ["project_smtp_settings.delete"] = async (c, ct) => await ProjectSmtpCaseAsync(c, HttpMethod.Delete, "", null, ct),
+            ["project_smtp_settings.test"] = async (c, ct) => await ProjectSmtpCaseAsync(c, HttpMethod.Post, "/test", null, ct, dryRun: true),
             ["account_email.list"] = AccountEmailCaseAsync,
             ["account.send_password_reset"] = async (c, ct) =>
             {
@@ -724,6 +764,56 @@ public static class ContractCases
         append.Content = new ByteArrayContent(new byte[10]);
         append.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/offset+octet-stream");
         return append;
+    }
+
+    /// <summary>
+    /// Spec 0054: a project with an email key, instance SMTP saved (nothing sends: test hosts run no jobs), a signed in
+    /// user subscribed to the self service topic <c>news</c>, a second user, the server topic <c>tips</c>, one send to
+    /// <c>news</c> and the user's unsubscribe token for it; then the case's call.
+    /// </summary>
+    private static async Task<HttpResponseMessage> EmailCaseAsync(ContractCaseContext c, Func<EmailCase, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.EmailProjectAsync(admin, null, ct);
+        await c.Client.SaveSmtpAsync(admin, new { host = "smtp.example.com", port = 587, security = "starttls", from_address = "auth@example.com" }, ct);
+        var user = await c.Client.SignedInUserAsync(project.Key, project.Id, ct, "ada@example.com");
+        var other = await c.Client.CreateUserIdAsync(project.Key, project.Id, ct, "grace@example.com");
+        var news = await c.Client.CreateTopicAsync(project, "news", ct);
+        await c.Client.CreateTopicAsync(project, "tips", ct);
+        await c.Client.AddSubscriberAsync(project, "news", user.UserId, ct);
+        var send = await c.Client.SendEmailAsync(project, new { topic = "news", subject = "Hi", text = "Hi" }, ct);
+        var token = c.Factory.UnsubscribeTokenFor(project.Id, news.GetProperty("id").GetString()!, user.UserId);
+        return await c.Client.SendAsync(request(new EmailCase(admin, project, user, other, send.GetProperty("id").GetString()!, token)), ct);
+    }
+
+    /// <summary>What an email case's call may use.</summary>
+    private sealed record EmailCase(TestSession Admin, EmailProject Project, TestUser User, string Other, string Send, string Token);
+
+    private static async Task<HttpResponseMessage> ProjectSmtpCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct, bool dryRun = false)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        using (var saved = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/email/project_smtp", admin, project, new
+        {
+            host = "smtp.example.com",
+            port = 587,
+            security = "starttls",
+            username = "mailer",
+            password = "smtp-password",
+            from_address = "store@example.com",
+            from_name = "Store",
+        }), ct))
+        {
+            saved.EnsureSuccessStatusCode();
+        }
+
+        var request = ProjectTestSupport.InProject(method, "/v1/email/project_smtp" + path, admin, project, json);
+        if (dryRun)
+        {
+            request.Headers.Add("Orvano-Dry-Run", "true");
+        }
+
+        return await c.Client.SendAsync(request, ct);
     }
 
     private static async Task<HttpResponseMessage> EmailMessageCaseAsync(ContractCaseContext c, CancellationToken ct)
