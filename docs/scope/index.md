@@ -74,7 +74,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 51 | Resume after reconnect | M4 | done |
 | 52 | Realtime in the SDKs | M4 | done |
 | 53 | Realtime console | M4 | done |
-| 54 | Function sandbox & executor | M5 | in-progress |
+| 54 | Function sandbox & executor | M5 | done |
 | 55 | Function runtimes & builds | M5 | planned |
 | 56 | Function deployments & secrets | M5 | planned |
 | 57 | HTTP triggers & direct calls | M5 | planned |
@@ -134,7 +134,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Database](database.md): features 30 to 35, 37 · 7 of 7 done
 - [Storage](storage.md): features 42 to 48 · 7 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 5 of 5 done
-- [Functions](functions.md): features 54 to 58, 60, 61 · 0 of 7 done
+- [Functions](functions.md): features 54 to 58, 60, 61 · 1 of 7 done
 - [Webhooks](webhooks.md): features 62, 63 · 0 of 2 done
 - [Sites](sites.md): features 81 to 85 · 0 of 5 done
 - [Email](email.md): features 19, 64, 65, 102 · 3 of 4 done
