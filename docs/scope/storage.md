@@ -97,7 +97,7 @@ Spec [0052](../specs/0052-storage-console/index.md) · code `console/src/storage
   - [x] The thread: `bucket_file.browse` with folders and paging, contract and SDK; the Storage frame, Buckets panel, landing and the Files tab listing one level (AC-1 to AC-3, AC-6, AC-7, AC-9)
   - [x] Server hardening and previews: thumbnails, access, isolation and silence tests; list and grid, the thumbnail loader, the file sheet, download and links (AC-4, AC-5, AC-10 to AC-13)
   - [x] Uploads: the resumable services, queue, drop zone and folder walk, tray, cancel, pause, resume and reload resume (AC-14 to AC-17)
-  - [ ] Changes: New bucket, Settings, the shared rules editor and Rules tab, file edit, replace and deletes (AC-8, AC-13, AC-18 to AC-20)
+  - [x] Changes: New bucket, Settings, the shared rules editor and Rules tab, file edit, replace and deletes (AC-8, AC-13, AC-18 to AC-20)
   - [ ] Roles, accessibility and docs: viewer views, axe in both themes, the docs page (AC-21 to AC-23)
 - [ ] Verify it: `/check verify storage console`
 - [ ] Test it: `/test storage console` (roles in the UI and the server, upload failure and resume, large lists, empty and error states, axe)
