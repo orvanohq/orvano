@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Orvano.Modules.Realtime.Inspector;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -274,6 +276,87 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
             await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(session, inProject, text), Cancel), HttpStatusCode.BadRequest, "realtime.inspector_cursor_invalid");
         }
     }
+
+    // covers: AC-5
+    [Fact]
+    public async Task Filters_changed_between_reads_neither_replay_nor_skip_an_event()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]));
+        await client.MigrateAsync(admin, project, CreateTable("tasks"), AddColumn("tasks", "title", "text"), SetRules("tasks", read: ["any"], create: ["users"]));
+        await host.StartRealtimeAsync();
+        var cursor = await client.OpenInspectorAsync(admin, project);
+        foreach (var (table, title) in new[] { ("notes", "n1"), ("tasks", "t1"), ("notes", "n2"), ("tasks", "t2") })
+        {
+            await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, table, key, project, new { title }), HttpStatusCode.Created);
+        }
+
+        await host.DeliverAsync();
+
+        var notes = await client.ReadInspectorAsync(admin, project, cursor, "channel=db.notes&limit=1");
+        Assert.Equal(["n1"], Titles(notes.GetProperty("events")));
+        Assert.False(notes.GetProperty("caught_up").GetBoolean());
+
+        // The new filter reads on from after n1: t1 is not skipped, n1 is not shown again.
+        var (tasks, next) = await client.ReadAllAsync(admin, project, notes.GetProperty("cursor").GetString()!, "channel=db.tasks");
+        Assert.Equal(["t1", "t2"], tasks.Select(Title));
+        Assert.Empty((await client.ReadAllAsync(admin, project, next)).Events);
+
+        await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "n3" }), HttpStatusCode.Created);
+        await host.DeliverAsync();
+        Assert.Equal(["n3"], (await client.ReadAllAsync(admin, project, next, "types=db.row.created")).Events.Select(Title));
+    }
+
+    // covers: AC-8
+    [Fact]
+    public async Task Reads_wait_for_a_process_slot_and_a_slow_log_read_answers_busy()
+    {
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string>
+        {
+            ["Realtime:MaxConcurrentInspectorReads"] = "1",
+            ["Realtime:InspectorReadTimeout"] = "00:00:01",
+        });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
+        await host.StartRealtimeAsync();
+        var cursor = await client.OpenInspectorAsync(admin, project);
+
+        var gate = host.Services.GetRequiredService<InspectorGate>();
+        using (var held = await gate.TryEnterAsync("account:someone-else", Cancel))
+        {
+            Assert.NotNull(held);
+            var started = Stopwatch.GetTimestamp();
+            using var busy = await client.SendAsync(ReadRequest(admin, project, cursor), Cancel);
+            Assert.True(Stopwatch.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(900), "The read waited for a slot.");
+            Assert.Equal("1", busy.Headers.RetryAfter?.ToString());
+            await ApiTestHost.ProblemAsync(busy, HttpStatusCode.ServiceUnavailable, "realtime.inspector_busy");
+        }
+
+        // Hold the log so the read cannot finish within its timeout.
+        await using (var locker = new NpgsqlConnection(postgres.SuperuserFor(owner)))
+        {
+            await locker.OpenAsync(Cancel);
+            await using var transaction = await locker.BeginTransactionAsync(Cancel);
+            await using (var command = new NpgsqlCommand("LOCK TABLE core.events IN ACCESS EXCLUSIVE MODE", locker, transaction))
+            {
+                await command.ExecuteNonQueryAsync(Cancel);
+            }
+
+            using var slow = await client.SendAsync(ReadRequest(admin, project, cursor), Cancel);
+            await ApiTestHost.ProblemAsync(slow, HttpStatusCode.ServiceUnavailable, "realtime.inspector_busy");
+            await transaction.RollbackAsync(Cancel);
+        }
+
+        // Both slots came back.
+        await client.ReadInspectorAsync(admin, project, cursor);
+    }
+
+    private static string Title(JsonElement inspected) => inspected.GetProperty("data").GetProperty("row").GetProperty("title").GetString()!;
+
+    private static List<string> Titles(JsonElement events) => [.. events.EnumerateArray().Select(Title)];
 
     private static List<string> Strings(JsonElement array) => [.. array.EnumerateArray().Select(e => e.GetString()!)];
 
