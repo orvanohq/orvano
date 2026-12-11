@@ -3,7 +3,9 @@
 # Needs Docker with Compose v2, bash, curl, jq and openssl. Run from anywhere: deploy/smoke-test.sh
 #
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
-# you already run. It does publish ports 80 and 443, so stop your own stack first if it holds them.
+# you already run. Caddy is published on free loopback ports that Docker picks (an override in the temporary folder),
+# never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
+# through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
 # AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018 and AC-15 of spec 0021. Waits are poll loops with a deadline, never fixed sleeps.
 #
@@ -34,6 +36,21 @@ MAILPIT="${PROJECT}-mailpit"
 WORK="$(mktemp -d)"
 ENV_FILE="$WORK/smoke.env"
 ROOT_CERT="$WORK/root.crt"
+
+# The test publishes Caddy on loopback ports Docker picks, never 80 and 443: a busy host port (a CI runner's own
+# service, your stack) must not fail the run. compose.yaml keeps 80 and 443 for self hosters; the AC-4 and AC-7 step
+# checks it publishes exactly those. Docker picks the ports again on every up, so caddy_ports reads them after each.
+cat >"$WORK/ports.yaml" <<'YAML'
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1::80"
+      - "127.0.0.1::443"
+      - "127.0.0.1::443/udp"
+YAML
+COMPOSE_FILES+=(-f "$WORK/ports.yaml")
+HTTP_PORT=
+HTTPS_PORT=
 
 step() { printf '\n==> %s\n' "$*"; }
 pass() { printf '    ok: %s\n' "$*"; }
@@ -78,7 +95,7 @@ trap cleanup EXIT
 
 # GET through Caddy over validated HTTPS. Prints "<status code> <body>".
 https_get() {
-  curl -sS --max-time 10 --cacert "$ROOT_CERT" --resolve localhost:443:127.0.0.1 \
+  curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" \
     -o "$WORK/body" -w '%{http_code}' "https://localhost$1" || true
   printf ' %s\n' "$(jq -c . "$WORK/body" 2>/dev/null || cat "$WORK/body" 2>/dev/null)"
 }
@@ -99,6 +116,14 @@ poll_until() { # deadline in ms, description, command...
     sleep 0.1
   done
   ELAPSED=$(($(now_ms) - started))
+}
+
+caddy_ports() { # sets HTTP_PORT and HTTPS_PORT from the running caddy
+  HTTP_PORT="$(compose port caddy 80)"
+  HTTPS_PORT="$(compose port caddy 443)"
+  HTTP_PORT="${HTTP_PORT##*:}"
+  HTTPS_PORT="${HTTPS_PORT##*:}"
+  [[ "$HTTP_PORT" =~ ^[0-9]+$ && "$HTTPS_PORT" =~ ^[0-9]+$ ]] || fail "caddy has no published ports for 80 and 443"
 }
 
 service_health() { compose ps --all --format json "$1" | jq -rs '.[0].Health // ""'; }
@@ -149,6 +174,8 @@ for service in "${ALL_SERVICES[@]}"; do
   [[ "$state" == "running healthy" ]] || fail "$service is '$state'"
   pass "$service running and healthy"
 done
+caddy_ports
+pass "caddy is on 127.0.0.1:$HTTP_PORT (80) and 127.0.0.1:$HTTPS_PORT (443) for this run"
 
 # ---------------------------------------------------------------------------------------------------------
 step "Spec 0009, AC-14: only orvano gets the master key, and a stack with no key never becomes healthy"
@@ -187,7 +214,7 @@ first_https_ok() { [[ "$(https_get /healthz)" == '200 {"status":"ok"}' ]]; }
 poll_until 15000 "the first HTTPS call" first_https_ok
 expect_response /healthz '200 {"status":"ok"}'
 expect_response /readyz '200 {"status":"ok"}'
-redirect="$(curl -sS --max-time 10 --resolve localhost:80:127.0.0.1 -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost/healthz)"
+redirect="$(curl -sS --max-time 10 --connect-to "localhost:80:127.0.0.1:$HTTP_PORT" -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost/healthz)"
 [[ "$redirect" =~ ^30[178]\ https://localhost/healthz$ ]] || fail "HTTP did not redirect to HTTPS: '$redirect'"
 pass "HTTP redirects to HTTPS ($redirect)"
 
@@ -195,7 +222,7 @@ pass "HTTP redirects to HTTPS ($redirect)"
 step "Spec 0003, AC-1, AC-2 and AC-4: the console through Caddy"
 # GET through Caddy, keeping headers and body apart. Prints the status code.
 console_get() { # path
-  curl -sS --max-time 10 --cacert "$ROOT_CERT" --resolve localhost:443:127.0.0.1 \
+  curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" \
     -D "$WORK/console.headers" -o "$WORK/console.body" -w '%{http_code}' "https://localhost$1" || true
 }
 header_value() { # name; from the last console_get
@@ -272,7 +299,7 @@ pass "the five security headers (Caddy adds its own Server header, so that one i
 # ---------------------------------------------------------------------------------------------------------
 step "Spec 0007, AC-16: the instance serves the committed contract through Caddy, with an ETag"
 contract_get() { # extra curl arguments...
-  curl -sS --max-time 10 --cacert "$ROOT_CERT" --resolve localhost:443:127.0.0.1 \
+  curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" \
     -D "$WORK/contract.headers" -o "$WORK/contract.body" -w '%{http_code}' "$@" https://localhost/v1/contract/openapi || true
 }
 contract_etag() { grep -i '^etag:' "$WORK/contract.headers" | head -n1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//'; }
@@ -296,7 +323,7 @@ step "Spec 0010, AC-17: claim the instance through Caddy over HTTPS with the tok
 api() { # method, path, extra curl arguments... Prints the status code; headers and body land in $WORK/api.*
   local method=$1 path=$2
   shift 2
-  curl -sS --max-time 20 --cacert "$ROOT_CERT" --resolve localhost:443:127.0.0.1 -X "$method" \
+  curl -sS --max-time 20 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" -X "$method" \
     -D "$WORK/api.headers" -o "$WORK/api.body" -w '%{http_code}' "$@" "https://localhost$path" || true
 }
 token_logged() { compose logs --no-color orvano 2>/dev/null | grep -q 'The setup token is'; }
@@ -658,12 +685,18 @@ body="$(on_network executor wget -qO- http://orvano-executor:8080/healthz)"
 [[ "$body" == '{"status":"ok"}' ]] || fail "executor /healthz returned '$body'"
 pass "orvano-executor answers /healthz with {\"status\":\"ok\"}"
 
+# What a self hoster gets: compose.yaml alone, as the release ships it, without the test's port override.
+production_ports="$(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml config --format json \
+  | jq -r '[.services | to_entries[] | .key as $s | .value.ports[]? | "\($s) \(.host_ip // "*"):\(.published)->\(.target)/\(.protocol // "tcp")"] | sort | join(", ")')"
+[[ "$production_ports" == "caddy *:443->443/tcp, caddy *:443->443/udp, caddy *:80->80/tcp" ]] \
+  || fail "compose.yaml publishes '$production_ports', expected caddy on 80/tcp, 443/tcp and 443/udp and nothing else"
+pass "compose.yaml publishes only caddy: $production_ports"
+
+# The running stack: caddy publishes its three ports (on the test's loopback ports), nothing else publishes.
 for service in "${ALL_SERVICES[@]}"; do
-  published="$(compose ps --format json "$service" | jq -rs '[.[0].Publishers[]? | select(.PublishedPort > 0) | "\(.PublishedPort)/\(.Protocol)"] | unique | join(" ")')"
+  published="$(compose ps --format json "$service" | jq -rs '[.[0].Publishers[]? | select(.PublishedPort > 0) | "\(.TargetPort)/\(.Protocol)"] | unique | join(" ")')"
   if [[ $service == caddy ]]; then
-    for port in 80/tcp 443/tcp 443/udp; do
-      [[ " $published " == *" $port "* ]] || fail "caddy does not publish $port (publishes: $published)"
-    done
+    [[ "$published" == "443/tcp 443/udp 80/tcp" ]] || fail "caddy publishes '$published', expected 443/tcp 443/udp 80/tcp"
     pass "caddy publishes $published"
   else
     [[ -z "$published" ]] || fail "$service publishes $published"
@@ -743,6 +776,7 @@ fingerprint_before="$(openssl x509 -in "$ROOT_CERT" -noout -fingerprint -sha256)
 
 compose down >/dev/null 2>&1
 compose up --wait --wait-timeout 300 >/dev/null 2>&1
+caddy_ports
 
 marker="$(compose exec -T postgres psql -tA -U orvano -d orvano -c "SELECT to_regclass('public.smoke_marker');")"
 [[ "$marker" == smoke_marker ]] || fail "the marker table is gone"
