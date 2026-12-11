@@ -50,6 +50,7 @@ internal sealed class TransformGate : IDisposable
     private readonly Dictionary<string, TransformWork> _inFlight = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (ErrorDefinition Error, string Detail, DateTimeOffset Until)> _refused = new(StringComparer.Ordinal);
     private int _waiting;
+    private long _produced;
 
     public TransformGate(IOptions<StorageOptions> options, TimeProvider time)
     {
@@ -61,6 +62,9 @@ internal sealed class TransformGate : IDisposable
         _queueTimeout = settings.QueueTimeout;
         _time = time;
     }
+
+    /// <summary>How many transforms started (for tests: identical requests share one).</summary>
+    internal long Produced => Interlocked.Read(ref _produced);
 
     /// <summary>A <c>422</c> remembered for this cache path, or <see langword="null"/>.</summary>
     public (ErrorDefinition Error, string Detail)? Remembered(string path)
@@ -238,6 +242,8 @@ internal sealed class TransformGate : IDisposable
 
                 work.Started = true;
             }
+
+            Interlocked.Increment(ref _produced);
 
             var result = await produce().ConfigureAwait(false);
             Finish(work, result, null);

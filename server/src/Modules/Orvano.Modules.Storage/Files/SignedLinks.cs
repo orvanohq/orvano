@@ -13,6 +13,8 @@ namespace Orvano.Modules.Storage.Files;
 /// <c>IKeyedHash.Compute("storage.signed_url", "v1\n&lt;project&gt;\n&lt;bucket&gt;\n&lt;file&gt;\n&lt;blob&gt;\n&lt;expires&gt;")</c>, every
 /// field taken from the stored rows. The blob ID changes on every replace, so a replace voids every earlier link; a
 /// delete removes the row; rotating the master key changes the key. Nothing in the database can mint one.
+/// Spec 0049 (AC-15): a link for an image transform signs <c>v2</c>, the same fields plus the transform's link text, so
+/// it serves only that transform; a link with no transform keeps <c>v1</c>.
 /// </summary>
 internal static class SignedLinks
 {
@@ -29,14 +31,14 @@ internal static class SignedLinks
         $"/v1/storage/files/{project}/{bucket}/{file}";
 
     /// <summary>The signature for one file version until <paramref name="expires"/> (unix seconds).</summary>
-    public static string Sign(IKeyedHash hash, ProjectId project, string bucket, FileId file, Guid blobId, long expires)
+    public static string Sign(IKeyedHash hash, ProjectId project, string bucket, FileId file, Guid blobId, long expires, string? transform = null)
     {
         ArgumentNullException.ThrowIfNull(hash);
-        return Base64Url.EncodeToString(Compute(hash, project, bucket, file, blobId, expires));
+        return Base64Url.EncodeToString(Compute(hash, project, bucket, file, blobId, expires, transform));
     }
 
     /// <summary>Whether <paramref name="signature"/> is the signature of that file version and expiry, compared in fixed time.</summary>
-    public static bool Verify(IKeyedHash hash, ProjectId project, string bucket, FileId file, Guid blobId, long expires, string signature)
+    public static bool Verify(IKeyedHash hash, ProjectId project, string bucket, FileId file, Guid blobId, long expires, string signature, string? transform = null)
     {
         ArgumentNullException.ThrowIfNull(hash);
         ArgumentNullException.ThrowIfNull(signature);
@@ -51,7 +53,7 @@ internal static class SignedLinks
             return false;
         }
 
-        return CryptographicOperations.FixedTimeEquals(sent, Compute(hash, project, bucket, file, blobId, expires));
+        return CryptographicOperations.FixedTimeEquals(sent, Compute(hash, project, bucket, file, blobId, expires, transform));
     }
 
     /// <summary>
@@ -69,9 +71,12 @@ internal static class SignedLinks
         return long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out expires);
     }
 
-    private static byte[] Compute(IKeyedHash hash, ProjectId project, string bucket, FileId file, Guid blobId, long expires)
+    // v1 for the original; v2 adds the transform's link text (spec 0049, AC-15).
+    private static byte[] Compute(IKeyedHash hash, ProjectId project, string bucket, FileId file, Guid blobId, long expires, string? transform)
     {
-        var message = string.Create(CultureInfo.InvariantCulture, $"v1\n{project}\n{bucket}\n{file}\n{blobId:N}\n{expires}");
+        var message = transform is null
+            ? string.Create(CultureInfo.InvariantCulture, $"v1\n{project}\n{bucket}\n{file}\n{blobId:N}\n{expires}")
+            : string.Create(CultureInfo.InvariantCulture, $"v2\n{project}\n{bucket}\n{file}\n{blobId:N}\n{expires}\n{transform}");
         return hash.Compute(Purpose, Encoding.UTF8.GetBytes(message));
     }
 }

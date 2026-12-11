@@ -260,10 +260,32 @@ internal sealed partial class TransformCache
         }
     }
 
-    /// <summary>Creates a temporary result file (mode 600 on Unix).</summary>
+    /// <summary>
+    /// Creates a temporary result file (mode 600 on Unix) under the cache's <c>tmp/</c>, or, when the cache folder cannot be
+    /// used, under <see cref="FallbackFolder"/>, so a broken cache never fails a request (AC-10).
+    /// </summary>
     public FileStream CreateTemp(out string path)
     {
-        var folder = Inside(TempFolder);
+        if (!_broken)
+        {
+            try
+            {
+                return CreateIn(Inside(TempFolder), out path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                LogWriteFailed(_logger, exception);
+            }
+        }
+
+        return CreateIn(FallbackFolder, out path);
+    }
+
+    /// <summary>Where temporary results go when the cache folder cannot be written: a private folder in the system's temporary folder.</summary>
+    public static string FallbackFolder { get; } = Path.Combine(Path.GetTempPath(), "orvano-transforms");
+
+    private static FileStream CreateIn(string folder, out string path)
+    {
         LocalBlobStore.CreateFolder(folder);
         path = Path.Combine(folder, $"{Guid.NewGuid():N}.part");
         var options = new FileStreamOptions

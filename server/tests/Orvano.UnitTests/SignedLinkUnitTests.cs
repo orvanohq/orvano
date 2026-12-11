@@ -25,6 +25,24 @@ public sealed class SignedLinkUnitTests
     private static readonly Hmac Key = new(RandomNumberGenerator.GetBytes(32));
 
     [Fact]
+    public void A_transform_link_signs_v2_and_never_verifies_as_v1_or_another_transform()
+    {
+        const string Thumb = "w=40;h=0;fit=cover;format=webp;q=80";
+        var plain = SignedLinks.Sign(Key, Project, "photos", File, Blob, Expires);
+        var thumb = SignedLinks.Sign(Key, Project, "photos", File, Blob, Expires, Thumb);
+        Assert.NotEqual(plain, thumb);
+        Assert.True(SignedLinks.Verify(Key, Project, "photos", File, Blob, Expires, thumb, Thumb));
+        Assert.False(SignedLinks.Verify(Key, Project, "photos", File, Blob, Expires, thumb));
+        Assert.False(SignedLinks.Verify(Key, Project, "photos", File, Blob, Expires, plain, Thumb));
+        Assert.False(SignedLinks.Verify(Key, Project, "photos", File, Blob, Expires, thumb, "w=41;h=0;fit=cover;format=webp;q=80"));
+        Assert.False(SignedLinks.Verify(Key, Project, "photos", File, Guid.CreateVersion7(), Expires, thumb, Thumb));
+
+        // The v2 message is v1's fields plus the link text on its own line.
+        var message = $"v2\n{Project}\nphotos\n{File}\n{Blob:N}\n{Expires}\n{Thumb}";
+        Assert.Equal(System.Buffers.Text.Base64Url.EncodeToString(Key.Compute(SignedLinks.Purpose, System.Text.Encoding.UTF8.GetBytes(message))), thumb);
+    }
+
+    [Fact]
     public void A_signature_is_43_base64url_characters_and_verifies_only_for_its_own_fields()
     {
         var signature = SignedLinks.Sign(Key, Project, "photos", File, Blob, Expires);

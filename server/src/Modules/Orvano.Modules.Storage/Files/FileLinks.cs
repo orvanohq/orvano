@@ -17,6 +17,7 @@ using Orvano.Modules.Storage.Access;
 using Orvano.Modules.Storage.Blobs;
 using Orvano.Modules.Storage.Buckets;
 using Orvano.Modules.Storage.Persistence;
+using Orvano.Modules.Storage.Transforms;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
@@ -36,7 +37,7 @@ internal sealed record SignedFileUrl(string Url, DateTimeOffset ExpiresAt);
 internal static partial class FileEndpoints
 {
     private const string SignUrlSummary =
-        "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it.";
+        "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it. With w, h, fit, format or q the link serves only that transformed copy of an image.";
 
     /// <summary>
     /// Maps <c>file.serve</c>: <c>GET /v1/storage/files/{project_id}/{bucket}/{file_id}</c>, anonymous, its own rate
@@ -51,7 +52,9 @@ internal static partial class FileEndpoints
             .ServedByUrl()
             .WithName("file.serve")
             .WithSummary("Serve a file's bytes by link: a plain link for a public bucket's file, or a signed link with expires and signature. No credential is read.")
-            .WithErrors(StorageErrors.FileNotFound, StorageErrors.UrlExpired, StorageErrors.Unavailable)
+            .WithErrors(StorageErrors.FileNotFound, StorageErrors.UrlExpired, StorageErrors.Unavailable,
+                StorageErrors.TransformUnsupported, StorageErrors.ImageTooLarge, StorageErrors.TransformBusy)
+            .WithTransformParameters()
             .Produces<Stream>(StatusCodes.Status200OK, Binary);
     }
 
@@ -67,15 +70,25 @@ internal static partial class FileEndpoints
         PublicUrl publicUrl,
         IOptions<StorageOptions> options,
         TimeProvider time,
+        ImageTransforms transforms,
         StorageMetrics metrics,
         CancellationToken cancellationToken)
     {
         var lifetimes = options.Value.SignedUrls;
         var seconds = expiresIn ?? (long)lifetimes.DefaultLifetime.TotalSeconds;
         var max = (long)lifetimes.MaxLifetime.TotalSeconds;
+        var errors = new List<FieldError>();
         if (seconds < 1 || seconds > max)
         {
-            return PlatformErrors.ValidationFailed.Problem(new FieldError("query", "expires_in", "out_of_range", $"expires_in is 1 to {max} seconds."));
+            errors.Add(new FieldError("query", "expires_in", "out_of_range", $"expires_in is 1 to {max} seconds."));
+        }
+
+        // Spec 0049, AC-15: a link may carry one transform, checked like a download's before the lookup.
+        var transform = TransformParams.Parse(QueryPairs.Of(context.Request), transforms.MaxDimension, out var transformErrors);
+        errors.AddRange(transformErrors);
+        if (errors.Count > 0)
+        {
+            return PlatformErrors.ValidationFailed.Problem([.. errors]);
         }
 
         FileLookup.Found found;
@@ -96,9 +109,15 @@ internal static partial class FileEndpoints
             return FileLookup.FileNotFound(fileId);
         }
 
+        if (transform is not null && transforms.RefuseForSigning(file) is { } refused)
+        {
+            return refused;
+        }
+
         var expires = time.GetUtcNow().ToUnixTimeSeconds() + seconds;
-        var signature = SignedLinks.Sign(hash, callers.Project, bucket.Name, file.Id, file.BlobId, expires);
-        var url = $"{publicUrl.Origin}{SignedLinks.PathOf(callers.Project, bucket.Name, file.Id)}?expires={expires}&signature={signature}";
+        var signature = SignedLinks.Sign(hash, callers.Project, bucket.Name, file.Id, file.BlobId, expires, transform?.LinkText);
+        var parameters = transform is null ? "" : transform.QueryText + "&";
+        var url = $"{publicUrl.Origin}{SignedLinks.PathOf(callers.Project, bucket.Name, file.Id)}?{parameters}expires={expires}&signature={signature}";
         context.Response.Headers.CacheControl = "no-store";
         metrics.UrlSigned();
         return TypedResults.Ok(new SignedFileUrl(url, DateTimeOffset.FromUnixTimeSeconds(expires)));
@@ -115,25 +134,46 @@ internal static partial class FileEndpoints
         IBlobStore blobs,
         IOptions<StorageOptions> options,
         TimeProvider time,
+        ImageTransforms transforms,
         StorageMetrics metrics,
         ILogger<StorageMetrics> logger,
         CancellationToken cancellationToken)
     {
-        // AC-12: a query is either nothing (a plain link) or exactly expires and signature, each once and non empty.
-        var query = context.Request.Query;
-        var signed = query.Count > 0;
+        // AC-12, and spec 0049 AC-14: the query holds only the five transform keys, expires and signature, each once and
+        // non empty, keys compared as sent; expires and signature come together or not at all.
+        var pairs = QueryPairs.Of(context.Request);
+        var sent = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, value) in pairs)
+        {
+            if (!ServeKeys.Contains(name) || value.Length == 0 || !sent.TryAdd(name, value))
+            {
+                return Refused(metrics, pairs.Any(pair => pair.Key is "expires" or "signature"), fileId);
+            }
+        }
+
+        var signed = sent.ContainsKey("expires") || sent.ContainsKey("signature");
+        if (signed && !(sent.ContainsKey("expires") && sent.ContainsKey("signature")))
+        {
+            return Refused(metrics, signed, fileId);
+        }
+
+        // Then a bad transform value: 400, from the query text alone, so it reveals nothing about the file.
+        var transform = TransformParams.Parse(pairs, transforms.MaxDimension, out var transformErrors);
+        if (transformErrors.Count > 0)
+        {
+            return PlatformErrors.ValidationFailed.Problem([.. transformErrors]);
+        }
+
         long expires = 0;
         string? signature = null;
         if (signed)
         {
-            if (query.Count != 2
-                || query["expires"] is not { Count: 1 } expiresValues || query["signature"] is not { Count: 1 } signatureValues
-                || !SignedLinks.TryParseExpires(expiresValues[0], out expires) || string.IsNullOrEmpty(signatureValues[0]))
+            if (!SignedLinks.TryParseExpires(sent["expires"], out expires))
             {
                 return Refused(metrics, signed, fileId);
             }
 
-            signature = signatureValues[0];
+            signature = sent["signature"];
             var now = time.GetUtcNow().ToUnixTimeSeconds();
             if (expires <= now)
             {
@@ -172,7 +212,7 @@ internal static partial class FileEndpoints
         // field of the signed message comes from the stored rows.
         var allowed = bucket is not null && file is not null
             && (signed
-                ? SignedLinks.Verify(hash, projectId, bucket.Name, file.Id, file.BlobId, expires, signature!)
+                ? SignedLinks.Verify(hash, projectId, bucket.Name, file.Id, file.BlobId, expires, signature!, transform?.LinkText)
                 : bucket.Public);
         if (!allowed)
         {
@@ -180,13 +220,18 @@ internal static partial class FileEndpoints
         }
 
         var kind = signed ? "signed" : "plain";
-        var result = await SendAsync(context, bucket!, file!, blobs, metrics, logger, signed ? DownloadHeaders.CacheControl : "public, no-cache", cancellationToken)
-            .ConfigureAwait(false);
+        var cacheControl = signed ? DownloadHeaders.CacheControl : "public, no-cache";
+        var result = transform is null
+            ? await SendAsync(context, bucket!, file!, blobs, metrics, logger, cacheControl, cancellationToken).ConfigureAwait(false)
+            : await transforms.SendAsync(context, bucket!, file!, transform, credentialed: signed, cacheControl, cancellationToken).ConfigureAwait(false);
         context.Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
-        metrics.UrlServed(kind, result.Result is ProblemResult ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK);
+        metrics.UrlServed(kind, result.Result is ProblemResult problem ? problem.Definition.Status : StatusCodes.Status200OK);
         return result;
     }
+
+    /// <summary>The query keys <c>file.serve</c> takes (spec 0043, AC-12; spec 0049, AC-14).</summary>
+    private static readonly HashSet<string> ServeKeys = new(["expires", "signature", .. TransformParams.Keys], StringComparer.Ordinal);
 
     private static ProblemResult Refused(StorageMetrics metrics, bool signed, string fileId)
     {
