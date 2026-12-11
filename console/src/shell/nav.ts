@@ -279,10 +279,36 @@ export const databaseTabs: readonly SubNavItem[] = [
   databaseNav.indexes,
 ];
 
+/**
+ * The Storage area's bucket tabs (spec 0052, AC-9): Files on the landing route with `?bucket=`, then Rules and Settings,
+ * which also take `?bucket=`. The landing is the rail item itself, so `files` shares the Storage entry's route.
+ */
+export const storageNav = {
+  files: {
+    label: "Files",
+    title: serviceNav.storage.title,
+    route: serviceNav.storage.route,
+  },
+  rules: {
+    label: "Rules",
+    title: "Bucket rules",
+    route: "/project/storage/rules/",
+  },
+  settings: {
+    label: "Settings",
+    title: "Bucket settings",
+    route: "/project/storage/settings/",
+  },
+} as const satisfies Record<string, SubNavItem>;
+
+/** The tabs of one bucket, in order (spec 0052, AC-9). */
+export const storageTabs: readonly SubNavItem[] = Object.values(storageNav);
+
 /** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
 const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.auth.route]: [...authNavItems, authUserPage],
   [serviceNav.database.route]: Object.values(databaseNav),
+  [serviceNav.storage.route]: storageTabs,
 };
 
 /** The service rail's link back to Projects. It is never the current item. */

@@ -147,13 +147,14 @@ test.describe("stub pages and titles", () => {
 
   // Settings is a real page since spec 0012 (tests/project-settings.spec.ts) and Auth since spec 0017; its landing
   // tab is Users since spec 0027 (tests/users.spec.ts). Database is real since spec 0034 (tests/database-*.spec.ts),
-  // Realtime since spec 0044 (tests/realtime.spec.ts).
+  // Realtime since spec 0044 (tests/realtime.spec.ts), Storage since spec 0052 (tests/storage*.spec.ts).
   for (const item of serviceNavItems.filter(
     (i) =>
       i.route !== "/project/settings/" &&
       i.route !== "/project/auth/" &&
       i.route !== "/project/database/" &&
-      i.route !== "/project/realtime/",
+      i.route !== "/project/realtime/" &&
+      i.route !== "/project/storage/",
   )) {
     test(`${item.title} (project)`, async ({ page }) => {
       await page.goto(projectPath(item.route));
