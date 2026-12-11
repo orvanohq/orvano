@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Orvano.Host.ConsoleFiles;
 using Orvano.Host.Contract;
-using Orvano.Host.Executor;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Database;
@@ -13,6 +12,8 @@ using Orvano.Modules.Ai;
 using Orvano.Modules.Auth;
 using Orvano.Modules.Database;
 using Orvano.Modules.Email;
+using Orvano.Modules.Functions;
+using Orvano.Modules.Functions.Commands;
 using Orvano.Modules.Projects;
 using Orvano.Modules.Realtime;
 using Orvano.Modules.Storage;
@@ -27,6 +28,12 @@ if (HealthProbe.IsRequested(args))
 if (Orvano.Modules.Auth.Commands.AccountCommands.IsRequested(args))
 {
     return await Orvano.Modules.Auth.Commands.AccountCommands.RunAsync(args, CancellationToken.None);
+}
+
+// "executor status" asks the executor whether it can build and run, prints the answer and exits (spec 0053).
+if (ExecutorCommands.IsRequested(args))
+{
+    return await ExecutorCommands.RunAsync(args, CancellationToken.None);
 }
 
 // "contract export" writes the contract files and exits (spec 0007, "The export command").
@@ -84,7 +91,8 @@ builder.Services.AddHealthChecks()
 builder.Services.AddOrvanoApi(builder.Configuration);
 builder.Services.AddErrors(ConsoleFilesEndpoints.NotBuilt);
 
-builder.Services.AddExecutorOptions();
+// The executor settings and client (spec 0053).
+builder.Services.AddFunctionsModule();
 builder.Services.AddConsoleFilesOptions();
 
 if (contract.Options is not null)
@@ -116,6 +124,7 @@ v1.MapDatabaseEndpoints();
 v1.MapAiEndpoints(app);
 v1.MapStorageEndpoints();
 v1.MapRealtimeEndpoints();
+v1.MapFunctionsEndpoints();
 
 if (contract.Options is { } export)
 {

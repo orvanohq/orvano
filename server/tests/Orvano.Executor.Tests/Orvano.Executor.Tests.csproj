@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The executor's tests (spec 0053): unit tests over the policy, archive, egress and settings code, and the Docker
+       suites (trait Sandbox=docker) that run the real executor container, the socket proxy with the flags from
+       deploy/compose.yaml, Postgres and the probe function. The one test project that may reference Orvano.Executor
+       (ReferenceRules). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Testcontainers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Orvano.Executor\Orvano.Executor.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Orvano.Modules.Functions\Orvano.Modules.Functions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Probe\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

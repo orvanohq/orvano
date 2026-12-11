@@ -1,0 +1,446 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using Microsoft.Extensions.Options;
+using Orvano.Executor.Sandbox;
+
+namespace Orvano.Executor.Egress;
+
+/// <summary>
+/// The only way out of a sandbox (spec 0053, AC-7): a small forwarding proxy on <c>Egress:Port</c>. It serves only
+/// connections that arrive on a project network from a container the executor registered there, checks the host
+/// against the allowlist of the container's kind and the port against the port list, resolves the name once, refuses
+/// when any address is denied, and connects to one of exactly the checked addresses.
+/// </summary>
+internal sealed class EgressProxy(
+    AddressMap addresses,
+    IOptions<ExecutorSettings> options,
+    ExecutorMetrics metrics,
+    ILogger<EgressProxy> logger) : BackgroundService
+{
+    private static readonly TimeSpan HeadTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly SemaphoreSlim _resolves = new(32, 32);
+    private readonly ConcurrentDictionary<string, int> _perProject = new();
+    private int _total;
+    private DeniedRanges? _denied;
+    private (IReadOnlyList<IPNetwork> Networks, DateTimeOffset At) _ownSubnets = ([], DateTimeOffset.MinValue);
+
+    private EgressSettings Settings => options.Value.Egress;
+
+    private DeniedRanges Denied => _denied ??= new DeniedRanges(
+        [.. Settings.AllowPrivateList.Select(IPNetwork.Parse)],
+        AlwaysDenied);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        listener.Bind(new IPEndPoint(IPAddress.Any, Settings.Port));
+        listener.Listen(512);
+        logger.EgressListening(Settings.Port);
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            Socket client;
+            try
+            {
+                client = await listener.AcceptAsync(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            _ = Task.Run(() => ServeAsync(client, stoppingToken), CancellationToken.None);
+        }
+    }
+
+    private async Task ServeAsync(Socket client, CancellationToken stopping)
+    {
+        using var _ = client;
+        var local = SubnetPool.Normalize(((IPEndPoint)client.LocalEndPoint!).Address);
+        var remote = SubnetPool.Normalize(((IPEndPoint)client.RemoteEndPoint!).Address);
+        var pool = SubnetPool.Parse(options.Value.Sandbox.SubnetPool);
+        if (!pool.Contains(local))
+        {
+            // Port 3128 serves the sandbox networks only.
+            return;
+        }
+
+        await using var stream = new NetworkStream(client, ownsSocket: false);
+        var source = addresses.Source(local, remote);
+        if (source is null)
+        {
+            await RefuseAsync(stream, 403, null, "the connection does not come from a sandbox container on this network");
+            logger.EgressUnregistered(remote.ToString(), local.ToString());
+            metrics.EgressDenied("not_registered");
+            return;
+        }
+
+        var projectCount = _perProject.AddOrUpdate(source.ProjectId, 1, (_, n) => n + 1);
+        var all = Interlocked.Increment(ref _total);
+        try
+        {
+            if (projectCount > Settings.MaxTunnelsPerProject || all > Settings.MaxTunnels)
+            {
+                await RefuseAsync(stream, 503, null, "too many egress connections");
+                metrics.EgressDenied("busy");
+                return;
+            }
+
+            await HandleAsync(stream, client, source, stopping);
+        }
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            // A side went away.
+        }
+        finally
+        {
+            _perProject.AddOrUpdate(source.ProjectId, 0, (_, n) => n - 1);
+            Interlocked.Decrement(ref _total);
+        }
+    }
+
+    private async Task HandleAsync(NetworkStream stream, Socket client, AddressLease source, CancellationToken stopping)
+    {
+        using var headTimeout = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        headTimeout.CancelAfter(HeadTimeout);
+        var (head, extra) = await ReadHeadAsync(stream, headTimeout.Token);
+        if (head is null)
+        {
+            await RefuseAsync(stream, 400, null, "bad request");
+            return;
+        }
+
+        var parsed = EgressRequest.Parse(head);
+        if (parsed.Request is not { } request)
+        {
+            await DenyAsync(stream, source, parsed.Refusal, "?", 0);
+            return;
+        }
+
+        if (!Settings.PortList.Contains(request.Port))
+        {
+            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port);
+            return;
+        }
+
+        var hosts = source.Kind == SandboxKind.Build ? Settings.BuildHostList : Settings.RunHostList;
+        if (!HostPattern.Matches(hosts, request.Host))
+        {
+            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, request.Host, request.Port);
+            return;
+        }
+
+        var targets = await ResolveAsync(request.Host, stopping);
+        if (targets.Count == 0 || targets.Any(Denied.IsDenied))
+        {
+            await DenyAsync(stream, source, EgressRefusal.AddressNotAllowed, request.Host, request.Port);
+            return;
+        }
+
+        using var upstream = await ConnectAsync(targets, request.Port, stopping);
+        if (upstream is null)
+        {
+            await RefuseAsync(stream, 502, null, "the destination did not answer");
+            return;
+        }
+
+        metrics.EgressAllowed();
+        logger.EgressAllowed(source.ProjectId, request.Host, request.Port);
+        await using var up = new NetworkStream(upstream, ownsSocket: false);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        lifetime.CancelAfter(Settings.MaxTunnelLifetime);
+        var idle = new IdleWatch(Settings.IdleTimeout, lifetime);
+
+        if (request.IsConnect)
+        {
+            await stream.WriteAsync("HTTP/1.1 200 Connection established\r\n\r\n"u8.ToArray(), lifetime.Token);
+            if (extra.Length > 0)
+            {
+                await up.WriteAsync(extra, lifetime.Token);
+            }
+
+            await Task.WhenAll(
+                CopyAsync(stream, up, upstream, idle, lifetime.Token),
+                CopyAsync(up, stream, client, idle, lifetime.Token));
+            return;
+        }
+
+        await up.WriteAsync(request.UpstreamHead(), lifetime.Token);
+        var remaining = request.ContentLength;
+        if (extra.Length > 0)
+        {
+            var take = (int)Math.Min(extra.Length, remaining);
+            await up.WriteAsync(extra.AsMemory(0, take), lifetime.Token);
+            remaining -= take;
+        }
+
+        var buffer = new byte[81920];
+        while (remaining > 0)
+        {
+            var n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), lifetime.Token);
+            if (n == 0)
+            {
+                return;
+            }
+
+            idle.Touch();
+            await up.WriteAsync(buffer.AsMemory(0, n), lifetime.Token);
+            remaining -= n;
+        }
+
+        await CopyAsync(up, stream, client, idle, lifetime.Token);
+    }
+
+    private async Task DenyAsync(Stream stream, AddressLease source, EgressRefusal refusal, string host, int port)
+    {
+        var reason = refusal switch
+        {
+            EgressRefusal.PortNotAllowed => "port_not_allowed",
+            EgressRefusal.HostNotAllowed or EgressRefusal.HostMismatch => "host_not_allowed",
+            EgressRefusal.AddressNotAllowed => "address_not_allowed",
+            _ => null,
+        };
+
+        if (reason is null)
+        {
+            await RefuseAsync(stream, 400, null, "bad request");
+            metrics.EgressDenied("bad_request");
+            logger.EgressMalformed(source.ProjectId);
+            return;
+        }
+
+        await RefuseAsync(stream, 403, reason, $"egress denied: {reason}");
+        metrics.EgressDenied(reason);
+        logger.EgressDenied(source.ProjectId, host, port,
+            refusal == EgressRefusal.HostMismatch ? "host_header_mismatch" : reason);
+    }
+
+    private static async Task RefuseAsync(Stream stream, int status, string? reason, string text)
+    {
+        var phrase = status switch { 400 => "Bad Request", 403 => "Forbidden", 502 => "Bad Gateway", _ => "Service Unavailable" };
+        var body = Encoding.ASCII.GetBytes(text + "\n");
+        var head = new StringBuilder()
+            .Append("HTTP/1.1 ").Append(status).Append(' ').Append(phrase).Append("\r\n")
+            .Append("Content-Type: text/plain\r\n")
+            .Append("Content-Length: ").Append(body.Length).Append("\r\n")
+            .Append(reason is null ? "" : $"Orvano-Egress-Denied: {reason}\r\n")
+            .Append("Connection: close\r\n\r\n");
+        try
+        {
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head.ToString()));
+            await stream.WriteAsync(body);
+        }
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
+        {
+            // The client went away.
+        }
+    }
+
+    /// <summary>Reads up to the blank line; answers the head and any bytes read past it, or null for a head over the caps.</summary>
+    private static async Task<(byte[]? Head, byte[] Extra)> ReadHeadAsync(Stream stream, CancellationToken ct)
+    {
+        var buffer = new byte[EgressRequest.MaxHeadBytes + 4];
+        var filled = 0;
+        try
+        {
+            while (filled < buffer.Length)
+            {
+                var n = await stream.ReadAsync(buffer.AsMemory(filled), ct);
+                if (n == 0)
+                {
+                    return (null, []);
+                }
+
+                filled += n;
+                var end = buffer.AsSpan(0, filled).IndexOf("\r\n\r\n"u8);
+                if (end >= 0)
+                {
+                    return (buffer[..end], buffer[(end + 4)..filled]);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, []);
+        }
+
+        return (null, []);
+    }
+
+    private async Task<IReadOnlyList<IPAddress>> ResolveAsync(string host, CancellationToken ct)
+    {
+        if (host.StartsWith('['))
+        {
+            return [IPAddress.Parse(host[1..^1])];
+        }
+
+        if (EgressHost.IsCanonicalIPv4(host))
+        {
+            return [IPAddress.Parse(host)];
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ResolveTimeout);
+        if (!await _resolves.WaitAsync(ResolveTimeout, ct))
+        {
+            return [];
+        }
+
+        try
+        {
+            return await Dns.GetHostAddressesAsync(host, timeout.Token);
+        }
+        catch (Exception e) when (e is SocketException or OperationCanceledException or ArgumentException)
+        {
+            // A name that does not resolve answers address_not_allowed, so a sandbox cannot learn which names exist.
+            return [];
+        }
+        finally
+        {
+            _resolves.Release();
+        }
+    }
+
+    private static async Task<Socket?> ConnectAsync(IReadOnlyList<IPAddress> targets, int port, CancellationToken ct)
+    {
+        foreach (var target in targets)
+        {
+            var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(ConnectTimeout);
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(target, port), timeout.Token);
+                return socket;
+            }
+            catch (Exception e) when (e is SocketException or OperationCanceledException)
+            {
+                socket.Dispose();
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task CopyAsync(Stream from, Stream to, Socket toSocket, IdleWatch idle, CancellationToken ct)
+    {
+        var buffer = new byte[81920];
+        try
+        {
+            int n;
+            while ((n = await from.ReadAsync(buffer, ct)) > 0)
+            {
+                idle.Touch();
+                await to.WriteAsync(buffer.AsMemory(0, n), ct);
+            }
+
+            toSocket.Shutdown(SocketShutdown.Send);
+        }
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            idle.Stop();
+        }
+    }
+
+    /// <summary>Every subnet of every interface the executor has (it covers orvano's and the proxy's networks), the
+    /// sandbox pool, refreshed every few seconds as project networks come and go.</summary>
+    private IReadOnlyList<IPNetwork> AlwaysDenied()
+    {
+        if (DateTimeOffset.UtcNow - _ownSubnets.At < TimeSpan.FromSeconds(5))
+        {
+            return _ownSubnets.Networks;
+        }
+
+        var list = new List<IPNetwork> { SubnetPool.Parse(options.Value.Sandbox.SubnetPool).Network };
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
+            {
+                if (unicast.PrefixLength > 0)
+                {
+                    list.Add(new IPNetwork(Mask(unicast.Address, unicast.PrefixLength), unicast.PrefixLength));
+                }
+            }
+        }
+
+        if (Uri.TryCreate(options.Value.Docker.Url, UriKind.Absolute, out var docker))
+        {
+            try
+            {
+                list.AddRange(Dns.GetHostAddresses(docker.Host).Select(a => new IPNetwork(a, a.AddressFamily == AddressFamily.InterNetwork ? 32 : 128)));
+            }
+            catch (SocketException)
+            {
+                // Not resolvable now; the interface subnets still cover its network.
+            }
+        }
+
+        _ownSubnets = (list, DateTimeOffset.UtcNow);
+        return list;
+    }
+
+    private static IPAddress Mask(IPAddress address, int prefix)
+    {
+        var bytes = address.GetAddressBytes();
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var bits = Math.Clamp(prefix - (i * 8), 0, 8);
+            bytes[i] &= (byte)(0xff << (8 - bits));
+        }
+
+        return new IPAddress(bytes);
+    }
+
+    /// <summary>Cancels a tunnel after <c>Egress:IdleTimeout</c> with no bytes either way.</summary>
+    private sealed class IdleWatch
+    {
+        private readonly TimeSpan _limit;
+        private readonly CancellationTokenSource _cts;
+        private long _last = Environment.TickCount64;
+
+        public IdleWatch(TimeSpan limit, CancellationTokenSource lifetime)
+        {
+            _limit = limit;
+            _cts = lifetime;
+            _ = WatchAsync();
+        }
+
+        public void Touch() => Interlocked.Exchange(ref _last, Environment.TickCount64);
+
+        public void Stop()
+        {
+            try
+            {
+                _cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The tunnel already ended.
+            }
+        }
+
+        private async Task WatchAsync()
+        {
+            try
+            {
+                while (!_cts.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), _cts.Token);
+                    if (Environment.TickCount64 - Interlocked.Read(ref _last) > _limit.TotalMilliseconds)
+                    {
+                        await _cts.CancelAsync();
+                    }
+                }
+            }
+            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+            {
+                // The tunnel ended.
+            }
+        }
+    }
+}

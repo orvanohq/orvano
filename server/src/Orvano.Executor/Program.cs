@@ -1,4 +1,12 @@
-// The orvano executor. The sandbox arrives with feature 54.
+// The orvano executor (spec 0053): builds and runs function code in hardened containers on per project internal
+// networks, reaches Docker only through the socket proxy, and is the only way out of a sandbox (its egress proxy).
+
+using Microsoft.Extensions.Options;
+using Orvano.Executor;
+using Orvano.Executor.Api;
+using Orvano.Executor.Docker;
+using Orvano.Executor.Egress;
+using Orvano.Executor.Sandbox;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
 if (HealthProbe.IsRequested(args))
@@ -6,13 +14,99 @@ if (HealthProbe.IsRequested(args))
     return await HealthProbe.RunAsync();
 }
 
+// The raw Docker socket must never reach this process: only the socket proxy does (spec 0053, AC-1).
+if (File.Exists("/var/run/docker.sock") || Directory.Exists("/var/run/docker.sock"))
+{
+    await Console.Error.WriteLineAsync("The executor refuses to start: /var/run/docker.sock exists in its file system. " +
+        "Mount the Docker socket only into docker-socket-proxy and set Executor:Docker:Url to the proxy.");
+    return 1;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 
+builder.Services.AddSingleton<IValidateOptions<ExecutorSettings>, ExecutorSettingsValidator>();
+builder.Services.AddOptions<ExecutorSettings>().BindConfiguration(ExecutorSettings.Section).ValidateOnStart();
+
+var settings = builder.Configuration.GetSection(ExecutorSettings.Section).Get<ExecutorSettings>() ?? new ExecutorSettings();
+var startupErrors = ExecutorSettingsValidator.Check(settings);
+if (startupErrors.Count > 0)
+{
+    foreach (var error in startupErrors)
+    {
+        await Console.Error.WriteLineAsync(error);
+    }
+
+    return 1;
+}
+
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.ListenAnyIP(settings.HttpPort);
+    kestrel.Limits.MaxRequestBodySize = 1024 * 1024;
+    kestrel.AddServerHeader = false;
+});
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpClient<DockerClient>((services, http) =>
+    {
+        var docker = services.GetRequiredService<IOptions<ExecutorSettings>>().Value.Docker;
+        http.BaseAddress = new Uri(docker.Url);
+        http.Timeout = Timeout.InfiniteTimeSpan;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+    });
+builder.Services.AddHttpClient(RunInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        ConnectTimeout = TimeSpan.FromSeconds(2),
+        MaxResponseHeadersLength = 64,
+        AutomaticDecompression = System.Net.DecompressionMethods.None,
+        PooledConnectionLifetime = TimeSpan.Zero,
+    });
+
+builder.Services.AddSingleton<Naming>();
+builder.Services.AddSingleton<AddressMap>();
+builder.Services.AddSingleton<SandboxPolicy>();
+builder.Services.AddSingleton<DockerGate>();
+builder.Services.AddSingleton<ProjectNetworks>();
+builder.Services.AddSingleton<SandboxContainers>();
+builder.Services.AddSingleton<RunPool>();
+builder.Services.AddSingleton<RunInvoker>();
+builder.Services.AddSingleton<BuildRunner>();
+builder.Services.AddSingleton<Purger>();
+builder.Services.AddSingleton<ExecutorMetrics>();
+builder.Services.AddSingleton<StartupCleanup>();
+builder.Services.AddHostedService(services => services.GetRequiredService<StartupCleanup>());
+builder.Services.AddSingleton<SandboxReaper>();
+builder.Services.AddHostedService(services => services.GetRequiredService<SandboxReaper>());
+builder.Services.AddHostedService<EgressProxy>();
+
 var app = builder.Build();
 
-app.MapLiveness();
+app.UseMiddleware<AccessGuard>();
+app.Use(ControlEndpoints.ProblemsMiddleware);
 
-await app.RunAsync();
+app.MapLiveness();
+app.MapControlEndpoints();
+
+try
+{
+    await app.RunAsync();
+}
+catch (OptionsValidationException e)
+{
+    await Console.Error.WriteLineAsync(e.Message);
+    return 1;
+}
+
 return 0;

@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <!-- The orvano-executor container. It runs sandboxed function code and is the only process that talks to Docker.
-       Reference rules: Orvano.Wire and Orvano.ServiceDefaults only (feature 54 may widen this). -->
+       Reference rules: Orvano.Wire and Orvano.ServiceDefaults only (spec 0053). -->
 
   <ItemGroup>
     <ProjectReference Include="..\Orvano.ServiceDefaults\Orvano.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Orvano.Wire\Orvano.Wire.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.Executor.Tests" />
   </ItemGroup>
 
 </Project>

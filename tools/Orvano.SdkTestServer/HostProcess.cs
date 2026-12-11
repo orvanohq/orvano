@@ -83,6 +83,7 @@ internal sealed class HostProcess : IAsyncDisposable
             ["Auth__SetupToken"] = setupToken,
             // Nothing in sign in, sessions or email calls the executor, and /readyz does not probe it.
             ["Executor__BaseUrl"] = "http://orvano-executor:8080",
+            ["Executor__Token"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             ["Api__RateLimits__Enabled"] = "false",
             ["Auth__BreachedPasswords__Enabled"] = "false",
             ["Auth__Limits__Enabled"] = "false",

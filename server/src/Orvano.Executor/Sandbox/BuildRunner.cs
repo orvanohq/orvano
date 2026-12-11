@@ -1,0 +1,535 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using Orvano.Executor.Api;
+using Orvano.Executor.Docker;
+using Orvano.Wire.Sandbox;
+
+namespace Orvano.Executor.Sandbox;
+
+/// <summary>
+/// One build (spec 0053, AC-5): check the spec and the source, run the build command in a hardened container on the
+/// project network, stream its log as NDJSON, and commit a succeeded build to the project's image. The build
+/// container is always removed.
+/// </summary>
+internal sealed class BuildRunner(
+    DockerClient docker,
+    DockerGate gate,
+    StartupCleanup cleanup,
+    ProjectNetworks networks,
+    SandboxPolicy policy,
+    SandboxContainers containers,
+    Naming naming,
+    IOptions<ExecutorSettings> options,
+    ExecutorMetrics metrics,
+    ILogger<BuildRunner> logger)
+{
+    public const int MaxLineBytes = 16 * 1024;
+    private const int MaxSpecBytes = 64 * 1024;
+
+    private readonly ConcurrentDictionary<string, (string ProjectId, CancellationTokenSource Kill)> _running = new();
+    private SemaphoreSlim? _slots;
+
+    public int Running => _running.Count;
+
+    private BuildSettings Settings => options.Value.Builds;
+
+    private SemaphoreSlim Slots => LazyInitializer.EnsureInitialized(ref _slots, () => new SemaphoreSlim(Settings.MaxConcurrent));
+
+    /// <summary>Stops every running build of a project (a purge).</summary>
+    public void CancelProject(string projectId)
+    {
+        foreach (var (_, build) in _running.Where(r => r.Value.ProjectId == projectId))
+        {
+            build.Kill.Cancel();
+        }
+    }
+
+    public async Task RunAsync(HttpContext context)
+    {
+        var aborted = context.RequestAborted;
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        {
+            limit.MaxRequestBodySize = (Settings.MaxSourceMb + 1L) * 1024 * 1024;
+        }
+
+        var boundary = Boundary(context.Request.ContentType);
+        var reader = new MultipartReader(boundary, context.Request.Body) { HeadersLengthLimit = 16 * 1024 };
+        var spec = await ReadSpecAsync(reader, aborted);
+
+        await cleanup.WaitAsync(aborted);
+        if (await gate.RefusalAsync(aborted) is { } refusal)
+        {
+            throw new SandboxProblemException(refusal);
+        }
+
+        if (!Slots.Wait(0, aborted))
+        {
+            throw new SandboxProblemException(SandboxErrors.Busy, "Every build slot is in use.");
+        }
+
+        var name = naming.Build(spec.BuildId);
+        var watch = Stopwatch.StartNew();
+        AddressLease? lease = null;
+        string? sourcePath = null;
+        var created = false;
+        try
+        {
+            if (await docker.InspectContainerAsync(name, size: false, aborted) is not null
+                || await docker.InspectImageAsync(naming.Image(spec.ProjectId, spec.BuildId), aborted) is not null)
+            {
+                throw new SandboxProblemException(SandboxErrors.BuildExists);
+            }
+
+            sourcePath = Path.Combine(Path.GetTempPath(), $"orvano-build-{Guid.NewGuid():N}.tar");
+            await ReadSourceAsync(reader, sourcePath, aborted);
+            var baseImage = await BaseImageAsync(spec.BaseImage, aborted);
+
+            var limits = Limits(spec.Limits);
+            var (network, leased) = await networks.LeaseAsync(spec.ProjectId, SandboxKind.Build, name, aborted);
+            lease = leased;
+            var plan = new ContainerPlan
+            {
+                Kind = SandboxKind.Build,
+                Name = name,
+                ProjectId = spec.ProjectId,
+                Image = spec.BaseImage,
+                Network = network.Name,
+                Address = lease.Address,
+                ProxyAddress = network.ExecutorAddress,
+                MemoryMb = limits.MemoryMb,
+                Cpus = limits.Cpus,
+                Cmd = spec.Command,
+            };
+            await docker.CreateContainerAsync(name, policy.Container(plan), aborted);
+            created = true;
+            await using (var tar = File.OpenRead(sourcePath))
+            {
+                await docker.PutArchiveAsync(name, "/", tar, aborted);
+            }
+
+            File.Delete(sourcePath);
+            sourcePath = null;
+
+            using var kill = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+            _running[name] = (spec.ProjectId, kill);
+            try
+            {
+                await StreamAsync(context, spec, name, baseImage, limits.Timeout, watch, kill);
+            }
+            finally
+            {
+                _running.TryRemove(name, out _);
+            }
+        }
+        catch (DockerUnavailableException)
+        {
+            gate.Invalidate();
+            throw new SandboxProblemException(SandboxErrors.DockerUnavailable);
+        }
+        finally
+        {
+            if (created || lease is not null)
+            {
+                await containers.RemoveAsync(name, lease);
+            }
+
+            if (sourcePath is not null)
+            {
+                File.Delete(sourcePath);
+            }
+
+            Slots.Release();
+        }
+    }
+
+    private async Task StreamAsync(HttpContext context, SandboxBuildRequest spec, string name, ImageInspect baseImage,
+        TimeSpan timeout, Stopwatch watch, CancellationTokenSource kill)
+    {
+        var response = context.Response;
+        response.StatusCode = 200;
+        response.ContentType = "application/x-ndjson";
+        var writer = new LineWriter(response.Body);
+
+        try
+        {
+            await docker.StartAsync(name, kill.Token);
+        }
+        catch (DockerException e)
+        {
+            logger.BuildStartFailed(name, spec.ProjectId, e.Message);
+            await FinishAsync(writer, spec, "start_failed", null, null, watch);
+            return;
+        }
+
+        var reason = (string?)null;
+        using var deadline = new CancellationTokenSource(timeout);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(kill.Token, deadline.Token);
+        var killed = stop.Token.Register(() => _ = docker.KillAsync(name, CancellationToken.None));
+
+        var logs = PumpLogsAsync(name, writer, CancellationToken.None);
+        var disk = WatchDiskAsync(name, () => reason ??= "disk_limit", kill, stop.Token);
+        long exitCode;
+        try
+        {
+            exitCode = await docker.WaitAsync(name, CancellationToken.None);
+        }
+        finally
+        {
+            await killed.DisposeAsync();
+            await stop.CancelAsync();
+        }
+
+        await logs;
+        await disk;
+
+        if (reason is null && deadline.IsCancellationRequested)
+        {
+            reason = "timeout";
+        }
+
+        if (context.RequestAborted.IsCancellationRequested)
+        {
+            logger.BuildCancelled(name, spec.ProjectId);
+            metrics.Build("cancelled");
+            return;
+        }
+
+        if (reason is null && kill.IsCancellationRequested)
+        {
+            reason = "cancelled";
+        }
+
+        var inspect = await docker.InspectContainerAsync(name, size: true, CancellationToken.None);
+        if (reason is null && inspect?.State?.OOMKilled == true)
+        {
+            reason = "out_of_memory";
+        }
+
+        if (reason is null && exitCode != 0)
+        {
+            await FinishAsync(writer, spec, "exit_code", exitCode, null, watch);
+            return;
+        }
+
+        if (reason is null && (inspect?.SizeRw ?? 0) > Settings.MaxDiskMb * 1024L * 1024)
+        {
+            reason = "disk_limit";
+        }
+
+        if (reason is not null)
+        {
+            await FinishAsync(writer, spec, reason, null, null, watch);
+            return;
+        }
+
+        var commit = new CommitBody
+        {
+            User = SandboxPolicy.User,
+            WorkingDir = "/workspace",
+            Entrypoint = [""],
+            Cmd = [.. spec.StartCommand],
+            Env = [.. (baseImage.Config?.Env ?? []).Where(e => e.StartsWith("PATH=", StringComparison.Ordinal))],
+            Labels = naming.Labels("image", spec.ProjectId),
+        };
+        var imageId = await docker.CommitAsync(name, naming.ImageRepo(spec.ProjectId), spec.BuildId, commit, CancellationToken.None);
+        await FinishAsync(writer, spec, null, null, imageId, watch);
+    }
+
+    private async Task FinishAsync(LineWriter writer, SandboxBuildRequest spec, string? reason, long? exitCode, string? imageId, Stopwatch watch)
+    {
+        var line = new SandboxBuildLine("result",
+            Status: imageId is null ? "failed" : "succeeded",
+            Reason: reason,
+            ExitCode: exitCode,
+            ImageId: imageId,
+            DurationMs: watch.ElapsedMilliseconds);
+        await writer.WriteAsync(line, CancellationToken.None);
+        metrics.Build(imageId is null ? reason ?? "failed" : "succeeded");
+        logger.BuildFinished(
+            spec.BuildId, spec.ProjectId, imageId is null ? $"failed ({reason})" : "succeeded", watch.ElapsedMilliseconds);
+    }
+
+    /// <summary>Reads Docker's multiplexed log stream and writes it as log lines, within the line and total caps.</summary>
+    private async Task PumpLogsAsync(string name, LineWriter writer, CancellationToken ct)
+    {
+        var budget = (long)Settings.MaxLogBytes;
+        var truncated = false;
+        var pending = new Dictionary<string, List<byte>> { ["stdout"] = [], ["stderr"] = [] };
+
+        async Task Emit(string stream, List<byte> bytes)
+        {
+            var count = Math.Min(bytes.Count, MaxLineBytes);
+            if (truncated)
+            {
+                return;
+            }
+
+            budget -= count;
+            if (budget < 0)
+            {
+                truncated = true;
+                await writer.WriteAsync(new SandboxBuildLine("log", Stream: "system", Line: "log truncated"), ct);
+                return;
+            }
+
+            var text = Encoding.UTF8.GetString(bytes.GetRange(0, count).ToArray()).TrimEnd('\r');
+            await writer.WriteAsync(new SandboxBuildLine("log", Stream: stream, Line: text), ct);
+        }
+
+        try
+        {
+            await using var stream = await docker.FollowLogsAsync(name, ct);
+            var header = new byte[8];
+            while (await ReadExactAsync(stream, header, ct))
+            {
+                var kind = header[0] == 2 ? "stderr" : "stdout";
+                var size = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(4));
+                var payload = new byte[size];
+                if (!await ReadExactAsync(stream, payload, ct))
+                {
+                    break;
+                }
+
+                var buffer = pending[kind];
+                foreach (var b in payload)
+                {
+                    if (b == (byte)'\n')
+                    {
+                        await Emit(kind, buffer);
+                        buffer.Clear();
+                    }
+                    else if (buffer.Count < MaxLineBytes)
+                    {
+                        buffer.Add(b);
+                    }
+                }
+            }
+
+            foreach (var (kind, buffer) in pending.Where(p => p.Value.Count > 0))
+            {
+                await Emit(kind, buffer);
+            }
+        }
+        catch (Exception e) when (e is IOException or DockerException or DockerUnavailableException or OperationCanceledException)
+        {
+            logger.BuildLogEnded(name, e.Message);
+        }
+    }
+
+    private async Task WatchDiskAsync(string name, Func<string> overLimit, CancellationTokenSource kill, CancellationToken stop)
+    {
+        var max = Settings.MaxDiskMb * 1024L * 1024;
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await Task.Delay(Settings.DiskCheckInterval, stop);
+                var inspect = await docker.InspectContainerAsync(name, size: true, stop);
+                if (inspect?.SizeRw > max)
+                {
+                    overLimit();
+                    await kill.CancelAsync();
+                    return;
+                }
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or DockerException or DockerUnavailableException)
+        {
+            // The build ended, or Docker failed; the wait reports the outcome.
+        }
+    }
+
+    private static async Task<bool> ReadExactAsync(Stream stream, byte[] buffer, CancellationToken ct)
+    {
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var n = await stream.ReadAsync(buffer.AsMemory(read), ct);
+            if (n == 0)
+            {
+                return false;
+            }
+
+            read += n;
+        }
+
+        return true;
+    }
+
+    private async Task<SandboxBuildRequest> ReadSpecAsync(MultipartReader reader, CancellationToken ct)
+    {
+        var section = await reader.ReadNextSectionAsync(ct);
+        if (section is null || PartName(section) != "spec")
+        {
+            throw Invalid("the first part must be spec");
+        }
+
+        using var buffer = new MemoryStream();
+        await CopyCappedAsync(section.Body, buffer, MaxSpecBytes, ct);
+        SandboxBuildRequest? spec;
+        try
+        {
+            spec = JsonSerializer.Deserialize(buffer.ToArray(), SandboxJsonContext.Default.SandboxBuildRequest);
+        }
+        catch (JsonException)
+        {
+            throw Invalid("spec is not valid JSON of the build shape");
+        }
+
+        if (spec is null || !SandboxNames.IsProjectId(spec.ProjectId))
+        {
+            throw Invalid("spec.project_id is not a project ID");
+        }
+
+        if (!SandboxNames.IsBuildId(spec.BuildId))
+        {
+            throw Invalid("spec.build_id must be 1 to 64 characters of a to z, 0 to 9 and _");
+        }
+
+        if (!CommandIsValid(spec.Command) || !CommandIsValid(spec.StartCommand))
+        {
+            throw Invalid("spec.command and spec.start_command must be 1 to 256 arguments of at most 4096 characters, no NUL");
+        }
+
+        if (!ImageReference.IsValid(spec.BaseImage) || !Settings.BaseImageList.Contains(spec.BaseImage, StringComparer.Ordinal))
+        {
+            throw new SandboxProblemException(SandboxErrors.BaseImageNotAllowed);
+        }
+
+        _ = Limits(spec.Limits);
+        return spec;
+    }
+
+    private async Task ReadSourceAsync(MultipartReader reader, string path, CancellationToken ct)
+    {
+        var section = await reader.ReadNextSectionAsync(ct);
+        if (section is null || PartName(section) != "source")
+        {
+            throw Invalid("the second part must be source");
+        }
+
+        try
+        {
+            await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
+            await SourceArchive.RewriteAsync(section.Body, output, Settings.MaxSourceMb * 1024L * 1024, Settings.MaxSourceEntries, ct);
+        }
+        catch (SourceInvalidException e)
+        {
+            throw new SandboxProblemException(SandboxErrors.SourceInvalid, $"The source archive is not valid: {e.Message}.");
+        }
+        catch (Exception e) when (e is SourceTooLargeException or BadHttpRequestException { StatusCode: 413 })
+        {
+            throw new SandboxProblemException(SandboxErrors.SourceTooLarge);
+        }
+    }
+
+    private async Task<ImageInspect> BaseImageAsync(string reference, CancellationToken ct)
+    {
+        var image = await docker.InspectImageAsync(reference, ct);
+        if (image is null)
+        {
+            await docker.PullAsync(reference, ct);
+            image = await docker.InspectImageAsync(reference, ct);
+        }
+
+        if (image is null || image.Config?.Volumes is { Count: > 0 })
+        {
+            throw new SandboxProblemException(SandboxErrors.BaseImageNotAllowed,
+                "The base image is missing or declares a VOLUME, which the sandbox does not allow.");
+        }
+
+        return image;
+    }
+
+    private (int MemoryMb, double Cpus, TimeSpan Timeout) Limits(SandboxBuildLimits? limits)
+    {
+        var s = Settings;
+        var memory = limits?.MemoryMb ?? s.MemoryMb;
+        var cpus = limits?.Cpus ?? s.Cpus;
+        var timeout = limits?.TimeoutMs is { } ms ? TimeSpan.FromMilliseconds(ms) : s.Timeout;
+        if (memory < 64 || memory > s.MaxMemoryMb)
+        {
+            throw new SandboxProblemException(SandboxErrors.LimitOutOfRange, $"limits.memory_mb must be from 64 to {s.MaxMemoryMb}");
+        }
+
+        if (double.IsNaN(cpus) || cpus < 0.1 || cpus > s.MaxCpus)
+        {
+            throw new SandboxProblemException(SandboxErrors.LimitOutOfRange, $"limits.cpus must be from 0.1 to {s.MaxCpus}");
+        }
+
+        if (timeout < TimeSpan.FromSeconds(1) || timeout > s.MaxTimeout)
+        {
+            throw new SandboxProblemException(SandboxErrors.LimitOutOfRange,
+                $"limits.timeout_ms must be from 1000 to {(long)s.MaxTimeout.TotalMilliseconds}");
+        }
+
+        return (memory, cpus, timeout);
+    }
+
+    private static bool CommandIsValid(IReadOnlyList<string>? command) =>
+        command is { Count: > 0 and <= 256 } && command.All(a => a is not null && a.Length <= 4096 && !a.Contains('\0'));
+
+    private static string Boundary(string? contentType)
+    {
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var media) || !media.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase))
+        {
+            throw Invalid("the body must be multipart/form-data with a spec part and a source part");
+        }
+
+        var boundary = HeaderUtilities.RemoveQuotes(media.Boundary).Value;
+        if (string.IsNullOrEmpty(boundary) || boundary.Length > 70)
+        {
+            throw Invalid("the multipart boundary is missing or too long");
+        }
+
+        return boundary;
+    }
+
+    private static string? PartName(MultipartSection section) =>
+        ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition)
+            ? HeaderUtilities.RemoveQuotes(disposition.Name).Value
+            : null;
+
+    private static async Task CopyCappedAsync(Stream source, Stream target, int max, CancellationToken ct)
+    {
+        var buffer = new byte[8192];
+        int read;
+        while ((read = await source.ReadAsync(buffer, ct)) > 0)
+        {
+            if (target.Length + read > max)
+            {
+                throw Invalid("spec is larger than 64 KiB");
+            }
+
+            await target.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+    }
+
+    private static SandboxProblemException Invalid(string detail) => new(SandboxErrors.InvalidRequest, detail);
+
+    /// <summary>Writes one NDJSON line at a time and flushes it. Only the log pump writes until it ends, then the result.</summary>
+    private sealed class LineWriter(Stream body)
+    {
+        public async Task WriteAsync(SandboxBuildLine line, CancellationToken ct)
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(line, SandboxJsonContext.Default.SandboxBuildLine);
+            try
+            {
+                await body.WriteAsync(bytes, ct);
+                await body.WriteAsync("\n"u8.ToArray(), ct);
+                await body.FlushAsync(ct);
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // The caller went away; the build is killed by the abort token.
+            }
+        }
+    }
+}

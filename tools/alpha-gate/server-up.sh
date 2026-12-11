@@ -114,6 +114,7 @@ setup_token="$(openssl rand -hex 16 | tr a-f A-F)"
   echo "# Written by tools/alpha-gate/server-up.sh"
   echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
   echo "ORVANO_MASTER_KEY=$(openssl rand -base64 32)"
+  echo "ORVANO_EXECUTOR_TOKEN=$(openssl rand -base64 32)"
   echo "ORVANO_SETUP_TOKEN=$setup_token"
   echo "ORVANO_DOMAIN=$domain"
   if [[ "$scheme" == http ]]; then echo "ORVANO_PUBLIC_URL=http://localhost"; fi
