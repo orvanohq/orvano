@@ -9,7 +9,11 @@ The .NET side of Orvano: the `orvano` host (API, realtime, worker, scheduler, MC
 | File | Owns |
 |---|---|
 | `src/Orvano.Host/Program.cs` | Wires every module into the one `orvano` process |
-| `src/Orvano.Executor/Program.cs` | The executor process (sandbox arrives with feature 54) |
+| `src/Orvano.Executor/Program.cs` | The executor process (spec 0053): refuses to start with `/var/run/docker.sock` in its file system, then the control API, the egress proxy and the background loops |
+| `src/Orvano.Executor/` | The function sandbox (spec 0053): `Api/` (the control API under `/v1/sandbox/`, `AccessGuard`: `403` for any pool address, the bearer token), `Docker/` (`DockerClient`, the one Docker caller, API `1.44`, through the socket proxy only), `Sandbox/` (`SandboxPolicy`, the only builder of container and network create bodies, checked against the canonical body before every send; `BuildRunner`, `RunInvoker`, `RunPool`, `ProjectNetworks`, `SubnetPool`, `AddressMap`, `SourceArchive`, `DockerGate`, `StartupCleanup`, `SandboxReaper`, `Purger`), `Egress/` (`EgressProxy` on port 3128, `EgressRequest`, `HostPattern`, `DeniedRanges`), `ExecutorSettings` (`Executor:`), `ExecutorMetrics` (`Orvano.Executor`), `ExecutorLog` |
+| `src/Modules/Orvano.Modules.Functions/` | The orvano side of the sandbox (spec 0053): `Executor/` (`ExecutorOptions`, `Executor:BaseUrl` and `Executor:Token`; `ExecutorClient`, the typed client of the control API) and `Commands/ExecutorCommands` (`executor status`) |
+| `src/Orvano.Wire/Sandbox/` | The control API's wire types, errors and JSON context, shared by the executor and `orvano` |
+| `tests/Orvano.Executor.Tests/` | The executor's own test project (the one test project allowed to reference `Orvano.Executor`): `Unit/`, and the Docker suites (trait `Sandbox=docker`) on `Support/SandboxEnvironment`, which starts the real socket proxy with the flags from `deploy/compose.yaml`, the executor from the build output, Postgres and a probe function from `Probe/` |
 | `src/Orvano.Wire/` | IDs, error shape, event payloads, JSON context. MIT, AOT safe, shared with the CLI |
 | `src/Orvano.Contracts/` | Interfaces and events modules use to talk to each other |
 | `src/Orvano.Infrastructure/` | Shared building blocks: outbox writer, jobs, secrets (no ASP.NET Core Data Protection in v1, spec 0010) |
@@ -82,6 +86,7 @@ dotnet run --project tools/Orvano.SdkGen -- generate   # after every contract ex
 dotnet ef migrations add Initial<Module> --project server/src/Modules/Orvano.Modules.<Module> --output-dir Persistence/Migrations
 dotnet ef migrations add InitialCore --project server/src/Orvano.Infrastructure --context CoreDbContext --output-dir Core/Migrations --namespace Orvano.Infrastructure.Core.Migrations   # core; then make the class internal like the others
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- account list   # or: account reset-password --email <email> [--password-stdin]
+dotnet run --project server/src/Orvano.Host --no-launch-profile -- executor status   # the executor's status JSON; exit 0 ready, 1 not ready or unreachable, 2 bad input
 ```
 
 ## Conventions
@@ -161,7 +166,10 @@ dotnet run --project server/src/Orvano.Host --no-launch-profile -- account list 
 - Background work (worker, scheduler, realtime) runs as `BackgroundService` classes in the Host.
 - The pipeline's loops (relay, consumers, job runner, scheduler) are registered from Infrastructure by `AddOrvanoPipeline` and run inside one hosted service, `PipelineHost` (spec 0008). The Host sets `HostOptions.ShutdownTimeout` to `Jobs:ShutdownGrace` plus 10 seconds so running jobs can finish.
 - Package versions live only in the root `Directory.Packages.props`; a `.csproj` lists `PackageReference` without a version. Add every new project to `Orvano.slnx`.
-- Tests use xUnit v3 and real Postgres through Testcontainers, never a fake database. Test projects reference library projects only, never an executable (one exception: `Orvano.IntegrationTests` may reference `Orvano.Host`, spec 0002).
+- Tests use xUnit v3 and real Postgres through Testcontainers, never a fake database. Test projects reference library projects only, never an executable (exceptions: `Orvano.IntegrationTests` may reference `Orvano.Host`, spec 0002, and `Orvano.Executor.Tests` may reference `Orvano.Executor`, spec 0053).
+- Code Orvano did not write runs only in containers the executor creates (spec 0053). Every create body comes from `SandboxPolicy`, which compares it with the canonical body before sending, so a new container field goes into the policy, its `Check` and `SandboxPolicyTests` together. The executor reaches Docker only through `docker-socket-proxy`; a new Docker route also needs its pattern in the proxy flags in `deploy/compose.yaml` (the AppHost and the tests read them from there).
+- Executor settings live under `Executor:` (`ExecutorSettings`, `ValidateOnStart`, exit 1 naming the setting): `Token` (also on `orvano`, 32 characters or more), `Docker:Url` (`http` or `https` only), `Sandbox:*`, `Builds:*` and `Egress:*` (spec 0053, *Configuration required*). A list setting (`BaseImages`, `RunHosts`, `BuildHosts`, `Ports`, `AllowPrivate`) is one comma separated string, because the configuration binder adds to a list's defaults instead of replacing them.
+- The executor's Docker suites need Docker and take about three minutes; they run in the main .NET job and, for isolation and escapes, again under gVisor in the job "Sandbox tests on gVisor" (`ORVANO_TEST_SANDBOX_RUNTIME=runsc`). Each suite cleans up its `orvano-sb-test-*` and `orvano-test-*` objects; a second executor in a test uses its own instance name and pool (`SandboxEnvironment.ExtraInstance`, `NoRuntimeInstance`).
 
 ## Gotchas
 
@@ -180,6 +188,9 @@ dotnet run --project server/src/Orvano.Host --no-launch-profile -- account list 
 - `dotnet run --project server/src/Orvano.Host` applies `Properties/launchSettings.json` (Development, its own port), which overrides `ASPNETCORE_URLS`; add `--no-launch-profile` when you set the address or environment yourself.
 - To see a console build through the host, set `Console__RootPath` to `console/out` (an absolute path, or relative to `server/src/Orvano.Host`). The folder is the namespace `ConsoleFiles`, not `Console`, which would shadow `System.Console`.
 - `ITenantDatabase` is scoped (spec 0006), so resolving it from the root provider fails in tests; use `TenancyTestHelpers.TenantDatabaseOf(services)`.
+- Docker sends its error text as lowercase `message`; `DockerError` maps it explicitly, and code that matches on it (`is not connected`, `overlap`) depends on that. Docker's `commit` keeps every container `Env` entry the commit does not name, so a build image names each build only variable with an empty value (`BuildRunner.CommitEnv`).
+- The AppHost runs `docker-socket-proxy` and `orvano-executor` without a read only root, unlike Compose: Aspire copies files into a container before starting it, which Docker refuses on a read only root.
+- Under Docker Desktop the daemon may default to `seccomp=unconfined`; sandbox containers name `seccomp=builtin`, so the filter holds anyway (`EscapeTests` checks `Seccomp` 2 under `runc`).
 - Stage 4 turns an error status with no body into a problem; any status it does not map (401, 403, 404, 405, 415) is logged and answered as `internal.error`, loud on purpose. Return a `ProblemResult` instead of a bare status.
 - `/healthz` and `/readyz` accept every method, so the host has no route that answers `405` until a product `/v1` endpoint exists; the integration tests cover it through test endpoints.
 - Disposing an `OrvanoAppFactory` runs the audit coverage check: an event the host saw written with no audit row of the same action and time throws from dispose and fails the test. Put a planted test only type on `AuditCoverage.ProbeTypes` (or start it with `probe.`), or call `AuditCoverage.Skip(factory, reason)`.
@@ -267,6 +278,7 @@ MCP servers: Aspire (recommended, `aspire agent init --mcp`)
 - [0050 Realtime console](../docs/specs/0050-realtime-console/index.md): `realtime_stats.get`, the live event inspector, the `ins_` cursor and the inspector settings
 - [0051 File column link](../docs/specs/0051-file-column-link/index.md): `IFileReferences`, the file column write check and links, `storage.delete_row_files` and `Storage:RowLinks:`
 - [0052 Storage console](../docs/specs/0052-storage-console/index.md): `bucket_file.browse` (`Files/FileBrowse`) for the console's file browser
+- [0053 Function sandbox and executor](../docs/specs/0053-function-sandbox-executor/index.md): the executor, `docker-socket-proxy`, project networks, the egress proxy, `SandboxPolicy`, the Functions module and `executor status`
 - [0054 Email sending and topics](../docs/specs/0054-email-sending-topics/index.md): topics, sends, the unsubscribe link and project SMTP settings in the Email module
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
