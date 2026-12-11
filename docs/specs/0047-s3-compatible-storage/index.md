@@ -1,7 +1,7 @@
 # 0047. S3 compatible storage: a second blob store chosen by `Storage:Backend`, unfinished uploads kept in the local work folder, downloads streamed through Orvano, and a store marker that refuses the wrong store
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

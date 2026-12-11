@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Orvano.Modules.Storage;
 using Orvano.Modules.Storage.Blobs;
 
@@ -93,6 +94,32 @@ public sealed class S3OptionsUnitTests
         Assert.False(new S3Options { ServiceUrl = "https://r2.example.com", ForcePathStyle = false }.UsesPathStyle);
         Assert.Equal("us-east-1", new S3Options { ServiceUrl = "https://r2.example.com" }.SigningRegion);
         Assert.Equal("auto", new S3Options { ServiceUrl = "https://r2.example.com", Region = "auto" }.SigningRegion);
+    }
+
+    [Fact]
+    public void The_empty_values_compose_passes_bind_as_not_set()
+    {
+        // deploy/compose.yaml passes every Storage__S3__* variable, empty when .env leaves it out (AC-13).
+        var section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Storage:Backend"] = "s3",
+            ["Storage:RootPath"] = "/var/lib/orvano/storage",
+            ["Storage:S3:ServiceUrl"] = "https://s3.example.com",
+            ["Storage:S3:Region"] = "",
+            ["Storage:S3:Bucket"] = "orvano-files",
+            ["Storage:S3:AccessKeyId"] = "",
+            ["Storage:S3:SecretAccessKey"] = "",
+            ["Storage:S3:ForcePathStyle"] = "",
+            ["Storage:S3:AllowHttp"] = "false",
+            ["Storage:S3:Sha256Checksums"] = "true",
+        }).Build().GetSection("Storage");
+        var options = new StorageOptions();
+        section.Bind(options);
+
+        Assert.Null(options.S3.ForcePathStyle);
+        Assert.True(options.S3.UsesPathStyle);
+        Assert.False(options.S3.HasKeys);
+        Assert.Null(Failure(options));
     }
 
     [Theory]
