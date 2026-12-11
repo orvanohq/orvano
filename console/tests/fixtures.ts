@@ -9,6 +9,7 @@ import type {
   MigrationId,
   OAuthProvider,
   Project,
+  RealtimeStats,
   Schema,
   SecuritySettings,
   Session,
@@ -426,6 +427,16 @@ export const unauthorized = problem(
  * last one kept. A key with the query string (`METHOD /path?a=b`, as the browser encodes it) wins over the bare one.
  * Every request is recorded with its headers and body.
  */
+/** No live connections (spec 0050): the Realtime page's default count. */
+export const zeroStats: RealtimeStats = {
+  connections: 0,
+  callers: { users: 0, guests: 0, api_keys: 0, agents: 0 },
+  subscriptions: 0,
+  presence_members: 0,
+  scope: "process",
+  measured_at: "2026-12-10T12:04:31.000000Z",
+};
+
 export class ApiMock {
   readonly requests: {
     method: string;
@@ -458,6 +469,8 @@ export class ApiMock {
     ["GET /v1/db/schema", [{ status: 200, body: emptySchema }]],
     ["GET /v1/db/schema/stats", [{ status: 200, body: { tables: [] } }]],
     ["GET /v1/db/migrations", [{ status: 200, body: page([]) }]],
+    ["GET /v1/realtime/room_rules", [{ status: 200, body: page([]) }]],
+    ["GET /v1/realtime/stats", [{ status: 200, body: zeroStats }]],
     [
       `GET /v1/auth/users/${sampleUser.id}`,
       [{ status: 200, body: sampleUser }],
