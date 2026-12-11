@@ -73,10 +73,19 @@ Spec [0049](../specs/0049-image-transforms/index.md) · code `server/src/Modules
 - [x] Verify it: `/check verify image transforms`
 - [x] Test it: `/test image transforms` (access before transform, bombs and caps, cache poisoning across projects and files, signed transform links, abuse limits)
 
-### 47. File column link · needs a decision
-Wires the database's `file` column type to storage.
+### 47. File column link · in-progress · Beta
+Wires the database's `file` column type to storage. A gap here hands out links to files a caller may not read, or deletes files a caller may not delete, so it gets the stricter tier.
 **Done when:** a `file` column references a stored file; reading the row returns a usable link to it; deleting a row can optionally delete its files.
-- [ ] Design it (spec): `/architect file column link`
+Spec [0051](../specs/0051-file-column-link/index.md) · code `server/src/Modules/Orvano.Modules.Storage/References/`, `server/src/Modules/Orvano.Modules.Database/Rows/RowLinks.cs`
+- [x] Design it (spec): `/architect file column link`
+- [ ] Build it: `/develop file column link`
+  - [ ] The thread: `IFileReferences`, `bucket` and `on_row_delete` with the bucket check, `fil_` values, the write check, links on every answer, settings (AC-1 to AC-7, AC-13, AC-14, AC-18)
+  - [ ] Links everywhere and failure: transaction steps, expansions, realtime filters, the fallback, meters (AC-5, AC-7, AC-8, AC-19)
+  - [ ] Row delete: the queue, the `storage.delete_row_files` job, failure halfway (AC-9, AC-10, AC-12)
+  - [ ] Isolation suite over HTTP (AC-11)
+  - [ ] Surfaces and close: typed models, SDKs, MCP descriptions, console, docs page (AC-15 to AC-17, AC-20)
+- [ ] Verify it: `/check verify file column link`
+- [ ] Test it: `/test file column link` (links never reach a file the caller cannot read, nor another bucket's or project's; deletes under rules and failure halfway)
 
 ### 48. Storage console · needs a decision
 The console pages for buckets and files.
