@@ -45,9 +45,9 @@ internal static partial class MigrationEndpoints
         Plan a change to the project's tables. Nothing changes yet: the answer is the plan with its id (mig_...), the SQL, warnings and confirm (names a destructive plan drops). Read the warnings, then call apply_migration with the id.
         Send operations, run in order, each an object with type and its fields:
         - create_table: table. Makes the table with the system columns id, created_at, updated_at and owner_id; add your columns with add_column.
-        - add_column: table, column, column_type (text, integer, decimal, boolean, datetime, json, enum, file or relation), optional required (true refuses null), unique, default (JSON of the column's type; "now" for datetime), values (for enum), references and on_delete (restrict, cascade or set_null, for relation).
+        - add_column: table, column, column_type (text, integer, decimal, boolean, datetime, json, enum, file or relation), optional required (true refuses null), unique, default (JSON of the column's type; "now" for datetime), values (for enum), references and on_delete (restrict, cascade or set_null, for relation), bucket (required for file: an existing bucket's name) and on_row_delete (keep or delete, for file; delete removes the row's file when the row is deleted, if the deleting caller may delete it).
         - rename_table: table, new_name. rename_column: table, column, new_name.
-        - alter_column: table, column, then required, default or drop_default.
+        - alter_column: table, column, then required, default or drop_default; for a file column also bucket or on_row_delete (turning on delete for an existing table is destructive).
         - drop_column: table, column. drop_table: table. Both are destructive.
         - create_index: table, columns (1 to 8), optional unique. drop_index: table, index.
         - set_rules: table, rules { read, create, update, delete } (see set_table_permissions).
@@ -90,7 +90,7 @@ internal static partial class MigrationEndpoints
             .WithSummary("Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
                 DatabaseErrors.MigrationExpired, DatabaseErrors.PlanStale, DatabaseErrors.ApplyInProgress, DatabaseErrors.ConfirmationRequired,
-                DatabaseErrors.MigrationFailed, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed)
+                DatabaseErrors.MigrationFailed, DatabaseErrors.MigrationInvalid, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed)
             .McpTool("apply_migration", "Apply a migration", ApplyMigrationTool, destructive: true);
 
         migrations.MapDelete("/{migration_id}", DiscardAsync)
@@ -178,6 +178,7 @@ internal static partial class MigrationEndpoints
         PlanMigrationRequest request,
         ITenantContext tenant,
         NpgsqlDataSource database,
+        IFileReferences files,
         IProjectDirectory projects,
         IOutboxWriter outbox,
         IAuditWriter audit,
@@ -190,7 +191,7 @@ internal static partial class MigrationEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return await PlanOperationsAsync(request.Description, request.Operations, static errors => errors, tenant, database, projects, outbox, audit, committer,
+        return await PlanOperationsAsync(request.Description, request.Operations, static errors => errors, tenant, database, files, projects, outbox, audit, committer,
             dryRun, metrics, options, time, logger, cancellationToken).ConfigureAwait(false);
     }
 
@@ -204,6 +205,7 @@ internal static partial class MigrationEndpoints
         Func<IReadOnlyList<FieldError>, IReadOnlyList<FieldError>> fields,
         ITenantContext tenant,
         NpgsqlDataSource database,
+        IFileReferences? files,
         IProjectDirectory projects,
         IOutboxWriter outbox,
         IAuditWriter audit,
@@ -224,6 +226,8 @@ internal static partial class MigrationEndpoints
         }
 
         var (projectId, organizationId) = TenantOf(tenant);
+        // Spec 0051, AC-2: Storage answers which buckets exist before this transaction opens; the planner stays pure.
+        var buckets = await FindBucketsAsync(files, projectId, request.Operations, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -239,7 +243,7 @@ internal static partial class MigrationEndpoints
             return DatabaseErrors.LimitReached.Problem($"This project already has {MaxOpenPlans} open plans.");
         }
 
-        var target = new PlanTarget(ProjectSchema.SchemaName(projectId), ProjectSchema.ApiRole(projectId));
+        var target = new PlanTarget(ProjectSchema.SchemaName(projectId), ProjectSchema.ApiRole(projectId), buckets);
         var (plan, errors) = MigrationPlanner.Plan(schema.Document, request.Operations, target);
         if (plan is null)
         {
@@ -284,6 +288,7 @@ internal static partial class MigrationEndpoints
         ApplyMigrationRequest request,
         ITenantContext tenant,
         NpgsqlDataSource database,
+        IFileReferences files,
         MigrationApplier applier,
         IHttpContextAccessor http,
         DatabaseMetrics metrics,
@@ -327,7 +332,9 @@ internal static partial class MigrationEndpoints
                     $"Send \"confirm\": [{string.Join(", ", record.Confirm.Select(c => $"\"{c}\""))}].");
         }
 
-        var (applied, refused) = await applier.ApplyAsync(projectId, organizationId, migrationId, cancellationToken).ConfigureAwait(false);
+        // Spec 0051, AC-2: the buckets are asked again before the apply takes the schema lock.
+        var buckets = await FindBucketsAsync(files, projectId, MigrationBody.OperationsOf(record.OperationsJson), cancellationToken).ConfigureAwait(false);
+        var (applied, refused) = await applier.ApplyAsync(projectId, organizationId, migrationId, buckets, cancellationToken).ConfigureAwait(false);
         return refused is not null ? refused : TypedResults.Ok(applied!);
     }
 
@@ -383,6 +390,18 @@ internal static partial class MigrationEndpoints
     /// Why an agent may not apply this plan (spec 0033, AC-15): <c>destructive</c> when it drops data, <c>rules</c> when it
     /// holds a <c>set_rules</c> operation and the agent lacks <c>admin</c>, else <see langword="null"/>.
     /// </summary>
+    /// <summary>The bucket names the operations send that exist in the project, or <see langword="null"/> when they send none.</summary>
+    internal static async Task<IReadOnlySet<string>?> FindBucketsAsync(IFileReferences? files, ProjectId projectId, IReadOnlyList<MigrationOperation> operations, CancellationToken cancellationToken)
+    {
+        var names = operations.Where(o => o.Bucket is not null).Select(o => o.Bucket!).Distinct(StringComparer.Ordinal).ToList();
+        if (names.Count == 0 || files is null)
+        {
+            return null;
+        }
+
+        return await files.FindBucketsAsync(projectId, names, cancellationToken).ConfigureAwait(false);
+    }
+
     internal static string? AgentRefusalFor(MigrationRecord record, IReadOnlySet<string>? scopes)
     {
         if (record.Confirm.Count > 0)

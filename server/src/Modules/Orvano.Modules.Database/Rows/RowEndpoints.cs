@@ -40,7 +40,7 @@ internal static class RowEndpoints
     [
         ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.ColumnNotFound,
         DatabaseErrors.PermissionDenied, DatabaseErrors.UniqueViolation, DatabaseErrors.RelationNotFound, DatabaseErrors.RowLocked,
-        DatabaseErrors.SchemaChanged, DatabaseErrors.QueryTimeout,
+        DatabaseErrors.SchemaChanged, DatabaseErrors.QueryTimeout, DatabaseErrors.FileNotFound,
     ];
 
     public static IReadOnlyList<Definition> Definitions { get; } =
@@ -76,11 +76,12 @@ internal static class RowEndpoints
         filter: conditions joined by commas, each column.op.value, with op eq, neq, gt, gte, lt, lte, contains, in.(a,b) or is_null.true; quote a value holding , ( ) or " in double quotes. Example: done.eq.false,title.contains.milk
         sort: up to 3 columns separated by commas, - before a column for descending. Example: -created_at
         select: the fields to answer, separated by commas: column names, * for all, and related rows one level deep as column(fields).
+        A file column answers {id, url, expires_at}: url is a link to the file that works without a credential (a signed link until expires_at, or a public bucket's plain link), or null when the file is gone or may not be read; filter a file column by its fil_ ID.
         Use describe_schema first for the column names.
         """;
 
     private const string InsertRowsTool = """
-        Insert 1 to 1,000 rows into one table in one transaction: every row is checked first, then all are inserted or none. Send rows as a list of objects keyed by column name; leave out id, created_at, updated_at and owner_id. A required column without a default must be sent. An agent token without admin writes as a guest, so the table's create rule must allow guests. Answers the new rows in input order. Use select to choose the answered fields.
+        Insert 1 to 1,000 rows into one table in one transaction: every row is checked first, then all are inserted or none. Send rows as a list of objects keyed by column name; leave out id, created_at, updated_at and owner_id. A required column without a default must be sent. A file column takes a file ID (fil_...) of a file in the column's bucket that the caller may read. An agent token without admin writes as a guest, so the table's create rule must allow guests. Answers the new rows in input order. Use select to choose the answered fields.
         """;
 
     /// <summary>Maps the <c>client</c> endpoints under <c>/v1/db/{table}</c>.</summary>
@@ -140,7 +141,7 @@ internal static class RowEndpoints
         [Description("Up to 3 columns separated by commas, each with a leading - for descending, such as -created_at,title. Rows tie break on id.")][FromQuery(Name = "sort")] string? sort,
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
-        RowEngine engine,
+        RowLinks links,
         CancellationToken cancellationToken) =>
         requests.RunAsync(RowOperation.List, table, async call =>
         {
@@ -166,7 +167,10 @@ internal static class RowEndpoints
                 after = values;
             }
 
-            var (rows, rowKeys) = await RowEngine.ListAsync(call.Context, call.Table, conditions, sortKeys, selection, after, page.Limit + 1, cancellationToken).ConfigureAwait(false);
+            var (found, rowKeys) = await RowEngine.ListAsync(call.Context, call.Table, conditions, sortKeys, selection, after, page.Limit + 1, cancellationToken).ConfigureAwait(false);
+            // The extra row only tells whether a next page exists; it is never answered, so it gets no link.
+            var rows = await links.DecorateAsync(call.Context, selection, found.Count > page.Limit ? [.. found.Take(page.Limit)] : found, cancellationToken).ConfigureAwait(false);
+            rows = found.Count > page.Limit ? [.. rows, found[^1]] : rows;
             var indexed = rows.Select((row, i) => (Row: new DbRow(row), Keys: rowKeys[i])).ToList();
             var built = page.ToPage(indexed, r => r.Keys);
             if (built.NextCursor is { Length: > MaxCursorLength })
@@ -196,14 +200,15 @@ internal static class RowEndpoints
         [FromRoute(Name = "row_id")] string rowId,
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
-        RowEngine engine,
+        RowLinks links,
         CancellationToken cancellationToken) =>
         requests.RunAsync(RowOperation.Get, table, async call =>
         {
             var selection = RowRequests.SelectionOf(call.Context.Schema, call.Table, select);
             var id = RowRequests.RowIdOf(call.Table, rowId);
             var row = await RowEngine.GetAsync(call.Context, call.Table, id, selection, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(new DbRow(row ?? throw RowErrors.RowNotFound(call.Table.Name)));
+            return TypedResults.Ok(new DbRow(await links.DecorateAsync(call.Context, selection, row ?? throw RowErrors.RowNotFound(call.Table.Name), cancellationToken)
+                .ConfigureAwait(false)));
         }, cancellationToken);
 
     private static Task<Created<DbRow>> CreateAsync(
@@ -211,6 +216,7 @@ internal static class RowEndpoints
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
+        RowLinks links,
         CancellationToken cancellationToken) =>
         requests.RunAsync(RowOperation.Create, table, async call =>
         {
@@ -218,7 +224,7 @@ internal static class RowEndpoints
             using var body = RowBody.Parse(BodyOf(call.Http));
             var input = RowBody.One(call.Table, body.RootElement, create: true, call.Context.Caller.Bypass);
             var (id, answer) = (await engine.CreateAsync(call.Context, call.Table, [input], selection, bulk: false, cancellationToken).ConfigureAwait(false))[0];
-            return ApiResults.Created($"{call.Http.Request.Path}/{id:D}", new DbRow(answer));
+            return ApiResults.Created($"{call.Http.Request.Path}/{id:D}", new DbRow(await links.DecorateAsync(call.Context, selection, answer, cancellationToken).ConfigureAwait(false)));
         }, cancellationToken);
 
     private static Task<Created<DbRowBulkResult>> CreateManyAsync(
@@ -226,6 +232,7 @@ internal static class RowEndpoints
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
+        RowLinks links,
         CancellationToken cancellationToken) =>
         requests.RunAsync(RowOperation.CreateMany, table, async call =>
         {
@@ -233,7 +240,8 @@ internal static class RowEndpoints
             using var body = RowBody.Parse(BodyOf(call.Http));
             var inputs = RowBody.Many(call.Table, body.RootElement, call.Context.Caller.Bypass);
             var created = await engine.CreateAsync(call.Context, call.Table, inputs, selection, bulk: true, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created((string?)null, new DbRowBulkResult([.. created.Select(c => new DbRow(c.Answer))]));
+            var answers = await links.DecorateAsync(call.Context, selection, [.. created.Select(c => c.Answer)], cancellationToken).ConfigureAwait(false);
+            return TypedResults.Created((string?)null, new DbRowBulkResult([.. answers.Select(a => new DbRow(a))]));
         }, cancellationToken);
 
     private static Task<Ok<DbRow>> UpdateAsync(
@@ -242,6 +250,7 @@ internal static class RowEndpoints
         [Description("The fields to answer, separated by commas: column names, * for every column, and related rows one level deep as column(fields) or key:column(fields).")][FromQuery(Name = "select")] string? select,
         RowRequests requests,
         RowEngine engine,
+        RowLinks links,
         CancellationToken cancellationToken) =>
         requests.RunAsync(RowOperation.Update, table, async call =>
         {
@@ -249,7 +258,8 @@ internal static class RowEndpoints
             using var body = RowBody.Parse(BodyOf(call.Http));
             var input = RowBody.One(call.Table, body.RootElement, create: false, call.Context.Caller.Bypass);
             var id = RowRequests.RowIdOf(call.Table, rowId);
-            return TypedResults.Ok(new DbRow(await engine.UpdateAsync(call.Context, call.Table, id, input, selection, cancellationToken).ConfigureAwait(false)));
+            var row = await engine.UpdateAsync(call.Context, call.Table, id, input, selection, cancellationToken).ConfigureAwait(false);
+            return TypedResults.Ok(new DbRow(await links.DecorateAsync(call.Context, selection, row, cancellationToken).ConfigureAwait(false)));
         }, cancellationToken);
 
     private static Task<NoContent> DeleteAsync(

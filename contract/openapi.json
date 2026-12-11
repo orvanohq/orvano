@@ -12805,7 +12805,7 @@
         "x-mcp": {
           "tool": "plan_migration",
           "title": "Plan a migration",
-          "description": "Plan a change to the project's tables. Nothing changes yet: the answer is the plan with its id (mig_...), the SQL, warnings and confirm (names a destructive plan drops). Read the warnings, then call apply_migration with the id.\nSend operations, run in order, each an object with type and its fields:\n- create_table: table. Makes the table with the system columns id, created_at, updated_at and owner_id; add your columns with add_column.\n- add_column: table, column, column_type (text, integer, decimal, boolean, datetime, json, enum, file or relation), optional required (true refuses null), unique, default (JSON of the column's type; \"now\" for datetime), values (for enum), references and on_delete (restrict, cascade or set_null, for relation).\n- rename_table: table, new_name. rename_column: table, column, new_name.\n- alter_column: table, column, then required, default or drop_default.\n- drop_column: table, column. drop_table: table. Both are destructive.\n- create_index: table, columns (1 to 8), optional unique. drop_index: table, index.\n- set_rules: table, rules { read, create, update, delete } (see set_table_permissions).\nNames are lowercase snake_case. A new table is closed to everyone but admins until rules open it.",
+          "description": "Plan a change to the project's tables. Nothing changes yet: the answer is the plan with its id (mig_...), the SQL, warnings and confirm (names a destructive plan drops). Read the warnings, then call apply_migration with the id.\nSend operations, run in order, each an object with type and its fields:\n- create_table: table. Makes the table with the system columns id, created_at, updated_at and owner_id; add your columns with add_column.\n- add_column: table, column, column_type (text, integer, decimal, boolean, datetime, json, enum, file or relation), optional required (true refuses null), unique, default (JSON of the column's type; \"now\" for datetime), values (for enum), references and on_delete (restrict, cascade or set_null, for relation), bucket (required for file: an existing bucket's name) and on_row_delete (keep or delete, for file; delete removes the row's file when the row is deleted, if the deleting caller may delete it).\n- rename_table: table, new_name. rename_column: table, column, new_name.\n- alter_column: table, column, then required, default or drop_default; for a file column also bucket or on_row_delete (turning on delete for an existing table is destructive).\n- drop_column: table, column. drop_table: table. Both are destructive.\n- create_index: table, columns (1 to 8), optional unique. drop_index: table, index.\n- set_rules: table, rules { read, create, update, delete } (see set_table_permissions).\nNames are lowercase snake_case. A new table is closed to everyone but admins until rules open it.",
           "read_only": false,
           "destructive": false,
           "idempotent": false
@@ -13519,7 +13519,7 @@
             }
           },
           "422": {
-            "description": "db.confirmation_required, db.migration_failed",
+            "description": "db.confirmation_required, db.migration_failed, db.migration_invalid",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -13604,6 +13604,7 @@
           "db.confirmation_required",
           "db.migration_expired",
           "db.migration_failed",
+          "db.migration_invalid",
           "db.migration_not_found",
           "db.migration_not_planned",
           "db.plan_stale",
@@ -14791,7 +14792,7 @@
         "x-mcp": {
           "tool": "query_rows",
           "title": "Query rows",
-          "description": "Read rows of one table, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). An agent token without admin reads as a guest, so it sees only rows the table's read rule allows to guests.\nfilter: conditions joined by commas, each column.op.value, with op eq, neq, gt, gte, lt, lte, contains, in.(a,b) or is_null.true; quote a value holding , ( ) or \" in double quotes. Example: done.eq.false,title.contains.milk\nsort: up to 3 columns separated by commas, - before a column for descending. Example: -created_at\nselect: the fields to answer, separated by commas: column names, * for all, and related rows one level deep as column(fields).\nUse describe_schema first for the column names.",
+          "description": "Read rows of one table, one page at a time (limit 1 to 200, default 50; pass the answer's next_cursor as cursor for the next page). An agent token without admin reads as a guest, so it sees only rows the table's read rule allows to guests.\nfilter: conditions joined by commas, each column.op.value, with op eq, neq, gt, gte, lt, lte, contains, in.(a,b) or is_null.true; quote a value holding , ( ) or \" in double quotes. Example: done.eq.false,title.contains.milk\nsort: up to 3 columns separated by commas, - before a column for descending. Example: -created_at\nselect: the fields to answer, separated by commas: column names, * for all, and related rows one level deep as column(fields).\nA file column answers {id, url, expires_at}: url is a link to the file that works without a credential (a signed link until expires_at, or a public bucket's plain link), or null when the file is gone or may not be read; filter a file column by its fil_ ID.\nUse describe_schema first for the column names.",
           "read_only": true,
           "destructive": false,
           "idempotent": true
@@ -15041,7 +15042,7 @@
             }
           },
           "422": {
-            "description": "db.relation_not_found",
+            "description": "db.file_not_found, db.relation_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15138,6 +15139,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.column_not_found",
+          "db.file_not_found",
           "db.permission_denied",
           "db.query_timeout",
           "db.relation_not_found",
@@ -15367,7 +15369,7 @@
             }
           },
           "422": {
-            "description": "db.relation_not_found",
+            "description": "db.file_not_found, db.relation_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -15447,7 +15449,7 @@
         "x-mcp": {
           "tool": "insert_rows",
           "title": "Insert rows",
-          "description": "Insert 1 to 1,000 rows into one table in one transaction: every row is checked first, then all are inserted or none. Send rows as a list of objects keyed by column name; leave out id, created_at, updated_at and owner_id. A required column without a default must be sent. An agent token without admin writes as a guest, so the table's create rule must allow guests. Answers the new rows in input order. Use select to choose the answered fields.",
+          "description": "Insert 1 to 1,000 rows into one table in one transaction: every row is checked first, then all are inserted or none. Send rows as a list of objects keyed by column name; leave out id, created_at, updated_at and owner_id. A required column without a default must be sent. A file column takes a file ID (fil_...) of a file in the column's bucket that the caller may read. An agent token without admin writes as a guest, so the table's create rule must allow guests. Answers the new rows in input order. Use select to choose the answered fields.",
           "read_only": false,
           "destructive": false,
           "idempotent": false
@@ -15472,6 +15474,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.column_not_found",
+          "db.file_not_found",
           "db.permission_denied",
           "db.query_timeout",
           "db.relation_not_found",
@@ -16266,7 +16269,7 @@
             }
           },
           "422": {
-            "description": "db.relation_not_found",
+            "description": "db.file_not_found, db.relation_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -16363,6 +16366,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.column_not_found",
+          "db.file_not_found",
           "db.permission_denied",
           "db.query_timeout",
           "db.relation_not_found",
@@ -17144,7 +17148,7 @@
             }
           },
           "422": {
-            "description": "db.relation_not_found",
+            "description": "db.file_not_found, db.relation_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -17240,6 +17244,7 @@
           "auth.token_lookups_limited",
           "db.column_not_found",
           "db.condition_failed",
+          "db.file_not_found",
           "db.permission_denied",
           "db.query_timeout",
           "db.relation_not_found",
@@ -17986,7 +17991,7 @@
             }
           },
           "422": {
-            "description": "db.relation_not_found",
+            "description": "db.file_not_found, db.relation_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -18081,6 +18086,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.column_not_found",
+          "db.file_not_found",
           "db.permission_denied",
           "db.query_timeout",
           "db.relation_not_found",
@@ -18302,7 +18308,7 @@
             }
           },
           "422": {
-            "description": "db.relation_not_found",
+            "description": "db.file_not_found, db.relation_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -18397,6 +18403,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.column_not_found",
+          "db.file_not_found",
           "db.permission_denied",
           "db.query_timeout",
           "db.relation_not_found",
@@ -19169,7 +19176,7 @@
             }
           },
           "422": {
-            "description": "db.relation_not_found",
+            "description": "db.file_not_found, db.relation_not_found",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -19264,6 +19271,7 @@
           "auth.token_invalid",
           "auth.token_lookups_limited",
           "db.column_not_found",
+          "db.file_not_found",
           "db.permission_denied",
           "db.query_timeout",
           "db.relation_not_found",
@@ -42529,6 +42537,22 @@
           },
           "system": {
             "type": "boolean"
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "on_row_delete": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnRowDelete"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -44237,6 +44261,18 @@
               "string"
             ]
           },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "on_row_delete": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "unique": {
             "type": [
               "null",
@@ -44606,6 +44642,13 @@
           "restrict",
           "cascade",
           "set_null"
+        ],
+        "type": "string"
+      },
+      "OnRowDelete": {
+        "enum": [
+          "keep",
+          "delete"
         ],
         "type": "string"
       },

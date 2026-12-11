@@ -395,14 +395,13 @@ internal static partial class FileEndpoints
             return refused;
         }
 
-        var body = StoredFile.From(file, bucket);
-        db.Files.Remove(file);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await QueueBlobDeleteAsync(changes, connection, raw, new BlobKey(projectId, bucket.Id, file.BlobId), cancellationToken).ConfigureAwait(false);
-        await changes.WriteEventAsync(connection, raw, StoredFileDeleted.Definition, projectId, bucket.Name,
-            new StoredFileDeleted(body.ToEvent()), now, cancellationToken).ConfigureAwait(false);
-        await changes.Audit.WriteAsync(connection, raw, new AuditEntry(StoredFileDeleted.Type, "file", file.Id.ToString(),
-            AuditDiff.Of(file.Fields(), null), changes.Organization, projectId, now, changes.Anonymous), cancellationToken).ConfigureAwait(false);
+        if (changes.DryRun.Active)
+        {
+            changes.DryRun.RecordFile(new BlobKey(projectId, bucket.Id, file.BlobId).Path, "delete");
+        }
+
+        await FileDeletion.DeleteAsync(db, connection, raw, new FileDeletion.Writers(changes.Outbox, changes.Audit, changes.Queue), changes.Organization,
+            projectId, bucket, file, now, changes.Anonymous, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ApiResults.NoContent();
     }

@@ -87,7 +87,7 @@ internal static class RulesEndpoints
             Table = table,
             Rules = new TableRulesChange { Read = request.Read, Create = request.Create, Update = request.Update, Delete = request.Delete },
         };
-        return await MigrationEndpoints.PlanOperationsAsync(request.Description, [operation], RenameFields, tenant, database, projects, outbox, audit, committer,
+        return await MigrationEndpoints.PlanOperationsAsync(request.Description, [operation], RenameFields, tenant, database, null, projects, outbox, audit, committer,
             dryRun, metrics, options, time, logger, cancellationToken).ConfigureAwait(false);
     }
 

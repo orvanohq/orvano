@@ -35,6 +35,7 @@ internal sealed record StorageProjectRef(ProjectId ProjectId);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(DeleteBlobs))]
 [JsonSerializable(typeof(StorageProjectRef))]
+[JsonSerializable(typeof(References.DeleteRowFiles))]
 [JsonSerializable(typeof(NoPayload))]
 [JsonSerializable(typeof(Blobs.StoreMarker))]
 internal sealed partial class StorageJsonContext : JsonSerializerContext;

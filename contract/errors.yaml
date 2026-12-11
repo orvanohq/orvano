@@ -537,6 +537,13 @@ errors:
     default_hint: "Send confirm with the plan's confirm list."
     docs_path: "/docs/database/tables-and-migrations/"
     type: "https://orvano.dev/errors/db.confirmation_required"
+  - code: "db.file_not_found"
+    status: 422
+    title: "The file does not exist"
+    description: "A file column names a file that does not exist in the column's bucket, or that you may not read. errors names each field."
+    default_hint: "Upload the file to the column's bucket first, or send a file ID you may read. A column made before spec 0051 has no bucket: set one with alter_column."
+    docs_path: "/docs/database/rows/"
+    type: "https://orvano.dev/errors/db.file_not_found"
   - code: "db.limit_reached"
     status: 409
     title: "Too many open plans"

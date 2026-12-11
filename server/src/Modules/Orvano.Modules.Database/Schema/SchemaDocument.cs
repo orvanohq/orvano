@@ -28,7 +28,7 @@ internal enum ColumnType
     /// <summary>One of a fixed list of values (<c>text</c> with a check).</summary>
     Enum,
 
-    /// <summary>A stored file's ID (<c>uuid</c>, wired to Storage in M4).</summary>
+    /// <summary>A stored file's ID (<c>uuid</c> with no foreign key), in the column's bucket (spec 0051).</summary>
     File,
 
     /// <summary>A row of another table (<c>uuid</c> with a foreign key to its <c>id</c>).</summary>
@@ -51,6 +51,16 @@ internal enum OnDelete
     SetNull,
 }
 
+/// <summary>What deleting a row does to the file a file column names (spec 0051).</summary>
+internal enum OnRowDelete
+{
+    /// <summary>The file stays.</summary>
+    Keep,
+
+    /// <summary>The file is deleted by a Storage job, when the deleting caller may delete it.</summary>
+    Delete,
+}
+
 /// <summary>One column of a table.</summary>
 /// <param name="Name">The column name.</param>
 /// <param name="Type">Its type.</param>
@@ -60,6 +70,10 @@ internal enum OnDelete
 /// <param name="References">The table a relation points at; <see langword="null"/> for other types.</param>
 /// <param name="OnDelete">What a relation does when the row it points at is deleted; <see langword="null"/> for other types.</param>
 /// <param name="System">Whether Orvano made it (<c>id</c>, <c>created_at</c>, <c>updated_at</c>, <c>owner_id</c>).</param>
+/// <param name="Bucket">The bucket a file column's values name (spec 0051); <see langword="null"/> for other types, and for a
+/// file column made before spec 0051, whose values then resolve nowhere.</param>
+/// <param name="OnRowDelete">What deleting a row does to a file column's file (spec 0051); <see langword="null"/> for other
+/// types, and for a file column made before spec 0051, which keeps its files.</param>
 internal sealed record ColumnModel(
     string Name,
     ColumnType Type,
@@ -68,7 +82,14 @@ internal sealed record ColumnModel(
     IReadOnlyList<string>? Values,
     string? References,
     OnDelete? OnDelete,
-    bool System);
+    bool System,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Bucket = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OnRowDelete? OnRowDelete = null)
+{
+    /// <summary>Whether deleting a row deletes this column's file (spec 0051).</summary>
+    [JsonIgnore]
+    public bool DeletesFileWithRow => Type == ColumnType.File && OnRowDelete == Schema.OnRowDelete.Delete;
+}
 
 /// <summary>One index of a table.</summary>
 /// <param name="Name">The generated index name.</param>
@@ -163,8 +184,20 @@ internal sealed record SchemaDocument(IReadOnlyList<TableModel> Tables)
 
     public string ToJson() => JsonSerializer.Serialize(this, StorageOptions);
 
-    public static SchemaDocument FromJson(string json) =>
-        JsonSerializer.Deserialize<SchemaDocument>(json, StorageOptions) ?? throw new JsonException("The stored schema document is null.");
+    /// <summary>Reads a stored document; a file column stored before spec 0051 reads as <c>on_row_delete: keep</c> (AC-1).</summary>
+    public static SchemaDocument FromJson(string json)
+    {
+        var document = JsonSerializer.Deserialize<SchemaDocument>(json, StorageOptions) ?? throw new JsonException("The stored schema document is null.");
+        if (!document.Tables.Any(t => t.Columns.Any(c => c.Type == ColumnType.File && c.OnRowDelete is null)))
+        {
+            return document;
+        }
+
+        return new SchemaDocument([.. document.Tables.Select(t => t with
+        {
+            Columns = [.. t.Columns.Select(c => c.Type == ColumnType.File && c.OnRowDelete is null ? c with { OnRowDelete = Schema.OnRowDelete.Keep } : c)],
+        })]);
+    }
 
     private static JsonSerializerOptions CreateOptions()
     {

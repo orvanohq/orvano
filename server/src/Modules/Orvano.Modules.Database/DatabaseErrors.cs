@@ -80,6 +80,11 @@ internal static class DatabaseErrors
         "Send the ID of a row of the target table that you can read.",
         RowDocs);
 
+    public static readonly ErrorDefinition FileNotFound = new("db.file_not_found", 422, "The file does not exist",
+        "A file column names a file that does not exist in the column's bucket, or that you may not read. errors names each field.",
+        "Upload the file to the column's bucket first, or send a file ID you may read. A column made before spec 0051 has no bucket: set one with alter_column.",
+        RowDocs);
+
     public static readonly ErrorDefinition UniqueViolation = new("db.unique_violation", 409, "A row already holds this value",
         "A unique index of the table already holds the value. The detail names the index's columns, never the value.",
         "Send another value, or update the row that holds it.",
@@ -148,7 +153,7 @@ internal static class DatabaseErrors
     [
         MigrationInvalid, MigrationNotFound, MigrationNotPlanned, MigrationExpired, PlanStale, ApplyInProgress,
         ConfirmationRequired, MigrationFailed, TableNotFound, LimitReached,
-        RowNotFound, ColumnNotFound, PermissionDenied, RelationNotFound, UniqueViolation, RowReferenced, RowLocked, QueryTimeout, SchemaChanged,
+        RowNotFound, ColumnNotFound, PermissionDenied, RelationNotFound, FileNotFound, UniqueViolation, RowReferenced, RowLocked, QueryTimeout, SchemaChanged,
         ConditionFailed,
         SqlNotAQuery, SqlReadOnly, SqlTimeout, SqlFailed, SqlBusy, SqlUnavailable,
     ];

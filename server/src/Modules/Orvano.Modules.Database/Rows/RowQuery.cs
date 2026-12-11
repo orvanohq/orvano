@@ -458,7 +458,7 @@ internal static class RowQuery
     {
         FilterOp.IsNull => true,
         FilterOp.Eq or FilterOp.Neq or FilterOp.In => column.Kind != ValueKind.Json,
-        FilterOp.Gt or FilterOp.Gte or FilterOp.Lt or FilterOp.Lte => column.Kind is not (ValueKind.Boolean or ValueKind.Json or ValueKind.Owner),
+        FilterOp.Gt or FilterOp.Gte or FilterOp.Lt or FilterOp.Lte => column.Kind is not (ValueKind.Boolean or ValueKind.Json or ValueKind.Owner or ValueKind.File),
         FilterOp.Contains => column.Kind == ValueKind.Text,
         _ => false,
     };
