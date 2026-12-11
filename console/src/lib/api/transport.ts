@@ -6,6 +6,7 @@ import {
 import {
   createTransport,
   createTusSender,
+  EmailUnsubscribeService,
   withResumableUpload,
   type ApiCall,
   type Transport,
@@ -54,6 +55,12 @@ const transport: Transport = {
 
 /** The management services on the console transport. Every console call goes through them. */
 export const management = createManagementServices(transport);
+
+/**
+ * The anonymous unsubscribe link operations (spec 0054, AC-19), the one `client` group the console calls: the
+ * unsubscribe page reads and confirms a topic email's link on the console transport, with no session needed.
+ */
+export const emailUnsubscribe = new EmailUnsubscribeService(transport);
 
 const tus = createTusSender(transportOptions);
 
