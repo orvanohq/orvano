@@ -155,6 +155,7 @@ export function EntryTable({
                   <Link
                     href={entryHref(project, bucket, entry, prefix, filter)}
                     scroll={false}
+                    data-file-id={entry.file?.id}
                     className={`${linkClass} block truncate`}
                   >
                     {entry.name}
@@ -201,6 +202,7 @@ export function EntryGrid({
           <Link
             href={entryHref(project, bucket, entry, prefix, filter)}
             scroll={false}
+            data-file-id={entry.file?.id}
             className="flex flex-col gap-2 rounded-md border border-border bg-surface p-2 outline-none hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             {entry.file ? (
