@@ -10,11 +10,16 @@ import { Input } from "@/components/ui/input";
 import { LoadFailed, MembersLoading } from "@/members/members-table";
 import { storageNav } from "@/shell/nav";
 
-import { BucketPage, type BucketTabProps } from "../bucket-page";
+import {
+  BucketPage,
+  focusBucketHeading,
+  type BucketTabProps,
+} from "../bucket-page";
 import { bucketHref } from "../routes";
 import { Breadcrumb } from "./breadcrumb";
 import { browseKey, useBrowse } from "./browse";
 import { EntryGrid, EntryTable } from "./entry-views";
+import { FileSheet } from "./file-sheet";
 import { isFolder } from "./prefix";
 import { useFilesView } from "./view-setting";
 
@@ -39,6 +44,7 @@ function FilesBody({ project, bucket }: BucketTabProps) {
   const router = useRouter();
   const rawPrefix = params.get("prefix") ?? "";
   const filter = params.get("filter") ?? "";
+  const fileId = params.get("file");
   const [notice, setNotice] = useState<string | null>(null);
   const prefixOk = isFolder(rawPrefix);
   const prefix = prefixOk ? rawPrefix : "";
@@ -108,6 +114,34 @@ function FilesBody({ project, bucket }: BucketTabProps) {
         prefix={prefix}
         filter={filter}
         view={view}
+      />
+      <FileSheet
+        project={project}
+        bucket={bucket}
+        fileId={fileId}
+        onClose={() =>
+          router.replace(
+            bucketHref(storageNav.files.route, project, bucket.name, {
+              prefix,
+              filter,
+            }),
+            { scroll: false },
+          )
+        }
+        onCloseAutoFocus={(event, shownFile) => {
+          // Focus goes back to the row or tile that opened the sheet, else to the heading (WCAG 2.4.3).
+          event.preventDefault();
+          const opener = shownFile
+            ? document.querySelector<HTMLElement>(
+                `[data-file-id="${CSS.escape(shownFile)}"]`,
+              )
+            : null;
+          if (opener) {
+            opener.focus();
+          } else {
+            focusBucketHeading();
+          }
+        }}
       />
     </div>
   );
