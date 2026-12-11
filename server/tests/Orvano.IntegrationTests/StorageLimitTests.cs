@@ -166,7 +166,8 @@ public sealed class StorageLimitTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(4, host.Blobs().Count);
         Assert.All(host.Blobs(), b => Assert.StartsWith(Path.Combine("projects", project) + Path.DirectorySeparatorChar, b, StringComparison.Ordinal));
         var outside = Directory.EnumerateFileSystemEntries(host.StorageRoot).Select(Path.GetFileName).Order(StringComparer.Ordinal);
-        Assert.Equal(["projects", "tmp"], outside);
+        // Spec 0049 adds the image transform cache beside them.
+        Assert.Equal(["cache", "projects", "tmp"], outside);
     }
 
     [Fact]
