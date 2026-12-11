@@ -86,6 +86,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0045 Resumable uploads](../docs/specs/0045-resumable-uploads/index.md): the `/docs/storage/resumable-uploads/` page, `samples/typescript/resumable-upload.ts` and `samples/dart/resumable_upload.dart`
 - [0047 S3 compatible storage](../docs/specs/0047-s3-compatible-storage/index.md): the `/docs/storage/s3/` page (settings and examples only, no code sample: nothing changes in an app)
 - [0046 Resume after reconnect](../docs/specs/0046-realtime-resume/index.md): the `/docs/realtime/resume/` page and `samples/typescript/realtime-resume.ts`
+- [0050 Realtime console](../docs/specs/0050-realtime-console/index.md): the `/docs/realtime/console/` page and `samples/typescript/realtime-inspector.ts`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
