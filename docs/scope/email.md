@@ -32,7 +32,7 @@ Spec [0024](../specs/0024-console-account-emails/index.md) · code in `server/sr
 
 ## M5 (Phase 2: Core services)
 
-### 64. Email sending & topics · Beta · in-progress
+### 64. Email sending & topics · Beta · done
 Send to users, lists and topics from trusted callers only.
 **Done when:** a server key, a function or the console can send to a user, a list of users or a topic; clients cannot send; the SDKs manage the signed in user's topic subscriptions; topic emails carry a working unsubscribe link; a project can override the instance SMTP settings.
 Spec [0054](../specs/0054-email-sending-topics/index.md) · code in `server/src/Modules/Orvano.Modules.Email/` (`Topics/`, `Sends/`, `Unsubscribe/`, `Smtp/`) and `console/src/email/`
@@ -45,8 +45,8 @@ Spec [0054](../specs/0054-email-sending-topics/index.md) · code in `server/src/
   - [x] Project SMTP: settings, private host guard, effective settings everywhere (AC-21, AC-22)
   - [x] Console Email page: Send, Topics, SMTP (AC-27)
   - [x] Close: cleanup, leaks, metrics, contract and SDKs, docs, smoke, pinned lists (AC-25, AC-26, AC-28)
-- [ ] Verify it: `/check verify email sending & topics`
-- [ ] Test it: `/test email sending & topics`
+- [x] Verify it: `/check verify email sending & topics`
+- [x] Test it: `/test email sending & topics`
 
 ### 65. Email templates, scheduling & log · needs a decision
 Reusable templates, scheduled sends and a record of what went out, with the console pages for all of it.
