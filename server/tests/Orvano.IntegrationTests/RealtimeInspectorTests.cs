@@ -1,6 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Modules.Realtime.Inspector;
+using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.AuthTestSupport;
+using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.InspectorTestSupport;
 using static Orvano.IntegrationTests.PermissionTestSupport;
 
@@ -70,5 +74,204 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(0L, await TenancyTestHelpers.ScalarAsync<long>(superuser, "SELECT count(*) FROM core.outbox_events WHERE type LIKE 'realtime_inspector%'", Cancel));
     }
 
+    // covers: AC-5
+    [Fact]
+    public async Task Filters_pick_a_channel_and_types_and_bad_filters_are_refused()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]));
+        await client.MigrateAsync(admin, project, CreateTable("tasks"), AddColumn("tasks", "title", "text"), SetRules("tasks", read: ["any"], create: ["users"]));
+        await host.StartRealtimeAsync();
+        var cursor = await client.OpenInspectorAsync(admin, project);
+
+        var user = await client.SignedInUserAsync(key, project, Cancel);
+        var n1 = (await client.InsertAsync(user.AccessToken, project, "notes", new { title = "one" })).GetProperty("id").GetString()!;
+        await client.InsertAsync(user.AccessToken, project, "notes", new { title = "two" });
+        await client.InsertAsync(user.AccessToken, project, "tasks", new { title = "task" });
+        await host.DeliverAsync();
+
+        Assert.Equal(["user_session.created", "db.row.created", "db.row.created", "db.row.created"], TypesOf((await client.ReadAllAsync(admin, project, cursor)).Events));
+        var notes = (await client.ReadAllAsync(admin, project, cursor, "channel=db.notes")).Events;
+        Assert.Equal(["one", "two"], notes.Select(e => e.GetProperty("data").GetProperty("row").GetProperty("title").GetString()));
+        Assert.Equal("one", Assert.Single((await client.ReadAllAsync(admin, project, cursor, $"channel=db.notes.{n1}")).Events).GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+        Assert.Equal("user_session.created", Assert.Single((await client.ReadAllAsync(admin, project, cursor, "channel=account")).Events).GetProperty("type").GetString());
+        Assert.Equal(3, (await client.ReadAllAsync(admin, project, cursor, "types=db.row.created")).Events.Count);
+        Assert.Equal(4, (await client.ReadAllAsync(admin, project, cursor, "types=db.row.created,user_session.created")).Events.Count);
+        Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=db.tasks&types=db.row.updated")).Events);
+        Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=storage.photos")).Events);
+        Assert.Empty((await client.ReadAllAsync(admin, project, cursor, "channel=db.missing")).Events);
+
+        foreach (var (query, field) in new[]
+        {
+            ("channel=presence.doc.1", "channel"), ("channel=broadcast.doc", "channel"), ("channel=db.", "channel"), ("channel=db.notes&channel=db.tasks", "channel"),
+            ("types=db.row.created,db.row.created", "types"), ("types=db.row.moved", "types"), ("types=", "types"), ("types=db.row.created&types=db.row.deleted", "types"),
+            ("limit=0", "limit"), ("limit=101", "limit"), ("limit=ten", "limit"), ("limit=+5", "limit"),
+        })
+        {
+            var refused = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, cursor, query), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+            Assert.Equal("invalid_value", FieldError(refused, field));
+        }
+
+        var missing = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, null), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+        Assert.Equal("required", FieldError(missing, "cursor"));
+    }
+
+    // covers: AC-7, AC-8
+    [Fact]
+    public async Task A_page_stops_at_the_limit_and_the_byte_bound_and_the_next_read_goes_on()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string> { ["Realtime:InspectorMaxReadBytes"] = "65536" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]));
+        await host.StartRealtimeAsync();
+        var cursor = await client.OpenInspectorAsync(admin, project);
+        var big = new string('x', 40_000);
+        foreach (var title in new[] { big, big, big })
+        {
+            await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title }), HttpStatusCode.Created);
+        }
+
+        await host.DeliverAsync();
+
+        var first = await client.ReadInspectorAsync(admin, project, cursor, "limit=1");
+        Assert.Single(first.GetProperty("events").EnumerateArray());
+        Assert.False(first.GetProperty("caught_up").GetBoolean());
+        var second = await client.ReadInspectorAsync(admin, project, first.GetProperty("cursor").GetString()!);
+        Assert.Single(second.GetProperty("events").EnumerateArray()); // two would pass 64 KiB
+        Assert.False(second.GetProperty("caught_up").GetBoolean());
+        var third = await client.ReadInspectorAsync(admin, project, second.GetProperty("cursor").GetString()!);
+        Assert.Single(third.GetProperty("events").EnumerateArray());
+        Assert.True(third.GetProperty("caught_up").GetBoolean());
+        Assert.Equal(3, (await client.ReadAllAsync(admin, project, cursor)).Events.Count);
+    }
+
+    // covers: AC-8
+    [Fact]
+    public async Task A_read_scans_a_bounded_window_and_another_projects_events_never_show()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string> { ["Realtime:InspectorMaxScan"] = "100" });
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]));
+        var (other, otherKey) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]), "Other");
+        await host.StartRealtimeAsync();
+        var cursor = await client.OpenInspectorAsync(admin, project);
+        var otherCursor = await client.OpenInspectorAsync(admin, other);
+        for (var i = 0; i < 120; i++)
+        {
+            await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", otherKey, other, new { title = $"n{i}" }), HttpStatusCode.Created);
+        }
+
+        await host.DeliverAsync();
+
+        var first = await client.ReadInspectorAsync(admin, project, cursor);
+        Assert.Empty(first.GetProperty("events").EnumerateArray());
+        Assert.False(first.GetProperty("caught_up").GetBoolean());
+        Assert.False(first.GetProperty("gap").GetBoolean());
+        var second = await client.ReadInspectorAsync(admin, project, first.GetProperty("cursor").GetString()!);
+        Assert.Empty(second.GetProperty("events").EnumerateArray());
+        Assert.True(second.GetProperty("caught_up").GetBoolean());
+
+        // The other project's inspector sees its own 120, a window at a time.
+        Assert.Equal(120, (await client.ReadAllAsync(admin, other, otherCursor)).Events.Count);
+    }
+
+    // covers: AC-7
+    [Fact]
+    public async Task A_cursor_left_too_long_or_past_the_trim_skips_with_a_gap_and_an_old_inspector_expires()
+    {
+        var clock = new ManualClock();
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string>
+        {
+            ["Realtime:InspectorLifetime"] = "00:05:00",
+            ["Realtime:InspectorCatchUp"] = "00:00:30",
+        }, clock);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]));
+        await host.StartRealtimeAsync();
+        var cursor = await client.OpenInspectorAsync(admin, project);
+        await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "skipped" }), HttpStatusCode.Created);
+        await host.DeliverAsync();
+
+        clock.Advance(TimeSpan.FromSeconds(31));
+        var stale = await client.ReadInspectorAsync(admin, project, cursor);
+        Assert.Empty(stale.GetProperty("events").EnumerateArray());
+        Assert.True(stale.GetProperty("gap").GetBoolean());
+        Assert.True(stale.GetProperty("caught_up").GetBoolean());
+        var fresh = stale.GetProperty("cursor").GetString()!;
+        var after = await client.ReadInspectorAsync(admin, project, fresh);
+        Assert.False(after.GetProperty("gap").GetBoolean());
+        Assert.Empty(after.GetProperty("events").EnumerateArray());
+
+        // Trimmed past the cursor: the log's oldest event is above it.
+        await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "a" }), HttpStatusCode.Created);
+        await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "b" }), HttpStatusCode.Created);
+        await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "c" }), HttpStatusCode.Created);
+        await host.DeliverAsync();
+        var superuser = postgres.SuperuserFor(owner);
+        await TenancyTestHelpers.ExecuteAsync(superuser, "DELETE FROM core.events WHERE position < (SELECT max(position) FROM core.events)", Cancel);
+        var trimmed = await client.ReadInspectorAsync(admin, project, after.GetProperty("cursor").GetString()!);
+        Assert.True(trimmed.GetProperty("gap").GetBoolean());
+        Assert.Empty(trimmed.GetProperty("events").EnumerateArray());
+
+        // A cursor past the head (the log was reset under it) skips to the head too.
+        var accountId = admin.Body.GetProperty("account").GetProperty("id").GetString()!;
+        var ahead = host.ForgeCursor(project, accountId, 1_000_000_000, clock.GetUtcNow(), clock.GetUtcNow());
+        var reset = await client.ReadInspectorAsync(admin, project, ahead);
+        Assert.True(reset.GetProperty("gap").GetBoolean());
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        var expired = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, fresh), Cancel), HttpStatusCode.Gone, "realtime.inspector_expired");
+        Assert.Contains("Start it again", expired.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    // covers: AC-8
+    [Fact]
+    public async Task One_read_at_a_time_per_account_and_a_bad_cursor_is_refused()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, _) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
+        var other = await client.CreateProjectIdAsync(admin, "Other", Cancel);
+        var (_, developer) = await host.JoinAsync(admin, "developer", Cancel, email: "developer@example.com");
+        var cursor = await client.OpenInspectorAsync(admin, project);
+        var account = AccountId.Parse(admin.Body.GetProperty("account").GetProperty("id").GetString()!, null).Value;
+
+        var gate = host.Services.GetRequiredService<InspectorGate>();
+        using (var held = await gate.TryEnterAsync($"account:{account:N}", Cancel))
+        {
+            Assert.NotNull(held);
+            using var busy = await client.SendAsync(ReadRequest(admin, project, cursor), Cancel);
+            Assert.Equal("1", busy.Headers.RetryAfter?.ToString());
+            await ApiTestHost.ProblemAsync(busy, HttpStatusCode.ServiceUnavailable, "realtime.inspector_busy");
+
+            // Another account has its own slot.
+            var theirs = await client.OpenInspectorAsync(developer, project);
+            await client.ReadInspectorAsync(developer, project, theirs);
+        }
+
+        await client.ReadInspectorAsync(admin, project, cursor);
+
+        var tampered = cursor[..^2] + (cursor[^2] == 'A' ? "B" : "A") + cursor[^1];
+        foreach (var (session, inProject, text) in new[]
+        {
+            (admin, project, tampered), (admin, project, "ins_"), (admin, project, "rsm_" + cursor[4..]), (admin, project, new string('x', 200)),
+            (admin, other, cursor), (developer, project, cursor),
+        })
+        {
+            await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(session, inProject, text), Cancel), HttpStatusCode.BadRequest, "realtime.inspector_cursor_invalid");
+        }
+    }
+
     private static List<string> Strings(JsonElement array) => [.. array.EnumerateArray().Select(e => e.GetString()!)];
+
+    private static string? FieldError(JsonElement problem, string field) =>
+        problem.GetProperty("errors").EnumerateArray().FirstOrDefault(e => e.GetProperty("field").GetString() == field) is { ValueKind: JsonValueKind.Object } error
+            ? error.GetProperty("code").GetString()
+            : null;
 }
