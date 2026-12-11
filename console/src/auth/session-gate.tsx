@@ -65,10 +65,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const setup = useSetupQuery(signedOut);
 
   // Any 401 elsewhere (a session that ended on another device) reads the session again, which leads to sign in.
+  // Reset, not invalidate: an invalidated query keeps the old session when the read answers 401, so the gate would
+  // stay signed in and every page that mounts would read the session again, until the rate limit refuses it.
   useEffect(() => {
     setSignedOutHandler(() => {
       if (client.getQueryState(sessionKey)?.status === "success") {
-        void client.invalidateQueries({ queryKey: sessionKey });
+        void client.resetQueries({ queryKey: sessionKey });
       }
     });
     // A role change or removal shows as a 403: read the session again, so the rail and controls follow.
