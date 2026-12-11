@@ -216,8 +216,10 @@ public sealed class FileColumnIsolationTests(PostgresFixture postgres) : IClassF
             Assert.Equal((photo, null, null), LinkOf(row, "photo"));
             Assert.Equal((cover, null, null), LinkOf(row, "cover"));
 
-            // The write check fails closed.
-            Assert.False((await client.SendAsync(Rows(HttpMethod.Post, "posts", a.AccessToken, project, new { photo }), Cancel)).IsSuccessStatusCode);
+            // The write check fails closed, as a server fault: never a rules refusal mapped from Storage's own error.
+            var refused = await client.SendAsync(Rows(HttpMethod.Post, "posts", a.AccessToken, project, new { photo }), Cancel);
+            Assert.Equal(HttpStatusCode.InternalServerError, refused.StatusCode);
+            Assert.Contains("\"internal.error\"", await refused.Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
         }
         finally
         {

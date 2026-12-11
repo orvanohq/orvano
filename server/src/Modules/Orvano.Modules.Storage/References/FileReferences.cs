@@ -55,7 +55,20 @@ internal sealed partial class FileReferences(
     {
         ArgumentNullException.ThrowIfNull(caller);
         var permission = PermissionCaller.From(caller);
-        var found = await FindAsync(project, bucket, files, cancellationToken).ConfigureAwait(false);
+        Found found;
+        try
+        {
+            found = await FindAsync(project, bucket, files, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is NpgsqlException or TimeoutException or DbUpdateException
+                                              && !cancellationToken.IsCancellationRequested)
+        {
+            // Spec 0051, AC-8: the write fails closed. Storage's own database error must not reach the caller's rows
+            // error map, which would read it as the tenant statement's (a revoked grant there reads as the table's rules).
+            LogCheckFailed(logger, project, bucket, exception.GetType().Name);
+            throw new FileCheckFailedException(project, bucket, exception);
+        }
+
         var readable = new HashSet<FileId>();
         if (found.Bucket is null || !StorageAccess.CanSee(permission, found.Bucket))
         {
@@ -196,4 +209,14 @@ internal sealed partial class FileReferences(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Row file links for project {ProjectId}, bucket {Bucket} failed ({Error}); the rows answer no link.")]
     private static partial void LogLinkFailed(ILogger logger, ProjectId projectId, string bucket, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The row file check for project {ProjectId}, bucket {Bucket} failed ({Error}); the write is refused.")]
+    private static partial void LogCheckFailed(ILogger logger, ProjectId projectId, string bucket, string error);
 }
+
+/// <summary>
+/// The write check of spec 0051 (AC-4) could not read Storage. It is no database exception on purpose: the request
+/// answers <c>internal.error</c> and changes nothing, instead of a rows error mapped from Storage's own failure.
+/// </summary>
+internal sealed class FileCheckFailedException(ProjectId project, string bucket, Exception inner)
+    : Exception($"The file check for project {project}, bucket {bucket} could not read Storage.", inner);
