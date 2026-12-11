@@ -99,7 +99,7 @@ Spec [0052](../specs/0052-storage-console/index.md) · code `console/src/storage
   - [x] Uploads: the resumable services, queue, drop zone and folder walk, tray, cancel, pause, resume and reload resume (AC-14 to AC-17)
   - [x] Changes: New bucket, Settings, the shared rules editor and Rules tab, file edit, replace and deletes (AC-8, AC-13, AC-18 to AC-20)
   - [x] Roles, accessibility and docs: viewer views, axe in both themes, the docs page (AC-21 to AC-23)
-- [ ] Verify it: `/check verify storage console`
+- [x] Verify it: `/check verify storage console` ([report](../reviews/2026-12-10-verify-storage-console.md))
 - [ ] Test it: `/test storage console` (roles in the UI and the server, upload failure and resume, large lists, empty and error states, axe)
 
 ## Deferred
