@@ -978,6 +978,27 @@ errors:
     default_hint: "Open a new connection to act as another caller."
     docs_path: "/docs/realtime/"
     type: "https://orvano.dev/errors/realtime.identity_changed"
+  - code: "realtime.inspector_busy"
+    status: 503
+    title: "Inspector busy"
+    description: "Too many inspector reads are running on this server (Realtime:MaxConcurrentInspectorReads, 4 by default, and one per account at a time), or the log read took longer than Realtime:InspectorReadTimeout."
+    default_hint: "Wait Retry-After seconds and read again with the same cursor. Keep one inspector open per account."
+    docs_path: "/docs/realtime/console/"
+    type: "https://orvano.dev/errors/realtime.inspector_busy"
+  - code: "realtime.inspector_cursor_invalid"
+    status: 400
+    title: "Inspector cursor not valid"
+    description: "The cursor is not one this server issued for this project and this account: it is cut, changed, from another project or another account."
+    default_hint: "Start the inspector again with realtime_inspector.open and read with the cursor it answers, then with the cursor each read answers."
+    docs_path: "/docs/realtime/console/"
+    type: "https://orvano.dev/errors/realtime.inspector_cursor_invalid"
+  - code: "realtime.inspector_expired"
+    status: 410
+    title: "Inspector session ended"
+    description: "The inspector session this cursor belongs to started more than Realtime:InspectorLifetime ago (1 hour by default)."
+    default_hint: "Start the inspector again with realtime_inspector.open. Every start writes an audit row."
+    docs_path: "/docs/realtime/console/"
+    type: "https://orvano.dev/errors/realtime.inspector_expired"
   - code: "realtime.message_invalid"
     status: 400
     title: "Message not understood"

@@ -401,6 +401,8 @@ export type EmailMessage = {
   sent_at: string | null;
 };
 
+export type EventId = `evt_${string}`;
+
 export type FileId = `fil_${string}`;
 
 export type FileMetadata = Record<string, unknown>;
@@ -411,6 +413,8 @@ export type IndexModel = {
   unique: boolean;
   system: boolean;
 };
+
+export type InspectorEventData = Record<string, unknown>;
 
 export type Invitation = {
   id: InvitationId;
@@ -685,6 +689,47 @@ export type PublicJwk = {
   kid: string;
   alg: string;
   use: string;
+};
+
+export type RealtimeCallerCounts = {
+  users: number;
+  guests: number;
+  api_keys: number;
+  agents: number;
+};
+
+export type RealtimeInspectorEvent = {
+  id: EventId;
+  type: string;
+  topic: string;
+  occurred_at: string;
+  channels: string[];
+  data: InspectorEventData;
+  truncated?: boolean | null;
+};
+
+export type RealtimeInspectorPage = {
+  events: RealtimeInspectorEvent[];
+  cursor: string;
+  caught_up: boolean;
+  gap: boolean;
+};
+
+export type RealtimeInspectorSession = {
+  cursor: string | null;
+  opened_at: string;
+  expires_at: string;
+  poll_interval_ms: number;
+  max_events: number;
+};
+
+export type RealtimeStats = {
+  connections: number;
+  callers: RealtimeCallerCounts;
+  subscriptions: number;
+  presence_members: number;
+  scope: string;
+  measured_at: string;
 };
 
 export type ReplaceFileForm = {

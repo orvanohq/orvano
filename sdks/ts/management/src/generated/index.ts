@@ -20,6 +20,8 @@ import { MigrationService } from "./services/migration.ts";
 import { OauthProviderService } from "./services/oauth-provider.ts";
 import { PlatformService } from "./services/platform.ts";
 import { ProjectService } from "./services/project.ts";
+import { RealtimeInspectorService } from "./services/realtime-inspector.ts";
+import { RealtimeStatsService } from "./services/realtime-stats.ts";
 import { RoomRuleService } from "./services/room-rule.ts";
 import { SchemaService } from "./services/schema.ts";
 import { SecuritySettingsService } from "./services/security-settings.ts";
@@ -49,6 +51,8 @@ export * from "./services/migration.ts";
 export * from "./services/oauth-provider.ts";
 export * from "./services/platform.ts";
 export * from "./services/project.ts";
+export * from "./services/realtime-inspector.ts";
+export * from "./services/realtime-stats.ts";
 export * from "./services/room-rule.ts";
 export * from "./services/schema.ts";
 export * from "./services/security-settings.ts";
@@ -86,7 +90,9 @@ export type ManagementServices = {
   readonly oauthProvider: OauthProviderService;
   readonly platform: PlatformService;
   readonly project: ProjectService;
+  readonly realtimeInspector: RealtimeInspectorService;
   readonly roomRule: RoomRuleService;
+  readonly realtimeStats: RealtimeStatsService;
   readonly setup: SetupService;
   readonly signingKey: SigningKeyService;
   readonly bucket: BucketService;
@@ -119,7 +125,9 @@ export function createManagementServices(transport: Transport): ManagementServic
     oauthProvider: new OauthProviderService(transport),
     platform: new PlatformService(transport),
     project: new ProjectService(transport),
+    realtimeInspector: new RealtimeInspectorService(transport),
     roomRule: new RoomRuleService(transport),
+    realtimeStats: new RealtimeStatsService(transport),
     setup: new SetupService(transport),
     signingKey: new SigningKeyService(transport),
     bucket: new BucketService(transport),
