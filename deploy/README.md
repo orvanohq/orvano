@@ -88,7 +88,7 @@ All of them live in `deploy/.env`, which git ignores.
 | `ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT` | no | How many image transforms run at once. Default 2; each can use about 300 MB of memory |
 | `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
-If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with an error that names `Secrets:MasterKey` and never becomes healthy (the key may come from a file, so Compose cannot check it).
+If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with exit code 1 and an error that names `Secrets:MasterKey`, and never becomes healthy (the key may come from a file, so Compose cannot check it). Any other setting `orvano` refuses at startup does the same and names that setting. Compose restarts the container after a growing delay, so `docker compose ps` shows it restarting until you fix the setting.
 
 ### The master key
 
