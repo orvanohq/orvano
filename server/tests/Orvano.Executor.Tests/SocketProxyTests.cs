@@ -66,6 +66,8 @@ public sealed class SocketProxyTests(SandboxEnvironment sandbox)
         { "GET", $"{Api}/containers/{Sandbox}/..%2forvano-test-postgres/json", null },
         { "GET", $"{Api}/containers/orvano-sb-test-r-%2e%2e%2f%2e%2e%2fsecrets/json", null },
         { "POST", $"{Api}/containers/{Sandbox}%2fexec", """{"Cmd":["id"]}""" },
+        { "GET", $"{Api}/containers//orvano-test-postgres/json", null },
+        { "GET", $"{Api}//containers/orvano-test-postgres/json", null },
     };
 
     private const string OtherNetwork = "orvano-test-data";
@@ -77,6 +79,35 @@ public sealed class SocketProxyTests(SandboxEnvironment sandbox)
         var status = (await AskAsync("orvano-executor", (method, path, body))).Single();
 
         Assert.Equal(403, status.Status);
+    }
+
+    /// <summary>
+    /// The residual risk of spec 0053, recorded: the proxy checks the method, the path and bind mounts, not the rest of
+    /// a create body or the query, so these pass it. The executor's own policy check is the wall against them; #84
+    /// replaces the proxy. A change to the proxy that closes one of these fails here, so the spec can be updated.
+    /// </summary>
+    [Fact]
+    public async Task The_recorded_gaps_still_pass_the_proxy()
+    {
+        const string Privileged = "orvano-sb-test-r-ffffffffff01";
+        const string Volume = "orvano-sb-test-r-ffffffffff02";
+        const string Committed = "orvano-sb-img/test/recorded-gap";
+        try
+        {
+            var statuses = await AskAsync("orvano-executor",
+                ("POST", $"{Api}/containers/create?name={Privileged}", """{"Image":"node:22-alpine","HostConfig":{"Privileged":true}}"""),
+                ("POST", $"{Api}/containers/create?name={Volume}",
+                    """{"Image":"node:22-alpine","HostConfig":{"Mounts":[{"Type":"volume","Source":"orvano-test-gap-volume","Target":"/data"}]}}"""),
+                ("POST", $"{Api}/commit?container={sandbox.Proxy.Name.TrimStart('/')}&repo={Uri.EscapeDataString(Committed)}&tag=gap", "{}"));
+
+            Assert.All(statuses, s => Assert.Equal(201, s.Status));
+        }
+        finally
+        {
+            await DockerCli.RunAsync("rm", "-f", Privileged, Volume);
+            await DockerCli.RunAsync("volume", "rm", "-f", "orvano-test-gap-volume");
+            await DockerCli.RunAsync("image", "rm", "-f", $"{Committed}:gap");
+        }
     }
 
     [Fact]
