@@ -32,10 +32,21 @@ Spec [0024](../specs/0024-console-account-emails/index.md) · code in `server/sr
 
 ## M5 (Phase 2: Core services)
 
-### 64. Email sending & topics · needs a decision
+### 64. Email sending & topics · Beta · in-progress
 Send to users, lists and topics from trusted callers only.
 **Done when:** a server key, a function or the console can send to a user, a list of users or a topic; clients cannot send; the SDKs manage the signed in user's topic subscriptions; topic emails carry a working unsubscribe link; a project can override the instance SMTP settings.
-- [ ] Design it (spec): `/architect email sending & topics`
+Spec [0054](../specs/0054-email-sending-topics/index.md) · code in `server/src/Modules/Orvano.Modules.Email/` (`Topics/`, `Sends/`, `Unsubscribe/`, `Smtp/`) and `console/src/email/`
+- [x] Design it (spec): `/architect email sending & topics`
+- [ ] Build it: `/develop email sending & topics`
+  - [ ] The thread: tables, IDs, the Auth seam, a user send fanned out to Mailpit (AC-10, AC-11, AC-14, AC-15, AC-17)
+  - [ ] Topics and consent: topic and subscriber twins, client subscriptions (AC-1 to AC-9)
+  - [ ] Topic sends and unsubscribe: snapshot, recheck, footer, headers, token, unsubscribe page (AC-16, AC-18 to AC-20)
+  - [ ] Limits: refusals, the daily limit, agents, management twins, list filters (AC-12, AC-13, AC-23, AC-24)
+  - [ ] Project SMTP: settings, private host guard, effective settings everywhere (AC-21, AC-22)
+  - [ ] Console Email page: Send, Topics, SMTP (AC-27)
+  - [ ] Close: cleanup, leaks, metrics, contract and SDKs, docs, smoke, pinned lists (AC-25, AC-26, AC-28)
+- [ ] Verify it: `/check verify email sending & topics`
+- [ ] Test it: `/test email sending & topics`
 
 ### 65. Email templates, scheduling & log · needs a decision
 Reusable templates, scheduled sends and a record of what went out, with the console pages for all of it.
