@@ -1,6 +1,12 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orvano.Infrastructure.Outbound;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Webhooks.Delivery;
 using Orvano.Wire.Api;
+using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.PermissionTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
@@ -82,5 +88,231 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         var diff = await ScalarAsync<string>(owner, "SELECT diff::text FROM core.audit_events WHERE action = 'webhook.created'", Cancel);
         Assert.Contains("/hook?redacted", diff, StringComparison.Ordinal);
         Assert.DoesNotContain(secret[6..], diff, StringComparison.Ordinal);
+    }
+
+    private static readonly string[] Posts = ["db.posts.*"];
+
+    private static readonly object[] PostsTable = Table("posts", ("title", "text"));
+
+    /// <summary>A host whose DNS answers <paramref name="answers"/> for every name, with the guard settings given.</summary>
+    private async Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartWithDnsAsync(Dictionary<string, string>? settings, params string[] answers) =>
+        await StartAsync(postgres, Cancel, settings, services =>
+            services.Replace(ServiceDescriptor.Singleton<IOutboundDns>(new FixedDns([.. answers.Select(IPAddress.Parse)]))));
+
+    private sealed class FixedDns(IPAddress[] answers) : IOutboundDns
+    {
+        public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) => Task.FromResult(answers);
+    }
+
+    [Fact]
+    public async Task A_failed_answer_a_redirect_and_a_timeout_each_end_the_message_failed_with_no_second_request()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Webhooks:Timeout"] = "00:00:01" });
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        await using var elsewhere = new WebhookReceiver();
+        await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts);
+
+        receiver.Next(500);
+        await client.InsertAsync(key, project, "posts", new { title = "one" });
+        await host.DeliverWebhooksAsync(owner);
+        receiver.Next(302, location: elsewhere.Url());
+        await client.InsertAsync(key, project, "posts", new { title = "two" });
+        await host.DeliverWebhooksAsync(owner);
+        receiver.Next(200, delay: TimeSpan.FromSeconds(3));
+        await client.InsertAsync(key, project, "posts", new { title = "three" });
+        await host.DeliverWebhooksAsync(owner);
+
+        Assert.Equal(["failed http_status 500", "failed redirect 302", "failed timeout -"], await MessagesAsync(owner, project));
+        Assert.Equal(3, receiver.Requests.Count);
+        Assert.Empty(elsewhere.Requests);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'webhooks.deliver' AND state <> 'succeeded'", Cancel));
+    }
+
+    [Fact]
+    public async Task A_name_that_resolves_to_a_private_address_at_send_time_is_refused_before_any_byte()
+    {
+        var (host, owner, admin) = await StartWithDnsAsync(new Dictionary<string, string> { ["Webhooks:AllowPrivateRanges"] = "" }, "8.8.8.8", "127.0.0.1");
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+
+        // The name passes at create (no lookup there); at send it answers a loopback address beside a public one.
+        await client.CreateWebhookAsync(admin, project, $"http://hooks.example.com:{receiver.Port}/hook", Posts);
+        await client.InsertAsync(key, project, "posts", new { title = "secret" });
+        await host.DeliverWebhooksAsync(owner);
+
+        Assert.Equal(["failed address_not_allowed -"], await MessagesAsync(owner, project));
+        Assert.Empty(receiver.Requests);
+    }
+
+    [Fact]
+    public async Task The_connector_reaches_the_address_it_checked_not_a_second_lookup()
+    {
+        // Loopback is allowed here (the test default), so the checked answer is used as is.
+        var (host, owner, admin) = await StartWithDnsAsync(null, "127.0.0.1");
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        await client.CreateWebhookAsync(admin, project, $"http://receiver.example.com:{receiver.Port}/hook", Posts);
+        await client.InsertAsync(key, project, "posts", new { title = "hello" });
+        await host.DeliverWebhooksAsync(owner);
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal($"receiver.example.com:{receiver.Port}", request.Header("host"));
+        Assert.Equal(["succeeded - 200"], await MessagesAsync(owner, project));
+    }
+
+    [Fact]
+    public async Task Only_the_projects_own_enabled_endpoints_made_before_the_event_get_a_message()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.PostsProjectAsync(admin, "Mine");
+        var (other, otherKey) = await client.PostsProjectAsync(admin, "Theirs");
+        await using var receiver = new WebhookReceiver();
+        await using var otherReceiver = new WebhookReceiver();
+        var mine = (await client.CreateWebhookAsync(admin, project, receiver.Url(), ["*"])).GetProperty("id").GetString()!;
+        await client.CreateWebhookAsync(admin, project, receiver.Url("/off"), ["*"], enabled: false);
+        await client.CreateWebhookAsync(admin, other, otherReceiver.Url(), ["*"]);
+
+        await client.InsertAsync(key, project, "posts", new { title = "mine" });
+        await host.Relay().RelayOnceAsync(Cancel);
+
+        // An endpoint made after the event does not get it.
+        await client.CreateWebhookAsync(admin, project, receiver.Url("/late"), ["*"]);
+        await host.DeliverWebhooksAsync(owner);
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal("POST /hook HTTP/1.1", request.RequestLine);
+        Assert.Equal("mine", request.Json.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+        Assert.Empty(otherReceiver.Requests);
+
+        await client.InsertAsync(otherKey, other, "posts", new { title = "theirs" });
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal("theirs", Assert.Single(otherReceiver.Requests).Json.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+        Assert.Single(receiver.Requests);
+
+        // Turned off with a message pending: the message is canceled, never sent.
+        await client.InsertAsync(key, project, "posts", new { title = "pending" });
+        await host.Relay().RelayOnceAsync(Cancel);
+        await host.Consumers().RunConsumerOnceAsync("webhooks", Cancel);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/webhooks/{mine}", admin, project, new { enabled = false }), Cancel), HttpStatusCode.OK, Cancel);
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Single(receiver.Requests, r => r.RequestLine.StartsWith("POST /hook ", StringComparison.Ordinal));
+        Assert.Equal("pending", Assert.Single(receiver.Requests, r => r.RequestLine.StartsWith("POST /late ", StringComparison.Ordinal))
+            .Json.GetProperty("data").GetProperty("row").GetProperty("title").GetString());
+        Assert.Contains("canceled endpoint_disabled -", await MessagesAsync(owner, project));
+    }
+
+    [Fact]
+    public async Task Past_the_pending_cap_a_message_fails_as_backlog_and_a_large_row_is_truncated()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Webhooks:MaxPendingPerEndpoint"] = "10", ["Webhooks:MaxBodyBytes"] = "65536" });
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts);
+
+        for (var i = 0; i < 11; i++)
+        {
+            await client.InsertAsync(key, project, "posts", new { title = $"post {i}" });
+        }
+
+        await host.Relay().RelayOnceAsync(Cancel);
+        await host.Consumers().RunConsumerOnceAsync("webhooks", Cancel);
+        var states = await MessagesAsync(owner, project);
+        Assert.Equal(10, states.Count(s => s == "pending - -"));
+        Assert.Equal("failed backlog -", states[^1]);
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(10, receiver.Requests.Count);
+
+        var big = await client.InsertAsync(key, project, "posts", new { title = new string('x', 70_000) });
+        await host.DeliverWebhooksAsync(owner);
+        var truncated = receiver.Requests.Last().Json;
+        Assert.True(truncated.GetProperty("truncated").GetBoolean());
+        Assert.Equal(big.GetProperty("id").GetString(), truncated.GetProperty("data").GetProperty("row").GetProperty("id").GetString());
+        Assert.InRange(receiver.Requests.Last().Body.Length, 1, 65_536);
+    }
+
+    [Fact]
+    public async Task After_a_rotation_deliveries_carry_both_signatures_until_the_grace_ends()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var created = await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts);
+        var id = created.GetProperty("id").GetString()!;
+        var old = created.GetProperty("secret").GetString()!;
+        var rotated = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/webhooks/{id}/rotate_secret", admin, project, new { grace_seconds = 3600 }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        var fresh = rotated.GetProperty("secret").GetString()!;
+
+        await client.InsertAsync(key, project, "posts", new { title = "both" });
+        await host.DeliverWebhooksAsync(owner);
+        var both = receiver.Requests.Last();
+        Assert.Equal(2, both.Header("webhook-signature")!.Split(' ').Length);
+        Assert.True(both.Verifies(fresh));
+        Assert.True(both.Verifies(old));
+
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/webhooks/{id}/rotate_secret", admin, project, new { grace_seconds = 0 }), Cancel), HttpStatusCode.OK, Cancel);
+        var newest = (await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/webhooks/{id}/rotate_secret", admin, project, new { grace_seconds = 0 }), Cancel),
+            HttpStatusCode.OK, Cancel)).GetProperty("secret").GetString()!;
+        await client.InsertAsync(key, project, "posts", new { title = "one" });
+        await host.DeliverWebhooksAsync(owner);
+        var one = receiver.Requests.Last();
+        Assert.Single(one.Header("webhook-signature")!.Split(' '));
+        Assert.True(one.Verifies(newest));
+        Assert.False(one.Verifies(fresh));
+    }
+
+    [Fact]
+    public async Task Deleting_the_endpoint_or_the_project_removes_its_messages_and_the_trim_ends_stale_ones()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var first = (await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts)).GetProperty("id").GetString()!;
+        await client.CreateWebhookAsync(admin, project, receiver.Url("/two"), Posts);
+        await client.InsertAsync(key, project, "posts", new { title = "a" });
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages", Cancel));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/webhooks/{first}", admin, project), Cancel)).StatusCode);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages", Cancel));
+
+        // A message stuck pending for over an hour ends failed internal; one past the retention goes.
+        await ExecuteAsync(owner, "UPDATE webhooks.messages SET status = 'pending', completed_at = NULL, response_status = NULL, created_at = now() - interval '2 hours'", Cancel);
+        await host.EnqueueJobAsync(WebhookJobs.TrimMessages, NoPayload.Value, Cancel);
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(["failed internal -"], await MessagesAsync(owner, project));
+        await ExecuteAsync(owner, "UPDATE webhooks.messages SET created_at = now() - interval '8 days'", Cancel);
+        await host.EnqueueJobAsync(WebhookJobs.TrimMessages, NoPayload.Value, Cancel);
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages", Cancel));
+
+        await client.InsertAsync(key, project, "posts", new { title = "b" });
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Delete, $"/v1/projects/{project}", admin), Cancel)).StatusCode);
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.endpoints", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages", Cancel));
     }
 }

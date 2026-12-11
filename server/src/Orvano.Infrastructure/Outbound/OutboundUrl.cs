@@ -89,7 +89,8 @@ public static class OutboundUrl
         {
             case UriHostNameType.IPv4:
             case UriHostNameType.IPv6:
-                if (url.Host.Contains('%', StringComparison.Ordinal) || text.Contains("%25", StringComparison.Ordinal) && url.HostNameType == UriHostNameType.IPv6)
+                var authority = text.AsSpan(url.Scheme.Length + 3, HostEnd(text, url));
+                if (url.HostNameType == UriHostNameType.IPv6 && (url.Host.Contains('%', StringComparison.Ordinal) || authority.Contains('%')))
                 {
                     return OutboundUrlCheck.Bad("Leave the zone ID (%...) out of an IPv6 address.");
                 }
@@ -125,6 +126,14 @@ public static class OutboundUrl
         }
 
         var name = ascii.EndsWith('.') ? ascii[..^1] : ascii;
+        if (name == "localhost" || name == "localdomain" || LocalSuffixes.Any(s => name.EndsWith(s, StringComparison.Ordinal)))
+        {
+            // Only an operator who allows loopback may name this machine or the local network.
+            return rule.IsAllowed(IPAddress.Loopback)
+                ? new OutboundUrlCheck(OutboundUrlProblem.None, url, null)
+                : OutboundUrlCheck.Refused($"The host {name} names this machine or a local network.");
+        }
+
         var labels = name.Split('.');
         if (labels.Length < 2 || labels.Any(l => l.Length is 0 or > 63 || !l.All(IsLdh) || l[0] == '-' || l[^1] == '-'))
         {
@@ -135,12 +144,6 @@ public static class OutboundUrl
         if (last.All(char.IsAsciiDigit) || (last.StartsWith("0x", StringComparison.Ordinal) && last.Length > 2 && last[2..].All(char.IsAsciiHexDigit)))
         {
             return OutboundUrlCheck.Bad("The host looks like a number; write an IP address in its usual dotted form, or use a host name.");
-        }
-
-        var loopbackAllowed = rule.IsAllowed(IPAddress.Loopback);
-        if (!loopbackAllowed && (name == "localhost" || LocalSuffixes.Any(s => name.EndsWith(s, StringComparison.Ordinal)) || name == "localdomain"))
-        {
-            return OutboundUrlCheck.Refused($"The host {name} names this machine or a local network.");
         }
 
         return new OutboundUrlCheck(OutboundUrlProblem.None, url, null);

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Orvano.Infrastructure.Events;
+using Orvano.Wire.Api;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -21,6 +22,15 @@ internal static class WebhookTestSupport
         string? description = null, bool? enabled = null) =>
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, "/v1/webhooks", session, project,
             new { url, events, description, enabled }), Cancel), HttpStatusCode.Created, Cancel);
+
+    /// <summary>A project named <paramref name="name"/> with a database key and a <c>posts</c> table with a text <c>title</c>.</summary>
+    public static async Task<(string Project, string Key)> PostsProjectAsync(this HttpClient client, TestSession admin, string name)
+    {
+        var project = await client.CreateProjectIdAsync(admin, name, Cancel);
+        var (_, key) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.DatabaseRead, ApiScopes.DatabaseWrite]);
+        await client.MigrateAsync(admin, project, RowsTestSupport.Table("posts", ("title", "text")));
+        return (project, key);
+    }
 
     /// <summary>Runs the <c>webhooks</c> consumer once so its bookmark sits at the log's end. Call before the first event.</summary>
     public static async Task ArmWebhooksAsync(this OrvanoAppFactory host) => await host.Consumers().RunConsumerOnceAsync("webhooks", Cancel);
