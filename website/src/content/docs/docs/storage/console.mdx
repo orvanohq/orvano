@@ -1,0 +1,108 @@
+---
+title: Storage in the console
+description: Browse a bucket's folders with thumbnails, preview and download files, upload by dragging files and folders, and change a bucket's settings and rules from the console.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The project's **Storage** page in the console shows the project's [buckets](/docs/storage/buckets-files/) and the files in them. Every member of the project can browse, preview, download and copy links. Developers and admins also create buckets, upload, edit, replace and delete files, and change a bucket's settings and [rules](/docs/storage/permissions/).
+
+## Buckets
+
+The **Buckets** panel on the left lists every bucket by name. With no bucket open, the page shows a table of the buckets: whether each is public or private, its largest file size, its allowed types (or "Any type") and when it last changed.
+
+**New bucket** asks for:
+
+| Field         | Rule                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Name          | 1 to 63 lowercase letters, digits, `_` and `-`, starting with a letter or digit, not `buckets`. It never changes |
+| Max file size | A number and a unit (KiB, MiB or GiB), 50 MiB by default. The instance's own maximum still applies               |
+| Allowed types | Types such as `image/png` or `image/*`, separated by commas, at most 100. Empty allows any type                  |
+| Public        | Off by default. When on, anyone with a plain link can download every file                                        |
+
+A new bucket has empty rules, so app users and guests get no access until you add some on the **Rules** tab.
+
+## Browse files
+
+Open a bucket to see its tabs: **Files**, **Rules** and **Settings**. Files shows one folder level at a time. A file name with a `/` puts the file in a folder: `albums/2026/cat.png` shows as the folder `albums/` at the top, then `2026/`, then the file. Folders exist only through the files in them, so there is no "new folder"; uploading into a folder that is only in the address creates it.
+
+- The **breadcrumb** above the list goes back to any folder above.
+- **Filter** narrows the folder to names that start with what you type.
+- **List** shows a table with size, type and when each file changed; **Grid** shows tiles. The console remembers your choice in this browser.
+- **Load more** shows the next 100 entries.
+
+Each image (JPEG, PNG, WebP or GIF) shows a small thumbnail, made by [image transforms](/docs/storage/transforms/). Thumbnails load only when their row comes near the screen, and at most 2 at a time, so a large folder does not crowd out your app's own transforms. An image too large to transform, or any file on an instance with transforms off, shows a type icon instead.
+
+### The file sheet
+
+Choose a file to open its sheet: a preview, then its name, ID, size, type, SHA-256, owner, dates and metadata. Images show through a transformed copy (or the original when the transform is refused), SVG, video and audio play from a signed link, and text up to 1 MiB shows as plain text. Other types offer **Download**.
+
+| Action           | Who                       | Does                                                                                                                    |
+| ---------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Download         | Every role                | Signs a link for 60 seconds and downloads the file                                                                      |
+| Copy link        | Every role                | Copies a [signed link](/docs/storage/permissions/) for 1 hour, 1 day or 7 days                                          |
+| Copy public link | Every role, public bucket | Copies the plain link, which works as long as the bucket stays public                                                   |
+| Edit             | Developers and admins     | Changes the name, the owner ID and the metadata (a JSON object of at most 8 KiB)                                        |
+| Replace          | Developers and admins     | Swaps the bytes in one request, so the instance's one request limit applies; signed links to the old bytes stop working |
+| Delete           | Developers and admins     | Deletes the file after you confirm                                                                                      |
+
+A replace too large for one request says so: upload the bytes as a new file instead, which goes over [resumable uploads](/docs/storage/resumable-uploads/).
+
+## Upload
+
+Choose **Upload**, or drag files or whole folders onto the Files tab. Each file lands in the folder you are looking at, and a dropped folder keeps its paths. A drop holds at most 1,000 files. File names are not unique, so dropping the same file again stores a second file with that name, and the console says so.
+
+The **Uploads** tray at the bottom right lists every file with its progress and state: Waiting, Uploading, Paused, Failed with the server's reason, Cancelled or Done. Three files upload at once and the rest wait their turn. The tray stays while you move to other pages of the project; reloading or closing the tab asks first.
+
+| Size         | How it goes                                                                                           |
+| ------------ | ----------------------------------------------------------------------------------------------------- |
+| Up to 10 MiB | One request                                                                                           |
+| Larger       | A [resumable upload](/docs/storage/resumable-uploads/) in 8 MiB chunks, with **Pause** and **Resume** |
+
+**Cancel** stops a file and deletes what the server holds of it. A failed file offers **Retry**. If the page closes during a resumable upload, the tray says so after the reload: drop the same file on the same folder in the same tab and it continues where it stopped ("Resumed at 40%"). The console keeps each upload's address only for that tab, and the server forgets an unfinished upload 24 hours after its last chunk by default.
+
+## Settings and rules
+
+**Settings** changes the largest file size, the allowed types and **Public**. Save sends only what changed. Making a bucket public asks first, because anyone with a plain link can then download every file in it; making it private stops plain links at once, while signed links keep working until they expire. The name never changes.
+
+**Delete bucket** deletes the bucket and every file in it. You type the bucket's name to confirm, and links to its files stop working.
+
+**Rules** edits who may read, create, update and delete files through the [client API](/docs/storage/permissions/), with the same editor as a table's [permissions](/docs/database/permissions/): Anyone, Signed in users, Guests, The file's owner, and lists of users and labels. Save sends only the lists you changed. Opening an action to Anyone or Guests asks first. Rules never limit the console: members and server keys skip them.
+
+## Delete several files
+
+In the list view, developers and admins select files with the check boxes (the header box selects every loaded file) and choose **Delete selected**. The question lists up to 10 names. Files are deleted one at a time, in order; if one fails, the run stops and says which files were deleted and which were not. A file someone else deleted meanwhile counts as deleted.
+
+## Who may do what
+
+| Role                | Can                                                              |
+| ------------------- | ---------------------------------------------------------------- |
+| Viewer              | Browse, preview, download and copy links; see settings and rules |
+| Developer and admin | Everything above, plus every change on this page                 |
+
+The server checks the role on every call. If your role drops while the page is open, the next change is refused and the console reads your role again and hides the controls.
+
+## Browse from a script
+
+The Files tab reads folders with one `management` call, `bucket_file.browse`, for viewers and up in the project of the `Orvano-Project` header:
+
+| Parameter   | Meaning                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| `prefix`    | The folder to list, such as `albums/2026/`; empty for the bucket's top level. At most 1,024 bytes |
+| `limit`     | 1 to 200 entries, 50 by default                                                                   |
+| `cursor`    | The `next_cursor` of the page before, for the same bucket, prefix and thumbnail size              |
+| `thumbnail` | 16 to 512: adds a signed WebP thumbnail link of that size to each image                           |
+
+Each entry is a `folder` (with its `path`, to browse next) or a `file` (with the file as `bucket_file.get` answers it). Browsing writes nothing and is not cached. API keys, app users and agent tokens cannot call it; apps list files with `bucket_file.list`.
+
+This sample runs in the console's own page and prints one folder level:
+
+<Sample file="typescript/storage-browse.ts" />
+
+## Errors
+
+| Code                        | Status | When                                                          |
+| --------------------------- | ------ | ------------------------------------------------------------- |
+| `storage.bucket_not_found`  | 404    | The project has no bucket of that name                        |
+| `pagination.cursor_invalid` | 400    | The cursor came from another bucket, prefix or thumbnail size |
+| `request.validation_failed` | 400    | `prefix` is over 1,024 bytes, or `thumbnail` is out of range  |
