@@ -33,8 +33,11 @@ import {
   columnTypes,
   onDeleteLabels,
   onDeleteValues,
+  onRowDeleteLabels,
+  onRowDeleteValues,
   type ColumnTypeName,
   type OnDeleteValue,
+  type OnRowDeleteValue,
 } from "./operations";
 
 /** The keys of one column's fields, which errors and focus use. */
@@ -48,8 +51,8 @@ export function columnFieldId(prefix: string, field: ColumnField) {
 
 /**
  * The fields of one column (spec 0034, AC-4 and AC-5): name, type, required, unique, enum values, relation target and
- * on delete, and a default input that fits the type. In `edit` mode the type is fixed and unique is left to the
- * Indexes tab (`alter_column` has no `unique`).
+ * on delete, a file column's bucket and row delete action (spec 0051), and a default input that fits the type. In
+ * `edit` mode the type is fixed and unique is left to the Indexes tab (`alter_column` has no `unique`).
  */
 export function ColumnFields({
   idPrefix,
@@ -57,6 +60,7 @@ export function ColumnFields({
   onChange,
   errors,
   targets,
+  buckets,
   mode,
   disabled,
 }: {
@@ -65,6 +69,8 @@ export function ColumnFields({
   onChange: (next: ColumnFormValues) => void;
   errors: ColumnErrors;
   targets: readonly string[];
+  /** The project's bucket names, `undefined` while they load. */
+  buckets?: readonly string[];
   mode: "add" | "edit";
   disabled?: boolean;
 }) {
@@ -264,6 +270,84 @@ export function ColumnFields({
         </>
       )}
 
+      {value.type === "file" && (
+        <>
+          <Field data-invalid={errors.bucket ? true : undefined}>
+            <FieldLabel htmlFor={id("bucket")}>Bucket</FieldLabel>
+            <Select
+              value={value.bucket || undefined}
+              disabled={disabled || buckets === undefined}
+              onValueChange={(bucket) => set({ bucket })}
+            >
+              <SelectTrigger
+                id={id("bucket")}
+                className="w-full font-mono"
+                aria-invalid={errors.bucket ? true : undefined}
+                aria-describedby={described("bucket", true)}
+              >
+                <SelectValue
+                  placeholder={
+                    buckets === undefined
+                      ? "Loading buckets…"
+                      : "Choose a bucket"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {bucketChoices(buckets, value.bucket).map((bucket) => (
+                  <SelectItem key={bucket} value={bucket} className="font-mono">
+                    {bucket}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription id={`${id("bucket")}-help`}>
+              {buckets !== undefined && buckets.length === 0
+                ? "This project has no buckets yet. Create one in Storage first."
+                : "The column holds IDs of files in this bucket. A row answers a link only when the reader may read the file."}
+            </FieldDescription>
+            <FieldError id={`${id("bucket")}-error`}>
+              {errors.bucket}
+            </FieldError>
+          </Field>
+          <Field data-invalid={errors.onRowDelete ? true : undefined}>
+            <FieldLabel htmlFor={id("onRowDelete")}>
+              When a row is deleted
+            </FieldLabel>
+            <Select
+              value={value.onRowDelete}
+              disabled={disabled}
+              onValueChange={(next) =>
+                set({ onRowDelete: next as OnRowDeleteValue })
+              }
+            >
+              <SelectTrigger
+                id={id("onRowDelete")}
+                className="w-full"
+                aria-invalid={errors.onRowDelete ? true : undefined}
+                aria-describedby={described("onRowDelete", true)}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {onRowDeleteValues.map((v) => (
+                  <SelectItem key={v} value={v}>
+                    {onRowDeleteLabels[v]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription id={`${id("onRowDelete")}-help`}>
+              Deleting the file runs under the bucket&apos;s rules for the
+              caller who deleted the row.
+            </FieldDescription>
+            <FieldError id={`${id("onRowDelete")}-error`}>
+              {errors.onRowDelete}
+            </FieldError>
+          </Field>
+        </>
+      )}
+
       {value.type !== "file" && value.type !== "relation" && (
         <div className="sm:col-span-2">
           <DefaultField
@@ -277,6 +361,18 @@ export function ColumnFields({
       )}
     </div>
   );
+}
+
+/** The bucket select's choices: every bucket, plus the column's own when it is gone, so the field still shows it. */
+function bucketChoices(
+  buckets: readonly string[] | undefined,
+  current: string,
+): string[] {
+  const names = [...(buckets ?? [])];
+  if (current !== "" && !names.includes(current)) {
+    names.unshift(current);
+  }
+  return names;
 }
 
 function CheckField({

@@ -64,6 +64,7 @@ import {
   defaultPageSize,
   gridColumns,
   gridSelect,
+  fileDeleteNote,
   kindOf,
   pageSizes,
   rowId,
@@ -831,7 +832,9 @@ function RowsGrid({
           title={`Delete ${plural(chosen.length, "row")}?`}
           description={
             progress === null ? (
-              "This cannot be undone."
+              [fileDeleteNote(table), "This cannot be undone."]
+                .filter(Boolean)
+                .join(" ")
             ) : (
               <span role="status">
                 Deleting {formatCount(progress)} of {formatCount(chosen.length)}

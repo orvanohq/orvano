@@ -470,6 +470,7 @@ export class ApiMock {
     ["GET /v1/db/schema/stats", [{ status: 200, body: { tables: [] } }]],
     ["GET /v1/db/migrations", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/room_rules", [{ status: 200, body: page([]) }]],
+    ["GET /v1/storage/buckets", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/stats", [{ status: 200, body: zeroStats }]],
     [
       `GET /v1/auth/users/${sampleUser.id}`,

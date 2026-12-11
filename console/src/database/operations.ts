@@ -27,6 +27,16 @@ export const onDeleteLabels: Record<OnDeleteValue, string> = {
   set_null: "Clear the column",
 };
 
+/** `on_row_delete` of a file column (spec 0051, AC-1). */
+export const onRowDeleteValues = ["keep", "delete"] as const;
+export type OnRowDeleteValue = (typeof onRowDeleteValues)[number];
+
+/** Each `on_row_delete` value in people words. */
+export const onRowDeleteLabels: Record<OnRowDeleteValue, string> = {
+  keep: "Keep the file",
+  delete: "Delete the file too",
+};
+
 /** The fields of a new column, as `add_column` takes them. */
 export type NewColumn = {
   column: string;
@@ -37,6 +47,8 @@ export type NewColumn = {
   values: string[] | null;
   references: string | null;
   on_delete: OnDeleteValue | null;
+  bucket: string | null;
+  on_row_delete: OnRowDeleteValue | null;
 };
 
 /** `add_column` with every field it takes, `null` where unused. */
@@ -52,6 +64,8 @@ export function addColumn(table: string, c: NewColumn): MigrationOperation {
     values: c.column_type === "enum" ? c.values : null,
     references: c.column_type === "relation" ? c.references : null,
     on_delete: c.column_type === "relation" ? c.on_delete : null,
+    bucket: c.column_type === "file" ? c.bucket : null,
+    on_row_delete: c.column_type === "file" ? c.on_row_delete : null,
   };
 }
 
@@ -62,6 +76,8 @@ export type ColumnChange = {
   drop_default?: true;
   values?: string[];
   on_delete?: OnDeleteValue;
+  bucket?: string;
+  on_row_delete?: OnRowDeleteValue;
 };
 
 /** Whether a change sets anything. */
@@ -179,7 +195,15 @@ function columnDetails(op: MigrationOperation): string {
       `→ ${op.references}, on delete ${(op.on_delete ?? "restrict").replace("_", " ")}`,
     );
   }
+  if (op.bucket) {
+    parts.push(fileWords(op.bucket, op.on_row_delete));
+  }
   return parts.join(", ");
+}
+
+/** A file column's bucket and row delete action in a change line. */
+function fileWords(bucket: string, onRowDelete: string | null | undefined) {
+  return `in bucket ${bucket}, on row delete ${onRowDelete ?? "keep"} the file`;
 }
 
 function alterDetails(op: MigrationOperation): string {
@@ -197,6 +221,12 @@ function alterDetails(op: MigrationOperation): string {
   }
   if (op.on_delete) {
     parts.push(`on delete ${op.on_delete.replace("_", " ")}`);
+  }
+  if (op.bucket) {
+    parts.push(`bucket ${op.bucket}`);
+  }
+  if (op.on_row_delete) {
+    parts.push(`on row delete ${op.on_row_delete} the file`);
   }
   return parts.join(", ");
 }

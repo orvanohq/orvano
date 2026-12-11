@@ -33,6 +33,7 @@ import { deleteReason } from "./delete-rows";
 import { fieldId, RowFields } from "./row-fields";
 import { sheetProblem, type SheetProblem } from "./row-errors";
 import {
+  fileDeleteNote,
   gridColumns,
   relationDisplay,
   rowsKey,
@@ -543,7 +544,9 @@ function RowForm({
           open={confirming}
           onOpenChange={setConfirming}
           title="Delete this row?"
-          description="This cannot be undone."
+          description={[fileDeleteNote(table), "This cannot be undone."]
+            .filter(Boolean)
+            .join(" ")}
           action="Delete row"
           destructive
           onConfirm={remove}
