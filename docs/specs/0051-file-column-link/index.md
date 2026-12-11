@@ -1,7 +1,7 @@
 # 0051. File column link: a `file` column names one bucket, holds a file ID, answers a link the reading caller may use, and can delete its files with the row
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
