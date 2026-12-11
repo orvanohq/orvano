@@ -9,6 +9,7 @@ using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Storage.Blobs;
 using Orvano.Modules.Storage.Persistence;
+using Orvano.Modules.Storage.Transforms;
 using Orvano.Wire;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
@@ -58,6 +59,7 @@ internal sealed partial class DeleteBlobsJob(
     NpgsqlDataSource database,
     IProjectDirectory projects,
     IBlobStore blobs,
+    TransformCache cache,
     StorageMetrics metrics,
     ILogger<DeleteBlobsJob> logger) : IJobHandler<DeleteBlobs>
 {
@@ -102,6 +104,19 @@ internal sealed partial class DeleteBlobsJob(
             throw;
         }
 
+        // Spec 0049, AC-11: the transform results of those blobs. A failure is logged inside and never retries the job.
+        if (payload.WholeBucket)
+        {
+            cache.DeletePrefix(BucketPrefix.Of(payload.ProjectId, payload.BucketId));
+        }
+        else
+        {
+            foreach (var blobId in payload.BlobIds)
+            {
+                cache.DeleteBlob(new BlobKey(payload.ProjectId, payload.BucketId, blobId));
+            }
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -137,7 +152,7 @@ internal sealed class StorageProjectsConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>Deletes a deleted project's buckets, files and folder (spec 0041, AC-18).</summary>
-internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobStore blobs, ILogger<ForgetProjectJob> logger) : IJobHandler<StorageProjectRef>
+internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobStore blobs, TransformCache cache, ILogger<ForgetProjectJob> logger) : IJobHandler<StorageProjectRef>
 {
     public async Task HandleAsync(JobContext<StorageProjectRef> job, CancellationToken cancellationToken)
     {
@@ -169,6 +184,7 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, IBlobS
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         await blobs.DeletePrefixAsync(BucketPrefix.Of(projectId), cancellationToken).ConfigureAwait(false);
+        cache.DeletePrefix(BucketPrefix.Of(projectId));
         LogForgot(logger, projectId, buckets, files);
     }
 
@@ -184,6 +200,7 @@ internal sealed partial class SweepJob(
     NpgsqlDataSource database,
     IProjectDirectory projects,
     IBlobStore blobs,
+    TransformCache cache,
     StorageMetrics metrics,
     TimeProvider time,
     ILogger<SweepJob> logger) : IJobHandler<NoPayload>
@@ -220,16 +237,7 @@ internal sealed partial class SweepJob(
             }
 
             await StorageSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-            var known = new HashSet<Guid>();
-            await using (var select = new NpgsqlCommand("SELECT blob_id FROM storage.files WHERE project_id = $1", connection, transaction))
-            {
-                select.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
-                await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    known.Add(reader.GetGuid(0));
-                }
-            }
+            var known = await KnownBlobsAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
 
             await foreach (var (key, writtenAt) in blobs.ListAsync(folder, cancellationToken).ConfigureAwait(false))
             {
@@ -265,10 +273,72 @@ internal sealed partial class SweepJob(
         }
 
         var staged = await blobs.DeleteStaleStagedAsync(now - StagedAge, cancellationToken).ConfigureAwait(false);
+        var cached = await SweepCacheAsync(connection, now, cancellationToken).ConfigureAwait(false);
         metrics.SweepRemoved(orphans + staged + folders);
-        LogSwept(logger, orphans, staged, folders);
+        LogSwept(logger, orphans, staged, folders, cached);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Storage sweep removed {Orphans} orphan blobs, {Staged} stale staged writes and {Folders} folders of deleted projects")]
-    private static partial void LogSwept(ILogger logger, int orphans, int staged, int folders);
+    // Spec 0049, AC-11: cache folders of projects that no longer exist, blob folders no file row names (a transform that
+    // finished after its delete job), and temporary results, each older than an hour.
+    private async Task<int> SweepCacheAsync(NpgsqlConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var removed = 0;
+        try
+        {
+            foreach (var projectId in cache.ListProjects().ToList())
+            {
+                if (await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    cache.DeletePrefix(BucketPrefix.Of(projectId));
+                    removed++;
+                    continue;
+                }
+
+                HashSet<Guid> known;
+                await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    await StorageSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+                    known = await KnownBlobsAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                foreach (var (key, writtenAt) in cache.ListBlobs(projectId).ToList())
+                {
+                    if (!known.Contains(key.BlobId) && writtenAt < now - OrphanAge)
+                    {
+                        cache.DeleteBlob(key);
+                        removed++;
+                    }
+                }
+            }
+
+            removed += cache.DeleteStaleTemp(now - OrphanAge);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogCacheSweepFailed(logger, exception);
+        }
+
+        return removed;
+    }
+
+    private static async Task<HashSet<Guid>> KnownBlobsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken)
+    {
+        var known = new HashSet<Guid>();
+        await using var select = new NpgsqlCommand("SELECT blob_id FROM storage.files WHERE project_id = $1", connection, transaction);
+        select.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            known.Add(reader.GetGuid(0));
+        }
+
+        return known;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The storage sweep could not finish its pass over the image transform cache")]
+    private static partial void LogCacheSweepFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Storage sweep removed {Orphans} orphan blobs, {Staged} stale staged writes, {Folders} folders of deleted projects and {Cached} transform cache entries")]
+    private static partial void LogSwept(ILogger logger, int orphans, int staged, int folders, int cached);
 }

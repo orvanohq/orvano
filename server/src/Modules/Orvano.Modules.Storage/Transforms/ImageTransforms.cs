@@ -113,7 +113,7 @@ internal sealed partial class ImageTransforms(
         }
         catch (TransformBusyException)
         {
-            return Busy(context);
+            return Busy();
         }
 
         try
@@ -125,7 +125,7 @@ internal sealed partial class ImageTransforms(
             }
             catch (TransformBusyException)
             {
-                return Busy(context);
+                return Busy();
             }
             catch (TransformRefusedException refused)
             {
@@ -245,11 +245,11 @@ internal sealed partial class ImageTransforms(
         return sent is { Count: > 0 } && sent.Any(tag => tag.Equals(EntityTagHeaderValue.Any) || tag.Compare(etag, useStrongComparison: false));
     }
 
-    private ProblemResult Busy(HttpContext context)
+    private ProblemResult Busy()
     {
         metrics.Transform("busy");
-        context.Response.Headers.RetryAfter = RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return StorageErrors.TransformBusy.Problem($"Too many image transforms are running. Try again in {RetryAfterSeconds} seconds.");
+        return StorageErrors.TransformBusy.Problem($"Too many image transforms are running. Try again in {RetryAfterSeconds} seconds.")
+            .WithHeader("Retry-After", RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static ProblemResult Off() =>

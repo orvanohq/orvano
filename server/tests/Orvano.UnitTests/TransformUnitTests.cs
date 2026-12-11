@@ -245,4 +245,127 @@ public sealed class TransformUnitTests
         var path = cache.PathOf(blob, plan);
         Assert.Equal(Path.Combine(root, "cache", blob.Path.Replace('/', Path.DirectorySeparatorChar), plan.Key + ".png"), path);
     }
+
+    private static (TransformCache Cache, string Root) NewCache(long maxBytes = 16 * StorageOptions.MiB)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"orvano-cache-unit-{Guid.NewGuid():N}");
+        var options = new StorageOptions { RootPath = root };
+        options.Transforms.CacheMaxBytes = maxBytes;
+        options.Transforms.CacheMinFreeBytes = 0;
+        return (new TransformCache(Microsoft.Extensions.Options.Options.Create(options), TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<TransformCache>.Instance), root);
+    }
+
+    private static string Put(TransformCache cache, BlobKey blob, string query, int size, bool admitted = true)
+    {
+        var plan = TransformPlan.Resolve(Parse(query, out _)!, SourceFormat.Png, 4096);
+        var path = cache.PathOf(blob, plan);
+        using (var temp = cache.CreateTemp(out var tempPath))
+        {
+            temp.Write(new byte[size]);
+            temp.Flush();
+            temp.Dispose();
+            Assert.Equal(path, cache.Admit(tempPath, path, size, admitted));
+        }
+
+        return path;
+    }
+
+    [Fact]
+    public async Task The_cache_trims_the_least_recently_used_to_90_percent_of_its_cap()
+    {
+        var (cache, root) = NewCache();
+        try
+        {
+            cache.Start();
+            var blob = new BlobKey(ProjectId.New(), BucketId.New(), Guid.NewGuid());
+            const int Size = 1_900_000;
+            var first = Put(cache, blob, "w=1", Size);
+            for (var i = 2; i <= 8; i++)
+            {
+                Put(cache, blob, $"w={i}", Size);
+                await Task.Delay(5, TestContext.Current.CancellationToken);
+            }
+
+            // The first is used again, so it is no longer the least recent.
+            cache.TryOpen(first)!.Dispose();
+            for (var i = 9; i <= 10; i++)
+            {
+                Put(cache, blob, $"w={i}", Size);
+            }
+
+            await cache.TrimTask;
+
+            // The ninth took the total over the cap: the trim brought it to 90% or less (two went), and the tenth fit under the cap.
+            Assert.True(cache.TotalBytes <= 16 * StorageOptions.MiB, $"total {cache.TotalBytes}");
+            Assert.Equal(8L * Size, cache.TotalBytes);
+            Assert.True(File.Exists(first));
+            Assert.Equal(cache.TotalBytes, Directory.EnumerateFiles(Path.Combine(root, "cache", "projects"), "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length));
+
+            // A result over an eighth of the cap is never kept.
+            var plan = TransformPlan.Resolve(Parse("w=99", out _)!, SourceFormat.Png, 4096);
+            using (var big = cache.CreateTemp(out var bigTemp))
+            {
+                big.Dispose();
+                Assert.Null(cache.Admit(bigTemp, cache.PathOf(blob, plan), 3 * StorageOptions.MiB, admitted: true));
+                File.Delete(bigTemp);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_restart_deletes_temporary_files_and_counts_what_is_there()
+    {
+        var (cache, root) = NewCache();
+        try
+        {
+            cache.Start();
+            var blob = new BlobKey(ProjectId.New(), BucketId.New(), Guid.NewGuid());
+            Put(cache, blob, "w=1", 1000);
+            Put(cache, blob, "w=2", 2000);
+            using (cache.CreateTemp(out var leftover))
+            {
+                Assert.True(File.Exists(leftover));
+            }
+
+            File.WriteAllText(Path.Combine(root, "cache", "projects", "stray.txt"), "not a result");
+            var (again, _) = (new TransformCache(Microsoft.Extensions.Options.Options.Create(new StorageOptions { RootPath = root }), TimeProvider.System,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<TransformCache>.Instance), root);
+            again.Start();
+            Assert.True(again.Ready);
+            Assert.Equal(3000, again.TotalBytes);
+            Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "cache", "tmp")));
+
+            again.DeleteBlob(blob);
+            Assert.Equal(0, again.TotalBytes);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_guest_key_is_admitted_on_its_second_ask()
+    {
+        var (cache, root) = NewCache();
+        try
+        {
+            Assert.False(cache.ShouldAdmit("/a", credentialed: false));
+            Assert.True(cache.ShouldAdmit("/a", credentialed: false));
+            Assert.False(cache.ShouldAdmit("/b", credentialed: false));
+            Assert.True(cache.ShouldAdmit("/c", credentialed: true));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
 }
