@@ -20,6 +20,8 @@ internal sealed class StorageMetrics
     private readonly Counter<long> _s3Requests;
     private readonly Histogram<double> _s3Duration;
     private readonly Counter<long> _transforms;
+    private readonly Counter<long> _rowLinks;
+    private readonly Counter<long> _rowFilesDeleted;
     private readonly Histogram<double> _transformDuration;
     private Func<long>? _cacheBytes;
 
@@ -41,6 +43,8 @@ internal sealed class StorageMetrics
         _transforms = meter.CreateCounter<long>("orvano.storage.transforms", description: "Image transform requests (spec 0049), by outcome: hit, made, refused, busy or failed.");
         _transformDuration = meter.CreateHistogram<double>("orvano.storage.transform.duration", unit: "s", description: "How long each image transform took, from reading the source to the written result.");
         meter.CreateObservableGauge("orvano.storage.transform.cache.bytes", () => _cacheBytes?.Invoke() ?? 0, unit: "By", description: "The bytes the image transform cache holds.");
+        _rowLinks = meter.CreateCounter<long>("orvano.storage.row_links", description: "File links answered in rows (spec 0051), by outcome: signed, public, none or failed.");
+        _rowFilesDeleted = meter.CreateCounter<long>("orvano.storage.row_files.deleted", description: "Files a row delete named (spec 0051), by outcome: deleted or kept.");
         _urlsServed = meter.CreateCounter<long>("orvano.storage.urls.served", description: "Requests to file links, by kind (plain or signed) and status: 200, 403 for an expired link, 404 or 503.");
     }
 
@@ -51,6 +55,22 @@ internal sealed class StorageMetrics
     public void Download(int status) => _downloads.Add(1, new KeyValuePair<string, object?>("status", status));
 
     public void UrlSigned() => _urlsSigned.Add(1);
+
+    public void RowLinks(string outcome, long count)
+    {
+        if (count > 0)
+        {
+            _rowLinks.Add(count, new KeyValuePair<string, object?>("outcome", outcome));
+        }
+    }
+
+    public void RowFilesDeleted(string outcome, long count)
+    {
+        if (count > 0)
+        {
+            _rowFilesDeleted.Add(count, new KeyValuePair<string, object?>("outcome", outcome));
+        }
+    }
 
     public void UrlServed(string kind, int status) =>
         _urlsServed.Add(1, new KeyValuePair<string, object?>("kind", kind), new KeyValuePair<string, object?>("status", status));

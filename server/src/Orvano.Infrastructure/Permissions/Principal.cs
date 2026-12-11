@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Orvano.Contracts;
 using Orvano.Wire;
 using Orvano.Wire.Ids;
 
@@ -237,6 +238,42 @@ public sealed record PermissionCaller(CallerKind Kind, Guid? UserId, IReadOnlyLi
         CallerKind.Account => "account",
         _ => Kind.ToString().ToLower(CultureInfo.InvariantCulture),
     };
+
+    /// <summary>The caller facts another module decides with (spec 0051): the same kind, user, labels and bypass.</summary>
+    public RulesCaller ToRulesCaller() => new(
+        Kind switch
+        {
+            CallerKind.User => RulesCallerKind.User,
+            CallerKind.Guest => RulesCallerKind.Guest,
+            CallerKind.Agent => RulesCallerKind.Agent,
+            CallerKind.ApiKey => RulesCallerKind.ApiKey,
+            CallerKind.Account => RulesCallerKind.Account,
+            _ => throw new InvalidOperationException($"Unknown caller kind {Kind}."),
+        },
+        UserId is { } user ? Wire.Ids.UserId.From(user) : null,
+        [.. Labels],
+        Bypass);
+
+    /// <summary>The caller another module handed over as <see cref="RulesCaller"/> (spec 0051), exactly as it was.</summary>
+    public static PermissionCaller From(RulesCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        var kind = caller.Kind switch
+        {
+            RulesCallerKind.User => CallerKind.User,
+            RulesCallerKind.Guest => CallerKind.Guest,
+            RulesCallerKind.Agent => CallerKind.Agent,
+            RulesCallerKind.ApiKey => CallerKind.ApiKey,
+            RulesCallerKind.Account => CallerKind.Account,
+            _ => throw new ArgumentOutOfRangeException(nameof(caller), caller.Kind, "Unknown caller kind."),
+        };
+        if (kind == CallerKind.User && caller.UserId is null)
+        {
+            throw new ArgumentException("A user caller needs its ID.", nameof(caller));
+        }
+
+        return new PermissionCaller(kind, caller.UserId?.Value, [.. caller.Labels], caller.Bypass);
+    }
 }
 
 /// <summary>Scope names the permission engine reads that are not in <c>ApiScopes.All</c>.</summary>

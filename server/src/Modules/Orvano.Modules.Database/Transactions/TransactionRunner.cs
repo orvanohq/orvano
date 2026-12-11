@@ -20,6 +20,7 @@ namespace Orvano.Modules.Database.Transactions;
 internal sealed partial class TransactionRunner(
     RowRequests requests,
     RowEngine engine,
+    RowLinks links,
     IHttpContextAccessor http,
     TimeProvider time,
     DatabaseMetrics metrics,
@@ -122,15 +123,16 @@ internal sealed partial class TransactionRunner(
         {
             case DbTransactionOp.Create:
                 var (_, answer) = (await engine.CreateAsync(context, step.Table, step.Inputs, step.Selection, bulk: false, cancellationToken, step.MadeIds).ConfigureAwait(false))[0];
-                return new DbTransactionStepResult(step.Op, step.Table.Name, new DbRow(answer), null);
+                return new DbTransactionStepResult(step.Op, step.Table.Name, new DbRow(await links.DecorateAsync(context, step.Selection, answer, cancellationToken).ConfigureAwait(false)), null);
 
             case DbTransactionOp.CreateMany:
                 var created = await engine.CreateAsync(context, step.Table, step.Inputs, step.Selection, bulk: true, cancellationToken, step.MadeIds).ConfigureAwait(false);
-                return new DbTransactionStepResult(step.Op, step.Table.Name, null, [.. created.Select(c => new DbRow(c.Answer))]);
+                var answers = await links.DecorateAsync(context, step.Selection, [.. created.Select(c => c.Answer)], cancellationToken).ConfigureAwait(false);
+                return new DbTransactionStepResult(step.Op, step.Table.Name, null, [.. answers.Select(a => new DbRow(a))]);
 
             case DbTransactionOp.Update:
                 var row = await engine.UpdateAsync(context, step.Table, step.RowId!.Value, step.Inputs[0], step.Selection, cancellationToken, step.Guard).ConfigureAwait(false);
-                return new DbTransactionStepResult(step.Op, step.Table.Name, new DbRow(row), null);
+                return new DbTransactionStepResult(step.Op, step.Table.Name, new DbRow(await links.DecorateAsync(context, step.Selection, row, cancellationToken).ConfigureAwait(false)), null);
 
             default:
                 await engine.DeleteAsync(context, step.Table, step.RowId!.Value, cancellationToken, step.Guard).ConfigureAwait(false);

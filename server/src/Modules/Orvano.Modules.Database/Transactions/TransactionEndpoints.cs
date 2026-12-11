@@ -28,7 +28,7 @@ internal static class TransactionEndpoints
                 ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.TableNotFound, DatabaseErrors.ColumnNotFound,
                 DatabaseErrors.PermissionDenied, DatabaseErrors.RowNotFound, DatabaseErrors.ConditionFailed, DatabaseErrors.UniqueViolation,
                 DatabaseErrors.RowReferenced, DatabaseErrors.RowLocked, DatabaseErrors.SchemaChanged, DatabaseErrors.RelationNotFound,
-                DatabaseErrors.QueryTimeout)
+                DatabaseErrors.FileNotFound, DatabaseErrors.QueryTimeout)
             .AddEndpointFilter(async (context, next) =>
             {
                 context.HttpContext.Response.Headers.CacheControl = "no-store";

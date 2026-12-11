@@ -16,6 +16,9 @@ internal enum ValueKind
     Enum,
     Uuid,
     Owner,
+
+    /// <summary>A file column (spec 0051): a UUID stored, <c>fil_</c> text on the wire.</summary>
+    File,
 }
 
 /// <summary>One column of a table as the Rows API sees it. Immutable.</summary>
@@ -38,7 +41,8 @@ internal sealed class RowColumn
                 ColumnType.Datetime => ValueKind.Datetime,
                 ColumnType.Json => ValueKind.Json,
                 ColumnType.Enum => ValueKind.Enum,
-                ColumnType.File or ColumnType.Relation or ColumnType.Uuid => ValueKind.Uuid,
+                ColumnType.File => ValueKind.File,
+                ColumnType.Relation or ColumnType.Uuid => ValueKind.Uuid,
                 _ => throw new InvalidOperationException($"The column {model.Name} has an unknown type."),
             },
         };

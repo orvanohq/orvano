@@ -26,9 +26,9 @@ internal static partial class OperationValidator
         [OperationTypes.CreateTable] = ["table"],
         [OperationTypes.RenameTable] = ["table", "new_name"],
         [OperationTypes.DropTable] = ["table"],
-        [OperationTypes.AddColumn] = ["table", "column", "column_type", "required", "default", "values", "references", "on_delete", "unique"],
+        [OperationTypes.AddColumn] = ["table", "column", "column_type", "required", "default", "values", "references", "on_delete", "unique", "bucket", "on_row_delete"],
         [OperationTypes.RenameColumn] = ["table", "column", "new_name"],
-        [OperationTypes.AlterColumn] = ["table", "column", "required", "default", "drop_default", "values", "on_delete"],
+        [OperationTypes.AlterColumn] = ["table", "column", "required", "default", "drop_default", "values", "on_delete", "bucket", "on_row_delete"],
         [OperationTypes.DropColumn] = ["table", "column"],
         [OperationTypes.CreateIndex] = ["table", "columns", "unique"],
         [OperationTypes.DropIndex] = ["table", "index"],
@@ -225,6 +225,32 @@ internal static partial class OperationValidator
             }
         }
 
+        if (type == ColumnType.File)
+        {
+            if (operation.Bucket is null)
+            {
+                Add(errors, path + ".bucket", "required", "A file column names the bucket its files live in.");
+            }
+            else
+            {
+                BucketName(errors, path, operation.Bucket);
+            }
+
+            OnRowDeleteName(errors, path, operation.OnRowDelete);
+        }
+        else
+        {
+            if (operation.Bucket is not null)
+            {
+                Add(errors, path + ".bucket", "invalid", "Only a file column takes bucket.");
+            }
+
+            if (operation.OnRowDelete is not null)
+            {
+                Add(errors, path + ".on_row_delete", "invalid", "Only a file column takes on_row_delete.");
+            }
+        }
+
         if (operation.Default is { } value)
         {
             if (type is ColumnType.File or ColumnType.Relation)
@@ -240,9 +266,10 @@ internal static partial class OperationValidator
 
     private static void CheckAlterColumn(List<FieldError> errors, string path, MigrationOperation operation)
     {
-        if (operation.Required is null && operation.Default is null && operation.DropDefault is null && operation.Values is null && operation.OnDelete is null)
+        if (operation.Required is null && operation.Default is null && operation.DropDefault is null && operation.Values is null && operation.OnDelete is null
+            && operation.Bucket is null && operation.OnRowDelete is null)
         {
-            Add(errors, path, "required", "An alter_column operation changes at least one of required, default, drop_default, values or on_delete.");
+            Add(errors, path, "required", "An alter_column operation changes at least one of required, default, drop_default, values, on_delete, bucket or on_row_delete.");
         }
 
         if (operation.Default is not null && operation.DropDefault is not null)
@@ -263,6 +290,30 @@ internal static partial class OperationValidator
         if (operation.OnDelete is not null)
         {
             OnDeleteName(errors, path, operation.OnDelete);
+        }
+
+        if (operation.Bucket is not null)
+        {
+            BucketName(errors, path, operation.Bucket);
+        }
+
+        OnRowDeleteName(errors, path, operation.OnRowDelete);
+    }
+
+    // Spec 0051: a bucket name by spec 0041's rule (the reserved name buckets never names a bucket).
+    private static void BucketName(List<FieldError> errors, string path, string bucket)
+    {
+        if (!BucketNameRule().IsMatch(bucket) || bucket == "buckets")
+        {
+            Add(errors, path + ".bucket", "invalid_format", "A bucket name is 1 to 63 lowercase letters, digits, dashes or underscores, starting with a letter or digit.");
+        }
+    }
+
+    private static void OnRowDeleteName(List<FieldError> errors, string path, string? onRowDelete)
+    {
+        if (onRowDelete is not null && !ColumnTypes.TryParseOnRowDelete(onRowDelete, out _))
+        {
+            Add(errors, path + ".on_row_delete", "invalid_value", "on_row_delete is keep or delete.");
         }
     }
 
@@ -377,6 +428,8 @@ internal static partial class OperationValidator
         ("columns", operation.Columns is not null),
         ("index", operation.Index is not null),
         ("rules", operation.Rules is not null),
+        ("bucket", operation.Bucket is not null),
+        ("on_row_delete", operation.OnRowDelete is not null),
     ];
 
     private static void Add(List<FieldError> errors, string field, string code, string detail)
@@ -389,4 +442,7 @@ internal static partial class OperationValidator
 
     [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,62}$", RegexOptions.CultureInvariant)]
     private static partial Regex EnumValue();
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,62}$", RegexOptions.CultureInvariant)]
+    private static partial Regex BucketNameRule();
 }

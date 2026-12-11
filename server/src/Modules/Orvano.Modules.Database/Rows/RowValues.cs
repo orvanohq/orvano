@@ -88,6 +88,7 @@ internal static partial class RowValues
                         ValueKind.Datetime => "This column takes a time as an ISO 8601 string, such as \"2026-12-08T10:15:00Z\".",
                         ValueKind.Uuid => "This column takes a UUID string.",
                         ValueKind.Owner => "owner_id takes a user ID (usr_…) or null.",
+                        ValueKind.File => "This column takes a file ID (fil_…) or null.",
                         _ => "This column takes a string.",
                     };
                     return false;
@@ -173,6 +174,16 @@ internal static partial class RowValues
                 parsed = id;
                 return true;
 
+            case ValueKind.File:
+                if (!OrvanoId.TryParse<FileId>(text, out var file, out _))
+                {
+                    detail = "This column takes a file ID, such as fil_01jd8x3k9m2n4p5q6r7s8t9v0w.";
+                    return false;
+                }
+
+                parsed = file.Value;
+                return true;
+
             case ValueKind.Owner:
                 if (!OrvanoId.TryParse<UserId>(text, out var user, out _))
                 {
@@ -222,6 +233,7 @@ internal static partial class RowValues
         null => null,
         DateTimeOffset time => FormatTime(time),
         Guid id when column.Kind == ValueKind.Owner => UserId.From(id).ToString(),
+        Guid id when column.Kind == ValueKind.File => FileId.From(id).ToString(),
         Guid id => id.ToString("D"),
         _ => value,
     };
@@ -246,7 +258,7 @@ internal static partial class RowValues
             ValueKind.Integer => values.Cast<long>().ToArray(),
             ValueKind.Boolean => values.Cast<bool>().ToArray(),
             ValueKind.Datetime => values.Cast<DateTimeOffset>().Select(t => t.UtcDateTime).ToArray(),
-            ValueKind.Uuid or ValueKind.Owner => values.Cast<Guid>().ToArray(),
+            ValueKind.Uuid or ValueKind.Owner or ValueKind.File => values.Cast<Guid>().ToArray(),
             _ => values.Cast<string>().ToArray(),
         },
         NpgsqlDbType = NpgsqlDbType.Array | DbType(column.Kind),
@@ -273,7 +285,7 @@ internal static partial class RowValues
             ValueKind.Integer => reader.GetInt64(ordinal),
             ValueKind.Boolean => reader.GetBoolean(ordinal),
             ValueKind.Datetime => new DateTimeOffset(DateTime.SpecifyKind(reader.GetFieldValue<DateTime>(ordinal), DateTimeKind.Utc)),
-            ValueKind.Uuid or ValueKind.Owner => reader.GetGuid(ordinal),
+            ValueKind.Uuid or ValueKind.Owner or ValueKind.File => reader.GetGuid(ordinal),
             _ => reader.GetString(ordinal),
         };
     }
@@ -299,6 +311,9 @@ internal static partial class RowValues
             case Guid id when column.Kind == ValueKind.Owner:
                 writer.WriteStringValue(UserId.From(id).ToString());
                 break;
+            case Guid id when column.Kind == ValueKind.File:
+                writer.WriteStringValue(FileId.From(id).ToString());
+                break;
             case Guid id:
                 writer.WriteStringValue(id.ToString("D"));
                 break;
@@ -321,7 +336,7 @@ internal static partial class RowValues
         ValueKind.Boolean => NpgsqlDbType.Boolean,
         ValueKind.Datetime => NpgsqlDbType.TimestampTz,
         ValueKind.Json => NpgsqlDbType.Jsonb,
-        ValueKind.Uuid or ValueKind.Owner => NpgsqlDbType.Uuid,
+        ValueKind.Uuid or ValueKind.Owner or ValueKind.File => NpgsqlDbType.Uuid,
         _ => NpgsqlDbType.Text,
     };
 

@@ -39,7 +39,8 @@ internal sealed partial class MigrationApplier(
     /// <c>db.migration_not_planned</c>, <c>db.migration_expired</c>, <c>db.plan_stale</c>, <c>db.apply_in_progress</c>.
     /// A failing statement throws <see cref="ApiException"/> with <c>db.migration_failed</c> after the rollback.
     /// </summary>
-    public async Task<(MigrationBody? Applied, ProblemResult? Refusal)> ApplyAsync(ProjectId projectId, OrganizationId organizationId, MigrationId migrationId, CancellationToken cancellationToken)
+    public async Task<(MigrationBody? Applied, ProblemResult? Refusal)> ApplyAsync(ProjectId projectId, OrganizationId organizationId, MigrationId migrationId,
+        IReadOnlySet<string>? buckets, CancellationToken cancellationToken)
     {
         TenantTransaction transaction;
         try
@@ -53,7 +54,7 @@ internal sealed partial class MigrationApplier(
 
         await using (transaction)
         {
-            var target = new PlanTarget(ProjectSchema.SchemaName(projectId), ProjectSchema.ApiRole(projectId));
+            var target = new PlanTarget(ProjectSchema.SchemaName(projectId), ProjectSchema.ApiRole(projectId), buckets);
             var now = time.GetUtcNow();
             ProblemResult? refusal = null;
             StoredSchema? locked = null;
@@ -99,6 +100,12 @@ internal sealed partial class MigrationApplier(
             var (plan, errors) = OperationValidator.Validate(record.Description, operations).Count == 0
                 ? MigrationPlanner.Plan(locked.Document, operations, target)
                 : (null, [new FieldError("body", "operations", "invalid", "The stored operations no longer pass the shape rules.")]);
+            // Spec 0051, AC-2: a bucket deleted since the plan refuses the apply by name, not as a stale plan.
+            if (errors.Count > 0 && errors.All(e => e.Code == "bucket_not_found"))
+            {
+                return (null, DatabaseErrors.MigrationInvalid.Problem([.. errors]));
+            }
+
             if (plan is null || errors.Count > 0 || !plan.Statements.SequenceEqual(record.Statements, StringComparer.Ordinal))
             {
                 Count("stale");

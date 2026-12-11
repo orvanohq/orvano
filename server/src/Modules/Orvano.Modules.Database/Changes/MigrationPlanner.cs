@@ -8,7 +8,9 @@ namespace Orvano.Modules.Database.Changes;
 /// <summary>Where a plan's statements run: the project's schema and its <c>api</c> role (spec 0005).</summary>
 /// <param name="Schema">The project schema, <c>prj_…</c>.</param>
 /// <param name="ApiRole">The project's <c>api</c> role, granted every new table.</param>
-internal sealed record PlanTarget(string Schema, string ApiRole);
+/// <param name="Buckets">The project's bucket names a file column may name, from <c>IFileReferences.FindBucketsAsync</c>
+/// (spec 0051, AC-2); <c>null</c> means none exist.</param>
+internal sealed record PlanTarget(string Schema, string ApiRole, IReadOnlySet<string>? Buckets = null);
 
 /// <summary>One warning of a plan (spec 0028, "Warnings and confirmation").</summary>
 /// <param name="Operation">The position of the operation it is about, from 0.</param>
@@ -398,6 +400,19 @@ internal static class MigrationPlanner
                 }
             }
 
+            OnRowDelete? onRowDelete = null;
+            if (type == ColumnType.File)
+            {
+                onRowDelete = ColumnTypes.TryParseOnRowDelete(operation.OnRowDelete ?? "keep", out var parsedOnRowDelete)
+                    ? parsedOnRowDelete
+                    : throw new InvalidOperationException("An add_column reached the planner with an unchecked on_row_delete.");
+                if (!BucketExists(operation.Bucket))
+                {
+                    Error(path + ".bucket", "bucket_not_found", $"There is no bucket {operation.Bucket} in this project. Create it first.");
+                    return operation;
+                }
+            }
+
             JsonElement? value = null;
             if (operation.Default is { } sent)
             {
@@ -456,7 +471,8 @@ internal static class MigrationPlanner
 
             Lock(position, table);
             var column = new ColumnModel(columnName, type, required, value, type == ColumnType.Enum ? [.. operation.Values!] : null,
-                type == ColumnType.Relation ? operation.References : null, onDelete, false);
+                type == ColumnType.Relation ? operation.References : null, onDelete, false,
+                type == ColumnType.File ? operation.Bucket : null, onRowDelete);
             table.Columns.Add(column);
             table.Indexes.AddRange(newIndexes);
 
@@ -504,8 +520,11 @@ internal static class MigrationPlanner
                 Unique = unique,
                 Default = value,
                 OnDelete = onDelete?.ToName(),
+                OnRowDelete = onRowDelete?.ToName(),
             };
         }
+
+        private bool BucketExists(string? bucket) => bucket is not null && _target.Buckets is { } buckets && buckets.Contains(bucket);
 
         private void RenameColumn(int position, string path, string name, string columnName, string newName)
         {
@@ -612,6 +631,23 @@ internal static class MigrationPlanner
                 failed = true;
             }
 
+            if (operation.Bucket is not null && column.Type != ColumnType.File)
+            {
+                Error(path + ".bucket", "invalid", $"{name}.{columnName} is a {column.Type.ToName()} column; only a file column takes a bucket.");
+                failed = true;
+            }
+            else if (operation.Bucket is not null && operation.Bucket != column.Bucket && !BucketExists(operation.Bucket))
+            {
+                Error(path + ".bucket", "bucket_not_found", $"There is no bucket {operation.Bucket} in this project. Create it first.");
+                failed = true;
+            }
+
+            if (operation.OnRowDelete is not null && column.Type != ColumnType.File)
+            {
+                Error(path + ".on_row_delete", "invalid", $"{name}.{columnName} is a {column.Type.ToName()} column; only a file column takes on_row_delete.");
+                failed = true;
+            }
+
             JsonElement? sentDefault = null;
             if (operation.Default is { } sent)
             {
@@ -662,13 +698,26 @@ internal static class MigrationPlanner
             var onDeleteChanged = column.Type == ColumnType.Relation && onDelete != column.OnDelete;
             var defaultChanged = !SameJson(value, column.Default);
             var requiredChanged = required != column.Required;
-            if (!valuesChanged && !onDeleteChanged && !defaultChanged && !requiredChanged)
+            var bucket = operation.Bucket ?? column.Bucket;
+            var onRowDelete = column.OnRowDelete;
+            if (operation.OnRowDelete is not null && ColumnTypes.TryParseOnRowDelete(operation.OnRowDelete, out var parsedOnRowDelete))
+            {
+                onRowDelete = parsedOnRowDelete;
+            }
+
+            var bucketChanged = column.Type == ColumnType.File && bucket != column.Bucket;
+            var onRowDeleteChanged = column.Type == ColumnType.File && (onRowDelete ?? OnRowDelete.Keep) != (column.OnRowDelete ?? OnRowDelete.Keep);
+            if (!valuesChanged && !onDeleteChanged && !defaultChanged && !requiredChanged && !bucketChanged && !onRowDeleteChanged)
             {
                 Error(path, "no_change", $"{name}.{columnName} already looks like this.");
                 return operation;
             }
 
-            Lock(position, table);
+            if (valuesChanged || onDeleteChanged || defaultChanged || requiredChanged)
+            {
+                Lock(position, table);
+            }
+
             var qualified = Q(name);
             var quotedColumn = SqlText.Quote(columnName);
             if (valuesChanged)
@@ -703,7 +752,15 @@ internal static class MigrationPlanner
                 Statements.Add(ForeignKey(name, columnName, column.References!, onDelete!.Value));
             }
 
-            table.Columns[table.ColumnIndex(columnName)] = column with { Required = required, Default = value, Values = values, OnDelete = onDelete };
+            table.Columns[table.ColumnIndex(columnName)] = column with
+            {
+                Required = required,
+                Default = value,
+                Values = values,
+                OnDelete = onDelete,
+                Bucket = column.Type == ColumnType.File ? bucket : null,
+                OnRowDelete = column.Type == ColumnType.File ? onRowDelete ?? OnRowDelete.Keep : null,
+            };
             if (!table.IsNew)
             {
                 var target = $"{name}.{columnName}";
@@ -722,6 +779,20 @@ internal static class MigrationPlanner
                 if (onDeleteChanged)
                 {
                     Warn(position, MayFail, target, $"Rebuilds the foreign key from {target} to {column.References}.");
+                }
+
+                if (bucketChanged)
+                {
+                    Warn(position, Breaking, target,
+                        $"Every link of {target} now resolves in the bucket {bucket}; values that name files of the old bucket answer no link.");
+                }
+
+                // Spec 0051, AC-2: arming file deletion on a table that already holds rows is data loss to come.
+                if (onRowDelete == OnRowDelete.Delete && (onRowDeleteChanged || bucketChanged))
+                {
+                    Warn(position, Destructive, target,
+                        $"Deleting a row of {name} now deletes its {columnName} file from the bucket {bucket}; relation cascades and dropped tables never do.");
+                    _confirm.Add((table.Key, target, false));
                 }
             }
 

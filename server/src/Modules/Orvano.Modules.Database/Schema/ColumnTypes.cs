@@ -31,6 +31,26 @@ internal static class ColumnTypes
         return found;
     }
 
+    public static IReadOnlyList<string> OnRowDeleteNames { get; } = ["keep", "delete"];
+
+    public static bool TryParseOnRowDelete(string? name, out OnRowDelete onRowDelete)
+    {
+        (var found, onRowDelete) = name switch
+        {
+            "keep" => (true, OnRowDelete.Keep),
+            "delete" => (true, OnRowDelete.Delete),
+            _ => (false, default),
+        };
+        return found;
+    }
+
+    public static string ToName(this OnRowDelete onRowDelete) => onRowDelete switch
+    {
+        OnRowDelete.Keep => "keep",
+        OnRowDelete.Delete => "delete",
+        _ => throw new ArgumentOutOfRangeException(nameof(onRowDelete), onRowDelete, "Unknown on_row_delete."),
+    };
+
     public static bool TryParseOnDelete(string? name, out OnDelete onDelete)
     {
         (var found, onDelete) = name switch

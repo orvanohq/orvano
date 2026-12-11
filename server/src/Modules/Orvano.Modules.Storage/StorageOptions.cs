@@ -50,6 +50,9 @@ internal sealed class StorageOptions
     /// <summary>Signed file links (spec 0043).</summary>
     public SignedUrlOptions SignedUrls { get; set; } = new();
 
+    /// <summary>The links a row answers for its file columns (spec 0051).</summary>
+    public RowLinkOptions RowLinks { get; set; } = new();
+
     /// <summary>Resumable uploads (spec 0045).</summary>
     public UploadOptions Uploads { get; set; } = new();
 
@@ -158,6 +161,16 @@ internal sealed class SignedUrlOptions
     public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromDays(7);
 }
 
+/// <summary>The <c>Storage:RowLinks</c> settings (spec 0051, AC-18).</summary>
+internal sealed class RowLinkOptions
+{
+    /// <summary>The shortest a row's signed link lives: 1 minute to <c>Storage:SignedUrls:MaxLifetime</c>, default 1 hour.</summary>
+    public TimeSpan Lifetime { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>The step every expiry is rounded up to, so reads within one step get the same link: 1 second to 1 hour, default 5 minutes.</summary>
+    public TimeSpan Step { get; set; } = TimeSpan.FromMinutes(5);
+}
+
 /// <summary>The <c>Storage:Uploads</c> settings (spec 0045, "Configuration required").</summary>
 internal sealed class UploadOptions
 {
@@ -255,6 +268,18 @@ internal sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
         else if (links.DefaultLifetime < TimeSpan.FromMinutes(1) || links.DefaultLifetime > links.MaxLifetime || links.DefaultLifetime.Ticks % TimeSpan.TicksPerSecond != 0)
         {
             errors.Add("The setting Storage:SignedUrls:DefaultLifetime must be whole seconds between 00:01:00 (1 minute) and Storage:SignedUrls:MaxLifetime.");
+        }
+
+        var rowLinks = options.RowLinks;
+        if (rowLinks.Step < TimeSpan.FromSeconds(1) || rowLinks.Step > TimeSpan.FromHours(1) || rowLinks.Step.Ticks % TimeSpan.TicksPerSecond != 0)
+        {
+            errors.Add("The setting Storage:RowLinks:Step must be whole seconds between 00:00:01 (1 second) and 01:00:00 (1 hour).");
+        }
+        else if (rowLinks.Lifetime < TimeSpan.FromMinutes(1) || rowLinks.Lifetime.Ticks % TimeSpan.TicksPerSecond != 0
+            || rowLinks.Lifetime + rowLinks.Step > links.MaxLifetime)
+        {
+            errors.Add("The settings Storage:RowLinks:Lifetime and Storage:RowLinks:Step must be whole seconds, Lifetime at least 00:01:00 (1 minute), "
+                + "and Lifetime plus Step at most Storage:SignedUrls:MaxLifetime.");
         }
 
         var uploads = options.Uploads;

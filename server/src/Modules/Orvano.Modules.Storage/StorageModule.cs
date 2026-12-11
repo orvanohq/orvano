@@ -58,6 +58,7 @@ public static class StorageModule
         services.AddHostedService<TransformCacheStartup>();
         services.AddScoped<FileEndpoints.Changes>();
         services.AddSingleton<IBucketReadRules, Access.BucketReadRules>();
+        services.AddScoped<IFileReferences, References.FileReferences>();
         services.AddEvents(
             BucketCreated.Definition, BucketUpdated.Definition, BucketDeleted.Definition,
             StoredFileCreated.Definition, StoredFileUpdated.Definition, StoredFileDeleted.Definition);
@@ -66,6 +67,7 @@ public static class StorageModule
         services.AddJob<DeleteBlobs, DeleteBlobsJob>(StorageJobs.DeleteBlobs);
         services.AddJob<StorageProjectRef, ForgetProjectJob>(StorageJobs.ForgetProject);
         services.AddJob<NoPayload, SweepJob>(StorageJobs.Sweep);
+        services.AddJob<References.DeleteRowFiles, References.DeleteRowFilesJob>(References.DeleteRowFilesJob.Definition);
         services.AddSchedule(StorageJobs.Sweep.Kind, StorageJobs.SweepCron, StorageJobs.Sweep, NoPayload.Value);
         services.AddJob<NoPayload, UploadTrimJob>(UploadTrimJob.Definition);
         services.AddSchedule(UploadTrimJob.Definition.Kind, UploadTrimJob.Cron, UploadTrimJob.Definition, NoPayload.Value);

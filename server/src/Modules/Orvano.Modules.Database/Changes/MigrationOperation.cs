@@ -53,6 +53,18 @@ internal sealed record MigrationOperation
     /// <summary>What a relation does when the row it points at is deleted: <c>restrict</c> (default), <c>cascade</c> or <c>set_null</c>.</summary>
     public string? OnDelete { get; init; }
 
+    /// <summary>
+    /// The bucket a file column's values name (spec 0051): required by <c>add_column</c> of a file column, changeable by
+    /// <c>alter_column</c>. The bucket must exist in the project.
+    /// </summary>
+    public string? Bucket { get; init; }
+
+    /// <summary>
+    /// What deleting a row does to a file column's file (spec 0051): <c>keep</c> (default) or <c>delete</c>, which deletes
+    /// the file when the deleting caller may delete it.
+    /// </summary>
+    public string? OnRowDelete { get; init; }
+
     /// <summary>Whether the column (<c>add_column</c>) or the index (<c>create_index</c>) refuses duplicates. Defaults to false.</summary>
     public bool? Unique { get; init; }
 

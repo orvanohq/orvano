@@ -44,6 +44,7 @@ public static class DatabaseModule
         services.AddSingleton<SchemaCache>();
         services.AddSingleton<Orvano.Contracts.ISchemaOverview, Schema.SchemaOverview>();
         services.AddScoped<RowEngine>();
+        services.AddScoped<RowLinks>();
         services.AddScoped<RowRequests>();
         services.AddScoped<TransactionRunner>();
         services.AddSingleton<ISchemaTypes, SchemaTypes>();

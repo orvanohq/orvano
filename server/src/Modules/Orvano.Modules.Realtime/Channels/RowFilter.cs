@@ -136,7 +136,10 @@ internal sealed class RowFilter
                 return new Condition(column.Name, column.Type, ValueKind.Integer, null, number, false, Guid.Empty);
             case "boolean" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                 return new Condition(column.Name, column.Type, ValueKind.Boolean, null, 0, value.GetBoolean(), Guid.Empty);
-            case "relation" or "file" or "id" when value.ValueKind == JsonValueKind.String && Guid.TryParseExact(value.GetString(), "D", out var uuid):
+            // Spec 0051, AC-7: a file column's value is its fil_ ID.
+            case "file" when value.ValueKind == JsonValueKind.String && FileId.TryParse(value.GetString(), null, out var file):
+                return new Condition(column.Name, column.Type, ValueKind.File, null, 0, false, file.Value);
+            case "relation" or "id" when value.ValueKind == JsonValueKind.String && Guid.TryParseExact(value.GetString(), "D", out var uuid):
                 return new Condition(column.Name, column.Type, ValueKind.Uuid, null, 0, false, uuid);
             case "owner_id" when value.ValueKind == JsonValueKind.String && UserId.TryParse(value.GetString(), null, out var user):
                 return new Condition(column.Name, column.Type, ValueKind.Owner, null, 0, false, user.Value);
@@ -156,6 +159,7 @@ internal sealed class RowFilter
         "integer" => "whole number",
         "boolean" => "boolean",
         "owner_id" => "usr_ ID",
+        "file" => "fil_ ID",
         _ => "UUID string",
     };
 
@@ -168,6 +172,7 @@ internal sealed class RowFilter
         Boolean,
         Uuid,
         Owner,
+        File,
     }
 
     private sealed record Condition(string Column, string ColumnType, ValueKind Kind, string? Text, long Number, bool Flag, Guid Uuid)
@@ -180,6 +185,9 @@ internal sealed class RowFilter
             ValueKind.Boolean => value.ValueKind is JsonValueKind.True or JsonValueKind.False && value.GetBoolean() == Flag,
             ValueKind.Uuid => value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var uuid) && uuid == Uuid,
             ValueKind.Owner => value.ValueKind == JsonValueKind.String && UserId.TryParse(value.GetString(), null, out var user) && user.Value == Uuid,
+            // An event written before spec 0051 holds the plain UUID text; both forms match by their UUID.
+            ValueKind.File => value.ValueKind == JsonValueKind.String
+                && (FileId.TryParse(value.GetString(), null, out var file) ? file.Value == Uuid : Guid.TryParseExact(value.GetString(), "D", out var plain) && plain == Uuid),
             _ => false,
         };
     }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
@@ -38,7 +39,7 @@ internal sealed record RowContext(TenantTransaction Transaction, PermissionCalle
 /// (feature 32) composes several writes and commits once. Postgres refusals come out as <see cref="PostgresException"/>
 /// for the caller to map with <see cref="RowErrors.Map"/>.
 /// </summary>
-internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
+internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit, IFileReferences files)
 {
     private const string AuditTarget = "row";
 
@@ -106,6 +107,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
         var owners = inputs.Select(input => context.Caller.Bypass ? input.ValueOf(table.Find("owner_id")!) as Guid? : context.Caller.UserId).ToList();
 
         await CheckRelationsAsync(context, table, inputs, bulk, cancellationToken).ConfigureAwait(false);
+        await CheckFilesAsync(context, table, inputs, bulk, cancellationToken).ConfigureAwait(false);
         var (now, canonical) = await CanonicalAsync(context, table, inputs, cancellationToken).ConfigureAwait(false);
         await InsertAsync(context, table, inputs, ids, owners, cancellationToken).ConfigureAwait(false);
         context.Created.UnionWith(ids);
@@ -155,6 +157,7 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
         }
 
         await CheckRelationsAsync(context, table, [input], bulk: false, cancellationToken).ConfigureAwait(false);
+        await CheckFilesAsync(context, table, [input], bulk: false, cancellationToken).ConfigureAwait(false);
 
         var update = new SqlParameters();
         var where = update.Add(table.Id, id);
@@ -215,6 +218,16 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
         await WriteEventsAsync(context, table, RowDeleted.Definition,
             [(new RowDeleted(table.Name, row.ToJson()), id, AuditDiff.Of([("table", table.Name), ("id", id.ToString("D")), ("owner_id", OwnerText(row.Owner))], null))],
             cancellationToken).ConfigureAwait(false);
+
+        // Spec 0051, AC-9: the files of on_row_delete: delete columns go to Storage's job in this same transaction, so
+        // they are deleted only if the row delete commits, and the job decides each one under the bucket's rules.
+        var doomed = table.Columns.Where(c => c.Model.DeletesFileWithRow && c.Model.Bucket is not null && row[c] is Guid)
+            .Select(c => new RowFile(c.Model.Bucket!, FileId.From((Guid)row[c]!))).Distinct().ToList();
+        if (doomed.Count > 0)
+        {
+            await context.Transaction.RunAsPlatformAsync((connection, transaction) => files.QueueDeleteAsync(connection, transaction,
+                new RowFilesDeletion(context.Project, table.Name, id, doomed, context.Caller.ToRulesCaller()), cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static List<(string Name, object? Value)> CreatedDiff(RowTable table, RowData row, RowInput input) =>
@@ -347,6 +360,51 @@ internal sealed class RowEngine(IOutboxWriter outbox, IAuditWriter audit)
         {
             throw new ApiException(DatabaseErrors.RelationNotFound,
                 errors.Count == 1 ? "A related row does not exist." : $"{errors.Count} related rows do not exist.", errors: errors);
+        }
+    }
+
+    // Spec 0051, AC-4: every sent file ID must name a file of the column's bucket that the caller may read (any that
+    // exists, under bypass). Storage decides, one call per bucket, in its own short read; a missing, hidden, other
+    // bucket and other project file all answer the same not_found.
+    private async Task CheckFilesAsync(RowContext context, RowTable table, IReadOnlyList<RowInput> inputs, bool bulk, CancellationToken cancellationToken)
+    {
+        var sent = table.Columns.Where(c => c.Kind == ValueKind.File)
+            .SelectMany(column => inputs.Select((input, i) => (Column: column, Index: i, Value: input.ValueOf(column) as Guid?)))
+            .Where(v => v.Value is not null)
+            .ToList();
+        if (sent.Count == 0)
+        {
+            return;
+        }
+
+        var readable = new Dictionary<string, IReadOnlySet<FileId>>(StringComparer.Ordinal);
+        var caller = context.Caller.ToRulesCaller();
+        foreach (var group in sent.Where(v => v.Column.Model.Bucket is not null).GroupBy(v => v.Column.Model.Bucket!, StringComparer.Ordinal))
+        {
+            readable[group.Key] = await files.FindReadableAsync(context.Project, caller, group.Key,
+                [.. group.Select(v => FileId.From(v.Value!.Value)).Distinct()], cancellationToken).ConfigureAwait(false);
+        }
+
+        var errors = new List<FieldError>();
+        foreach (var (column, index, value) in sent)
+        {
+            var id = FileId.From(value!.Value);
+            if (column.Model.Bucket is { } bucket && readable[bucket].Contains(id))
+            {
+                continue;
+            }
+
+            if (errors.Count < RowBody.MaxErrors)
+            {
+                errors.Add(new FieldError("body", bulk ? $"rows[{index}].{column.Name}" : column.Name, "not_found",
+                    $"The column's bucket has no file {id}, or you may not read it."));
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ApiException(DatabaseErrors.FileNotFound,
+                errors.Count == 1 ? "A file does not exist." : $"{errors.Count} files do not exist.", errors: errors);
         }
     }
 
