@@ -48,10 +48,19 @@ Spec [0054](../specs/0054-email-sending-topics/index.md) · code in `server/src/
 - [x] Verify it: `/check verify email sending & topics`
 - [x] Test it: `/test email sending & topics`
 
-### 65. Email templates, scheduling & log · needs a decision
-Reusable templates, scheduled sends and a record of what went out, with the console pages for all of it.
+### 65. Email templates, scheduling & log · in-progress
+Reusable templates, scheduled sends and a record of what went out, with the console pages for all of it. Alpha, with Beta rigor for template rendering of untrusted values, scheduled sends acting for their creator later, and log contents.
 **Done when:** templates with `{{variables}}` have a live preview and a test send; an email can be sent now or scheduled; the delivery log shows queued, sent and failed with the SMTP error; the console Email pages cover templates, topics, compose and the log.
-- [ ] Design it (spec): `/architect email templates, scheduling & log`
+Spec [0056](../specs/0056-email-templates-scheduling-log/index.md) · code in `server/src/Modules/Orvano.Modules.Email/` (`AppTemplates/`, `Sends/`, `Messages/`) and `console/src/email/`
+- [x] Design it (spec): `/architect email templates, scheduling & log`
+- [ ] Build it: `/develop email templates, scheduling & log`
+  - [ ] The thread: tables, the ID, template create and get, a template send with variables to Mailpit (AC-1, AC-2, AC-5 to AC-8)
+  - [ ] Templates and scheduling: the twins, the test send, `send_at`, the limit by send time, cancel, the dispatch check with `IActorStanding` (AC-3, AC-4, AC-9 to AC-13)
+  - [ ] Log: the `user_id` filter, `email.list_messages`, redaction (AC-14 to AC-16)
+  - [ ] Console: Templates, editor, Send with templates and schedule, Log (AC-20)
+  - [ ] Close: cleanup, leaks, access, contract and SDKs, docs, smoke, pinned lists (AC-17 to AC-19, AC-21)
+- [ ] Verify it: `/check verify email templates, scheduling & log`
+- [ ] Test it: `/test email templates, scheduling & log`
 
 ## Deferred
 - **Push notifications**: through FCM and APNs
