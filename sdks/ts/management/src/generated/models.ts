@@ -893,6 +893,17 @@ export type SmtpSettings = {
   updated_at: string | null;
 };
 
+export type StorageEntry = {
+  kind: StorageEntryKind | (string & {});
+  name: string;
+  path: string;
+  file: StoredFile | null;
+  thumbnail_url: string | null;
+  thumbnail_expires_at: string | null;
+};
+
+export type StorageEntryKind = "folder" | "file";
+
 export type StoredFile = {
   id: FileId;
   bucket: string;

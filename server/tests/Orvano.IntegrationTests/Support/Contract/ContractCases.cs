@@ -551,6 +551,8 @@ public static class ContractCases
             ["bucket_upload.get"] = async (c, ct) => await UploadTwinCaseAsync(c, (admin, project, location) => ProjectTestSupport.InProject(HttpMethod.Get, location, admin, project), ct),
             ["file.sign_url"] = async (c, ct) => await StorageCaseAsync(c, (key, project, file) => StorageTestSupport.Files(HttpMethod.Get, $"photos/files/{file}/url?expires_in=600", key, project), ct),
             ["bucket_file.sign_url"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, $"/photos/files/{file}/url", admin, project), ct),
+            // Spec 0052: one folder level with a thumbnail link.
+            ["bucket_file.browse"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "/photos/browse?thumbnail=64", admin, project), ct),
             ["file.serve"] = async (c, ct) =>
             {
                 var admin = await c.AdminAsync(ct);

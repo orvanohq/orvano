@@ -34,6 +34,19 @@ internal sealed partial class ImageTransforms(
     /// <summary>The largest <c>w</c> or <c>h</c>, for parsing (AC-2).</summary>
     public int MaxDimension => _settings.MaxOutputDimension;
 
+    /// <summary>Whether transforms are on, so a browse may sign thumbnail links at all (spec 0052, AC-4).</summary>
+    public bool ThumbnailsOn => _settings.Enabled;
+
+    /// <summary>
+    /// Whether a browse signs a thumbnail for <paramref name="file"/> (spec 0052, AC-4): transforms on, one of the four
+    /// source types, and no larger than <c>Storage:Transforms:MaxInputBytes</c>, so the link is not known to fail.
+    /// </summary>
+    public bool CanThumbnail(FileRecord file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return _settings.Enabled && file.Size <= _settings.MaxInputBytes && TransformPlan.SourceOf(file.MimeType) is not null;
+    }
+
     /// <summary>
     /// For <c>sign_url</c> with parameters (AC-15): <c>422</c> when transforms are off or the stored type is not one of
     /// the four, else <see langword="null"/>. The byte and pixel caps wait for the link's use.

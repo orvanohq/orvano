@@ -3,7 +3,19 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { DryRunResult, ProjectId, ReplaceFileForm, SignedFileUrl, StoredFile, UpdateFileRequest, UploadFileForm } from "../models.ts";
+import type { DryRunResult, ProjectId, ReplaceFileForm, SignedFileUrl, StorageEntry, StoredFile, UpdateFileRequest, UploadFileForm } from "../models.ts";
+
+/** Query parameters of `bucket_file.browse`. */
+export type BucketFileBrowseParams = {
+  /** Only names that start with this text, matched literally (% and _ are not wildcards). Folders are the text up to the next slash after it. At most 1,024 bytes. */
+  prefix?: string;
+  /** Sign a thumbnail link for each image file: the side of its square box in pixels, 16 to 512 (never above Storage:Transforms:MaxOutputDimension). The link serves a WebP copy cropped to the box. */
+  thumbnail?: number;
+  /** How many items the page holds at most. */
+  limit?: number;
+  /** The next_cursor of the previous page. Leave it out for the first page. */
+  cursor?: string;
+};
 
 /** Query parameters of `bucket_file.list`. */
 export type BucketFileListParams = {
@@ -66,6 +78,48 @@ export class BucketFileService {
   /** The same changes as a dry run: nothing is changed, each answers a `DryRunResult`. */
   get dryRun(): BucketFileDryRun {
     return this.#dryRun;
+  }
+
+  /**
+   * List one folder level of a bucket for the console: the folders (name parts up to a slash) and files under a prefix, mixed in name order, with signed thumbnail links for images when thumbnail is set. It writes nothing.
+   *
+   * Needs the role viewer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`, `storage.bucket_not_found`.
+   */
+  browse(
+    bucket: string,
+    params: BucketFileBrowseParams = {},
+    options: CallOptions & { project: ProjectId },
+  ): Promise<Page<StorageEntry>> {
+    return this.#transport.request<Page<StorageEntry>>(
+      {
+        operation: "bucket_file.browse",
+        method: "GET",
+        path: `/v1/storage/buckets/${encodeURIComponent(bucket)}/browse`,
+        query: {
+          prefix: params.prefix,
+          thumbnail: params.thumbnail,
+          limit: params.limit,
+          cursor: params.cursor,
+        },
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /** Every item of `browse`, page after page. */
+  browseAll(
+    bucket: string,
+    params: Omit<BucketFileBrowseParams, "cursor"> = {},
+    options: CallOptions & { project: ProjectId },
+  ): AsyncIterable<StorageEntry> {
+    return walkPages((cursor) => this.browse(bucket, { ...params, cursor }, options));
   }
 
   /**
