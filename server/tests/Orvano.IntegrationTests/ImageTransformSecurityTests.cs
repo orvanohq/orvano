@@ -272,4 +272,66 @@ public sealed class ImageTransformSecurityTests(PostgresFixture postgres) : ICla
 
         Assert.True(condition(), "the condition never held");
     }
+
+    [Fact]
+    public async Task Odd_but_valid_inputs_transform_without_their_metadata_and_never_answer_500() // covers: AC-4, AC-5, AC-7
+    {
+        var (host, _, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.StorageProjectAsync(admin);
+        async Task<HttpResponseMessage> Transform(byte[] bytes, string name, string type, string query = "w=20")
+        {
+            var id = (await client.UploadAsync(key, project, bytes, name, type)).GetProperty("id").GetString()!;
+            return await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{id}/content?{query}", key, project), Cancel);
+        }
+
+        static void HasNoMetadata(byte[] output)
+        {
+            var text = System.Text.Encoding.Latin1.GetString(output);
+            foreach (var marker in new[] { "iCCP", "ICCP", "tEXt", "Exif", "Comment" })
+            {
+                Assert.DoesNotContain(marker, text, StringComparison.Ordinal);
+            }
+        }
+
+        var p3 = DisplayP3Profile();
+        var text = new byte[200_000];
+        Array.Fill(text, (byte)'x');
+        var cases = new (string Name, byte[] Bytes, string Type, (SKEncodedImageFormat, int, int) Expected)[]
+        {
+            ("deep.png", HandPng(40, 20, bitDepth: 16), "image/png", (SKEncodedImageFormat.Png, 20, 10)),
+            ("interlaced.png", HandPng(40, 20, interlaced: true), "image/png", (SKEncodedImageFormat.Png, 20, 10)),
+            ("chunky.png", HandPng(40, 20, chunks: [("tEXt", [.. "Comment"u8.ToArray(), 0, .. text]), ("iCCP", IccpChunk(p3))]), "image/png", (SKEncodedImageFormat.Png, 20, 10)),
+            ("bad-exif.jpg", JpegWithOrientation(40, 20, 99), "image/jpeg", (SKEncodedImageFormat.Jpeg, 20, 10)),
+            ("icc.webp", ExtendedWebp(profile: p3), "image/webp", (SKEncodedImageFormat.Webp, 16, 16)),
+            ("short-animation.webp", ExtendedWebp(animated: true), "image/webp", (SKEncodedImageFormat.Webp, 16, 16)),
+        };
+        foreach (var (name, bytes, type, expected) in cases)
+        {
+            using var response = await Transform(bytes, name, type);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, $"{name}: {response.StatusCode} {await response.Content.ReadAsStringAsync(Cancel)}");
+            var output = await response.Content.ReadAsByteArrayAsync(Cancel);
+            Assert.Equal(expected, Read(output));
+            HasNoMetadata(output);
+        }
+
+        // The interlaced passes land where they belong: red on the left, blue on the right.
+        using (var interlaced = await Transform(HandPng(40, 20, interlaced: true), "i.png", "image/png"))
+        {
+            var output = await interlaced.Content.ReadAsByteArrayAsync(Cancel);
+            Assert.True(PixelAt(output, 2, 5).Red > 200 && PixelAt(output, 2, 5).Blue < 50, $"left {PixelAt(output, 2, 5)}");
+            Assert.True(PixelAt(output, 17, 5).Blue > 200 && PixelAt(output, 17, 5).Red < 50, $"right {PixelAt(output, 17, 5)}");
+        }
+
+        // A profile that is not a profile: transformed or refused, never a server error.
+        using (var junk = await Transform(HandPng(40, 20, chunks: [("iCCP", IccpChunk(new byte[300]))]), "junk-icc.png", "image/png"))
+        {
+            Assert.True(junk.StatusCode is HttpStatusCode.OK or HttpStatusCode.UnprocessableEntity, $"junk profile: {junk.StatusCode}");
+        }
+
+        // An animated WebP whose canvas is over MaxInputPixels is refused from its header, like any other bomb.
+        await ProblemAsync(await Transform(ExtendedWebp(animated: true, canvasWidth: 16_000, canvasHeight: 16_000), "huge-animation.webp", "image/webp"),
+            HttpStatusCode.UnprocessableEntity, "storage.image_too_large");
+    }
 }
