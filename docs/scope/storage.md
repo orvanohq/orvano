@@ -84,7 +84,7 @@ Spec [0051](../specs/0051-file-column-link/index.md) · code `server/src/Modules
   - [x] Row delete: the queue, the `storage.delete_row_files` job, failure halfway (AC-9, AC-10, AC-12)
   - [x] Isolation suite over HTTP (AC-11)
   - [x] Surfaces and close: typed models, SDKs, MCP descriptions, console, docs page (AC-15 to AC-17, AC-20)
-- [ ] Verify it: `/check verify file column link`
+- [x] Verify it: `/check verify file column link` ([report](../reviews/2026-12-10-verify-file-column-link.md))
 - [ ] Test it: `/test file column link` (links never reach a file the caller cannot read, nor another bucket's or project's; deletes under rules and failure halfway)
 
 ### 48. Storage console · needs a decision
