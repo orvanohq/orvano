@@ -64,12 +64,12 @@ Resize and convert images on the way out. A gap here leaks private images or let
 **Done when:** `?w=&h=&fit=&format=&q=` returns a transformed image; results are cached on disk under a size cap; output dimensions are limited to stop abuse.
 Spec [0049](../specs/0049-image-transforms/index.md) · code `server/src/Modules/Orvano.Modules.Storage/Transforms/`
 - [x] Design it (spec): `/architect image transforms`
-- [ ] Build it: `/develop image transforms`
-  - [ ] The thread: SkiaSharp, parameters, geometry, the transformer and the download branch on both surfaces after access, errors and settings (AC-1 to AC-7, AC-16, AC-17)
-  - [ ] The cache and the gate: temporary files, the index, admission, trim, deletes and sweep, headers and `304` (AC-8 to AC-11, AC-13)
-  - [ ] Links: `v2` signatures, `sign_url` parameters, `file.serve` query rules (AC-14, AC-15)
-  - [ ] Safety and backends: security and bomb tests, the S3 run, meters (AC-6 to AC-8, AC-12, AC-18)
-  - [ ] Surfaces and close: contract, SDKs and `publicFileUrl`, smoke test, docs page (AC-17, AC-19 to AC-21)
+- [x] Build it: `/develop image transforms`
+  - [x] The thread: SkiaSharp, parameters, geometry, the transformer and the download branch on both surfaces after access, errors and settings (AC-1 to AC-7, AC-16, AC-17)
+  - [x] The cache and the gate: temporary files, the index, admission, trim, deletes and sweep, headers and `304` (AC-8 to AC-11, AC-13)
+  - [x] Links: `v2` signatures, `sign_url` parameters, `file.serve` query rules (AC-14, AC-15)
+  - [x] Safety and backends: security and bomb tests, the S3 run, meters (AC-6 to AC-8, AC-12, AC-18)
+  - [x] Surfaces and close: contract, SDKs and `publicFileUrl`, smoke test, docs page (AC-17, AC-19 to AC-21)
 - [ ] Verify it: `/check verify image transforms`
 - [ ] Test it: `/test image transforms` (access before transform, bombs and caps, cache poisoning across projects and files, signed transform links, abuse limits)
 

@@ -32146,7 +32146,7 @@
         "tags": [
           "bucket_file"
         ],
-        "summary": "Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304.",
+        "summary": "Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304. With w, h, fit, format or q it answers a resized or converted copy of a JPEG, PNG, WebP or GIF image.",
         "operationId": "bucket_file.download",
         "parameters": [
           {
@@ -32163,6 +32163,66 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "h",
+            "in": "query",
+            "description": "The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fit",
+            "in": "query",
+            "description": "How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).",
+            "schema": {
+              "enum": [
+                "cover",
+                "contain",
+                "fill"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.",
+            "schema": {
+              "enum": [
+                "origin",
+                "jpeg",
+                "png",
+                "webp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -32291,6 +32351,30 @@
               }
             }
           },
+          "422": {
+            "description": "storage.image_too_large, storage.transform_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429": {
             "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
@@ -32316,7 +32400,7 @@
             }
           },
           "503": {
-            "description": "storage.unavailable",
+            "description": "storage.transform_busy, storage.unavailable",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -32367,6 +32451,9 @@
           "project.required",
           "storage.bucket_not_found",
           "storage.file_not_found",
+          "storage.image_too_large",
+          "storage.transform_busy",
+          "storage.transform_unsupported",
           "storage.unavailable"
         ],
         "x-orvano-sdk": {
@@ -32719,7 +32806,7 @@
         "tags": [
           "bucket_file"
         ],
-        "summary": "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it.",
+        "summary": "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it. With w, h, fit, format or q the link serves only that transformed copy of an image.",
         "operationId": "bucket_file.sign_url",
         "parameters": [
           {
@@ -32745,6 +32832,66 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "h",
+            "in": "query",
+            "description": "The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fit",
+            "in": "query",
+            "description": "How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).",
+            "schema": {
+              "enum": [
+                "cover",
+                "contain",
+                "fill"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.",
+            "schema": {
+              "enum": [
+                "origin",
+                "jpeg",
+                "png",
+                "webp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -32872,6 +33019,30 @@
               }
             }
           },
+          "422": {
+            "description": "storage.transform_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429": {
             "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
@@ -32923,7 +33094,8 @@
           "project.not_found",
           "project.required",
           "storage.bucket_not_found",
-          "storage.file_not_found"
+          "storage.file_not_found",
+          "storage.transform_unsupported"
         ],
         "x-orvano-sdk": {
           "group": "bucket_file",
@@ -34689,6 +34861,66 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "h",
+            "in": "query",
+            "description": "The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fit",
+            "in": "query",
+            "description": "How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).",
+            "schema": {
+              "enum": [
+                "cover",
+                "contain",
+                "fill"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.",
+            "schema": {
+              "enum": [
+                "origin",
+                "jpeg",
+                "png",
+                "webp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -34765,8 +34997,32 @@
               }
             }
           },
+          "422": {
+            "description": "storage.image_too_large, storage.transform_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "storage.unavailable",
+            "description": "storage.transform_busy, storage.unavailable",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -34796,6 +35052,9 @@
         "x-orvano-url": true,
         "x-orvano-errors": [
           "storage.file_not_found",
+          "storage.image_too_large",
+          "storage.transform_busy",
+          "storage.transform_unsupported",
           "storage.unavailable",
           "storage.url_expired"
         ],
@@ -36025,7 +36284,7 @@
         "tags": [
           "file"
         ],
-        "summary": "Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304.",
+        "summary": "Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304. With w, h, fit, format or q it answers a resized or converted copy of a JPEG, PNG, WebP or GIF image.",
         "operationId": "file.download",
         "parameters": [
           {
@@ -36042,6 +36301,66 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "h",
+            "in": "query",
+            "description": "The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fit",
+            "in": "query",
+            "description": "How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).",
+            "schema": {
+              "enum": [
+                "cover",
+                "contain",
+                "fill"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.",
+            "schema": {
+              "enum": [
+                "origin",
+                "jpeg",
+                "png",
+                "webp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -36170,6 +36489,30 @@
               }
             }
           },
+          "422": {
+            "description": "storage.image_too_large, storage.transform_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429": {
             "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
@@ -36195,7 +36538,7 @@
             }
           },
           "503": {
-            "description": "storage.unavailable",
+            "description": "storage.transform_busy, storage.unavailable",
             "headers": {
               "Orvano-Request-Id": {
                 "$ref": "#/components/headers/Orvano-Request-Id"
@@ -36244,6 +36587,9 @@
           "project.required",
           "storage.bucket_not_found",
           "storage.file_not_found",
+          "storage.image_too_large",
+          "storage.transform_busy",
+          "storage.transform_unsupported",
           "storage.unavailable"
         ],
         "x-orvano-sdk": {
@@ -36581,7 +36927,7 @@
         "tags": [
           "file"
         ],
-        "summary": "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it.",
+        "summary": "Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it. With w, h, fit, format or q the link serves only that transformed copy of an image.",
         "operationId": "file.sign_url",
         "parameters": [
           {
@@ -36607,6 +36953,66 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "description": "The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "h",
+            "in": "query",
+            "description": "The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.",
+            "schema": {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "fit",
+            "in": "query",
+            "description": "How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).",
+            "schema": {
+              "enum": [
+                "cover",
+                "contain",
+                "fill"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.",
+            "schema": {
+              "enum": [
+                "origin",
+                "jpeg",
+                "png",
+                "webp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -36734,6 +37140,30 @@
               }
             }
           },
+          "422": {
+            "description": "storage.transform_unsupported",
+            "headers": {
+              "Orvano-Request-Id": {
+                "$ref": "#/components/headers/Orvano-Request-Id"
+              },
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429": {
             "description": "agent_token.lookups_limited, api_key.lookups_limited, auth.token_lookups_limited",
             "headers": {
@@ -36783,7 +37213,8 @@
           "project.not_found",
           "project.required",
           "storage.bucket_not_found",
-          "storage.file_not_found"
+          "storage.file_not_found",
+          "storage.transform_unsupported"
         ],
         "x-orvano-sdk": {
           "group": "file",

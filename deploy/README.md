@@ -84,6 +84,8 @@ All of them live in `deploy/.env`, which git ignores.
 | `ORVANO_MASTER_KEY_FILE` | instead of the key | A path inside the container to a file holding the key, such as a Compose secret |
 | `ORVANO_PREVIOUS_MASTER_KEYS` | no | Old master keys, separated by commas, only while rotating or after restoring an old backup |
 | `ORVANO_STORAGE_PATH` | no | Where uploaded files live inside the container. Default `/var/lib/orvano/storage`, where the `orvano-storage` volume is mounted; change both together |
+| `ORVANO_STORAGE_TRANSFORMS_CACHE_MAX_BYTES` | no | The image transform cache size in bytes, on the storage volume. Default 1 GiB; `0` turns the cache off |
+| `ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT` | no | How many image transforms run at once. Default 2; each can use about 300 MB of memory |
 | `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
 If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with an error that names `Secrets:MasterKey` and never becomes healthy (the key may come from a file, so Compose cannot check it).

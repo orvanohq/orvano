@@ -162,6 +162,10 @@ internal static class TypeNames
         // Spec 0043: signed links.
         "FileSignUrlParams", "SignedFileUrl",
 
+        // Spec 0049: image transforms on downloads and links, and the hand written link transform.
+        "FileDownloadFit", "FileDownloadFormat", "FileDownloadParams", "FileSignUrlFit", "FileSignUrlFormat", "ImageTransform", "OrvanoImageFit",
+        "OrvanoImageFormat", "OrvanoImageTransform",
+
         // Spec 0045: resumable uploads and the hand written upload options.
         "OrvanoResumable", "OrvanoUploadFile", "ResumableDeps", "ResumableFileService", "ResumableManagementServices", "ResumableMode",
         "ResumableOptions", "ResumableSender", "ResumableSetup", "ResumableUpload", "TusAnswer", "TusRequest", "TusSender", "UploadForm",

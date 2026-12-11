@@ -393,6 +393,136 @@ final class EventCatalogEntry {
       ]);
 }
 
+/// The values of `fit` in `file.download`.
+enum FileDownloadFit {
+  cover('cover'),
+  contain('contain'),
+  fill('fill'),
+
+  /// A value this version of the SDK does not know. It cannot be sent.
+  unknown('');
+
+  const FileDownloadFit(this._value);
+
+  /// Reads a wire value. A value this version of the SDK does not know reads as [unknown].
+  factory FileDownloadFit.fromJson(String value) {
+    for (final member in values) {
+      if (member != unknown && member._value == value) {
+        return member;
+      }
+    }
+    return unknown;
+  }
+
+  final String _value;
+
+  /// The wire value. Throws [StateError] for [unknown], which cannot be sent.
+  String get value {
+    if (this == unknown) {
+      throw StateError('FileDownloadFit.unknown cannot be sent.');
+    }
+    return _value;
+  }
+}
+
+/// The values of `format` in `file.download`.
+enum FileDownloadFormat {
+  origin('origin'),
+  jpeg('jpeg'),
+  png('png'),
+  webp('webp'),
+
+  /// A value this version of the SDK does not know. It cannot be sent.
+  unknown('');
+
+  const FileDownloadFormat(this._value);
+
+  /// Reads a wire value. A value this version of the SDK does not know reads as [unknown].
+  factory FileDownloadFormat.fromJson(String value) {
+    for (final member in values) {
+      if (member != unknown && member._value == value) {
+        return member;
+      }
+    }
+    return unknown;
+  }
+
+  final String _value;
+
+  /// The wire value. Throws [StateError] for [unknown], which cannot be sent.
+  String get value {
+    if (this == unknown) {
+      throw StateError('FileDownloadFormat.unknown cannot be sent.');
+    }
+    return _value;
+  }
+}
+
+/// The values of `fit` in `file.sign_url`.
+enum FileSignUrlFit {
+  cover('cover'),
+  contain('contain'),
+  fill('fill'),
+
+  /// A value this version of the SDK does not know. It cannot be sent.
+  unknown('');
+
+  const FileSignUrlFit(this._value);
+
+  /// Reads a wire value. A value this version of the SDK does not know reads as [unknown].
+  factory FileSignUrlFit.fromJson(String value) {
+    for (final member in values) {
+      if (member != unknown && member._value == value) {
+        return member;
+      }
+    }
+    return unknown;
+  }
+
+  final String _value;
+
+  /// The wire value. Throws [StateError] for [unknown], which cannot be sent.
+  String get value {
+    if (this == unknown) {
+      throw StateError('FileSignUrlFit.unknown cannot be sent.');
+    }
+    return _value;
+  }
+}
+
+/// The values of `format` in `file.sign_url`.
+enum FileSignUrlFormat {
+  origin('origin'),
+  jpeg('jpeg'),
+  png('png'),
+  webp('webp'),
+
+  /// A value this version of the SDK does not know. It cannot be sent.
+  unknown('');
+
+  const FileSignUrlFormat(this._value);
+
+  /// Reads a wire value. A value this version of the SDK does not know reads as [unknown].
+  factory FileSignUrlFormat.fromJson(String value) {
+    for (final member in values) {
+      if (member != unknown && member._value == value) {
+        return member;
+      }
+    }
+    return unknown;
+  }
+
+  final String _value;
+
+  /// The wire value. Throws [StateError] for [unknown], which cannot be sent.
+  String get value {
+    if (this == unknown) {
+      throw StateError('FileSignUrlFormat.unknown cannot be sent.');
+    }
+    return _value;
+  }
+}
+
 final class Jwks {
   const Jwks({
     required this.keys,

@@ -1,0 +1,114 @@
+---
+title: Transform images
+description: Serve resized and converted copies of JPEG, PNG, WebP and GIF images from the same download and link URLs, with signed thumbnail links, caps against huge images and a local cache.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Add `w`, `h`, `fit`, `format` or `q` to a file's download URL and Orvano answers a new copy of the image at that size and format. The stored file never changes. Only someone who may download the original may download a copy (see [File permissions and links](/docs/storage/permissions/)), so a transform never shows a file the caller cannot read.
+
+```text
+GET /v1/storage/photos/files/fil_…/content?w=300&format=webp
+```
+
+It works on three routes:
+
+| Route                                                 | Who calls it                                        |
+| ----------------------------------------------------- | --------------------------------------------------- |
+| `GET /v1/storage/{bucket}/files/{id}/content`         | Apps, server keys and guests, by the bucket's rules |
+| `GET /v1/storage/buckets/{bucket}/files/{id}/content` | The console and agents                              |
+| `GET /v1/storage/files/{project}/{bucket}/{id}`       | Signed links and a public bucket's plain links      |
+
+Without any of the five parameters, every route answers the original bytes exactly as before.
+
+## The parameters
+
+| Parameter | Values                          | Default  | What it does                                                   |
+| --------- | ------------------------------- | -------- | -------------------------------------------------------------- |
+| `w`       | 1 to 4096                       | none     | The largest width in pixels                                    |
+| `h`       | 1 to 4096                       | none     | The largest height in pixels                                   |
+| `fit`     | `cover`, `contain`, `fill`      | `cover`  | How the image fills a `w` by `h` box                           |
+| `format`  | `origin`, `jpeg`, `png`, `webp` | `origin` | The output format. `origin` keeps the stored one (PNG for GIF) |
+| `q`       | 1 to 100                        | 80       | The JPEG or WebP quality. Ignored for PNG                      |
+
+Names and values are case sensitive, each may appear once, and an empty value (`?w=`) counts as a bad value. A bad value answers `400` `request.validation_failed` with one field error per problem, before Orvano looks the file up. The largest `w` and `h` follow your server's `MaxOutputDimension` setting (4096 by default).
+
+Any of the five asks for a copy, even with its default value: `?format=origin` alone re encodes the image and drops its metadata.
+
+## Sizes
+
+An image is **never enlarged**. Asking for 2000 pixels of a 1200 pixel photo gives 1200.
+
+- **Only `w` or only `h`**: the image fits inside that width or height, keeping its shape, whatever `fit` says.
+- **`cover`** (the default with both): the image fills the box and the centre is cropped. A 1200 × 800 photo at `w=300&h=300` gives 300 × 300.
+- **`contain`**: the image fits inside the box, keeping its shape. The same photo at `w=300&h=300&fit=contain` gives 300 × 200.
+- **`fill`**: the image is stretched to the box.
+
+With a box bigger than the image, `cover` keeps the box's shape at the image's own scale, so `w=4000&h=4000` on a 1200 × 800 photo gives an 800 × 800 square.
+
+The copy is turned upright by the photo's orientation tag, converted to sRGB, and saved with no metadata at all: camera, location and comments are gone. A transparent image saved as JPEG gets a white background. A GIF gives its first frame only.
+
+## Which files can be transformed
+
+Only files stored as `image/jpeg`, `image/png`, `image/webp` or `image/gif` whose bytes really are that format. Anything else (SVG, AVIF, HEIC, a text file, a damaged image) answers `422` `storage.transform_unsupported`. Orvano decides the stored type from the file's first bytes when it is uploaded, never from a request header.
+
+## Signed transform links
+
+`file.signUrl` takes the same parameters. The link then serves only that one copy: change, add or drop any parameter and it answers `404`. A link signed without parameters serves only the original, so you can hand out a thumbnail link without handing out the full size photo.
+
+```text
+GET /v1/storage/photos/files/fil_…/url?w=200&h=200&format=webp&expires_in=3600
+```
+
+A public bucket's plain link takes any parameters, since anyone may already fetch the original. The SDKs build it with `publicFileUrl(bucket, fileId, { width, height, fit, format, quality })` in TypeScript, or `publicFileUrl(bucket, fileId, transform: OrvanoImageTransform(...))` in Dart; both check the values before they build the address.
+
+<Sample file="typescript/transform-images.ts" />
+
+## Headers
+
+A copy keeps every download header: `Content-Disposition: attachment` with the output's extension (`photo.jpg` becomes `photo.webp`), `X-Content-Type-Options: nosniff` and the sandbox `Content-Security-Policy`. Its `ETag` is the file's SHA-256 plus a part for the transform, so `If-None-Match` answers `304` before any work, and `Range` works on the copy.
+
+## Limits
+
+Decoding an image takes memory, so Orvano checks sizes before it decodes:
+
+| Answer                                           | When                                                                                                                          |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `422` `storage.image_too_large`                  | The file is over `MaxInputBytes`, its header declares more than `MaxInputPixels`, or the copy would be over `MaxOutputPixels` |
+| `503` `storage.transform_busy`, `Retry-After: 5` | Too many transforms are waiting, or one waited longer than `QueueTimeout`                                                     |
+
+A small file that declares a huge image (a decompression bomb) is refused from its header, before its pixels are decoded. At most `MaxConcurrent` transforms run at once; callers with no credential (guests and plain public links) never hold the last one, so signed links and signed in users always have room. Identical requests share one transform, and a cached copy needs no slot at all. Transforms count against the same rate limits as plain downloads.
+
+Each running transform can use about 10 bytes per source pixel plus the file itself, about 300 MB at the defaults. Size `MaxConcurrent` by your server's memory.
+
+## The cache
+
+Each copy is kept on the server's own disk, under `<storage path>/cache` by default, on both the local and the [S3](/docs/storage/s3/) backend. Its paths hold only IDs and hashes, never file names. A copy belongs to one stored version of one file, so replacing a file serves the new image at once, and deleting a file, a bucket or a project deletes its copies too.
+
+When the cache passes `CacheMaxBytes`, the least recently used copies go first. A guest's first request for a size is not cached, only its second, so someone asking for thousands of odd sizes cannot push out the copies people use. Nothing new is cached when free space on the cache's disk falls below `CacheMinFreeBytes`. If the cache folder cannot be written, transforms still work, just without the cache.
+
+## Settings
+
+All under `Storage:Transforms:`, checked when Orvano starts:
+
+| Setting              | Default    | Range                                       |
+| -------------------- | ---------- | ------------------------------------------- |
+| `Enabled`            | `true`     | `false` answers `422` to every transform    |
+| `MaxInputBytes`      | 50 MiB     | 1 MiB to 1 GiB                              |
+| `MaxInputPixels`     | 25,000,000 | 1,000,000 to 268,435,456                    |
+| `MaxOutputDimension` | 4096       | 16 to 16,384                                |
+| `MaxOutputPixels`    | 16,777,216 | 65,536 to 268,435,456                       |
+| `MaxConcurrent`      | 2          | 1 to 64                                     |
+| `QueueTimeout`       | 10 seconds | 1 to 60 whole seconds                       |
+| `CachePath`          | empty      | An absolute folder outside the stored files |
+| `CacheMaxBytes`      | 1 GiB      | 0 (no cache), or 16 MiB to 10 TiB           |
+| `CacheMinFreeBytes`  | 1 GiB      | 0 to 1 TiB                                  |
+
+With Docker Compose, set the two most useful ones in `.env`:
+
+```dotenv
+ORVANO_STORAGE_TRANSFORMS_CACHE_MAX_BYTES=4294967296
+ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT=4
+```
+
+For heavy use, point `CachePath` at a volume of its own, and do not point it through a symbolic link into the stored files.

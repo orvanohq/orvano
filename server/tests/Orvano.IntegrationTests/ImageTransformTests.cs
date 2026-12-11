@@ -382,4 +382,40 @@ public sealed class ImageTransformTests(PostgresFixture postgres) : IClassFixtur
             HttpStatusCode.BadRequest, "request.validation_failed");
         await ProblemAsync(await client.GetAsync($"/v1/storage/files/{project}/nosuch/{id}?w=1", Cancel), HttpStatusCode.NotFound, "storage.file_not_found");
     }
+
+    [Fact]
+    public async Task Transforms_are_counted_by_outcome_and_timed()
+    {
+        var measured = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name.StartsWith("orvano.storage.transform", StringComparison.Ordinal))
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+            measured.Add(instrument.Name + string.Concat(tags.ToArray().Select(t => $" {t.Key}={t.Value}"))));
+        listener.SetMeasurementEventCallback<double>((instrument, _, _, _) => measured.Add(instrument.Name));
+        listener.Start();
+
+        var (host, _, admin) = await UserTestSupport.StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.StorageProjectAsync(admin);
+        var id = (await client.UploadAsync(key, project, Image(40, 40), "a.jpg", "image/jpeg")).GetProperty("id").GetString()!;
+        var text = (await client.UploadAsync(key, project, "text"u8.ToArray(), "a.txt", "text/plain")).GetProperty("id").GetString()!;
+        await GetAsync(client, Files(HttpMethod.Get, $"photos/files/{id}/content?w=4", key, project));
+        await GetAsync(client, Files(HttpMethod.Get, $"photos/files/{id}/content?w=4", key, project));
+        await client.SendAsync(Files(HttpMethod.Get, $"photos/files/{text}/content?w=4", key, project), Cancel);
+        listener.RecordObservableInstruments();
+
+        // The listener hears every host in the process, so the checks ask only that each measurement was made.
+        Assert.Contains("orvano.storage.transforms outcome=made", measured);
+        Assert.Contains("orvano.storage.transforms outcome=hit", measured);
+        Assert.Contains("orvano.storage.transforms outcome=refused", measured);
+        Assert.Contains("orvano.storage.transform.duration", measured);
+        Assert.Contains("orvano.storage.transform.cache.bytes", measured);
+    }
 }

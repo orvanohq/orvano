@@ -468,6 +468,20 @@ download_matches() { # Downloads the file and checks the bytes and the headers.
 download_matches || fail "the download did not give the same bytes as an attachment under the sandbox CSP: $(head -c 300 "$WORK/api.body")"
 pass "POST /v1/storage/buckets -> 201, upload -> 201 with its SHA-256, download -> the same bytes as an attachment under the CSP"
 
+# Spec 0049, AC-19: the Skia native library is in the image. A one pixel PNG comes back as WebP through Caddy.
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' \
+  | base64 -d > "$WORK/pixel.png"
+[[ "$(api POST /v1/storage/smoke/files -H "Authorization: Bearer $storage_key" \
+  -F "file=@$WORK/pixel.png;filename=pixel.png;type=image/png")" == 201 ]] \
+  || fail "the image upload did not answer 201: $(cat "$WORK/api.body")"
+pixel_file="$(jq -r .id "$WORK/api.body")"
+[[ "$(api GET "/v1/storage/smoke/files/$pixel_file/content?w=1&format=webp" -H "Authorization: Bearer $storage_key")" == 200 ]] \
+  || fail "the transformed download did not answer 200: $(head -c 300 "$WORK/api.body")"
+grep -qi '^content-type: image/webp' "$WORK/api.headers" \
+  || fail "the transformed download is not image/webp: $(cat "$WORK/api.headers")"
+[[ "$(head -c 4 "$WORK/api.body")" == RIFF ]] || fail "the transformed download is not a WebP file"
+pass "GET .../content?w=1&format=webp -> 200 image/webp (the Skia library is in the image)"
+
 # Spec 0027: label the user with the server key and find it by label, then read the sign in methods as the admin,
 # all through Caddy.
 [[ "$(api PATCH "/v1/users/$user_id" -H "Authorization: Bearer $auth_key" -H 'Content-Type: application/json' -d '{"labels":["smoke"]}')" == 200 ]] \
