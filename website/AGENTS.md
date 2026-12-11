@@ -89,6 +89,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0046 Resume after reconnect](../docs/specs/0046-realtime-resume/index.md): the `/docs/realtime/resume/` page and `samples/typescript/realtime-resume.ts`
 - [0050 Realtime console](../docs/specs/0050-realtime-console/index.md): the `/docs/realtime/console/` page and `samples/typescript/realtime-inspector.ts`
 - [0051 File column link](../docs/specs/0051-file-column-link/index.md): the `/docs/storage/file-columns/` page and `samples/typescript/file-column.ts`
+- [0052 Storage console](../docs/specs/0052-storage-console/index.md): the `/docs/storage/console/` page and `samples/typescript/storage-browse.ts`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
