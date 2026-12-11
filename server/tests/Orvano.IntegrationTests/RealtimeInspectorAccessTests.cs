@@ -95,7 +95,13 @@ public sealed class RealtimeInspectorAccessTests(PostgresFixture postgres) : ICl
             measured.Add(instrument.Name + " " + value + string.Concat(tags.ToArray().Select(t => $" {t.Key}={t.Value}"))));
         listener.Start();
 
-        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
+        // The levels a deployment runs with (appsettings.json), with Orvano's own lines at Debug.
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel, new Dictionary<string, string>
+        {
+            ["Logging:LogLevel:Default"] = "Debug",
+            ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning",
+            ["Logging:LogLevel:Npgsql"] = "Warning",
+        });
         await using var _h = host;
         using var client = host.Client();
         var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"], create: ["users"]));
@@ -127,6 +133,11 @@ public sealed class RealtimeInspectorAccessTests(PostgresFixture postgres) : ICl
         Assert.Contains("orvano.realtime.inspector.reads 1 outcome=invalid", measured);
         Assert.Contains("orvano.realtime.inspector.events 1", measured);
         Assert.DoesNotContain(measured, m => m.Contains("ins_", StringComparison.Ordinal) || m.Contains("metric-row-value", StringComparison.Ordinal) || m.Contains("db.notes", StringComparison.Ordinal));
+        var logs = host.Logs.AllText;
+        Assert.False(logs.Contains(cursor, StringComparison.Ordinal), "A log line holds a cursor.");
+        Assert.False(logs.Contains(next, StringComparison.Ordinal), "A log line holds a cursor.");
+        Assert.False(logs.Contains("metric-row-value", StringComparison.Ordinal), "A log line holds a row value.");
+        Assert.False(logs.Contains("channel=db.notes", StringComparison.Ordinal), "A log line holds a filter.");
     }
 
     // covers: AC-10
