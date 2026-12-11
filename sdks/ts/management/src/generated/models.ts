@@ -325,6 +325,15 @@ export type CreateRoomRuleRequest = {
   send?: string[] | null;
 };
 
+export type CreateTemplateRequest = {
+  key: string;
+  name: string;
+  description?: string | null;
+  subject: string;
+  text: string;
+  html?: string | null;
+};
+
 export type CreateTopicRequest = {
   key: string;
   name: string;
@@ -415,10 +424,13 @@ export type EmailSend = {
   id: EmailSendId;
   topic: string | null;
   user_ids: UserId[] | null;
+  template: string | null;
   subject: string;
   status: string;
   error: string | null;
   recipients: EmailSendRecipients;
+  send_at: string;
+  canceled_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -433,6 +445,34 @@ export type EmailSendRecipients = {
   skipped: number;
 };
 
+export type EmailTemplate = {
+  id: EmailTemplateId;
+  key: string;
+  name: string;
+  description: string | null;
+  subject: string;
+  text: string;
+  html: string | null;
+  variables: string[];
+  topic_only: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EmailTemplateId = `tpl_${string}`;
+
+export type EmailTemplateSummary = {
+  id: EmailTemplateId;
+  key: string;
+  name: string;
+  description: string | null;
+  subject: string;
+  variables: string[];
+  topic_only: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type EmailTopic = {
   id: EmailTopicId;
   key: string;
@@ -445,6 +485,8 @@ export type EmailTopic = {
 };
 
 export type EmailTopicId = `tpc_${string}`;
+
+export type EmailVariables = Record<string, unknown>;
 
 export type EventId = `evt_${string}`;
 
@@ -848,9 +890,12 @@ export type SecuritySettings = {
 export type SendEmailRequest = {
   user_ids?: UserId[] | null;
   topic?: string | null;
-  subject: string;
-  text: string;
+  template?: string | null;
+  subject?: string | null;
+  text?: string | null;
   html?: string | null;
+  variables?: EmailVariables | null;
+  send_at?: string | null;
   reply_to?: string | null;
 };
 
@@ -1006,6 +1051,10 @@ export type TestEmail = {
   sent_at: string | null;
 };
 
+export type TestTemplateRequest = {
+  variables?: EmailVariables | null;
+};
+
 export type TopicSubscriber = {
   user_id: UserId;
   email?: string | null;
@@ -1104,6 +1153,14 @@ export type UpdateSmtpSettingsRequest = {
   password?: string | null;
   from_address?: string | null;
   from_name?: string | null;
+};
+
+export type UpdateTemplateRequest = {
+  name?: string | null;
+  description?: string | null;
+  subject?: string | null;
+  text?: string | null;
+  html?: string | null;
 };
 
 export type UpdateTopicRequest = {

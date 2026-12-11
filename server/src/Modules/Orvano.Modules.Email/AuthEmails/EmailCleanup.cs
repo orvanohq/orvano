@@ -106,6 +106,7 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
         var messages = await EmailMessageStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await SendStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await TopicStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await AppTemplates.AppTemplateStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await ProjectSmtpSettingsStore.DeleteAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         LogForgot(logger, projectId, templates, messages);

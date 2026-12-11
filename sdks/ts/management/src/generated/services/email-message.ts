@@ -13,6 +13,8 @@ export type EmailMessageListParams = {
   send_id?: string;
   /** auth for auth emails, send for emails the app sent. */
   source?: string;
+  /** Only the emails to this end user (usr_). */
+  user_id?: string;
   /** How many items the page holds at most. */
   limit?: number;
   /** The next_cursor of the previous page. Leave it out for the first page. */
@@ -28,7 +30,7 @@ export class EmailMessageService {
   }
 
   /**
-   * List the project's emails, newest first, with their status and the last SMTP error. Filter by source (auth or send) or send. Records are kept 30 days.
+   * List the project's emails, newest first, with their status and the last SMTP error. Filter by status, source (auth or send), send or user. Records are kept 30 days.
    *
    * Needs the role viewer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
@@ -47,6 +49,7 @@ export class EmailMessageService {
           kind: params.kind,
           send_id: params.send_id,
           source: params.source,
+          user_id: params.user_id,
           limit: params.limit,
           cursor: params.cursor,
         },

@@ -189,6 +189,9 @@ abstract final class OrvanoErrorCodes {
   /// Daily sending limit reached
   static const String emailSendLimitReached = 'email.send_limit_reached';
 
+  /// The send already went out
+  static const String emailSendNotCancelable = 'email.send_not_cancelable';
+
   /// No such send
   static const String emailSendNotFound = 'email.send_not_found';
 
@@ -197,6 +200,15 @@ abstract final class OrvanoErrorCodes {
 
   /// The user opted out of this topic
   static const String emailSubscriberOptedOut = 'email.subscriber_opted_out';
+
+  /// That template key is taken
+  static const String emailTemplateExists = 'email.template_exists';
+
+  /// Too many templates
+  static const String emailTemplateLimitReached = 'email.template_limit_reached';
+
+  /// No such email template
+  static const String emailTemplateNotFound = 'email.template_not_found';
 
   /// That topic key is taken
   static const String emailTopicExists = 'email.topic_exists';

@@ -3,10 +3,20 @@
 import { walkPages } from "../../../core/index.ts";
 import type { CallOptions, Page, Transport, WriteOptions } from "../../../core/index.ts";
 import type { DryRunResult } from "../../client/models.ts";
-import type { EmailSend, SendEmailRequest } from "../models.ts";
+import type { EmailSend, EmailSendMessage, SendEmailRequest } from "../models.ts";
 
 /** Query parameters of `email.list_sends`. */
 export type EmailListSendsParams = {
+  /** How many items the page holds at most. */
+  limit?: number;
+  /** The next_cursor of the previous page. Leave it out for the first page. */
+  cursor?: string;
+};
+
+/** Query parameters of `email.list_messages`. */
+export type EmailListMessagesParams = {
+  /** Only emails in this status: queued, sent, failed or skipped. */
+  status?: string;
   /** How many items the page holds at most. */
   limit?: number;
   /** The next_cursor of the previous page. Leave it out for the first page. */
@@ -66,13 +76,13 @@ export class EmailServerService {
   }
 
   /**
-   * Send an email to some of the project's users or to a topic's subscribers. It is queued; each email goes out in the background. An agent may only dry run it.
+   * Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background. An agent may only dry run it.
    *
    * Needs the scope email.write.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   send(
-    body: SendEmailRequest,
+    body: SendEmailRequest = {},
     options?: WriteOptions,
   ): Promise<EmailSend> {
     return this.#transport.request<EmailSend>(
@@ -115,6 +125,71 @@ export class EmailServerService {
       options,
     );
   }
+
+  /**
+   * Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
+   *
+   * Needs the scope email.write.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   */
+  cancelSend(
+    sendId: string,
+    options?: WriteOptions,
+  ): Promise<EmailSend> {
+    return this.#transport.request<EmailSend>(
+      {
+        operation: "email.cancel_send",
+        method: "POST",
+        path: `/v1/emails/${encodeURIComponent(sendId)}/cancel`,
+        authenticated: true,
+        projectScope: "optional",
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * List one send's emails, newest first, by user ID with their status and the last SMTP error. No addresses.
+   *
+   * Needs the scope email.read.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   */
+  listMessages(
+    sendId: string,
+    params: EmailListMessagesParams = {},
+    options?: CallOptions,
+  ): Promise<Page<EmailSendMessage>> {
+    return this.#transport.request<Page<EmailSendMessage>>(
+      {
+        operation: "email.list_messages",
+        method: "GET",
+        path: `/v1/emails/${encodeURIComponent(sendId)}/messages`,
+        query: {
+          status: params.status,
+          limit: params.limit,
+          cursor: params.cursor,
+        },
+        authenticated: true,
+        projectScope: "optional",
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /** Every item of `listMessages`, page after page. */
+  listMessagesAll(
+    sendId: string,
+    params: Omit<EmailListMessagesParams, "cursor"> = {},
+    options?: CallOptions,
+  ): AsyncIterable<EmailSendMessage> {
+    return walkPages((cursor) => this.listMessages(sendId, { ...params, cursor }, options));
+  }
 }
 
 /** Dry runs of the `email` changes: nothing is changed, each answers a `DryRunResult`. */
@@ -126,13 +201,13 @@ export class EmailServerDryRun {
   }
 
   /**
-   * Send an email to some of the project's users or to a topic's subscribers. It is queued; each email goes out in the background. An agent may only dry run it.
+   * Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background. An agent may only dry run it.
    *
    * Needs the scope email.write.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   send(
-    body: SendEmailRequest,
+    body: SendEmailRequest = {},
     options?: CallOptions,
   ): Promise<DryRunResult<EmailSend>> {
     return this.#transport.request<DryRunResult<EmailSend>>(
@@ -141,6 +216,31 @@ export class EmailServerDryRun {
         method: "POST",
         path: "/v1/emails",
         body,
+        authenticated: true,
+        projectScope: "optional",
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
+   *
+   * Needs the scope email.write.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   */
+  cancelSend(
+    sendId: string,
+    options?: CallOptions,
+  ): Promise<DryRunResult<EmailSend>> {
+    return this.#transport.request<DryRunResult<EmailSend>>(
+      {
+        operation: "email.cancel_send",
+        method: "POST",
+        path: `/v1/emails/${encodeURIComponent(sendId)}/cancel`,
         authenticated: true,
         projectScope: "optional",
         idempotent: false,

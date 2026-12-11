@@ -21,6 +21,7 @@ internal sealed partial class ExpandSendJob(
     IProjectDirectory projects,
     IEndUserDirectory users,
     IJobQueue queue,
+    SendDispatch dispatch,
     TimeProvider time,
     ILogger<ExpandSendJob> logger) : IJobHandler<ExpandSendPayload>
 {
@@ -31,11 +32,25 @@ internal sealed partial class ExpandSendJob(
         ArgumentNullException.ThrowIfNull(job);
         try
         {
+            // Spec 0056, AC-11: every run of a send not yet dispatched dispatches first, before any message row.
+            if (await dispatch.RunAsync(job.Payload, job.OrganizationId, cancellationToken).ConfigureAwait(false) == DispatchOutcome.Stop)
+            {
+                return;
+            }
+
             await ExpandAsync(job.Payload, job.OrganizationId, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (job.Attempt >= EmailJobs.ExpandSend.Options.MaxAttempts && exception is not PermanentJobException)
         {
-            // The last try: end the send with what it has, so it never stays queued. No address reaches the error.
+            // The last try: a send never dispatched is canceled (it never stays queued, and nothing checked its creator);
+            // a dispatched one ends with what it has. No address reaches the error, and the log holds only the type.
+            if (await dispatch.CancelAsync(job.Payload, job.OrganizationId, SendCancel.DispatchFailed, SendDispatch.FailedError, CancellationToken.None)
+                    .ConfigureAwait(false))
+            {
+                LogGaveUp(logger, job.Payload.SendId, exception.GetType().Name);
+                return;
+            }
+
             var reason = exception switch
             {
                 OperationCanceledException => "it ran out of time",
@@ -43,7 +58,7 @@ internal sealed partial class ExpandSendJob(
                 _ => "an unexpected error",
             };
             await FinishAsync(job.Payload, $"The send could not be fanned out: {reason}.", CancellationToken.None).ConfigureAwait(false);
-            LogGaveUp(logger, job.Payload.SendId, exception);
+            LogGaveUp(logger, job.Payload.SendId, exception.GetType().Name);
         }
     }
 
@@ -65,7 +80,7 @@ internal sealed partial class ExpandSendJob(
                 }
 
                 send = await SendStore.FindAsync(connection, read, payload.SendId, "", cancellationToken).ConfigureAwait(false);
-                if (send is null || send.Expanded)
+                if (send is null || send.Expanded || send.CanceledAt is not null || send.DispatchedAt is null)
                 {
                     return;
                 }
@@ -150,7 +165,7 @@ internal sealed partial class ExpandSendJob(
 
         // A topic that is gone has no subscribers left: the fan out ends.
         return send.TopicId is { } topic
-            ? SubscriptionStore.SnapshotAsync(connection, transaction, topic, send.CreatedAt, after, through, BatchSize, cancellationToken)
+            ? SubscriptionStore.SnapshotAsync(connection, transaction, topic, send.SendAt, after, through, BatchSize, cancellationToken)
             : Task.FromResult(new List<Guid>());
     }
 
@@ -166,6 +181,6 @@ internal sealed partial class ExpandSendJob(
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Send {SendId} fanned out to {Count} more messages")]
     private static partial void LogExpanded(ILogger logger, EmailSendId sendId, int count);
 
-    [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Send {SendId} could not be fanned out and was ended with what it had")]
-    private static partial void LogGaveUp(ILogger logger, EmailSendId sendId, Exception exception);
+    [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Send {SendId} could not be dispatched or fanned out ({ExceptionType}) and was ended")]
+    private static partial void LogGaveUp(ILogger logger, EmailSendId sendId, string exceptionType);
 }

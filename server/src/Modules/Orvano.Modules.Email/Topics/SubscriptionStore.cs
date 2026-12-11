@@ -201,6 +201,20 @@ internal static class SubscriptionStore
         return (int)(long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 
+    /// <summary>
+    /// The size of the snapshot at <paramref name="asOf"/> (spec 0056, AC-11 and AC-12): the topic's <c>subscribed</c>
+    /// rows with <c>updated_at</c> at or before it, the same rule <see cref="SnapshotAsync"/> pages through.
+    /// </summary>
+    public static async Task<int> CountSnapshotAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, EmailTopicId topic, DateTimeOffset asOf,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM email.topic_subscriptions WHERE topic_id = $1 AND state = 'subscribed' AND updated_at <= $2", connection, transaction);
+        command.Parameters.Add(EmailSql.Uuid(topic.Value));
+        command.Parameters.Add(EmailSql.Time(asOf));
+        return (int)(long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+    }
+
     public static NpgsqlParameter UuidArray(IEnumerable<Guid> ids) => new() { Value = ids.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid };
 
     private static Subscription Read(NpgsqlDataReader reader) => new(

@@ -593,6 +593,32 @@ public static class ContractCases
                 new { user_ids = new[] { e.User.UserId }, subject = "Your order", text = "It shipped." }), ct),
             ["email_send.list"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/sends", e.Admin, e.Project.Id), ct),
             ["email_send.get"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/email/sends/{e.Send}", e.Admin, e.Project.Id), ct),
+            ["email.cancel_send"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Post, $"/v1/emails/{e.Send}/cancel"), ct),
+            ["email.list_messages"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, $"/v1/emails/{e.Send}/messages?status=queued"), ct),
+            ["email_send.cancel"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/email/sends/{e.Send}/cancel", e.Admin,
+                e.Project.Id), ct),
+            ["template.list"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, "/v1/templates?limit=10"), ct),
+            ["template.create"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Post, "/v1/templates",
+                new { key = "receipt", name = "Receipt", description = "After a purchase.", subject = "Receipt {{order_id}}", text = "Thanks.", html = "<p>Thanks.</p>" }), ct),
+            ["template.get"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, "/v1/templates/welcome"), ct),
+            ["template.update"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Patch, "/v1/templates/welcome",
+                new { subject = "Welcome to {{app_name}}, {{first_name}}" }), ct),
+            ["template.delete"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Delete, "/v1/templates/welcome"), ct),
+            ["email_template.list"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/templates", e.Admin, e.Project.Id), ct),
+            ["email_template.create"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/email/templates", e.Admin, e.Project.Id,
+                new { key = "receipt", name = "Receipt", subject = "Receipt", text = "Thanks." }), ct),
+            ["email_template.get"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/templates/welcome", e.Admin, e.Project.Id), ct),
+            ["email_template.update"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Patch, "/v1/email/templates/welcome", e.Admin,
+                e.Project.Id, new { name = "Hello", description = (string?)null }), ct),
+            ["email_template.delete"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/email/templates/welcome", e.Admin,
+                e.Project.Id), ct),
+            ["email_template.test"] = async (c, ct) => await EmailCaseAsync(c, e =>
+            {
+                var request = ProjectTestSupport.InProject(HttpMethod.Post, "/v1/email/templates/welcome/test", e.Admin, e.Project.Id,
+                    new { variables = new { first_name = "Ada" } });
+                request.Headers.Add("Orvano-Dry-Run", "true");
+                return request;
+            }, ct),
             ["email_unsubscribe.get"] = async (c, ct) => await EmailCaseAsync(c, e => new HttpRequestMessage(HttpMethod.Get, $"/v1/email/unsubscribe?token={e.Token}"), ct),
             ["email_unsubscribe.confirm"] = async (c, ct) => await EmailCaseAsync(c, e => new HttpRequestMessage(HttpMethod.Post, $"/v1/email/unsubscribe?token={e.Token}")
             {
@@ -781,7 +807,13 @@ public static class ContractCases
         var news = await c.Client.CreateTopicAsync(project, "news", ct);
         await c.Client.CreateTopicAsync(project, "tips", ct);
         await c.Client.AddSubscriberAsync(project, "news", user.UserId, ct);
-        var send = await c.Client.SendEmailAsync(project, new { topic = "news", subject = "Hi", text = "Hi" }, ct);
+        var send = await c.Client.SendEmailAsync(project, new { topic = "news", subject = "Hi", text = "Hi", send_at = DateTimeOffset.UtcNow.AddHours(1) }, ct);
+        using (var template = await c.Client.SendAsync(project.Key(HttpMethod.Post, "/v1/templates",
+            new { key = "welcome", name = "Welcome", subject = "Welcome to {{app_name}}", text = "Hi {{first_name}}." }), ct))
+        {
+            Assert.Equal(System.Net.HttpStatusCode.Created, template.StatusCode);
+        }
+
         var token = c.Factory.UnsubscribeTokenFor(project.Id, news.GetProperty("id").GetString()!, user.UserId);
         return await c.Client.SendAsync(request(new EmailCase(admin, project, user, other, send.GetProperty("id").GetString()!, token)), ct);
     }

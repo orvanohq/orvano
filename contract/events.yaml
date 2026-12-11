@@ -626,9 +626,29 @@ events:
         - "changed"
         - "old_owner_id"
       additionalProperties: false
+  - type: "email_send.canceled"
+    summary: "A send was canceled before it went out"
+    description: "Sent when a scheduled or queued send is canceled before any email of it is made: by a caller, or by Orvano when its time comes and its creator may no longer send, the daily limit is reached, or it cannot start. reason says which."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        send_id:
+          type: "string"
+          pattern: "^snd_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type: "string"
+      required:
+        - "project_id"
+        - "send_id"
+        - "reason"
+      additionalProperties: false
   - type: "email_send.created"
     summary: "An email was sent to users or a topic"
-    description: "Sent when a server key or a developer sends an email. It is queued: each recipient's message goes out in the background."
+    description: "Sent when a server key or a developer sends an email, now or scheduled for send_at. It is queued: each recipient's message goes out in the background."
     resource: null
     payload:
       type: "object"
@@ -649,12 +669,96 @@ events:
             - "null"
         estimated:
           type: "integer"
+        template:
+          type:
+            - "string"
+            - "null"
+        send_at:
+          type: "string"
+          format: "date-time"
       required:
         - "project_id"
         - "send_id"
         - "topic"
         - "user_count"
         - "estimated"
+        - "template"
+        - "send_at"
+      additionalProperties: false
+  - type: "email_template.created"
+    summary: "An email template was created"
+    description: "Sent when a server key or a developer creates an app email template that sends can use by its key."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        template_id:
+          type: "string"
+          pattern: "^tpl_[0-9a-hjkmnp-tv-z]{26}$"
+        key:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "template_id"
+        - "key"
+        - "changed"
+      additionalProperties: false
+  - type: "email_template.deleted"
+    summary: "An email template was deleted"
+    description: "Sent when a template is deleted. Sends already made with it still go out with their copy."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        template_id:
+          type: "string"
+          pattern: "^tpl_[0-9a-hjkmnp-tv-z]{26}$"
+        key:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "template_id"
+        - "key"
+        - "changed"
+      additionalProperties: false
+  - type: "email_template.updated"
+    summary: "An email template was changed"
+    description: "Sent when a template's name, description, subject, text or HTML changes. changed names the fields. Sends already made keep their copy."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        template_id:
+          type: "string"
+          pattern: "^tpl_[0-9a-hjkmnp-tv-z]{26}$"
+        key:
+          type: "string"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "project_id"
+        - "template_id"
+        - "key"
+        - "changed"
       additionalProperties: false
   - type: "email_topic.created"
     summary: "An email topic was created"

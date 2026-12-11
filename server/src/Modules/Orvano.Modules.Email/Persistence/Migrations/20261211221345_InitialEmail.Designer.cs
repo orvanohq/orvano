@@ -12,7 +12,7 @@ using Orvano.Modules.Email.Persistence;
 namespace Orvano.Modules.Email.Persistence.Migrations
 {
     [DbContext(typeof(EmailDbContext))]
-    [Migration("20261211171302_InitialEmail")]
+    [Migration("20261211221345_InitialEmail")]
     partial class InitialEmail
     {
         /// <inheritdoc />
@@ -95,6 +95,75 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                             t.HasCheckConstraint("ck_account_messages_sent_at", "(status = 'sent') = (sent_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_account_messages_status", "status IN ('queued', 'sent', 'failed')");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.AppTemplateRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Html")
+                        .HasColumnType("text")
+                        .HasColumnName("html");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_templates");
+
+                    b.HasIndex("ProjectId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_templates_project_id_key");
+
+                    b.ToTable("templates", "email", t =>
+                        {
+                            t.HasCheckConstraint("ck_templates_description", "description IS NULL OR char_length(description) <= 500");
+
+                            t.HasCheckConstraint("ck_templates_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");
+
+                            t.HasCheckConstraint("ck_templates_key", "key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+
+                            t.HasCheckConstraint("ck_templates_name", "char_length(name) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_templates_subject", "char_length(subject) BETWEEN 1 AND 200");
+
+                            t.HasCheckConstraint("ck_templates_text", "char_length(text) BETWEEN 1 AND 50000");
                         });
                 });
 
@@ -308,9 +377,26 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("CanceledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("canceled_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("CreatedByType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by_type");
+
+                    b.Property<DateTimeOffset?>("DispatchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dispatched_at");
 
                     b.Property<string>("Error")
                         .HasColumnType("text")
@@ -342,6 +428,10 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("reply_to");
 
+                    b.Property<DateTimeOffset>("SendAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("send_at");
+
                     b.Property<int>("Skipped")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -352,6 +442,10 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("subject");
+
+                    b.Property<string>("TemplateKey")
+                        .HasColumnType("text")
+                        .HasColumnName("template_key");
 
                     b.Property<string>("Text")
                         .IsRequired()
@@ -374,14 +468,21 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         .HasColumnType("uuid[]")
                         .HasColumnName("user_ids");
 
+                    b.Property<string>("Variables")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("variables");
+
                     b.HasKey("Id")
                         .HasName("pk_sends");
 
-                    b.HasIndex("CreatedAt")
-                        .HasDatabaseName("ix_sends_created_at");
+                    b.HasIndex("SendAt")
+                        .HasDatabaseName("ix_sends_send_at");
 
                     b.HasIndex("TopicId")
                         .HasDatabaseName("ix_sends_topic_id");
+
+                    b.HasIndex("ProjectId", "SendAt")
+                        .HasDatabaseName("ix_sends_project_id_send_at");
 
                     b.HasIndex("ProjectId", "CreatedAt", "Id")
                         .IsDescending(false, true, true)
@@ -391,6 +492,10 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_sends_counts", "estimated >= 0 AND skipped >= 0");
 
+                            t.HasCheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account')");
+
+                            t.HasCheckConstraint("ck_sends_dispatch_or_cancel", "NOT (dispatched_at IS NOT NULL AND canceled_at IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_sends_error", "error IS NULL OR char_length(error) <= 1000");
 
                             t.HasCheckConstraint("ck_sends_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");
@@ -399,9 +504,13 @@ namespace Orvano.Modules.Email.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_sends_target", "(topic_key IS NULL) = (user_ids IS NOT NULL)");
 
+                            t.HasCheckConstraint("ck_sends_template_key", "template_key IS NULL OR template_key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+
                             t.HasCheckConstraint("ck_sends_text", "char_length(text) BETWEEN 1 AND 50000");
 
                             t.HasCheckConstraint("ck_sends_user_ids", "user_ids IS NULL OR cardinality(user_ids) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("ck_sends_variables", "variables IS NULL OR jsonb_typeof(variables) = 'object'");
                         });
                 });
 

@@ -76,6 +76,15 @@ export type AuditTarget = {
   id: string | null;
 };
 
+export type CreateTemplateRequest = {
+  key: string;
+  name: string;
+  description?: string | null;
+  subject: string;
+  text: string;
+  html?: string | null;
+};
+
 export type CreateTopicRequest = {
   key: string;
   name: string;
@@ -144,19 +153,35 @@ export type DbTransactionStepResult = {
   rows: DbRow[] | null;
 };
 
+export type EmailId = `eml_${string}`;
+
 export type EmailSend = {
   id: EmailSendId;
   topic: string | null;
   user_ids: UserId[] | null;
+  template: string | null;
   subject: string;
   status: string;
   error: string | null;
   recipients: EmailSendRecipients;
+  send_at: string;
+  canceled_at: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export type EmailSendId = `snd_${string}`;
+
+export type EmailSendMessage = {
+  id: EmailId;
+  user_id: UserId | null;
+  status: string;
+  attempts: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  sent_at: string | null;
+};
 
 export type EmailSendRecipients = {
   estimated: number;
@@ -164,6 +189,34 @@ export type EmailSendRecipients = {
   sent: number;
   failed: number;
   skipped: number;
+};
+
+export type EmailTemplate = {
+  id: EmailTemplateId;
+  key: string;
+  name: string;
+  description: string | null;
+  subject: string;
+  text: string;
+  html: string | null;
+  variables: string[];
+  topic_only: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EmailTemplateId = `tpl_${string}`;
+
+export type EmailTemplateSummary = {
+  id: EmailTemplateId;
+  key: string;
+  name: string;
+  description: string | null;
+  subject: string;
+  variables: string[];
+  topic_only: boolean;
+  created_at: string;
+  updated_at: string;
 };
 
 export type EmailTopic = {
@@ -179,6 +232,8 @@ export type EmailTopic = {
 
 export type EmailTopicId = `tpc_${string}`;
 
+export type EmailVariables = Record<string, unknown>;
+
 export type OrganizationId = `org_${string}`;
 
 export type RequestId = `req_${string}`;
@@ -186,9 +241,12 @@ export type RequestId = `req_${string}`;
 export type SendEmailRequest = {
   user_ids?: UserId[] | null;
   topic?: string | null;
-  subject: string;
-  text: string;
+  template?: string | null;
+  subject?: string | null;
+  text?: string | null;
   html?: string | null;
+  variables?: EmailVariables | null;
+  send_at?: string | null;
   reply_to?: string | null;
 };
 
@@ -199,6 +257,14 @@ export type TopicSubscriber = {
   changed_by: string;
   created_at: string;
   updated_at: string;
+};
+
+export type UpdateTemplateRequest = {
+  name?: string | null;
+  description?: string | null;
+  subject?: string | null;
+  text?: string | null;
+  html?: string | null;
 };
 
 export type UpdateTopicRequest = {

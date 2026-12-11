@@ -647,10 +647,13 @@ final class EmailSend {
     required this.id,
     required this.topic,
     required this.userIds,
+    required this.template,
     required this.subject,
     required this.status,
     required this.error,
     required this.recipients,
+    required this.sendAt,
+    required this.canceledAt,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -660,10 +663,13 @@ final class EmailSend {
         id: json['id'] as String,
         topic: json['topic'] as String?,
         userIds: json['user_ids'] == null ? null : (json['user_ids'] as List<Object?>).map((e) => e as String).toList(),
+        template: json['template'] as String?,
         subject: json['subject'] as String,
         status: json['status'] as String,
         error: json['error'] as String?,
         recipients: EmailSendRecipients.fromJson(json['recipients'] as Map<String, Object?>),
+        sendAt: DateTime.parse(json['send_at'] as String),
+        canceledAt: json['canceled_at'] == null ? null : DateTime.parse(json['canceled_at'] as String),
         createdAt: DateTime.parse(json['created_at'] as String),
         updatedAt: DateTime.parse(json['updated_at'] as String),
       );
@@ -674,6 +680,8 @@ final class EmailSend {
 
   final List<String>? userIds;
 
+  final String? template;
+
   final String subject;
 
   final String status;
@@ -681,6 +689,10 @@ final class EmailSend {
   final String? error;
 
   final EmailSendRecipients recipients;
+
+  final DateTime sendAt;
+
+  final DateTime? canceledAt;
 
   final DateTime createdAt;
 
@@ -692,10 +704,13 @@ final class EmailSend {
       id == other.id &&
       topic == other.topic &&
       jsonEquals(userIds, other.userIds) &&
+      template == other.template &&
       subject == other.subject &&
       status == other.status &&
       error == other.error &&
       recipients == other.recipients &&
+      sendAt.microsecondsSinceEpoch == other.sendAt.microsecondsSinceEpoch &&
+      canceledAt?.microsecondsSinceEpoch == other.canceledAt?.microsecondsSinceEpoch &&
       createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
       updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
 
@@ -704,12 +719,80 @@ final class EmailSend {
         id,
         topic,
         jsonHash(userIds),
+        template,
         subject,
         status,
         error,
         recipients,
+        sendAt.microsecondsSinceEpoch,
+        canceledAt?.microsecondsSinceEpoch,
         createdAt.microsecondsSinceEpoch,
         updatedAt.microsecondsSinceEpoch,
+      ]);
+}
+
+final class EmailSendMessage {
+  const EmailSendMessage({
+    required this.id,
+    required this.userId,
+    required this.status,
+    required this.attempts,
+    required this.error,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.sentAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory EmailSendMessage.fromJson(Map<String, Object?> json) => EmailSendMessage(
+        id: json['id'] as String,
+        userId: json['user_id'] as String?,
+        status: json['status'] as String,
+        attempts: json['attempts'] as int,
+        error: json['error'] as String?,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+        sentAt: json['sent_at'] == null ? null : DateTime.parse(json['sent_at'] as String),
+      );
+
+  final String id;
+
+  final String? userId;
+
+  final String status;
+
+  final int attempts;
+
+  final String? error;
+
+  final DateTime createdAt;
+
+  final DateTime updatedAt;
+
+  final DateTime? sentAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmailSendMessage &&
+      id == other.id &&
+      userId == other.userId &&
+      status == other.status &&
+      attempts == other.attempts &&
+      error == other.error &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch &&
+      sentAt?.microsecondsSinceEpoch == other.sentAt?.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        userId,
+        status,
+        attempts,
+        error,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+        sentAt?.microsecondsSinceEpoch,
       ]);
 }
 
@@ -757,6 +840,160 @@ final class EmailSendRecipients {
         sent,
         failed,
         skipped,
+      ]);
+}
+
+final class EmailTemplate {
+  const EmailTemplate({
+    required this.id,
+    required this.key,
+    required this.name,
+    required this.description,
+    required this.subject,
+    required this.text,
+    required this.html,
+    required this.variables,
+    required this.topicOnly,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory EmailTemplate.fromJson(Map<String, Object?> json) => EmailTemplate(
+        id: json['id'] as String,
+        key: json['key'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String?,
+        subject: json['subject'] as String,
+        text: json['text'] as String,
+        html: json['html'] as String?,
+        variables: (json['variables'] as List<Object?>).map((e) => e as String).toList(),
+        topicOnly: json['topic_only'] as bool,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+      );
+
+  final String id;
+
+  final String key;
+
+  final String name;
+
+  final String? description;
+
+  final String subject;
+
+  final String text;
+
+  final String? html;
+
+  final List<String> variables;
+
+  final bool topicOnly;
+
+  final DateTime createdAt;
+
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmailTemplate &&
+      id == other.id &&
+      key == other.key &&
+      name == other.name &&
+      description == other.description &&
+      subject == other.subject &&
+      text == other.text &&
+      html == other.html &&
+      jsonEquals(variables, other.variables) &&
+      topicOnly == other.topicOnly &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        key,
+        name,
+        description,
+        subject,
+        text,
+        html,
+        jsonHash(variables),
+        topicOnly,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
+      ]);
+}
+
+final class EmailTemplateSummary {
+  const EmailTemplateSummary({
+    required this.id,
+    required this.key,
+    required this.name,
+    required this.description,
+    required this.subject,
+    required this.variables,
+    required this.topicOnly,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory EmailTemplateSummary.fromJson(Map<String, Object?> json) => EmailTemplateSummary(
+        id: json['id'] as String,
+        key: json['key'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String?,
+        subject: json['subject'] as String,
+        variables: (json['variables'] as List<Object?>).map((e) => e as String).toList(),
+        topicOnly: json['topic_only'] as bool,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        updatedAt: DateTime.parse(json['updated_at'] as String),
+      );
+
+  final String id;
+
+  final String key;
+
+  final String name;
+
+  final String? description;
+
+  final String subject;
+
+  final List<String> variables;
+
+  final bool topicOnly;
+
+  final DateTime createdAt;
+
+  final DateTime updatedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EmailTemplateSummary &&
+      id == other.id &&
+      key == other.key &&
+      name == other.name &&
+      description == other.description &&
+      subject == other.subject &&
+      jsonEquals(variables, other.variables) &&
+      topicOnly == other.topicOnly &&
+      createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
+      updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        key,
+        name,
+        description,
+        subject,
+        jsonHash(variables),
+        topicOnly,
+        createdAt.microsecondsSinceEpoch,
+        updatedAt.microsecondsSinceEpoch,
       ]);
 }
 

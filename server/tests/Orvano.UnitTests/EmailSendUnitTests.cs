@@ -117,9 +117,8 @@ public sealed class EmailSendUnitTests
         Assert.NotEqual(one, two);
     }
 
-    private static SendRecord Send(string? topic, string text, string? html) =>
-        new(EmailSendId.New(), topic is null ? null : EmailTopicId.New(), topic, null, "Hi", text, html, null, 1, true, null, 0, null,
-            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    private static (bool Topic, SendContentRecord Content) Send(string? topic, string text, string? html) =>
+        (topic is not null, new SendContentRecord("Hi", text, html, new Dictionary<string, string>()));
 
     private static readonly Dictionary<string, string> Values = new(StringComparer.Ordinal)
     {
@@ -129,11 +128,14 @@ public sealed class EmailSendUnitTests
         ["unsubscribe_url"] = "https://orvano.test/console/unsubscribe/#token=abc",
     };
 
+    private static Orvano.Modules.Email.Messages.RenderedEmail Render((bool Topic, SendContentRecord Content) send) =>
+        SendContent.Render(send.Topic, send.Content, Values);
+
     // covers: AC-18
     [Fact]
     public void A_topic_send_gets_the_footer_in_both_parts_and_the_HTML_one_goes_before_the_body_end()
     {
-        var email = SendContent.Render(Send("news", "Fresh bread.", "<html><body><p>Fresh bread.</p></body></html>"), Values);
+        var email = Render(Send("news", "Fresh bread.", "<html><body><p>Fresh bread.</p></body></html>"));
 
         Assert.StartsWith("Fresh bread.", email.Text, StringComparison.Ordinal);
         Assert.Contains("You get this email because you subscribed to Bakery news.", email.Text, StringComparison.Ordinal);
@@ -147,7 +149,7 @@ public sealed class EmailSendUnitTests
     [Fact]
     public void A_part_that_places_the_unsubscribe_url_itself_gets_no_footer()
     {
-        var email = SendContent.Render(Send("news", "Leave: {{ unsubscribe_url }}", "<p>Fresh bread.</p>"), Values);
+        var email = Render(Send("news", "Leave: {{ unsubscribe_url }}", "<p>Fresh bread.</p>"));
 
         Assert.Equal("Leave: https://orvano.test/console/unsubscribe/#token=abc", email.Text);
         Assert.EndsWith("Unsubscribe</a></p>", email.Html, StringComparison.Ordinal);
@@ -157,19 +159,17 @@ public sealed class EmailSendUnitTests
     [Fact]
     public void A_user_send_gets_no_footer_and_a_text_only_send_renders_no_HTML()
     {
-        var email = SendContent.Render(Send(null, "Hi {{email}}", null), Values);
+        var email = Render(Send(null, "Hi {{email}}", null));
 
         Assert.Equal("Hi ada@example.com", email.Text);
         Assert.Equal("", email.Html);
     }
 
-    // covers: AC-11
+    // covers: AC-11 (spec 0054), widened by spec 0056 AC-7: a custom name is a variable now; a topic only one is still refused in a user send.
     [Theory]
     [InlineData(false, "{{ unsubscribe_url }}", "works only in a topic send")]
     [InlineData(false, "{{ topic_name }}", "works only in a topic send")]
-    [InlineData(true, "{{ first_name }}", "is not a variable of a send")]
-    [InlineData(false, "{{ first_name }}", "is not a variable of a send")]
-    public void An_unknown_or_topic_only_variable_is_refused_on_its_field(bool topic, string text, string detail)
+    public void A_topic_only_variable_is_refused_on_its_field_in_a_user_send(bool topic, string text, string detail)
     {
         var errors = new List<FieldError>();
         SendContent.Check("Hi", text, null, null, topic, errors, out _);
@@ -177,6 +177,18 @@ public sealed class EmailSendUnitTests
         var error = Assert.Single(errors);
         Assert.Equal(("text", "unknown_variable"), (error.Field, error.Code));
         Assert.Contains(detail, error.Detail, StringComparison.Ordinal);
+    }
+
+    // covers: spec 0056 AC-7, a custom name passes the content check; its value is checked by SendVariables.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_custom_variable_passes_the_content_check(bool topic)
+    {
+        var errors = new List<FieldError>();
+        SendContent.Check("Hi", "{{ first_name }}", null, null, topic, errors, out _);
+
+        Assert.Empty(errors);
     }
 
     // covers: AC-10

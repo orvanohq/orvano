@@ -15,6 +15,7 @@ import { BucketService } from "./services/bucket.ts";
 import { CliLoginService } from "./services/cli-login.ts";
 import { EmailMessageService } from "./services/email-message.ts";
 import { EmailSendService } from "./services/email-send.ts";
+import { EmailTemplateService } from "./services/email-template.ts";
 import { EmailTopicService } from "./services/email-topic.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { MemberService } from "./services/member.ts";
@@ -49,6 +50,7 @@ export * from "./services/bucket.ts";
 export * from "./services/cli-login.ts";
 export * from "./services/email-message.ts";
 export * from "./services/email-send.ts";
+export * from "./services/email-template.ts";
 export * from "./services/email-topic.ts";
 export * from "./services/invitation.ts";
 export * from "./services/member.ts";
@@ -93,6 +95,7 @@ export type ManagementServices = {
   readonly projectSmtpSettings: ProjectSmtpSettingsService;
   readonly emailSend: EmailSendService;
   readonly smtpSettings: SmtpSettingsService;
+  readonly emailTemplate: EmailTemplateService;
   readonly emailTopic: EmailTopicService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
@@ -131,6 +134,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     projectSmtpSettings: new ProjectSmtpSettingsService(transport),
     emailSend: new EmailSendService(transport),
     smtpSettings: new SmtpSettingsService(transport),
+    emailTemplate: new EmailTemplateService(transport),
     emailTopic: new EmailTopicService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),

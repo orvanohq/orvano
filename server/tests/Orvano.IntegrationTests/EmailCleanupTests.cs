@@ -8,12 +8,12 @@ using static Orvano.IntegrationTests.TenancyTestHelpers;
 
 namespace Orvano.IntegrationTests;
 
-/// <summary>A deleted project takes its topics, subscriptions, sends and project SMTP settings; the trim takes old sends (spec 0054, AC-25).</summary>
+/// <summary>A deleted project takes its topics, subscriptions, sends and project SMTP settings; the trim takes old sends (spec 0054, AC-25); spec 0056 adds templates (AC-18).</summary>
 public sealed class EmailCleanupTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static readonly string[] Tables = ["email.topics", "email.topic_subscriptions", "email.sends", "email.messages", "email.project_smtp_settings"];
+    private static readonly string[] Tables = ["email.topics", "email.topic_subscriptions", "email.sends", "email.messages", "email.project_smtp_settings", "email.templates"];
 
     private static async Task<EmailProject> FillAsync(HttpClient client, TestSession admin, string name)
     {
@@ -24,6 +24,8 @@ public sealed class EmailCleanupTests(PostgresFixture postgres) : IClassFixture<
         var (ada, _) = await client.NewUserAsync(project, Cancel);
         await client.AddSubscriberAsync(project, "news", ada, Cancel);
         await client.SendEmailAsync(project, new { user_ids = new[] { ada }, subject = "Hi", text = "Hi" }, Cancel);
+        await JsonAsync(await client.SendAsync(project.Key(HttpMethod.Post, "/v1/templates", new { key = "welcome", name = "Welcome", subject = "Hi", text = "Hi" }), Cancel),
+            HttpStatusCode.Created, Cancel);
         return project;
     }
 
@@ -66,7 +68,7 @@ public sealed class EmailCleanupTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(2L, await ScalarAsync<long>(owner, "SELECT count(*) FROM email.messages", Cancel));
 
         // Only the older send is past the 30 day retention.
-        await ExecuteAsync(owner, "UPDATE email.sends SET created_at = now() - interval '31 days' WHERE topic_id IS NULL", Cancel);
+        await ExecuteAsync(owner, "UPDATE email.sends SET created_at = now() - interval '31 days', send_at = now() - interval '31 days' WHERE topic_id IS NULL", Cancel);
         await ExecuteAsync(owner, "UPDATE email.messages SET created_at = now() - interval '31 days' WHERE send_id IN (SELECT id FROM email.sends WHERE topic_id IS NULL)", Cancel);
         await host.EnqueueJobAsync(EmailJobs.TrimMessages, NoPayload.Value, Cancel);
         await host.Jobs().RunJobsOnceAsync(Cancel);

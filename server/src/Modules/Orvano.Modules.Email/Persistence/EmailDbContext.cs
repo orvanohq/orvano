@@ -8,7 +8,8 @@ namespace Orvano.Modules.Email.Persistence;
 /// The <c>email</c> schema (spec 0017, "Data model"; spec 0054 adds topics, subscriptions, sends and project SMTP
 /// settings). The module reads and writes it with plain Npgsql (<see cref="EmailSql"/>); this context describes the
 /// tables for the one baseline migration. Every table with a <c>project_id</c> takes the project wall;
-/// <c>smtp_settings</c> and <c>account_messages</c> are instance data.
+/// <c>smtp_settings</c> and <c>account_messages</c> are instance data. Spec 0056 adds <c>templates</c> and the
+/// scheduling columns of <c>sends</c>.
 /// </summary>
 internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) : OrvanoDbContext(options)
 {
@@ -29,6 +30,8 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
     public DbSet<SendRow> Sends => Set<SendRow>();
 
     public DbSet<ProjectSmtpSettingsRow> ProjectSmtpSettings => Set<ProjectSmtpSettingsRow>();
+
+    public DbSet<AppTemplateRow> Templates => Set<AppTemplateRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -163,6 +166,10 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
                 table.HasCheckConstraint("ck_sends_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");
                 table.HasCheckConstraint("ck_sends_counts", "estimated >= 0 AND skipped >= 0");
                 table.HasCheckConstraint("ck_sends_error", "error IS NULL OR char_length(error) <= 1000");
+                table.HasCheckConstraint("ck_sends_template_key", "template_key IS NULL OR template_key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+                table.HasCheckConstraint("ck_sends_variables", "variables IS NULL OR jsonb_typeof(variables) = 'object'");
+                table.HasCheckConstraint("ck_sends_dispatch_or_cancel", "NOT (dispatched_at IS NOT NULL AND canceled_at IS NOT NULL)");
+                table.HasCheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account')");
             });
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).ValueGeneratedNever();
@@ -170,10 +177,13 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
             entity.Property(s => s.Text).IsRequired();
             entity.Property(s => s.Expanded).HasDefaultValue(false);
             entity.Property(s => s.Skipped).HasDefaultValue(0);
+            entity.Property(s => s.Variables).HasColumnType("jsonb");
+            entity.Property(s => s.CreatedByType).IsRequired();
             entity.HasIndex(s => new { s.ProjectId, s.CreatedAt, s.Id })
                 .IsDescending(false, true, true)
                 .HasDatabaseName("ix_sends_project_id_created_at_id");
-            entity.HasIndex(s => s.CreatedAt).HasDatabaseName("ix_sends_created_at");
+            entity.HasIndex(s => new { s.ProjectId, s.SendAt }).HasDatabaseName("ix_sends_project_id_send_at");
+            entity.HasIndex(s => s.SendAt).HasDatabaseName("ix_sends_send_at");
             entity.HasOne<TopicRow>().WithMany().HasForeignKey(s => s.TopicId).OnDelete(DeleteBehavior.SetNull);
         });
 
@@ -195,7 +205,30 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
             entity.Property(s => s.Security).IsRequired();
             entity.Property(s => s.FromAddress).IsRequired();
         });
+
+        ConfigureTemplates(modelBuilder);
     }
+
+    private static void ConfigureTemplates(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<AppTemplateRow>(entity =>
+        {
+            entity.ToTable("templates", table =>
+            {
+                table.HasCheckConstraint("ck_templates_key", "key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+                table.HasCheckConstraint("ck_templates_name", "char_length(name) BETWEEN 1 AND 100");
+                table.HasCheckConstraint("ck_templates_description", "description IS NULL OR char_length(description) <= 500");
+                table.HasCheckConstraint("ck_templates_subject", "char_length(subject) BETWEEN 1 AND 200");
+                table.HasCheckConstraint("ck_templates_text", "char_length(text) BETWEEN 1 AND 50000");
+                table.HasCheckConstraint("ck_templates_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");
+            });
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Id).ValueGeneratedNever();
+            entity.Property(t => t.Key).IsRequired();
+            entity.Property(t => t.Name).IsRequired();
+            entity.Property(t => t.Subject).IsRequired();
+            entity.Property(t => t.Text).IsRequired();
+            entity.HasIndex(t => new { t.ProjectId, t.Key }).IsUnique().HasDatabaseName("ux_templates_project_id_key");
+        });
 
     private static string KindCheck(string column) => $"{column} IN ('verification', 'magic_link', 'passcode', 'password_reset')";
 }
@@ -343,6 +376,50 @@ internal sealed class SendRow
     public int Skipped { get; set; }
 
     public string? Error { get; set; }
+
+    /// <summary>The template's key when the send used one (spec 0056); the content is a copy.</summary>
+    public string? TemplateKey { get; set; }
+
+    /// <summary>The send's custom variable values (spec 0056): a JSON object of strings, only the names the content uses.</summary>
+    public string? Variables { get; set; }
+
+    /// <summary>When the send goes out: its <c>created_at</c> for a send now (spec 0056).</summary>
+    public DateTimeOffset SendAt { get; set; }
+
+    /// <summary>When the dispatch check passed (spec 0056, AC-11).</summary>
+    public DateTimeOffset? DispatchedAt { get; set; }
+
+    /// <summary>When the send was canceled (spec 0056, AC-13).</summary>
+    public DateTimeOffset? CanceledAt { get; set; }
+
+    /// <summary><c>api_key</c> or <c>account</c>: who made it, checked again at dispatch.</summary>
+    public required string CreatedByType { get; set; }
+
+    public Guid CreatedById { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>One of a project's app email templates (spec 0056), in <c>email.templates</c>.</summary>
+internal sealed class AppTemplateRow
+{
+    public Guid Id { get; set; }
+
+    public Guid ProjectId { get; set; }
+
+    public required string Key { get; set; }
+
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public required string Subject { get; set; }
+
+    public required string Text { get; set; }
+
+    public string? Html { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

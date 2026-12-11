@@ -67,13 +67,13 @@ export class EmailSendService {
   }
 
   /**
-   * Send an email to some of the project's users or to a topic's subscribers. It is queued; each email goes out in the background.
+   * Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.topic_not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.not_found`, `project.required`.
    */
   create(
-    body: SendEmailRequest,
+    body: SendEmailRequest = {},
     options: WriteOptions & { project: ProjectId },
   ): Promise<EmailSend> {
     return this.#transport.request<EmailSend>(
@@ -118,6 +118,32 @@ export class EmailSendService {
       options,
     );
   }
+
+  /**
+   * Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.not_found`, `project.required`.
+   */
+  cancel(
+    sendId: string,
+    options: WriteOptions & { project: ProjectId },
+  ): Promise<EmailSend> {
+    return this.#transport.request<EmailSend>(
+      {
+        operation: "email_send.cancel",
+        method: "POST",
+        path: `/v1/email/sends/${encodeURIComponent(sendId)}/cancel`,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
 }
 
 /** Dry runs of the `email_send` changes: nothing is changed, each answers a `DryRunResult`. */
@@ -129,13 +155,13 @@ export class EmailSendDryRun {
   }
 
   /**
-   * Send an email to some of the project's users or to a topic's subscribers. It is queued; each email goes out in the background.
+   * Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.topic_not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.not_found`, `project.required`.
    */
   create(
-    body: SendEmailRequest,
+    body: SendEmailRequest = {},
     options: CallOptions & { project: ProjectId },
   ): Promise<DryRunResult<EmailSend>> {
     return this.#transport.request<DryRunResult<EmailSend>>(
@@ -144,6 +170,32 @@ export class EmailSendDryRun {
         method: "POST",
         path: "/v1/email/sends",
         body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.not_found`, `project.required`.
+   */
+  cancel(
+    sendId: string,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<EmailSend>> {
+    return this.#transport.request<DryRunResult<EmailSend>>(
+      {
+        operation: "email_send.cancel",
+        method: "POST",
+        path: `/v1/email/sends/${encodeURIComponent(sendId)}/cancel`,
         authenticated: true,
         projectScope: "required",
         project: options.project,

@@ -56,7 +56,7 @@ internal static class EmailMessageEndpoints
         messages.MapGet("", ListAsync)
             .RequiresRole(ApiRole.Viewer)
             .WithName("email_message.list")
-            .WithSummary("List the project's emails, newest first, with their status and the last SMTP error. Filter by source (auth or send) or send. Records are kept 30 days.")
+            .WithSummary("List the project's emails, newest first, with their status and the last SMTP error. Filter by status, source (auth or send), send or user. Records are kept 30 days.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
     }
 
@@ -68,6 +68,8 @@ internal static class EmailMessageEndpoints
         [FromQuery(Name = "send_id")] string? sendId,
         [System.ComponentModel.Description("auth for auth emails, send for emails the app sent.")]
         [FromQuery(Name = "source")] string? source,
+        [System.ComponentModel.Description("Only the emails to this end user (usr_).")]
+        [FromQuery(Name = "user_id")] string? userId,
         ITenantContext tenant,
         NpgsqlDataSource database,
         CancellationToken cancellationToken)
@@ -93,6 +95,19 @@ internal static class EmailMessageEndpoints
             else
             {
                 errors.Add(new FieldError("query", "send_id", "invalid_format", "send_id is a send's ID, snd_ and 26 characters."));
+            }
+        }
+
+        UserId? user = null;
+        if (userId is not null)
+        {
+            if (UserId.TryParse(userId, null, out var parsedUser))
+            {
+                user = parsedUser;
+            }
+            else
+            {
+                errors.Add(new FieldError("query", "user_id", "invalid_format", "user_id is a user's ID, usr_ and 26 characters."));
             }
         }
 
@@ -124,7 +139,7 @@ internal static class EmailMessageEndpoints
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await EmailSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var rows = await EmailMessageStore.ListAsync(connection, transaction, projectId, status, kind, before, page.Limit + 1, cancellationToken, send, source)
+        var rows = await EmailMessageStore.ListAsync(connection, transaction, projectId, status, kind, before, page.Limit + 1, cancellationToken, send, source, user)
             .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(page.ToPage([.. rows.Select(EmailMessageBody.From)], m => [m.CreatedAt, m.Id.ToString()]));

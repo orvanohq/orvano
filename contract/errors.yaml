@@ -726,6 +726,13 @@ errors:
     default_hint: "Wait until the time in the detail, or ask your admin to raise Email:Sending:DailyRecipientLimit."
     docs_path: "/docs/email/sending/"
     type: "https://orvano.dev/errors/email.send_limit_reached"
+  - code: "email.send_not_cancelable"
+    status: 409
+    title: "The send already went out"
+    description: "The send has started (its emails are being made or sent) or has ended, so it can no longer be canceled."
+    default_hint: "Only a send that has not started can be canceled."
+    docs_path: "/docs/email/scheduling/"
+    type: "https://orvano.dev/errors/email.send_not_cancelable"
   - code: "email.send_not_found"
     status: 404
     title: "No such send"
@@ -747,12 +754,26 @@ errors:
     default_hint: "Only the user can subscribe again, from your app."
     docs_path: "/docs/email/topics/"
     type: "https://orvano.dev/errors/email.subscriber_opted_out"
+  - code: "email.template_exists"
+    status: 409
+    title: "That template key is taken"
+    description: "The project already has an email template with this key."
+    default_hint: "Pick another key, or update the existing template."
+    docs_path: "/docs/email/templates/"
+    type: "https://orvano.dev/errors/email.template_exists"
+  - code: "email.template_limit_reached"
+    status: 409
+    title: "Too many templates"
+    description: "The project has as many email templates as the instance allows."
+    default_hint: "Delete a template you no longer use, or ask your admin to raise Email:Templates:MaxPerProject."
+    docs_path: "/docs/email/templates/"
+    type: "https://orvano.dev/errors/email.template_limit_reached"
   - code: "email.template_not_found"
     status: 404
     title: "No such email template"
-    description: "The kind is not one of the four auth emails."
-    default_hint: "Use verification, magic_link, passcode or password_reset."
-    docs_path: "/docs/start/email/"
+    description: "The project has no app email template with this key, or the kind is not one of the four auth emails."
+    default_hint: "List the project's templates, or for an auth email use verification, magic_link, passcode or password_reset."
+    docs_path: "/docs/email/templates/"
     type: "https://orvano.dev/errors/email.template_not_found"
   - code: "email.topic_exists"
     status: 409

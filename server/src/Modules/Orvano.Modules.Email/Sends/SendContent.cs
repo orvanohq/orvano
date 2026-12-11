@@ -1,3 +1,4 @@
+using Orvano.Modules.Email.AppTemplates;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Smtp;
 using Orvano.Modules.Email.Templates;
@@ -6,58 +7,24 @@ using Orvano.Wire.Errors;
 namespace Orvano.Modules.Email.Sends;
 
 /// <summary>
-/// The content rules of a send (spec 0054, AC-10 and AC-11): sizes, a one line subject, and only the send's variables:
-/// <c>app_name</c> and <c>email</c> always, <c>topic_name</c> and <c>unsubscribe_url</c> in a topic send.
+/// The content rules of a send (spec 0054, AC-10 and AC-11, widened by spec 0056, AC-5 to AC-7): sizes, a one line
+/// subject, the built in variables (<c>topic_name</c> and <c>unsubscribe_url</c> only in a topic send) and custom
+/// variables, whose values come from the send's <c>variables</c>.
 /// </summary>
 internal static class SendContent
 {
-    public const int MaxSubject = 200;
-    public const int MaxText = 50_000;
-    public const int MaxHtml = 100_000;
-
-    private static readonly string[] UserVariables = ["app_name", "email"];
-    private static readonly string[] TopicVariables = ["app_name", "email", "topic_name", "unsubscribe_url"];
-
-    /// <summary>Checks the four content fields; adds one error per bad field.</summary>
+    /// <summary>Checks inline content and the reply to address; adds one error per bad field.</summary>
     public static void Check(string? subject, string? text, string? html, string? replyTo, bool topic, List<FieldError> errors, out string? checkedReplyTo)
     {
         ArgumentNullException.ThrowIfNull(errors);
+        AppTemplateRules.CheckContent(subject, text, html, topicAllowed: topic, errors);
+        CheckReplyTo(replyTo, errors, out checkedReplyTo);
+    }
+
+    public static void CheckReplyTo(string? replyTo, List<FieldError> errors, out string? checkedReplyTo)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
         checkedReplyTo = null;
-        var names = topic ? TopicVariables : UserVariables;
-        if (subject is null || subject.Length is < 1 or > MaxSubject)
-        {
-            errors.Add(new FieldError("body", "subject", "invalid_length", $"The subject must be 1 to {MaxSubject} characters."));
-        }
-        else if (subject.Contains('\r', StringComparison.Ordinal) || subject.Contains('\n', StringComparison.Ordinal))
-        {
-            errors.Add(new FieldError("body", "subject", "invalid_format", "The subject must be one line, with no line break."));
-        }
-        else
-        {
-            CheckVariables("subject", subject, names, topic, errors);
-        }
-
-        if (text is null || text.Length is < 1 or > MaxText)
-        {
-            errors.Add(new FieldError("body", "text", "invalid_length", $"The text must be 1 to {MaxText:N0} characters."));
-        }
-        else
-        {
-            CheckVariables("text", text, names, topic, errors);
-        }
-
-        if (html is not null)
-        {
-            if (html.Length is < 1 or > MaxHtml)
-            {
-                errors.Add(new FieldError("body", "html", "invalid_length", $"The HTML must be 1 to {MaxHtml:N0} characters, or left out."));
-            }
-            else
-            {
-                CheckVariables("html", html, names, topic, errors);
-            }
-        }
-
         if (replyTo is not null)
         {
             if (EmailAddressRule.TryCheck(replyTo, out var address, out var reason))
@@ -71,20 +38,6 @@ internal static class SendContent
         }
     }
 
-    private static void CheckVariables(string field, string value, string[] names, bool topic, List<FieldError> errors)
-    {
-        var unknown = TemplateRules.Placeholder().Matches(value).Select(m => m.Groups[1].Value).FirstOrDefault(n => !names.Contains(n));
-        if (unknown is null)
-        {
-            return;
-        }
-
-        var hint = !topic && TopicVariables.Contains(unknown)
-            ? $"{{{{{unknown}}}}} works only in a topic send."
-            : $"{{{{{unknown}}}}} is not a variable of a send. Use {string.Join(", ", names.Select(n => $"{{{{{n}}}}}"))}.";
-        errors.Add(new FieldError("body", field, "unknown_variable", hint));
-    }
-
     /// <summary>The text footer of a topic send (AC-18), added when the text lacks <c>{{unsubscribe_url}}</c>.</summary>
     public const string TextFooter = "\n\n--\nYou get this email because you subscribed to {{topic_name}}.\nUnsubscribe: {{unsubscribe_url}}\n";
 
@@ -94,30 +47,38 @@ internal static class SendContent
         + "<a href=\"{{unsubscribe_url}}\" style=\"color:#6b7280\">Unsubscribe</a></p>";
 
     /// <summary>
-    /// Renders the send for one recipient. A topic send gets the footer in each part that does not already hold
-    /// <c>{{unsubscribe_url}}</c>; in HTML it goes before the last <c>&lt;/body&gt;</c>, else at the end. A send without
-    /// HTML renders an empty HTML part, which the builder leaves out.
+    /// Renders the send for one recipient in one pass (spec 0056, AC-8). A topic send gets the footer in each part that
+    /// does not already hold <c>{{unsubscribe_url}}</c>; in HTML it goes before the last <c>&lt;/body&gt;</c>, else at the
+    /// end. A send without HTML renders an empty HTML part, which the builder leaves out. The built in values win over
+    /// the send's own, which never hold a built in name.
     /// </summary>
-    public static RenderedEmail Render(SendRecord send, IReadOnlyDictionary<string, string> values)
+    public static RenderedEmail Render(bool topicSend, SendContentRecord content, IReadOnlyDictionary<string, string> builtIns)
     {
-        ArgumentNullException.ThrowIfNull(send);
-        var text = send.Text;
-        var html = send.Html ?? "";
-        if (send.IsTopicSend)
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(builtIns);
+        var text = content.Text;
+        var html = content.Html ?? "";
+        if (topicSend)
         {
             if (!HasUnsubscribe(text))
             {
                 text += TextFooter;
             }
 
-            if (send.Html is not null && !HasUnsubscribe(html))
+            if (content.Html is not null && !HasUnsubscribe(html))
             {
                 var end = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
                 html = end >= 0 ? html.Insert(end, HtmlFooter) : html + HtmlFooter;
             }
         }
 
-        return TemplateRenderer.Render(send.Subject, html, text, values);
+        var values = new Dictionary<string, string>(content.Variables, StringComparer.Ordinal);
+        foreach (var (name, value) in builtIns)
+        {
+            values[name] = value;
+        }
+
+        return TemplateRenderer.Render(content.Subject, html, text, values);
     }
 
     private static bool HasUnsubscribe(string part) =>

@@ -12,6 +12,7 @@ import '../client/services/upload.dart';
 import 'services/agent_token.dart';
 import 'services/api_key.dart';
 import 'services/email.dart';
+import 'services/template.dart';
 import 'services/topic.dart';
 import 'services/transaction.dart';
 import 'services/user.dart';
@@ -29,6 +30,7 @@ export 'models.dart';
 export 'services/agent_token.dart';
 export 'services/api_key.dart';
 export 'services/email.dart';
+export 'services/template.dart';
 export 'services/topic.dart';
 export 'services/transaction.dart';
 export 'services/user.dart';
@@ -48,6 +50,7 @@ base class ServerServices {
         email = EmailServerService(transport),
         file = FileService(transport),
         upload = UploadService(transport),
+        template = TemplateServerService(transport),
         topic = TopicServerService(transport),
         user = UserServerService(transport);
 
@@ -72,6 +75,8 @@ base class ServerServices {
   final FileService file;
 
   final UploadService upload;
+
+  final TemplateServerService template;
 
   final TopicServerService topic;
 

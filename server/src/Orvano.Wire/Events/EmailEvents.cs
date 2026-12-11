@@ -159,7 +159,9 @@ public sealed record TopicSubscriptionChanged(ProjectId ProjectId, EmailTopicId 
 /// <param name="Topic">The topic's key for a topic send, else <see langword="null"/>.</param>
 /// <param name="UserCount">How many users a user send names, else <see langword="null"/>.</param>
 /// <param name="Estimated">How many recipients the send was counted as against the daily limit.</param>
-public sealed record EmailSendCreated(ProjectId ProjectId, EmailSendId SendId, string? Topic, int? UserCount, int Estimated)
+/// <param name="Template">The template's key when the send used one, else <see langword="null"/> (spec 0056).</param>
+/// <param name="SendAt">When the send goes out: the moment it was made, or the time it was scheduled for (spec 0056).</param>
+public sealed record EmailSendCreated(ProjectId ProjectId, EmailSendId SendId, string? Topic, int? UserCount, int Estimated, string? Template, DateTimeOffset SendAt)
 {
     /// <summary>The event type and audit action: <c>email_send.created</c>.</summary>
     public const string Type = "email_send.created";
@@ -168,7 +170,7 @@ public sealed record EmailSendCreated(ProjectId ProjectId, EmailSendId SendId, s
     public static EventDefinition<EmailSendCreated> Definition { get; } = new(
         Type,
         "An email was sent to users or a topic",
-        "Sent when a server key or a developer sends an email. It is queued: each recipient's message goes out in the background.",
+        "Sent when a server key or a developer sends an email, now or scheduled for send_at. It is queued: each recipient's message goes out in the background.",
         OrvanoJsonContext.Default.EmailSendCreated);
 }
 
@@ -208,4 +210,65 @@ public sealed record ProjectSmtpSettingsDeleted(ProjectId ProjectId, string Host
         "A project's SMTP settings were removed",
         "Sent when an admin removes the project's own SMTP settings. The project's email then uses the instance's settings.",
         OrvanoJsonContext.Default.ProjectSmtpSettingsDeleted);
+}
+
+// The template and cancel events of spec 0056 ("Events"). None holds an address, a body, a variable value or a token.
+
+/// <summary>The payload of the <c>email_template.created</c>, <c>email_template.updated</c> and <c>email_template.deleted</c> events.</summary>
+/// <param name="ProjectId">The project.</param>
+/// <param name="TemplateId">The template.</param>
+/// <param name="Key">The template's key, such as <c>order-shipped</c>. It never changes.</param>
+/// <param name="Changed">For an update, the names of the fields that changed; empty otherwise.</param>
+public sealed record EmailTemplateChanged(ProjectId ProjectId, EmailTemplateId TemplateId, string Key, IReadOnlyList<string> Changed)
+{
+    /// <summary>The type of a created template.</summary>
+    public const string CreatedType = "email_template.created";
+
+    /// <summary>The type of a changed template.</summary>
+    public const string UpdatedType = "email_template.updated";
+
+    /// <summary>The type of a deleted template.</summary>
+    public const string DeletedType = "email_template.deleted";
+
+    /// <summary><c>email_template.created</c>, registered by the Email module.</summary>
+    public static EventDefinition<EmailTemplateChanged> Created { get; } = new(
+        CreatedType,
+        "An email template was created",
+        "Sent when a server key or a developer creates an app email template that sends can use by its key.",
+        OrvanoJsonContext.Default.EmailTemplateChanged);
+
+    /// <summary><c>email_template.updated</c>, registered by the Email module.</summary>
+    public static EventDefinition<EmailTemplateChanged> Updated { get; } = new(
+        UpdatedType,
+        "An email template was changed",
+        "Sent when a template's name, description, subject, text or HTML changes. changed names the fields. Sends already made keep their copy.",
+        OrvanoJsonContext.Default.EmailTemplateChanged);
+
+    /// <summary><c>email_template.deleted</c>, registered by the Email module.</summary>
+    public static EventDefinition<EmailTemplateChanged> Deleted { get; } = new(
+        DeletedType,
+        "An email template was deleted",
+        "Sent when a template is deleted. Sends already made with it still go out with their copy.",
+        OrvanoJsonContext.Default.EmailTemplateChanged);
+}
+
+/// <summary>The payload of the <c>email_send.canceled</c> event.</summary>
+/// <param name="ProjectId">The project.</param>
+/// <param name="SendId">The send.</param>
+/// <param name="Reason">
+/// Why: <c>caller</c> (a key or a member canceled it), <c>creator_lost_access</c> (its key was revoked or its member can no
+/// longer send), <c>limit_reached</c> (its topic grew past the daily limit), <c>too_late</c> (it could not start within 24
+/// hours of its time) or <c>dispatch_failed</c> (it could not be started).
+/// </param>
+public sealed record EmailSendCanceled(ProjectId ProjectId, EmailSendId SendId, string Reason)
+{
+    /// <summary>The event type and audit action: <c>email_send.canceled</c>.</summary>
+    public const string Type = "email_send.canceled";
+
+    /// <summary>The event's definition, registered by the Email module.</summary>
+    public static EventDefinition<EmailSendCanceled> Definition { get; } = new(
+        Type,
+        "A send was canceled before it went out",
+        "Sent when a scheduled or queued send is canceled before any email of it is made: by a caller, or by Orvano when its time comes and its creator may no longer send, the daily limit is reached, or it cannot start. reason says which.",
+        OrvanoJsonContext.Default.EmailSendCanceled);
 }
