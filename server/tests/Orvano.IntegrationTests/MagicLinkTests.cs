@@ -177,7 +177,7 @@ public sealed class MagicLinkTests(PostgresFixture postgres, MailpitFixture mail
     [Fact]
     public async Task Every_unknown_link_counts_and_the_61st_answers_429()
     {
-        var (host, _, admin) = await StartAsync();
+        var (host, _, admin) = await StartAsync(configure: services => RejectionLimits.Pin(services, new ManualClock()));
         await using var _h = host;
         using var client = host.Client();
         var (project, _) = await client.LinkProjectAsync(admin, null, Cancel);
@@ -279,7 +279,7 @@ public sealed class MagicLinkTests(PostgresFixture postgres, MailpitFixture mail
         return request;
     }
 
-    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null) =>
+    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null, Action<IServiceCollection>? configure = null) =>
         ProjectTestSupport.StartAsync(postgres, Cancel, null, services =>
         {
             KeyProbes.Register(services);
@@ -288,5 +288,7 @@ public sealed class MagicLinkTests(PostgresFixture postgres, MailpitFixture mail
             {
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
             }
+
+            configure?.Invoke(services);
         });
 }

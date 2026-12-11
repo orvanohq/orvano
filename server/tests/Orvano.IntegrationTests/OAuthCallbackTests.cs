@@ -94,7 +94,7 @@ public sealed class OAuthCallbackTests(PostgresFixture postgres, OidcStubFixture
     public async Task The_61st_bad_state_in_a_minute_is_limited()
     {
         var stub = oidc.Reset();
-        var (host, _, _) = await StartWithOAuthAsync(postgres, stub, Cancel);
+        var (host, _, _) = await StartWithOAuthAsync(postgres, stub, Cancel, configure: services => RejectionLimits.Pin(services, new ManualClock()));
         await using var _h = host;
         using var client = host.Client();
 

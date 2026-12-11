@@ -76,11 +76,12 @@ public static class OAuthTestSupport
 
     /// <summary>A host with the key and user probes and both providers pointed at the stub.</summary>
     public static Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartWithOAuthAsync(PostgresFixture postgres, OidcStub.OidcStub stub,
-        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? more = null) =>
+        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? more = null, Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configure = null) =>
         ProjectTestSupport.StartAsync(postgres, cancellationToken, Settings(stub, more), services =>
         {
             KeyProbes.Register(services);
             UserProbes.Register(services);
+            configure?.Invoke(services);
         });
 
     /// <summary>A project with a server key and the web platform of <see cref="AppUrl"/>.</summary>

@@ -182,7 +182,7 @@ public sealed class PasscodeTests(PostgresFixture postgres, MailpitFixture mailp
     [Fact]
     public async Task A_passcode_sign_in_voids_the_pending_link_and_wrong_codes_count_in_the_address_limiter()
     {
-        var (host, _, admin) = await StartAsync();
+        var (host, _, admin) = await StartAsync(configure: services => RejectionLimits.Pin(services, new ManualClock()));
         await using var _h = host;
         using var client = host.Client();
         var (project, _) = await client.LinkProjectAsync(admin, mailpit.Mailpit, Cancel);
@@ -223,7 +223,7 @@ public sealed class PasscodeTests(PostgresFixture postgres, MailpitFixture mailp
         return string.Join("|", problem.EnumerateObject().Where(p => p.Name is not ("instance" or "request_id" or "trace_id")).Select(p => p.Name + "=" + p.Value.GetRawText()));
     }
 
-    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null) =>
+    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null, Action<IServiceCollection>? configure = null) =>
         ProjectTestSupport.StartAsync(postgres, Cancel, null, services =>
         {
             KeyProbes.Register(services);
@@ -232,5 +232,7 @@ public sealed class PasscodeTests(PostgresFixture postgres, MailpitFixture mailp
             {
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
             }
+
+            configure?.Invoke(services);
         });
 }
