@@ -15,6 +15,7 @@ using Orvano.Modules.Storage.Buckets;
 using Orvano.Modules.Storage.Cleanup;
 using Orvano.Modules.Storage.Files;
 using Orvano.Modules.Storage.Persistence;
+using Orvano.Modules.Storage.Transforms;
 using Orvano.Modules.Storage.Uploads;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
@@ -51,6 +52,10 @@ public static class StorageModule
             ? provider.GetRequiredService<S3BlobStore>()
             : provider.GetRequiredService<LocalBlobStore>());
         services.AddHostedService<StorageRootCheck>();
+        services.AddSingleton<TransformCache>();
+        services.AddSingleton<TransformGate>();
+        services.AddSingleton<ImageTransforms>();
+        services.AddHostedService<TransformCacheStartup>();
         services.AddScoped<FileEndpoints.Changes>();
         services.AddSingleton<IBucketReadRules, Access.BucketReadRules>();
         services.AddEvents(

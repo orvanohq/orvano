@@ -11,6 +11,8 @@ internal static class StorageErrors
 
     private const string UploadsDocs = "/docs/storage/resumable-uploads/";
 
+    private const string TransformsDocs = "/docs/storage/transforms/";
+
     public static readonly ErrorDefinition BucketNotFound = new("storage.bucket_not_found", 404, "Bucket not found",
         "The project has no bucket with this name, or its rules let you do nothing with its files. A bucket with no rules is open only to server keys, project members and agents with admin.",
         "List the project's buckets. A bucket name is lowercase letters, digits, _ and -.",
@@ -96,10 +98,26 @@ internal static class StorageErrors
         "Send the chunk's raw bytes with Content-Type: application/offset+octet-stream.",
         UploadsDocs);
 
+    public static readonly ErrorDefinition TransformUnsupported = new("storage.transform_unsupported", 422, "Image cannot be transformed",
+        "Orvano transforms only JPEG, PNG, WebP and GIF files whose bytes read as that format. This file has another type (such as SVG, AVIF, HEIC or a document), its bytes are damaged or cut short, or the instance has image transforms turned off (Storage:Transforms:Enabled).",
+        "Download the file without w, h, fit, format and q, or upload it as JPEG, PNG, WebP or GIF.",
+        TransformsDocs);
+
+    public static readonly ErrorDefinition ImageTooLarge = new("storage.image_too_large", 422, "Image too large to transform",
+        "The image is over one of the instance's transform limits: its file size (Storage:Transforms:MaxInputBytes, 50 MiB by default), its pixels (MaxInputPixels, 25 million by default), or the output's pixels (MaxOutputPixels, 16.7 million by default).",
+        "Ask for a smaller w or h, or download the original without transform parameters.",
+        TransformsDocs);
+
+    public static readonly ErrorDefinition TransformBusy = new("storage.transform_busy", 503, "Too many image transforms",
+        "The instance is already making as many transforms as it allows (Storage:Transforms:MaxConcurrent) and this one could not start in time. Nothing was changed.",
+        "Try again after the Retry-After seconds. Results Orvano has made before are served from its cache without waiting.",
+        TransformsDocs);
+
     /// <summary>Every code the module registers.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         BucketNotFound, BucketExists, BucketLimitReached, FileNotFound, FileTooLarge, MimeTypeNotAllowed, UploadInvalid, Unavailable, PermissionDenied, UrlExpired,
         UploadNotFound, UploadOffsetMismatch, UploadFinished, UploadLimitReached, UploadBusy, TusVersionUnsupported, UploadMediaType,
+        TransformUnsupported, ImageTooLarge, TransformBusy,
     ];
 }

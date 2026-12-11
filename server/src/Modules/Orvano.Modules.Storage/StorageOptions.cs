@@ -53,6 +53,12 @@ internal sealed class StorageOptions
     /// <summary>Resumable uploads (spec 0045).</summary>
     public UploadOptions Uploads { get; set; } = new();
 
+    /// <summary>Image transforms (spec 0049).</summary>
+    public TransformOptions Transforms { get; set; } = new();
+
+    /// <summary>The transform cache folder (spec 0049): <see cref="TransformOptions.CachePath"/>, else <c>&lt;RootPath&gt;/cache</c>.</summary>
+    public string TransformCachePath => Path.GetFullPath(string.IsNullOrWhiteSpace(Transforms.CachePath) ? Path.Combine(RootPath, "cache") : Transforms.CachePath);
+
     /// <summary>A new bucket's <c>max_file_size</c> when the create names none: the smaller of 50 MiB and <see cref="MaxFileSize"/>.</summary>
     public long DefaultBucketFileSize => Math.Min(50 * MiB, MaxFileSize);
 }
@@ -171,6 +177,40 @@ internal sealed class UploadOptions
     public long MaxPendingBytesPerProject { get; set; } = 100 * StorageOptions.GiB;
 }
 
+/// <summary>The <c>Storage:Transforms</c> settings (spec 0049, "Configuration required").</summary>
+internal sealed class TransformOptions
+{
+    /// <summary>Whether transforms run at all; off answers storage.transform_unsupported. Default true.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>The largest source file a transform reads: 1 MiB to 1 GiB, default 50 MiB.</summary>
+    public long MaxInputBytes { get; set; } = 50 * StorageOptions.MiB;
+
+    /// <summary>The largest source image (width times height) a transform decodes: 1,000,000 to 268,435,456, default 25,000,000.</summary>
+    public long MaxInputPixels { get; set; } = 25_000_000;
+
+    /// <summary>The largest w or h: 16 to 16,384, default 4,096.</summary>
+    public int MaxOutputDimension { get; set; } = 4_096;
+
+    /// <summary>The largest output (width times height): 65,536 to 268,435,456, default 16,777,216.</summary>
+    public long MaxOutputPixels { get; set; } = 16_777_216;
+
+    /// <summary>Transforms that decode and encode at once: 1 to 64, default 2.</summary>
+    public int MaxConcurrent { get; set; } = 2;
+
+    /// <summary>How long a transform waits for a slot: whole seconds from 1 to 60, default 10 seconds.</summary>
+    public TimeSpan QueueTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>The cache folder: empty for <c>&lt;RootPath&gt;/cache</c>, else an absolute path outside <c>RootPath/projects</c> and <c>RootPath/tmp</c>.</summary>
+    public string? CachePath { get; set; }
+
+    /// <summary>The cache's size cap in bytes: 0 (no cache) or 16 MiB to 10 TiB, default 1 GiB.</summary>
+    public long CacheMaxBytes { get; set; } = StorageOptions.GiB;
+
+    /// <summary>Below this free space on the cache volume nothing new is cached: 0 to 1 TiB, default 1 GiB.</summary>
+    public long CacheMinFreeBytes { get; set; } = StorageOptions.GiB;
+}
+
 /// <summary>Checks the <c>Storage</c> settings.</summary>
 internal sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
 {
@@ -242,6 +282,73 @@ internal sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
             errors.Add("The setting Storage:Uploads:MaxPendingBytesPerProject must be between 1073741824 (1 GiB) and 1125899906842624 (1 PiB).");
         }
 
+        errors.AddRange(TransformProblems(options));
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
+
+    private static IEnumerable<string> TransformProblems(StorageOptions options)
+    {
+        var transforms = options.Transforms;
+        if (transforms.MaxInputBytes < StorageOptions.MiB || transforms.MaxInputBytes > StorageOptions.GiB)
+        {
+            yield return "The setting Storage:Transforms:MaxInputBytes must be between 1048576 (1 MiB) and 1073741824 (1 GiB).";
+        }
+
+        if (transforms.MaxInputPixels is < 1_000_000 or > 268_435_456)
+        {
+            yield return "The setting Storage:Transforms:MaxInputPixels must be between 1000000 and 268435456.";
+        }
+
+        if (transforms.MaxOutputDimension is < 16 or > 16_384)
+        {
+            yield return "The setting Storage:Transforms:MaxOutputDimension must be between 16 and 16384.";
+        }
+
+        if (transforms.MaxOutputPixels is < 65_536 or > 268_435_456)
+        {
+            yield return "The setting Storage:Transforms:MaxOutputPixels must be between 65536 and 268435456.";
+        }
+
+        if (transforms.MaxConcurrent is < 1 or > 64)
+        {
+            yield return "The setting Storage:Transforms:MaxConcurrent must be between 1 and 64.";
+        }
+
+        if (transforms.QueueTimeout < TimeSpan.FromSeconds(1) || transforms.QueueTimeout > TimeSpan.FromSeconds(60) || transforms.QueueTimeout.Ticks % TimeSpan.TicksPerSecond != 0)
+        {
+            yield return "The setting Storage:Transforms:QueueTimeout must be whole seconds between 00:00:01 and 00:01:00.";
+        }
+
+        if (transforms.CacheMaxBytes != 0 && (transforms.CacheMaxBytes < 16 * StorageOptions.MiB || transforms.CacheMaxBytes > 10L * 1024 * StorageOptions.GiB))
+        {
+            yield return "The setting Storage:Transforms:CacheMaxBytes must be 0 (no cache) or between 16777216 (16 MiB) and 10995116277760 (10 TiB).";
+        }
+
+        if (transforms.CacheMinFreeBytes < 0 || transforms.CacheMinFreeBytes > 1024 * StorageOptions.GiB)
+        {
+            yield return "The setting Storage:Transforms:CacheMinFreeBytes must be between 0 and 1099511627776 (1 TiB).";
+        }
+
+        if (!string.IsNullOrWhiteSpace(transforms.CachePath))
+        {
+            if (!Path.IsPathFullyQualified(transforms.CachePath))
+            {
+                yield return $"The setting Storage:Transforms:CachePath must be an absolute path, not '{transforms.CachePath}'.";
+            }
+            else if (!string.IsNullOrWhiteSpace(options.RootPath) && Path.IsPathFullyQualified(options.RootPath))
+            {
+                var cache = Trimmed(Path.GetFullPath(transforms.CachePath));
+                var root = Trimmed(Path.GetFullPath(options.RootPath));
+                if (string.Equals(cache, root, StringComparison.Ordinal) || IsInside(cache, Path.Combine(root, "projects")) || IsInside(cache, Path.Combine(root, "tmp")))
+                {
+                    yield return "The setting Storage:Transforms:CachePath must not be Storage:RootPath itself nor inside its projects or tmp folders.";
+                }
+            }
+        }
+    }
+
+    private static string Trimmed(string path) => path.Length > 1 ? path.TrimEnd(Path.DirectorySeparatorChar) : path;
+
+    private static bool IsInside(string path, string folder) =>
+        string.Equals(path, folder, StringComparison.Ordinal) || path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 }
