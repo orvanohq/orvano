@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -234,19 +235,25 @@ internal sealed class DockerClient(HttpClient http, Microsoft.Extensions.Options
             timeout.CancelAfter(options.Value.Docker.Timeout);
         }
 
+        var started = Stopwatch.GetTimestamp();
         try
         {
             return await http.SendAsync(request, completion, timeout.Token);
         }
         catch (HttpRequestException e)
         {
-            throw new DockerUnavailableException(e);
+            throw new DockerUnavailableException($"{method} {Route(path)} failed after {Elapsed(started)} ms: {e.Message}", e);
         }
         catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
         {
-            throw new DockerUnavailableException(e);
+            throw new DockerUnavailableException($"{method} {Route(path)} got no answer within {Elapsed(started)} ms", e);
         }
     }
+
+    // The call without its query string, which can carry a commit's changes: only the route reaches a log.
+    private static string Route(string path) => path.Split('?', 2)[0];
+
+    private static long Elapsed(long started) => (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response, JsonTypeInfo<T> info, CancellationToken ct)
     {
@@ -312,4 +319,5 @@ internal sealed class DockerException(HttpStatusCode status, string message) : E
 }
 
 /// <summary>The socket proxy could not be reached.</summary>
-internal sealed class DockerUnavailableException(Exception inner) : Exception("Docker is not reachable through the socket proxy", inner);
+/// <summary>Docker did not answer through the socket proxy; the message names the call and how long it waited.</summary>
+internal sealed class DockerUnavailableException(string message, Exception inner) : Exception(message, inner);

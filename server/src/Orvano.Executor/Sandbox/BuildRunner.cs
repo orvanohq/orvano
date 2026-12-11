@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
@@ -128,8 +129,9 @@ internal sealed class BuildRunner(
                 _running.TryRemove(name, out _);
             }
         }
-        catch (DockerUnavailableException)
+        catch (DockerUnavailableException e)
         {
+            logger.DockerUnreachable(e.Message);
             gate.Invalidate();
             throw new SandboxProblemException(SandboxErrors.DockerUnavailable);
         }
@@ -277,14 +279,34 @@ internal sealed class BuildRunner(
             spec.BuildId, spec.ProjectId, imageId is null ? $"failed ({reason})" : "succeeded", watch.ElapsedMilliseconds);
     }
 
-    /// <summary>Reads Docker's multiplexed log stream and writes it as log lines, within the line and total caps.</summary>
+    /// <summary>
+    /// Reads Docker's multiplexed log stream and writes it as log lines, within the line and total caps. Docker is read
+    /// at full speed into a queue and the queue is written to the caller apart: a follower that falls behind json-file's
+    /// rotation loses what rotates away (Docker 29 ends the follow), so a slow caller must never slow the read.
+    /// The queue holds serialized lines and never more than <c>Builds:MaxLogBytes</c> of log text.
+    /// </summary>
     private async Task PumpLogsAsync(string name, LineWriter writer, CancellationToken ct)
+    {
+        var queue = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        var send = SendLogsAsync(queue.Reader, writer, ct);
+        try
+        {
+            await ReadLogsAsync(name, queue.Writer, ct);
+        }
+        finally
+        {
+            queue.Writer.TryComplete();
+            await send;
+        }
+    }
+
+    private async Task ReadLogsAsync(string name, ChannelWriter<byte[]> queue, CancellationToken ct)
     {
         var budget = (long)Settings.MaxLogBytes;
         var truncated = false;
         var pending = new Dictionary<string, List<byte>> { ["stdout"] = [], ["stderr"] = [] };
 
-        async Task Emit(string stream, List<byte> bytes)
+        void Emit(string stream, List<byte> bytes)
         {
             var count = Math.Min(bytes.Count, MaxLineBytes);
             if (truncated)
@@ -292,16 +314,17 @@ internal sealed class BuildRunner(
                 return;
             }
 
-            budget -= count;
+            // A line costs its newline too, so endless empty lines still reach the cap.
+            budget -= count + 1;
             if (budget < 0)
             {
                 truncated = true;
-                await writer.WriteAsync(new SandboxBuildLine("log", Stream: "system", Line: "log truncated"), ct, flush: false);
+                queue.TryWrite(LineWriter.Serialize(new SandboxBuildLine("log", Stream: "system", Line: "log truncated")));
                 return;
             }
 
             var text = Encoding.UTF8.GetString(bytes.GetRange(0, count).ToArray()).TrimEnd('\r');
-            await writer.WriteAsync(new SandboxBuildLine("log", Stream: stream, Line: text), ct, flush: false);
+            queue.TryWrite(LineWriter.Serialize(new SandboxBuildLine("log", Stream: stream, Line: text)));
         }
 
         try
@@ -323,7 +346,7 @@ internal sealed class BuildRunner(
                 {
                     if (b == (byte)'\n')
                     {
-                        await Emit(kind, buffer);
+                        Emit(kind, buffer);
                         buffer.Clear();
                     }
                     else if (buffer.Count < MaxLineBytes)
@@ -331,21 +354,30 @@ internal sealed class BuildRunner(
                         buffer.Add(b);
                     }
                 }
-
-                // Once per Docker frame, not per line: a loud build must not fall behind the 2 MB json-file log.
-                await writer.FlushAsync(ct);
             }
 
             foreach (var (kind, buffer) in pending.Where(p => p.Value.Count > 0))
             {
-                await Emit(kind, buffer);
+                Emit(kind, buffer);
             }
-
-            await writer.FlushAsync(ct);
         }
         catch (Exception e) when (e is IOException or DockerException or DockerUnavailableException or OperationCanceledException)
         {
             logger.BuildLogEnded(name, e.Message);
+        }
+    }
+
+    // Writes the queued lines, flushing whenever the queue is empty, so a quiet build's lines still arrive at once.
+    private static async Task SendLogsAsync(ChannelReader<byte[]> queue, LineWriter writer, CancellationToken ct)
+    {
+        while (await queue.WaitToReadAsync(CancellationToken.None))
+        {
+            while (queue.TryRead(out var line))
+            {
+                await writer.WriteRawAsync(line, ct);
+            }
+
+            await writer.FlushAsync(ct);
         }
     }
 
@@ -543,19 +575,31 @@ internal sealed class BuildRunner(
     /// <summary>Writes NDJSON lines, flushing each unless told to wait. Only the log pump writes until it ends, then the result.</summary>
     private sealed class LineWriter(Stream body)
     {
+        /// <summary>One NDJSON line: the JSON and its newline.</summary>
+        public static byte[] Serialize(SandboxBuildLine line)
+        {
+            var json = JsonSerializer.SerializeToUtf8Bytes(line, SandboxJsonContext.Default.SandboxBuildLine);
+            var bytes = new byte[json.Length + 1];
+            json.CopyTo(bytes, 0);
+            bytes[^1] = (byte)'\n';
+            return bytes;
+        }
+
         public async Task WriteAsync(SandboxBuildLine line, CancellationToken ct, bool flush = true)
         {
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(line, SandboxJsonContext.Default.SandboxBuildLine);
+            var bytes = Serialize(line);
             await GuardAsync(async () =>
             {
                 await body.WriteAsync(bytes, ct);
-                await body.WriteAsync("\n"u8.ToArray(), ct);
                 if (flush)
                 {
                     await body.FlushAsync(ct);
                 }
             });
         }
+
+        /// <summary>Writes a line <see cref="Serialize"/> made, without a flush.</summary>
+        public Task WriteRawAsync(byte[] line, CancellationToken ct) => GuardAsync(async () => await body.WriteAsync(line, ct));
 
         public Task FlushAsync(CancellationToken ct) => GuardAsync(() => body.FlushAsync(ct));
 

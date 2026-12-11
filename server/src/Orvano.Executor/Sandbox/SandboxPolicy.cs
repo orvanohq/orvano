@@ -86,7 +86,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
                 OomScoreAdj = 500,
                 RestartPolicy = new RestartPolicy("no"),
                 AutoRemove = false,
-                LogConfig = new LogConfig("json-file", new() { ["max-size"] = "1m", ["max-file"] = "2" }),
+                LogConfig = new LogConfig("json-file", new() { ["max-size"] = LogFileSize(build), ["max-file"] = "2" }),
             },
             NetworkingConfig = new NetworkingConfig(new()
             {
@@ -120,6 +120,13 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
 
         return env;
     }
+
+    /// <summary>
+    /// The json-file size per log file: <c>1m</c> for a run, <c>16m</c> for a build. A build's log is read live and is all
+    /// a caller sees of it, so its file must hold far more than a reader can fall behind by: Docker drops what rotates
+    /// away from a follower (Docker 29 ends the follow), and two files of 16 MB leave a lag of 16 MB before a line is lost.
+    /// </summary>
+    public static string LogFileSize(bool build) => build ? "16m" : "1m";
 
     /// <summary>Refuses any body that is not exactly the shape <see cref="Container"/> builds for this plan.</summary>
     public void Check(ContainerCreateBody body, ContainerPlan plan)
@@ -167,7 +174,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         Require(h.OomScoreAdj == 500 && h.OomKillDisable is null, "OomScoreAdj");
         Require(h.RestartPolicy is { Name: "no" } && !h.AutoRemove, "RestartPolicy");
         Require(h.LogConfig is { Type: "json-file", Config.Count: 2 } log
-                && log.Config.GetValueOrDefault("max-size") == "1m" && log.Config.GetValueOrDefault("max-file") == "2", "LogConfig");
+                && log.Config.GetValueOrDefault("max-size") == LogFileSize(build) && log.Config.GetValueOrDefault("max-file") == "2", "LogConfig");
         Require(body.NetworkingConfig?.EndpointsConfig is { Count: 1 } endpoints
                 && endpoints.TryGetValue(plan.Network, out var endpoint)
                 && endpoint.IPAMConfig?.IPv4Address == plan.Address.ToString()
