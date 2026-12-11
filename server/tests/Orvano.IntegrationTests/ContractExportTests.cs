@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Infrastructure.Api.Contract;
 using static Orvano.IntegrationTests.ApiTestHost;
@@ -167,45 +166,6 @@ public sealed class ContractExportTests : IDisposable
         writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // Runs the built Orvano.Host.dll as its own process, with no connection string in its environment.
-    private static async Task<(int Code, string Output, string Errors)> RunHostAsync(string[] args, IReadOnlyDictionary<string, string?> environment)
-    {
-        var configuration = typeof(ContractExportTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyConfigurationAttribute), false)
-            .OfType<System.Reflection.AssemblyConfigurationAttribute>().Single().Configuration;
-        var dll = Path.Combine(ContractCases.RepoRoot, "server", "src", "Orvano.Host", "bin", configuration, "net10.0", "Orvano.Host.dll");
-        Assert.True(File.Exists(dll), $"Build the host first: {dll} is missing.");
-
-        var start = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = ContractCases.RepoRoot,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        start.ArgumentList.Add(dll);
-        foreach (var arg in args)
-        {
-            start.ArgumentList.Add(arg);
-        }
-
-        foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("ConnectionStrings", StringComparison.OrdinalIgnoreCase)).ToList())
-        {
-            start.Environment.Remove(key);
-        }
-
-        foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("Secrets", StringComparison.OrdinalIgnoreCase)).ToList())
-        {
-            start.Environment.Remove(key);
-        }
-
-        foreach (var (key, value) in environment)
-        {
-            start.Environment[key] = value;
-        }
-
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync(Cancel);
-        var errors = process.StandardError.ReadToEndAsync(Cancel);
-        await process.WaitForExitAsync(Cancel);
-        return (process.ExitCode, await output, await errors);
-    }
+    private static Task<(int Code, string Output, string Errors)> RunHostAsync(string[] args, IReadOnlyDictionary<string, string?> environment) =>
+        BuiltHost.RunAsync(args, environment, TimeSpan.FromMinutes(2), Cancel);
 }
