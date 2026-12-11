@@ -1,0 +1,100 @@
+---
+title: Realtime in the console
+description: Count a project's live connections, and watch its row, file and account events as they happen with the live event inspector, an audited view for developers and admins.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The project's **Realtime** page in the console has two sections above [Room rules](/docs/realtime/room-rules/): **Connections**, which counts who is connected, and **Live events**, which shows the project's [realtime events](/docs/realtime/) as they happen.
+
+## Connections
+
+Every member of the project sees the count, viewers included. It shows:
+
+| Count            | What it is                                                                     |
+| ---------------- | ------------------------------------------------------------------------------ |
+| Connections      | Sockets signed in to the project right now                                     |
+| Users            | Of those, sockets of signed in app users                                       |
+| Guests           | Sockets with no credential                                                     |
+| API keys         | Sockets of an API key                                                          |
+| Agents           | Sockets of an agent token                                                      |
+| Subscriptions    | Every channel those sockets subscribe to, data and presence or broadcast rooms |
+| Presence members | Sockets tracked in a presence room                                             |
+
+The four caller kinds always add up to Connections. A socket that is still signing in, or already closing, is not counted, and each socket counts once: a user with two tabs open is two connections.
+
+The count is the **server that answered**. A realtime socket lives in the memory of the Orvano process that accepted it, so with more than one `orvano` process behind a load balancer each one counts only its own sockets, and the page says so. The console counts again every 5 seconds while the page is visible.
+
+The count is also an API call, `GET /v1/realtime/stats`, for viewers and up, and an [agent token](/docs/start/agent-tokens/) with the `realtime.read` scope may call it as the MCP tool `get_realtime_stats`. It reads only memory and writes nothing.
+
+```json
+{
+  "connections": 7,
+  "callers": { "users": 3, "guests": 2, "api_keys": 1, "agents": 1 },
+  "subscriptions": 12,
+  "presence_members": 4,
+  "scope": "process",
+  "measured_at": "2026-12-10T12:04:31.000000Z"
+}
+```
+
+## Live events
+
+The **live event inspector** shows every row, file and account event of the project, newest first, as they reach the event log. It is an **operator view**: it shows each event the way a server key would get it over the socket, past every table and bucket rule, so you see each row change whoever owns the row. For that reason:
+
+- Only developers and admins can use it. Viewers see a note instead, and API keys, app users and agent tokens cannot reach it. There is no MCP tool for it.
+- Every start writes a `realtime_inspector.opened` row to the [audit log](/docs/start/audit-log/), with who started it and when it ends. Reading writes nothing.
+
+Choose **Start** to watch. **Pause** stops reading and keeps the list still so you can read it, **Resume** reads on, **Clear** empties the list, and **Stop** ends the session. Choose a time to see the whole event in a side sheet. The list keeps the newest 500 events and says when older ones were dropped.
+
+### Filters
+
+**Channel** narrows the list to one channel, written as on the socket:
+
+| Channel           | Shows                      |
+| ----------------- | -------------------------- |
+| `db.posts`        | Row events of `posts`      |
+| `db.posts.<id>`   | Events of one row          |
+| `storage.avatars` | File events of `avatars`   |
+| `account`         | Account and session events |
+
+**Events** picks created, updated, deleted or account events. Filters apply when you choose **Apply**: the list empties and new events that match come in from then on. Presence and broadcast rooms are not channels here, because nothing about them is stored.
+
+### What it never shows
+
+The inspector reads the stored event log, so it shows only the 13 event types realtime sends: row and file created, updated and deleted, and the seven account events. It never shows presence or broadcast messages, `db.row.left` or `storage.file.left` (a view past the rules sees every owner, so nothing leaves it), migrations or rule changes, the actor who made a change, a deleted row's values, or a session ID. It never shows another project's events, even of a table with the same name.
+
+## Gaps and limits
+
+Each read answers a `cursor` to read on from, and the inspector polls about once a second. It never holds a bookmark, so a forgotten tab costs nothing.
+
+| Rule                 | Default                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session              | One hour (`Realtime:InspectorLifetime`); then `410` `realtime.inspector_expired`, and the console offers **Start again**                                                  |
+| Paused or behind     | A cursor older than 10 minutes (`Realtime:InspectorCatchUp`), or whose events the log has trimmed, jumps to now and answers `gap: true`; the console shows a divider row  |
+| Events per read      | 100 (`Realtime:InspectorMaxEvents`, at most 500), and at most 1 MiB of events (`Realtime:InspectorMaxReadBytes`)                                                          |
+| Log scanned per read | 10,000 positions (`Realtime:InspectorMaxScan`); a read that stops short answers `caught_up: false`, so the next one comes at once                                         |
+| Reads at once        | 4 per process (`Realtime:MaxConcurrentInspectorReads`) and one per account; one more answers `503` `realtime.inspector_busy` with `Retry-After: 1`, and the console waits |
+
+A cursor works only for the account that opened it, in that project; any other answers `400` `realtime.inspector_cursor_invalid`. The role is checked on every read, so a developer who becomes a viewer is refused on the next one. The cursor rides in the query string, so a proxy in front of Orvano may write it to its access log; it is bound to one account and dies within the hour.
+
+## The API
+
+The console uses two `management` endpoints in the project of the `Orvano-Project` header. A [CLI login](/docs/cli/quickstart/) of the same account may call them too, and its cursor and the console's work for each other.
+
+| Call                                | Does                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `POST /v1/realtime/inspector`       | Opens an inspector at the log head, writes the audit row and answers the first `cursor`     |
+| `GET /v1/realtime/inspector/events` | Reads on from `cursor`, with optional `limit`, `channel` and a comma separated `types` list |
+
+This sample runs in the console's own page and prints the `posts` table's new and deleted rows for a minute:
+
+<Sample file="typescript/realtime-inspector.ts" />
+
+## Errors
+
+| Code                                | Status | When                                                      |
+| ----------------------------------- | ------ | --------------------------------------------------------- |
+| `realtime.inspector_cursor_invalid` | 400    | The cursor is not one this account opened in this project |
+| `realtime.inspector_expired`        | 410    | The inspector was opened over an hour ago                 |
+| `realtime.inspector_busy`           | 503    | Too many reads are running; try again after `Retry-After` |
