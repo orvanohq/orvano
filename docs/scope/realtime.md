@@ -59,7 +59,7 @@ Spec [0048](../specs/0048-realtime-sdks/index.md) · code `sdks/ts/orvano/src/co
 - [x] Verify it: `/check verify realtime in the sdks`
 - [x] Test it: `/test realtime in the sdks` (asked for by the parent session)
 
-### 53. Realtime console · in-progress · Beta
+### 53. Realtime console · done · Beta
 A window into what is flowing right now. The inspector is an operator view that passes rules, so a leak here shows data to the wrong role: it gets the stricter tier.
 **Done when:** the console shows a live event inspector and the active connection count.
 Spec [0050](../specs/0050-realtime-console/index.md) · code: `server/src/Modules/Orvano.Modules.Realtime/Inspector/`, `Stats/`, `console/src/realtime/`
@@ -70,7 +70,7 @@ Spec [0050](../specs/0050-realtime-console/index.md) · code: `server/src/Module
   - [x] Filters, gaps and limits, then the Beta suite: access, isolation, silence (AC-5, AC-7 to AC-11)
   - [x] Console Connections and Live events, contract, SDKs and the docs page (AC-12 to AC-15)
 - [x] Verify it: `/check verify realtime console`
-- [ ] Test it: `/test realtime console`
+- [x] Test it: `/test realtime console`
 
 ## Deferred
 - **Offline sync**: local changes that merge when back online

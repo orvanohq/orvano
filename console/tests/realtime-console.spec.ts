@@ -235,6 +235,30 @@ test.describe("realtime, live events (spec 0050, AC-13, AC-14)", () => {
       "true",
     );
 
+    // The channel grammar of the socket (spec 0042), checked before anything is sent.
+    for (const bad of [
+      "db.Notes",
+      "db.notes.not-a-uuid",
+      "storage.",
+      "accounts",
+    ]) {
+      await s.getByLabel("Channel").fill(bad);
+      await s.getByRole("button", { name: "Apply" }).click();
+      await expect(s.getByLabel("Channel")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+    }
+    for (const good of [
+      "account",
+      "storage.photos",
+      "db.notes.0193b1f2-0000-7000-8000-000000000001",
+    ]) {
+      await s.getByLabel("Channel").fill(good);
+      await s.getByRole("button", { name: "Apply" }).click();
+      await expect(s.getByLabel("Channel")).not.toHaveAttribute("aria-invalid");
+    }
+
     await s.getByLabel("Channel").fill("db.notes");
     await s.getByLabel("Events", { exact: true }).click();
     await page.getByRole("option", { name: "Deleted" }).click();

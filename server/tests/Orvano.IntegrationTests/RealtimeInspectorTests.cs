@@ -233,9 +233,22 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
         var reset = await client.ReadInspectorAsync(admin, project, ahead);
         Assert.True(reset.GetProperty("gap").GetBoolean());
 
+        // The log trimmed empty (no tail): a cursor below the head skips too.
+        var beforeEmpty = trimmed.GetProperty("cursor").GetString()!;
+        await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "d" }), HttpStatusCode.Created);
+        await host.DeliverAsync();
+        await TenancyTestHelpers.ExecuteAsync(superuser, "DELETE FROM core.events", Cancel);
+        var emptied = await client.ReadInspectorAsync(admin, project, beforeEmpty);
+        Assert.True(emptied.GetProperty("gap").GetBoolean());
+        Assert.Empty(emptied.GetProperty("events").EnumerateArray());
+
+        // covers: AC-6. Every cursor a read returns keeps its session's start, so reading never stretches it.
         clock.Advance(TimeSpan.FromMinutes(5));
-        var expired = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, fresh), Cancel), HttpStatusCode.Gone, "realtime.inspector_expired");
-        Assert.Contains("Start it again", expired.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        foreach (var later in new[] { fresh, after.GetProperty("cursor").GetString()!, beforeEmpty, emptied.GetProperty("cursor").GetString()! })
+        {
+            var expired = await ApiTestHost.ProblemAsync(await client.SendAsync(ReadRequest(admin, project, later), Cancel), HttpStatusCode.Gone, "realtime.inspector_expired");
+            Assert.Contains("Start it again", expired.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
     }
 
     // covers: AC-8
@@ -307,6 +320,20 @@ public sealed class RealtimeInspectorTests(PostgresFixture postgres) : IClassFix
         await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "n3" }), HttpStatusCode.Created);
         await host.DeliverAsync();
         Assert.Equal(["n3"], (await client.ReadAllAsync(admin, project, next, "types=db.row.created")).Events.Select(Title));
+
+        // A channel filter that drops a whole window answers an empty page that is not caught up, and moves on.
+        var window = await client.OpenInspectorAsync(admin, project);
+        foreach (var title in new[] { "t3", "t4", "t5", "t6", "t7" })
+        {
+            await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "tasks", key, project, new { title }), HttpStatusCode.Created);
+        }
+
+        await client.RowsJsonAsync(RowsTestSupport.Rows(HttpMethod.Post, "notes", key, project, new { title = "n4" }), HttpStatusCode.Created);
+        await host.DeliverAsync();
+        var dropped = await client.ReadInspectorAsync(admin, project, window, "channel=db.notes&limit=2");
+        Assert.Empty(dropped.GetProperty("events").EnumerateArray());
+        Assert.False(dropped.GetProperty("caught_up").GetBoolean());
+        Assert.Equal(["n4"], (await client.ReadAllAsync(admin, project, dropped.GetProperty("cursor").GetString()!, "channel=db.notes&limit=2")).Events.Select(Title));
     }
 
     // covers: AC-8
