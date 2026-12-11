@@ -321,6 +321,72 @@ test.describe("uploads (spec 0052, AC-14, AC-15)", () => {
   });
 });
 
+test.describe("the live region (spec 0052, AC-22)", () => {
+  test("a drop of more than 10 files announces a summary, never each file", async ({
+    page,
+    api,
+  }) => {
+    answerBucket(api);
+    const tus = new TusMock();
+    tus.hook = async (route, request) => {
+      const body = request.postDataBuffer()?.toString("latin1") ?? "";
+      if (body.includes('name="name"\r\n\r\nf07.bin')) {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            status: 503,
+            code: "storage.unavailable",
+            title: "",
+            detail: "The file store is not answering.",
+            hint: "",
+          }),
+        });
+        return true;
+      }
+      return false;
+    };
+    await tus.install(page);
+    await page.goto(filesPath());
+    await hydrated(page);
+    // Every text the tray's live region ever holds.
+    await page.evaluate(() => {
+      const said: string[] = [];
+      (window as unknown as { said: string[] }).said = said;
+      new MutationObserver(() => {
+        for (const region of document.querySelectorAll("[role=status]")) {
+          const text = region.textContent ?? "";
+          if (text.includes(" uploaded") || text.includes(" failed")) {
+            said.push(text);
+          }
+        }
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles(
+        Array.from({ length: 12 }, (_, i) =>
+          bytes(`f${String(i).padStart(2, "0")}.bin`, 3),
+        ),
+      );
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "11 of 12 uploaded, 1 failed." }),
+    ).toBeAttached({ timeout: 15_000 });
+    const said = await page.evaluate(
+      () => (window as unknown as { said: string[] }).said,
+    );
+    expect(said.some((t) => /f\d\d\.bin (uploaded|failed)/.test(t))).toBe(
+      false,
+    );
+  });
+});
+
 test.describe("cancel, pause and resume (spec 0052, AC-16, AC-17)", () => {
   test("Cancel aborts a tus upload, deletes it on the server and forgets it", async ({
     page,
