@@ -1,7 +1,7 @@
 # 0049. Image transforms: SkiaSharp resizes and converts on `file.download` and `file.serve`, after `StorageAccess`, under hard pixel caps, with a local disk cache keyed by blob and transform
 
 **Date**: 2026-12-10
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

@@ -59,7 +59,7 @@ Spec [0047](../specs/0047-s3-compatible-storage/index.md) · code `server/src/Mo
 - [x] Verify it: `/check verify s3 compatible storage`
 - [x] Test it: `/test s3 compatible storage` (the storage suite on both backends, isolation and traversal on S3)
 
-### 46. Image transforms · in-progress · Beta
+### 46. Image transforms · done · Beta
 Resize and convert images on the way out. A gap here leaks private images or lets one upload take the server down, so it gets the stricter tier.
 **Done when:** `?w=&h=&fit=&format=&q=` returns a transformed image; results are cached on disk under a size cap; output dimensions are limited to stop abuse.
 Spec [0049](../specs/0049-image-transforms/index.md) · code `server/src/Modules/Orvano.Modules.Storage/Transforms/`
@@ -71,7 +71,7 @@ Spec [0049](../specs/0049-image-transforms/index.md) · code `server/src/Modules
   - [x] Safety and backends: security and bomb tests, the S3 run, meters (AC-6 to AC-8, AC-12, AC-18)
   - [x] Surfaces and close: contract, SDKs and `publicFileUrl`, smoke test, docs page (AC-17, AC-19 to AC-21)
 - [x] Verify it: `/check verify image transforms`
-- [ ] Test it: `/test image transforms` (access before transform, bombs and caps, cache poisoning across projects and files, signed transform links, abuse limits)
+- [x] Test it: `/test image transforms` (access before transform, bombs and caps, cache poisoning across projects and files, signed transform links, abuse limits)
 
 ### 47. File column link · needs a decision
 Wires the database's `file` column type to storage.
