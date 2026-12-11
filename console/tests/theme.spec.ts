@@ -7,6 +7,7 @@ import { hydrated, path } from "./helpers";
 declare global {
   interface Window {
     __themeAtFirstFrame?: string | null;
+    __themeAtBody?: string | null;
   }
 }
 
@@ -18,12 +19,22 @@ async function choose(page: Page, choice: "System" | "Light" | "Dark") {
 }
 
 test.beforeEach(async ({ page }) => {
-  // Records data-theme in the first animation frame, which runs before the first paint.
   await page.addInitScript(() => {
+    // Records data-theme in the first animation frame, which runs before the first paint.
     requestAnimationFrame(() => {
       window.__themeAtFirstFrame =
         document.documentElement.getAttribute("data-theme");
     });
+    // Records data-theme as soon as <body> exists, which is when a frame can first paint. Unlike the frame probe
+    // this does not depend on how the document arrives: a slow or chunked response lets a frame paint the body
+    // before a script inside it runs.
+    new MutationObserver((_, observer) => {
+      if (document.body) {
+        window.__themeAtBody =
+          document.documentElement.getAttribute("data-theme");
+        observer.disconnect();
+      }
+    }).observe(document, { childList: true, subtree: true });
   });
 });
 
@@ -62,6 +73,7 @@ for (const [os, choice, expected] of [
     expect(await page.evaluate(() => window.__themeAtFirstFrame)).toBe(
       expected,
     );
+    expect(await page.evaluate(() => window.__themeAtBody)).toBe(expected);
     expect(await theme(page)).toBe(expected);
     expect(
       await page.evaluate(() => localStorage.getItem("orvano-theme")),

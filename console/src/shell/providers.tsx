@@ -5,9 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { useState, type ReactNode } from "react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
-
-/** The storage key for the theme choice: `system`, `light` or `dark`. */
-export const themeStorageKey = "orvano-theme";
+import { themeStorageKey } from "@/shell/theme-script";
 
 /**
  * Theme (next-themes on `data-theme`, System by default), TanStack Query (one client per page load,

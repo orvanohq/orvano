@@ -11,6 +11,7 @@ import "./globals.css";
 import { SessionGate } from "@/auth/session-gate";
 import { Providers } from "@/shell/providers";
 import { SkipLink } from "@/shell/skip-link";
+import { themeScript } from "@/shell/theme-script";
 
 export const metadata: Metadata = {
   title: { template: "%s · Orvano", default: "Orvano" },
@@ -24,8 +25,11 @@ export const metadata: Metadata = {
  */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // next-themes sets data-theme before React hydrates.
+    // The head script sets data-theme before the first frame; next-themes takes over once React hydrates.
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>
         <SkipLink />
         <Providers>
