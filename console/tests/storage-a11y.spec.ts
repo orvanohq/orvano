@@ -38,7 +38,10 @@ const notes = storedFile("notes.txt", { mime_type: "text/plain", size: 20 });
 const zip = storedFile("archive.zip", { mime_type: "application/zip" });
 const entries = [
   folder("albums/"),
-  fileEntry(cat, "", `${base}/img/cat-thumb.webp?sig=t`),
+  fileEntry(cat, "", {
+    url: `${base}/img/cat-thumb.webp?sig=t`,
+    expires_at: "2099-01-01T00:00:00.000000Z",
+  }),
   fileEntry(notes),
   fileEntry(zip),
 ];
