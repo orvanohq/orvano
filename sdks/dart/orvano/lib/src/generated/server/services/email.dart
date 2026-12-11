@@ -62,16 +62,19 @@ class EmailServerService {
     return walkPages((cursor) => listSends(limit: limit, abortTrigger: abortTrigger, cursor: cursor));
   }
 
-  /// Send an email to some of the project's users or to a topic's subscribers. It is queued; each email goes out in the background. An agent may only dry run it.
+  /// Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background. An agent may only dry run it.
   ///
   /// Needs the scope email.write.
-  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<EmailSend> send({
     List<String>? userIds,
     String? topic,
-    required String subject,
-    required String text,
+    String? template,
+    String? subject,
+    String? text,
     String? html,
+    Map<String, Object?>? variables,
+    DateTime? sendAt,
     String? replyTo,
     String? idempotencyKey,
     Future<void>? abortTrigger,
@@ -86,9 +89,12 @@ class EmailServerService {
         body: <String, Object?>{
           if (userIds != null) 'user_ids': userIds,
           if (topic != null) 'topic': topic,
-          'subject': subject,
-          'text': text,
+          if (template != null) 'template': template,
+          if (subject != null) 'subject': subject,
+          if (text != null) 'text': text,
           if (html != null) 'html': html,
+          if (variables != null) 'variables': variables,
+          if (sendAt != null) 'send_at': sendAt.toUtc().toIso8601String(),
           if (replyTo != null) 'reply_to': replyTo,
         },
         authenticated: true,
@@ -130,6 +136,84 @@ class EmailServerService {
     );
     return EmailSend.fromJson(json as Map<String, Object?>);
   }
+
+  /// Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
+  ///
+  /// Needs the scope email.write.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  Future<EmailSend> cancelSend(
+    String sendId, {
+    String? idempotencyKey,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'email.cancel_send',
+        method: 'POST',
+        path: '/v1/emails/${Uri.encodeComponent(sendId)}/cancel',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: null,
+        authenticated: true,
+        projectScope: ProjectScope.optional,
+        idempotent: true,
+        idempotencyKey: idempotencyKey,
+        dryRun: false,
+        secretResponse: false,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return EmailSend.fromJson(json as Map<String, Object?>);
+  }
+
+  /// List one send's emails, newest first, by user ID with their status and the last SMTP error. No addresses.
+  ///
+  /// Needs the scope email.read.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  ///
+  /// [status] Only emails in this status: queued, sent, failed or skipped.
+  /// [limit] How many items the page holds at most.
+  /// [cursor] The next_cursor of the previous page. Leave it out for the first page.
+  Future<Page<EmailSendMessage>> listMessages(
+    String sendId, {
+    String? status,
+    int? limit,
+    String? cursor,
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'email.list_messages',
+        method: 'GET',
+        path: '/v1/emails/${Uri.encodeComponent(sendId)}/messages',
+        query: <String, String>{
+          if (status != null) 'status': status,
+          if (limit != null) 'limit': limit.toString(),
+          if (cursor != null) 'cursor': cursor,
+        },
+        headers: const <String, String>{},
+        body: null,
+        authenticated: true,
+        projectScope: ProjectScope.optional,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: false,
+        secretResponse: false,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return Page.fromJson(json as Map<String, Object?>, (item) => EmailSendMessage.fromJson(item as Map<String, Object?>));
+  }
+
+  /// Every item of [listMessages], page after page.
+  Stream<EmailSendMessage> listMessagesAll(
+    String sendId, {
+    String? status,
+    int? limit,
+    Future<void>? abortTrigger,
+  }) {
+    return walkPages((cursor) => listMessages(sendId, status: status, limit: limit, abortTrigger: abortTrigger, cursor: cursor));
+  }
 }
 
 /// Dry runs of the `email` changes: nothing is changed, each answers a `DryRunResult`.
@@ -138,16 +222,19 @@ class EmailServerDryRun {
 
   final Transport _transport;
 
-  /// Send an email to some of the project's users or to a topic's subscribers. It is queued; each email goes out in the background. An agent may only dry run it.
+  /// Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background. An agent may only dry run it.
   ///
   /// Needs the scope email.write.
-  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<EmailSend>> send({
     List<String>? userIds,
     String? topic,
-    required String subject,
-    required String text,
+    String? template,
+    String? subject,
+    String? text,
     String? html,
+    Map<String, Object?>? variables,
+    DateTime? sendAt,
     String? replyTo,
     Future<void>? abortTrigger,
   }) async {
@@ -161,11 +248,42 @@ class EmailServerDryRun {
         body: <String, Object?>{
           if (userIds != null) 'user_ids': userIds,
           if (topic != null) 'topic': topic,
-          'subject': subject,
-          'text': text,
+          if (template != null) 'template': template,
+          if (subject != null) 'subject': subject,
+          if (text != null) 'text': text,
           if (html != null) 'html': html,
+          if (variables != null) 'variables': variables,
+          if (sendAt != null) 'send_at': sendAt.toUtc().toIso8601String(),
           if (replyTo != null) 'reply_to': replyTo,
         },
+        authenticated: true,
+        projectScope: ProjectScope.optional,
+        idempotent: false,
+        idempotencyKey: null,
+        dryRun: true,
+        secretResponse: false,
+        abortTrigger: abortTrigger,
+      ),
+    );
+    return DryRunResult.fromJson(json as Map<String, Object?>, (result) => EmailSend.fromJson(result as Map<String, Object?>));
+  }
+
+  /// Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
+  ///
+  /// Needs the scope email.write.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  Future<DryRunResult<EmailSend>> cancelSend(
+    String sendId, {
+    Future<void>? abortTrigger,
+  }) async {
+    final json = await _transport.request(
+      ApiCall(
+        operation: 'email.cancel_send',
+        method: 'POST',
+        path: '/v1/emails/${Uri.encodeComponent(sendId)}/cancel',
+        query: const <String, String>{},
+        headers: const <String, String>{},
+        body: null,
         authenticated: true,
         projectScope: ProjectScope.optional,
         idempotent: false,

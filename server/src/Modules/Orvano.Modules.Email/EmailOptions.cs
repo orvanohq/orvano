@@ -22,6 +22,9 @@ internal sealed class EmailOptions
 
     /// <summary>The <c>Email:Topics</c> settings (spec 0054).</summary>
     public TopicsOptions Topics { get; set; } = new();
+
+    /// <summary>The <c>Email:Templates</c> settings (spec 0056).</summary>
+    public TemplatesOptions Templates { get; set; } = new();
 }
 
 /// <summary>The <c>Email:Smtp</c> settings.</summary>
@@ -65,6 +68,13 @@ internal sealed class TopicsOptions
     public int MaxPerProject { get; set; } = 100;
 }
 
+/// <summary>The <c>Email:Templates</c> settings (spec 0056).</summary>
+internal sealed class TemplatesOptions
+{
+    /// <summary>How many app email templates one project may have: 1 to 1,000, default 200.</summary>
+    public int MaxPerProject { get; set; } = 200;
+}
+
 /// <summary>
 /// Checks the <c>Email</c> settings, and that a test send cannot outlive the idempotency claim (a repeated request
 /// could take the claim over and send twice otherwise).
@@ -102,6 +112,11 @@ internal sealed class EmailOptionsValidator(IOptions<ApiOptions> api) : IValidat
         if (options.Topics.MaxPerProject is < 1 or > 1_000)
         {
             errors.Add("The setting Email:Topics:MaxPerProject must be between 1 and 1000.");
+        }
+
+        if (options.Templates.MaxPerProject is < 1 or > 1_000)
+        {
+            errors.Add("The setting Email:Templates:MaxPerProject must be between 1 and 1000.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

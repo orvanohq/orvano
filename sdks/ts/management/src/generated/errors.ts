@@ -159,10 +159,16 @@ export type OrvanoErrorCode =
   | "email.send_failed"
   /** Daily sending limit reached */
   | "email.send_limit_reached"
+  /** The send already went out */
+  | "email.send_not_cancelable"
   /** No such send */
   | "email.send_not_found"
   /** SMTP is not set up */
   | "email.smtp_not_configured"
+  /** That template key is taken */
+  | "email.template_exists"
+  /** Too many templates */
+  | "email.template_limit_reached"
   /** No such email template */
   | "email.template_not_found"
   /** That topic key is taken */

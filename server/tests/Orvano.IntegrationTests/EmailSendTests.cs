@@ -105,7 +105,7 @@ public sealed class EmailSendTests(PostgresFixture postgres, MailpitFixture mail
         await Refused(new { user_ids = new[] { ada }, subject = "Two\nlines", text = "Hi" }, HttpStatusCode.BadRequest, "request.validation_failed");
         await Refused(new { user_ids = new[] { ada }, subject = "Hi", text = "Hi", reply_to = "nobody" }, HttpStatusCode.BadRequest, "request.validation_failed");
         var unknown = await Refused(new { user_ids = new[] { ada }, subject = "Hi {{name}}", text = "Hi" }, HttpStatusCode.BadRequest, "request.validation_failed");
-        Assert.Contains("unknown_variable", unknown.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("missing_variable", unknown.GetRawText(), StringComparison.Ordinal);
         var topicOnly = await Refused(new { user_ids = new[] { ada }, subject = "Hi", text = "Leave: {{unsubscribe_url}}" }, HttpStatusCode.BadRequest,
             "request.validation_failed");
         Assert.Contains("only in a topic send", topicOnly.GetRawText(), StringComparison.Ordinal);
@@ -148,7 +148,7 @@ public sealed class EmailSendTests(PostgresFixture postgres, MailpitFixture mail
         await client.SendEmailAsync(other, new { user_ids = new[] { e }, subject = "Hi", text = "Hi" }, Cancel);
 
         // A send older than 24 hours no longer counts.
-        await ExecuteAsync(owner, "UPDATE email.sends SET created_at = created_at - interval '25 hours' WHERE project_id = $1", Cancel,
+        await ExecuteAsync(owner, "UPDATE email.sends SET created_at = created_at - interval '25 hours', send_at = send_at - interval '25 hours' WHERE project_id = $1", Cancel,
             Orvano.Wire.Ids.ProjectId.Parse(project.Id, null).Value);
         await client.SendEmailAsync(project, new { user_ids = new[] { a, b, c }, subject = "Hi", text = "Hi" }, Cancel);
     }

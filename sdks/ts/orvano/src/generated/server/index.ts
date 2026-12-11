@@ -12,6 +12,7 @@ import { UploadService } from "../client/services/upload.ts";
 import { AgentTokenServerService } from "./services/agent-token.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
 import { EmailServerService } from "./services/email.ts";
+import { TemplateServerService } from "./services/template.ts";
 import { TopicServerService } from "./services/topic.ts";
 import { TransactionServerService } from "./services/transaction.ts";
 import { UserServerService } from "./services/user.ts";
@@ -26,6 +27,7 @@ export * from "../client/services/upload.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
 export * from "./services/email.ts";
+export * from "./services/template.ts";
 export * from "./services/topic.ts";
 export * from "./services/transaction.ts";
 export * from "./services/user.ts";
@@ -46,6 +48,7 @@ export type ServerServices = {
   readonly email: EmailServerService;
   readonly file: FileService;
   readonly upload: UploadService;
+  readonly template: TemplateServerService;
   readonly topic: TopicServerService;
   readonly user: UserServerService;
 };
@@ -64,6 +67,7 @@ export function createServerServices(transport: Transport): ServerServices {
     email: new EmailServerService(transport),
     file: new FileService(transport),
     upload: new UploadService(transport),
+    template: new TemplateServerService(transport),
     topic: new TopicServerService(transport),
     user: new UserServerService(transport),
   };

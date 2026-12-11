@@ -58,6 +58,7 @@ public static class ProjectsModule
         services.AddScoped<ProjectProvisioner>();
         services.AddScoped<SetupRepair>();
         services.AddSingleton<IMembershipDirectory, MembershipDirectory>();
+        services.AddSingleton<IActorStanding, Standing.ActorStanding>();
         services.AddSingleton<IOrganizationDirectory, OrganizationDirectory>();
         services.AddSingleton<IProjectDirectory, ProjectDirectory>();
         services.AddSingleton<ProjectsMetrics>();

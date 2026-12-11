@@ -1,7 +1,7 @@
 # 0056. Email templates, scheduling and log: reusable templates with your own variables, sends that wait for their time and still check who made them, and a delivery log in the console and the API
 
 **Date**: 2026-12-11
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

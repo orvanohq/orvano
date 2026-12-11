@@ -83,6 +83,7 @@ internal sealed record SendMessagePayload(EmailId EmailId, ProjectId ProjectId, 
 [JsonSerializable(typeof(ExpandSendPayload))]
 [JsonSerializable(typeof(SendMessagePayload))]
 [JsonSerializable(typeof(NoPayload))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class EmailJsonContext : JsonSerializerContext;
 
 /// <summary>The Email module's job kinds (spec 0017).</summary>

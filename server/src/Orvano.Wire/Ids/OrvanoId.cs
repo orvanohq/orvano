@@ -53,6 +53,7 @@ public static class OrvanoId
         Describe<UploadId>(),
         Describe<EmailTopicId>(),
         Describe<EmailSendId>(),
+        Describe<EmailTemplateId>(),
     ];
 
     /// <summary>

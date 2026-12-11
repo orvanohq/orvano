@@ -191,6 +191,11 @@ internal static class TypeNames
         "EmailSubscriptionService", "EmailTopic", "EmailTopicId", "EmailUnsubscribeConfirmParams", "EmailUnsubscribeDryRun",
         "EmailUnsubscribeGetParams", "EmailUnsubscribeService", "SendEmailRequest", "SubscribeRequest", "TopicListParams",
         "TopicListSubscribersParams", "TopicServerDryRun", "TopicServerService", "TopicSubscriber", "UnsubscribeLink", "UpdateTopicRequest",
+
+        // Spec 0056: email templates, scheduled sends and one send's messages.
+        "CreateTemplateRequest", "EmailId", "EmailListMessagesParams", "EmailSendMessage", "EmailTemplate", "EmailTemplateId",
+        "EmailTemplateSummary", "EmailVariables", "TemplateListParams", "TemplateServerDryRun", "TemplateServerService",
+        "UpdateTemplateRequest",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>

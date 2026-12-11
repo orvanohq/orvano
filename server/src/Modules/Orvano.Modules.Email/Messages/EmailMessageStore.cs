@@ -72,6 +72,7 @@ internal static class EmailMessageStore
            AND ($4::timestamptz IS NULL OR (created_at, id) < ($4, $5))
            AND ($7::uuid IS NULL OR send_id = $7)
            AND ($8::text IS NULL OR ($8 = 'send') = (kind = 'send'))
+           AND ($9::uuid IS NULL OR user_id = $9)
          ORDER BY created_at DESC, id DESC
          LIMIT $6
         """;
@@ -167,7 +168,8 @@ internal static class EmailMessageStore
         int limit,
         CancellationToken cancellationToken,
         EmailSendId? sendId = null,
-        string? source = null)
+        string? source = null,
+        UserId? userId = null)
     {
         await using var command = new NpgsqlCommand(Select, connection, transaction);
         command.Parameters.Add(EmailSql.Uuid(projectId.Value));
@@ -178,6 +180,7 @@ internal static class EmailMessageStore
         command.Parameters.Add(EmailSql.Integer(limit));
         command.Parameters.Add(EmailSql.NullableUuid(sendId?.Value));
         command.Parameters.Add(EmailSql.Text(source));
+        command.Parameters.Add(EmailSql.NullableUuid(userId?.Value));
         var rows = new List<EmailMessageRow>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

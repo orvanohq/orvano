@@ -19,7 +19,7 @@ namespace Orvano.Modules.Email.Sends;
 /// <summary>
 /// <c>email.send_message</c> (spec 0054, AC-15 and AC-16): one message of a send, in spec 0017's three steps. Step A
 /// locks the row and decides whether to send at all (the send, the user's subscription for a topic, the settings, the
-/// 24 hours); the SMTP conversation runs outside any transaction; step B writes the outcome.
+/// 24 hours from <c>send_at</c>, spec 0056); the SMTP conversation runs outside any transaction; step B writes the outcome.
 /// </summary>
 internal sealed partial class SendMessageJob(
     NpgsqlDataSource database,
@@ -53,7 +53,7 @@ internal sealed partial class SendMessageJob(
             return;
         }
 
-        var (send, settings, topic, row, appName) = prepared.Value;
+        var (send, content, settings, topic, row, appName) = prepared.Value;
         var started = Stopwatch.GetTimestamp();
         SmtpFailure? failure;
         var endpoint = await reader.OpenAsync(settings, cancellationToken).ConfigureAwait(false);
@@ -61,7 +61,7 @@ internal sealed partial class SendMessageJob(
         {
             failure = new SmtpFailure(SendAuthEmailJob.PasswordUnreadable, false, SmtpStep.Authenticate, null);
         }
-        else if (TryBuild(payload, send, settings, topic, row, appName) is { } message)
+        else if (TryBuild(payload, send, content, settings, topic, row, appName) is { } message)
         {
             failure = await sender.SendAsync(endpoint, message, cancellationToken).ConfigureAwait(false);
         }
@@ -72,6 +72,12 @@ internal sealed partial class SendMessageJob(
         }
 
         var duration = Stopwatch.GetElapsedTime(started);
+        // Spec 0056, AC-16: the recipient's address never reaches the stored error or a log line.
+        if (failure is not null)
+        {
+            failure = failure with { Text = RecipientRedaction.Apply(failure.Text, row.To) };
+        }
+
         var retry = await RecordAsync(connection, job, send, failure, duration, cancellationToken).ConfigureAwait(false);
         if (retry is { } wait)
         {
@@ -79,11 +85,12 @@ internal sealed partial class SendMessageJob(
         }
     }
 
-    private MimeKit.MimeMessage? TryBuild(SendMessagePayload payload, SendRecord send, EffectiveSettings settings, Topic? topic, LockedSendMessage row, string appName)
+    private MimeKit.MimeMessage? TryBuild(SendMessagePayload payload, SendRecord send, SendContentRecord content, EffectiveSettings settings, Topic? topic,
+        LockedSendMessage row, string appName)
     {
         try
         {
-            return Build(payload, send, settings, topic, row, appName);
+            return Build(payload, send, content, settings, topic, row, appName);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -92,7 +99,8 @@ internal sealed partial class SendMessageJob(
         }
     }
 
-    private MimeKit.MimeMessage Build(SendMessagePayload payload, SendRecord send, EffectiveSettings settings, Topic? topic, LockedSendMessage row, string appName)
+    private MimeKit.MimeMessage Build(SendMessagePayload payload, SendRecord send, SendContentRecord content, EffectiveSettings settings, Topic? topic,
+        LockedSendMessage row, string appName)
     {
         var from = settings.Settings.FromAddress;
         var values = new Dictionary<string, string>(StringComparer.Ordinal) { ["app_name"] = appName, ["email"] = row.To };
@@ -110,7 +118,7 @@ internal sealed partial class SendMessageJob(
             extras = new MessageExtras(send.ReplyTo, null, null);
         }
 
-        var rendered = SendContent.Render(send, values);
+        var rendered = SendContent.Render(send.IsTopicSend, content, values);
         return MessageBuilder.Build(SendNames.FromName(settings, appName), from, row.To, rendered, MessageBuilder.AuthMessageId(payload.EmailId, from),
             time.GetUtcNow(), extras);
     }
@@ -119,7 +127,7 @@ internal sealed partial class SendMessageJob(
     /// Step A: hold the project, lock the row, and decide. <see langword="null"/> ends the job: the project, send or row
     /// is gone or final, or the row was just ended (skipped, no settings, too old).
     /// </summary>
-    private async Task<(SendRecord Send, EffectiveSettings Settings, Topic? Topic, LockedSendMessage Row, string AppName)?> PrepareAsync(
+    private async Task<(SendRecord Send, SendContentRecord Content, EffectiveSettings Settings, Topic? Topic, LockedSendMessage Row, string AppName)?> PrepareAsync(
         NpgsqlConnection connection,
         SendMessagePayload payload,
         CancellationToken cancellationToken)
@@ -167,7 +175,7 @@ internal sealed partial class SendMessageJob(
         {
             final = SendAuthEmailJob.NotConfigured;
         }
-        else if (final is null && now > send.CreatedAt + Lifetime)
+        else if (final is null && now > send.SendAt + Lifetime)
         {
             final = row.Error is { } last ? SmtpFailure.Clean($"{TooOld} The last error: {last}") : TooOld;
         }
@@ -181,9 +189,10 @@ internal sealed partial class SendMessageJob(
             return null;
         }
 
+        var content = await SendStore.ContentAsync(connection, transaction, payload.SendId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         var project = await projects.FindAsync(payload.ProjectId, cancellationToken).ConfigureAwait(false);
-        return project is null ? null : (send, settings!, topic, row, project.Name);
+        return project is null || content is null ? null : (send, content, settings!, topic, row, project.Name);
     }
 
     /// <summary>Step B: hold the project, lock the row and write the attempt. Answers the wait before the next try, else <see langword="null"/>.</summary>
@@ -223,7 +232,7 @@ internal sealed partial class SendMessageJob(
         var wait = RetryPlan.After(attempts);
         var final = failure.Permanent
             || attempts >= options.Value.Send.MaxAttempts
-            || now + wait >= send.CreatedAt + Lifetime
+            || now + wait >= send.SendAt + Lifetime
             || job.Attempt >= EmailJobs.SendMessage.Options.MaxAttempts;
         await EmailMessageStore.UpdateAsync(connection, transaction, payload.EmailId, final ? EmailStatus.Failed : EmailStatus.Queued, attempts,
             failure.Text, now, cancellationToken).ConfigureAwait(false);

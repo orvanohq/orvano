@@ -122,6 +122,33 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "templates",
+                schema: "email",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    key = table.Column<string>(type: "text", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: false),
+                    description = table.Column<string>(type: "text", nullable: true),
+                    subject = table.Column<string>(type: "text", nullable: false),
+                    text = table.Column<string>(type: "text", nullable: false),
+                    html = table.Column<string>(type: "text", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_templates", x => x.id);
+                    table.CheckConstraint("ck_templates_description", "description IS NULL OR char_length(description) <= 500");
+                    table.CheckConstraint("ck_templates_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");
+                    table.CheckConstraint("ck_templates_key", "key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+                    table.CheckConstraint("ck_templates_name", "char_length(name) BETWEEN 1 AND 100");
+                    table.CheckConstraint("ck_templates_subject", "char_length(subject) BETWEEN 1 AND 200");
+                    table.CheckConstraint("ck_templates_text", "char_length(text) BETWEEN 1 AND 50000");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "topics",
                 schema: "email",
                 columns: table => new
@@ -162,6 +189,13 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                     expanded_through = table.Column<Guid>(type: "uuid", nullable: true),
                     skipped = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
                     error = table.Column<string>(type: "text", nullable: true),
+                    template_key = table.Column<string>(type: "text", nullable: true),
+                    variables = table.Column<string>(type: "jsonb", nullable: true),
+                    send_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    dispatched_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    canceled_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    created_by_type = table.Column<string>(type: "text", nullable: false),
+                    created_by_id = table.Column<Guid>(type: "uuid", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
@@ -169,12 +203,16 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_sends", x => x.id);
                     table.CheckConstraint("ck_sends_counts", "estimated >= 0 AND skipped >= 0");
+                    table.CheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account')");
+                    table.CheckConstraint("ck_sends_dispatch_or_cancel", "NOT (dispatched_at IS NOT NULL AND canceled_at IS NOT NULL)");
                     table.CheckConstraint("ck_sends_error", "error IS NULL OR char_length(error) <= 1000");
                     table.CheckConstraint("ck_sends_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");
                     table.CheckConstraint("ck_sends_subject", "char_length(subject) BETWEEN 1 AND 200");
                     table.CheckConstraint("ck_sends_target", "(topic_key IS NULL) = (user_ids IS NOT NULL)");
+                    table.CheckConstraint("ck_sends_template_key", "template_key IS NULL OR template_key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
                     table.CheckConstraint("ck_sends_text", "char_length(text) BETWEEN 1 AND 50000");
                     table.CheckConstraint("ck_sends_user_ids", "user_ids IS NULL OR cardinality(user_ids) BETWEEN 1 AND 500");
+                    table.CheckConstraint("ck_sends_variables", "variables IS NULL OR jsonb_typeof(variables) = 'object'");
                     table.ForeignKey(
                         name: "fk_sends_topics_topic_id",
                         column: x => x.topic_id,
@@ -277,12 +315,6 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                 filter: "send_id IS NOT NULL");
 
             migrationBuilder.CreateIndex(
-                name: "ix_sends_created_at",
-                schema: "email",
-                table: "sends",
-                column: "created_at");
-
-            migrationBuilder.CreateIndex(
                 name: "ix_sends_project_id_created_at_id",
                 schema: "email",
                 table: "sends",
@@ -290,10 +322,29 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                 descending: new[] { false, true, true });
 
             migrationBuilder.CreateIndex(
+                name: "ix_sends_project_id_send_at",
+                schema: "email",
+                table: "sends",
+                columns: new[] { "project_id", "send_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_sends_send_at",
+                schema: "email",
+                table: "sends",
+                column: "send_at");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_sends_topic_id",
                 schema: "email",
                 table: "sends",
                 column: "topic_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_templates_project_id_key",
+                schema: "email",
+                table: "templates",
+                columns: new[] { "project_id", "key" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_topic_subscriptions_project_id_user_id",
@@ -319,12 +370,14 @@ namespace Orvano.Modules.Email.Persistence.Migrations
             // Each has an index that leads with project_id (the primary key, and the list index).
             // Spec 0024: account_messages is instance data with no project_id, so it takes no wall.
             // Spec 0054: topics, subscriptions, sends and project SMTP settings belong to one project too.
+            // Spec 0056: app templates belong to one project too (the unique key index leads with project_id).
             migrationBuilder.EnableProjectWall("email", "auth_templates");
             migrationBuilder.EnableProjectWall("email", "messages");
             migrationBuilder.EnableProjectWall("email", "topics");
             migrationBuilder.EnableProjectWall("email", "topic_subscriptions");
             migrationBuilder.EnableProjectWall("email", "sends");
             migrationBuilder.EnableProjectWall("email", "project_smtp_settings");
+            migrationBuilder.EnableProjectWall("email", "templates");
         }
 
         /// <inheritdoc />
@@ -348,6 +401,10 @@ namespace Orvano.Modules.Email.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "smtp_settings",
+                schema: "email");
+
+            migrationBuilder.DropTable(
+                name: "templates",
                 schema: "email");
 
             migrationBuilder.DropTable(
