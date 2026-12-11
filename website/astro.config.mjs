@@ -84,6 +84,7 @@ export default defineConfig({
             { slug: "docs/realtime/presence-broadcast" },
             { slug: "docs/realtime/room-rules" },
             { slug: "docs/realtime/resume" },
+            { slug: "docs/realtime/console" },
           ],
         },
         {
