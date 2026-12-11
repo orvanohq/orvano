@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 
 import { serviceNav } from "@/shell/nav";
-import { StubPage } from "@/shell/stub-page";
+import { StorageRoute } from "@/storage/storage-route";
 
-const item = serviceNav.storage;
-
-export const metadata: Metadata = { title: item.title };
+export const metadata: Metadata = { title: serviceNav.storage.title };
 
 export default function Page() {
-  return <StubPage item={item} />;
+  return <StorageRoute />;
 }

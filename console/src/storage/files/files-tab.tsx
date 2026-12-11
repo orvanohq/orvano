@@ -1,0 +1,248 @@
+"use client";
+
+import { FolderOpen, LayoutGrid, List, Search } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { storageNav } from "@/shell/nav";
+
+import { BucketPage, type BucketTabProps } from "../bucket-page";
+import { bucketHref } from "../routes";
+import { Breadcrumb } from "./breadcrumb";
+import { browseKey, useBrowse } from "./browse";
+import { EntryGrid, EntryTable } from "./entry-views";
+import { isFolder } from "./prefix";
+import { useFilesView } from "./view-setting";
+
+/** How long the filter waits after typing stops (spec 0052, AC-9). */
+const filterDelay = 300;
+
+/** A folder's thumbnails ask for fresh links at most once a minute (AC-11). */
+const refreshGap = 60_000;
+const refreshedAt = new Map<string, number>();
+
+/** The Files tab (spec 0052, AC-9 to AC-11). */
+export function FilesTab() {
+  return (
+    <BucketPage readOnlyNote="You have read access. Developers and admins upload, change and delete files.">
+      {(props) => <FilesBody {...props} />}
+    </BucketPage>
+  );
+}
+
+function FilesBody({ project, bucket }: BucketTabProps) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const rawPrefix = params.get("prefix") ?? "";
+  const filter = params.get("filter") ?? "";
+  const [notice, setNotice] = useState<string | null>(null);
+  const prefixOk = isFolder(rawPrefix);
+  const prefix = prefixOk ? rawPrefix : "";
+
+  // A prefix that is not a well formed folder is dropped with a notice, never repaired (AC-9).
+  if (!prefixOk && notice === null) {
+    setNotice(
+      "The folder in the address was not a valid folder, so the bucket's top level is shown.",
+    );
+  }
+  useEffect(() => {
+    if (!prefixOk) {
+      router.replace(bucketHref(storageNav.files.route, project, bucket.name));
+    }
+  }, [prefixOk, project, bucket.name, router]);
+
+  const [view, setView] = useFilesView();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="status" aria-live="polite" className="empty:hidden">
+        {notice && (
+          <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
+            {notice}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <Breadcrumb project={project} bucket={bucket.name} prefix={prefix} />
+        </div>
+        <FilterBox
+          key={`${bucket.name}:${prefix}`}
+          project={project}
+          bucket={bucket.name}
+          prefix={prefix}
+          filter={filter}
+        />
+        <div
+          role="group"
+          aria-label="View"
+          className="flex rounded-md border border-border"
+        >
+          <Button
+            variant={view === "list" ? "secondary" : "ghost"}
+            size="icon-sm"
+            aria-label="List"
+            aria-pressed={view === "list"}
+            onClick={() => setView("list")}
+          >
+            <List aria-hidden="true" />
+          </Button>
+          <Button
+            variant={view === "grid" ? "secondary" : "ghost"}
+            size="icon-sm"
+            aria-label="Grid"
+            aria-pressed={view === "grid"}
+            onClick={() => setView("grid")}
+          >
+            <LayoutGrid aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      <Entries
+        project={project}
+        bucket={bucket.name}
+        prefix={prefix}
+        filter={filter}
+        view={view}
+      />
+    </div>
+  );
+}
+
+/** Narrows the folder by name start; kept in the address as `filter` once typing stops (AC-9). */
+function FilterBox({
+  project,
+  bucket,
+  prefix,
+  filter,
+}: {
+  project: string;
+  bucket: string;
+  prefix: string;
+  filter: string;
+}) {
+  const id = useId();
+  const router = useRouter();
+  const [text, setText] = useState(filter);
+  const sent = useRef(filter);
+
+  useEffect(() => {
+    if (text === sent.current) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      sent.current = text;
+      router.replace(
+        bucketHref(storageNav.files.route, project, bucket, {
+          prefix,
+          filter: text,
+        }),
+        { scroll: false },
+      );
+    }, filterDelay);
+    return () => window.clearTimeout(timer);
+  }, [text, project, bucket, prefix, router]);
+
+  return (
+    <div className="relative w-56">
+      <label htmlFor={`${id}-filter`} className="sr-only">
+        Filter by name start
+      </label>
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-muted"
+      />
+      <Input
+        id={`${id}-filter`}
+        type="search"
+        value={text}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="Filter by name start"
+        className="pl-8"
+        onChange={(event) => setText(event.target.value)}
+      />
+    </div>
+  );
+}
+
+function Entries({
+  project,
+  bucket,
+  prefix,
+  filter,
+  view,
+}: {
+  project: string;
+  bucket: string;
+  prefix: string;
+  filter: string;
+  view: "list" | "grid";
+}) {
+  const browse = useBrowse(project, bucket, prefix, filter);
+  const entries = browse.data?.pages.flatMap((page) => page.data) ?? [];
+  const queryKey = JSON.stringify(browseKey(project, bucket, prefix, filter));
+  const { refetch } = browse;
+
+  const onStale = useCallback(() => {
+    const last = refreshedAt.get(queryKey) ?? 0;
+    if (Date.now() - last < refreshGap) {
+      return false;
+    }
+    refreshedAt.set(queryKey, Date.now());
+    void refetch();
+    return true;
+  }, [queryKey, refetch]);
+
+  if (browse.isPending) {
+    return <MembersLoading label="Loading the files" />;
+  }
+  if (browse.isError && entries.length === 0) {
+    return <LoadFailed error={browse.error} retry={() => void refetch()} />;
+  }
+  if (entries.length === 0) {
+    return filter ? (
+      <EmptyState icon={Search} title="No matches">
+        No name in this folder starts with {filter}.
+      </EmptyState>
+    ) : prefix ? (
+      <EmptyState icon={FolderOpen} title="This folder is empty">
+        This folder is empty. Files you upload here create it.
+      </EmptyState>
+    ) : (
+      <EmptyState icon={FolderOpen} title="This bucket is empty">
+        Upload files to see them here. A name with slashes, such as
+        avatars/ada.png, shows as folders.
+      </EmptyState>
+    );
+  }
+
+  const props = { project, bucket, prefix, filter, entries, onStale };
+  return (
+    <div className="flex flex-col gap-3">
+      {view === "grid" ? <EntryGrid {...props} /> : <EntryTable {...props} />}
+      {browse.isError && (
+        <LoadFailed
+          error={browse.error}
+          retry={() =>
+            void (browse.hasNextPage ? browse.fetchNextPage() : refetch())
+          }
+        />
+      )}
+      {browse.hasNextPage && !browse.isError && (
+        <Button
+          variant="secondary"
+          className="self-start"
+          disabled={browse.isFetchingNextPage}
+          onClick={() => void browse.fetchNextPage()}
+        >
+          {browse.isFetchingNextPage ? "Loading…" : "Load more"}
+        </Button>
+      )}
+    </div>
+  );
+}
