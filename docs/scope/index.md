@@ -68,7 +68,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 45 | S3 compatible storage | M4 | done |
 | 46 | Image transforms | M4 | done |
 | 47 | File column link | M4 | done |
-| 48 | Storage console | M4 | in-progress |
+| 48 | Storage console | M4 | done |
 | 49 | Realtime connection & events | M4 | done |
 | 50 | Presence & broadcast | M4 | done |
 | 51 | Resume after reconnect | M4 | done |
@@ -132,7 +132,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Platform core](platform.md): features 7 to 16, 29, 59 · 11 of 12 done
 - [Auth](auth.md): features 18, 20, 23, 24, 27, 28 · 6 of 6 done
 - [Database](database.md): features 30 to 35, 37 · 7 of 7 done
-- [Storage](storage.md): features 42 to 48 · 2 of 7 done
+- [Storage](storage.md): features 42 to 48 · 6 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 1 of 5 done
 - [Functions](functions.md): features 54 to 58, 60, 61 · 0 of 7 done
 - [Webhooks](webhooks.md): features 62, 63 · 0 of 2 done

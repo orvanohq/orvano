@@ -87,7 +87,7 @@ Spec [0051](../specs/0051-file-column-link/index.md) · code `server/src/Modules
 - [x] Verify it: `/check verify file column link` ([report](../reviews/2026-12-10-verify-file-column-link.md))
 - [x] Test it: `/test file column link` (links never reach a file the caller cannot read, nor another bucket's or project's; deletes under rules and failure halfway; cascades, drops and a bucket made again)
 
-### 48. Storage console · in-progress · Beta
+### 48. Storage console · done · Beta
 The console pages for buckets and files.
 **Done when:** the console lists buckets, browses files with previews, uploads by drag and drop, and edits bucket settings and rules.
 Inherits from feature 43 (spec 0043): the rules editor sends `rules` on `bucket.update` with only the changed lists, and previews load through `bucket_file.sign_url` links, since downloads are attachments. Signing many files in one call, for a gallery, is answered by `thumbnail` on the new management `bucket_file.browse` (spec 0052).
@@ -100,7 +100,7 @@ Spec [0052](../specs/0052-storage-console/index.md) · code `console/src/storage
   - [x] Changes: New bucket, Settings, the shared rules editor and Rules tab, file edit, replace and deletes (AC-8, AC-13, AC-18 to AC-20)
   - [x] Roles, accessibility and docs: viewer views, axe in both themes, the docs page (AC-21 to AC-23)
 - [x] Verify it: `/check verify storage console` ([report](../reviews/2026-12-10-verify-storage-console.md))
-- [ ] Test it: `/test storage console` (roles in the UI and the server, upload failure and resume, large lists, empty and error states, axe)
+- [x] Test it: `/test storage console` (roles in the UI and the server, upload failure and resume, large lists, empty and error states, axe)
 
 ## Deferred
 - **Folders and batch signed links for apps**: client twins of `bucket_file.browse` (folder listing and thumbnail links under rules), from spec 0052
