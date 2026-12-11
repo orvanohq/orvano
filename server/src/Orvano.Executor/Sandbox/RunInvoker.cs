@@ -1,0 +1,447 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Options;
+using Orvano.Executor.Api;
+using Orvano.Executor.Docker;
+using Orvano.Wire.Sandbox;
+
+namespace Orvano.Executor.Sandbox;
+
+/// <summary>
+/// One invocation (spec 0053, AC-6): check the input, find or start a container, forward the request with the timeout,
+/// read the answer up to the caps, and either put the container back warm or remove it.
+/// </summary>
+internal sealed class RunInvoker(
+    DockerClient docker,
+    DockerGate gate,
+    StartupCleanup cleanup,
+    RunPool pool,
+    ProjectNetworks networks,
+    SandboxPolicy policy,
+    SandboxContainers containers,
+    Naming naming,
+    IHttpClientFactory httpClients,
+    IOptions<ExecutorSettings> options,
+    ExecutorMetrics metrics,
+    ILogger<RunInvoker> logger)
+{
+    /// <summary>The named client that talks to function containers directly, never through a proxy.</summary>
+    public const string ClientName = "sandbox";
+
+    private static readonly byte[] WarmSecret = RandomNumberGenerator.GetBytes(32);
+    private static readonly TimeSpan ReadyPoll = TimeSpan.FromMilliseconds(100);
+
+    private SandboxSettings Settings => options.Value.Sandbox;
+
+    public async Task<SandboxInvocationResult> InvokeAsync(SandboxInvocationRequest request, CancellationToken aborted)
+    {
+        var watch = Stopwatch.StartNew();
+        InvocationRules.Check(request, Settings);
+        var body = DecodeBody(request.Request.BodyBase64);
+
+        await cleanup.WaitAsync(aborted);
+        if (await gate.RefusalAsync(aborted) is { } refusal)
+        {
+            throw new SandboxProblemException(refusal);
+        }
+
+        var image = await InspectImageAsync(request, aborted);
+        var warmKey = WarmKey(request);
+        var ticket = pool.Acquire(request.ProjectId, request.ImageId, warmKey, request.Limits.MemoryMb, request.Limits.Concurrency);
+        foreach (var victim in ticket.Evicted)
+        {
+            await containers.RemoveAsync(victim.Name, victim.Lease);
+        }
+
+        var container = ticket.Container;
+        if (!ticket.Warm)
+        {
+            var started = await StartAsync(container, request, image, aborted);
+            if (!started)
+            {
+                return Finish(request, container, SandboxOutcome.StartFailed, null, watch, coldStart: true);
+            }
+        }
+
+        SandboxInvocationResult result;
+        try
+        {
+            result = await ForwardAsync(request, container, body, !ticket.Warm, watch, aborted);
+        }
+        catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+        {
+            // orvano went away: the call is cancelled and its container never reused.
+            pool.Forget(container);
+            await containers.RemoveAsync(container.Name, container.Lease);
+            logger.InvocationCancelled(request.ProjectId, container.Name);
+            throw;
+        }
+
+        if (result.Outcome == SandboxOutcome.Ok && pool.ReturnIdle(container))
+        {
+            return result;
+        }
+
+        pool.Forget(container);
+        await containers.RemoveAsync(container.Name, container.Lease);
+        return result;
+    }
+
+    private async Task<ImageInspect> InspectImageAsync(SandboxInvocationRequest request, CancellationToken ct)
+    {
+        ImageInspect? image;
+        try
+        {
+            image = await docker.InspectImageAsync(request.ImageId, ct);
+        }
+        catch (DockerUnavailableException)
+        {
+            gate.Invalidate();
+            throw new SandboxProblemException(SandboxErrors.DockerUnavailable);
+        }
+
+        var labels = image?.Config?.Labels;
+        if (image is null || labels is null
+            || labels.GetValueOrDefault(Naming.SandboxLabel) != "image"
+            || labels.GetValueOrDefault(Naming.InstanceLabel) != naming.Instance
+            || labels.GetValueOrDefault(Naming.ProjectLabel) != request.ProjectId
+            || image.Config?.Volumes is { Count: > 0 })
+        {
+            throw new SandboxProblemException(SandboxErrors.ImageNotFound);
+        }
+
+        return image;
+    }
+
+    /// <summary>Creates, starts and waits for a new container; false when it never became ready.</summary>
+    private async Task<bool> StartAsync(RunContainer container, SandboxInvocationRequest request, ImageInspect image, CancellationToken aborted)
+    {
+        try
+        {
+            var (network, lease) = await networks.LeaseAsync(request.ProjectId, SandboxKind.Run, container.Name, aborted);
+            container.Lease = lease;
+            var plan = new ContainerPlan
+            {
+                Kind = SandboxKind.Run,
+                Name = container.Name,
+                ProjectId = request.ProjectId,
+                Image = request.ImageId,
+                Network = network.Name,
+                Address = lease.Address,
+                ProxyAddress = network.ExecutorAddress,
+                MemoryMb = request.Limits.MemoryMb,
+                Cpus = request.Limits.Cpus,
+                Cmd = image.Config?.Cmd ?? [],
+                Env = request.Env,
+            };
+            await docker.CreateContainerAsync(container.Name, policy.Container(plan), aborted);
+            await docker.StartAsync(container.Name, aborted);
+            if (await WaitReadyAsync(container, lease.Address, aborted))
+            {
+                return true;
+            }
+        }
+        catch (SandboxBusyException)
+        {
+            pool.Forget(container);
+            await containers.RemoveAsync(container.Name, container.Lease);
+            throw;
+        }
+        catch (DockerUnavailableException)
+        {
+            gate.Invalidate();
+            pool.Forget(container);
+            await containers.RemoveAsync(container.Name, container.Lease);
+            throw new SandboxProblemException(SandboxErrors.DockerUnavailable);
+        }
+        catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+        {
+            pool.Forget(container);
+            await containers.RemoveAsync(container.Name, container.Lease);
+            throw;
+        }
+        catch (DockerException e)
+        {
+            logger.RunStartRefused(request.ProjectId, e.Message);
+        }
+
+        pool.Forget(container);
+        await containers.RemoveAsync(container.Name, container.Lease);
+        return false;
+    }
+
+    private async Task<bool> WaitReadyAsync(RunContainer container, IPAddress address, CancellationToken aborted)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+        deadline.CancelAfter(Settings.StartTimeout);
+        var client = httpClients.CreateClient(ClientName);
+        var url = new Uri($"http://{address}:{SandboxPolicy.AppPort}/_orvano/ready");
+        var polls = 0;
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    using var probe = new HttpRequestMessage(HttpMethod.Get, url);
+                    probe.Headers.ConnectionClose = true;
+                    using var attempt = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+                    attempt.CancelAfter(TimeSpan.FromSeconds(1));
+                    using var response = await client.SendAsync(probe, attempt.Token);
+                    if (response.StatusCode == HttpStatusCode.OK)
+                    {
+                        return true;
+                    }
+                }
+                catch (HttpRequestException)
+                {
+                    // Not listening yet.
+                }
+                catch (OperationCanceledException) when (!deadline.IsCancellationRequested)
+                {
+                    // That one probe took too long; try again.
+                }
+
+                if (++polls % 5 == 0)
+                {
+                    var inspect = await docker.InspectContainerAsync(container.Name, size: false, deadline.Token);
+                    if (inspect?.State is not { Running: true })
+                    {
+                        return false;
+                    }
+                }
+
+                await Task.Delay(ReadyPoll, deadline.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<SandboxInvocationResult> ForwardAsync(
+        SandboxInvocationRequest request, RunContainer container, byte[]? body, bool coldStart, Stopwatch watch, CancellationToken aborted)
+    {
+        var address = container.Lease!.Address;
+        var http = request.Request;
+        var target = $"http://{address}:{SandboxPolicy.AppPort}{http.Path}{(string.IsNullOrEmpty(http.Query) ? "" : "?" + http.Query)}";
+        using var message = new HttpRequestMessage(new HttpMethod(http.Method), target);
+        if (body is not null)
+        {
+            message.Content = new ByteArrayContent(body);
+        }
+
+        var named = ConnectionNamed(http.Headers?.Where(h => h.Key.Equals("Connection", StringComparison.OrdinalIgnoreCase)).Select(h => h.Value));
+        foreach (var (name, value) in http.Headers ?? new Dictionary<string, string>())
+        {
+            if (InvocationRules.HopByHop.Contains(name) || named.Contains(name) || name.StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!message.Headers.TryAddWithoutValidation(name, value))
+            {
+                message.Content ??= new ByteArrayContent([]);
+                message.Content.Headers.TryAddWithoutValidation(name, value);
+            }
+        }
+
+        message.Headers.Host = "sandbox";
+        message.Headers.ConnectionClose = true;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+        timeout.CancelAfter(request.Limits.TimeoutMs);
+        var client = httpClients.CreateClient(ClientName);
+        try
+        {
+            using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            var status = (int)response.StatusCode;
+            if (status is < 200 or > 599)
+            {
+                return Finish(request, container, SandboxOutcome.Crashed, null, watch, coldStart);
+            }
+
+            var headers = AnswerHeaders(response);
+            if (headers is null)
+            {
+                return Finish(request, container, SandboxOutcome.ResponseTooLarge, null, watch, coldStart);
+            }
+
+            var answer = await ReadCappedAsync(response.Content, Settings.MaxBodyBytes, timeout.Token);
+            if (answer is null)
+            {
+                return Finish(request, container, SandboxOutcome.ResponseTooLarge, null, watch, coldStart);
+            }
+
+            return Finish(request, container, SandboxOutcome.Ok, (status, headers, answer), watch, coldStart);
+        }
+        catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
+        {
+            return Finish(request, container, SandboxOutcome.Timeout, null, watch, coldStart);
+        }
+        catch (HttpRequestException)
+        {
+            return Finish(request, container, await DiedHowAsync(container), null, watch, coldStart);
+        }
+        catch (IOException)
+        {
+            return Finish(request, container, await DiedHowAsync(container), null, watch, coldStart);
+        }
+    }
+
+    private async Task<SandboxOutcome> DiedHowAsync(RunContainer container)
+    {
+        try
+        {
+            // Give Docker a moment to record the kill.
+            for (var i = 0; i < 10; i++)
+            {
+                var inspect = await docker.InspectContainerAsync(container.Name, size: false, CancellationToken.None);
+                if (inspect?.State is { OOMKilled: true })
+                {
+                    return SandboxOutcome.OutOfMemory;
+                }
+
+                if (inspect?.State is not { Running: true })
+                {
+                    return SandboxOutcome.Crashed;
+                }
+
+                await Task.Delay(100);
+            }
+        }
+        catch (Exception e) when (e is DockerException or DockerUnavailableException)
+        {
+            // The outcome stays crashed.
+        }
+
+        return SandboxOutcome.Crashed;
+    }
+
+    private SandboxInvocationResult Finish(
+        SandboxInvocationRequest request, RunContainer container, SandboxOutcome outcome,
+        (int Status, Dictionary<string, string> Headers, byte[] Body)? answer, Stopwatch watch, bool coldStart)
+    {
+        var elapsed = watch.ElapsedMilliseconds;
+        var name = OutcomeName(outcome);
+        metrics.Invocation(name, coldStart, elapsed);
+        logger.InvocationFinished(
+            request.ProjectId, container.Name, name, elapsed, coldStart);
+        return new SandboxInvocationResult(
+            outcome,
+            answer?.Status,
+            answer?.Headers,
+            answer is { } a ? Convert.ToBase64String(a.Body) : null,
+            elapsed,
+            coldStart,
+            naming.SandboxId(container.Name));
+    }
+
+    public static string OutcomeName(SandboxOutcome outcome) => outcome switch
+    {
+        SandboxOutcome.Ok => "ok",
+        SandboxOutcome.Timeout => "timeout",
+        SandboxOutcome.OutOfMemory => "out_of_memory",
+        SandboxOutcome.Crashed => "crashed",
+        SandboxOutcome.StartFailed => "start_failed",
+        SandboxOutcome.ResponseTooLarge => "response_too_large",
+        _ => "unknown",
+    };
+
+    private static Dictionary<string, string>? AnswerHeaders(HttpResponseMessage response)
+    {
+        var all = response.Headers.Concat(response.Content.Headers).ToList();
+        if (all.Sum(h => h.Value.Count()) > InvocationRules.MaxHeaders
+            || all.Sum(h => h.Key.Length + h.Value.Sum(v => v.Length)) > InvocationRules.MaxHeaderBytes)
+        {
+            return null;
+        }
+
+        var named = ConnectionNamed(response.Headers.TryGetValues("Connection", out var connection) ? connection : null);
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, values) in all)
+        {
+            if (InvocationRules.HopByHop.Contains(name) || named.Contains(name) || name.StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            headers[name] = string.Join(", ", values);
+        }
+
+        return headers;
+    }
+
+    private static HashSet<string> ConnectionNamed(IEnumerable<string>? values) =>
+        new((values ?? []).SelectMany(v => v.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)),
+            StringComparer.OrdinalIgnoreCase);
+
+    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, int max, CancellationToken ct)
+    {
+        if (content.Headers.ContentLength > max)
+        {
+            return null;
+        }
+
+        await using var stream = await content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buffer.Length + read > max)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    private byte[]? DecodeBody(string? base64)
+    {
+        if (base64 is null)
+        {
+            return null;
+        }
+
+        var bytes = new byte[(base64.Length * 3 / 4) + 3];
+        if (!Convert.TryFromBase64String(base64, bytes, out var written))
+        {
+            throw new SandboxProblemException(SandboxErrors.InvalidRequest, "request.body_base64 is not valid base64");
+        }
+
+        if (written > Settings.MaxBodyBytes)
+        {
+            throw new SandboxProblemException(SandboxErrors.BodyTooLarge);
+        }
+
+        return bytes[..written];
+    }
+
+    /// <summary>The warm key: an HMAC under a key made at start, over the length prefixed fields (spec 0053, Value sourcing).</summary>
+    public static string WarmKey(SandboxInvocationRequest request)
+    {
+        var text = new StringBuilder();
+        void Field(string value) => text.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value);
+        Field(request.ProjectId);
+        Field(request.ImageId);
+        Field(request.Key);
+        Field(request.Limits.MemoryMb.ToString(CultureInfo.InvariantCulture));
+        Field(request.Limits.Cpus.ToString("R", CultureInfo.InvariantCulture));
+        foreach (var (name, value) in (request.Env ?? new Dictionary<string, string>()).OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            Field(name);
+            Field(value);
+        }
+
+        return Convert.ToHexStringLower(HMACSHA256.HashData(WarmSecret, Encoding.UTF8.GetBytes(text.ToString())));
+    }
+}

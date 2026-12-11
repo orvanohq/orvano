@@ -21,6 +21,7 @@ public static class ReferenceRules
     private const string SdkGen = "Orvano.SdkGen";
     private const string SdkGenTests = "Orvano.SdkGen.Tests";
     private const string CliTests = "Orvano.Cli.Tests";
+    private const string ExecutorTests = "Orvano.Executor.Tests";
     private const string SdkTestServer = "Orvano.SdkTestServer";
     private const string OidcStub = "Orvano.OidcStub";
     private const string ModulePrefix = "Orvano.Modules.";
@@ -187,6 +188,13 @@ public static class ReferenceRules
 
                         // Spec 0031, AC-19: the CLI's tests run its commands in process.
                         if (name == CliTests && reference == Cli)
+                        {
+                            continue;
+                        }
+
+                        // Spec 0053, AC-8: the executor's tests check its policy code in process and mount its build
+                        // output into the executor container they start.
+                        if (name == ExecutorTests && reference == Executor)
                         {
                             continue;
                         }

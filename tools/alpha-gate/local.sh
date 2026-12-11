@@ -54,7 +54,7 @@ case "$(uname -s)-$(uname -m)" in
 esac
 
 step "building both images as $version (from $root)"
-(cd "$root" && POSTGRES_PASSWORD=unused ORVANO_VERSION="$version" \
+(cd "$root" && POSTGRES_PASSWORD=unused ORVANO_EXECUTOR_TOKEN=unused ORVANO_VERSION="$version" \
   docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml build orvano orvano-executor)
 
 step "writing the deploy bundle"

@@ -30,7 +30,7 @@ VERSION="${ORVANO_SMOKE_IMAGE_TAG:-0.3.0-dev}"
 COMPOSE_FILES=(-f compose.yaml)
 [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]] || COMPOSE_FILES+=(-f compose.build.yaml)
 ORVANO_SERVICES=(orvano orvano-executor)
-ALL_SERVICES=(caddy orvano orvano-executor postgres)
+ALL_SERVICES=(caddy orvano orvano-executor docker-socket-proxy postgres)
 MAILPIT="${PROJECT}-mailpit"
 
 WORK="$(mktemp -d)"
@@ -131,10 +131,16 @@ container_id() { compose ps --all -q "$1"; }
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-8: Compose refuses to start without a required setting, and names it"
-printf 'ORVANO_VERSION=%s\n' "$VERSION" >"$WORK/only-version.env"
-printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)" >"$WORK/only-password.env"
-for missing in POSTGRES_PASSWORD ORVANO_VERSION; do
-  [[ $missing == POSTGRES_PASSWORD ]] && file="$WORK/only-version.env" || file="$WORK/only-password.env"
+EXECUTOR_TOKEN="$(openssl rand -base64 32)"
+printf 'ORVANO_VERSION=%s\nORVANO_EXECUTOR_TOKEN=%s\n' "$VERSION" "$EXECUTOR_TOKEN" >"$WORK/only-version.env"
+printf 'POSTGRES_PASSWORD=%s\nORVANO_EXECUTOR_TOKEN=%s\n' "$(openssl rand -hex 16)" "$EXECUTOR_TOKEN" >"$WORK/only-password.env"
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\n' "$(openssl rand -hex 16)" "$VERSION" >"$WORK/only-no-token.env"
+for missing in POSTGRES_PASSWORD ORVANO_VERSION ORVANO_EXECUTOR_TOKEN; do
+  case $missing in
+    POSTGRES_PASSWORD) file="$WORK/only-version.env" ;;
+    ORVANO_VERSION) file="$WORK/only-password.env" ;;
+    *) file="$WORK/only-no-token.env" ;;
+  esac
   if output="$(docker compose -p "$PROJECT" --env-file "$file" "${COMPOSE_FILES[@]}" config --quiet 2>&1)"; then
     fail "compose config passed without $missing"
   fi
@@ -153,10 +159,13 @@ pass ".env.example documents the three master key settings with no value"
 grep -Eq "^#[[:space:]]*ORVANO_SETUP_TOKEN=" .env.example || fail ".env.example does not document ORVANO_SETUP_TOKEN"
 if grep -Eq "^[[:space:]]*ORVANO_SETUP_TOKEN=.+" .env.example; then fail ".env.example carries a value for ORVANO_SETUP_TOKEN"; fi
 pass ".env.example documents ORVANO_SETUP_TOKEN with no value"
+grep -Eq "^#[[:space:]]*ORVANO_EXECUTOR_TOKEN=" .env.example || fail ".env.example does not document ORVANO_EXECUTOR_TOKEN"
+if grep -Eq "^[[:space:]]*ORVANO_EXECUTOR_TOKEN=.+" .env.example; then fail ".env.example carries a value for ORVANO_EXECUTOR_TOKEN"; fi
+pass ".env.example documents ORVANO_EXECUTOR_TOKEN with no value (spec 0053)"
 
 # ---------------------------------------------------------------------------------------------------------
-step "AC-1: the stack starts with four healthy services"
-printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" >"$ENV_FILE"
+step "AC-1: the stack starts with five healthy services"
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" "$EXECUTOR_TOKEN" >"$ENV_FILE"
 if [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
   # Pull mode: the published images, never a build. Docker Hub can refuse a pull for a while, so try three times.
   for attempt in 1 2 3; do
@@ -192,7 +201,7 @@ if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(container_id
 fi
 pass "only orvano gets the setup token setting (spec 0010, AC-17)"
 
-printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\n' "$(openssl rand -hex 16)" "$VERSION" >"$WORK/nokey.env"
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_EXECUTOR_TOKEN=%s\n' "$(openssl rand -hex 16)" "$VERSION" "$EXECUTOR_TOKEN" >"$WORK/nokey.env"
 # A one off container, so no restart policy hides the exit. As PID 1 an unhandled startup failure once left the
 # process spinning at full CPU instead of exiting.
 nokey_container="$(nokey run -d --no-deps orvano 2>/dev/null)"
@@ -747,6 +756,32 @@ if on_network executor nc -z -w 2 postgres 5432 2>/dev/null; then fail "the exec
 pass "the executor network cannot reach postgres:5432"
 
 # ---------------------------------------------------------------------------------------------------------
+step "Spec 0053: the executor reaches Docker only through the socket proxy and answers only with the token"
+if status="$(compose exec -T orvano dotnet Orvano.Host.dll executor status 2>"$WORK/status.err")"; then
+  [[ "$(jq -r '.docker.reachable and .docker.supported and .runtime.available' <<<"$status")" == true ]] \
+    || fail "executor status exited 0 but reads: $status"
+  pass "executor status exits 0: $(jq -c '{engine: .docker.engine_version, runtime: .runtime.name}' <<<"$status")"
+else
+  fail "executor status did not exit 0: $status $(cat "$WORK/status.err")"
+fi
+code="$(on_network executor wget -S -qO /dev/null http://orvano-executor:8080/v1/sandbox/status 2>&1 | awk '/HTTP\//{print $2}' | tail -n1)"
+[[ "$code" == 401 ]] || fail "the control API without the token answered '$code', expected 401"
+pass "the control API without the token -> 401"
+for service in orvano orvano-executor caddy postgres; do
+  if docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' "$(container_id "$service")" | grep -q 'docker.sock'; then
+    fail "$service mounts the Docker socket"
+  fi
+done
+docker inspect -f '{{range .Mounts}}{{println .Source .RW}}{{end}}' "$(container_id docker-socket-proxy)" | grep -q 'docker.sock false' \
+  || fail "docker-socket-proxy does not mount the Docker socket read only"
+pass "only docker-socket-proxy mounts the Docker socket, read only"
+if on_network docker nc -z -w 2 docker-socket-proxy 2375 2>/dev/null \
+  && on_network docker wget -qO- http://docker-socket-proxy:2375/v1.44/version >/dev/null 2>&1; then
+  fail "a container other than the executor gets answers from the socket proxy"
+fi
+pass "the socket proxy answers no one but the executor"
+
+# ---------------------------------------------------------------------------------------------------------
 step "AC-11: non root, read only, chiseled, health from the binary itself"
 for service in "${ORVANO_SERVICES[@]}"; do
   id="$(container_id "$service")"
@@ -783,7 +818,7 @@ pass "orvano stayed up with no restart"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-6 and AC-5: every log line is JSON, and the readiness change is logged with its cause"
-for service in orvano orvano-executor caddy; do
+for service in orvano orvano-executor docker-socket-proxy caddy; do
   compose logs --no-log-prefix --no-color "$service" >"$WORK/$service.log"
   bad="$(jq -nR '[inputs | select(length > 0) | select((fromjson? | type) != "object")] | length' "$WORK/$service.log")"
   [[ "$bad" == 0 ]] || fail "$service wrote $bad lines that are not JSON objects"

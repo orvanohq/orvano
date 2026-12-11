@@ -1,6 +1,6 @@
 # deploy
 
-Everything you need to run Orvano on one Linux server with Docker Compose: Caddy in front with automatic HTTPS, the `orvano` host, Postgres 17 behind it, and the `orvano-executor` beside it.
+Everything you need to run Orvano on one Linux server with Docker Compose: Caddy in front with automatic HTTPS, the `orvano` host, Postgres 17 behind it, and the `orvano-executor` beside it, which reaches Docker only through `docker-socket-proxy` to run function code in sandboxed containers.
 
 | File | What it is |
 |---|---|
@@ -25,7 +25,13 @@ Then add a master key, which protects the secrets Orvano stores (see [The master
 echo "ORVANO_MASTER_KEY=$(openssl rand -base64 32)" >> .env
 ```
 
-Then build and start the stack. `--wait` returns once all four services are healthy:
+And the token `orvano` sends the executor:
+
+```bash
+echo "ORVANO_EXECUTOR_TOKEN=$(openssl rand -base64 32)" >> .env
+```
+
+Then build and start the stack. `--wait` returns once all five services are healthy:
 
 ```bash
 docker compose -f compose.yaml -f compose.build.yaml up --build --wait
@@ -179,9 +185,10 @@ To make your browser trust it, add `caddy-root.crt` to your system's trust store
 ## What runs where
 
 - Only `caddy` publishes ports: 80 and 443 on TCP, 443 on UDP (HTTP/3).
-- Three private networks. `caddy` reaches `orvano` only. `orvano` reaches Postgres and the executor. The executor cannot reach Postgres, and neither Postgres nor the executor has a route outside.
+- Four private networks. `caddy` reaches `orvano` only. `orvano` reaches Postgres and the executor. The executor cannot reach Postgres. On the `docker` network only the executor reaches `docker-socket-proxy`, the one service that mounts the Docker socket (read only), and the proxy forwards only the Docker calls the sandbox needs. The executor's own way out is the `egress` network, which carries only the function traffic its egress proxy allows.
+- Function code runs in containers the executor creates on a separate internal network per project, with no route to Postgres, `orvano`, the Docker socket, the host or the internet. Check the sandbox with `docker compose -f compose.yaml exec orvano dotnet Orvano.Host.dll executor status`, which exits 0 when Docker and the runtime are ready. The [function sandbox page](https://orvano.dev/docs/start/function-sandbox/) covers gVisor, the egress allowlist and the risks that remain.
 - The `orvano` and `orvano-executor` containers run as a non root user on a chiseled image (no shell, no package manager) with a read only root filesystem and no Linux capabilities. You debug them from their logs, or with a temporary debug container.
-- Every log line from `orvano`, `orvano-executor` and `caddy` is one JSON object. Logs rotate at 10 MB, five files per container.
+- Every log line from `orvano`, `orvano-executor`, `docker-socket-proxy` and `caddy` is one JSON object. Logs rotate at 10 MB, five files per container.
 - Data lives in four named volumes: `postgres-data`, `orvano-storage` (uploaded files), `caddy-data` (certificates) and `caddy-config`.
 
 ## Smoke test

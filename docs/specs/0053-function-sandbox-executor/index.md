@@ -1,7 +1,7 @@
 # 0053. Function sandbox and executor: hardened containers on a per project internal network, Docker only through a path filtered socket proxy, one egress proxy with an allowlist, warm reuse and optional gVisor
 
 **Date**: 2026-12-11
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

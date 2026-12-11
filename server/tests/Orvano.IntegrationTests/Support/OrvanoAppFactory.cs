@@ -33,6 +33,9 @@ public sealed class OrvanoAppFactory(
 {
     public const string ExecutorBaseUrl = "http://orvano-executor:8080";
 
+    /// <summary>The <c>Executor:Token</c> every test host gets unless a test sets its own (spec 0053).</summary>
+    public const string TestExecutorToken = "test-executor-token-0123456789abcdefghijklmnop";
+
     /// <summary>The <c>Api:PublicUrl</c> every test host gets unless a test sets its own (spec 0024).</summary>
     public const string TestPublicUrl = "https://orvano.test";
 
@@ -240,6 +243,7 @@ public sealed class OrvanoAppFactory(
     {
         builder.UseSetting("ConnectionStrings:orvano", connectionString ?? string.Empty);
         builder.UseSetting("Executor:BaseUrl", executorBaseUrl ?? string.Empty);
+        builder.UseSetting("Executor:Token", TestExecutorToken);
         if (consoleRootPath is not null)
         {
             builder.UseSetting("Console:RootPath", consoleRootPath);

@@ -60,6 +60,7 @@ public sealed class ApiStartupTests
             ["ConnectionStrings__orvano"] = UnreachableDatabase,
             ["Secrets__MasterKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             ["Executor__BaseUrl"] = "http://127.0.0.1:1",
+            ["Executor__Token"] = OrvanoAppFactory.TestExecutorToken,
             ["Api__PublicUrl"] = "http://localhost:3000",
             ["Audit__QueryTimeout"] = "00:05:00",
         }, TimeSpan.FromSeconds(60), Cancel);

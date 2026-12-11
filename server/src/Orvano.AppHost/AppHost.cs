@@ -1,4 +1,5 @@
-// Contributor orchestration: Postgres 17, the orvano host, the executor (spec 0002, "Contributor AppHost"),
+// Contributor orchestration: Postgres 17, the orvano host, the executor and its socket proxy (spec 0002, "Contributor
+// AppHost", and spec 0053),
 // the console dev server (spec 0003, "Contributor dev server") and Mailpit (spec 0017).
 // No Caddy here: the Compose smoke test exercises the Caddyfile.
 var builder = DistributedApplication.CreateBuilder(args);
@@ -8,8 +9,26 @@ var database = builder.AddPostgres("postgres")
     .WithImageTag("17")
     .AddDatabase("orvano-db", databaseName: "orvano");
 
-var executor = builder.AddProject<Projects.Orvano_Executor>("orvano-executor")
-    .WithHttpHealthCheck("/healthz");
+// The function sandbox (spec 0053): the executor runs as a container built from its Dockerfile, so it can join the
+// per project networks it creates, and reaches Docker only through the socket proxy beside it, with the same flags as
+// deploy/compose.yaml. Its own instance name and subnet pool keep its objects apart from a Compose stack on this machine.
+var executorToken = builder.AddParameter("executor-token", new GenerateParameterDefault { MinLength = 48, Special = false },
+    secret: true, persist: true);
+var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../.."));
+
+builder.AddContainer("docker-socket-proxy", "wollomatic/socket-proxy", "1.14.0")
+    .WithArgs(SocketProxyFlags.Read(Path.Combine(repoRoot, "deploy/compose.yaml")))
+    .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock", isReadOnly: true)
+    .WithContainerRuntimeArgs("--user", "0:0", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true");
+
+var executor = builder.AddDockerfile("orvano-executor", repoRoot, "deploy/orvano-executor.Dockerfile")
+    .WithHttpEndpoint(targetPort: 8080, name: "http")
+    .WithHttpHealthCheck("/healthz")
+    .WithContainerRuntimeArgs("--read-only", "--tmpfs", "/tmp:size=1g", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true")
+    .WithEnvironment("Executor__Token", executorToken)
+    .WithEnvironment("Executor__Docker__Url", "http://docker-socket-proxy:2375")
+    .WithEnvironment("Executor__Sandbox__Instance", "dev")
+    .WithEnvironment("Executor__Sandbox__SubnetPool", "10.212.0.0/16");
 
 // The contributor's dev master key (spec 0009): made once, kept in the AppHost's user secrets, so it survives restarts.
 // Wiping the user secrets makes a new key, and the dev database must then be reset.
@@ -21,6 +40,7 @@ var orvano = builder.AddProject<Projects.Orvano_Host>("orvano")
     .WaitFor(database)
     .WithHttpHealthCheck("/readyz")
     .WithEnvironment("Executor__BaseUrl", executor.GetEndpoint("http"))
+    .WithEnvironment("Executor__Token", executorToken)
     // File bytes (spec 0041) in a git ignored folder at the repo root, so they survive restarts like the dev database.
     .WithEnvironment("Storage__RootPath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/storage")));
 
@@ -67,5 +87,53 @@ internal sealed class MasterKeyDefault : ParameterDefault
     // Only run mode uses this parameter; a published manifest asks for the value instead.
     public override void WriteToManifest(Aspire.Hosting.Publishing.ManifestPublishingContext context)
     {
+    }
+}
+
+/// <summary>Reads the socket proxy's flags from <c>deploy/compose.yaml</c>, so the AppHost runs the same allowlist.</summary>
+internal static class SocketProxyFlags
+{
+    public static string[] Read(string composePath)
+    {
+        var flags = new List<string>();
+        var inService = false;
+        var inCommand = false;
+        foreach (var line in File.ReadLines(composePath))
+        {
+            if (line.StartsWith("  docker-socket-proxy:", StringComparison.Ordinal))
+            {
+                inService = true;
+                continue;
+            }
+
+            if (!inService)
+            {
+                continue;
+            }
+
+            if (line.Length > 2 && line[2] != ' ' && line[0] == ' ')
+            {
+                break;
+            }
+
+            if (line.Trim() == "command:")
+            {
+                inCommand = true;
+                continue;
+            }
+
+            if (inCommand)
+            {
+                var item = line.Trim();
+                if (!item.StartsWith("- '", StringComparison.Ordinal) || !item.EndsWith('\''))
+                {
+                    break;
+                }
+
+                flags.Add(item[3..^1]);
+            }
+        }
+
+        return flags.Count > 0 ? [.. flags] : throw new InvalidOperationException($"No docker-socket-proxy command flags in {composePath}.");
     }
 }

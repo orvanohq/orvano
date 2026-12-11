@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Functions module (spec 0053 onward): the executor client and settings, the executor status command; the
+       functions, builds, deployments and triggers of features 55 to 61 land here. No schema yet. Exposes its two
+       entry points in FunctionsModule.cs and the host command in Commands/; everything else is internal. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
+    <ProjectReference Include="..\..\Orvano.Contracts\Orvano.Contracts.csproj" />
+    <ProjectReference Include="..\..\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.UnitTests" />
+    <InternalsVisibleTo Include="Orvano.IntegrationTests" />
+    <InternalsVisibleTo Include="Orvano.Executor.Tests" />
+    <InternalsVisibleTo Include="Orvano.Host" />
+  </ItemGroup>
+
+</Project>

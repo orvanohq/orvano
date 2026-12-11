@@ -17,7 +17,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Orvano.Host\Orvano.Host.csproj" />
-    <ProjectReference Include="..\Orvano.Executor\Orvano.Executor.csproj" />
   </ItemGroup>
 
 </Project>

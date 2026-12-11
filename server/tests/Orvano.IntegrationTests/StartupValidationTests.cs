@@ -47,6 +47,20 @@ public sealed class StartupValidationTests
         Assert.Contains("Executor:BaseUrl", failure.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("too-short-0123456789")]
+    [InlineData("has a space 0123456789abcdefghijklmnop")]
+    public async Task Missing_or_short_executor_token_fails_startup_naming_the_setting(string token)
+    {
+        await using var factory = new OrvanoAppFactory(UnreachableDatabase, settings: new Dictionary<string, string> { ["Executor:Token"] = token });
+
+        var failure = AssertStartupFails(factory);
+
+        Assert.Contains("Executor:Token", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(token.Length > 0 ? token : "\u0000", failure.Message, StringComparison.Ordinal);
+    }
+
     private static OptionsValidationException AssertStartupFails(OrvanoAppFactory factory) =>
         factory.StartupValidationFailure()
         ?? throw new Xunit.Sdk.XunitException($"Expected startup to fail with an options validation error. Logged:{Environment.NewLine}{factory.Logs.AllText}");

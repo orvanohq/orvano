@@ -44,6 +44,7 @@ COPY server/src/Modules/Orvano.Modules.Database/Orvano.Modules.Database.csproj s
 COPY server/src/Modules/Orvano.Modules.Ai/Orvano.Modules.Ai.csproj server/src/Modules/Orvano.Modules.Ai/
 COPY server/src/Modules/Orvano.Modules.Storage/Orvano.Modules.Storage.csproj server/src/Modules/Orvano.Modules.Storage/
 COPY server/src/Modules/Orvano.Modules.Realtime/Orvano.Modules.Realtime.csproj server/src/Modules/Orvano.Modules.Realtime/
+COPY server/src/Modules/Orvano.Modules.Functions/Orvano.Modules.Functions.csproj server/src/Modules/Orvano.Modules.Functions/
 COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
 RUN dotnet restore server/src/Orvano.Host/Orvano.Host.csproj -a $TARGETARCH
 

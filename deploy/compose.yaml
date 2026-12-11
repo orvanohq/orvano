@@ -58,6 +58,8 @@ services:
     environment:
       ConnectionStrings__orvano: Host=postgres;Port=5432;Database=orvano;Username=orvano;Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       Executor__BaseUrl: http://orvano-executor:8080
+      # The shared secret orvano sends the executor (spec 0053). Make one with: openssl rand -base64 32
+      Executor__Token: ${ORVANO_EXECUTOR_TOKEN:?ORVANO_EXECUTOR_TOKEN is required}
       # The address people open the console at (spec 0024). Every invite and reset link starts with it, never with the
       # request's host. Defaults to https://<ORVANO_DOMAIN>; set ORVANO_PUBLIC_URL when that is not right.
       Api__PublicUrl: ${ORVANO_PUBLIC_URL:-https://${ORVANO_DOMAIN:-localhost}}
@@ -117,8 +119,67 @@ services:
   orvano-executor:
     <<: *orvano
     image: ghcr.io/orvanohq/orvano-executor:${ORVANO_VERSION:?ORVANO_VERSION is required}
+    # Builds stage their source here: Builds:MaxSourceMb times Builds:MaxConcurrent plus 256 MiB (spec 0053, AC-5).
+    tmpfs:
+      - /tmp:size=1g
+    environment:
+      Executor__Token: ${ORVANO_EXECUTOR_TOKEN:?ORVANO_EXECUTOR_TOKEN is required}
+      Executor__Docker__Url: ${ORVANO_DOCKER_PROXY_URL:-http://docker-socket-proxy:2375}
+      # gVisor: install runsc on the host, register it with Docker, then set runsc here.
+      # https://orvano.dev/docs/start/function-sandbox/
+      Executor__Sandbox__Runtime: ${ORVANO_SANDBOX_RUNTIME:-runc}
+      # Where each project's sandbox network comes from. It must not overlap any network of this host.
+      Executor__Sandbox__SubnetPool: ${ORVANO_SANDBOX_SUBNET_POOL:-10.213.0.0/16}
+      Executor__Sandbox__MaxContainers: ${ORVANO_SANDBOX_MAX_CONTAINERS:-50}
+      Executor__Sandbox__MaxTotalMemoryMb: ${ORVANO_SANDBOX_MAX_TOTAL_MEMORY_MB:-4096}
+      Executor__Builds__BaseImages: ${ORVANO_BUILD_BASE_IMAGES:-}
+      # What function code may reach through the egress proxy: comma separated host patterns, and your own private
+      # networks in CIDR form (empty: none). Private, loopback and link local addresses are refused otherwise.
+      Executor__Egress__RunHosts: ${ORVANO_EGRESS_RUN_HOSTS:-*}
+      Executor__Egress__BuildHosts: ${ORVANO_EGRESS_BUILD_HOSTS:-registry.npmjs.org,pub.dev,storage.googleapis.com,api.nuget.org,globalcdn.nuget.org}
+      Executor__Egress__AllowPrivate: ${ORVANO_EGRESS_ALLOW_PRIVATE:-}
+    # executor: orvano calls it. docker: the socket proxy. egress: the way out for function traffic it allows.
+    # Never data or edge. Function containers run on their own internal network per project, made at runtime.
     networks:
       - executor
+      - docker
+      - egress
+
+  # The only service that holds the Docker socket (spec 0053, AC-1). It forwards to Docker only the requests the
+  # executor needs, on container, network and image names that start with orvano-sb-, refuses every bind mount, and
+  # answers 403 to anything else. It checks the method and path only: see the residual risks in the function sandbox
+  # docs page (https://orvano.dev/docs/start/function-sandbox/).
+  docker-socket-proxy:
+    <<: *defaults
+    image: wollomatic/socket-proxy:1.14.0
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    command:
+      - '-loglevel=INFO'
+      - '-logjson'
+      - '-listenip=0.0.0.0'
+      - '-proxyport=2375'
+      - '-allowfrom=orvano-executor'
+      - '-allowbindmountfrom=/orvano-no-bind-mounts'
+      - '-shutdowngracetime=5'
+      - '-allowhealthcheck'
+      - '-allowGET=/v1\.[0-9]+/(_ping|version|info|containers/json|containers/orvano-sb-[a-z0-9]{1,16}-(n-prj_[0-9a-hjkmnp-tv-z]{26}|r-[a-f0-9]{12}|b-[a-z0-9_]{1,64})/(json|logs)|networks|networks/orvano-sb-[a-z0-9]{1,16}-(n-prj_[0-9a-hjkmnp-tv-z]{26}|r-[a-f0-9]{12}|b-[a-z0-9_]{1,64})|images/json|images/orvano-sb-img/[a-z0-9]{1,16}/prj_[0-9a-hjkmnp-tv-z]{26}:[a-z0-9_]{1,64}/json|images/sha256:[a-f0-9]{64}/json|images/[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?/json)'
+      - '-allowHEAD=/v1\.[0-9]+/_ping'
+      - '-allowPOST=/v1\.[0-9]+/(containers/create|containers/orvano-sb-[a-z0-9]{1,16}-(n-prj_[0-9a-hjkmnp-tv-z]{26}|r-[a-f0-9]{12}|b-[a-z0-9_]{1,64})/(start|kill|wait)|networks/create|networks/orvano-sb-[a-z0-9]{1,16}-(n-prj_[0-9a-hjkmnp-tv-z]{26}|r-[a-f0-9]{12}|b-[a-z0-9_]{1,64})/(connect|disconnect)|images/create|commit)'
+      - '-allowPUT=/v1\.[0-9]+/containers/orvano-sb-[a-z0-9]{1,16}-(n-prj_[0-9a-hjkmnp-tv-z]{26}|r-[a-f0-9]{12}|b-[a-z0-9_]{1,64})/archive'
+      - '-allowDELETE=/v1\.[0-9]+/(containers/orvano-sb-[a-z0-9]{1,16}-(n-prj_[0-9a-hjkmnp-tv-z]{26}|r-[a-f0-9]{12}|b-[a-z0-9_]{1,64})|networks/orvano-sb-[a-z0-9]{1,16}-(n-prj_[0-9a-hjkmnp-tv-z]{26}|r-[a-f0-9]{12}|b-[a-z0-9_]{1,64})|images/orvano-sb-img/[a-z0-9]{1,16}/prj_[0-9a-hjkmnp-tv-z]{26}:[a-z0-9_]{1,64})'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker
+    healthcheck:
+      test: ["CMD", "/healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
 
   postgres:
     <<: *defaults
@@ -139,13 +200,17 @@ services:
       retries: 5
       start_period: 20s
 
-# caddy reaches orvano only. The executor has no route to Postgres. data and executor have no route outside.
+# caddy reaches orvano only. The executor has no route to Postgres. data, executor and docker have no route outside.
+# docker holds only the executor and the socket proxy; egress is the executor's own way out for allowed traffic.
 networks:
   edge: {}
   data:
     internal: true
   executor:
     internal: true
+  docker:
+    internal: true
+  egress: {}
 
 # secrets:
 #   orvano_master_key:

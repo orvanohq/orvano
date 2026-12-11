@@ -22,7 +22,8 @@ public sealed class TelemetryMeterTests
             .ToList();
 
         Assert.NotEmpty(declared);
-        Assert.Equal(declared, Extensions.OrvanoMeters.Order(StringComparer.Ordinal));
+        // The executor is its own process, which the host does not reference; Orvano.Executor.Tests checks its meter.
+        Assert.Equal(declared, Extensions.OrvanoMeters.Where(m => m != "Orvano.Executor").Order(StringComparer.Ordinal));
     }
 
     // The host and every Orvano assembly it references, the modules included.
