@@ -7,7 +7,7 @@ import Sample from "@/components/Sample.astro";
 
 A bucket is a named place for files in your project, such as `avatars` or `invoices`. Each bucket has a size limit per file, a list of file types it accepts, and a public or private flag. A file goes into a bucket in one request and comes back out as a download. You can list, rename, replace and delete files too.
 
-What Orvano knows about a file (its name, size, type, SHA-256 fingerprint, owner and your own JSON) lives in Postgres. The bytes live on your server's disk, in the `orvano-storage` volume. A file's name never becomes a path on disk: the bytes are stored under Orvano's own IDs, so a name like `../../etc/passwd` is just text.
+What Orvano knows about a file (its name, size, type, SHA-256 fingerprint, owner and your own JSON) lives in Postgres. The bytes live on your server's disk, in the `orvano-storage` volume, or in an [S3 compatible bucket](/docs/storage/s3/). A file's name never becomes a path on disk: the bytes are stored under Orvano's own IDs, so a name like `../../etc/passwd` is just text.
 
 <Sample file="typescript/upload-file.ts" />
 
@@ -141,4 +141,4 @@ Downloads through the SDKs hold the whole file in memory. For a large file, call
 
 ## Running your own server
 
-The bytes live in the `orvano-storage` volume, mounted at `/var/lib/orvano/storage` (`ORVANO_STORAGE_PATH`). Back it up together with Postgres; see the deploy README. Orvano will not start when the folder is relative or not writable, and once a day it removes bytes that no file names any more.
+The bytes live in the `orvano-storage` volume, mounted at `/var/lib/orvano/storage` (`ORVANO_STORAGE_PATH`). Back it up together with Postgres; see the deploy README. Orvano will not start when the folder is relative or not writable, and once a day it removes bytes that no file names any more. To keep the bytes in AWS S3, Cloudflare R2, Backblaze B2 or your own S3 server instead, see [S3 compatible storage](/docs/storage/s3/).
