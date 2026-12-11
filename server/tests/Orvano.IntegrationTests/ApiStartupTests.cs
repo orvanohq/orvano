@@ -48,6 +48,26 @@ public sealed class ApiStartupTests
         Assert.True(response.IsSuccessStatusCode);
     }
 
+    [Fact]
+    public async Task The_built_host_exits_1_soon_after_a_bad_setting()
+    {
+        // Left unhandled, the startup failure ends the process with SIGABRT (134 here), and as a container's PID 1 it
+        // spins at full CPU instead (deploy/README.md says the container stops at once). Exit 1 within the deadline.
+        var (code, output, errors) = await BuiltHost.RunAsync([], new Dictionary<string, string?>
+        {
+            ["ASPNETCORE_ENVIRONMENT"] = "Production",
+            ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
+            ["ConnectionStrings__orvano"] = UnreachableDatabase,
+            ["Secrets__MasterKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
+            ["Executor__BaseUrl"] = "http://127.0.0.1:1",
+            ["Api__PublicUrl"] = "http://localhost:3000",
+            ["Audit__QueryTimeout"] = "00:05:00",
+        }, TimeSpan.FromSeconds(60), Cancel);
+
+        Assert.True(code == 1, $"Exit {code}: {errors}");
+        Assert.Contains("Audit:QueryTimeout", output + errors, StringComparison.Ordinal);
+    }
+
     // ---- AC-2: the catalog --------------------------------------------------------------------------------------
 
     [Theory]

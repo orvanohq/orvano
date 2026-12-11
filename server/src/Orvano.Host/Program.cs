@@ -122,7 +122,19 @@ if (contract.Options is { } export)
     return await ContractCommand.RunAsync(app, export);
 }
 
-await app.RunAsync();
+try
+{
+    await app.RunAsync();
+}
+#pragma warning disable CA1031 // Every failure out of the host is fatal: it has been logged, so only the exit code is left.
+catch (Exception)
+#pragma warning restore CA1031
+{
+    // A startup failure, such as a setting that fails validation, leaves the host after it has logged it ("Hosting
+    // failed to start"). Left unhandled, the runtime would abort with SIGABRT, which the kernel never delivers to a
+    // container's PID 1 that has no handler for it: the process would spin at full CPU instead of exiting.
+    return 1;
+}
 
 // A fatal database startup failure sets the exit code to 1 before it stops the host.
 return Environment.ExitCode;

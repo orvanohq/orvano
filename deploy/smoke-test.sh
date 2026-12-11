@@ -166,11 +166,16 @@ fi
 pass "only orvano gets the setup token setting (spec 0010, AC-17)"
 
 printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\n' "$(openssl rand -hex 16)" "$VERSION" >"$WORK/nokey.env"
-nokey up -d --no-build --no-deps orvano >/dev/null 2>&1
-names_setting() { nokey logs --no-color orvano 2>/dev/null | grep -q 'Secrets:MasterKey'; }
-poll_until 60000 "the error naming Secrets:MasterKey" names_setting
-[[ "$(nokey ps --all --format json orvano | jq -rs '.[0].Health // ""')" != healthy ]] || fail "orvano with no key became healthy"
-pass "orvano with no master key does not become healthy and logs Secrets:MasterKey (${ELAPSED}ms)"
+# A one off container, so no restart policy hides the exit. As PID 1 an unhandled startup failure once left the
+# process spinning at full CPU instead of exiting.
+nokey_container="$(nokey run -d --no-deps orvano 2>/dev/null)"
+nokey_state() { docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$nokey_container"; }
+nokey_exited() { [[ "$(nokey_state)" == exited\ * ]]; }
+poll_until 60000 "orvano with no master key to exit" nokey_exited
+[[ "$(nokey_state)" == "exited 1" ]] || fail "orvano with no master key ended '$(nokey_state)', expected 'exited 1'"
+docker logs "$nokey_container" 2>&1 | grep -q 'Secrets:MasterKey' || fail "orvano with no master key does not log Secrets:MasterKey"
+pass "orvano with no master key exits with code 1 (${ELAPSED}ms), never healthy, and logs Secrets:MasterKey"
+docker rm -f "$nokey_container" >/dev/null 2>&1
 nokey down -v --remove-orphans >/dev/null 2>&1
 
 # ---------------------------------------------------------------------------------------------------------
