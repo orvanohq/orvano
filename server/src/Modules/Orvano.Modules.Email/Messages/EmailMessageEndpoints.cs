@@ -19,12 +19,13 @@ using Orvano.Wire.Paging;
 
 namespace Orvano.Modules.Email.Messages;
 
-/// <summary>One auth email the project queued, and what became of it. Holds no link, code or body.</summary>
+/// <summary>One email the project queued, and what became of it. Holds no link, code or body.</summary>
 /// <param name="Id">The email's ID.</param>
-/// <param name="Kind"><c>verification</c>, <c>magic_link</c>, <c>passcode</c> or <c>password_reset</c>.</param>
+/// <param name="SendId">The send it belongs to, for an email the app sent (kind <c>send</c>), else <see langword="null"/>.</param>
+/// <param name="Kind"><c>verification</c>, <c>magic_link</c>, <c>passcode</c> or <c>password_reset</c> for an auth email, <c>send</c> for an email the app sent.</param>
 /// <param name="To">The recipient.</param>
 /// <param name="UserId">The end user it was for, when the sender named one.</param>
-/// <param name="Status"><c>queued</c> (waiting or retrying), <c>sent</c> (the SMTP server accepted it) or <c>failed</c> (no more tries).</param>
+/// <param name="Status"><c>queued</c> (waiting or retrying), <c>sent</c> (the SMTP server accepted it), <c>failed</c> (no more tries) or <c>skipped</c> (not sent: the user left the topic, or it was deleted).</param>
 /// <param name="Attempts">How many SMTP sends were tried.</param>
 /// <param name="Error">The last SMTP error, or <see langword="null"/>.</param>
 /// <param name="CreatedAt">When it was queued.</param>
@@ -32,6 +33,7 @@ namespace Orvano.Modules.Email.Messages;
 /// <param name="SentAt">When the SMTP server accepted it, or <see langword="null"/>.</param>
 internal sealed record EmailMessageBody(
     EmailId Id,
+    EmailSendId? SendId,
     string Kind,
     string To,
     UserId? UserId,
@@ -43,10 +45,10 @@ internal sealed record EmailMessageBody(
     DateTimeOffset? SentAt)
 {
     public static EmailMessageBody From(EmailMessageRow row) =>
-        new(row.Id, row.Kind, row.To, row.UserId, row.Status, row.Attempts, row.Error, row.CreatedAt, row.UpdatedAt, row.SentAt);
+        new(row.Id, row.SendId, row.Kind, row.To, row.UserId, row.Status, row.Attempts, row.Error, row.CreatedAt, row.UpdatedAt, row.SentAt);
 }
 
-/// <summary>The project's auth email records (spec 0017, AC-15): <c>email_message.list</c>.</summary>
+/// <summary>The project's email records (spec 0017, AC-15; spec 0054 adds sends): <c>email_message.list</c>.</summary>
 internal static class EmailMessageEndpoints
 {
     public static void Map(RouteGroupBuilder messages)
@@ -54,7 +56,7 @@ internal static class EmailMessageEndpoints
         messages.MapGet("", ListAsync)
             .RequiresRole(ApiRole.Viewer)
             .WithName("email_message.list")
-            .WithSummary("List the project's auth emails, newest first, with their status and the last SMTP error. Records are kept 30 days.")
+            .WithSummary("List the project's emails, newest first, with their status and the last SMTP error. Filter by source (auth or send) or send. Records are kept 30 days.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
     }
 
@@ -62,6 +64,10 @@ internal static class EmailMessageEndpoints
         PageRequest page,
         [FromQuery(Name = "status")] string? status,
         [FromQuery(Name = "kind")] string? kind,
+        [System.ComponentModel.Description("Only the emails of this send (snd_).")]
+        [FromQuery(Name = "send_id")] string? sendId,
+        [System.ComponentModel.Description("auth for auth emails, send for emails the app sent.")]
+        [FromQuery(Name = "source")] string? source,
         ITenantContext tenant,
         NpgsqlDataSource database,
         CancellationToken cancellationToken)
@@ -69,12 +75,30 @@ internal static class EmailMessageEndpoints
         var errors = new List<FieldError>();
         if (status is not null && !EmailStatus.All.Contains(status))
         {
-            errors.Add(new FieldError("query", "status", "invalid", "status is queued, sent or failed."));
+            errors.Add(new FieldError("query", "status", "invalid", "status is queued, sent, failed or skipped."));
         }
 
-        if (kind is not null && !TemplateKinds.TryParse(kind, out _))
+        if (kind is not null && kind != "send" && !TemplateKinds.TryParse(kind, out _))
         {
-            errors.Add(new FieldError("query", "kind", "invalid", "kind is verification, magic_link, passcode or password_reset."));
+            errors.Add(new FieldError("query", "kind", "invalid", "kind is verification, magic_link, passcode, password_reset or send."));
+        }
+
+        EmailSendId? send = null;
+        if (sendId is not null)
+        {
+            if (EmailSendId.TryParse(sendId, null, out var parsed))
+            {
+                send = parsed;
+            }
+            else
+            {
+                errors.Add(new FieldError("query", "send_id", "invalid_format", "send_id is a send's ID, snd_ and 26 characters."));
+            }
+        }
+
+        if (source is not null and not ("auth" or "send"))
+        {
+            errors.Add(new FieldError("query", "source", "invalid", "source is auth or send."));
         }
 
         if (errors.Count > 0)
@@ -100,7 +124,8 @@ internal static class EmailMessageEndpoints
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await EmailSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
-        var rows = await EmailMessageStore.ListAsync(connection, transaction, projectId, status, kind, before, page.Limit + 1, cancellationToken).ConfigureAwait(false);
+        var rows = await EmailMessageStore.ListAsync(connection, transaction, projectId, status, kind, before, page.Limit + 1, cancellationToken, send, source)
+            .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(page.ToPage([.. rows.Select(EmailMessageBody.From)], m => [m.CreatedAt, m.Id.ToString()]));
     }

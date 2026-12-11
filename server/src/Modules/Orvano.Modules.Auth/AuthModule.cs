@@ -78,6 +78,7 @@ public static class AuthModule
         services.AddScoped<SessionIssuer>();
         services.AddSingleton<IInstanceClaim, InstanceClaimReader>();
         services.AddSingleton<IAccountDirectory, AccountDirectory>();
+        services.AddSingleton<IEndUserDirectory, Users.EndUserDirectory>();
         services.AddSingleton<IAccountEmailLinks, AccountEmailLinks>();
 
         // Spec 0016: end users, their sessions and tokens, and the project signing keys behind them.

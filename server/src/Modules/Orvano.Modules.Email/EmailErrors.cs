@@ -20,5 +20,52 @@ internal static class EmailErrors
         "Use verification, magic_link, passcode or password_reset.",
         "/docs/start/email/");
 
-    public static readonly IReadOnlyList<ErrorDefinition> All = [SmtpNotConfigured, SendFailed, TemplateNotFound];
+    private const string SendingDocs = "/docs/email/sending/";
+    private const string TopicDocs = "/docs/email/topics/";
+
+    public static readonly ErrorDefinition TopicNotFound = new("email.topic_not_found", 404, "No such email topic",
+        "The project has no topic with this key, or it is not one you may join.",
+        "List the project's topics, or create this one.",
+        TopicDocs);
+
+    public static readonly ErrorDefinition TopicExists = new("email.topic_exists", 409, "That topic key is taken",
+        "The project already has a topic with this key.",
+        "Pick another key, or update the existing topic.",
+        TopicDocs);
+
+    public static readonly ErrorDefinition TopicLimitReached = new("email.topic_limit_reached", 409, "Too many topics",
+        "The project has as many topics as the instance allows.",
+        "Delete a topic you no longer use, or ask your admin to raise Email:Topics:MaxPerProject.",
+        TopicDocs);
+
+    public static readonly ErrorDefinition SubscriberOptedOut = new("email.subscriber_opted_out", 409, "The user opted out of this topic",
+        "The user left this topic themselves, so only they can join it again.",
+        "Only the user can subscribe again, from your app.",
+        TopicDocs);
+
+    public static readonly ErrorDefinition RecipientNotFound = new("email.recipient_not_found", 422, "Not a user of this project",
+        "One or more user IDs are not users of this project.",
+        "Send only to IDs from this project's users.",
+        SendingDocs);
+
+    public static readonly ErrorDefinition SendNotFound = new("email.send_not_found", 404, "No such send",
+        "The project has no send with this ID. Old sends are trimmed.",
+        "Sends are kept for Email:Messages:Retention; list the recent sends.",
+        SendingDocs);
+
+    public static readonly ErrorDefinition SendLimitReached = new("email.send_limit_reached", 429, "Daily sending limit reached",
+        "This send would take the project past its daily recipient limit.",
+        "Wait until the time in the detail, or ask your admin to raise Email:Sending:DailyRecipientLimit.",
+        SendingDocs);
+
+    public static readonly ErrorDefinition UnsubscribeLinkInvalid = new("email.unsubscribe_link_invalid", 404, "This unsubscribe link does not work",
+        "The link is damaged, or its topic or account is gone.",
+        "The topic or the account may be gone; you get no more email from it.",
+        TopicDocs);
+
+    public static readonly IReadOnlyList<ErrorDefinition> All =
+    [
+        SmtpNotConfigured, SendFailed, TemplateNotFound, TopicNotFound, TopicExists, TopicLimitReached, SubscriberOptedOut,
+        RecipientNotFound, SendNotFound, SendLimitReached, UnsubscribeLinkInvalid,
+    ];
 }

@@ -11,6 +11,7 @@ const auth = projectPath("/project/auth/emails/");
 function email(overrides: Partial<EmailMessage>): EmailMessage {
   return {
     id: "eml_01jf8k2m4q0000000000000001" as EmailMessage["id"],
+    send_id: null,
     kind: "magic_link",
     to: "ada@users.example.com",
     user_id: null,

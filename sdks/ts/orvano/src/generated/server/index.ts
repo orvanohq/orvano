@@ -4,21 +4,29 @@ import type { Transport } from "../../core/index.ts";
 
 import { AuthService } from "../client/services/auth.ts";
 import { ContractService } from "../client/services/contract.ts";
+import { EmailSubscriptionService } from "../client/services/email-subscription.ts";
+import { EmailUnsubscribeService } from "../client/services/email-unsubscribe.ts";
 import { FileService } from "../client/services/file.ts";
 import { RowService } from "../client/services/row.ts";
 import { UploadService } from "../client/services/upload.ts";
 import { AgentTokenServerService } from "./services/agent-token.ts";
 import { ApiKeyServerService } from "./services/api-key.ts";
+import { EmailServerService } from "./services/email.ts";
+import { TopicServerService } from "./services/topic.ts";
 import { TransactionServerService } from "./services/transaction.ts";
 import { UserServerService } from "./services/user.ts";
 
 export * from "../client/services/auth.ts";
 export * from "../client/services/contract.ts";
+export * from "../client/services/email-subscription.ts";
+export * from "../client/services/email-unsubscribe.ts";
 export * from "../client/services/file.ts";
 export * from "../client/services/row.ts";
 export * from "../client/services/upload.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
+export * from "./services/email.ts";
+export * from "./services/topic.ts";
 export * from "./services/transaction.ts";
 export * from "./services/user.ts";
 export type * from "../client/models.ts";
@@ -33,8 +41,12 @@ export type ServerServices = {
   readonly contract: ContractService;
   readonly transaction: TransactionServerService;
   readonly row: RowService;
+  readonly emailSubscription: EmailSubscriptionService;
+  readonly emailUnsubscribe: EmailUnsubscribeService;
+  readonly email: EmailServerService;
   readonly file: FileService;
   readonly upload: UploadService;
+  readonly topic: TopicServerService;
   readonly user: UserServerService;
 };
 
@@ -47,8 +59,12 @@ export function createServerServices(transport: Transport): ServerServices {
     contract: new ContractService(transport),
     transaction: new TransactionServerService(transport),
     row: new RowService(transport),
+    emailSubscription: new EmailSubscriptionService(transport),
+    emailUnsubscribe: new EmailUnsubscribeService(transport),
+    email: new EmailServerService(transport),
     file: new FileService(transport),
     upload: new UploadService(transport),
+    topic: new TopicServerService(transport),
     user: new UserServerService(transport),
   };
 }

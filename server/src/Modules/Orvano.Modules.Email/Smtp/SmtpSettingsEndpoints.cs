@@ -228,7 +228,7 @@ internal static partial class SmtpSettingsEndpoints
 
         var email = new RenderedEmail(TestSubject, TestText, TestHtml);
         var message = MessageBuilder.Build(settings.FromName, settings.FromAddress, to, email, MessageBuilder.FreshMessageId(settings.FromAddress), time.GetUtcNow());
-        return await SendAsync(reader, sender, metrics, time, settings, message, to, "smtp_test", cancellationToken).ConfigureAwait(false);
+        return await SendAsync(reader, sender, metrics, time, new EffectiveSettings(settings, null), message, to, "smtp_test", cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>One test send of either test endpoint: open the password, send, answer the SMTP error or <c>200</c>.</summary>
@@ -237,7 +237,7 @@ internal static partial class SmtpSettingsEndpoints
         SmtpSender sender,
         EmailMetrics metrics,
         TimeProvider time,
-        SmtpSettings settings,
+        EffectiveSettings settings,
         MimeKit.MimeMessage message,
         string to,
         string kind,
@@ -250,7 +250,9 @@ internal static partial class SmtpSettingsEndpoints
         var endpoint = await reader.OpenAsync(settings, cancellationToken).ConfigureAwait(false);
         if (endpoint is null)
         {
-            return EmailErrors.SendFailed.Problem(PasswordUnreadable, "An admin saves the SMTP password again in Instance settings, Email.");
+            return EmailErrors.SendFailed.Problem(PasswordUnreadable, settings.Project is null
+                ? "An admin saves the SMTP password again in Instance settings, Email."
+                : "An admin saves the project's SMTP password again on the project's Email page, SMTP tab.");
         }
 
         var started = Stopwatch.GetTimestamp();

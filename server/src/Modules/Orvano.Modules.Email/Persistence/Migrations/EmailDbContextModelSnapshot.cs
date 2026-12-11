@@ -172,6 +172,10 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("project_id");
 
+                    b.Property<Guid?>("SendId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("send_id");
+
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sent_at");
@@ -185,6 +189,10 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("to_address");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -200,6 +208,11 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_messages_created_at");
 
+                    b.HasIndex("SendId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_messages_send_id_user_id")
+                        .HasFilter("send_id IS NOT NULL");
+
                     b.HasIndex("ProjectId", "CreatedAt", "Id")
                         .IsDescending(false, true, true)
                         .HasDatabaseName("ix_messages_project_id_created_at_id");
@@ -210,11 +223,182 @@ namespace Orvano.Modules.Email.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_messages_error", "error IS NULL OR char_length(error) <= 1000");
 
-                            t.HasCheckConstraint("ck_messages_kind", "kind IN ('verification', 'magic_link', 'passcode', 'password_reset')");
+                            t.HasCheckConstraint("ck_messages_kind", "kind IN ('verification', 'magic_link', 'passcode', 'password_reset', 'send')");
+
+                            t.HasCheckConstraint("ck_messages_send_id", "(kind = 'send') = (send_id IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_messages_sent_at", "(status = 'sent') = (sent_at IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_messages_status", "status IN ('queued', 'sent', 'failed')");
+                            t.HasCheckConstraint("ck_messages_status", "status IN ('queued', 'sent', 'failed', 'skipped')");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.ProjectSmtpSettingsRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FromAddress")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("from_address");
+
+                    b.Property<string>("FromName")
+                        .HasColumnType("text")
+                        .HasColumnName("from_name");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("host");
+
+                    b.Property<byte[]>("Password")
+                        .HasColumnType("bytea")
+                        .HasColumnName("password");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("integer")
+                        .HasColumnName("port");
+
+                    b.Property<string>("Security")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("security");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Username")
+                        .HasColumnType("text")
+                        .HasColumnName("username");
+
+                    b.HasKey("ProjectId")
+                        .HasName("pk_project_smtp_settings");
+
+                    b.ToTable("project_smtp_settings", "email", t =>
+                        {
+                            t.HasCheckConstraint("ck_project_smtp_settings_credentials_pair", "(username IS NULL) = (password IS NULL)");
+
+                            t.HasCheckConstraint("ck_project_smtp_settings_from_name", "from_name IS NULL OR char_length(from_name) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_project_smtp_settings_host", "char_length(host) BETWEEN 1 AND 253");
+
+                            t.HasCheckConstraint("ck_project_smtp_settings_no_clear_credentials", "security <> 'none' OR username IS NULL");
+
+                            t.HasCheckConstraint("ck_project_smtp_settings_port", "port BETWEEN 1 AND 65535");
+
+                            t.HasCheckConstraint("ck_project_smtp_settings_security", "security IN ('none', 'starttls', 'tls')");
+
+                            t.HasCheckConstraint("ck_project_smtp_settings_username", "username IS NULL OR char_length(username) BETWEEN 1 AND 256");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.SendRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<int>("Estimated")
+                        .HasColumnType("integer")
+                        .HasColumnName("estimated");
+
+                    b.Property<bool>("Expanded")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("expanded");
+
+                    b.Property<Guid?>("ExpandedThrough")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expanded_through");
+
+                    b.Property<string>("Html")
+                        .HasColumnType("text")
+                        .HasColumnName("html");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("ReplyTo")
+                        .HasColumnType("text")
+                        .HasColumnName("reply_to");
+
+                    b.Property<int>("Skipped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("skipped");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
+
+                    b.Property<string>("TopicKey")
+                        .HasColumnType("text")
+                        .HasColumnName("topic_key");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.PrimitiveCollection<Guid[]>("UserIds")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("user_ids");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sends");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_sends_created_at");
+
+                    b.HasIndex("TopicId")
+                        .HasDatabaseName("ix_sends_topic_id");
+
+                    b.HasIndex("ProjectId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_sends_project_id_created_at_id");
+
+                    b.ToTable("sends", "email", t =>
+                        {
+                            t.HasCheckConstraint("ck_sends_counts", "estimated >= 0 AND skipped >= 0");
+
+                            t.HasCheckConstraint("ck_sends_error", "error IS NULL OR char_length(error) <= 1000");
+
+                            t.HasCheckConstraint("ck_sends_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");
+
+                            t.HasCheckConstraint("ck_sends_subject", "char_length(subject) BETWEEN 1 AND 200");
+
+                            t.HasCheckConstraint("ck_sends_target", "(topic_key IS NULL) = (user_ids IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_sends_text", "char_length(text) BETWEEN 1 AND 50000");
+
+                            t.HasCheckConstraint("ck_sends_user_ids", "user_ids IS NULL OR cardinality(user_ids) BETWEEN 1 AND 500");
                         });
                 });
 
@@ -285,6 +469,139 @@ namespace Orvano.Modules.Email.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_smtp_settings_username", "username IS NULL OR char_length(username) BETWEEN 1 AND 256");
                         });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.TopicRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<bool>("SelfService")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("self_service");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_topics");
+
+                    b.HasIndex("ProjectId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_topics_project_id_key");
+
+                    b.ToTable("topics", "email", t =>
+                        {
+                            t.HasCheckConstraint("ck_topics_description", "description IS NULL OR char_length(description) <= 500");
+
+                            t.HasCheckConstraint("ck_topics_key", "key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
+
+                            t.HasCheckConstraint("ck_topics_name", "char_length(name) BETWEEN 1 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.TopicSubscriptionRow", b =>
+                {
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("changed_by");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TopicId", "UserId")
+                        .HasName("pk_topic_subscriptions");
+
+                    b.HasIndex("ProjectId", "UserId")
+                        .HasDatabaseName("ix_topic_subscriptions_project_id_user_id");
+
+                    b.HasIndex("TopicId", "UserId")
+                        .HasDatabaseName("ix_topic_subscriptions_subscribed")
+                        .HasFilter("state = 'subscribed'");
+
+                    b.ToTable("topic_subscriptions", "email", t =>
+                        {
+                            t.HasCheckConstraint("ck_topic_subscriptions_changed_by", "changed_by IN ('user', 'link', 'server', 'console')");
+
+                            t.HasCheckConstraint("ck_topic_subscriptions_state", "state IN ('subscribed', 'opted_out')");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.EmailMessageRow", b =>
+                {
+                    b.HasOne("Orvano.Modules.Email.Persistence.SendRow", null)
+                        .WithMany()
+                        .HasForeignKey("SendId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_messages_sends_send_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.SendRow", b =>
+                {
+                    b.HasOne("Orvano.Modules.Email.Persistence.TopicRow", null)
+                        .WithMany()
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_sends_topics_topic_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Email.Persistence.TopicSubscriptionRow", b =>
+                {
+                    b.HasOne("Orvano.Modules.Email.Persistence.TopicRow", null)
+                        .WithMany()
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topic_subscriptions_topics_topic_id");
                 });
 #pragma warning restore 612, 618
         }

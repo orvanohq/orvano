@@ -81,7 +81,7 @@ internal static partial class PasswordResetEndpoints
             return limited;
         }
 
-        if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+        if (!await emails.IsConfiguredAsync(project.ProjectId, cancellationToken).ConfigureAwait(false))
         {
             return EmailLinkFlow.NotConfigured();
         }

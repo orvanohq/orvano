@@ -96,7 +96,7 @@ internal static partial class SignUpEndpoint
             return PasswordFlow.Refused("password", weak);
         }
 
-        if (link is not null && !await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+        if (link is not null && !await emails.IsConfiguredAsync(project.ProjectId, cancellationToken).ConfigureAwait(false))
         {
             return EmailLinkFlow.NotConfigured();
         }

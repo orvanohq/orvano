@@ -10,8 +10,14 @@ using Orvano.Infrastructure.Secrets;
 
 namespace Orvano.Modules.Email.Smtp;
 
-/// <summary>Where and how to send: the saved settings with the password opened, for one send.</summary>
-internal sealed record SmtpEndpoint(string Host, int Port, SmtpSecurity Security, string? Username, SecretValue? Password);
+/// <summary>
+/// Where and how to send: the saved settings with the password opened, for one send. <paramref name="CheckHost"/> is set
+/// for a project's own settings (spec 0054, AC-21): the host must not resolve to a private address.
+/// </summary>
+internal sealed record SmtpEndpoint(string Host, int Port, SmtpSecurity Security, string? Username, SecretValue? Password, bool CheckHost = false);
+
+/// <summary>A project's SMTP host resolved to an address it may not reach (spec 0054, AC-21).</summary>
+internal sealed class PrivateHostException() : Exception("The SMTP host resolves to a private address.");
 
 /// <summary>The step of the SMTP conversation a failure happened in.</summary>
 internal enum SmtpStep
@@ -96,7 +102,16 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
         var step = SmtpStep.Connect;
         try
         {
-            await client.ConnectAsync(endpoint.Host, endpoint.Port, SocketOptions(endpoint.Security), timer.Token).ConfigureAwait(false);
+            if (endpoint.CheckHost && !options.Value.Smtp.AllowPrivateHosts)
+            {
+                // Connect to the address that was checked, so a DNS answer that changes in between cannot reach an inner one.
+                var socket = await ConnectCheckedAsync(endpoint.Host, endpoint.Port, timer.Token).ConfigureAwait(false);
+                await client.ConnectAsync(socket, endpoint.Host, endpoint.Port, SocketOptions(endpoint.Security), timer.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                await client.ConnectAsync(endpoint.Host, endpoint.Port, SocketOptions(endpoint.Security), timer.Token).ConfigureAwait(false);
+            }
             if (endpoint.Username is { } username)
             {
                 step = SmtpStep.Authenticate;
@@ -132,6 +147,44 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
         return null;
     }
 
+    /// <summary>
+    /// Resolves <paramref name="host"/>, refuses it when any address is private, and opens a TCP socket to the first
+    /// address that answers. The socket is handed to MailKit, which then owns it.
+    /// </summary>
+    private static async Task<Socket> ConnectCheckedAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        var addresses = System.Net.IPAddress.TryParse(host, out var literal)
+            ? [literal]
+            : await System.Net.Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+        if (addresses.Length == 0 || addresses.Any(PrivateAddresses.IsPrivate))
+        {
+            throw new PrivateHostException();
+        }
+
+        SocketException? last = null;
+        foreach (var address in addresses)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                await socket.ConnectAsync(new System.Net.IPEndPoint(address, port), cancellationToken).ConfigureAwait(false);
+                return socket;
+            }
+            catch (SocketException exception)
+            {
+                socket.Dispose();
+                last = exception;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+
+        throw last!;
+    }
+
     /// <summary>Sorts a failure into permanent (resending changes nothing) or temporary (an admin can fix it, or it passes).</summary>
     public static SmtpFailure Classify(Exception exception, SmtpStep step, string where)
     {
@@ -157,6 +210,9 @@ internal sealed class SmtpSender(IOptions<EmailOptions> options, SmtpCertificate
 
             case SmtpProtocolException:
                 return Temporary(step, $"The SMTP server at {where} broke the protocol while {Words(step)}: {exception.Message}");
+
+            case PrivateHostException:
+                return Temporary(step, $"{exception.Message} A project's SMTP server must be reachable on the public internet.");
 
             case SocketException socket:
                 return Temporary(step, $"Could not connect to {where}: {socket.Message}");

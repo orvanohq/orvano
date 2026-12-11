@@ -9,6 +9,9 @@ using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Email.AccountEmails;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Persistence;
+using Orvano.Modules.Email.Sends;
+using Orvano.Modules.Email.Smtp;
+using Orvano.Modules.Email.Topics;
 using Orvano.Wire;
 using Orvano.Wire.Events;
 
@@ -46,8 +49,8 @@ internal sealed class EmailProjectsConsumer(IJobQueue queue) : IEventConsumer
 
 /// <summary>
 /// <c>email_users</c> (spec 0027, AC-8): when <c>user.deleted</c> arrives, deletes that user's <c>email.messages</c> rows
-/// (by user ID, or sent to the payload's address ignoring case) in the consumer's transaction, under the project's wall.
-/// Database work only, safe to repeat. A named exception: no event.
+/// (by user ID, or sent to the payload's address ignoring case) and, from spec 0054 (AC-25), their topic subscription
+/// rows, in the consumer's transaction, under the project's wall. Database work only, safe to repeat. A named exception: no event.
 /// </summary>
 internal sealed class EmailUsersConsumer : IEventConsumer
 {
@@ -71,13 +74,16 @@ internal sealed class EmailUsersConsumer : IEventConsumer
             await EmailSql.UseProjectAsync(context.Connection, context.Transaction, deleted.ProjectId, cancellationToken).ConfigureAwait(false);
             await EmailMessageStore.DeleteUserAsync(context.Connection, context.Transaction, deleted.ProjectId, deleted.UserId, deleted.Email, cancellationToken)
                 .ConfigureAwait(false);
+            await SubscriptionStore.DeleteUserAsync(context.Connection, context.Transaction, deleted.ProjectId, deleted.UserId, cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 }
 
 /// <summary>
-/// <c>email.forget_project</c>: deletes a deleted project's templates and email rows in one transaction under its wall.
-/// No event. It does not hold the project: the project is already gone.
+/// <c>email.forget_project</c>: deletes a deleted project's templates and email rows, and from spec 0054 (AC-25) its
+/// topics (with their subscriptions), sends and own SMTP settings, in one transaction under its wall. No event. It does
+/// not hold the project: the project is already gone.
 /// </summary>
 internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogger<ForgetProjectJob> logger) : IJobHandler<EmailProjectRef>
 {
@@ -98,6 +104,9 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
         }
 
         var messages = await EmailMessageStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await SendStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await TopicStore.DeleteProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await ProjectSmtpSettingsStore.DeleteAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         LogForgot(logger, projectId, templates, messages);
     }
@@ -110,7 +119,7 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
 /// <c>email.messages.trim</c> (spec 0017, AC-16): daily, for each project under its wall, deletes email rows older than
 /// <c>Email:Messages:Retention</c> in batches of 1,000. Rows that old are all final. No event. It also trims
 /// <c>email.account_messages</c> (spec 0024, AC-9) after the longer of the retention and 31 days, so a record outlives
-/// any invitation.
+/// any invitation. From spec 0054 (AC-25) it first trims <c>email.sends</c> past the retention, with their messages.
 /// </summary>
 internal sealed partial class TrimMessagesJob(
     NpgsqlDataSource database,
@@ -127,6 +136,15 @@ internal sealed partial class TrimMessagesJob(
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
             int deleted;
+            do
+            {
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await EmailSql.UseProjectAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
+                deleted = await SendStore.TrimBatchAsync(connection, transaction, project.Id, cutOff, SendTrimBatch, cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            while (deleted == SendTrimBatch);
+
             do
             {
                 await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -149,6 +167,9 @@ internal sealed partial class TrimMessagesJob(
 
         LogTrimmed(logger, trimmed);
     }
+
+    /// <summary>Sends deleted per transaction; each takes its messages with it.</summary>
+    private const int SendTrimBatch = 20;
 
     /// <summary>The shortest life of an account email record: longer than the longest invitation (30 days).</summary>
     public static readonly TimeSpan AccountRetentionFloor = TimeSpan.FromDays(31);

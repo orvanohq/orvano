@@ -184,6 +184,13 @@ internal static class TypeNames
         "RealtimeStatus", "RealtimeTimings", "ResumedFrame", "ServerFrame", "SocketConnector", "SubscribedFrame", "TimerFactory",
         "UnsubscribedFrame", "UseBroadcastOptions", "UsePresenceOptions", "UseRealtimeOptions", "WebSocketConstructor", "WebSocketEventLike",
         "WebSocketLike",
+
+        // Spec 0054: email sends, topics and the user's subscriptions.
+        "AddSubscriberRequest", "CreateTopicRequest", "EmailListSendsParams", "EmailSend", "EmailSendId", "EmailSendRecipients",
+        "EmailServerDryRun", "EmailServerService", "EmailSubscription", "EmailSubscriptionDryRun", "EmailSubscriptionListParams",
+        "EmailSubscriptionService", "EmailTopic", "EmailTopicId", "EmailUnsubscribeConfirmParams", "EmailUnsubscribeDryRun",
+        "EmailUnsubscribeGetParams", "EmailUnsubscribeService", "SendEmailRequest", "SubscribeRequest", "TopicListParams",
+        "TopicListSubscribersParams", "TopicServerDryRun", "TopicServerService", "TopicSubscriber", "UnsubscribeLink", "UpdateTopicRequest",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>

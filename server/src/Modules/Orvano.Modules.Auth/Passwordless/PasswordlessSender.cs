@@ -71,7 +71,7 @@ internal sealed partial class PasswordlessSender(
             return refused;
         }
 
-        if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+        if (!await emails.IsConfiguredAsync(project.ProjectId, cancellationToken).ConfigureAwait(false))
         {
             return EmailLinkFlow.NotConfigured();
         }

@@ -92,7 +92,7 @@ internal static partial class EmailVerificationEndpoints
             return limited;
         }
 
-        if (!await emails.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+        if (!await emails.IsConfiguredAsync(projectId, cancellationToken).ConfigureAwait(false))
         {
             return EmailLinkFlow.NotConfigured();
         }

@@ -119,9 +119,10 @@ public sealed class AuthEmailQueueTests(PostgresFixture postgres, MailpitFixture
         await using var scope = host.Services.CreateAsyncScope();
         var emails = scope.ServiceProvider.GetRequiredService<IAuthEmails>();
 
-        Assert.False(await emails.IsConfiguredAsync(Cancel));
+        var project = Orvano.Wire.Ids.ProjectId.New();
+        Assert.False(await emails.IsConfiguredAsync(project, Cancel));
         await client.SaveSmtpAsync(admin, PlainSettings(mailpit.Mailpit), Cancel);
-        Assert.True(await emails.IsConfiguredAsync(Cancel));
+        Assert.True(await emails.IsConfiguredAsync(project, Cancel));
     }
 
     [Fact]

@@ -174,6 +174,12 @@ abstract final class OrvanoErrorCodes {
   /// Invalid dry run header
   static const String dryRunInvalid = 'dry_run.invalid';
 
+  /// No such email topic
+  static const String emailTopicNotFound = 'email.topic_not_found';
+
+  /// This unsubscribe link does not work
+  static const String emailUnsubscribeLinkInvalid = 'email.unsubscribe_link_invalid';
+
   /// Invalid ID
   static const String idInvalid = 'id.invalid';
 

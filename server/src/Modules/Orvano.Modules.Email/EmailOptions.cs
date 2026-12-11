@@ -16,6 +16,12 @@ internal sealed class EmailOptions
 
     /// <summary>The <c>Email:Messages</c> settings.</summary>
     public MessagesOptions Messages { get; set; } = new();
+
+    /// <summary>The <c>Email:Sending</c> settings (spec 0054).</summary>
+    public SendingOptions Sending { get; set; } = new();
+
+    /// <summary>The <c>Email:Topics</c> settings (spec 0054).</summary>
+    public TopicsOptions Topics { get; set; } = new();
 }
 
 /// <summary>The <c>Email:Smtp</c> settings.</summary>
@@ -23,6 +29,12 @@ internal sealed class SmtpOptions
 {
     /// <summary>How long one whole send may take, connect to quit: 5 to 55 seconds, default 30.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Whether a project's own SMTP settings may reach loopback, private, link local and other inner addresses (spec
+    /// 0054, AC-21). Default <see langword="false"/>; the AppHost and the tests set it for Mailpit.
+    /// </summary>
+    public bool AllowPrivateHosts { get; set; }
 }
 
 /// <summary>The <c>Email:Send</c> settings.</summary>
@@ -37,6 +49,20 @@ internal sealed class MessagesOptions
 {
     /// <summary>How long a record of an auth email is kept: 1 to 365 days, default 30.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(30);
+}
+
+/// <summary>The <c>Email:Sending</c> settings (spec 0054).</summary>
+internal sealed class SendingOptions
+{
+    /// <summary>How many recipients one project may send to in any 24 hours, by estimate: 1 to 10,000,000, default 10,000.</summary>
+    public int DailyRecipientLimit { get; set; } = 10_000;
+}
+
+/// <summary>The <c>Email:Topics</c> settings (spec 0054).</summary>
+internal sealed class TopicsOptions
+{
+    /// <summary>How many topics one project may have: 1 to 1,000, default 100.</summary>
+    public int MaxPerProject { get; set; } = 100;
 }
 
 /// <summary>
@@ -66,6 +92,16 @@ internal sealed class EmailOptionsValidator(IOptions<ApiOptions> api) : IValidat
         if (options.Messages.Retention < TimeSpan.FromDays(1) || options.Messages.Retention > TimeSpan.FromDays(365))
         {
             errors.Add("The setting Email:Messages:Retention must be between 1.00:00:00 and 365.00:00:00.");
+        }
+
+        if (options.Sending.DailyRecipientLimit is < 1 or > 10_000_000)
+        {
+            errors.Add("The setting Email:Sending:DailyRecipientLimit must be between 1 and 10000000.");
+        }
+
+        if (options.Topics.MaxPerProject is < 1 or > 1_000)
+        {
+            errors.Add("The setting Email:Topics:MaxPerProject must be between 1 and 1000.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
