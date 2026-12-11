@@ -143,7 +143,7 @@ public sealed class StorageUnitTests : IDisposable
 
         foreach (var bad in new[]
         {
-            key.Path.Replace(blob[^2..] + "/", "00/", StringComparison.Ordinal),
+            key.Path.Replace(blob[^2..] + "/", (blob[^2..] == "00" ? "01" : "00") + "/", StringComparison.Ordinal),
             $"projects/{key.ProjectId}/{key.BucketId}/../{blob}",
             "projects/../../etc/passwd",
             "/" + key.Path,

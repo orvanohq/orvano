@@ -246,13 +246,28 @@ public sealed class TransformUnitTests
         Assert.Equal(Path.Combine(root, "cache", blob.Path.Replace('/', Path.DirectorySeparatorChar), plan.Key + ".png"), path);
     }
 
-    private static (TransformCache Cache, string Root) NewCache(long maxBytes = 16 * StorageOptions.MiB)
+    /// <summary>A clock that moves on a millisecond at every read, so the cache's use order never ties or depends on timing.</summary>
+    private sealed class StepClock : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (this)
+            {
+                _now = _now.AddMilliseconds(1);
+                return _now;
+            }
+        }
+    }
+
+    private static (TransformCache Cache, string Root) NewCache(long maxBytes = 16 * StorageOptions.MiB, TimeProvider? time = null)
     {
         var root = Path.Combine(Path.GetTempPath(), $"orvano-cache-unit-{Guid.NewGuid():N}");
         var options = new StorageOptions { RootPath = root };
         options.Transforms.CacheMaxBytes = maxBytes;
         options.Transforms.CacheMinFreeBytes = 0;
-        return (new TransformCache(Microsoft.Extensions.Options.Options.Create(options), TimeProvider.System,
+        return (new TransformCache(Microsoft.Extensions.Options.Options.Create(options), time ?? TimeProvider.System,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<TransformCache>.Instance), root);
     }
 
@@ -274,7 +289,7 @@ public sealed class TransformUnitTests
     [Fact]
     public async Task The_cache_trims_the_least_recently_used_to_90_percent_of_its_cap()
     {
-        var (cache, root) = NewCache();
+        var (cache, root) = NewCache(time: new StepClock());
         try
         {
             cache.Start();
@@ -284,16 +299,15 @@ public sealed class TransformUnitTests
             for (var i = 2; i <= 8; i++)
             {
                 Put(cache, blob, $"w={i}", Size);
-                await Task.Delay(5, TestContext.Current.CancellationToken);
             }
 
             // The first is used again, so it is no longer the least recent.
             cache.TryOpen(first)!.Dispose();
-            for (var i = 9; i <= 10; i++)
-            {
-                Put(cache, blob, $"w={i}", Size);
-            }
 
+            // The trim runs in the background: wait for it before the next write, so the tenth is never counted in it.
+            Put(cache, blob, "w=9", Size);
+            await cache.TrimTask;
+            Put(cache, blob, "w=10", Size);
             await cache.TrimTask;
 
             // The ninth took the total over the cap: the trim brought it to 90% or less (two went), and the tenth fit under the cap.
