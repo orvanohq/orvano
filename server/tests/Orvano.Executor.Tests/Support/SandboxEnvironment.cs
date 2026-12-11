@@ -32,6 +32,11 @@ public sealed class SandboxEnvironment : IAsyncLifetime
     /// <summary>The host name the egress allowlist names; the executor and control containers map it to the host gateway.</summary>
     public const string AllowedHost = "host.docker.internal";
 
+    /// <summary>A name on the run allowlist that the executor resolves to a private address, which the proxy must refuse.</summary>
+    public const string PrivateHost = "private.test";
+
+    public const string PrivateHostAddress = "10.255.255.1";
+
     private readonly string _suffix = Guid.NewGuid().ToString("N")[..8];
     private readonly List<IContainer> _containers = [];
     private readonly List<INetwork> _networks = [];
@@ -123,6 +128,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
             .WithNetwork(EgressNetwork)
             .WithNetworkAliases("orvano-executor")
             .WithExtraHost(AllowedHost, "host-gateway")
+            .WithExtraHost(PrivateHost, PrivateHostAddress)
             .WithBindMount(ExecutorBinaries(), "/app", AccessMode.ReadOnly)
             .WithWorkingDirectory("/app")
             .WithEntrypoint("dotnet", "/app/Orvano.Executor.dll")
@@ -189,6 +195,60 @@ public sealed class SandboxEnvironment : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// Starts a second executor beside the first, with its own instance, pool and settings, reaching Docker through the
+    /// same socket proxy (it carries the proxy's allowed name too). The caller disposes it.
+    /// </summary>
+    public async Task<IContainer> StartExtraExecutorAsync(string instance, string pool, IReadOnlyDictionary<string, string> settings,
+        bool waitReady = true)
+    {
+        var env = ExecutorEnvironment();
+        env["Executor__Sandbox__Instance"] = instance;
+        env["Executor__Sandbox__SubnetPool"] = pool;
+        foreach (var (name, value) in settings)
+        {
+            env[name] = value;
+        }
+
+        var executor = new ContainerBuilder(ExecutorBaseImage)
+            .WithName($"orvano-test-executor-{instance}-{_suffix}")
+            .WithNetwork(DockerNetwork)
+            .WithNetwork(EgressNetwork)
+            .WithNetworkAliases("orvano-executor")
+            .WithExtraHost(AllowedHost, "host-gateway")
+            .WithBindMount(ExecutorBinaries(), "/app", AccessMode.ReadOnly)
+            .WithWorkingDirectory("/app")
+            .WithEntrypoint("dotnet", "/app/Orvano.Executor.dll")
+            .WithTmpfsMount("/tmp")
+            .WithPortBinding(8080, assignRandomHostPort: true)
+            .WithEnvironment(env)
+            .WithCreateParameterModifier(create =>
+            {
+                create.HostConfig ??= new HostConfig();
+                create.HostConfig.ReadonlyRootfs = true;
+                create.HostConfig.CapDrop = ["ALL"];
+                create.HostConfig.SecurityOpt = ["no-new-privileges:true"];
+            })
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8080).ForPath("/healthz")))
+            .Build();
+        await executor.StartAsync();
+        if (waitReady)
+        {
+            await WaitReadyAsync(ClientFor(executor), executor);
+        }
+
+        return executor;
+    }
+
+    /// <summary>A client for another executor container.</summary>
+    internal ExecutorClient ClientFor(IContainer executor)
+    {
+        var http = new HttpClient(ExecutorClient.Handler());
+        var options = new ExecutorOptions { BaseUrl = $"http://{executor.Hostname}:{executor.GetMappedPublicPort(8080)}/", Token = Token };
+        ExecutorClient.Configure(http, options);
+        return new ExecutorClient(http, Options.Create(options));
+    }
+
     /// <summary>A client like orvano's, with the token.</summary>
     internal ExecutorClient Client(string? token = null)
     {
@@ -235,7 +295,12 @@ public sealed class SandboxEnvironment : IAsyncLifetime
     /// Runs a short lived control container outside the sandbox and answers its exit code and output. It proves a
     /// target is live, so a failure from inside the sandbox means the wall, not a dead target.
     /// </summary>
-    public static async Task<(long ExitCode, string Output)> RunControlAsync(INetwork? network, params string[] command)
+    public static Task<(long ExitCode, string Output)> RunControlAsync(INetwork? network, params string[] command) =>
+        RunControlAsync(network, alias: null, env: null, command);
+
+    /// <summary>A control container with a network alias (to stand where a named service stands) and variables.</summary>
+    public static async Task<(long ExitCode, string Output)> RunControlAsync(INetwork? network, string? alias,
+        IReadOnlyDictionary<string, string>? env, params string[] command)
     {
         var builder = new ContainerBuilder(BaseImage)
             .WithExtraHost(AllowedHost, "host-gateway")
@@ -246,11 +311,33 @@ public sealed class SandboxEnvironment : IAsyncLifetime
             builder = builder.WithNetwork(network);
         }
 
+        if (alias is not null)
+        {
+            builder = builder.WithNetworkAliases(alias);
+        }
+
+        foreach (var (name, value) in env ?? new Dictionary<string, string>())
+        {
+            builder = builder.WithEnvironment(name, value);
+        }
+
         await using var container = builder.Build();
         await container.StartAsync();
         var exit = await container.GetExitCodeAsync();
         var (stdout, stderr) = await container.GetLogsAsync(timestampsEnabled: false);
         return (exit, stdout + stderr);
+    }
+
+    /// <summary>A container's address on one network.</summary>
+    public static async Task<string> AddressOnAsync(IContainer container, INetwork network) =>
+        (await DockerCli.InspectAsync(container.Id)).GetProperty("NetworkSettings").GetProperty("Networks")
+        .GetProperty(network.Name).GetProperty("IPAddress").GetString()!;
+
+    /// <summary>The gateway address of one network, or null when Docker gave it none.</summary>
+    public static async Task<string?> GatewayOfAsync(INetwork network)
+    {
+        var config = (await DockerCli.InspectAsync("--type", "network", network.Name)).GetProperty("IPAM").GetProperty("Config");
+        return config.EnumerateArray().Select(c => c.TryGetProperty("Gateway", out var g) ? g.GetString() : null).FirstOrDefault(g => !string.IsNullOrEmpty(g));
     }
 
     /// <summary>Everything the executor has logged so far.</summary>
@@ -271,7 +358,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
         return network;
     }
 
-    private Dictionary<string, string> ExecutorEnvironment() => new()
+    private Dictionary<string, string> ExecutorEnvironment() => new(StringComparer.Ordinal)
     {
         ["Executor__Token"] = Token,
         ["Executor__Docker__Url"] = "http://docker-socket-proxy:2375",
@@ -279,7 +366,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
         ["Executor__Sandbox__SubnetPool"] = SubnetPool,
         ["Executor__Sandbox__Runtime"] = Runtime,
         ["Executor__Builds__BaseImages"] = BaseImage,
-        ["Executor__Egress__RunHosts"] = $"{AllowedHost},allowed.test",
+        ["Executor__Egress__RunHosts"] = $"{AllowedHost},{PrivateHost}",
         ["Executor__Egress__BuildHosts"] = AllowedHost,
         ["Executor__Egress__Ports"] = $"80,443,{ListenerPort}",
         ["Executor__Egress__AllowPrivate"] = $"{GatewayAddress}/32",
@@ -295,9 +382,10 @@ public sealed class SandboxEnvironment : IAsyncLifetime
             : throw new InvalidOperationException($"Could not find the host gateway address: {output}");
     }
 
-    private async Task WaitReadyAsync()
+    private Task WaitReadyAsync() => WaitReadyAsync(Client(), Executor);
+
+    private static async Task WaitReadyAsync(ExecutorClient client, IContainer executor)
     {
-        var client = Client();
         var deadline = DateTime.UtcNow.AddSeconds(60);
         SandboxStatus? last = null;
         while (DateTime.UtcNow < deadline)
@@ -318,7 +406,8 @@ public sealed class SandboxEnvironment : IAsyncLifetime
             await Task.Delay(500);
         }
 
-        throw new InvalidOperationException($"The executor never became ready: {last}{Environment.NewLine}{await ExecutorLogsAsync()}");
+        var (stdout, stderr) = await executor.GetLogsAsync(timestampsEnabled: false);
+        throw new InvalidOperationException($"The executor never became ready: {last}{Environment.NewLine}{stdout}{stderr}");
     }
 
     /// <summary>Serves the egress target: one fixed answer per connection, CONNECT tunnels included (they carry plain HTTP).</summary>
@@ -379,7 +468,23 @@ public sealed class SandboxEnvironment : IAsyncLifetime
     /// <summary>Removes every container, network and image of this test instance, from this run or an earlier one.</summary>
     private static async Task RemoveLeftoversAsync()
     {
-        var label = $"label=orvano.instance={Instance}";
+        foreach (var instance in new[] { Instance, ExtraInstance, NoRuntimeInstance, OtherInstance })
+        {
+            await RemoveLeftoversAsync(instance);
+        }
+    }
+
+    /// <summary>The instances the second executors of the cleanup and runtime suites use, and one no executor owns.</summary>
+    public const string ExtraInstance = "extra";
+
+    public const string NoRuntimeInstance = "norun";
+
+    public const string OtherInstance = "other";
+
+    /// <summary>Removes every container, network and image labeled with one instance.</summary>
+    public static async Task RemoveLeftoversAsync(string instance)
+    {
+        var label = $"label=orvano.instance={instance}";
         foreach (var container in await DockerCli.ListAsync("container", label))
         {
             await DockerCli.RunAsync("rm", "-f", "-v", container);

@@ -20,7 +20,7 @@ public sealed class SandboxPolicyTests
         Assert.True(h.ReadonlyRootfs);
         Assert.False(h.Privileged);
         Assert.Equal(["ALL"], h.CapDrop);
-        Assert.Equal(["no-new-privileges:true"], h.SecurityOpt);
+        Assert.Equal(["no-new-privileges:true", "seccomp=builtin"], h.SecurityOpt);
         Assert.Equal("runc", h.Runtime);
         Assert.Equal(256 * 1024L * 1024, h.Memory);
         Assert.Equal(h.Memory, h.MemorySwap);
@@ -121,7 +121,9 @@ public sealed class SandboxPolicyTests
         ["writable root"] = b => b with { HostConfig = b.HostConfig! with { ReadonlyRootfs = false } },
         ["cap add"] = b => b with { HostConfig = b.HostConfig! with { CapAdd = ["SYS_ADMIN"] } },
         ["cap drop"] = b => b with { HostConfig = b.HostConfig! with { CapDrop = [] } },
-        ["security opt"] = b => b with { HostConfig = b.HostConfig! with { SecurityOpt = ["seccomp=unconfined", "no-new-privileges:true"] } },
+        ["seccomp unconfined"] = b => b with { HostConfig = b.HostConfig! with { SecurityOpt = ["no-new-privileges:true", "seccomp=unconfined"] } },
+        ["seccomp dropped"] = b => b with { HostConfig = b.HostConfig! with { SecurityOpt = ["no-new-privileges:true"] } },
+        ["apparmor unconfined"] = b => b with { HostConfig = b.HostConfig! with { SecurityOpt = ["no-new-privileges:true", "seccomp=builtin", "apparmor=unconfined"] } },
         ["bind"] = b => b with { HostConfig = b.HostConfig! with { Binds = ["/var/run/docker.sock:/var/run/docker.sock"] } },
         ["mount"] = b => b with { HostConfig = b.HostConfig! with { Mounts = [new DockerMount("bind", "/", "/host", false)] } },
         ["device"] = b => b with { HostConfig = b.HostConfig! with { Devices = [new DockerDevice("/dev/kmsg", "/dev/kmsg", "rwm")] } },

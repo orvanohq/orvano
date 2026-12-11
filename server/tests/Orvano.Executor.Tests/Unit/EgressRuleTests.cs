@@ -139,8 +139,8 @@ public sealed class EgressRuleTests
     }
 
     [Theory]
-    [InlineData("GET http://user:pass@api.example.com/ HTTP/1.1\r\nHost: api.example.com", "BadRequest")]
-    [InlineData("CONNECT user@api.example.com:443 HTTP/1.1", "BadRequest")]
+    [InlineData("GET http://user:pass@api.example.com/ HTTP/1.1\r\nHost: api.example.com", "UserInfo")]
+    [InlineData("CONNECT user@api.example.com:443 HTTP/1.1", "UserInfo")]
     [InlineData("GET http://api.example.com/ HTTP/1.1\r\nHost: other.example.com", "HostMismatch")]
     [InlineData("GET http://api.example.com/ HTTP/1.1\r\nHost: api.example.com\r\nHost: api.example.com", "BadRequest")]
     [InlineData("GET http://api.example.com/ HTTP/1.1\r\nTransfer-Encoding: chunked", "BadRequest")]

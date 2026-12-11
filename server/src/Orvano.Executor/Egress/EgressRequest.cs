@@ -150,7 +150,8 @@ internal sealed record EgressRequest
 
         if (authority.Contains('@'))
         {
-            return EgressParse.Fail(EgressRefusal.BadRequest);
+            // AC-8: credentials in the URL are refused like a host off the list (403), never forwarded.
+            return EgressParse.Fail(EgressRefusal.UserInfo);
         }
 
         if (!SplitAuthority(authority, defaultPort, out var rawHost, out var port))
@@ -267,6 +268,7 @@ internal enum EgressRefusal
     None,
     BadRequest,
     HostMismatch,
+    UserInfo,
     HostNotAllowed,
     PortNotAllowed,
     AddressNotAllowed,

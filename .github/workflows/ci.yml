@@ -93,6 +93,41 @@ jobs:
       - name: Publish the CLI ahead of time
         run: dotnet publish cli/Orvano.Cli -c Release -r linux-x64 -p:TreatWarningsAsErrors=true -o "$RUNNER_TEMP/orvano-cli"
 
+  # The isolation and escape suites again with every sandbox container under gVisor (spec 0053, AC-10). The main
+  # suite runs them on runc. gVisor comes from its own apt repository and registers itself as the Docker runtime runsc.
+  sandbox-gvisor:
+    name: Sandbox tests on gVisor
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.dotnet == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      ORVANO_TEST_SANDBOX_RUNTIME: runsc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install gVisor
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" \
+            | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update
+          sudo apt-get install -y runsc
+          sudo runsc install
+          sudo systemctl restart docker
+          grep -q runsc <<< "$(docker info --format '{{json .Runtimes}}')"
+      - name: Build the executor tests
+        run: dotnet build server/tests/Orvano.Executor.Tests -c Release
+      - name: Test isolation and escapes on gVisor
+        run: >-
+          dotnet test --project server/tests/Orvano.Executor.Tests --no-build -c Release --
+          --filter-class "Orvano.Executor.Tests.IsolationTests" --filter-class "Orvano.Executor.Tests.EscapeTests"
+          --filter-class "Orvano.Executor.Tests.TracerBulletTests"
+
   # The storage classes (trait Storage=blobs) again, with file bytes in an S3 compatible bucket: a Versity gateway
   # container that the tests start themselves (spec 0047). The main suite runs them on disk.
   storage-s3:
