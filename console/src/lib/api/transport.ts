@@ -1,8 +1,16 @@
-import { createManagementServices } from "@orvano/management";
+import {
+  createManagementServices,
+  type ProjectId,
+  type StoredFile,
+} from "@orvano/management";
 import {
   createTransport,
+  createTusSender,
+  withResumableUpload,
   type ApiCall,
   type Transport,
+  type TransportOptions,
+  type TusSender,
   type WriteOptions,
 } from "orvano";
 
@@ -15,7 +23,7 @@ const changes = new Set<ApiCall["method"]>(["POST", "PATCH", "DELETE"]);
  * The SDK transport on the page's own origin with the session cookie (spec 0019, AC-18). It never retries by itself
  * (spec 0010), and it sends `Orvano-Csrf` on every change, anonymous ones included, once a session read gave a token.
  */
-const base = createTransport({
+export const transportOptions: TransportOptions = {
   url: "/",
   credentials: "same-origin",
   retries: 0,
@@ -25,7 +33,9 @@ const base = createTransport({
       return changes.has(call.method) && token ? { "Orvano-Csrf": token } : {};
     },
   },
-});
+};
+
+const base = createTransport(transportOptions);
 
 /**
  * The console's `Transport`: the SDK transport, plus the signed out and access changed handlers on every failed
@@ -44,3 +54,37 @@ const transport: Transport = {
 
 /** The management services on the console transport. Every console call goes through them. */
 export const management = createManagementServices(transport);
+
+const tus = createTusSender(transportOptions);
+
+/**
+ * The console's tus sender (spec 0052, AC-15): the SDK's, on the same settings, so `Orvano-Csrf` rides on every tus
+ * change, with each failure through `noticeFailure` like every other console call. Uploads and cancels use it.
+ */
+export const tusSend: TusSender = async (request) => {
+  try {
+    return await tus(request);
+  } catch (error) {
+    noticeFailure(error);
+    throw error;
+  }
+};
+
+/**
+ * `bucketFile.upload` with the resumable options (spec 0045, AC-20): above 10 MiB it goes over `tusSend` in chunks,
+ * else in one request through the console transport. Its own services object, since the wrapper replaces `upload`.
+ */
+export const uploads = withResumableUpload<
+  StoredFile,
+  ReturnType<typeof createManagementServices>["bucketFile"]
+>(createManagementServices(transport).bucketFile, {
+  send: tusSend,
+  timeout: transportOptions.timeout ?? 30_000,
+  routes: "management",
+  eligible: () => true,
+  get: (bucket, uploadId, call) =>
+    management.bucketUpload.get(bucket, uploadId, {
+      signal: call.signal,
+      project: call.project as ProjectId,
+    }),
+});

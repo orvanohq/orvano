@@ -2,8 +2,16 @@
 
 import { FolderOpen, LayoutGrid, List, Search } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
+import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +30,11 @@ import { EntryGrid, EntryTable } from "./entry-views";
 import { FileSheet } from "./file-sheet";
 import { isFolder } from "./prefix";
 import { useFilesView } from "./view-setting";
+import {
+  DropZone,
+  UploadButton,
+  type UploadTarget,
+} from "../uploads/drop-zone";
 
 /** How long the filter waits after typing stops (spec 0052, AC-9). */
 const filterDelay = 300;
@@ -62,13 +75,35 @@ function FilesBody({ project, bucket }: BucketTabProps) {
   }, [prefixOk, project, bucket.name, router]);
 
   const [view, setView] = useFilesView();
+  const canUpload = hasRole(useRole(), "developer");
+  const [dropProblem, setDropProblem] = useState<string | null>(null);
+  const loaded = useBrowse(project, bucket.name, prefix, filter).data;
+  const existing = useMemo(
+    () =>
+      new Set(
+        (loaded?.pages ?? []).flatMap((page) =>
+          page.data.filter((e) => e.kind === "file").map((e) => e.path),
+        ),
+      ),
+    [loaded],
+  );
+  const target: UploadTarget = { project, bucket, folder: prefix, existing };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div role="status" aria-live="polite" className="empty:hidden">
+    <DropZone target={target} canUpload={canUpload} onProblem={setDropProblem}>
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex flex-col gap-2 empty:hidden"
+      >
         {notice && (
           <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
             {notice}
+          </p>
+        )}
+        {dropProblem && (
+          <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-small text-ink">
+            {dropProblem}
           </p>
         )}
       </div>
@@ -107,6 +142,9 @@ function FilesBody({ project, bucket }: BucketTabProps) {
             <LayoutGrid aria-hidden="true" />
           </Button>
         </div>
+        {canUpload && (
+          <UploadButton target={target} onProblem={setDropProblem} />
+        )}
       </div>
       <Entries
         project={project}
@@ -143,7 +181,7 @@ function FilesBody({ project, bucket }: BucketTabProps) {
           }
         }}
       />
-    </div>
+    </DropZone>
   );
 }
 
