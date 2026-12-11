@@ -20,9 +20,14 @@ internal static class TsTypesWriter
         Line(text, "/** Any JSON value, as a `json` column holds it. */");
         Line(text, "export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };");
         Line(text);
-        Line(text, "/** A file column's value as a row answers it (spec 0051): `url` works with no credential until `expires_at`, or is `null`. */");
-        Line(text, "export type OrvanoFileLink = { id: string; url: string | null; expires_at: string | null };");
-        Line(text);
+        // Only a schema with a file column needs it, so a schema without one keeps its earlier output (spec 0036, AC-16).
+        if (model.Tables.Any(table => table.Columns.Any(column => column.Kind == TypeKind.File)))
+        {
+            Line(text, "/** A file column's value as a row answers it (spec 0051): `url` works with no credential until `expires_at`, or is `null`. */");
+            Line(text, "export type OrvanoFileLink = { id: string; url: string | null; expires_at: string | null };");
+            Line(text);
+        }
+
         Line(text, "/** The project's tables: pass it to `createClient<Database>(...)`. */");
         Line(text, "export type Database = {");
         if (model.Tables.Count == 0)

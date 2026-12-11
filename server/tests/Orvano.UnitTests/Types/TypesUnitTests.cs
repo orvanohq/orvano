@@ -179,6 +179,18 @@ public sealed class TypesUnitTests
     }
 
     [Fact]
+    public void Only_a_schema_with_a_file_column_declares_OrvanoFileLink() // covers: spec 0051 AC-15, spec 0036 AC-16
+    {
+        // A project without file columns keeps the output it had before spec 0051, so committed types stay equal.
+        var plain = SchemaTypes.Generate(1, Document(Table("notes", Column("title", "text"))), TypesLanguage.TypeScript);
+        Assert.DoesNotContain("OrvanoFileLink", plain.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("OrvanoFileLink", SchemaTypes.Generate(0, SchemaDocument.Empty, TypesLanguage.TypeScript).Content, StringComparison.Ordinal);
+
+        var withFile = SchemaTypes.Generate(1, TypesGoldenTests.Fixture(), TypesLanguage.TypeScript);
+        Assert.Contains("export type OrvanoFileLink = { id: string; url: string | null; expires_at: string | null };", withFile.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_schema_at_the_limits_still_answers_one_file() // covers: AC-2
     {
         // Spec 0028's limits: 500 tables of 104 columns (4 system plus 100 of the app's).
