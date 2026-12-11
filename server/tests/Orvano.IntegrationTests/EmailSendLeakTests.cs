@@ -63,7 +63,9 @@ public sealed class EmailSendLeakTests(PostgresFixture postgres) : IClassFixture
         var token = UnsubscribeTokenOf((await mailpit.Client.SingleToAsync(adaEmail, Cancel)).GetProperty("Text").GetString()!);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/v1/email/unsubscribe?token={token}"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/v1/email/unsubscribe?token={token}"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/v1/email/unsubscribe?token={token[..^1]}A"))).StatusCode);
+        // Flip a middle character: the last one holds two spare bits, so changing it can leave the bytes the same.
+        var tampered = token[..50] + (token[50] == 'A' ? 'B' : 'A') + token[51..];
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/v1/email/unsubscribe?token={tampered}"))).StatusCode);
 
         // A failed message: the server closed, one attempt allowed.
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(InProject(HttpMethod.Patch, "/v1/email/project_smtp", admin, project.Id, new { port = ClosedPort() }))).StatusCode);

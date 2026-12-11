@@ -117,7 +117,8 @@ public sealed class UnsubscribeTests(PostgresFixture postgres, MailpitFixture ma
         var topic = news.GetProperty("id").GetString()!;
         var token = host.UnsubscribeTokenFor(project.Id, topic, ada);
 
-        var flipped = token[..^1] + (token[^1] == 'A' ? 'B' : 'A');
+        // A middle character, so the change always reaches the bytes (the last one holds two spare bits).
+        var flipped = token[..50] + (token[50] == 'A' ? 'B' : 'A') + token[51..];
         var other = host.UnsubscribeTokenFor(Orvano.Wire.Ids.ProjectId.New().ToString(), topic, ada);
         foreach (var bad in new[] { flipped, token[..^2], token + "A", token[..^1] + "=", new string('!', token.Length), "", "not a token", other })
         {
