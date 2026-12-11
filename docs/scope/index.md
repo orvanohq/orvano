@@ -82,7 +82,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 59 | Tenant logs | M5 | planned |
 | 60 | GitHub App & push deploys | M5 | planned |
 | 61 | Functions console | M5 | planned |
-| 62 | Webhook endpoints & signed delivery | M5 | planned |
+| 62 | Webhook endpoints & signed delivery | M5 | in-progress |
 | 63 | Webhook retries, log & replay | M5 | planned |
 | 64 | Email sending & topics | M5 | done |
 | 65 | Email templates, scheduling & log | M5 | done |
