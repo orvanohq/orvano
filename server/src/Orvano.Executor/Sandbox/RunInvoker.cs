@@ -98,8 +98,9 @@ internal sealed class RunInvoker(
         {
             image = await docker.InspectImageAsync(request.ImageId, ct);
         }
-        catch (DockerUnavailableException)
+        catch (DockerUnavailableException e)
         {
+            logger.DockerUnreachable(e.Message);
             gate.Invalidate();
             throw new SandboxProblemException(SandboxErrors.DockerUnavailable);
         }
@@ -151,8 +152,9 @@ internal sealed class RunInvoker(
             await containers.RemoveAsync(container.Name, container.Lease);
             throw;
         }
-        catch (DockerUnavailableException)
+        catch (DockerUnavailableException e)
         {
+            logger.DockerUnreachable(e.Message);
             gate.Invalidate();
             pool.Forget(container);
             await containers.RemoveAsync(container.Name, container.Lease);

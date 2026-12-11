@@ -32,6 +32,8 @@ internal static class Inspection
         Assert.Equal(16L * 1024 * 1024, host.GetProperty("ShmSize").GetInt64());
         Assert.Equal("no", host.GetProperty("RestartPolicy").GetProperty("Name").GetString());
         Assert.Equal("json-file", host.GetProperty("LogConfig").GetProperty("Type").GetString());
+        Assert.Equal(build ? "16m" : "1m", host.GetProperty("LogConfig").GetProperty("Config").GetProperty("max-size").GetString());
+        Assert.Equal("2", host.GetProperty("LogConfig").GetProperty("Config").GetProperty("max-file").GetString());
         Assert.StartsWith("rw,nosuid,nodev,size=", host.GetProperty("Tmpfs").GetProperty("/tmp").GetString(), StringComparison.Ordinal);
         Assert.Single(host.GetProperty("Tmpfs").EnumerateObject());
         Assert.Equal(JsonValueKind.Null, host.GetProperty("Binds").ValueKind);

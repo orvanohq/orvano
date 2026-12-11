@@ -34,6 +34,7 @@ public sealed class SandboxPolicyTests
         Assert.Contains("ORVANO_SANDBOX=1", body.Env!);
         Assert.Contains("HTTPS_PROXY=http://10.213.4.2:3128", body.Env!);
         Assert.Equal("10.213.4.3", body.NetworkingConfig!.EndpointsConfig.Values.Single().IPAMConfig!.IPv4Address);
+        Assert.Equal("1m", h.LogConfig!.Config["max-size"]);
     }
 
     [Fact]
@@ -46,6 +47,24 @@ public sealed class SandboxPolicyTests
         Assert.Equal(1024, body.HostConfig.PidsLimit);
         Assert.Contains("HOME=/tmp", body.Env!);
         Assert.Equal("build", body.Labels![Naming.SandboxLabel]);
+        Assert.Equal("16m", body.HostConfig.LogConfig!.Config["max-size"]);
+        Assert.Equal("2", body.HostConfig.LogConfig.Config["max-file"]);
+    }
+
+    [Fact]
+    public void A_build_with_the_run_log_size_and_a_run_with_the_build_log_size_are_refused()
+    {
+        var policy = Policy();
+        foreach (var (kind, size) in new[] { (SandboxKind.Build, "1m"), (SandboxKind.Run, "16m") })
+        {
+            var plan = Plan(kind);
+            var body = policy.Container(plan);
+            var strayed = body with
+            {
+                HostConfig = body.HostConfig! with { LogConfig = new LogConfig("json-file", new() { ["max-size"] = size, ["max-file"] = "2" }) },
+            };
+            Assert.Throws<SandboxPolicyException>(() => policy.Check(strayed, plan));
+        }
     }
 
     public static TheoryData<string> Mutations => [.. MutationsOf().Keys];

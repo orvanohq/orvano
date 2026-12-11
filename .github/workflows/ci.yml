@@ -89,6 +89,15 @@ jobs:
         run: dotnet run --project tools/Orvano.SdkGen --no-build -c Release -- generate --check --fixture
       - name: Test
         run: dotnet test --solution Orvano.slnx --no-build -c Release
+      # The executor's own log from the sandbox suites (spec 0053): what Docker call failed, and when.
+      - name: Upload the executor log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: executor-log
+          path: server/tests/Orvano.Executor.Tests/bin/Release/net10.0/executor.log
+          if-no-files-found: ignore
+          retention-days: 7
       # The CLI ships as one native binary: a trim or AOT warning fails the publish (spec 0031, AC-7).
       - name: Publish the CLI ahead of time
         run: dotnet publish cli/Orvano.Cli -c Release -r linux-x64 -p:TreatWarningsAsErrors=true -o "$RUNNER_TEMP/orvano-cli"
@@ -127,6 +136,14 @@ jobs:
           dotnet test --project server/tests/Orvano.Executor.Tests --no-build -c Release --
           --filter-class "Orvano.Executor.Tests.IsolationTests" --filter-class "Orvano.Executor.Tests.EscapeTests"
           --filter-class "Orvano.Executor.Tests.TracerBulletTests"
+      - name: Upload the executor log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: executor-log-gvisor
+          path: server/tests/Orvano.Executor.Tests/bin/Release/net10.0/executor.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The storage classes (trait Storage=blobs) again, with file bytes in an S3 compatible bucket: a Versity gateway
   # container that the tests start themselves (spec 0047). The main suite runs them on disk.

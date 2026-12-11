@@ -139,6 +139,23 @@ public sealed class BuildTests(SandboxEnvironment sandbox) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_caller_that_reads_slowly_still_gets_every_line_of_a_log_larger_than_docker_keeps()
+    {
+        // About 4.4 MB, under the 5 MiB cap but more than the 2 MB json-file keeps (1m by 2): while the caller stalls,
+        // the executor must keep reading Docker, or the lines that rotate away are lost (Docker 29 loses most of them).
+        const int Count = 100_000;
+        var result = await BuildAsync("slow_reader",
+            ["sh", "-c", $"i=0; while [ $i -lt {Count} ]; do echo line-$i-padding-padding-padding; i=$((i+1)); done"],
+            stallOnFirstLine: TimeSpan.FromSeconds(5));
+
+        var logged = result.Lines.Where(l => l.Stream == "stdout").Select(l => l.Line).ToList();
+        Assert.Equal("succeeded", result.Result.Status);
+        Assert.DoesNotContain(result.Lines, l => l.Stream == "system");
+        Assert.Equal(Count, logged.Count);
+        Assert.Equal($"line-{Count - 1}-padding-padding-padding", logged[^1]);
+    }
+
+    [Fact]
     public async Task A_base_image_off_the_list_is_refused_before_anything_is_made()
     {
         var code = await ProblemAsync(() => BuildAsync("offlist", ["true"], baseImage: "alpine:3.20"));
@@ -189,13 +206,21 @@ public sealed class BuildTests(SandboxEnvironment sandbox) : IAsyncLifetime
     }
 
     private async Task<(SandboxBuildLine Result, List<SandboxBuildLine> Lines)> BuildAsync(string buildId, string[] command,
-        SandboxBuildLimits? limits = null, string baseImage = SandboxEnvironment.BaseImage, Stream? source = null)
+        SandboxBuildLimits? limits = null, string baseImage = SandboxEnvironment.BaseImage, Stream? source = null,
+        TimeSpan? stallOnFirstLine = null)
     {
         var lines = new List<SandboxBuildLine>();
         using var tar = source ?? SandboxEnvironment.ProbeSource();
         var result = await sandbox.Client().BuildAsync(
             new SandboxBuildRequest(_project, buildId, baseImage, command, ["node", "/workspace/server.js"], limits),
-            tar, line => { lines.Add(line); return Task.CompletedTask; }, Cancel);
+            tar, async line =>
+            {
+                lines.Add(line);
+                if (lines.Count == 1 && stallOnFirstLine is { } stall)
+                {
+                    await Task.Delay(stall, Cancel);
+                }
+            }, Cancel);
         return (result, lines);
     }
 
