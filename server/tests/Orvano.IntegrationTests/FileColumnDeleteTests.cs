@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.FileColumnTestSupport;
 using static Orvano.IntegrationTests.KeyTestSupport;
@@ -220,6 +221,56 @@ public sealed class FileColumnDeleteTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Rows(HttpMethod.Delete, $"albums/{album}", key, project), Cancel)).StatusCode);
         await host.Jobs().RunJobsOnceAsync(Cancel);
         Assert.False(await FileExistsAsync(client, key, project, "private", both));
+        Assert.Single(await StoragePayloadsAsync(owner, project, "storage.file.deleted"));
+    }
+
+    [Fact]
+    public async Task Cascades_set_null_and_dropped_columns_and_tables_delete_no_file()
+    {
+        // covers: AC-9 (only a row delete of the table itself deletes files; Postgres runs cascades and drops with no row events)
+        var (host, owner, admin) = await StartWithUsersAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.FileProjectAsync(admin);
+        await client.MigrateAsync(admin, project,
+            CreateTable("attachments"),
+            AddColumn("attachments", "post", "relation", references: "posts", onDelete: "cascade"),
+            FileColumn("attachments", "file", "private", "delete"),
+            SetRules("attachments", read: ["users"], create: ["users"], update: ["owner"], delete: ["owner"]),
+            CreateTable("notes"),
+            AddColumn("notes", "post", "relation", references: "posts", onDelete: "set_null"),
+            FileColumn("notes", "file", "private", "delete"),
+            SetRules("notes", read: ["users"], create: ["users"], update: ["owner"], delete: ["owner"]));
+        var a = await client.SignedInUserAsync(key, project, Cancel);
+        var photo = await client.UploadIdAsync(a.AccessToken, project, "private");
+        var attached = await client.UploadIdAsync(a.AccessToken, project, "private");
+        var noted = await client.UploadIdAsync(a.AccessToken, project, "private");
+        var post = (await client.InsertAsync(a.AccessToken, project, "posts", new { photo })).GetProperty("id").GetString()!;
+        var attachment = (await client.InsertAsync(a.AccessToken, project, "attachments", new { post, file = attached })).GetProperty("id").GetString()!;
+        var note = (await client.InsertAsync(a.AccessToken, project, "notes", new { post, file = noted })).GetProperty("id").GetString()!;
+
+        // Deleting the post queues one job, for the post's own photo; the cascade and the set_null queue none.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Rows(HttpMethod.Delete, $"posts/{post}", a.AccessToken, project), Cancel)).StatusCode);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, JobCount, Cancel));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.False(await FileExistsAsync(client, key, project, "private", photo));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Rows(HttpMethod.Get, $"attachments/{attachment}", a.AccessToken, project), Cancel)).StatusCode);
+        Assert.True(await FileExistsAsync(client, key, project, "private", attached));
+        var kept = await client.RowsJsonAsync(Rows(HttpMethod.Get, $"notes/{note}", a.AccessToken, project));
+        Assert.Equal(JsonValueKind.Null, kept.GetProperty("post").ValueKind);
+        Assert.Equal(noted, LinkOf(kept, "file").Id);
+        Assert.True(await FileExistsAsync(client, key, project, "private", noted));
+
+        // Dropping a delete column, and dropping a table that holds one, delete no file either.
+        var other = (await client.InsertAsync(a.AccessToken, project, "posts", new { title = "x" })).GetProperty("id").GetString()!;
+        var dropped = await client.UploadIdAsync(a.AccessToken, project, "private");
+        await client.InsertAsync(a.AccessToken, project, "attachments", new { post = other, file = dropped });
+        Assert.Equal(0L, await ScalarAsync<long>(owner, JobCount, Cancel)); // the post's job ran and left the queue
+        await client.MigrateAsync(admin, project, Op("drop_column", "notes", new { column = "file" }), Op("drop_table", "attachments"));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, JobCount, Cancel));
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.True(await FileExistsAsync(client, key, project, "private", noted));
+        Assert.True(await FileExistsAsync(client, key, project, "private", dropped));
         Assert.Single(await StoragePayloadsAsync(owner, project, "storage.file.deleted"));
     }
 }
