@@ -197,6 +197,7 @@ public sealed class ApiStartupTests
             ["db.plan_stale"] = 409,
             ["db.apply_in_progress"] = 409,
             ["db.confirmation_required"] = 422,
+            ["db.file_not_found"] = 422,
             ["db.migration_failed"] = 422,
             ["db.table_not_found"] = 404,
             ["db.limit_reached"] = 409,

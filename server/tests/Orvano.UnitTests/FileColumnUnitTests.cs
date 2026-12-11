@@ -2,6 +2,7 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Database.Changes;
 using Orvano.Modules.Database.Schema;
+using Orvano.Modules.Realtime.Channels;
 using Orvano.Modules.Storage;
 using Orvano.Modules.Storage.References;
 
@@ -205,5 +206,27 @@ public sealed class FileColumnUnitTests
         Assert.Contains("Storage:RowLinks:Lifetime", Failure(o => o.Lifetime = TimeSpan.FromDays(7)), StringComparison.Ordinal);
         Assert.Null(Failure(o => o.Lifetime = TimeSpan.FromDays(7) - TimeSpan.FromMinutes(5)));
         Assert.Contains("Storage:RowLinks:Lifetime", Failure(_ => { }, maxLifetime: TimeSpan.FromMinutes(30)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_realtime_filter_on_a_file_column_takes_a_fil_id_and_matches_old_events_by_uuid()
+    {
+        var fields = new Dictionary<string, ColumnSummary>(StringComparer.Ordinal) { ["photo"] = new("photo", "file", false, []) };
+        var file = Wire.Ids.FileId.New();
+        using var filterJson = System.Text.Json.JsonDocument.Parse($$"""{"photo":"{{file}}"}""");
+        var filter = RowFilter.TryRead(filterJson.RootElement.Clone(), fields, out _, out var problem);
+        Assert.NotNull(filter);
+        Assert.Null(problem);
+
+        static System.Text.Json.JsonElement Row(string value) => System.Text.Json.JsonDocument.Parse($$"""{"photo":"{{value}}"}""").RootElement.Clone();
+        Assert.True(filter.Matches(Row(file.ToString())));
+        Assert.True(filter.Matches(Row(file.Value.ToString())));
+        Assert.False(filter.Matches(Row(Wire.Ids.FileId.New().ToString())));
+        Assert.False(filter.Matches(Row("nope")));
+
+        using var plain = System.Text.Json.JsonDocument.Parse($$"""{"photo":"{{file.Value}}"}""");
+        Assert.Null(RowFilter.TryRead(plain.RootElement.Clone(), fields, out var field, out var refused));
+        Assert.Equal("photo", field);
+        Assert.Contains("fil_", refused, StringComparison.Ordinal);
     }
 }

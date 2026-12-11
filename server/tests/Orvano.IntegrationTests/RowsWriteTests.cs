@@ -22,8 +22,17 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
         AddColumn("items", "at", "datetime"),
         AddColumn("items", "data", "json"),
         AddColumn("items", "kind", "enum", values: ["a", "b"]),
-        AddColumn("items", "file", "file"),
+        AddColumn("items", "file", "file", bucket: "files"),
     ];
+
+    /// <summary>A project with the bucket <c>files</c> (spec 0051: a file column names its bucket) and the table <c>items</c>.</summary>
+    private static async Task<(string Project, string Key)> ItemsProjectAsync(HttpClient client, TestSession admin)
+    {
+        var (project, key) = await client.RowsProjectAsync(admin);
+        await client.CreateBucketAsync(admin, project, new { name = "files" });
+        await client.MigrateAsync(admin, project, Items);
+        return (project, key);
+    }
 
     // Spec 0038 amended the limit: a json value 32 levels deep is created, read back and listed (it used to answer 500 at 64).
     [Fact]
@@ -32,7 +41,7 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
         var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
         await using var _h = host;
         using var client = host.Client();
-        var (project, key) = await client.RowsProjectAsync(admin, Items);
+        var (project, key) = await ItemsProjectAsync(client, admin);
         static JsonElement Deep(int levels) =>
             JsonDocument.Parse(string.Concat(Enumerable.Repeat("{\"a\":", levels)) + "1" + new string('}', levels), new JsonDocumentOptions { MaxDepth = 128 }).RootElement;
 
@@ -49,10 +58,14 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
     [Fact]
     public async Task Every_column_type_round_trips_in_its_wire_format()
     {
-        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        // A fixed clock, so the file column's link is the same on the create and the read (spec 0051, AC-6).
+        var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel, clock: clock);
         await using var _h = host;
         using var client = host.Client();
-        var (project, key) = await client.RowsProjectAsync(admin, Items);
+        var (project, key) = await ItemsProjectAsync(client, admin);
+        var file = (await JsonAsync(await client.SendAsync(StorageTestSupport.Console(HttpMethod.Post, "/files/files", admin, project, content: StorageTestSupport.Form(StorageTestSupport.Png)), Cancel),
+            HttpStatusCode.Created, Cancel)).GetProperty("id").GetString()!;
 
         var created = await client.InsertAsync(key, project, "items", new Dictionary<string, object?>
         {
@@ -63,14 +76,15 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
             ["at"] = "2026-12-08T10:15:00.5+02:00",
             ["data"] = JsonDocument.Parse("""{"b":1,"a":[1,2]}""").RootElement,
             ["kind"] = "a",
-            ["file"] = "0190A2B3-C4D5-7E6F-8A9B-0C1D2E3F4A5B",
+            ["file"] = file,
         });
         Assert.Equal(9007199254740993, created.GetProperty("n").GetInt64());
         Assert.Equal("12.50", created.GetProperty("price").GetString());
         Assert.True(created.GetProperty("done").GetBoolean());
         Assert.Equal("2026-12-08T08:15:00.500000Z", created.GetProperty("at").GetString());
         Assert.Equal(2, created.GetProperty("data").GetProperty("a").GetArrayLength());
-        Assert.Equal("0190a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b", created.GetProperty("file").GetString());
+        Assert.Equal(file, created.GetProperty("file").GetProperty("id").GetString());
+        Assert.StartsWith(OrvanoAppFactory.TestPublicUrl, created.GetProperty("file").GetProperty("url").GetString(), StringComparison.Ordinal);
         Assert.Equal(JsonValueKind.Null, created.GetProperty("owner_id").ValueKind);
         Assert.Matches(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$", created.GetProperty("created_at").GetString());
         Assert.Equal(created.GetProperty("created_at").GetString(), created.GetProperty("updated_at").GetString());
@@ -99,7 +113,7 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
         var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
         await using var _h = host;
         using var client = host.Client();
-        var (project, key) = await client.RowsProjectAsync(admin, Items);
+        var (project, key) = await ItemsProjectAsync(client, admin);
 
         var problem = await client.RowsProblemAsync(Rows(HttpMethod.Post, "items", key, project, new Dictionary<string, object?>
         {
@@ -132,7 +146,7 @@ public sealed class RowsWriteTests(PostgresFixture postgres) : IClassFixture<Pos
         var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
         await using var _h = host;
         using var client = host.Client();
-        var (project, key) = await client.RowsProjectAsync(admin, Items);
+        var (project, key) = await ItemsProjectAsync(client, admin);
         var created = await client.InsertAsync(key, project, "items", new { title = "Lamp", n = 1, kind = "a" });
         var id = created.GetProperty("id").GetString()!;
 

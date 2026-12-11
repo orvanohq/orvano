@@ -16,7 +16,7 @@ public static class DbTestSupport
     public static object CreateTable(string table) => new { type = "create_table", table };
 
     public static object AddColumn(string table, string column, string columnType, bool? required = null, object? @default = null,
-        string[]? values = null, string? references = null, string? onDelete = null, bool? unique = null) =>
+        string[]? values = null, string? references = null, string? onDelete = null, bool? unique = null, string? bucket = null) =>
         new Dictionary<string, object?>
         {
             ["type"] = "add_column",
@@ -29,6 +29,7 @@ public static class DbTestSupport
             ["references"] = references,
             ["on_delete"] = onDelete,
             ["unique"] = unique,
+            ["bucket"] = bucket,
         };
 
     public static object Op(string type, string table, object? extra = null)
