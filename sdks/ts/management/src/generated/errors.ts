@@ -321,10 +321,16 @@ export type OrvanoErrorCode =
   | "storage.file_not_found"
   /** File too large */
   | "storage.file_too_large"
+  /** Image too large to transform */
+  | "storage.image_too_large"
   /** File type not allowed */
   | "storage.mime_type_not_allowed"
   /** The bucket's rules do not allow this */
   | "storage.permission_denied"
+  /** Too many image transforms */
+  | "storage.transform_busy"
+  /** Image cannot be transformed */
+  | "storage.transform_unsupported"
   /** tus version not supported */
   | "storage.tus_version_unsupported"
   /** Storage unavailable */

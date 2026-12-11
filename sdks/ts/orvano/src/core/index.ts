@@ -79,3 +79,5 @@ export type {
   RealtimeEvent,
   RealtimeMessage,
 } from "./realtime/channels.ts";
+export { imageTransformQuery } from "./image-transform.ts";
+export type { ImageTransform } from "./image-transform.ts";

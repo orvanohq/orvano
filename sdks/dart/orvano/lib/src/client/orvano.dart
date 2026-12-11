@@ -5,6 +5,7 @@ import '../realtime/connection.dart';
 import '../realtime/realtime.dart';
 import '../generated/client/client.dart';
 import 'http_transport.dart';
+import 'image_transform.dart';
 import 'pkce.dart';
 import 'resumable.dart';
 import 'seams.dart';
@@ -96,10 +97,24 @@ final class Orvano extends ClientServices {
 
   /// The plain link to a file in a public bucket (spec 0043), such as for `Image.network`: anyone may fetch it with
   /// no credential while the bucket is public. It only builds the address and sends nothing. For a file in a
-  /// private bucket, sign a link with `file.signUrl` instead.
-  Uri publicFileUrl(String bucket, String fileId) => Uri.parse(
-    '$endpoint/v1/storage/files/$project/${Uri.encodeComponent(bucket)}/${Uri.encodeComponent(fileId)}',
-  );
+  /// private bucket, sign a link with `file.signUrl` instead. With a [transform] (spec 0049) the link serves a
+  /// resized or converted copy of an image, such as a square WebP thumbnail:
+  /// `OrvanoImageTransform(width: 200, height: 200, format: OrvanoImageFormat.webp)`. A bad value throws a
+  /// [RangeError] before the link is built.
+  Uri publicFileUrl(
+    String bucket,
+    String fileId, {
+    OrvanoImageTransform? transform,
+  }) {
+    final query = transform?.query ?? const <String, String>{};
+    final path =
+        '$endpoint/v1/storage/files/$project/${Uri.encodeComponent(bucket)}/${Uri.encodeComponent(fileId)}';
+    return Uri.parse(
+      query.isEmpty
+          ? path
+          : '$path?${query.entries.map((e) => '${e.key}=${e.value}').join('&')}',
+    );
+  }
 
   /// Starts a Google or Apple sign in (spec 0022, AC-17) and answers the provider's sign in page; it never opens it.
   ///

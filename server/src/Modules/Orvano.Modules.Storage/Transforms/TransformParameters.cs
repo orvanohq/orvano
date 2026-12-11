@@ -14,7 +14,7 @@ internal static class TransformParameters
 
     public static readonly IReadOnlyList<QueryParameter> All =
     [
-        new("w", "Spec 0049: the largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.",
+        new("w", "The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.",
             Minimum: 1, Maximum: MaxDimensionBound),
         new("h", "The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.",
             Minimum: 1, Maximum: MaxDimensionBound),

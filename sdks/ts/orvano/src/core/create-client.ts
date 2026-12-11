@@ -8,6 +8,7 @@ import { createTransport, createTusSender } from "./create-transport.ts";
 import type { AnyDatabase, GenericDatabase } from "./db/database.ts";
 import { createDb, type DbClient } from "./db/db.ts";
 import { emailLinkHandler, type EmailLinkResult } from "./email-link.ts";
+import { imageTransformQuery, type ImageTransform } from "./image-transform.ts";
 import {
   OAuthVerifiers,
   oauthStarter,
@@ -86,9 +87,14 @@ export type OrvanoClient<D extends GenericDatabase = AnyDatabase> = Omit<
   /**
    * The plain link to a file in a public bucket (spec 0043), such as for an `<img src>`: anyone may fetch it with no
    * credential while the bucket is public. It only builds the address and sends nothing. For a file in a private
-   * bucket, sign a link with `file.signUrl` instead.
+   * bucket, sign a link with `file.signUrl` instead. With a `transform` (spec 0049) the link serves a resized or
+   * converted copy of an image, such as `{ width: 200, height: 200, format: "webp" }` for a square WebP thumbnail.
    */
-  readonly publicFileUrl: (bucket: string, fileId: string) => string;
+  readonly publicFileUrl: (
+    bucket: string,
+    fileId: string,
+    transform?: ImageTransform,
+  ) => string;
   /** Closes `realtime` and removes the `storage` listener and every `onChange` listener. */
   readonly dispose: () => void;
 };
@@ -183,8 +189,11 @@ export function createClient<D extends GenericDatabase = AnyDatabase>(
     startOAuth: oauthStarter(services.auth, verifiers),
     realtime,
     handleEmailLink: emailLinkHandler(services.auth, verifiers),
-    publicFileUrl: (bucket, fileId) =>
-      `${base}/v1/storage/files/${project}/${encodeURIComponent(bucket)}/${encodeURIComponent(fileId)}`,
+    publicFileUrl: (bucket, fileId, transform) => {
+      const query = imageTransformQuery(transform);
+      const path = `${base}/v1/storage/files/${project}/${encodeURIComponent(bucket)}/${encodeURIComponent(fileId)}`;
+      return query === "" ? path : `${path}?${query}`;
+    },
     dispose: () => {
       realtime.close();
       session.dispose();

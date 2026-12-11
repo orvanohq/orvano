@@ -95,6 +95,10 @@ services:
       Storage__S3__ForcePathStyle: ${ORVANO_S3_FORCE_PATH_STYLE:-}
       Storage__S3__AllowHttp: ${ORVANO_S3_ALLOW_HTTP:-false}
       Storage__S3__Sha256Checksums: ${ORVANO_S3_SHA256_CHECKSUMS:-true}
+      # Image transforms (spec 0049): the cache size in bytes (0 turns the cache off) and how many run at once. Each
+      # running transform can use about 300 MB of memory. https://orvano.dev/docs/storage/transforms/
+      Storage__Transforms__CacheMaxBytes: ${ORVANO_STORAGE_TRANSFORMS_CACHE_MAX_BYTES:-1073741824}
+      Storage__Transforms__MaxConcurrent: ${ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT:-2}
     volumes:
       - orvano-storage:/var/lib/orvano/storage
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in

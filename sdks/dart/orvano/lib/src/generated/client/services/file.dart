@@ -216,13 +216,24 @@ class FileService {
     );
   }
 
-  /// Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304.
+  /// Download a file's bytes, always as an attachment under a sandboxing Content-Security-Policy. Range answers 206 (416 when it cannot be met) and If-None-Match with the ETag answers 304. With w, h, fit, format or q it answers a resized or converted copy of a JPEG, PNG, WebP or GIF image.
   ///
   /// Needs the scope storage.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.unavailable`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.image_too_large`, `storage.transform_busy`, `storage.transform_unsupported`, `storage.unavailable`.
+  ///
+  /// [w] The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.
+  /// [h] The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.
+  /// [fit] How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).
+  /// [format] The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.
+  /// [q] The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG.
   Future<Uint8List> download(
     String bucket,
     String fileId, {
+    int? w,
+    int? h,
+    FileDownloadFit? fit,
+    FileDownloadFormat? format,
+    int? q,
     Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
@@ -230,7 +241,13 @@ class FileService {
         operation: 'file.download',
         method: 'GET',
         path: '/v1/storage/${Uri.encodeComponent(bucket)}/files/${Uri.encodeComponent(fileId)}/content',
-        query: const <String, String>{},
+        query: <String, String>{
+          if (w != null) 'w': w.toString(),
+          if (h != null) 'h': h.toString(),
+          if (fit != null) 'fit': fit.value,
+          if (format != null) 'format': format.value,
+          if (q != null) 'q': q.toString(),
+        },
         headers: const <String, String>{},
         body: null,
         authenticated: true,
@@ -280,16 +297,26 @@ class FileService {
     return StoredFile.fromJson(json as Map<String, Object?>);
   }
 
-  /// Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it.
+  /// Sign a link to a file that anyone holding it may fetch with no credential until it expires. Replacing or deleting the file voids it. With w, h, fit, format or q the link serves only that transformed copy of an image.
   ///
   /// Needs the scope storage.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`, `storage.file_not_found`, `storage.transform_unsupported`.
   ///
   /// [expiresIn] How long the link works, in whole seconds: 1 to Storage:SignedUrls:MaxLifetime (7 days by default). Default Storage:SignedUrls:DefaultLifetime (1 hour).
+  /// [w] The largest width of a transformed copy, in pixels, up to Storage:Transforms:MaxOutputDimension (4096 by default). Any of w, h, fit, format or q asks for a transformed copy, which never enlarges.
+  /// [h] The largest height of a transformed copy, like w. With only one of w and h the image fits inside, keeping its shape.
+  /// [fit] How a transformed copy fills a w by h box: cover (the default, crops the centre), contain (fits inside) or fill (stretches).
+  /// [format] The output format: origin (the default: as stored, PNG for a GIF), jpeg, png or webp.
+  /// [q] The JPEG or WebP quality, 1 to 100 (default 80). Ignored for PNG.
   Future<SignedFileUrl> signUrl(
     String bucket,
     String fileId, {
     int? expiresIn,
+    int? w,
+    int? h,
+    FileSignUrlFit? fit,
+    FileSignUrlFormat? format,
+    int? q,
     Future<void>? abortTrigger,
   }) async {
     final json = await _transport.request(
@@ -299,6 +326,11 @@ class FileService {
         path: '/v1/storage/${Uri.encodeComponent(bucket)}/files/${Uri.encodeComponent(fileId)}/url',
         query: <String, String>{
           if (expiresIn != null) 'expires_in': expiresIn.toString(),
+          if (w != null) 'w': w.toString(),
+          if (h != null) 'h': h.toString(),
+          if (fit != null) 'fit': fit.value,
+          if (format != null) 'format': format.value,
+          if (q != null) 'q': q.toString(),
         },
         headers: const <String, String>{},
         body: null,

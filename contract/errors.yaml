@@ -1293,6 +1293,13 @@ errors:
     default_hint: "Send a smaller file, use a resumable upload for a large one, or raise the bucket's max_file_size."
     docs_path: "/docs/storage/buckets-files/"
     type: "https://orvano.dev/errors/storage.file_too_large"
+  - code: "storage.image_too_large"
+    status: 422
+    title: "Image too large to transform"
+    description: "The image is over one of the instance's transform limits: its file size (Storage:Transforms:MaxInputBytes, 50 MiB by default), its pixels (MaxInputPixels, 25 million by default), or the output's pixels (MaxOutputPixels, 16.7 million by default)."
+    default_hint: "Ask for a smaller w or h, or download the original without transform parameters."
+    docs_path: "/docs/storage/transforms/"
+    type: "https://orvano.dev/errors/storage.image_too_large"
   - code: "storage.mime_type_not_allowed"
     status: 415
     title: "File type not allowed"
@@ -1307,6 +1314,20 @@ errors:
     default_hint: "Sign in as a user the rules allow, or change the bucket's rules."
     docs_path: "/docs/storage/permissions/"
     type: "https://orvano.dev/errors/storage.permission_denied"
+  - code: "storage.transform_busy"
+    status: 503
+    title: "Too many image transforms"
+    description: "The instance is already making as many transforms as it allows (Storage:Transforms:MaxConcurrent) and this one could not start in time. Nothing was changed."
+    default_hint: "Try again after the Retry-After seconds. Results Orvano has made before are served from its cache without waiting."
+    docs_path: "/docs/storage/transforms/"
+    type: "https://orvano.dev/errors/storage.transform_busy"
+  - code: "storage.transform_unsupported"
+    status: 422
+    title: "Image cannot be transformed"
+    description: "Orvano transforms only JPEG, PNG, WebP and GIF files whose bytes read as that format. This file has another type (such as SVG, AVIF, HEIC or a document), its bytes are damaged or cut short, or the instance has image transforms turned off (Storage:Transforms:Enabled)."
+    default_hint: "Download the file without w, h, fit, format and q, or upload it as JPEG, PNG, WebP or GIF."
+    docs_path: "/docs/storage/transforms/"
+    type: "https://orvano.dev/errors/storage.transform_unsupported"
   - code: "storage.tus_version_unsupported"
     status: 412
     title: "tus version not supported"

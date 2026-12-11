@@ -365,6 +365,7 @@ test.describe("AC-6: the docs home", () => {
   // spec 0042 adds Realtime, with Realtime events, after Database; spec 0044 adds Presence and broadcast and Room rules; spec 0046 adds Resume after reconnect; spec 0048 adds the two SDK pages after Realtime events; spec 0050 adds Realtime in the console after Resume after reconnect.
   // spec 0043 adds File permissions and links after Buckets and files.
   // spec 0045 adds Resumable uploads after File permissions and links, and spec 0047 S3 compatible storage after it.
+  // spec 0049 adds Transform images after Resumable uploads.
   test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email and Account emails, then Database, then Storage, then Realtime, then CLI, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
@@ -409,6 +410,7 @@ test.describe("AC-6: the docs home", () => {
       "Buckets and files",
       "File permissions and links",
       "Resumable uploads",
+      "Transform images",
       "S3 compatible storage",
       "Realtime events",
       "Realtime in TypeScript and React",

@@ -345,11 +345,20 @@ abstract final class OrvanoErrorCodes {
   /// File too large
   static const String storageFileTooLarge = 'storage.file_too_large';
 
+  /// Image too large to transform
+  static const String storageImageTooLarge = 'storage.image_too_large';
+
   /// File type not allowed
   static const String storageMimeTypeNotAllowed = 'storage.mime_type_not_allowed';
 
   /// The bucket's rules do not allow this
   static const String storagePermissionDenied = 'storage.permission_denied';
+
+  /// Too many image transforms
+  static const String storageTransformBusy = 'storage.transform_busy';
+
+  /// Image cannot be transformed
+  static const String storageTransformUnsupported = 'storage.transform_unsupported';
 
   /// tus version not supported
   static const String storageTusVersionUnsupported = 'storage.tus_version_unsupported';

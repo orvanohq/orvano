@@ -72,6 +72,7 @@ export default defineConfig({
             { slug: "docs/storage/buckets-files" },
             { slug: "docs/storage/permissions" },
             { slug: "docs/storage/resumable-uploads" },
+            { slug: "docs/storage/transforms" },
             { slug: "docs/storage/s3" },
           ],
         },
