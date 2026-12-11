@@ -1,0 +1,58 @@
+---
+title: Email templates
+description: Keep reusable emails in your project, each with variables of your own, preview them live, send yourself a test, and send them by key from your backend.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A template is an email your project keeps: a subject, a text part and, if you like, an HTML part, with `{{variables}}` your backend fills in when it sends. Your code sends it by its key, such as `order-shipped`, so you can change the wording in the console without a deploy.
+
+## Make a template
+
+In the console, open the **Email** page, **Templates** tab, and choose **New template**. Give it a key (lowercase letters, digits, `_` and `-`, which never changes) and a name, then write it in the editor. The editor shows a live preview of the HTML and the text, with an input for each of your variables so you can try sample values, and **Send test to me** sends the saved template to your own address. Developers and admins can change, test and delete templates; viewers see them read only.
+
+From a backend, a server key with `email.write` uses `POST /v1/templates` (`template.create`), and `GET`, `PATCH` and `DELETE /v1/templates/{key}`. A project keeps at most 200 templates (`Email:Templates:MaxPerProject`).
+
+| Field         | Rule                                                      |
+| ------------- | --------------------------------------------------------- |
+| `key`         | Required, 1 to 63 characters, never changes               |
+| `name`        | Required, 1 to 100 characters, one line                   |
+| `description` | Optional, up to 500 characters                            |
+| `subject`     | Required, 1 to 200 characters, one line                   |
+| `text`        | Required, up to 50,000 characters                         |
+| `html`        | Optional, up to 100,000 characters; without it, text only |
+
+## Variables
+
+A variable is `{{ name }}`, where the name uses only `a` to `z` and `_`. Anything else in braces, such as `{{OrderId}}` or `{{order-id}}`, is not a variable and is sent as written; the console warns you about it.
+
+Orvano fills four names itself:
+
+| Variable              | What it holds                                              |
+| --------------------- | ---------------------------------------------------------- |
+| `{{app_name}}`        | The project's name                                         |
+| `{{email}}`           | The recipient's address                                    |
+| `{{topic_name}}`      | The topic's name, in a topic send only                     |
+| `{{unsubscribe_url}}` | The recipient's own unsubscribe link, in a topic send only |
+
+Every other name, up to 40 characters, is a variable of your own, such as `{{order_id}}`. A template may use up to 50 of them. Its `variables` field lists them, and `topic_only` is `true` when it uses a topic variable, so it can only go to a topic.
+
+## Send a template
+
+Send with `template` instead of `subject` and `text`, and give a value for every variable of your own in `variables`:
+
+<Sample file="typescript/send-template-email.ts" />
+
+- Each value is a string of up to 10,000 characters (100,000 for all of them together). An empty string is a value and shows as nothing.
+- A missing value answers `400` with the code `missing_variable`, naming every missing one. A value for a name the template does not use is dropped.
+- You cannot set a built in variable: `{"email": "..."}` answers `400`.
+
+Orvano renders each email once per recipient, in one pass. A value is never read as a template again, so a value holding `{{email}}` arrives as those characters. In the HTML part a value is HTML encoded, quotes included, so it cannot add markup or leave an attribute. In the subject, line breaks and other control characters become spaces. A value never reaches the `From`, `To` or `Reply-To` headers.
+
+A send copies the template when you make it. Editing or deleting the template later changes nothing about sends already made, scheduled ones included.
+
+Inline content follows the same rules: a `subject`, `text` or `html` you write in the send may use variables of your own, with their values in `variables`.
+
+## Test a template
+
+`POST /v1/email/templates/{key}/test` (the console's **Send test to me**) sends the saved template at once to your own console address, through the project's SMTP settings. A variable with no value shows as `[name]`, and the topic variables get a sample topic and a sample link. Nothing is recorded in the log.

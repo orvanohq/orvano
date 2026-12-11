@@ -62,6 +62,7 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0021 Magic link and email passcode](../docs/specs/0021-magic-link-passcode/index.md): the smoke test's passcode and magic link steps
 - [0024 Console account emails](../docs/specs/0024-console-account-emails/index.md): `ORVANO_PUBLIC_URL` (defaults to `https://<ORVANO_DOMAIN>`); the smoke test's emailed invite and console reset steps
 - [0054 Email sending and topics](../docs/specs/0054-email-sending-topics/index.md): the smoke test's topic email step (`List-Unsubscribe` through Caddy and its one click `POST`)
+- [0056 Email templates, scheduling and log](../docs/specs/0056-email-templates-scheduling-log/index.md): the smoke test's template step (a template with variables sent through Caddy, rendered in Mailpit)
 - [0026 Auth abuse protection](../docs/specs/0026-auth-abuse-protection/index.md): `ORVANO_AUTH_LIMITS_ENABLED`; the smoke test's security settings step
 - [0035 MCP server v0](../docs/specs/0035-mcp-server-v0/index.md): `ORVANO_MCP_ENABLED`; the smoke test's MCP step
 - [0027 User management and labels](../docs/specs/0027-user-management-labels/index.md): the smoke test's labels, user list and sign in methods step

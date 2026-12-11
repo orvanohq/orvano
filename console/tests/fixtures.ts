@@ -466,6 +466,7 @@ export class ApiMock {
     ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/topics", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/sends", [{ status: 200, body: page([]) }]],
+    ["GET /v1/email/templates", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/project_smtp", [{ status: 200, body: noSmtpSettings }]],
     ["GET /v1/auth/security_settings", [{ status: 200, body: sampleSecurity }]],
     ["GET /v1/auth/users", [{ status: 200, body: page([]) }]],

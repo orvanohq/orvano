@@ -56,6 +56,8 @@ export default defineConfig({
             { slug: "docs/start/account-emails" },
             { slug: "docs/email/sending" },
             { slug: "docs/email/topics" },
+            { slug: "docs/email/templates" },
+            { slug: "docs/email/scheduling" },
           ],
         },
         {

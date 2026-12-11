@@ -315,10 +315,20 @@ export const emailNav = {
     title: serviceNav.email.title,
     route: serviceNav.email.route,
   },
+  templates: {
+    label: "Templates",
+    title: "Email templates",
+    route: "/project/email/templates/",
+  },
   topics: {
     label: "Topics",
     title: "Email topics",
     route: "/project/email/topics/",
+  },
+  log: {
+    label: "Log",
+    title: "Email log",
+    route: "/project/email/log/",
   },
   smtp: {
     label: "SMTP",
@@ -327,15 +337,22 @@ export const emailNav = {
   },
 } as const satisfies Record<string, SubNavItem>;
 
-/** The Email tabs, in order (spec 0054, AC-27). */
+/** The Email tabs, in order (spec 0054, AC-27; spec 0056, AC-20 adds Templates and Log). */
 export const emailTabs: readonly SubNavItem[] = Object.values(emailNav);
+
+/** One app email template (spec 0056, AC-20): under Email, opened from the Templates tab with `?key=`, not a tab itself. */
+export const emailTemplatePage = {
+  label: "Template",
+  title: "Email template",
+  route: "/project/email/template/",
+} as const satisfies SubNavItem;
 
 /** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
 const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.auth.route]: [...authNavItems, authUserPage],
   [serviceNav.database.route]: Object.values(databaseNav),
   [serviceNav.storage.route]: storageTabs,
-  [serviceNav.email.route]: emailTabs,
+  [serviceNav.email.route]: [...emailTabs, emailTemplatePage],
 };
 
 /** The service rail's link back to Projects. It is never the current item. */

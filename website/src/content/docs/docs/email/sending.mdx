@@ -38,24 +38,24 @@ The subject (one line, up to 200 characters), the text (required) and the HTML (
 | `{{topic_name}}`      | The topic's name, in a topic send only                     |
 | `{{unsubscribe_url}}` | The recipient's own unsubscribe link, in a topic send only |
 
-Any other name is refused before anything is sent. Without `html` the email is text only. `reply_to` sets where replies go.
+Any other name is a variable of your own, which needs a value in `variables` (see [Email templates](/docs/email/templates/)); a send can also use a saved template instead of `subject` and `text`. Without `html` the email is text only. `reply_to` sets where replies go. To send later, give `send_at` (see [Scheduling and the log](/docs/email/scheduling/)).
 
 ## Follow a send
 
 A send answers at once with `status: queued`. Orvano then makes one email per recipient (the fan out), and sends them a few at a time, so a large send never holds up sign in emails. `GET /v1/emails/{send_id}` shows where it stands:
 
-- `status`: `queued` until the fan out is done, then `sending` while any email waits, then `done`.
+- `status`: `scheduled` until a later `send_at`, `queued` until the fan out is done, then `sending` while any email waits, then `done`; or `canceled`, with the reason in `error`.
 - `recipients`: `estimated` (counted when you sent), and `queued`, `sent`, `failed` and `skipped`.
 
-A user who is blocked, has no email address or was deleted is skipped, and so is a topic subscriber who leaves before their email goes out. A failed email is tried again with growing waits for up to 24 hours, then marked failed with the mail server's last answer. The console's **Auth**, **Emails** list shows only sign in emails; each send's emails show under its row on the **Email** page.
+A user who is blocked, has no email address or was deleted is skipped, and so is a topic subscriber who leaves before their email goes out. A failed email is tried again with growing waits for up to 24 hours, then marked failed with the mail server's last answer. The console's **Auth**, **Emails** list shows only sign in emails; the **Email** page's **Log** tab shows every email, and **View log** on a send shows that send's.
 
 ## The daily limit
 
-Each project may send to at most 10,000 recipients in any 24 hours (`Email:Sending:DailyRecipientLimit`). A send that would pass it answers `429` `email.send_limit_reached` and says when room frees up. Skipped recipients still count, so the limit holds however a send turns out.
+Each project may send to at most 10,000 recipients in any 24 hours (`Email:Sending:DailyRecipientLimit`), counted by each send's `send_at`. A send that would pass it answers `429` `email.send_limit_reached` and says when room frees up. Skipped recipients still count, so the limit holds however a send turns out.
 
 ## From the console
 
-The **Email** page, **Send** tab, sends the same way: pick users by email or a topic, write the subject and text, preview the HTML, and confirm. **Recent sends** lists each send with its counts. Developers and admins can send; viewers see everything read only.
+The **Email** page, **Send** tab, sends the same way: pick users by email or a topic, write the subject and text or use a template, give the values, preview it, send now or schedule it, and confirm. **Recent sends** lists each send with its time and counts, with **Cancel** on a scheduled one and **View log**. Developers and admins can send; viewers see everything read only.
 
 ## Agents
 

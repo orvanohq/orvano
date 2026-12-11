@@ -1,7 +1,7 @@
 /**
  * The browser renderer of the auth email preview (spec 0017, "Templates and rendering"). It keeps the server's rules:
  * `{{`, optional spaces, a name of `[a-z_]+`, optional spaces, `}}`; HTML encoded in the HTML, as is in the text, and
- * line breaks turned into spaces in the subject. A sequence that does not match, or a name with no value, stays.
+ * control characters and line separators turned into spaces in the subject (spec 0056, AC-8). A sequence that does not match, or a name with no value, stays.
  */
 
 const placeholder = /\{\{ *([a-z_]+) *\}\}/g;
@@ -47,6 +47,25 @@ function replace(
   );
 }
 
+/**
+ * A value as it may stand in a subject (spec 0056, AC-8, the server's `TemplateRenderer.OneLine`): a CR LF pair, then
+ * every other control character and the Unicode line and paragraph separators (U+0085, U+2028, U+2029), become one
+ * space each.
+ */
+export function oneLine(value: string): string {
+  let out = "";
+  for (const c of value.replaceAll("\r\n", " ")) {
+    const code = c.charCodeAt(0);
+    const control =
+      code <= 0x1f ||
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x2028 ||
+      code === 0x2029;
+    out += control ? " " : c;
+  }
+  return out;
+}
+
 export type Rendered = { subject: string; html: string; text: string };
 
 export function render(
@@ -54,9 +73,7 @@ export function render(
   values: Record<string, string>,
 ): Rendered {
   return {
-    subject: replace(template.subject, values, (v) =>
-      v.replace(/\r\n|\r|\n/g, " "),
-    ),
+    subject: replace(template.subject, values, oneLine),
     html: replace(template.html, values, encodeHtml),
     text: replace(template.text, values, (v) => v),
   };

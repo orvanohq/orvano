@@ -647,6 +647,26 @@ unsubscribe_url="$(mailpit_api "/api/v1/message/$topic_mail_id/headers" | jq -r 
   && "$(jq -r .subscribed "$WORK/api.body")" == false ]] || fail "the one click unsubscribe did not opt out: $(cat "$WORK/api.body")"
 pass "POST /v1/topics and /v1/emails -> 201, the topic email in Mailpit carries List-Unsubscribe, and its one click POST -> 200 unsubscribed"
 
+# Spec 0056, AC-21: with the same key, make a template with a variable of its own, send it to a new user with a value
+# through Caddy, and find it rendered in Mailpit.
+template_email="template-smoke@users.example.com"
+[[ "$(api POST /v1/templates "${email_key_headers[@]}" \
+  -d '{"key":"order-shipped","name":"Order shipped","subject":"Order {{order_id}} shipped","text":"Order {{order_id}} left with {{carrier}}."}')" == 201 ]] \
+  || fail "the template create did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -c .variables "$WORK/api.body")" == '["carrier","order_id"]' ]] || fail "the template does not list its variables: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/users "${email_key_headers[@]}" -d "$(jq -nc --arg e "$template_email" '{email:$e}')")" == 201 ]] \
+  || fail "the template user create did not answer 201: $(cat "$WORK/api.body")"
+template_user="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST /v1/emails "${email_key_headers[@]}" -d "$(jq -nc --arg u "$template_user" \
+  '{user_ids:[$u],template:"order-shipped",variables:{order_id:"A-1042",carrier:"<b>DHL</b>"}}')")" == 201 ]] \
+  || fail "the template send did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r .template "$WORK/api.body")" == order-shipped ]] || fail "the send does not name its template: $(cat "$WORK/api.body")"
+template_arrived() { [[ -n "$(mail_text_to "$template_email")" ]]; }
+poll_until 30000 "the template email in Mailpit" template_arrived
+mail_text_to "$template_email" | grep -qF "Order A-1042 left with <b>DHL</b>." \
+  || fail "the template email is not rendered with its values: $(mail_text_to "$template_email")"
+pass "POST /v1/templates and a template send with variables -> 201, and the email in Mailpit is rendered with the values"
+
 # Spec 0024, AC-21: invite with email and find the link in Mailpit, starting with the stack's public URL.
 emailed_invite="emailed-invite@orvano.example.com"
 [[ "$(api POST /v1/invitations "${session_headers[@]}" -H 'Content-Type: application/json' \
