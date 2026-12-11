@@ -23,7 +23,7 @@ export class TransactionServerService {
    * Run up to 100 row changes on any of the project's tables in one transaction: all of them happen, or none.
    *
    * Needs the scope database.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   run(
     body: DbTransactionRequest,
@@ -58,7 +58,7 @@ export class TransactionServerDryRun {
    * Run up to 100 row changes on any of the project's tables in one transaction: all of them happen, or none.
    *
    * Needs the scope database.write.
-   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.column_not_found`, `db.condition_failed`, `db.file_not_found`, `db.permission_denied`, `db.query_timeout`, `db.relation_not_found`, `db.row_locked`, `db.row_not_found`, `db.row_referenced`, `db.schema_changed`, `db.table_not_found`, `db.unique_violation`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   run(
     body: DbTransactionRequest,

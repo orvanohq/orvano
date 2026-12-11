@@ -508,7 +508,7 @@ final class Post {
         views: RowJson.integer(json, 'posts', 'views'),
         price: RowJson.stringOrNull(json, 'posts', 'price'),
         meta: json['meta'],
-        cover: RowJson.stringOrNull(json, 'posts', 'cover'),
+        cover: RowJson.fileLinkOrNull(json, 'posts', 'cover'),
         publishedAt: RowJson.dateTimeOrNull(json, 'posts', 'published_at'),
         authorId: RowJson.stringOrNull(json, 'posts', 'author_id'),
         parentId: RowJson.stringOrNull(json, 'posts', 'parent_id'),
@@ -551,7 +551,7 @@ final class Post {
   final Object? meta;
 
   /// `posts.cover`.
-  final String? cover;
+  final OrvanoFileLink? cover;
 
   /// `posts.published_at`.
   final DateTime? publishedAt;
@@ -584,7 +584,7 @@ final class Post {
         'views': views,
         'price': price,
         'meta': meta,
-        'cover': cover,
+        'cover': cover?.toJson(),
         'published_at': RowJson.encodeDateTimeOrNull(publishedAt),
         'author_id': authorId,
         'parent_id': parentId,
@@ -793,7 +793,7 @@ final class PostsTable extends OrvanoTable<Post, PostInsert, PostUpdate> {
   OrvanoColumn<Post, Object?> get meta => const OrvanoColumn('meta', required: false);
 
   /// `posts.cover`.
-  OrvanoCompareColumn<Post, String> get cover => const OrvanoCompareColumn('cover', required: false);
+  OrvanoEqColumn<Post, String> get cover => const OrvanoEqColumn('cover', required: false);
 
   /// `posts.published_at`.
   OrvanoCompareColumn<Post, DateTime> get publishedAt => const OrvanoCompareColumn('published_at', required: false);

@@ -1,4 +1,5 @@
 import '../core/equality.dart' as equality;
+import 'file_link.dart';
 import 'table.dart';
 
 /// The helpers the files `orvano types --lang dart` writes call (spec 0036, AC-5): reading a row's JSON with a
@@ -80,6 +81,30 @@ abstract final class RowJson {
   /// A required `json` value: any JSON but `null`.
   static Object value(Map<String, Object?> json, String table, String column) =>
       json[column] ?? _bad(table, column, 'a JSON value', null);
+
+  /// A required file column's link (spec 0051).
+  static OrvanoFileLink fileLink(
+    Map<String, Object?> json,
+    String table,
+    String column,
+  ) {
+    final value = json[column];
+    if (value is Map) {
+      try {
+        return OrvanoFileLink.fromJson(value.cast<String, Object?>());
+      } on FormatException catch (error) {
+        throw FormatException('$table.$column: ${error.message}');
+      }
+    }
+    return _bad(table, column, 'a file link', value);
+  }
+
+  /// A nullable file column's link; a missing key reads as `null`.
+  static OrvanoFileLink? fileLinkOrNull(
+    Map<String, Object?> json,
+    String table,
+    String column,
+  ) => json[column] == null ? null : fileLink(json, table, column);
 
   /// An expanded row under [key], read with [decode], or `null` when the query did not expand it or the related
   /// row is missing.

@@ -49,6 +49,7 @@ export type {
   ColumnKind,
   GenericDatabase,
   GenericTable,
+  OrvanoFileLink,
 } from "./db/database.ts";
 export type { FilterValue } from "./db/encode.ts";
 export type { SelectResult } from "./db/select.ts";

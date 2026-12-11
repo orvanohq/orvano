@@ -147,6 +147,9 @@ abstract final class OrvanoErrorCodes {
   /// The row no longer matches the filter
   static const String dbConditionFailed = 'db.condition_failed';
 
+  /// The file does not exist
+  static const String dbFileNotFound = 'db.file_not_found';
+
   /// The table's rules do not allow this
   static const String dbPermissionDenied = 'db.permission_denied';
 

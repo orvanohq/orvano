@@ -16,6 +16,17 @@ export type ColumnKind =
   | "id"
   | "owner_id";
 
+/**
+ * A file column's value as a row answers it (spec 0051): the file's `fil_` ID, a link that works with no credential
+ * (a signed link until `expires_at`, or a public bucket's plain link with `expires_at: null`), or `url: null` when the
+ * file is gone or the reader may not read it. Write the column back with `id`.
+ */
+export type OrvanoFileLink = {
+  id: string;
+  url: string | null;
+  expires_at: string | null;
+};
+
 /** One table of a generated `Database`. */
 export type GenericTable = {
   row: Record<string, unknown>;
@@ -93,10 +104,10 @@ export type EqColumn<T extends QueryTable> = ColumnsOfKind<
   Exclude<ColumnKind, "json">
 >;
 
-/** Columns `gt`, `gte`, `lt` and `lte` take: every kind but `boolean`, `json` and `owner_id`. */
+/** Columns `gt`, `gte`, `lt` and `lte` take: every kind but `boolean`, `json`, `owner_id` and `file`. */
 export type CompareColumn<T extends QueryTable> = ColumnsOfKind<
   T,
-  Exclude<ColumnKind, "boolean" | "json" | "owner_id">
+  Exclude<ColumnKind, "boolean" | "json" | "owner_id" | "file">
 >;
 
 /** Columns `contains` takes: `text` only. */

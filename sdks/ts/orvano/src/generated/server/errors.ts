@@ -101,6 +101,8 @@ export type OrvanoErrorCode =
   | "db.column_not_found"
   /** The row no longer matches the filter */
   | "db.condition_failed"
+  /** The file does not exist */
+  | "db.file_not_found"
   /** The table's rules do not allow this */
   | "db.permission_denied"
   /** The query took too long */

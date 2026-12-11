@@ -141,6 +141,9 @@ abstract final class OrvanoErrorCodes {
   /// No such column
   static const String dbColumnNotFound = 'db.column_not_found';
 
+  /// The file does not exist
+  static const String dbFileNotFound = 'db.file_not_found';
+
   /// The table's rules do not allow this
   static const String dbPermissionDenied = 'db.permission_denied';
 
