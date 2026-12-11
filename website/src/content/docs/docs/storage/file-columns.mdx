@@ -1,0 +1,90 @@
+---
+title: File columns
+description: Point a table column at files in a bucket, get a ready link with every row you read, and choose whether deleting a row deletes its file.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A `file` column holds the ID of a file in one bucket. When you write a row, Orvano checks that the file is really there and that you may read it. When you read a row, the column comes back with a link you can put straight into an `<img>` tag, made for you, the reader.
+
+<Sample file="typescript/file-column.ts" />
+
+## Add a file column
+
+A file column names its bucket. Add it like any column (see [Tables and migrations](/docs/database/tables-and-migrations/)):
+
+```json
+{
+  "type": "add_column",
+  "table": "recipes",
+  "column": "photo",
+  "column_type": "file",
+  "bucket": "photos",
+  "on_row_delete": "keep"
+}
+```
+
+- `bucket` is required. The bucket must exist when the migration is planned and again when it is applied, or the plan answers `db.migration_invalid` with `bucket_not_found` on `operations[n].bucket`.
+- `on_row_delete` is `keep` (the default) or `delete`. See [Deleting rows](#deleting-rows).
+- The column stores a UUID and has no foreign key, so adding it changes no table data.
+
+`alter_column` changes either one later. Neither runs any SQL; they change only what Orvano does with the column. Moving a column to another bucket is a breaking change: values that name files of the old bucket answer no link from then on. Turning on `delete` is destructive, so the review asks you to type `<table>.<column>`, and an agent token can plan it but never apply it.
+
+A file column made before file columns had a bucket answers no `bucket`, refuses every new value and answers no link. Set its bucket with `alter_column` to use it.
+
+## Write a file ID
+
+Send the file's ID as text, such as `"photo": "fil_01jd8x3k9m2n4p5q6r7s8t9v0w"`, or `null`. Every create, update, bulk create and transaction step checks each file value it sends:
+
+- the file exists in this project,
+- it is in the column's bucket,
+- and, unless your caller bypasses rules (a server key, an agent with `admin`, a console member), the bucket's `read` rule lets you read it.
+
+Otherwise the write answers `422` `db.file_not_found` with one field error per value, and nothing is written. A missing file, a file you may not read, a file of another bucket and a file of another project all answer the same, so a write never tells you whether someone else's file exists.
+
+Filters on a file column take `fil_` IDs with `eq`, `neq`, `in` and `is_null`. A range (`gt`, `lt`) means nothing on an ID and is refused.
+
+## What a row answers
+
+Every row you read (list, get, create, update, bulk create, transaction steps and expanded relations) answers each file column as `null` or an object:
+
+```json
+{
+  "photo": {
+    "id": "fil_01jd8x3k9m2n4p5q6r7s8t9v0w",
+    "url": "https://orvano.example.com/v1/storage/files/prj_…/photos/fil_…?expires=1765200000&signature=…",
+    "expires_at": "2026-12-08T10:05:00.000000Z"
+  }
+}
+```
+
+| The file                                                 | `url`                        | `expires_at` |
+| -------------------------------------------------------- | ---------------------------- | ------------ |
+| In a public bucket                                       | the bucket's plain file link | `null`       |
+| One you may read (the bucket's `read` rule, or a bypass) | a signed link                | when it ends |
+| One you may not read                                     | `null`                       | `null`       |
+| Gone: deleted, in another bucket, or the bucket is gone  | `null`                       | `null`       |
+
+`id` is always there. A link needs two rule sets: the table's `read` rule lets you see the row at all, and the bucket's `read` rule decides the link (a public bucket's link needs only the table's). So a shared table can show everyone the same rows while each reader gets links only to the files they may read.
+
+The typed SDKs read the object as `OrvanoFileLink` (TypeScript type, Dart class); writes still take the ID text.
+
+## How long a link lives
+
+A signed row link works for at least one hour and at most one hour and five minutes. Orvano rounds its end up to the next five minute mark, so every read of the same file within those five minutes answers the exact same URL, and a browser keeps the image cached instead of loading it again on every read.
+
+Replacing or deleting the file ends the link at once, as for any [signed link](/docs/storage/permissions/). A self hoster can change both times with `Storage:RowLinks:Lifetime` (default 1 hour) and `Storage:RowLinks:Step` (default 5 minutes).
+
+A link is made only for an answer. Row events, realtime frames, the audit log and the live event inspector carry only the `fil_` ID, never a link. If Orvano cannot make links for a moment, the row still answers with `url: null`.
+
+## Deleting rows
+
+With `on_row_delete: "delete"`, deleting a row also deletes its files, shortly after the delete commits:
+
+- The file is deleted only if whoever deleted the row may also delete the file by the bucket's rules at that moment (a server key or a console member always may). Otherwise the file stays. So deleting your own post never deletes a file someone else owns.
+- A failed, refused or test run (`Orvano-Dry-Run`) delete deletes no file.
+- Each deleted file writes `storage.file.deleted` and its audit row, like a delete through the files API.
+
+It never deletes files in these cases: updating a row or clearing the column, dropping the column or the table, a relation's `cascade` deleting child rows, or deleting the project (Storage removes every file of a deleted project on its own).
+
+With `keep`, deleting the row leaves the file in its bucket.
