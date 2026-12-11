@@ -19,9 +19,34 @@ public sealed class EscapeTests(SandboxEnvironment sandbox)
     {
         var root = await sandbox.AskAsync("/write?path=/escape&bytes=1");
         var workspace = await sandbox.AskAsync("/write?path=/workspace/server.js&bytes=1");
+        var after = await sandbox.AskAsync("/read?path=/escape");
+        var mounts = (await sandbox.AskAsync("/read?path=/proc/self/mounts")).GetProperty("text").GetString()!;
 
-        Assert.Equal("EROFS", root.GetProperty("error").GetString());
+        Assert.False(root.GetProperty("ok").GetBoolean());
+        // gVisor checks the directory's permissions before the read only flag, so user 10001 gets EACCES there; the
+        // mount table below is what proves the root is read only under both runtimes.
+        if (Gvisor)
+        {
+            Assert.Contains(root.GetProperty("error").GetString(), (string[])["EROFS", "EACCES"]);
+        }
+        else
+        {
+            Assert.Equal("EROFS", root.GetProperty("error").GetString());
+        }
+
+        Assert.Equal("ENOENT", after.GetProperty("error").GetString());
         Assert.False(workspace.GetProperty("ok").GetBoolean());
+        Assert.Contains("ro", RootMountOptions(mounts));
+    }
+
+    // The options of the topmost mount on "/" in /proc/self/mounts (device, mount point, type, options, ...).
+    private static string[] RootMountOptions(string mounts)
+    {
+        var root = mounts.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split(' '))
+            .LastOrDefault(fields => fields.Length > 3 && fields[1] == "/");
+        Assert.NotNull(root);
+        return root[3].Split(',');
     }
 
     [Fact]
