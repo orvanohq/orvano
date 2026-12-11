@@ -68,7 +68,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 45 | S3 compatible storage | M4 | done |
 | 46 | Image transforms | M4 | done |
 | 47 | File column link | M4 | done |
-| 48 | Storage console | M4 | planned |
+| 48 | Storage console | M4 | in-progress |
 | 49 | Realtime connection & events | M4 | done |
 | 50 | Presence & broadcast | M4 | done |
 | 51 | Resume after reconnect | M4 | done |
