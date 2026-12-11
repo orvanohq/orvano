@@ -27,7 +27,7 @@ public static class Extensions
     public static readonly HttpRequestOptionsKey<bool> UntracedRequest = new("Orvano.Untraced");
 
     public static IReadOnlyList<string> OrvanoMeters { get; } =
-        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email", "Orvano.Database", "Orvano.Permissions", "Orvano.Ai", "Orvano.Storage", "Orvano.Realtime", "Orvano.Executor"];
+        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email", "Orvano.Database", "Orvano.Permissions", "Orvano.Ai", "Orvano.Storage", "Orvano.Realtime", "Orvano.Executor", "Orvano.Webhooks"];
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {

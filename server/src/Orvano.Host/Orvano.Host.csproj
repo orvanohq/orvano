@@ -22,6 +22,7 @@
     <ProjectReference Include="..\Modules\Orvano.Modules.Storage\Orvano.Modules.Storage.csproj" />
     <ProjectReference Include="..\Modules\Orvano.Modules.Functions\Orvano.Modules.Functions.csproj" />
     <ProjectReference Include="..\Modules\Orvano.Modules.Realtime\Orvano.Modules.Realtime.csproj" />
+    <ProjectReference Include="..\Modules\Orvano.Modules.Webhooks\Orvano.Modules.Webhooks.csproj" />
   </ItemGroup>
 
 </Project>

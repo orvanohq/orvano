@@ -1,7 +1,7 @@
 # 0057. Webhook endpoints and signed delivery: a project subscribes HTTPS URLs to event patterns, a consumer turns each matching event into a stored message, and a job posts it signed in the Standard Webhooks format through an outbound guard that reaches only public addresses
 
 **Date**: 2026-12-11
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -177,7 +177,7 @@ What leaves, per type (reviewed for this spec; none holds a secret, a token, an 
 
 ### Flows
 
-**Create**: shape checks (AC-6 to AC-8); the agent rule (AC-18); take `pg_advisory_xact_lock` on `('webhooks.endpoints', project)`; count (refuse at the limit); make the secret, seal it; insert; write `webhook.created` and its audit row; commit through `ChangeCommitter`; answer with the secret. A dry run stops before the seal and the insert, and answers `secret: null`.
+**Create**: shape checks (AC-6 to AC-8); the agent rule (AC-18); take `pg_advisory_xact_lock` on `('webhooks.endpoints', project)`; count (refuse at the limit); make the secret, seal it; insert; write `webhook.created` and its audit row; commit through `ChangeCommitter`; answer with the secret. A dry run runs the same steps (the seal uses a throwaway key and stores nothing), rolls back at the commit, and answers `secret: null`.
 
 **Update**: read `FOR UPDATE`; apply only the sent fields; a field equal to its stored value is not a change; with no change answer the body and write nothing; else write `webhook.updated` with `AuditDiff.Of(before, after)` over `url`, `events`, `description`, `enabled`.
 
@@ -185,7 +185,7 @@ What leaves, per type (reviewed for this spec; none holds a secret, a token, an 
 
 **Consume** (consumer `webhooks`, types: the deliverable list plus `project.deleted`): for `project.deleted` enqueue `webhooks.forget_project`. For a deliverable event with a `project_id`: build the body once (`EventBodies`), `UseProjectAsync(project)`, read the enabled endpoints with `created_at <= occurred_at` and each one's `pending` count, match patterns in memory, and for each match `INSERT … ON CONFLICT (endpoint_id, event_id) DO NOTHING RETURNING id` (status `pending`, or `failed` `backlog` past AC-27's cap); enqueue `webhooks.deliver` for each inserted `pending` row with dedupe key `webhooks.deliver:<msg id>`. The insert and the enqueue share the consumer's transaction, so they commit together or not at all. One read per project per batch.
 
-**Deliver** (`webhooks.deliver`, payload `message_id` and `project_id`; `MaxAttempts` 5 for infrastructure errors; `Timeout` `Webhooks:Timeout` plus 30 seconds; `MaxConcurrency` `Webhooks:MaxConcurrentDeliveries`, default 16):
+**Deliver** (`webhooks.deliver`, payload `message_id` and `project_id`; `MaxAttempts` 5 for infrastructure errors; `Timeout` `Webhooks:Timeout` plus 30 seconds; `MaxConcurrency` 4, half the runner's default `Jobs:Concurrency` of 8, fixed because a job kind's options are code):
 1. Transaction A: `HoldAsync` (false: end). Read the message under the wall (gone or not `pending`: end) and its endpoint (gone: end; disabled: mark `canceled` with `endpoint_disabled`, end). Commit, which releases the hold: the project may be deleted during the send, and then step 3 updates no row, which is fine.
 2. Open the secrets (a `SecretProtectionException` ends as `failed` `secret_unavailable`). Sign at the send's timestamp. Post through `WebhookSender` with no transaction open.
 3. Transaction B: `UPDATE … WHERE id = $1 AND status = 'pending'` with the outcome. Zero rows changes nothing.
@@ -275,7 +275,6 @@ Payloads in `Orvano.Wire/Events/WebhookEvents.cs`; each writes its audit row wit
 Under `Webhooks:` (`WebhooksOptions`, `ValidateOnStart`):
 - `MaxPerProject` (1 to 1,000, default 20)
 - `Timeout` (1 to 30 seconds, default 10)
-- `MaxConcurrentDeliveries` (1 to 256, default 16)
 - `MaxBodyBytes` (64 KiB to 1 MiB, default 256 KiB)
 - `RotationGrace` (0 to `MaxRotationGrace`, default 24 hours) and `MaxRotationGrace` (up to 7 days, default 7 days)
 - `Messages:Retention` (1 to 30 days, default 7)
@@ -308,7 +307,7 @@ No Compose variable passes them except `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` (f
 - Access matrix: viewer, developer, admin, key, user, agent with and without `admin` on every operation. Verifies **AC-18**.
 - Lifecycle: disable then deliver (`canceled`), delete with a pending message (no request), `project.deleted` (rows gone), trim at the boundary, a stale `pending` message marked `internal`. Verifies **AC-20**, **AC-21**, **AC-22**.
 - Backlog: an endpoint at its pending cap gets the next message `failed` `backlog` with no job. Verifies **AC-27**.
-- Guard extras: an own interface address and a metadata address refused even under an allow range that covers them; HTTP/1.1 exact (the receiver sees `HTTP/1.1` and `Connection: close`); a zone ID literal refused. Verifies **AC-13**, **AC-14**, **AC-15**.
+- Guard extras: an own interface address refused with no allow range covering it, and a metadata address refused even under an allow range that covers it; HTTP/1.1 exact (the receiver sees `HTTP/1.1` and `Connection: close`); a zone ID literal refused. Verifies **AC-13**, **AC-14**, **AC-15**.
 - Payload review: each deliverable type's `data` property names equal the review table. Verifies **AC-11**.
 - Limit race: two creates at the limit in parallel, one wins. Verifies **AC-3**.
 - MCP: `create_webhook` with an agent with `admin`, and refused without. Verifies **AC-19**.

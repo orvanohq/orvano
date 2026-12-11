@@ -34,9 +34,6 @@ internal static class ServerFrames
     public static byte[] Error(string code, string message, string? hint, string? id = null, string? field = null) =>
         JsonSerializer.SerializeToUtf8Bytes(new RealtimeError("error", code, message, hint, id, field), OrvanoJsonContext.Default.RealtimeError);
 
-    /// <summary>The <c>event</c> object, serialized once per event and shared by every connection.</summary>
-    public static byte[] EventBody(RealtimeEvent body) => JsonSerializer.SerializeToUtf8Bytes(body, OrvanoJsonContext.Default.RealtimeEvent);
-
     /// <summary>One connection's <c>event</c> frame: its matching subscription IDs and its cursor around the shared body.</summary>
     public static byte[] Event(IReadOnlyList<string> subscriptions, byte[] body, string cursor)
     {
