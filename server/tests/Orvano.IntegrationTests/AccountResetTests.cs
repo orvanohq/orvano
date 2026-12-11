@@ -183,7 +183,7 @@ public sealed partial class AccountResetTests(PostgresFixture postgres, MailpitF
     [Fact]
     public async Task Failed_lookups_from_one_address_are_limited_to_60_a_minute()
     {
-        var (host, _, _, client, _, _) = await StartAsync(smtp: false);
+        var (host, _, _, client, _, _) = await StartAsync(smtp: false, configure: services => RejectionLimits.Pin(services, new ManualClock()));
         await using var _h = host;
         using var _c = client;
         var unknown = "orc_" + new string('7', 48);

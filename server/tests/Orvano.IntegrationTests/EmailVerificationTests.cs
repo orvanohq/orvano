@@ -193,7 +193,7 @@ public sealed class EmailVerificationTests(PostgresFixture postgres, MailpitFixt
     [Fact]
     public async Task A_malformed_token_is_never_counted_but_sixty_unknown_ones_lock_the_address_out()
     {
-        var (host, _, admin) = await StartAsync();
+        var (host, _, admin) = await StartAsync(configure: services => RejectionLimits.Pin(services, new ManualClock()));
         await using var _h = host;
         using var client = host.Client();
         var (project, _) = await client.LinkProjectAsync(admin, null, Cancel);
@@ -258,7 +258,7 @@ public sealed class EmailVerificationTests(PostgresFixture postgres, MailpitFixt
     private static HttpRequestMessage Resend(string accessToken, string project) =>
         WithUser(HttpMethod.Post, "/v1/auth/email/verification", accessToken, project, new { redirect_url = AppUrl });
 
-    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null) =>
+    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null, Action<IServiceCollection>? configure = null) =>
         ProjectTestSupport.StartAsync(postgres, Cancel, null, services =>
         {
             KeyProbes.Register(services);
@@ -267,5 +267,7 @@ public sealed class EmailVerificationTests(PostgresFixture postgres, MailpitFixt
             {
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
             }
+
+            configure?.Invoke(services);
         });
 }

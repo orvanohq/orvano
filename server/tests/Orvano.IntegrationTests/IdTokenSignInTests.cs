@@ -223,7 +223,7 @@ public sealed class IdTokenSignInTests(PostgresFixture postgres, OidcStubFixture
     [Fact]
     public async Task Sixty_failed_tokens_lock_the_address_out()
     {
-        var (host, _, client, project, _, stub) = await StartAsync();
+        var (host, _, client, project, _, stub) = await StartAsync(configure: services => RejectionLimits.Pin(services, new ManualClock()));
         await using var _h = host;
         using var _c = client;
         const string Peer = "203.0.113.92";
@@ -356,10 +356,10 @@ public sealed class IdTokenSignInTests(PostgresFixture postgres, OidcStubFixture
     }
 
     private async Task<(OrvanoAppFactory Host, string Owner, HttpClient Client, string Project, string Key, OidcStub.OidcStub Stub)> StartAsync(StubAccount? account = null,
-        IReadOnlyDictionary<string, string>? more = null)
+        IReadOnlyDictionary<string, string>? more = null, Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configure = null)
     {
         var stub = oidc.Reset(account);
-        var (host, owner, admin) = await StartWithOAuthAsync(postgres, stub, Cancel, more);
+        var (host, owner, admin) = await StartWithOAuthAsync(postgres, stub, Cancel, more, configure);
         _admin = admin;
         var client = host.Client();
         var (project, key) = await client.OAuthProjectAsync(admin, Cancel);

@@ -505,7 +505,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
     public async Task Past_sixty_rejected_cookies_a_minute_an_address_gets_no_more_lookups()
     {
         var owner = await postgres.CreateDatabaseAsync();
-        await using var factory = await Host(owner);
+        await using var factory = await Host(owner, configure: services => RejectionLimits.Pin(services, new ManualClock()));
         using var client = factory.Client();
         var cleared = 0;
         for (var i = 0; i < Orvano.Infrastructure.Api.Access.RejectionLimiter.MaxRejectedPerWindow + 5; i++)
@@ -543,8 +543,12 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
             .Order(StringComparer.Ordinal),
     ];
 
-    private static async Task<OrvanoAppFactory> Host(string owner, ManualClock? clock = null, IReadOnlyDictionary<string, string>? more = null) =>
-        await PipelineTestHost.Create(owner, settings: Settings(more), clock: clock, consumers: false, configure: AuthProbes.Register).StartAsync(Cancel);
+    private static async Task<OrvanoAppFactory> Host(string owner, ManualClock? clock = null, IReadOnlyDictionary<string, string>? more = null, Action<IServiceCollection>? configure = null) =>
+        await PipelineTestHost.Create(owner, settings: Settings(more), clock: clock, consumers: false, configure: services =>
+        {
+            AuthProbes.Register(services);
+            configure?.Invoke(services);
+        }).StartAsync(Cancel);
 
     private async Task<(OrvanoAppFactory Factory, string Owner, TestSession Session)> StartClaimedAsync(ManualClock? clock = null, IReadOnlyDictionary<string, string>? more = null, string? owner = null)
     {
