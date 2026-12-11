@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Storage.Cleanup;
 using Orvano.Modules.Storage.Transforms;
+using Orvano.Wire.Ids;
 using SkiaSharp;
 using static Orvano.IntegrationTests.ApiTestHost;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -417,5 +421,54 @@ public sealed class ImageTransformTests(PostgresFixture postgres) : IClassFixtur
         Assert.Contains("orvano.storage.transforms outcome=refused", measured);
         Assert.Contains("orvano.storage.transform.duration", measured);
         Assert.Contains("orvano.storage.transform.cache.bytes", measured);
+    }
+
+    [Fact]
+    public async Task The_sweep_removes_old_orphan_results_folders_of_gone_projects_and_stale_temporary_files() // covers: AC-11
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel, null, services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)));
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, key) = await client.StorageProjectAsync(admin);
+        await WaitForCacheAsync(host);
+        var id = (await client.UploadAsync(key, project, Image(50, 50), "a.jpg", "image/jpeg")).GetProperty("id").GetString()!;
+        await GetAsync(client, Files(HttpMethod.Get, $"photos/files/{id}/content?w=10", key, project));
+        var live = Assert.Single(Cached(host));
+        var bucket = (await JsonAsync(await client.SendAsync(Console(HttpMethod.Get, "/photos", admin, project), Cancel), HttpStatusCode.OK, Cancel)).GetProperty("id").GetString()!;
+
+        // Results no file row names (a crash between a delete and its cache delete), a gone project's folder and a
+        // temporary file left by a crash mid write.
+        var cacheRoot = Path.Combine(host.StorageRoot, "cache");
+        var blob = Guid.CreateVersion7().ToString("N");
+        var orphan = Path.Combine(cacheRoot, "projects", project, bucket, blob[^2..], blob, new string('a', 64) + ".jpg");
+        var goneProject = ProjectId.New().ToString();
+        var stray = Path.Combine(cacheRoot, "projects", goneProject, bucket, blob[^2..], blob, new string('b', 64) + ".png");
+        var temp = Path.Combine(cacheRoot, "tmp", Guid.NewGuid().ToString("N") + ".part");
+        foreach (var file in new[] { orphan, stray, temp })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllBytesAsync(file, [1, 2, 3], Cancel);
+        }
+
+        // Young orphans and temporary files stay (a write may be about to rename them); a gone project goes at once.
+        await host.EnqueueJobAsync(StorageJobs.Sweep, NoPayload.Value, Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.True(File.Exists(orphan));
+        Assert.True(File.Exists(temp));
+        Assert.False(Directory.Exists(Path.Combine(cacheRoot, "projects", goneProject)));
+
+        clock.Advance(TimeSpan.FromDays(2));
+        await host.EnqueueJobAsync(StorageJobs.Sweep, NoPayload.Value, Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.False(File.Exists(orphan));
+        Assert.False(File.Exists(temp));
+        Assert.Equal([live], Cached(host));
+
+        // The live result is still a hit, and the index's total is what is on disk.
+        var made = Produced(host);
+        await GetAsync(client, Files(HttpMethod.Get, $"photos/files/{id}/content?w=10", key, project));
+        Assert.Equal(made, Produced(host));
+        Assert.Equal(new FileInfo(Path.Combine(cacheRoot, live)).Length, host.Services.GetRequiredService<TransformCache>().TotalBytes);
     }
 }
