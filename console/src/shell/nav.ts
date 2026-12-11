@@ -160,7 +160,8 @@ export const serviceNav = {
     title: "Email",
     icon: Mail,
     route: "/project/email/",
-    description: "Templates, topics and delivery history.",
+    description:
+      "Send email to your users and topics, manage topics and the project's own SMTP server.",
     milestone: "M5",
   },
   ai: {
@@ -304,11 +305,37 @@ export const storageNav = {
 /** The tabs of one bucket, in order (spec 0052, AC-9). */
 export const storageTabs: readonly SubNavItem[] = Object.values(storageNav);
 
+/**
+ * The Email area's tabs (spec 0054, AC-27): Send on the landing route, then Topics and SMTP. The rail's Email item
+ * stays current on each.
+ */
+export const emailNav = {
+  send: {
+    label: "Send",
+    title: serviceNav.email.title,
+    route: serviceNav.email.route,
+  },
+  topics: {
+    label: "Topics",
+    title: "Email topics",
+    route: "/project/email/topics/",
+  },
+  smtp: {
+    label: "SMTP",
+    title: "Project SMTP",
+    route: "/project/email/smtp/",
+  },
+} as const satisfies Record<string, SubNavItem>;
+
+/** The Email tabs, in order (spec 0054, AC-27). */
+export const emailTabs: readonly SubNavItem[] = Object.values(emailNav);
+
 /** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
 const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.auth.route]: [...authNavItems, authUserPage],
   [serviceNav.database.route]: Object.values(databaseNav),
   [serviceNav.storage.route]: storageTabs,
+  [serviceNav.email.route]: emailTabs,
 };
 
 /** The service rail's link back to Projects. It is never the current item. */

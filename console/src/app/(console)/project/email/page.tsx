@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 
-import { serviceNav } from "@/shell/nav";
-import { StubPage } from "@/shell/stub-page";
+import { EmailPage } from "@/email/email-page";
+import { emailNav } from "@/shell/nav";
 
-const item = serviceNav.email;
+export const metadata: Metadata = { title: emailNav.send.title };
 
-export const metadata: Metadata = { title: item.title };
-
+/** `/console/project/email/`: the Send tab (spec 0054, AC-27). */
 export default function Page() {
-  return <StubPage item={item} />;
+  return <EmailPage tab="send" />;
 }

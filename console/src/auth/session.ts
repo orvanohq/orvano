@@ -19,6 +19,8 @@ export const inviteRoute = "/invite/";
 /** The two password reset pages (spec 0024): reachable signed in and signed out, never redirected by the gate. */
 export const forgotPasswordRoute = "/forgot-password/";
 export const resetPasswordRoute = "/reset-password/";
+/** The topic email unsubscribe page (spec 0054, AC-20): for anyone holding a link, signed in or not, never redirected. */
+export const unsubscribeRoute = "/unsubscribe/";
 export const projectsRoute = "/";
 /**
  * The CLI sign in approval page (spec 0031): it needs a session like any console page, but any session may approve,
@@ -55,12 +57,18 @@ export function normalisePath(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
-/** The pages the gate lets through signed in or not: the invite page and the two password reset pages. */
+/**
+ * The pages the gate lets through signed in or not: the invite page, the two password reset pages and the
+ * unsubscribe page.
+ */
 export function isOpenPath(pathname: string): boolean {
   const path = normalisePath(pathname);
-  return [inviteRoute, forgotPasswordRoute, resetPasswordRoute].some(
-    (route) => path === normalisePath(route),
-  );
+  return [
+    inviteRoute,
+    forgotPasswordRoute,
+    resetPasswordRoute,
+    unsubscribeRoute,
+  ].some((route) => path === normalisePath(route));
 }
 
 export function isDevicePath(pathname: string): boolean {

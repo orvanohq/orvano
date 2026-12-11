@@ -37,14 +37,14 @@ Send to users, lists and topics from trusted callers only.
 **Done when:** a server key, a function or the console can send to a user, a list of users or a topic; clients cannot send; the SDKs manage the signed in user's topic subscriptions; topic emails carry a working unsubscribe link; a project can override the instance SMTP settings.
 Spec [0054](../specs/0054-email-sending-topics/index.md) · code in `server/src/Modules/Orvano.Modules.Email/` (`Topics/`, `Sends/`, `Unsubscribe/`, `Smtp/`) and `console/src/email/`
 - [x] Design it (spec): `/architect email sending & topics`
-- [ ] Build it: `/develop email sending & topics`
-  - [ ] The thread: tables, IDs, the Auth seam, a user send fanned out to Mailpit (AC-10, AC-11, AC-14, AC-15, AC-17)
-  - [ ] Topics and consent: topic and subscriber twins, client subscriptions (AC-1 to AC-9)
-  - [ ] Topic sends and unsubscribe: snapshot, recheck, footer, headers, token, unsubscribe page (AC-16, AC-18 to AC-20)
-  - [ ] Limits: refusals, the daily limit, agents, management twins, list filters (AC-12, AC-13, AC-23, AC-24)
-  - [ ] Project SMTP: settings, private host guard, effective settings everywhere (AC-21, AC-22)
-  - [ ] Console Email page: Send, Topics, SMTP (AC-27)
-  - [ ] Close: cleanup, leaks, metrics, contract and SDKs, docs, smoke, pinned lists (AC-25, AC-26, AC-28)
+- [x] Build it: `/develop email sending & topics`
+  - [x] The thread: tables, IDs, the Auth seam, a user send fanned out to Mailpit (AC-10, AC-11, AC-14, AC-15, AC-17)
+  - [x] Topics and consent: topic and subscriber twins, client subscriptions (AC-1 to AC-9)
+  - [x] Topic sends and unsubscribe: snapshot, recheck, footer, headers, token, unsubscribe page (AC-16, AC-18 to AC-20)
+  - [x] Limits: refusals, the daily limit, agents, management twins, list filters (AC-12, AC-13, AC-23, AC-24)
+  - [x] Project SMTP: settings, private host guard, effective settings everywhere (AC-21, AC-22)
+  - [x] Console Email page: Send, Topics, SMTP (AC-27)
+  - [x] Close: cleanup, leaks, metrics, contract and SDKs, docs, smoke, pinned lists (AC-25, AC-26, AC-28)
 - [ ] Verify it: `/check verify email sending & topics`
 - [ ] Test it: `/test email sending & topics`
 
