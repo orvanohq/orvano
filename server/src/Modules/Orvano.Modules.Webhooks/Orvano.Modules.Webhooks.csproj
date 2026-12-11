@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Webhooks module (spec 0057): endpoints that subscribe HTTPS URLs to event patterns, a consumer that turns each
+       matching event into a stored message, and a job that posts it signed in the Standard Webhooks format through the
+       outbound guard in Orvano.Infrastructure/Outbound. Exposes exactly two public entry points in WebhooksModule.cs;
+       everything else is internal. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
+    <ProjectReference Include="..\..\Orvano.Contracts\Orvano.Contracts.csproj" />
+    <ProjectReference Include="..\..\Orvano.Infrastructure\Orvano.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orvano.UnitTests" />
+    <InternalsVisibleTo Include="Orvano.IntegrationTests" />
+    <InternalsVisibleTo Include="Orvano.Host" />
+  </ItemGroup>
+
+</Project>

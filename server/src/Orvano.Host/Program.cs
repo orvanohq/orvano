@@ -17,6 +17,7 @@ using Orvano.Modules.Functions.Commands;
 using Orvano.Modules.Projects;
 using Orvano.Modules.Realtime;
 using Orvano.Modules.Storage;
+using Orvano.Modules.Webhooks;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
 if (HealthProbe.IsRequested(args))
@@ -80,6 +81,9 @@ builder.Services.AddAiModule();
 
 // Buckets and files (spec 0041). After Projects, whose directory it reads, and after the Database module.
 builder.Services.AddStorageModule();
+
+// Webhook endpoints and signed delivery (spec 0057). After Projects, whose directory it reads.
+builder.Services.AddWebhooksModule();
 // Realtime (spec 0042). Last: it reads the credential checks and the schema overview the modules above register.
 builder.Services.AddRealtimeModule();
 
@@ -124,6 +128,7 @@ v1.MapDatabaseEndpoints();
 v1.MapAiEndpoints(app);
 v1.MapStorageEndpoints();
 v1.MapRealtimeEndpoints();
+v1.MapWebhooksEndpoints();
 v1.MapFunctionsEndpoints();
 
 if (contract.Options is { } export)

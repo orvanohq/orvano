@@ -152,4 +152,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(RoomRuleCreated))]
 [JsonSerializable(typeof(RoomRuleUpdated))]
 [JsonSerializable(typeof(RoomRuleDeleted))]
+[JsonSerializable(typeof(WebhookCreated))]
+[JsonSerializable(typeof(WebhookUpdated))]
+[JsonSerializable(typeof(WebhookDeleted))]
+[JsonSerializable(typeof(WebhookSecretRotated))]
 public sealed partial class OrvanoJsonContext : JsonSerializerContext;

@@ -295,6 +295,18 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Email:Smtp:AllowPrivateHosts", "true");
         }
 
+        // Spec 0057: webhook tests receive on a loopback http listener, so loopback and http are allowed unless a test
+        // sets its own guard (the SSRF tests set an empty allow list).
+        if (!given.ContainsKey("Webhooks:AllowPrivateRanges"))
+        {
+            builder.UseSetting("Webhooks:AllowPrivateRanges", "127.0.0.0/8,::1/128");
+        }
+
+        if (!given.ContainsKey("Webhooks:AllowHttp"))
+        {
+            builder.UseSetting("Webhooks:AllowHttp", "true");
+        }
+
         if (given.TryGetValue("Storage:Backend", out var backend))
         {
             S3Bucket = backend == "s3" && given.TryGetValue("Storage:S3:Bucket", out var bucket) ? bucket : null;

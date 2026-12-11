@@ -4,10 +4,8 @@ using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Events;
 using Orvano.Modules.Realtime.Channels;
 using Orvano.Modules.Realtime.Connections;
-using Orvano.Modules.Realtime.Protocol;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
-using Orvano.Wire.Realtime;
 
 namespace Orvano.Modules.Realtime.Dispatch;
 
@@ -16,7 +14,7 @@ internal static class RowEvents
 {
     public const string LeftType = "db.row.left";
 
-    public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal) { RowCreated.Type, RowUpdated.Type, RowDeleted.Type };
+    public static IReadOnlySet<string> Types => EventBodies.RowTypes;
 }
 
 /// <summary>The file event types the <c>storage.{bucket}</c> channel delivers (spec 0042, AC-14).</summary>
@@ -25,10 +23,7 @@ internal static class FileEvents
     /// <summary>Sent in place of <c>storage.file.updated</c> to a subscriber that could read the file before an owner move and cannot after it (spec 0043, AC-16).</summary>
     public const string LeftType = "storage.file.left";
 
-    public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        StoredFileCreated.Type, StoredFileUpdated.Type, StoredFileDeleted.Type,
-    };
+    public static IReadOnlySet<string> Types => EventBodies.FileTypes;
 }
 
 /// <summary>The bucket events that change what a <c>storage.{bucket}</c> channel may see (spec 0042, AC-14).</summary>
@@ -49,13 +44,9 @@ internal static class BucketEvents
 /// <summary>The event types the <c>account</c> channel delivers to its user (spec 0042, AC-10).</summary>
 internal static class AccountEvents
 {
-    public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        UserUpdated.Type, UserEmailVerified.Type, UserPasswordChanged.Type, UserIdentityLinked.Type, UserIdentityRemoved.Type,
-        UserSessionCreated.Type, UserSessionEnded.Type,
-    };
+    public static IReadOnlySet<string> Types => EventBodies.AccountTypes;
 
-    public static bool IsSessionEvent(string type) => type is UserSessionCreated.Type or UserSessionEnded.Type;
+    public static bool IsSessionEvent(string type) => EventBodies.IsSessionEvent(type);
 }
 
 /// <summary>One connection's share of an event: the subscriptions it matched and the event body to wrap for them.</summary>
@@ -63,11 +54,6 @@ internal static class AccountEvents
 /// <param name="Subscriptions">Its matching subscriptions.</param>
 /// <param name="Body">The serialized <c>event</c> object.</param>
 internal readonly record struct PlannedFrame(RealtimeConnection Connection, IReadOnlyList<Subscription> Subscriptions, byte[] Body);
-
-/// <summary>One built <c>event</c> object and its serialized bytes.</summary>
-/// <param name="Event">The event as the socket sends it.</param>
-/// <param name="Bytes">Its JSON.</param>
-internal readonly record struct BuiltEvent(RealtimeEvent Event, byte[] Bytes);
 
 /// <summary>An event as the inspector shows it (spec 0050): the bypass body, its channels, and what the channel filter matches on.</summary>
 /// <param name="Body">The event and its JSON, exactly as a server key's socket gets it.</param>
@@ -380,103 +366,24 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
 
     private byte[] FileBody(EventEnvelope envelope, string bucket, JsonElement file) => FileEvent(envelope, bucket, file).Bytes;
 
-    // created {table,row}; updated {table,row,changed}; deleted {table,row:{id}}; over MaxEventBytes the short form.
-    private BuiltEvent RowEvent(EventEnvelope envelope, string table, JsonElement row, string type)
-    {
-        var topic = EventTopic.Of(type, envelope.Resource);
-        if (type == RowDeleted.Type)
-        {
-            return Build(envelope, type, topic, ShortRow(table, row), truncated: null);
-        }
+    // The shapes live in EventBodies (Infrastructure), which webhooks share (spec 0057, AC-11); realtime cuts at MaxEventBytes.
+    private BuiltEvent RowEvent(EventEnvelope envelope, string table, JsonElement row, string type) =>
+        EventBodies.RowEvent(envelope, table, row, type, options.Value.MaxEventBytes);
 
-        var data = WriteObject(writer =>
-        {
-            writer.WriteString("table", table);
-            writer.WritePropertyName("row");
-            row.WriteTo(writer);
-            if (type == RowUpdated.Type && envelope.Payload.TryGetProperty("changed", out var changed))
-            {
-                writer.WritePropertyName("changed");
-                changed.WriteTo(writer);
-            }
-        });
-        var built = Build(envelope, type, topic, data, truncated: null);
-        return built.Bytes.Length <= options.Value.MaxEventBytes ? built : Build(envelope, type, topic, ShortRow(table, row), truncated: true);
-    }
+    private BuiltEvent FileEvent(EventEnvelope envelope, string bucket, JsonElement file) =>
+        EventBodies.FileEvent(envelope, bucket, file, options.Value.MaxEventBytes);
 
-    private BuiltEvent FileEvent(EventEnvelope envelope, string bucket, JsonElement file)
-    {
-        var type = envelope.Type;
-        var topic = EventTopic.Of(type, bucket);
-        if (type == StoredFileDeleted.Type)
-        {
-            return Build(envelope, type, topic, ShortFile(bucket, file), truncated: null);
-        }
+    private static JsonElement ShortFile(string bucket, JsonElement file) => EventBodies.ShortFile(bucket, file);
 
-        var data = WriteObject(writer =>
-        {
-            writer.WritePropertyName("file");
-            file.WriteTo(writer);
-            if (type == StoredFileUpdated.Type && envelope.Payload.TryGetProperty("content_replaced", out var replaced))
-            {
-                writer.WritePropertyName("content_replaced");
-                replaced.WriteTo(writer);
-            }
-        });
-        var built = Build(envelope, type, topic, data, truncated: null);
-        return built.Bytes.Length <= options.Value.MaxEventBytes ? built : Build(envelope, type, topic, ShortFile(bucket, file), truncated: true);
-    }
+    private static JsonElement ShortRow(string table, JsonElement row) => EventBodies.ShortRow(table, row);
 
-    // A deleted or cut file event: only which file of which bucket.
-    private static JsonElement ShortFile(string bucket, JsonElement file) => WriteObject(writer =>
-    {
-        if (file.TryGetProperty("id", out var id))
-        {
-            writer.WritePropertyName("file_id");
-            id.WriteTo(writer);
-        }
-
-        writer.WriteString("bucket", bucket);
-        if (file.TryGetProperty("bucket_id", out var bucketId))
-        {
-            writer.WritePropertyName("bucket_id");
-            bucketId.WriteTo(writer);
-        }
-    });
+    private static JsonElement WithoutSession(JsonElement payload) => EventBodies.WithoutSession(payload);
 
     private static byte[] Body(EventEnvelope envelope, string type, string topic, JsonElement data, bool? truncated) =>
-        Build(envelope, type, topic, data, truncated).Bytes;
+        EventBodies.Build(envelope, type, topic, data, truncated).Bytes;
 
-    private static BuiltEvent Build(EventEnvelope envelope, string type, string topic, JsonElement data, bool? truncated)
-    {
-        var message = new RealtimeEvent(envelope.Id, type, topic, envelope.OccurredAt, data, truncated);
-        return new BuiltEvent(message, ServerFrames.EventBody(message));
-    }
-
-    // An account event for the inspector: every field but session_id, and no current, which only a connection has.
-    private static JsonElement WithoutSession(JsonElement payload) => WriteObject(writer =>
-    {
-        foreach (var property in payload.EnumerateObject())
-        {
-            if (!property.NameEquals("session_id"))
-            {
-                property.WriteTo(writer);
-            }
-        }
-    });
-
-    private static JsonElement ShortRow(string table, JsonElement row) => WriteObject(writer =>
-    {
-        writer.WriteString("table", table);
-        writer.WriteStartObject("row");
-        if (row.TryGetProperty("id", out var id))
-        {
-            writer.WritePropertyName("id");
-            id.WriteTo(writer);
-        }
-
-        writer.WriteEndObject();
-    });
+    private static BuiltEvent Build(EventEnvelope envelope, string type, string topic, JsonElement data, bool? truncated) =>
+        EventBodies.Build(envelope, type, topic, data, truncated);
 
     // A session event's data: every field but session_id, plus current (AC-10).
     private static JsonElement SessionData(JsonElement payload, UserSessionId? connectionSession) => WriteObject(writer =>
@@ -496,19 +403,7 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
         writer.WriteBoolean("current", current);
     });
 
-    private static JsonElement WriteObject(Action<Utf8JsonWriter> write)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartObject();
-            write(writer);
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(stream.ToArray());
-        return document.RootElement.Clone();
-    }
+    private static JsonElement WriteObject(Action<Utf8JsonWriter> write) => EventBodies.WriteObject(write);
 
     private static void Add(Dictionary<RealtimeConnection, List<Subscription>> groups, SubscriptionRef candidate)
     {
