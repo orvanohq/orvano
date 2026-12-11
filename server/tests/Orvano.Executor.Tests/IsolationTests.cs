@@ -16,6 +16,32 @@ namespace Orvano.Executor.Tests;
 public sealed class IsolationTests(SandboxEnvironment sandbox)
 {
     [Fact]
+    public async Task The_project_network_is_internal_with_no_host_address_and_the_executor_at_dot_2()
+    {
+        var run = await sandbox.ProbeAsync("/");
+        var network = await DockerCli.InspectAsync("--type", "network", $"orvano-sb-{SandboxEnvironment.Instance}-n-{sandbox.ProbeProjectId}");
+        var options = network.GetProperty("Options");
+        var labels = network.GetProperty("Labels");
+        var subnet = System.Net.IPNetwork.Parse(network.GetProperty("IPAM").GetProperty("Config")[0].GetProperty("Subnet").GetString()!);
+        var members = network.GetProperty("Containers").EnumerateObject()
+            .ToDictionary(c => c.Value.GetProperty("Name").GetString()!, c => c.Value.GetProperty("IPv4Address").GetString()!.Split('/')[0]);
+        var first = subnet.BaseAddress.GetAddressBytes();
+
+        Assert.Equal("bridge", network.GetProperty("Driver").GetString());
+        Assert.True(network.GetProperty("Internal").GetBoolean());
+        Assert.False(network.GetProperty("EnableIPv6").GetBoolean());
+        Assert.Equal("true", options.GetProperty("com.docker.network.bridge.inhibit_ipv4").GetString());
+        Assert.Equal("true", options.GetProperty("com.docker.network.bridge.enable_icc").GetString());
+        Assert.Equal(("network", SandboxEnvironment.Instance, sandbox.ProbeProjectId),
+            (labels.GetProperty("orvano.sandbox").GetString(), labels.GetProperty("orvano.instance").GetString(), labels.GetProperty("orvano.project").GetString()));
+        Assert.Equal(24, subnet.PrefixLength);
+        Assert.True(System.Net.IPNetwork.Parse(SandboxEnvironment.SubnetPool).Contains(subnet.BaseAddress));
+        Assert.Equal($"{first[0]}.{first[1]}.{first[2]}.2", members[sandbox.Executor.Name.TrimStart('/')]);
+        var runAddress = System.Net.IPAddress.Parse(members[$"orvano-sb-{SandboxEnvironment.Instance}-{run.SandboxId}"]);
+        Assert.True(subnet.Contains(runAddress) && runAddress.GetAddressBytes()[3] >= 3);
+    }
+
+    [Fact]
     public async Task Postgres_is_unreachable_though_a_control_on_its_network_reaches_it()
     {
         var address = await SandboxEnvironment.AddressOnAsync(sandbox.Postgres, sandbox.DataNetwork);
@@ -97,6 +123,37 @@ public sealed class IsolationTests(SandboxEnvironment sandbox)
             await AssertNoConnectAsync(address, 8080);
             var proxied = await ConnectThroughProxyAsync($"{address}:8080");
             Assert.Equal(403, proxied.GetProperty("status").GetInt32());
+        }
+        finally
+        {
+            await sandbox.Client().ForgetProjectAsync(other, Cancel);
+        }
+    }
+
+    [Fact]
+    public async Task Another_project_never_sees_a_secret_of_this_one()
+    {
+        var secret = "tenant-a-secret-" + Guid.NewGuid().ToString("N");
+        var key = NewKey();
+        var env = new Dictionary<string, string> { ["API_SECRET"] = secret };
+        var mine = await sandbox.Client().InvokeAsync(sandbox.Invocation("/env", env: env, key: key), Cancel);
+        Assert.Equal(secret, Body(mine).GetProperty("API_SECRET").GetString());
+
+        var other = ProjectId.New().ToString();
+        try
+        {
+            var image = await sandbox.BuildProbeAsync(other, "tenant_b");
+            // The same warm key and env on another project's image never lands in this project's container.
+            var theirs = await sandbox.Client().InvokeAsync(
+                sandbox.Invocation("/exec?cmd=" + Uri.EscapeDataString($"env; cat /proc/[0-9]*/environ 2>/dev/null | tr '\\0' '\\n'; grep -rl {secret} /tmp /workspace 2>/dev/null; true"),
+                    projectId: other, imageId: image, key: key), Cancel);
+            var output = Body(theirs).GetProperty("stdout").GetString()!;
+
+            Assert.NotEqual(mine.SandboxId, theirs.SandboxId);
+            Assert.True(theirs.ColdStart);
+            Assert.DoesNotContain(secret, output, StringComparison.Ordinal);
+            Assert.Equal("sandbox.image_not_found", await ProblemAsync(() => sandbox.Client().InvokeAsync(
+                sandbox.Invocation("/env", projectId: other, imageId: sandbox.ProbeImageId, key: key), Cancel)));
         }
         finally
         {

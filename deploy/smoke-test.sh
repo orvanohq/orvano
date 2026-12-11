@@ -764,15 +764,17 @@ if status="$(compose exec -T orvano dotnet Orvano.Host.dll executor status 2>"$W
 else
   fail "executor status did not exit 0: $status $(cat "$WORK/status.err")"
 fi
-code="$(on_network executor wget -S -qO /dev/null http://orvano-executor:8080/v1/sandbox/status 2>&1 | awk '/HTTP\//{print $2}' | tail -n1)"
+# wget exits non zero on the 401 this expects, so the pipeline's status is ignored and the code is read instead.
+code="$(on_network executor wget -S -qO /dev/null http://orvano-executor:8080/v1/sandbox/status 2>&1 \
+  | sed -nE 's#.*HTTP/1\.[01] ([0-9]{3}).*#\1#p' | tail -n1 || true)"
 [[ "$code" == 401 ]] || fail "the control API without the token answered '$code', expected 401"
 pass "the control API without the token -> 401"
 for service in orvano orvano-executor caddy postgres; do
-  if docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' "$(container_id "$service")" | grep -q 'docker.sock'; then
+  if grep -q 'docker.sock' <<<"$(docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' "$(container_id "$service")")"; then
     fail "$service mounts the Docker socket"
   fi
 done
-docker inspect -f '{{range .Mounts}}{{println .Source .RW}}{{end}}' "$(container_id docker-socket-proxy)" | grep -q 'docker.sock false' \
+grep -q 'docker.sock false' <<<"$(docker inspect -f '{{range .Mounts}}{{println .Source .RW}}{{end}}' "$(container_id docker-socket-proxy)")" \
   || fail "docker-socket-proxy does not mount the Docker socket read only"
 pass "only docker-socket-proxy mounts the Docker socket, read only"
 if on_network docker nc -z -w 2 docker-socket-proxy 2375 2>/dev/null \

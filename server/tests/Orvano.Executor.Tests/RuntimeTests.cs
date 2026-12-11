@@ -37,4 +37,75 @@ public sealed class RuntimeTests(SandboxEnvironment sandbox)
             await SandboxEnvironment.RemoveLeftoversAsync(SandboxEnvironment.NoRuntimeInstance);
         }
     }
+
+    [Fact]
+    public async Task The_executor_refuses_to_start_with_the_docker_socket_in_its_file_system()
+    {
+        var socket = Path.Combine(Path.GetTempPath(), $"orvano-fake-docker-{Guid.NewGuid():N}.sock");
+        await File.WriteAllTextAsync(socket, "", Cancel);
+        try
+        {
+            var (exit, output, error) = await RunExecutorAsync(["-v", $"{socket}:/var/run/docker.sock:ro"], SettingsWith());
+
+            Assert.Equal(1, exit);
+            Assert.Contains("/var/run/docker.sock exists", output + error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(socket);
+        }
+    }
+
+    [Theory]
+    [InlineData("unix:///var/run/docker.sock")]
+    [InlineData("/var/run/docker.sock")]
+    [InlineData("tcp://docker-socket-proxy:2375")]
+    public async Task A_docker_url_that_is_not_http_stops_the_executor_naming_the_setting(string url)
+    {
+        var (exit, output, error) = await RunExecutorAsync([], SettingsWith(("Executor__Docker__Url", url)));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Docker:Url", output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_short_token_stops_the_executor_naming_the_setting()
+    {
+        var (exit, output, error) = await RunExecutorAsync([], SettingsWith(("Executor__Token", "too-short")));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Token", output + error, StringComparison.Ordinal);
+        Assert.DoesNotContain("too-short", output + error, StringComparison.Ordinal);
+    }
+
+    private static Dictionary<string, string> SettingsWith(params (string Name, string Value)[] changes)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Executor__Token"] = new string('t', 40),
+            ["Executor__Sandbox__Instance"] = SandboxEnvironment.NoRuntimeInstance,
+            ["Executor__Sandbox__SubnetPool"] = "10.216.0.0/16",
+        };
+        foreach (var (name, value) in changes)
+        {
+            settings[name] = value;
+        }
+
+        return settings;
+    }
+
+    /// <summary>Runs the executor once, on no network, and answers how it exited.</summary>
+    private static async Task<(int ExitCode, string Output, string Error)> RunExecutorAsync(string[] extra, Dictionary<string, string> settings)
+    {
+        var args = new List<string> { "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp",
+            "-v", $"{SandboxEnvironment.ExecutorBinaries()}:/app:ro", "-w", "/app", "--entrypoint", "dotnet" };
+        args.AddRange(extra);
+        foreach (var (name, value) in settings)
+        {
+            args.AddRange(["-e", $"{name}={value}"]);
+        }
+
+        args.AddRange([SandboxEnvironment.ExecutorBaseImage, "/app/Orvano.Executor.dll"]);
+        return await DockerCli.RunAsync([.. args]);
+    }
 }

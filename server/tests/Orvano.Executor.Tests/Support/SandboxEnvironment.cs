@@ -552,7 +552,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
         return flags.Count > 0 ? flags : throw new InvalidOperationException("deploy/compose.yaml lists no docker-socket-proxy flags.");
     }
 
-    private static string ExecutorBinaries()
+    internal static string ExecutorBinaries()
     {
         var configuration = typeof(SandboxEnvironment).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
         var folder = Path.Combine(RepoRoot, "server", "src", "Orvano.Executor", "bin", configuration, "net10.0");
