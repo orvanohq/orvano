@@ -68,7 +68,7 @@ public sealed class GuardedConnector(OutboundAddressRule rule, IOutboundDns dns)
 
         if (addresses.Length == 0)
         {
-            throw new OutboundRefusedException(OutboundRefusal.DnsFailed, $"The host {host} resolved to no address.");
+            throw new OutboundRefusedException(OutboundRefusal.AddressNotAllowed, $"The host {host} resolved to no address.");
         }
 
         if (addresses.Length > MaxAddresses)

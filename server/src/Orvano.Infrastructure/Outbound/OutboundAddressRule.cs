@@ -28,7 +28,7 @@ public sealed class OutboundAddressRule
         .. new[]
         {
             "::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:db8::/32", "2002::/16", "fc00::/7", "fe80::/10",
-            "fec0::/10", "ff00::/8",
+            "fec0::/10", "ff00::/8", "3fff::/20",
         }.Select(IPNetwork.Parse),
     ];
 
