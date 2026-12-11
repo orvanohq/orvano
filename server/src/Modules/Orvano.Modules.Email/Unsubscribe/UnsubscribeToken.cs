@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using Orvano.Infrastructure.Secrets;
@@ -44,8 +45,12 @@ internal static class UnsubscribeToken
             return null;
         }
 
+        // The status form of the decoder never throws (TryDecodeFromChars throws on a stray character or on spare bits
+        // that are not zero), and a link must answer 404, never 500. The re-encode check then allows exactly one spelling.
         Span<byte> bytes = stackalloc byte[IdsLength + MacLength];
-        if (!Base64Url.TryDecodeFromChars(token, bytes, out var written) || written != bytes.Length)
+        if (Base64Url.DecodeFromChars(token, bytes, out var consumed, out var written) != OperationStatus.Done
+            || consumed != token.Length || written != bytes.Length
+            || Base64Url.EncodeToString(bytes) != token)
         {
             return null;
         }
