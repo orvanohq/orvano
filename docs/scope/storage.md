@@ -70,7 +70,7 @@ Spec [0049](../specs/0049-image-transforms/index.md) · code `server/src/Modules
   - [x] Links: `v2` signatures, `sign_url` parameters, `file.serve` query rules (AC-14, AC-15)
   - [x] Safety and backends: security and bomb tests, the S3 run, meters (AC-6 to AC-8, AC-12, AC-18)
   - [x] Surfaces and close: contract, SDKs and `publicFileUrl`, smoke test, docs page (AC-17, AC-19 to AC-21)
-- [ ] Verify it: `/check verify image transforms`
+- [x] Verify it: `/check verify image transforms`
 - [ ] Test it: `/test image transforms` (access before transform, bombs and caps, cache poisoning across projects and files, signed transform links, abuse limits)
 
 ### 47. File column link · needs a decision
