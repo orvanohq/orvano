@@ -119,7 +119,7 @@ public sealed class UnsubscribeTests(PostgresFixture postgres, MailpitFixture ma
 
         var flipped = token[..^1] + (token[^1] == 'A' ? 'B' : 'A');
         var other = host.UnsubscribeTokenFor(Orvano.Wire.Ids.ProjectId.New().ToString(), topic, ada);
-        foreach (var bad in new[] { flipped, token[..^2], token + "A", "", "not a token", other })
+        foreach (var bad in new[] { flipped, token[..^2], token + "A", token[..^1] + "=", new string('!', token.Length), "", "not a token", other })
         {
             await ProblemAsync(await client.SendAsync(Link(HttpMethod.Get, bad), Cancel), HttpStatusCode.NotFound, "email.unsubscribe_link_invalid");
             await ProblemAsync(await client.SendAsync(Link(HttpMethod.Post, bad), Cancel), HttpStatusCode.NotFound, "email.unsubscribe_link_invalid");

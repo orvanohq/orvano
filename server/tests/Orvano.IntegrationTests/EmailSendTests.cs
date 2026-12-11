@@ -173,6 +173,35 @@ public sealed class EmailSendTests(PostgresFixture postgres, MailpitFixture mail
         Assert.Equal(0, await mailpit.Mailpit.Client.CountToAsync(adaEmail, Cancel));
     }
 
+    // covers: AC-24, a retried send with one key makes one send, one email and the same answer.
+    [Fact]
+    public async Task The_same_send_twice_with_one_key_makes_one_send_and_replays_the_answer()
+    {
+        var (host, owner, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.EmailProjectAsync(admin, mailpit.Mailpit, Cancel);
+        var (ada, adaEmail) = await client.NewUserAsync(project, Cancel);
+
+        HttpRequestMessage Send()
+        {
+            var request = project.Key(HttpMethod.Post, "/v1/emails", new { user_ids = new[] { ada }, subject = "Once", text = "Once" });
+            request.Headers.Add("Idempotency-Key", "send-once");
+            return request;
+        }
+
+        using var first = await client.SendAsync(Send(), Cancel);
+        using var second = await client.SendAsync(Send(), Cancel);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(Cancel), await second.Content.ReadAsStringAsync(Cancel));
+        Assert.Equal("true", second.Headers.GetValues("Idempotency-Replayed").Single());
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM email.sends", Cancel));
+
+        await host.DrainEmailAsync(owner, Cancel);
+        Assert.Equal(1, await mailpit.Mailpit.Client.CountToAsync(adaEmail, Cancel));
+    }
+
     [Fact]
     public async Task A_blocked_user_and_a_user_without_an_address_are_skipped()
     {
