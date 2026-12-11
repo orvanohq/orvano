@@ -46,10 +46,12 @@ public static class RealtimeModule
         services.AddSingleton<ConnectionRegistry>();
         services.AddSingleton<EventDelivery>();
         services.AddSingleton<Resume.ResumeGate>();
+        services.AddSingleton<Inspector.InspectorGate>();
+        services.AddSingleton<Inspector.InspectorReader>();
         services.AddSingleton<ConnectionServices>();
         services.AddSingleton<RealtimeDispatcher>();
         services.AddHostedService<RealtimeDispatcherService>();
-        services.AddErrors([.. RealtimeErrors.All, .. RoomRuleErrors.All]);
+        services.AddErrors([.. RealtimeErrors.All, .. RoomRuleErrors.All, .. Inspector.InspectorErrors.All]);
         services.AddEvents(RoomRuleCreated.Definition, RoomRuleUpdated.Definition, RoomRuleDeleted.Definition);
         services.AddEventConsumer<RealtimeProjectsConsumer>();
         services.AddJob<RealtimeProjectRef, ForgetProjectJob>(RealtimeJobs.ForgetProject);
@@ -59,7 +61,8 @@ public static class RealtimeModule
     /// <summary>
     /// Maps <c>GET /v1/realtime</c> (<c>realtime.connect</c>, tagged <c>client</c>, anonymous: the socket signs in with
     /// its first message) and the room rule endpoints under <c>/v1/realtime/room_rules</c> (tagged <c>management</c>, in
-    /// the project the <c>Orvano-Project</c> header names; spec 0044).
+    /// the project the <c>Orvano-Project</c> header names; spec 0044), and the console's stats and inspector endpoints
+    /// under <c>/v1/realtime/stats</c> and <c>/v1/realtime/inspector</c> (spec 0050).
     /// </summary>
     public static RouteGroupBuilder MapRealtimeEndpoints(this RouteGroupBuilder v1)
     {
@@ -74,6 +77,9 @@ public static class RealtimeModule
             .Produces(StatusCodes.Status101SwitchingProtocols)
             .WithErrors(RealtimeErrors.UpgradeRequired, RealtimeErrors.ProtocolUnsupported, RealtimeErrors.ConnectionLimit, Orvano.Infrastructure.Api.Access.ProjectErrors.ProjectNotFound);
         RoomRuleEndpoints.Map(v1.MapGroup("/realtime/room_rules").WithSurface(ApiSurface.Management).RequiresProject());
+        var console = v1.MapGroup("/realtime").WithSurface(ApiSurface.Management).RequiresProject();
+        Stats.StatsEndpoints.Map(console);
+        Inspector.InspectorEndpoints.Map(console);
         return v1;
     }
 }

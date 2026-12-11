@@ -21,6 +21,8 @@ internal sealed class RealtimeMetrics
     private readonly Counter<long> _resumes;
     private readonly Counter<long> _replayed;
     private readonly Histogram<double> _resumeDuration;
+    private readonly Counter<long> _inspectorReads;
+    private readonly Counter<long> _inspectorEvents;
     private long _lag;
     private Func<(long Members, long Rooms)>? _rooms;
 
@@ -40,6 +42,8 @@ internal sealed class RealtimeMetrics
         _resumes = meter.CreateCounter<long>("orvano.realtime.resumes", description: "Resumes answered, by outcome: complete, invalid, expired, changed or unavailable.");
         _replayed = meter.CreateCounter<long>("orvano.realtime.events.replayed", description: "Event frames sent by resumes.");
         _resumeDuration = meter.CreateHistogram<double>("orvano.realtime.resume.duration", unit: "s", description: "How long one resume takes, from the message to resumed.");
+        _inspectorReads = meter.CreateCounter<long>("orvano.realtime.inspector.reads", description: "Live event inspector reads (spec 0050), by outcome: ok, gap, busy, expired or invalid.");
+        _inspectorEvents = meter.CreateCounter<long>("orvano.realtime.inspector.events", description: "Events the live event inspector returned.");
         meter.CreateObservableGauge("orvano.realtime.presence.members", () => _rooms?.Invoke().Members ?? 0, description: "Presence members on this process.");
         meter.CreateObservableGauge("orvano.realtime.rooms", () => _rooms?.Invoke().Rooms ?? 0, description: "Rooms with at least one presence or broadcast subscriber on this process.");
     }
@@ -77,6 +81,15 @@ internal sealed class RealtimeMetrics
         }
 
         _resumeDuration.Record(elapsed.TotalSeconds);
+    }
+
+    public void InspectorRead(string outcome, int events)
+    {
+        _inspectorReads.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+        if (events > 0)
+        {
+            _inspectorEvents.Add(events);
+        }
     }
 
     public void Lag(long events) => Interlocked.Exchange(ref _lag, Math.Max(0, events));

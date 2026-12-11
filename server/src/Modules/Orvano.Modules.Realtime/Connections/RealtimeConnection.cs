@@ -25,6 +25,12 @@ internal enum ConnectionState
     Closing,
 }
 
+/// <summary>One connection as the stats count sees it (spec 0050).</summary>
+/// <param name="Ready">Signed in, with no close pending.</param>
+/// <param name="CallerKind">The caller kind (<c>user</c>, <c>guest</c>, <c>api_key</c>, <c>agent</c>) when ready.</param>
+/// <param name="Subscriptions">Its subscriptions when ready.</param>
+internal readonly record struct ConnectionSnapshot(bool Ready, string? CallerKind, int Subscriptions);
+
 /// <summary>
 /// One WebSocket (spec 0042, "Connection lifecycle"): a reader loop that handles the client's messages one at a time,
 /// a writer loop that drains the send queue, the caller with its timers, the subscriptions, and the buffer of control
@@ -832,6 +838,20 @@ internal sealed partial class RealtimeConnection : IDisposable
         lock (Gate)
         {
             return _state == ConnectionState.Ready && _close is null && position > _joinPosition && position > _replayedTo;
+        }
+    }
+
+    /// <summary>
+    /// What the stats count reads (spec 0050, AC-1), taken together under this connection's gate: whether it is ready
+    /// with no close pending, and then its caller kind and subscription count (data and room channels alike).
+    /// </summary>
+    public ConnectionSnapshot Snapshot()
+    {
+        lock (Gate)
+        {
+            return _state == ConnectionState.Ready && _close is null && _caller is { } caller
+                ? new ConnectionSnapshot(true, caller.KindName, _subscriptions.Count)
+                : new ConnectionSnapshot(false, null, 0);
         }
     }
 

@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace Orvano.Modules.Realtime;
 
-/// <summary>Settings under <c>Realtime:</c> (specs 0042, 0044 and 0046, "Configuration required"), checked at startup.</summary>
+/// <summary>Settings under <c>Realtime:</c> (specs 0042, 0044, 0046 and 0050, "Configuration required"), checked at startup.</summary>
 internal sealed class RealtimeOptions
 {
     public const string Section = "Realtime";
@@ -96,6 +96,30 @@ internal sealed class RealtimeOptions
 
     /// <summary>The longest one replay may take, its log reads and rules load included.</summary>
     public TimeSpan ResumeTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long a live event inspector works after its audited start (spec 0050).</summary>
+    public TimeSpan InspectorLifetime { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>How long the console waits between inspector reads that come back caught up.</summary>
+    public TimeSpan InspectorPollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>The most events one inspector read returns.</summary>
+    public int InspectorMaxEvents { get; set; } = 100;
+
+    /// <summary>The most log positions one inspector read scans past its cursor.</summary>
+    public int InspectorMaxScan { get; set; } = 10_000;
+
+    /// <summary>How old an inspector cursor may be before a read jumps to the head and reports a gap.</summary>
+    public TimeSpan InspectorCatchUp { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>About the most event bytes one inspector read returns (at least one event always).</summary>
+    public int InspectorMaxReadBytes { get; set; } = 1024 * 1024;
+
+    /// <summary>The most inspector reads that run at once on this process.</summary>
+    public int MaxConcurrentInspectorReads { get; set; } = 4;
+
+    /// <summary>The longest one inspector read's log query may take.</summary>
+    public TimeSpan InspectorReadTimeout { get; set; } = TimeSpan.FromSeconds(5);
 }
 
 /// <summary>The ranges of spec 0042; a setting outside them stops startup with a message naming it.</summary>
@@ -135,6 +159,14 @@ internal sealed class RealtimeOptionsValidator : IValidateOptions<RealtimeOption
         Range(errors, "MaxConcurrentResumes", options.MaxConcurrentResumes, 1, 256);
         Range(errors, "ResumeQueueTimeout", options.ResumeQueueTimeout, TimeSpan.Zero, TimeSpan.FromSeconds(60));
         Range(errors, "ResumeTimeout", options.ResumeTimeout, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60));
+        Range(errors, "InspectorLifetime", options.InspectorLifetime, TimeSpan.FromMinutes(5), TimeSpan.FromHours(24));
+        Range(errors, "InspectorPollInterval", options.InspectorPollInterval, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10));
+        Range(errors, "InspectorMaxEvents", options.InspectorMaxEvents, 1, 500);
+        Range(errors, "InspectorMaxScan", options.InspectorMaxScan, 100, 1_000_000);
+        Range(errors, "InspectorCatchUp", options.InspectorCatchUp, TimeSpan.FromSeconds(30), TimeSpan.FromHours(1));
+        Range(errors, "InspectorMaxReadBytes", options.InspectorMaxReadBytes, 64 * 1024, 16 * 1024 * 1024);
+        Range(errors, "MaxConcurrentInspectorReads", options.MaxConcurrentInspectorReads, 1, 64);
+        Range(errors, "InspectorReadTimeout", options.InspectorReadTimeout, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60));
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 

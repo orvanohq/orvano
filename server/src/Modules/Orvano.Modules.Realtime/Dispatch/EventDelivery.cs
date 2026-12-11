@@ -64,6 +64,19 @@ internal static class AccountEvents
 /// <param name="Body">The serialized <c>event</c> object.</param>
 internal readonly record struct PlannedFrame(RealtimeConnection Connection, IReadOnlyList<Subscription> Subscriptions, byte[] Body);
 
+/// <summary>One built <c>event</c> object and its serialized bytes.</summary>
+/// <param name="Event">The event as the socket sends it.</param>
+/// <param name="Bytes">Its JSON.</param>
+internal readonly record struct BuiltEvent(RealtimeEvent Event, byte[] Bytes);
+
+/// <summary>An event as the inspector shows it (spec 0050): the bypass body, its channels, and what the channel filter matches on.</summary>
+/// <param name="Body">The event and its JSON, exactly as a server key's socket gets it.</param>
+/// <param name="Channels">The channels that would carry it.</param>
+/// <param name="Table">The table, for a row event.</param>
+/// <param name="RowId">The row's ID, for a row event whose row has a UUID <c>id</c>.</param>
+/// <param name="Bucket">The bucket, for a file event.</param>
+internal sealed record InspectedEvent(BuiltEvent Body, IReadOnlyList<string> Channels, string? Table, Guid? RowId, string? Bucket);
+
 /// <summary>
 /// Checks one event against the candidate subscriptions and builds one frame body per connection (spec 0042,
 /// "Permission check"). The same matcher serves live delivery (candidates from the project's index, each connection's
@@ -283,6 +296,60 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
         return frames;
     }
 
+    /// <summary>
+    /// An event as a bypass subscriber of its channel receives it (spec 0050, AC-4): the same bodies the socket sends a
+    /// server key, built by the same code, with the channels that would carry it. Null for a type realtime does not
+    /// deliver, or a payload that lacks what its type promises (the dispatcher skips those too).
+    /// </summary>
+    public InspectedEvent? InspectBody(RecordedEvent recorded)
+    {
+        ArgumentNullException.ThrowIfNull(recorded);
+        var envelope = recorded.Event;
+        var payload = envelope.Payload;
+        if (payload.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (RowEvents.Types.Contains(envelope.Type))
+        {
+            if (!payload.TryGetProperty("table", out var tableElement) || tableElement.ValueKind != JsonValueKind.String || tableElement.GetString() is not { } table
+                || !payload.TryGetProperty("row", out var row) || row.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var rowId = row.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
+                && Guid.TryParse(idElement.GetString(), out var parsedId) ? parsedId : (Guid?)null;
+            string[] channels = rowId is { } id ? ["db." + table, "db." + table + "." + id.ToString("D")] : ["db." + table];
+            return new InspectedEvent(RowEvent(envelope, table, row, envelope.Type), channels, table, rowId, null);
+        }
+
+        if (FileEvents.Types.Contains(envelope.Type))
+        {
+            if (envelope.Resource is not { } bucket || !payload.TryGetProperty("file", out var file) || file.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            return new InspectedEvent(FileEvent(envelope, bucket, file), ["storage." + bucket], null, null, bucket);
+        }
+
+        if (AccountEvents.Types.Contains(envelope.Type))
+        {
+            if (!payload.TryGetProperty("user_id", out var userElement) || userElement.ValueKind != JsonValueKind.String
+                || !UserId.TryParse(userElement.GetString(), null, out _))
+            {
+                return null;
+            }
+
+            var data = AccountEvents.IsSessionEvent(envelope.Type) ? WithoutSession(payload) : payload;
+            return new InspectedEvent(Build(envelope, envelope.Type, EventTopic.Of(envelope.Type, envelope.Resource), data, truncated: null), ["account"], null, null, null);
+        }
+
+        return null;
+    }
+
     private static ImmutableArray<SubscriptionRef> Lookup(ProjectEntry entry, string key) =>
         entry.Index.TryGetValue(key, out var refs) ? refs : [];
 
@@ -309,13 +376,17 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
         }
     }
 
+    private byte[] RowBody(EventEnvelope envelope, string table, JsonElement row, string type) => RowEvent(envelope, table, row, type).Bytes;
+
+    private byte[] FileBody(EventEnvelope envelope, string bucket, JsonElement file) => FileEvent(envelope, bucket, file).Bytes;
+
     // created {table,row}; updated {table,row,changed}; deleted {table,row:{id}}; over MaxEventBytes the short form.
-    private byte[] RowBody(EventEnvelope envelope, string table, JsonElement row, string type)
+    private BuiltEvent RowEvent(EventEnvelope envelope, string table, JsonElement row, string type)
     {
         var topic = EventTopic.Of(type, envelope.Resource);
         if (type == RowDeleted.Type)
         {
-            return Body(envelope, type, topic, ShortRow(table, row), truncated: null);
+            return Build(envelope, type, topic, ShortRow(table, row), truncated: null);
         }
 
         var data = WriteObject(writer =>
@@ -329,17 +400,17 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
                 changed.WriteTo(writer);
             }
         });
-        var body = Body(envelope, type, topic, data, truncated: null);
-        return body.Length <= options.Value.MaxEventBytes ? body : Body(envelope, type, topic, ShortRow(table, row), truncated: true);
+        var built = Build(envelope, type, topic, data, truncated: null);
+        return built.Bytes.Length <= options.Value.MaxEventBytes ? built : Build(envelope, type, topic, ShortRow(table, row), truncated: true);
     }
 
-    private byte[] FileBody(EventEnvelope envelope, string bucket, JsonElement file)
+    private BuiltEvent FileEvent(EventEnvelope envelope, string bucket, JsonElement file)
     {
         var type = envelope.Type;
         var topic = EventTopic.Of(type, bucket);
         if (type == StoredFileDeleted.Type)
         {
-            return Body(envelope, type, topic, ShortFile(bucket, file), truncated: null);
+            return Build(envelope, type, topic, ShortFile(bucket, file), truncated: null);
         }
 
         var data = WriteObject(writer =>
@@ -352,8 +423,8 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
                 replaced.WriteTo(writer);
             }
         });
-        var body = Body(envelope, type, topic, data, truncated: null);
-        return body.Length <= options.Value.MaxEventBytes ? body : Body(envelope, type, topic, ShortFile(bucket, file), truncated: true);
+        var built = Build(envelope, type, topic, data, truncated: null);
+        return built.Bytes.Length <= options.Value.MaxEventBytes ? built : Build(envelope, type, topic, ShortFile(bucket, file), truncated: true);
     }
 
     // A deleted or cut file event: only which file of which bucket.
@@ -374,7 +445,25 @@ internal sealed class EventDelivery(IOptions<RealtimeOptions> options, RealtimeM
     });
 
     private static byte[] Body(EventEnvelope envelope, string type, string topic, JsonElement data, bool? truncated) =>
-        ServerFrames.EventBody(new RealtimeEvent(envelope.Id, type, topic, envelope.OccurredAt, data, truncated));
+        Build(envelope, type, topic, data, truncated).Bytes;
+
+    private static BuiltEvent Build(EventEnvelope envelope, string type, string topic, JsonElement data, bool? truncated)
+    {
+        var message = new RealtimeEvent(envelope.Id, type, topic, envelope.OccurredAt, data, truncated);
+        return new BuiltEvent(message, ServerFrames.EventBody(message));
+    }
+
+    // An account event for the inspector: every field but session_id, and no current, which only a connection has.
+    private static JsonElement WithoutSession(JsonElement payload) => WriteObject(writer =>
+    {
+        foreach (var property in payload.EnumerateObject())
+        {
+            if (!property.NameEquals("session_id"))
+            {
+                property.WriteTo(writer);
+            }
+        }
+    });
 
     private static JsonElement ShortRow(string table, JsonElement row) => WriteObject(writer =>
     {
