@@ -73,7 +73,7 @@ Spec [0049](../specs/0049-image-transforms/index.md) · code `server/src/Modules
 - [x] Verify it: `/check verify image transforms`
 - [x] Test it: `/test image transforms` (access before transform, bombs and caps, cache poisoning across projects and files, signed transform links, abuse limits)
 
-### 47. File column link · in-progress · Beta
+### 47. File column link · done · Beta
 Wires the database's `file` column type to storage. A gap here hands out links to files a caller may not read, or deletes files a caller may not delete, so it gets the stricter tier.
 **Done when:** a `file` column references a stored file; reading the row returns a usable link to it; deleting a row can optionally delete its files.
 Spec [0051](../specs/0051-file-column-link/index.md) · code `server/src/Modules/Orvano.Modules.Storage/References/`, `server/src/Modules/Orvano.Modules.Database/Rows/RowLinks.cs`
@@ -85,7 +85,7 @@ Spec [0051](../specs/0051-file-column-link/index.md) · code `server/src/Modules
   - [x] Isolation suite over HTTP (AC-11)
   - [x] Surfaces and close: typed models, SDKs, MCP descriptions, console, docs page (AC-15 to AC-17, AC-20)
 - [x] Verify it: `/check verify file column link` ([report](../reviews/2026-12-10-verify-file-column-link.md))
-- [ ] Test it: `/test file column link` (links never reach a file the caller cannot read, nor another bucket's or project's; deletes under rules and failure halfway)
+- [x] Test it: `/test file column link` (links never reach a file the caller cannot read, nor another bucket's or project's; deletes under rules and failure halfway; cascades, drops and a bucket made again)
 
 ### 48. Storage console · needs a decision
 The console pages for buckets and files.
