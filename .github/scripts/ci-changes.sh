@@ -65,10 +65,13 @@ while IFS= read -r path; do
   fi
 
   # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/). The job
-  # "Storage tests on S3" (spec 0047) runs on the same output, so it needs no name of its own.
+  # "Storage tests on S3" (spec 0047) and the job "Sandbox tests on gVisor" (spec 0053) run on the same output, so
+  # they need no name of their own.
   case "$path" in
     tools/alpha-gate/*) ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/*) dotnet=true ;;
+    # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053).
+    deploy/compose.yaml) dotnet=true ;;
   esac
   if dotnet_root "$path"; then dotnet=true; fi
 

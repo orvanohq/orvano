@@ -201,7 +201,7 @@ internal sealed class EgressProxy(
         var reason = refusal switch
         {
             EgressRefusal.PortNotAllowed => "port_not_allowed",
-            EgressRefusal.HostNotAllowed or EgressRefusal.HostMismatch => "host_not_allowed",
+            EgressRefusal.HostNotAllowed or EgressRefusal.HostMismatch or EgressRefusal.UserInfo => "host_not_allowed",
             EgressRefusal.AddressNotAllowed => "address_not_allowed",
             _ => null,
         };
@@ -217,7 +217,12 @@ internal sealed class EgressProxy(
         await RefuseAsync(stream, 403, reason, $"egress denied: {reason}");
         metrics.EgressDenied(reason);
         logger.EgressDenied(source.ProjectId, host, port,
-            refusal == EgressRefusal.HostMismatch ? "host_header_mismatch" : reason);
+            refusal switch
+            {
+                EgressRefusal.HostMismatch => "host_header_mismatch",
+                EgressRefusal.UserInfo => "user_info",
+                _ => reason,
+            });
     }
 
     private static async Task RefuseAsync(Stream stream, int status, string? reason, string text)

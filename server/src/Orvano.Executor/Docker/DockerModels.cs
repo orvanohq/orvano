@@ -187,7 +187,7 @@ internal sealed record CommitBody
     public Dictionary<string, string>? Labels { get; init; }
 }
 
-internal sealed record DockerError(string? Message);
+internal sealed record DockerError([property: JsonPropertyName("message")] string? Message);
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DockerVersion))]

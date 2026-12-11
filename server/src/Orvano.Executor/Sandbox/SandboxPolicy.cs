@@ -74,7 +74,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
                 Tmpfs = new() { ["/tmp"] = $"rw,nosuid,nodev,size={tmp.ToString(CultureInfo.InvariantCulture)}m" },
                 ShmSize = ShmBytes,
                 CapDrop = ["ALL"],
-                SecurityOpt = ["no-new-privileges:true"],
+                SecurityOpt = ["no-new-privileges:true", "seccomp=builtin"],
                 NetworkMode = plan.Network,
                 Runtime = s.Sandbox.Runtime,
                 Init = true,
@@ -151,7 +151,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         Require(h.ShmSize == ShmBytes, "ShmSize");
         Require(h.CapAdd is null or [], "CapAdd");
         Require(h.CapDrop is ["ALL"], "CapDrop");
-        Require(h.SecurityOpt is ["no-new-privileges:true"], "SecurityOpt");
+        Require(h.SecurityOpt is ["no-new-privileges:true", "seccomp=builtin"], "SecurityOpt");
         Require(h.Binds is null && h.Mounts is null && h.Devices is null && h.VolumesFrom is null && h.Links is null
                 && h.ExtraHosts is null && h.Dns is null && h.Sysctls is null && h.PortBindings is null && h.StorageOpt is null
                 && h.GroupAdd is null && !h.PublishAllPorts, "mounts, devices, ports and host entries");

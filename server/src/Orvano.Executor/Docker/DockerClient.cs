@@ -139,7 +139,14 @@ internal sealed class DockerClient(HttpClient http, Microsoft.Extensions.Options
     {
         using var response = await SendAsync(HttpMethod.Post, $"/networks/{Name(network)}/disconnect",
             JsonContent(new NetworkDisconnectBody(container, true), Json.NetworkDisconnectBody), ct);
-        await EnsureAsync(response, ct, HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
+        try
+        {
+            await EnsureAsync(response, ct, HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
+        }
+        catch (DockerException e) when (e.Message.Contains("is not connected", StringComparison.OrdinalIgnoreCase))
+        {
+            // A restarted executor is a new container that never joined its old networks: nothing to leave.
+        }
     }
 
     /// <summary>Removes a network; a missing one is not an error, one still in use surfaces as <see cref="DockerException"/>.</summary>

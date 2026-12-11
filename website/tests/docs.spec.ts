@@ -368,8 +368,9 @@ test.describe("AC-6: the docs home", () => {
   // spec 0049 adds Transform images after Resumable uploads.
   // spec 0051 adds File columns after Transform images.
   // spec 0052 adds Storage in the console after S3 compatible storage.
+  // spec 0053 adds Function sandbox after Check your server.
   // spec 0054 adds Sending email and Email topics after Account emails.
-  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email, Account emails, Sending email and Email topics, then Database, then Storage, then Realtime, then CLI, then Concepts, then API, then SDKs", async ({
+  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email, Account emails, Sending email and Email topics, then Database, then Storage, then Realtime, then CLI, then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -389,6 +390,7 @@ test.describe("AC-6: the docs home", () => {
       "Install a release",
       "Known gaps in the alpha",
       "Check your server",
+      "Function sandbox",
       "First run",
       "Members and roles",
       "Projects and platforms",

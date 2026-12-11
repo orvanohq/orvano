@@ -21,7 +21,7 @@ internal static class Inspection
         Assert.Equal(!build, host.GetProperty("ReadonlyRootfs").GetBoolean());
         Assert.Equal(["ALL"], host.GetProperty("CapDrop").EnumerateArray().Select(e => e.GetString()));
         Assert.True(host.GetProperty("CapAdd").ValueKind == JsonValueKind.Null || host.GetProperty("CapAdd").GetArrayLength() == 0);
-        Assert.Equal(["no-new-privileges:true"], host.GetProperty("SecurityOpt").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["no-new-privileges:true", "seccomp=builtin"], host.GetProperty("SecurityOpt").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal(runtime, host.GetProperty("Runtime").GetString());
         Assert.True(host.GetProperty("Init").GetBoolean());
         Assert.True(host.GetProperty("Memory").GetInt64() > 0);
