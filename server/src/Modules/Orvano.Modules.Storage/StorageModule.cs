@@ -87,6 +87,7 @@ public static class StorageModule
         var buckets = v1.MapGroup("/storage/buckets").WithSurface(ApiSurface.Management).RequiresProject();
         BucketEndpoints.Map(buckets);
         FileEndpoints.MapManagement(buckets, maxUploadBody);
+        FileBrowse.Map(buckets);
         FileEndpoints.MapClient(v1, maxUploadBody);
         FileEndpoints.MapServe(v1);
 
