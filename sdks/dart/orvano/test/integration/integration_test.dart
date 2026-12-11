@@ -208,47 +208,44 @@ void main() {
       expect(jwks.keys, isNotEmpty);
     });
 
-    test(
-      'a file above 10 MiB goes over tus and resumes after a dropped chunk (spec 0045)',
-      () async {
-        final dropping = DroppingClient();
-        final orvano = OrvanoServer(
-          endpoint: server.url,
-          project: server.project,
-          apiKey: server.serverKey,
-          httpClient: dropping,
-        );
-        closers.add(() async {
-          await orvano.close();
-          dropping.close();
-        });
-        const size = 12 * 1024 * 1024 + 123;
-        final random = Random.secure();
-        final bytes = Uint8List.fromList([
-          for (var i = 0; i < size; i++) random.nextInt(256),
-        ]);
-        final progress = <int>[];
-        final name =
-            'sdk-dart-${DateTime.now().microsecondsSinceEpoch}/large.bin';
+    test('a file above 10 MiB goes over tus and resumes after a dropped chunk (spec 0045)', () async {
+      final dropping = DroppingClient();
+      final orvano = OrvanoServer(
+        endpoint: server.url,
+        project: server.project,
+        apiKey: server.serverKey,
+        httpClient: dropping,
+      );
+      closers.add(() async {
+        await orvano.close();
+        dropping.close();
+      });
+      const size = 12 * 1024 * 1024 + 123;
+      final random = Random.secure();
+      final bytes = Uint8List.fromList([
+        for (var i = 0; i < size; i++) random.nextInt(256),
+      ]);
+      final progress = <int>[];
+      final name =
+          'sdk-dart-${DateTime.now().microsecondsSinceEpoch}/large.bin';
 
-        final stored = await orvano.file.upload(
-          server.bucket,
-          file: OrvanoUpload.bytes(bytes, fileName: 'large.bin'),
-          name: name,
-          chunkSize: 4 * 1024 * 1024,
-          onProgress: (sent, total) => progress.add(sent),
-        );
-        expect(dropping.dropped, isTrue);
-        expect(stored.size, size);
-        expect(
-          stored.sha256,
-          sha256(bytes).map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
-        );
-        expect(progress.last, size);
-        expect(await orvano.file.download(server.bucket, stored.id), bytes);
-        await orvano.file.delete(server.bucket, stored.id);
-      },
-    );
+      final stored = await orvano.file.upload(
+        server.bucket,
+        file: OrvanoUpload.bytes(bytes, fileName: 'large.bin'),
+        name: name,
+        chunkSize: 4 * 1024 * 1024,
+        onProgress: (sent, total) => progress.add(sent),
+      );
+      expect(dropping.dropped, isTrue);
+      expect(stored.size, size);
+      expect(
+        stored.sha256,
+        sha256(bytes).map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
+      );
+      expect(progress.last, size);
+      expect(await orvano.file.download(server.bucket, stored.id), bytes);
+      await orvano.file.delete(server.bucket, stored.id);
+    });
 
     test('uploads, lists, downloads and deletes a file (spec 0041)', () async {
       final files = newServer().file;
@@ -366,28 +363,23 @@ void main() {
       expect((await other.row.count('notes')).count, 0);
     });
 
-    test(
-      'the committed Flutter sample types equal schema.types (spec 0036, AC-16)',
-      () async {
-        final answer = await http.get(
-          Uri.parse('${server.url}/v1/db/types?lang=dart'),
-          headers: {
-            'Authorization': 'Bearer ${server.agentToken}',
-            'Orvano-Project': server.project,
-          },
-        );
-        expect(answer.statusCode, 200);
-        final live =
-            (jsonDecode(answer.body) as Map<String, Object?>)['content']!
-                as String;
-        final committed = File(
-          '../../../examples/flutter/lib/orvano_types.dart',
-        ).readAsStringSync();
-        String afterHeader(String text) =>
-            text.substring(text.indexOf('\n') + 1);
-        expect(afterHeader(live), afterHeader(committed));
-      },
-    );
+    test('the committed Flutter sample types equal schema.types (spec 0036, AC-16)', () async {
+      final answer = await http.get(
+        Uri.parse('${server.url}/v1/db/types?lang=dart'),
+        headers: {
+          'Authorization': 'Bearer ${server.agentToken}',
+          'Orvano-Project': server.project,
+        },
+      );
+      expect(answer.statusCode, 200);
+      final live =
+          (jsonDecode(answer.body) as Map<String, Object?>)['content']!
+              as String;
+      final committed = File('../../../examples/flutter/lib/orvano_types.dart')
+          .readAsStringSync();
+      String afterHeader(String text) => text.substring(text.indexOf('\n') + 1);
+      expect(afterHeader(live), afterHeader(committed));
+    });
 
     test(
       'a typed query reads and writes the user\'s own notes (spec 0036)',
@@ -626,141 +618,186 @@ void main() {
       },
     );
 
-    test(
-      'a Google sign in through the stub provider signs in through handleLink (spec 0022)',
-      () async {
-        expect(
-          server.oauthProviders,
-          contains('google'),
-          reason:
-              'This SDK test server started no stub provider; restart tools/Orvano.SdkTestServer.',
-        );
-        final storage = TestStorage();
-        final orvano = newClient(storage);
-
-        final started = await orvano.startOAuth(
-          provider: 'google',
-          redirectUrl: Uri.parse(server.redirectUrl),
-        );
-        expect(jsonDecode(storage.value!), contains('oauth'));
-        // The browser's part: the stub approves at once, then Orvano's callback sends it to the app page.
-        final landing = await server.followRedirects(
-          Uri.parse(started.authorizationUrl!),
-          2,
-        );
-        final result = await orvano.session.handleLink(landing);
-
-        expect(result!.action, AuthLinkAction.oauth);
-        expect(result.error, isNull);
-        expect(
-          result.user!.identities.map((i) => i.provider),
-          contains('google'),
-        );
-        expect(orvano.session.user!.id, result.user!.id);
-        expect(jsonDecode(storage.value!), isNot(contains('oauth')));
-      },
-    );
-
-    test(
-      'a native Google ID token signs in, the same subject signs in again, and a token works once (spec 0025)',
-      () async {
-        final storage = TestStorage();
-        final orvano = newClient(storage);
-        final subject = 'native-${server.email('sub')}';
-        final email = server.email('native');
-        final first = await server.nativeToken(
-          'google',
-          'stub-ios-client.apps.example.com',
-          subject: subject,
-          email: email,
-        );
-
-        final tokens = await orvano.auth.signInWithIdToken(
-          'google',
-          idToken: first.idToken,
-          nonce: first.nonce,
-        );
-
-        expect(orvano.session.user!.id, tokens.user.id);
-        expect(orvano.session.user!.email, email);
-        expect(storage.value, isNotNull);
-
-        final second = await server.nativeToken(
-          'google',
-          'stub-ios-client.apps.example.com',
-          subject: subject,
-          email: email,
-        );
-        final again = newClient();
-        final signedIn = await again.auth.signInWithIdToken(
-          'google',
-          idToken: second.idToken,
-          nonce: second.nonce,
-        );
-        expect(signedIn.user.id, tokens.user.id);
-
-        await expectLater(
-          newClient().auth.signInWithIdToken(
-            'google',
-            idToken: first.idToken,
-            nonce: first.nonce,
-          ),
-          throwsA(
-            isA<OrvanoApiException>()
-                .having((e) => e.code, 'code', 'auth.id_token_invalid')
-                .having((e) => e.detail, 'detail', 'used'),
-          ),
-        );
-      },
-    );
-
-    test(
-      'a native Apple ID token for the bundle ID signs in with the name from the app (spec 0025)',
-      () async {
-        final orvano = newClient();
-        final token = await server.nativeToken(
-          'apple',
-          server.appScheme ?? 'com.orvano.example',
-          subject: 'apple-${server.email('sub')}',
-          email: server.email('apple'),
-        );
-
-        final tokens = await orvano.auth.signInWithIdToken(
-          'apple',
-          idToken: token.idToken,
-          nonce: token.nonce,
-          name: 'Grace Hopper',
-        );
-
-        expect(tokens.user.identities.single.provider, 'apple');
-        expect(tokens.user.identities.single.name, 'Grace Hopper');
-      },
-    );
-
-    test('a browser sign in may return to the app scheme (spec 0025)', () async {
-      final scheme = server.appScheme;
+    test('a Google sign in through the stub provider signs in through handleLink (spec 0022)', () async {
       expect(
-        scheme,
-        isNotNull,
-        reason:
-            'This SDK test server has no app_scheme; restart tools/Orvano.SdkTestServer.',
+        server.oauthProviders,
+        contains('google'),
+        reason: 'This SDK test server started no stub provider; restart tools/Orvano.SdkTestServer.',
       );
-      final orvano = newClient(TestStorage());
+      final storage = TestStorage();
+      final orvano = newClient(storage);
 
       final started = await orvano.startOAuth(
         provider: 'google',
-        redirectUrl: Uri.parse('$scheme://auth'),
+        redirectUrl: Uri.parse(server.redirectUrl),
       );
+      expect(jsonDecode(storage.value!), contains('oauth'));
+      // The browser's part: the stub approves at once, then Orvano's callback sends it to the app page.
       final landing = await server.followRedirects(
         Uri.parse(started.authorizationUrl!),
         2,
       );
-      expect(landing.scheme, scheme);
       final result = await orvano.session.handleLink(landing);
 
       expect(result!.action, AuthLinkAction.oauth);
       expect(result.error, isNull);
+      expect(
+        result.user!.identities.map((i) => i.provider),
+        contains('google'),
+      );
       expect(orvano.session.user!.id, result.user!.id);
+      expect(jsonDecode(storage.value!), isNot(contains('oauth')));
+    });
+
+    test('a native Google ID token signs in, the same subject signs in again, and a token works once (spec 0025)', () async {
+      final storage = TestStorage();
+      final orvano = newClient(storage);
+      final subject = 'native-${server.email('sub')}';
+      final email = server.email('native');
+      final first = await server.nativeToken(
+        'google',
+        'stub-ios-client.apps.example.com',
+        subject: subject,
+        email: email,
+      );
+
+      final tokens = await orvano.auth.signInWithIdToken(
+        'google',
+        idToken: first.idToken,
+        nonce: first.nonce,
+      );
+
+      expect(orvano.session.user!.id, tokens.user.id);
+      expect(orvano.session.user!.email, email);
+      expect(storage.value, isNotNull);
+
+      final second = await server.nativeToken(
+        'google',
+        'stub-ios-client.apps.example.com',
+        subject: subject,
+        email: email,
+      );
+      final again = newClient();
+      final signedIn = await again.auth.signInWithIdToken(
+        'google',
+        idToken: second.idToken,
+        nonce: second.nonce,
+      );
+      expect(signedIn.user.id, tokens.user.id);
+
+      await expectLater(
+        newClient().auth.signInWithIdToken(
+          'google',
+          idToken: first.idToken,
+          nonce: first.nonce,
+        ),
+        throwsA(
+          isA<OrvanoApiException>()
+              .having((e) => e.code, 'code', 'auth.id_token_invalid')
+              .having((e) => e.detail, 'detail', 'used'),
+        ),
+      );
+    });
+
+    test('a native Apple ID token for the bundle ID signs in with the name from the app (spec 0025)', () async {
+      final orvano = newClient();
+      final token = await server.nativeToken(
+        'apple',
+        server.appScheme ?? 'com.orvano.example',
+        subject: 'apple-${server.email('sub')}',
+        email: server.email('apple'),
+      );
+
+      final tokens = await orvano.auth.signInWithIdToken(
+        'apple',
+        idToken: token.idToken,
+        nonce: token.nonce,
+        name: 'Grace Hopper',
+      );
+
+      expect(tokens.user.identities.single.provider, 'apple');
+      expect(tokens.user.identities.single.name, 'Grace Hopper');
+    });
+
+    test(
+      'a browser sign in may return to the app scheme (spec 0025)',
+      () async {
+        final scheme = server.appScheme;
+        expect(
+          scheme,
+          isNotNull,
+          reason: 'This SDK test server has no app_scheme; restart tools/Orvano.SdkTestServer.',
+        );
+        final orvano = newClient(TestStorage());
+
+        final started = await orvano.startOAuth(
+          provider: 'google',
+          redirectUrl: Uri.parse('$scheme://auth'),
+        );
+        final landing = await server.followRedirects(
+          Uri.parse(started.authorizationUrl!),
+          2,
+        );
+        expect(landing.scheme, scheme);
+        final result = await orvano.session.handleLink(landing);
+
+        expect(result!.action, AuthLinkAction.oauth);
+        expect(result.error, isNull);
+        expect(orvano.session.user!.id, result.user!.id);
+      },
+    );
+
+    test('a user subscribes to and leaves email topics (spec 0054)', () async {
+      final suffix = server.email('topic').hashCode.toRadixString(36);
+      final open = 'sdk-dart-open-$suffix';
+      final closed = 'sdk-dart-closed-$suffix';
+      final admin = newServer();
+      await admin.topic.create(key: open, name: 'Open news');
+      await admin.topic.create(
+        key: closed,
+        name: 'Closed news',
+        selfService: false,
+      );
+
+      final (orvano, _, _, _) = await signedUp('topics');
+      final listed = await orvano.emailSubscription.listAll().toList();
+      expect(
+        listed
+            .where((s) => s.topic.endsWith(suffix))
+            .map((s) => (s.topic, s.subscribed)),
+        [(open, false)],
+      );
+
+      final joined = await orvano.emailSubscription.subscribe(topic: open);
+      expect(joined.subscribed, isTrue);
+      await expectLater(
+        orvano.emailSubscription.subscribe(topic: closed),
+        throwsA(
+          isA<OrvanoApiException>().having(
+            (e) => e.code,
+            'code',
+            'email.topic_not_found',
+          ),
+        ),
+      );
+
+      await orvano.emailSubscription.unsubscribe(open);
+      await expectLater(
+        admin.topic.addSubscriber(open, userId: orvano.session.user!.id),
+        throwsA(
+          isA<OrvanoApiException>().having(
+            (e) => e.code,
+            'code',
+            'email.subscriber_opted_out',
+          ),
+        ),
+      );
+      expect(
+        (await orvano.emailSubscription.subscribe(topic: open)).subscribed,
+        isTrue,
+      );
+      await admin.topic.delete(open);
+      await admin.topic.delete(closed);
     });
   });
 }

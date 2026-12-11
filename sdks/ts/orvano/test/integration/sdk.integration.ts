@@ -661,3 +661,57 @@ async function waitForLink(mailpit: string, to: string): Promise<string> {
     `No email with a link reached ${to} in Mailpit within 15 seconds.`,
   );
 }
+
+test(
+  "a user subscribes to and leaves email topics, and the opt out holds (spec 0054)",
+  { skip },
+  async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const open = `sdk-ts-open-${suffix}`;
+    const closed = `sdk-ts-closed-${suffix}`;
+    const server = admin();
+    await server.topic.create({ key: open, name: "Open news" });
+    await server.topic.create({
+      key: closed,
+      name: "Closed news",
+      self_service: false,
+    });
+
+    const phone = userClient();
+    const signedUp = await phone.auth.signUpWithPassword({
+      email: newEmail(),
+      password,
+    });
+    const mine = [];
+    for await (const s of phone.emailSubscription.listAll()) {
+      if (s.topic.endsWith(suffix)) {
+        mine.push(s);
+      }
+    }
+    assert.deepEqual(
+      mine.map((s) => [s.topic, s.subscribed]),
+      [[open, false]],
+    );
+
+    const joined = await phone.emailSubscription.subscribe({ topic: open });
+    assert.equal(joined.subscribed, true);
+    const refused = await phone.emailSubscription
+      .subscribe({ topic: closed })
+      .catch((e: unknown) => e);
+    assert.ok(refused instanceof OrvanoApiError);
+    assert.equal(refused.code, "email.topic_not_found");
+
+    await phone.emailSubscription.unsubscribe(open);
+    const optedOut = await server.topic
+      .addSubscriber(open, { user_id: signedUp.user.id })
+      .catch((e: unknown) => e);
+    assert.ok(optedOut instanceof OrvanoApiError);
+    assert.equal(optedOut.status, 409);
+    assert.equal(optedOut.code, "email.subscriber_opted_out");
+
+    const again = await phone.emailSubscription.subscribe({ topic: open });
+    assert.equal(again.subscribed, true);
+    await server.topic.delete(open);
+    await server.topic.delete(closed);
+  },
+);
