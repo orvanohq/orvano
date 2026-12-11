@@ -1,0 +1,41 @@
+---
+title: Scheduling and the log
+description: Send email at a time up to 30 days ahead, cancel it until then, and see how every email of your project went in the console and from your backend.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A send can go out now or at a time you choose, up to 30 days ahead. Until it starts you can cancel it. Every email Orvano sends is in the log for 30 days.
+
+## Schedule a send
+
+Add `send_at` to a send, an RFC 3339 time with any offset. Orvano stores it in UTC. Left out, the send goes now. A time in the past, or more than 30 days ahead, answers `400`.
+
+<Sample file="typescript/schedule-email.ts" />
+
+A scheduled send answers `status: scheduled` until its time, then `queued`, `sending` and `done`. A topic send goes to the users subscribed at `send_at`, so someone who joins the topic before then gets it, and someone who leaves does not.
+
+In the console, the **Send** tab has **Send now** and **Schedule**. The time picker uses your browser's time zone and names it, and the confirm says when the email goes out and that a topic's count may change by then.
+
+## Cancel
+
+`POST /v1/emails/{send_id}/cancel` (the console's **Cancel** on a scheduled send) stops a send that has not started. It answers the send with `status: canceled`. Canceling twice is fine; a send that already started answers `409` `email.send_not_cancelable`. A canceled send stays canceled; make a new one instead.
+
+## Who the send acts for
+
+A scheduled send goes out later on behalf of whoever made it, so Orvano checks them again when it is due:
+
+- A send made with a server key goes out only if that key still exists, is not revoked and still holds `email.write`. A key that only expired still sends, so a short lived key can schedule mail.
+- A send made in the console goes out only if that member still belongs to the organization as a developer or admin.
+
+Otherwise the send is canceled at its time, with the reason in `error`, such as "The key that made this send was revoked." A send that cannot start within 24 hours of its time is canceled too.
+
+## The daily limit
+
+The limit of recipients per project in any 24 hours (`Email:Sending:DailyRecipientLimit`, 10,000 by default) counts sends by their `send_at`, so scheduled sends count in the window they go out in. A send that would pass the limit in any 24 hours around its time answers `429` `email.send_limit_reached` when you make it. A topic that grew past the limit by the send time cancels the send then, with the reason in `error`. A canceled send does not count.
+
+## The log
+
+The console's **Email** page, **Log** tab, lists every email of the project, auth emails and sends alike, newest first: the time, the recipient, what it was, the status, the attempts and the mail server's error. Filter it by status, by source (auth emails or sends), by user and by send; **View log** on a send in **Recent sends** opens the log of that send.
+
+From a backend, `GET /v1/emails/{send_id}/messages` (`email.list_messages`, scope `email.read`) lists one send's emails with each user's ID, status, attempts and error. It holds no addresses, and an error the mail server wrote with the recipient's address in it has the address replaced by `<recipient>`.

@@ -51,10 +51,13 @@ const userSend: EmailSend = {
   id: "snd_01jf8k2m4q0000000000000001",
   topic: null,
   user_ids: [sampleUser.id],
+  template: null,
   subject: "Your order shipped",
   status: "queued",
   error: null,
   recipients: { estimated: 1, queued: 0, sent: 0, failed: 0, skipped: 0 },
+  send_at: "2026-12-10T12:00:00.000000Z",
+  canceled_at: null,
   created_at: "2026-12-10T12:00:00.000000Z",
   updated_at: "2026-12-10T12:00:00.000000Z",
 };
@@ -131,7 +134,7 @@ function region(page: Page, name: string) {
 }
 
 test.describe("email page, tabs (spec 0054, AC-27)", () => {
-  test("replaces the stub with Send, Topics and SMTP tabs that keep the Email rail item current", async ({
+  test("replaces the stub with Send, Templates, Topics, Log and SMTP tabs that keep the Email rail item current", async ({
     page,
   }) => {
     await page.goto(sendPath);
@@ -140,7 +143,13 @@ test.describe("email page, tabs (spec 0054, AC-27)", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Email");
     await expect(page.getByText("isn't built yet")).toHaveCount(0);
     const tabs = page.getByRole("navigation", { name: "Email pages" });
-    await expect(tabs.getByRole("link")).toHaveText(["Send", "Topics", "SMTP"]);
+    await expect(tabs.getByRole("link")).toHaveText([
+      "Send",
+      "Templates",
+      "Topics",
+      "Log",
+      "SMTP",
+    ]);
     await expect(tabs.getByRole("link", { name: "Send" })).toHaveAttribute(
       "aria-current",
       "page",

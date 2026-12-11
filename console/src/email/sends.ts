@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import type {
   EmailSend,
+  EmailSendId,
   ProjectId,
   SendEmailRequest,
   User,
@@ -45,8 +46,15 @@ export function useSendQuery(project: string, send: EmailSend) {
       }),
     initialData: send,
     initialDataUpdatedAt: 0,
-    refetchInterval: (query) =>
-      query.state.data?.status === "done" ? false : 3000,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      // A scheduled send changes only at its time, so it is read again each minute.
+      return status === "done" || status === "canceled"
+        ? false
+        : status === "scheduled"
+          ? 60_000
+          : 3000;
+    },
     retry: false,
   });
 }
@@ -77,7 +85,7 @@ export const maxRecipients = 500;
 /** A user chosen in the picker: its ID and the email shown for it. */
 export type ChosenUser = Pick<User, "id" | "email">;
 
-/** The variables of a send (AC-11): every send, then a topic send's extra two. */
+/** The built in variables of a send (spec 0054, AC-11): every send, then a topic send's extra two. */
 export const userVariables = ["app_name", "email"] as const;
 export const topicVariables = [
   ...userVariables,
@@ -85,42 +93,23 @@ export const topicVariables = [
   "unsubscribe_url",
 ] as const;
 
-/** What each variable becomes, for the list under the fields. */
-export const variableHelp: Record<string, string> = {
-  app_name: "The project's name",
-  email: "The recipient's email address",
-  topic_name: "The topic's name",
-  unsubscribe_url: "The recipient's own unsubscribe link",
-};
-
-const placeholder = /\{\{ *([a-z_]+) *\}\}/g;
-
-/**
- * The first variable in `text` that this kind of send does not have (AC-11), or `null`. The server checks the same
- * and answers on the field; checking here saves a round trip.
- */
-export function unknownVariable(
-  text: string,
-  allowed: readonly string[],
-): string | null {
-  for (const match of text.matchAll(placeholder)) {
-    if (!allowed.includes(match[1])) {
-      return match[1];
-    }
-  }
-  return null;
-}
-
 /** The sample unsubscribe link of the preview (a topic send's real one holds a token per recipient). */
 export const sampleUnsubscribeUrl =
   "https://example.com/console/unsubscribe/#token=sample";
 
-/** A send's status in words (AC-17). */
+/** A send's status in words (spec 0054, AC-17; spec 0056, AC-9 adds scheduled and canceled). */
 export const sendStatusLabels: Record<string, string> = {
+  scheduled: "Scheduled",
   queued: "Queued",
   sending: "Sending",
   done: "Done",
+  canceled: "Canceled",
 };
+
+/** `POST /v1/email/sends/{send_id}/cancel` (spec 0056, AC-13): a send that has not started stays unsent. */
+export function cancelSend(project: string, send: EmailSendId) {
+  return management.emailSend.cancel(send, { project: project as ProjectId });
+}
 
 /** "1 user", "3 users". */
 export function usersText(count: number): string {

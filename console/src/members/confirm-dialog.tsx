@@ -24,6 +24,7 @@ export function ConfirmDialog({
   title,
   description,
   action,
+  cancelLabel = "Cancel",
   destructive = false,
   onConfirm,
   onCloseAutoFocus,
@@ -34,6 +35,8 @@ export function ConfirmDialog({
   title: string;
   description: ReactNode;
   action: string;
+  /** The button that closes the dialog with nothing done; "Cancel" unless the action itself is a cancel. */
+  cancelLabel?: string;
   destructive?: boolean;
   onConfirm: () => Promise<void>;
   onCloseAutoFocus?: (event: Event) => void;
@@ -65,7 +68,7 @@ export function ConfirmDialog({
             onClick={() => onOpenChange(false)}
             disabled={busy}
           >
-            Cancel
+            {cancelLabel}
           </Button>
           <Button
             variant={destructive ? "destructive" : "default"}
