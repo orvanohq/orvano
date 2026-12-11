@@ -444,6 +444,24 @@ test.describe("the account menu", () => {
     });
   }
 
+  test("a 401 from any call leads to sign in, reading the session once more", async ({
+    page,
+    api,
+  }) => {
+    await page.goto(path("/members/"));
+    await hydrated(page);
+    const before = api.sent("GET /v1/account/session").length;
+    // The session ended on another device: every call now answers 401.
+    api.set("GET /v1/account/session", unauthorized);
+    api.set("GET /v1/projects", unauthorized);
+    await page.getByRole("link", { name: "Projects" }).first().click();
+    await expect(page).toHaveURL(/\/console\/sign-in\//);
+    await page.waitForTimeout(500);
+    expect(
+      api.sent("GET /v1/account/session").length - before,
+    ).toBeLessThanOrEqual(2);
+  });
+
   test("sign out everywhere asks first", async ({ page, api }) => {
     api.set("DELETE /v1/account/sessions", { status: 204 });
     await page.goto(path("/"));
