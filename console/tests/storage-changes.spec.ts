@@ -529,3 +529,60 @@ test.describe("file changes (spec 0052, AC-13, AC-19)", () => {
     await expect(sheet.getByRole("button", { name: "Delete" })).toHaveCount(0);
   });
 });
+
+test.describe("bucket tabs that cannot load (spec 0052, AC-9, AC-18, AC-20)", () => {
+  for (const tab of ["settings/", "rules/"] as const) {
+    test(`${tab} for a bucket the project does not have says so and links back`, async ({
+      page,
+      api,
+    }) => {
+      api.set(
+        "GET /v1/storage/buckets/gone",
+        problem(404, "storage.bucket_not_found", "No bucket named gone."),
+      );
+      await page.goto(storagePath(tab, "&bucket=gone"));
+      await expect(
+        page.getByRole("heading", { name: "Bucket not found" }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+      await page.getByRole("link", { name: "See all buckets" }).click();
+      await expect(page).toHaveURL(/\/console\/project\/storage\/\?project=/);
+    });
+
+    test(`${tab} that fails to read the bucket shows the problem, and Try again loads it`, async ({
+      page,
+      api,
+    }) => {
+      answerBucket(api);
+      api.set(
+        `GET ${bucketPath}`,
+        problem(503, "internal.unavailable", "Orvano is busy."),
+        { status: 200, body: bucket() },
+      );
+      await page.goto(storagePath(tab, "&bucket=photos"));
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Orvano is busy." }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+    });
+  }
+
+  test("a save that fails for a reason with no field shows the problem and keeps the edit", async ({
+    page,
+    api,
+  }) => {
+    answerBucket(api);
+    api.set(updateKey, problem(503, "internal.unavailable", "Orvano is busy."));
+    await page.goto(storagePath("settings/", "&bucket=photos"));
+    await hydrated(page);
+    await page.getByLabel("Max file size").fill("12");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Orvano is busy." }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Max file size")).toHaveValue("12");
+    await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+});

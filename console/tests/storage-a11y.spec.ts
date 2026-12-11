@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { expect, page as apiPage, signedIn, test } from "./fixtures";
+import { expect, page as apiPage, problem, signedIn, test } from "./fixtures";
 import { hydrated } from "./helpers";
 import {
   answerBucket,
@@ -250,6 +250,86 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto(storagePath("rules/", "&bucket=photos"));
       await hydrated(page);
       await expect(page.getByRole("group", { name: "Read" })).toBeVisible();
+      await axe(page);
+    });
+
+    test("the error states: a missing bucket, a failed read, and a failed upload", async ({
+      page,
+      api,
+    }) => {
+      api.set(
+        "GET /v1/storage/buckets/gone",
+        problem(404, "storage.bucket_not_found", "No bucket named gone."),
+      );
+      await page.goto(filesPath("gone"));
+      await expect(
+        page.getByRole("heading", { name: "Bucket not found" }),
+      ).toBeVisible();
+      await axe(page);
+
+      answerBucket(api);
+      api.set(
+        "GET /v1/storage/buckets/photos/browse",
+        problem(503, "internal.unavailable", "Orvano is busy."),
+      );
+      await page.goto(filesPath());
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Orvano is busy." }),
+      ).toBeVisible();
+      await axe(page);
+
+      api.set("GET /v1/storage/buckets/photos/browse", {
+        status: 200,
+        body: apiPage([]),
+      });
+      const tus = new TusMock();
+      tus.hook = async (route) => {
+        await route.fulfill({
+          status: 413,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            status: 413,
+            code: "storage.file_too_large",
+            title: "",
+            detail: "This file is larger than the bucket allows.",
+            hint: "",
+          }),
+        });
+        return true;
+      };
+      await tus.install(page);
+      await page.goto(filesPath());
+      await hydrated(page);
+      await page
+        .locator('input[type="file"]')
+        .setInputFiles([bytes("a.txt", 3)]);
+      await expect(page.getByRole("region", { name: "Uploads" })).toContainText(
+        "larger than the bucket allows",
+      );
+      await axe(page);
+    });
+
+    test("a list of 300 files with every one selected", async ({
+      page,
+      api,
+    }) => {
+      answerBucket(
+        api,
+        bucket(),
+        Array.from({ length: 300 }, (_, i) =>
+          fileEntry(
+            storedFile(`f${String(i).padStart(3, "0")}.txt`, {
+              mime_type: "text/plain",
+            }),
+          ),
+        ),
+      );
+      await page.goto(filesPath());
+      await hydrated(page);
+      await page
+        .getByRole("checkbox", { name: "Select every loaded file" })
+        .check();
+      await expect(page.getByText("300 files selected")).toBeVisible();
       await axe(page);
     });
 
