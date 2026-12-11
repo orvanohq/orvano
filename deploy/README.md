@@ -186,7 +186,7 @@ To make your browser trust it, add `caddy-root.crt` to your system's trust store
 
 ## Smoke test
 
-`smoke-test.sh` starts the stack under its own project name (`orvano-smoke`) with its own throwaway settings, checks health, readiness during a Postgres outage, the network split, the logs and persistence, then removes everything it created. It needs bash, curl, jq and openssl beside Docker. It publishes ports 80 and 443, so stop your own stack first:
+`smoke-test.sh` starts the stack under its own project name (`orvano-smoke`) with its own throwaway settings, checks health, readiness during a Postgres outage, the network split, the logs and persistence, then removes everything it created. It needs bash, curl, jq and openssl beside Docker. It publishes Caddy on free loopback ports that Docker picks, not 80 and 443, so it runs beside your own stack:
 
 ```bash
 ./smoke-test.sh
