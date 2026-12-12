@@ -162,7 +162,7 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.True(code == 0, error);
         Assert.Equal(project, Json(output)["project"]!["id"]!.GetValue<string>());
 
-        // The agent applies an additive migration, but a person must apply one that drops data.
+        // The agent applies an additive migration, but one that drops data waits for a person's approval (spec 0061).
         Directory.CreateDirectory(Migrations);
         await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235958_{table}.json"),
             $$"""{"operations":[{"type":"create_table","table":"{{table}}"},{"type":"add_column","table":"{{table}}","column":"title","column_type":"text"}]}""",
@@ -172,9 +172,11 @@ public sealed class CliIntegrationTests : IDisposable
         Assert.Single(Json(output)["applied"]!.AsArray());
         await File.WriteAllTextAsync(Path.Combine(Migrations, $"29991231235959_{table}_drop.json"),
             $$"""{"operations":[{"type":"drop_column","table":"{{table}}","column":"title"}]}""", TestContext.Current.CancellationToken);
-        (code, _, error) = await RunAsync("db", "migrate", "up", "--confirm", $"{table}.title", "--json");
-        Assert.Equal(4, code);
-        Assert.Equal("agent.approval_required", Json(error)["error"]!["code"]!.GetValue<string>());
+        (code, _, error) = await RunAsync("db", "migrate", "up", "--confirm", $"{table}.title", "--reason", "The title moved to the body.", "--json");
+        Assert.Equal(10, code);
+        var waiting = Json(error)["error"]!;
+        Assert.Equal("cli.approval_pending", waiting["code"]!.GetValue<string>());
+        Assert.StartsWith("apr_", waiting["pending"]!["pending_approval"]!["id"]!.GetValue<string>(), StringComparison.Ordinal);
 
         // agent-tokens needs a person.
         (code, _, error) = await RunAsync("agent-tokens", "list", "--json");

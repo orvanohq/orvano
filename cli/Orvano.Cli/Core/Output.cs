@@ -57,7 +57,8 @@ internal sealed class Output(CliHost host, bool json)
     {
         if (Json)
         {
-            var body = new ErrorBody(error.Code, error.Title, error.Status, error.Detail, error.Hint, error.Errors, error.RequestId, error.DocsUrl);
+            var body = new ErrorBody(error.Code, error.Title, error.Status, error.Detail, error.Hint, error.Errors, error.RequestId, error.DocsUrl,
+                error.Approval?.Applied, error.Approval?.Pending);
             host.Error.WriteLine(JsonSerializer.Serialize(new ErrorOutput(body, error.ExitCode), CliJsonContext.Default.ErrorOutput));
         }
         else

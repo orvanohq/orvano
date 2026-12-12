@@ -165,12 +165,14 @@ export const serviceNav = {
       "Send email to your users and topics now or later, keep templates and topics, read the log and set the project's own SMTP server.",
     milestone: "M5",
   },
+  // Spec 0061: the AI rail item opens the Approvals page, its first real page ("AI" is the page's eyebrow).
   ai: {
     label: "AI",
-    title: "AI",
+    title: "Approvals",
     icon: Sparkles,
-    route: "/project/ai/",
-    description: "Connected agents, tokens and approvals.",
+    route: "/project/ai/approvals/",
+    description:
+      "Destructive changes requested by AI agents wait here until a person approves them.",
     milestone: "M7",
   },
   logs: {

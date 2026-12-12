@@ -296,6 +296,70 @@ public sealed class MigrateTests : IDisposable
     }
 
     [Fact]
+    public async Task Up_stops_at_a_pending_approval_keeps_the_plan_and_exits_10()
+    {
+        // Spec 0061, AC-20: an agent token's apply waits for a person; the CLI stops there and discards nothing.
+        _cli.WriteMigration("20261201000000_a.json", CreatePosts);
+        _cli.WriteMigration("20261202000000_drop.json", DropOld);
+        _cli.WriteMigration("20261203000000_c.json", CreatePosts);
+        _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Post, Plan,
+            _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null, confirm: """["old","users.nickname"]"""))),
+            _ => Json(201, Answers.Migration("mig_a", "planned", "20261201000000_a")),
+            _ => Json(201, Answers.Migration("mig_d", "planned", "20261202000000_drop", confirm: """["old","users.nickname"]""")));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_a/apply", 200, Answers.Migration("mig_a", "applied", "20261201000000_a", 1));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_d/apply", 200, PendingAnswer("mig_d"));
+
+        Assert.Equal(10, await _cli.RunAsync("db", "migrate", "up", "--confirm", "old", "--confirm", "users.nickname", "--reason", "  Drop the old table.  ", "--json"));
+
+        Assert.Empty(_cli.Api.To(HttpMethod.Delete, "/v1/db/migrations/mig_d"));
+        Assert.Equal(3, _cli.Api.To(HttpMethod.Post, Plan).Count);
+        Assert.Equal("Drop the old table.", _cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_d/apply")[0].Json!["reason"]!.GetValue<string>());
+        var error = _cli.ErrorJson;
+        Assert.Equal(10, error["exit_code"]!.GetValue<int>());
+        Assert.Equal("cli.approval_pending", error["error"]!["code"]!.GetValue<string>());
+        Assert.Contains("approve apr_01jf8k2m4q0000000000000001 in the console", error["error"]!["hint"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("20261201000000_a.json", Assert.Single(error["error"]!["applied"]!.AsArray())!["file"]!.GetValue<string>());
+        var pending = error["error"]!["pending"]!;
+        Assert.Equal("20261202000000_drop.json", pending["file"]!.GetValue<string>());
+        Assert.Equal("mig_d", pending["migration_id"]!.GetValue<string>());
+        Assert.Equal("apr_01jf8k2m4q0000000000000001", pending["pending_approval"]!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Up_prints_the_pending_approval_and_what_to_do_in_text()
+    {
+        _cli.WriteMigration("20261202000000_drop.json", DropOld);
+        _cli.Api.On(HttpMethod.Get, Applied, 200, Answers.Page());
+        _cli.Api.On(HttpMethod.Post, Plan,
+            _ => Json(200, Answers.DryRun(Answers.Migration("mig_check", "planned", null, confirm: """["old","users.nickname"]"""))),
+            _ => Json(201, Answers.Migration("mig_d", "planned", "20261202000000_drop", confirm: """["old","users.nickname"]""")));
+        _cli.Api.On(HttpMethod.Post, "/v1/db/migrations/mig_d/apply", 200, PendingAnswer("mig_d"));
+
+        Assert.Equal(10, await _cli.RunAsync("db", "migrate", "up", "--confirm", "old", "--confirm", "users.nickname"));
+
+        Assert.Contains("pending_approval: apr_01jf8k2m4q0000000000000001", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains("A person must approve this in the console (AI, Approvals). Files after it were not applied.", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains("(cli.approval_pending)", _cli.Error, StringComparison.Ordinal);
+        Assert.Null(_cli.Api.To(HttpMethod.Post, "/v1/db/migrations/mig_d/apply")[0].Json!["reason"]);
+    }
+
+    [Fact]
+    public async Task Up_refuses_a_reason_over_500_characters_before_any_call()
+    {
+        _cli.WriteMigration("20261201000000_a.json", CreatePosts);
+
+        Assert.Equal(2, await _cli.RunAsync("db", "migrate", "up", "--reason", new string('x', 501), "--json"));
+
+        Assert.Equal("cli.usage", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Empty(_cli.Api.Requests);
+    }
+
+    private static string PendingAnswer(string id) =>
+        Answers.Migration(id, "planned", "20261202000000_drop").TrimEnd()[..^1]
+        + ""","pending_approval":{"id":"apr_01jf8k2m4q0000000000000001","status":"pending","expires_at":"2026-12-09T09:00:00Z"}}""";
+
+    [Fact]
     public async Task Up_applies_an_out_of_order_file_with_a_warning()
     {
         _cli.WriteMigration("20261201000000_a.json", CreatePosts);
