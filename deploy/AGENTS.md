@@ -27,6 +27,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 - Image transforms (spec 0049): `ORVANO_STORAGE_TRANSFORMS_CACHE_MAX_BYTES` (default 1 GiB) and `ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT` (default 2) go to `orvano` only as `Storage__Transforms__*`; `.env.example` lists them commented out. The cache sits in `orvano-storage` under `cache/` on both backends. The image carries Skia's native library from `SkiaSharp.NativeAssets.Linux.NoDependencies` (amd64 and arm64, glibc only), and the smoke test asks for `?w=1&format=webp` through Caddy to prove it loads.
 - A release (spec 0029) promotes both images on GHCR by digest after its smoke test, and ships `compose.yaml`, `Caddyfile` and `.env.example` (with `ORVANO_VERSION` set) as the deploy bundle, so those three must work with no clone and no build. `deploy/smoke-test.sh` with `ORVANO_SMOKE_IMAGE_TAG=<tag>` is pull mode: it pulls that tag, never reads `compose.build.yaml` and never builds.
 - After any change here, run `deploy/smoke-test.sh` (needs Docker, bash, curl, jq, openssl; publishes Caddy on free loopback ports Docker picks through an override in its temporary folder, never 80 and 443, and checks that `compose.yaml` itself publishes exactly 80/tcp, 443/tcp and 443/udp). CI runs it on every push to main and on every pull request that touches the stack (`.github/scripts/ci-changes.sh`). Its contract step compares `/v1/contract/openapi` through Caddy with the committed `contract/openapi.json`, so build the images from the same commit as the files.
+- `dev/compose.dev.yaml` and `dev/Caddyfile` are the dev layer `orvano dev` puts over `compose.yaml` (spec 0059): caddy on `127.0.0.1:${ORVANO_DEV_PORT}` only (`ports: !override`, Compose 2.24.4 or newer), plain HTTP, `421` to any Host but a loopback name, Mailpit at `/mail/`, `Api__LocalDev` and the executor instance `dev<name>`. The CLI embeds both plus `compose.yaml`, so a change to `compose.yaml` ships in the next CLI too. No dev setting ever goes into `compose.yaml`, `Caddyfile` or `.env.example`: `DevAssetTests` and the smoke test's dev layer step fail otherwise, and that step runs a real Caddy on the dev Caddyfile.
 
 ## Gotchas
 
@@ -36,6 +37,7 @@ What a self hoster runs: the Docker Compose file, the Caddyfile and the Dockerfi
 - The `orvano` image restores from project files alone, so every new module the Host references needs its `.csproj` copied into the restore layer of `orvano.Dockerfile`; otherwise publish fails with NETSDK1004.
 - The console stage installs from `package.json` files alone too, so a workspace package the console imports (today `sdks/ts/orvano` and `sdks/ts/management`, spec 0015) needs its `package.json` copied into the install layer and its source copied before the console build.
 - The install layer copies every workspace manifest (`console`, `website`, `sdks/ts/*`, `examples/next`, `tools/alpha-gate`), so `pnpm install --frozen-lockfile` matches the lockfile; a new workspace package adds its `package.json` there, even one the console never imports.
+- Caddy runs `respond` after `handle` and `reverse_proxy` in its own directive order, whatever order you write them; put a refusal that must come first and the proxies in one `route` block, as the dev Caddyfile does.
 
 ## Agent skills
 
@@ -72,5 +74,6 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0047 S3 compatible storage](../docs/specs/0047-s3-compatible-storage/index.md): `ORVANO_STORAGE_BACKEND` and `ORVANO_S3_*`
 - [0029 Release pipeline](../docs/specs/0029-release-pipeline/index.md): the GHCR images, the deploy bundle and the smoke test's pull mode
 - [0053 Function sandbox and executor](../docs/specs/0053-function-sandbox-executor/index.md): `docker-socket-proxy`, the `docker` and `egress` networks, `ORVANO_EXECUTOR_TOKEN` and the sandbox settings
+- [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): `dev/`, the layer `orvano dev` adds, and the smoke test's dev layer step
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
