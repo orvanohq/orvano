@@ -121,6 +121,41 @@ test.describe("Agent sign in consent", () => {
     await axe(page);
   });
 
+  test("an error fragment on an open page shows without a reload", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/agent_authorization", ended);
+    await page.goto(path("/authorize/"));
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "This sign in request has ended" }),
+    ).toBeVisible();
+    await page.evaluate(() => {
+      window.location.hash = "error=invalid_client";
+    });
+    await expect(
+      page.getByRole("heading", { name: "This sign in cannot go on" }),
+    ).toBeVisible();
+  });
+
+  test("a client registered a moment ago reads just now", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/agent_authorization", {
+      status: 200,
+      body: { ...registered, client_created_at: new Date().toISOString() },
+    });
+    await page.goto(path("/authorize/"));
+    await expect(
+      page.getByText(
+        "Orvano cannot verify this name. The app registered just now.",
+      ),
+    ).toBeVisible();
+  });
+
   test("allows with the keyboard alone into the chosen project", async ({
     page,
     api,
