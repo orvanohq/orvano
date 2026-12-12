@@ -280,7 +280,7 @@ Tracer bullet: one Node function built end to end through every layer first, the
 
 ## Follow-up
 
-- [ ] Feature 56: `orvano functions deploy` on this upload and log code, deployments from succeeded builds, a deployed build never trimmed, secrets for runs only, and the MCP `deploy_function` tool with inline files (an agent cannot send a zip through MCP today)
+- [x] Feature 56: `orvano functions deploy` on this upload and log code, deployments from succeeded builds, a deployed build never trimmed, secrets for runs only, and the MCP `deploy_function` tool with inline files (an agent cannot send a zip through MCP today) (done in feature 56, [spec 0060](../0060-function-deployments-secrets/index.md))
 - [ ] Feature 61: the console's build list and live log view on `function_build.logs`, escaping control characters
 - [ ] A per project build cache (a dependency layer kept per function and checked for isolation) once build times are measured
 - [ ] An ignore file (`.orvanoignore`) for `functions build`
