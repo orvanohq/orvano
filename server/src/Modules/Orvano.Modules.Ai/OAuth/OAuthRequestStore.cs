@@ -59,7 +59,7 @@ internal static class OAuthRequestStore
             DELETE FROM ai.oauth_requests WHERE handle_hash IN (
               SELECT handle_hash FROM ai.oauth_requests
               WHERE status = '{OAuthRequestStatuses.Pending}' AND expires_at > $1
-              ORDER BY created_at, handle_hash
+              ORDER BY created_at DESC, handle_hash DESC
               OFFSET $2 - 1)
             """, connection, transaction))
         {

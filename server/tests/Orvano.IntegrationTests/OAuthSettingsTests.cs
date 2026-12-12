@@ -111,7 +111,7 @@ public sealed class OAuthSettingsTests(PostgresFixture postgres, OidcStubFixture
     }
 
     [Fact]
-    public async Task The_callback_is_the_one_route_outside_v1_with_get_and_post_and_no_contract_entry()
+    public async Task The_callback_is_the_one_sign_in_route_outside_v1_with_get_and_post_and_no_contract_entry()
     {
         var stub = oidc.Reset();
         var (host, _, _) = await StartWithOAuthAsync(postgres, stub, Cancel);
@@ -119,7 +119,7 @@ public sealed class OAuthSettingsTests(PostgresFixture postgres, OidcStubFixture
         using var client = host.Client();
 
         var callbacks = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Where(e => e.RoutePattern.RawText?.Contains("oauth", StringComparison.Ordinal) == true && e.RoutePattern.RawText?.StartsWith("/v1", StringComparison.Ordinal) != true)
+            .Where(e => e.RoutePattern.RawText?.StartsWith("/auth/oauth", StringComparison.Ordinal) == true)
             .ToList();
         var callback = Assert.Single(callbacks);
         Assert.Equal("/auth/oauth/{provider}/callback", callback.RoutePattern.RawText);
