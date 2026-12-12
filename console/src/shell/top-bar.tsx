@@ -7,6 +7,7 @@ import { AccountMenu } from "@/auth/account-menu";
 import { useProject } from "@/projects/projects";
 
 import { InstanceAddress } from "./instance-address";
+import { LocalDevBadge } from "./local-dev-badge";
 import { NavDrawer } from "./nav-drawer";
 import { useProjectId } from "./project-id";
 import { ThemeMenu } from "./theme-menu";
@@ -14,7 +15,8 @@ import { useRail } from "./use-rail";
 
 /**
  * The 48px top bar: the menu button (below 768px), the placeholder mark and "Orvano", the instance address,
- * the project's name on project pages (spec 0012), and the theme menu. Later features add, on the right and in this order:
+ * the project's name on project pages (spec 0012), the "Local dev" badge with the inbox link on a local dev instance
+ * (spec 0059), and the theme menu. Later features add, on the right and in this order:
  * the approvals badge (75) and the command palette trigger (88). The account menu (12) sits after the theme menu.
  */
 export function TopBar() {
@@ -41,6 +43,7 @@ export function TopBar() {
         </Suspense>
       )}
       <div className="ml-auto flex items-center gap-1">
+        <LocalDevBadge className="mr-2" />
         <ThemeMenu />
         <AccountMenu />
       </div>

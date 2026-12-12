@@ -58110,11 +58110,15 @@
       },
       "SetupStatus": {
         "required": [
-          "claimed"
+          "claimed",
+          "local_dev"
         ],
         "type": "object",
         "properties": {
           "claimed": {
+            "type": "boolean"
+          },
+          "local_dev": {
             "type": "boolean"
           }
         },

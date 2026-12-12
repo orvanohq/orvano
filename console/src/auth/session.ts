@@ -10,6 +10,8 @@ import { management } from "@/lib/api/transport";
 
 export const sessionKey = ["session"] as const;
 export const setupKey = ["setup"] as const;
+/** Whether this is a local dev instance (`orvano dev`, spec 0059): its own key, read once per page load. */
+export const localDevKey = ["local-dev"] as const;
 
 /** The two pages a signed out person may see. They live in the `(entry)` route group. */
 export const setupRoute = "/setup/";
@@ -111,6 +113,22 @@ export function useSetupQuery(enabled: boolean) {
   });
 }
 
+/**
+ * Whether the instance says it is a local dev instance (`local_dev` on `GET /v1/setup`, spec 0059, AC-10). Read once
+ * whether signed in or not, never retried; until it answers, or if it fails, the answer is no.
+ */
+export function useLocalDev(): boolean {
+  const query = useQuery({
+    queryKey: localDevKey,
+    queryFn: async () => (await management.setup.getStatus()).local_dev,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  return query.data === true;
+}
+
 /** The session as the account menu and pages read it, once the gate has let them render. */
 export function useSession(): Session | undefined {
   return useSessionQuery().data;
@@ -126,7 +144,10 @@ export function useStartSession() {
     (session: Session) => {
       setCsrfToken(session.csrf_token);
       client.setQueryData(sessionKey, session);
-      client.setQueryData(setupKey, { claimed: true } satisfies SetupStatus);
+      client.setQueryData(setupKey, {
+        claimed: true,
+        local_dev: client.getQueryData<boolean>(localDevKey) === true,
+      } satisfies SetupStatus);
     },
     [client],
   );
