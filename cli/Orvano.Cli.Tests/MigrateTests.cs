@@ -318,6 +318,7 @@ public sealed class MigrateTests : IDisposable
         var error = _cli.ErrorJson;
         Assert.Equal(10, error["exit_code"]!.GetValue<int>());
         Assert.Equal("cli.approval_pending", error["error"]!["code"]!.GetValue<string>());
+        Assert.Equal("20261202000000_drop.json waits for a person's approval (apr_01jf8k2m4q0000000000000001).", error["error"]!["detail"]!.GetValue<string>());
         Assert.Contains("approve apr_01jf8k2m4q0000000000000001 in the console", error["error"]!["hint"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("20261201000000_a.json", Assert.Single(error["error"]!["applied"]!.AsArray())!["file"]!.GetValue<string>());
         var pending = error["error"]!["pending"]!;

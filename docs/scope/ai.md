@@ -56,13 +56,13 @@ Destructive changes from an agent wait for a person. This is the core of the saf
 **Done when:** a destructive change from an agent (drop a column or table, delete a bucket, function or site, rotate keys) returns `pending_approval` with a plan id and does nothing until a person approves it; the console Approvals page shows the plan as a diff with Approve and Reject, matching the `Approvals` mockup; the top bar badge counts pending items; the agent can poll `list_pending_approvals`; an approved plan runs exactly once; every decision is in the audit log.
 Spec [0061](../specs/0061-approval-queue/index.md). Today only migrations reach an agent (drop a column or table, change rules without `admin`); bucket, function and site deletes and key rotation join as new approval kinds with feature 76.
 - [x] Design it (spec): `/architect approval queue`
-- [ ] Build it: `/develop approval queue`
+- [x] Build it: `/develop approval queue`
   - [x] The thread: `apr_` IDs, `ai.approvals`, an agent's drop waits, a person lists and approves, the audit log shows both (AC-1, AC-3, AC-4, AC-7, AC-21)
   - [x] Exactly once and never stale: locks, stale and changed plans, the agent's live cap, failures that stay pending, get, count, reject, limits, dry runs, access (AC-2, AC-5, AC-6, AC-8 to AC-14)
   - [x] Lifecycle and MCP: recheck consumer and job with the heal step, trim, forget project, `list_pending_approvals` and hints (AC-15 to AC-17)
   - [x] Surfaces: contract and SDKs, console page and badge, CLI exit 10 (AC-18 to AC-20, AC-22)
   - [x] Close: docs page and sample, metrics, amendments (AC-22)
-- [ ] Verify it: `/check verify approval queue`
+- [x] Verify it: `/check verify approval queue`
 - [ ] Test it: `/test approval queue`
 
 ### 76. MCP full tool set · needs a decision

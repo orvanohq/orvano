@@ -126,9 +126,10 @@ internal static partial class MigrateUpCommand
 
                 done.Add(ran!);
             }
-            catch (CliException) when (done.Count > 0)
+            catch (CliException error) when (done.Count > 0)
             {
-                context.Output.Notice($"Applied before this failure, and still applied: {string.Join(", ", done.Select(d => d.File))}.");
+                var before = error.Approval is null ? "Applied before this failure" : "Applied before it";
+                context.Output.Notice($"{before}, and still applied: {string.Join(", ", done.Select(d => d.File))}.");
                 throw;
             }
         }
