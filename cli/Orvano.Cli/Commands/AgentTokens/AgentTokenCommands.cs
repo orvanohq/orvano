@@ -156,11 +156,11 @@ internal static class AgentTokenCommands
                     return;
                 }
 
-                output.WriteLine("NAME\tID\tTOKEN\tSCOPES\tDRY RUN ONLY\tISSUED BY\tEXPIRES\tSTATUS");
+                output.WriteLine("NAME\tID\tTOKEN\tSCOPES\tDRY RUN ONLY\tISSUED BY\tSOURCE\tEXPIRES\tSTATUS");
                 foreach (var token in all)
                 {
                     output.WriteLine(string.Join('\t', token.Name, token.Id, $"ora_...{token.SecretHint}", string.Join(",", token.Scopes), token.DryRunOnly ? "yes" : "no",
-                        token.IssuedBy.Name ?? token.IssuedBy.Id, $"{token.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC", token.Status));
+                        token.IssuedBy.Name ?? token.IssuedBy.Id, token.Source, $"{token.ExpiresAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC", token.Status));
                 }
             });
         }

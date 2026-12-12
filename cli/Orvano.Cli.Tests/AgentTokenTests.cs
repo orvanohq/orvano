@@ -264,6 +264,28 @@ public sealed class AgentTokenTests : IDisposable
     }
 
     [Fact]
+    public async Task List_shows_where_each_token_came_from()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        var fromApp = Issued.Replace("\"token\":", """
+            "oauth_client":{"id":"oac_01jf0000000000000000000000","client_id":"https://tools.example.org/client.json","name":"Example tool"},"token":
+            """, StringComparison.Ordinal).Replace(AgentId, "agt_01jf0000000000000000000001", StringComparison.Ordinal);
+        var trimmed = Issued.Replace("\"token\":", """
+            "oauth_client":{"id":"oac_01jf0000000000000000000001","client_id":null,"name":null},"token":
+            """, StringComparison.Ordinal).Replace(AgentId, "agt_01jf0000000000000000000002", StringComparison.Ordinal);
+        _cli.Api.On(HttpMethod.Get, "/v1/agent_tokens?limit=200", 200, $$"""{"data":[{{Issued}},{{fromApp}},{{trimmed}}],"next_cursor":null}""");
+
+        Assert.Equal(0, await _cli.RunAsync("agent-tokens", "list"));
+        var lines = _cli.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("SOURCE", lines[0].Split('\t')[6]);
+        Assert.Equal(["person", "oauth:Example tool", "oauth:oac_01jf0000000000000000000001"], lines.Skip(1).Select(l => l.Split('\t')[6]));
+
+        Assert.Equal(0, await _cli.RunAsync("agent-tokens", "list", "--json"));
+        Assert.Equal("oauth:Example tool", _cli.OutJson["data"]![1]!["source"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Revoke_refuses_an_id_of_another_kind()
     {
         _cli.SignIn();
