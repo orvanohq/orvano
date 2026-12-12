@@ -21,18 +21,28 @@ internal static partial class MigrateUpCommand
 
     private static readonly Option<bool> Yes = new("--yes") { Description = "Apply without asking first." };
 
+    /// <summary>Spec 0061, AC-20: why, sent on every apply; a person reads it when an agent's apply waits for approval.</summary>
+    private static readonly Option<string> Reason = new("--reason")
+    {
+        Description = "Why you make this change (at most 500 characters). When an agent token's apply waits for a person's approval, they read it.",
+    };
+
+    /// <summary>The server's limit on <c>reason</c> (spec 0061, AC-2).</summary>
+    public const int MaxReasonLength = 500;
+
     [GeneratedRegex(@"^operations\[(\d+)\]\.?(.*)$")]
     private static partial Regex OperationField();
 
     public static Command Create(CliHost host)
     {
-        var command = new Command("up", "Apply every pending migration file to the project, in name order.") { Confirm, Yes };
+        var command = new Command("up", "Apply every pending migration file to the project, in name order.") { Confirm, Yes, Reason };
         command.SetAction(Cli.Action(host, RunAsync));
         return command;
     }
 
     private static async Task RunAsync(CliContext context, ParseResult parse, CancellationToken cancellationToken)
     {
+        _ = CheckReason(parse.GetValue(Reason));
         var files = MigrationFiles.Read(context.Root.MigrationsFolder);
         var instance = context.ResolveInstance();
         var credential = context.ResolveCredential(instance);
@@ -92,6 +102,7 @@ internal static partial class MigrateUpCommand
             }
         }
 
+        var reason = CheckReason(parse.GetValue(Reason));
         var done = new List<AppliedFile>();
         foreach (var file in pending)
         {
@@ -104,7 +115,16 @@ internal static partial class MigrateUpCommand
             context.Output.Notice($"Applying {file.File.File}...");
             try
             {
-                done.Add(await ApplyAsync(context, api, project, file, confirmed, cancellationToken).ConfigureAwait(false));
+                var (ran, waits) = await ApplyAsync(context, api, project, file, confirmed, reason, cancellationToken).ConfigureAwait(false);
+                if (waits is not null)
+                {
+                    // Spec 0061, AC-20: the plan stays planned for a person; nothing after it may run first.
+                    context.Output.Notice($"pending_approval: {waits.PendingApproval.Id}");
+                    context.Output.Notice("A person must approve this in the console (AI, Approvals). Files after it were not applied.");
+                    throw CliErrors.ApprovalPending([.. done], waits);
+                }
+
+                done.Add(ran!);
             }
             catch (CliException) when (done.Count > 0)
             {
@@ -154,7 +174,22 @@ internal static partial class MigrateUpCommand
         return new MigrateUpCheckResult(true, project, listed, plan.Sql, warnings, plan.Confirm);
     }
 
-    private static async Task<AppliedFile> ApplyAsync(CliContext context, ApiClient api, ProjectRef project, FileState file, HashSet<string> confirmed, CancellationToken cancellationToken)
+    /// <summary>A blank reason is none; a longer one than the server takes is refused before anything is sent.</summary>
+    internal static string? CheckReason(string? reason)
+    {
+        var trimmed = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+
+        return trimmed.Length > MaxReasonLength
+            ? throw CliErrors.Usage($"--reason holds {trimmed.Length} characters; at most {MaxReasonLength} are allowed.", "Shorten the reason.")
+            : trimmed;
+    }
+
+    private static async Task<(AppliedFile? Applied, PendingFileApproval? Waits)> ApplyAsync(
+        CliContext context, ApiClient api, ProjectRef project, FileState file, HashSet<string> confirmed, string? reason, CancellationToken cancellationToken)
     {
         var starts = new List<(string File, int Start, int Count)> { (file.File.File, 0, file.File.Operations.Count) };
         MigrationBody plan;
@@ -169,6 +204,7 @@ internal static partial class MigrateUpCommand
             throw e.WithErrors([.. e.Errors.Select(error => MapField(error, starts))]);
         }
 
+        MigrationBody result;
         try
         {
             // A rename across files can make this plan ask for a name the check did not.
@@ -178,10 +214,9 @@ internal static partial class MigrateUpCommand
                 throw CliErrors.ConfirmationRequired(missing, RerunCommand(context, [.. confirmed, .. missing]));
             }
 
-            var result = await api.PostAsync($"/v1/db/migrations/{Uri.EscapeDataString(plan.Id)}/apply", new ApplyMigrationRequest(plan.Confirm),
+            result = await api.PostAsync($"/v1/db/migrations/{Uri.EscapeDataString(plan.Id)}/apply", new ApplyMigrationRequest(plan.Confirm, reason),
                 CliJsonContext.Default.ApplyMigrationRequest, CliJsonContext.Default.MigrationBody,
                 new CallOptions { Project = project.Id, Timeout = ApiClient.ApplyTimeout }, cancellationToken).ConfigureAwait(false);
-            return new AppliedFile(file.File.File, result.Id, result.Version, plan.Warnings, file.OutOfOrder);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
@@ -196,6 +231,11 @@ internal static partial class MigrateUpCommand
 
             throw;
         }
+
+        // Spec 0061: an agent's apply that waits for a person keeps its plan; discarding it would void the approval.
+        return result.PendingApproval is { } waits
+            ? (null, new PendingFileApproval(file.File.File, result.Id, waits))
+            : (new AppliedFile(file.File.File, result.Id, result.Version, plan.Warnings, file.OutOfOrder), null);
     }
 
     // Best effort: a plan that is not discarded expires on its own (spec 0028).

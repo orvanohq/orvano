@@ -49,13 +49,22 @@ internal sealed record MigrationBody(
     IReadOnlyList<string> Confirm,
     long? Version,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? AppliedAt);
+    DateTimeOffset? AppliedAt,
+    PendingApproval? PendingApproval = null);
+
+/// <summary>Spec 0061: an agent's apply that waits for a person's approval.</summary>
+internal sealed record PendingApproval(string Id, string Status, DateTimeOffset ExpiresAt);
+
+/// <summary>Spec 0061, AC-20: the file whose apply waits for approval, in the <c>cli.approval_pending</c> error.</summary>
+internal sealed record PendingFileApproval(string File, string MigrationId, PendingApproval PendingApproval);
 
 internal sealed record MigrationPage(IReadOnlyList<MigrationBody> Data, string? NextCursor);
 
 internal sealed record PlanMigrationRequest(string? Description, IReadOnlyList<JsonElement> Operations);
 
-internal sealed record ApplyMigrationRequest(IReadOnlyList<string> Confirm);
+internal sealed record ApplyMigrationRequest(
+    IReadOnlyList<string> Confirm,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
 
 internal sealed record SchemaBody(long Version);
 
@@ -89,7 +98,17 @@ internal sealed record MigrationFileBody(IReadOnlyList<JsonElement> Operations);
 
 // ---- What the CLI prints with --json (spec 0031, "Output") --------------------------------------------------------
 
-internal sealed record ErrorBody(string Code, string Title, int? Status, string Detail, string? Hint, IReadOnlyList<CliFieldError> Errors, string? RequestId, string? DocsUrl);
+internal sealed record ErrorBody(
+    string Code,
+    string Title,
+    int? Status,
+    string Detail,
+    string? Hint,
+    IReadOnlyList<CliFieldError> Errors,
+    string? RequestId,
+    string? DocsUrl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AppliedFile>? Applied = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingFileApproval? Pending = null);
 
 internal sealed record ErrorOutput(ErrorBody Error, int ExitCode);
 

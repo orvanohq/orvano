@@ -13,6 +13,9 @@ internal static class ExitCodes
     public const int Conflict = 7;
     public const int ConfirmationRequired = 8;
     public const int Unavailable = 9;
+
+    /// <summary>Spec 0061, AC-20: an agent's migration waits for a person's approval.</summary>
+    public const int ApprovalPending = 10;
     public const int Interrupted = 130;
 
     /// <summary>The exit code for a problem the API answered with.</summary>
@@ -75,6 +78,9 @@ internal sealed class CliException(
 
     /// <summary>The API's <c>Retry-After</c> in seconds, when it sent one.</summary>
     public int? RetryAfter { get; } = retryAfter;
+
+    /// <summary>Spec 0061: the files applied before the stop and the file that waits for approval, for <c>--json</c>.</summary>
+    public (IReadOnlyList<AppliedFile> Applied, PendingFileApproval Pending)? Approval { get; init; }
 
     /// <summary>Whether this is a problem the API answered with, rather than one of the CLI's own.</summary>
     public bool FromApi => Status is not null;
@@ -145,6 +151,16 @@ internal static class CliErrors
 
     public static CliException ConfirmationRequired(IReadOnlyList<string> names, string command) =>
         new("cli.confirmation_required", $"These migrations drop data, so they need your confirmation: {string.Join(", ", names)}.", $"Run {command}", ExitCodes.ConfirmationRequired);
+
+    /// <summary>Spec 0061, AC-20: an agent token's apply waits for a person; nothing after the file ran.</summary>
+    public static CliException ApprovalPending(IReadOnlyList<AppliedFile> applied, PendingFileApproval pending) =>
+        new("cli.approval_pending",
+            $"{pending.File} waits for a person's approval ({pending.PendingApproval.Id}). Files after it were not applied.",
+            $"Ask a person to approve {pending.PendingApproval.Id} in the console, then run orvano db migrate up again.",
+            ExitCodes.ApprovalPending)
+        {
+            Approval = (applied, pending),
+        };
 
     public static CliException ConfigInvalid(string path, string detail) =>
         new("cli.config_invalid", $"{path} cannot be read: {detail}", "Fix the file, or delete it and run orvano login again.", ExitCodes.Failed);

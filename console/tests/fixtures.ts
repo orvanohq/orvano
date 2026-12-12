@@ -368,6 +368,7 @@ export function sampleMigration(extra: Partial<Migration> = {}): Migration {
     created_at: "2026-12-08T09:30:00.000000Z",
     expires_at: "2026-12-09T09:30:00.000000Z",
     applied_at: null,
+    pending_approval: null,
     ...extra,
   };
 }
@@ -503,6 +504,8 @@ export class ApiMock {
     ["GET /v1/storage/buckets", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/stats", [{ status: 200, body: zeroStats }]],
     ["GET /v1/webhooks", [{ status: 200, body: page([]) }]],
+    ["GET /v1/approvals", [{ status: 200, body: page([]) }]],
+    ["GET /v1/approvals/count", [{ status: 200, body: { pending: 0 } }]],
     [
       "GET /v1/webhooks/event_types",
       [{ status: 200, body: { data: sampleEventTypes } }],
