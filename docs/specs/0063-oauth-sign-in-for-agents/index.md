@@ -1,7 +1,7 @@
 # 0063. OAuth sign in for agents: Orvano as the OAuth 2.1 authorization server for its own `/mcp`, where a person's consent mints an ordinary agent token
 
 **Date**: 2026-12-12
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
