@@ -29,6 +29,12 @@ public sealed class ApiOptions
     /// <summary>Whether HTTPS responses on a real host name carry <c>Strict-Transport-Security</c>.</summary>
     public bool Hsts { get; set; } = true;
 
+    /// <summary>
+    /// Marks a local dev instance made by <c>orvano dev</c> (spec 0059): <c>GET /v1/setup</c> answers it as
+    /// <c>local_dev</c> so the console shows a badge. A label only; nothing else in the server reads it.
+    /// </summary>
+    public bool LocalDev { get; set; }
+
     public RateLimitOptions RateLimits { get; set; } = new();
 
     public IdempotencyOptions Idempotency { get; set; } = new();

@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
@@ -20,9 +22,10 @@ using Orvano.Wire.Events;
 
 namespace Orvano.Modules.Auth.Setup;
 
-/// <summary>Whether the instance has its admin yet.</summary>
+/// <summary>Whether the instance has its admin yet, and whether it is a local dev instance.</summary>
 /// <param name="Claimed">Whether someone has claimed the instance with the setup token.</param>
-internal sealed record SetupStatus(bool Claimed);
+/// <param name="LocalDev">Whether this is a local dev instance started by <c>orvano dev</c> (spec 0059), so the console can say so.</param>
+internal sealed record SetupStatus(bool Claimed, bool LocalDev);
 
 /// <summary>The first run form: the setup token from the logs, the admin's account, and the organization name.</summary>
 internal sealed class ClaimRequest
@@ -72,22 +75,28 @@ internal static partial class SetupEndpoints
             .WithErrors(AuthErrors.SetupTokenInvalid, AuthErrors.SetupAlreadyClaimed, AuthErrors.HttpsRequired, AuthErrors.Busy, AuthErrors.CsrfFailed);
     }
 
-    private static async Task<Ok<SetupStatus>> GetStatusAsync(SetupTokenHolder holder, NpgsqlDataSource database, CancellationToken cancellationToken)
+    private static async Task<Ok<SetupStatus>> GetStatusAsync(
+        SetupTokenHolder holder,
+        NpgsqlDataSource database,
+        IOptions<ApiOptions> api,
+        CancellationToken cancellationToken)
     {
+        var localDev = api.Value.LocalDev;
+
         // A claim never goes back, so a claimed holder answers without the database.
         if (holder.State == SetupTokenState.Claimed)
         {
-            return TypedResults.Ok(new SetupStatus(true));
+            return TypedResults.Ok(new SetupStatus(true, localDev));
         }
 
         try
         {
             await using var command = database.CreateCommand("SELECT EXISTS (SELECT 1 FROM auth.instance)");
-            return TypedResults.Ok(new SetupStatus((bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!));
+            return TypedResults.Ok(new SetupStatus((bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!, localDev));
         }
         catch (Exception exception) when (IdentifyStage.IsDatabaseFailure(exception) && holder.State == SetupTokenState.Token)
         {
-            return TypedResults.Ok(new SetupStatus(false));
+            return TypedResults.Ok(new SetupStatus(false, localDev));
         }
     }
 

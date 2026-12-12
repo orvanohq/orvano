@@ -23,12 +23,29 @@ public sealed partial class SetupTests(PostgresFixture postgres) : IClassFixture
         var stale = new TestSession(new string('A', 43), "x", default);
 
         var before = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/setup", stale), Cancel), HttpStatusCode.OK, Cancel);
-        Assert.Equal("""{"claimed":false}""", before.GetRawText());
+        Assert.Equal("""{"claimed":false,"local_dev":false}""", before.GetRawText());
 
         await factory.ClaimAsync(Cancel);
 
         using var after = await client.SendAsync(Request(HttpMethod.Get, "/v1/setup", stale), Cancel);
-        Assert.Equal("""{"claimed":true}""", (await JsonAsync(after, HttpStatusCode.OK, Cancel)).GetRawText());
+        Assert.Equal("""{"claimed":true,"local_dev":false}""", (await JsonAsync(after, HttpStatusCode.OK, Cancel)).GetRawText());
+    }
+
+    [Fact]
+    public async Task The_status_says_local_dev_only_when_Api_LocalDev_is_set()
+    {
+        // Spec 0059, AC-10: the dev layer of orvano dev sets Api__LocalDev; the console reads it for its badge.
+        await using var factory = await Start(more: new Dictionary<string, string> { ["Api:LocalDev"] = "true" });
+        await factory.WaitForSetupAsync();
+        using var client = factory.Client();
+
+        using var before = await client.GetAsync("/v1/setup", Cancel);
+        Assert.Equal("""{"claimed":false,"local_dev":true}""", (await JsonAsync(before, HttpStatusCode.OK, Cancel)).GetRawText());
+
+        await factory.ClaimAsync(Cancel);
+
+        using var after = await client.GetAsync("/v1/setup", Cancel);
+        Assert.Equal("""{"claimed":true,"local_dev":true}""", (await JsonAsync(after, HttpStatusCode.OK, Cancel)).GetRawText());
     }
 
     [Fact]
