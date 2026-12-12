@@ -35,8 +35,11 @@ internal static class WebhookTestSupport
     /// <summary>Runs the <c>webhooks</c> consumer once so its bookmark sits at the log's end. Call before the first event.</summary>
     public static async Task ArmWebhooksAsync(this OrvanoAppFactory host) => await host.Consumers().RunConsumerOnceAsync("webhooks", Cancel);
 
-    /// <summary>Moves the outbox into the log, runs the consumer and then every due <c>webhooks.*</c> job.</summary>
-    public static async Task DeliverWebhooksAsync(this OrvanoAppFactory host, string owner)
+    /// <summary>
+    /// Moves the outbox into the log, runs the consumer and then every <c>webhooks.*</c> job due at
+    /// <paramref name="clock"/>'s time (the real time when null).
+    /// </summary>
+    public static async Task DeliverWebhooksAsync(this OrvanoAppFactory host, string owner, TimeProvider? clock = null)
     {
         await host.Relay().RelayOnceAsync(Cancel);
         ConsumerRound round;
@@ -50,7 +53,7 @@ internal static class WebhookTestSupport
         for (var pass = 0; pass < 200; pass++)
         {
             var due = await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind LIKE 'webhooks.%' AND state = 'queued' AND run_at <= $1",
-                Cancel, DateTimeOffset.UtcNow.AddSeconds(1));
+                Cancel, clock is null ? DateTimeOffset.UtcNow.AddSeconds(1) : clock.GetUtcNow());
             if (due == 0)
             {
                 return;
@@ -61,6 +64,14 @@ internal static class WebhookTestSupport
 
         throw new Xunit.Sdk.XunitException("Webhook jobs were still due after 200 rounds.");
     }
+
+    /// <summary>The webhook's attempt rows as <c>number trigger status error response_status</c>, oldest message and try first.</summary>
+    public static Task<List<string>> AttemptsAsync(string owner, string project) =>
+        ColumnAsync(owner, """
+            SELECT a.number || ' ' || a.trigger || ' ' || a.status || ' ' || coalesce(a.error, '-') || ' ' || coalesce(a.response_status::text, '-')
+            FROM webhooks.attempts a JOIN webhooks.messages m ON m.id = a.message_id
+            WHERE a.project_id = $1 ORDER BY m.created_at, m.id, a.number
+            """, Cancel, Orvano.Wire.Ids.ProjectId.Parse(project, null).Value);
 
     /// <summary>The Standard Webhooks signature a receiver computes with <paramref name="secret"/> (<c>whsec_…</c>).</summary>
     public static string Sign(string secret, string id, string timestamp, byte[] body)
@@ -105,7 +116,11 @@ public sealed class WebhookReceiver : IAsyncDisposable
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
-    private readonly ConcurrentQueue<(int Status, string? Location, TimeSpan Delay, int HeaderBytes)> _script = new();
+    private readonly ConcurrentQueue<Answer> _script = new();
+
+    private sealed record Answer(int Status, string? Location, TimeSpan Delay, int HeaderBytes, byte[]? Body, IReadOnlyList<(string Name, string Value)>? Headers);
+
+    private int _inFlight;
 
     public WebhookReceiver(IPAddress? address = null)
     {
@@ -129,8 +144,12 @@ public sealed class WebhookReceiver : IAsyncDisposable
     /// Answers the next request with <paramref name="status"/>, after <paramref name="delay"/>, with
     /// <paramref name="headerBytes"/> bytes of extra answer headers (a header flood, AC-15).
     /// </summary>
-    public void Next(int status, string? location = null, TimeSpan? delay = null, int headerBytes = 0) =>
-        _script.Enqueue((status, location, delay ?? TimeSpan.Zero, headerBytes));
+    public void Next(int status, string? location = null, TimeSpan? delay = null, int headerBytes = 0, byte[]? body = null,
+        IReadOnlyList<(string Name, string Value)>? headers = null) =>
+        _script.Enqueue(new Answer(status, location, delay ?? TimeSpan.Zero, headerBytes, body, headers));
+
+    /// <summary>The most requests this receiver held open at once (spec 0058, AC-4).</summary>
+    public int MostInFlight { get; private set; }
 
     public async ValueTask DisposeAsync()
     {
@@ -190,11 +209,24 @@ public sealed class WebhookReceiver : IAsyncDisposable
             var body = new byte[length];
             await stream.ReadExactlyAsync(body, _stop.Token);
             Requests.Enqueue(new ReceivedRequest(lines[0], headers, body));
-
-            var (status, location, delay, headerBytes) = _script.TryDequeue(out var scripted) ? scripted : (200, null, TimeSpan.Zero, 0);
-            if (delay > TimeSpan.Zero)
+            var open = Interlocked.Increment(ref _inFlight);
+            lock (_script)
             {
-                await Task.Delay(delay, _stop.Token);
+                MostInFlight = Math.Max(MostInFlight, open);
+            }
+
+            var answer = _script.TryDequeue(out var scripted) ? scripted : new Answer(200, null, TimeSpan.Zero, 0, null, null);
+            var (status, location, delay, headerBytes) = (answer.Status, answer.Location, answer.Delay, answer.HeaderBytes);
+            try
+            {
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, _stop.Token);
+                }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _inFlight);
             }
 
             var flood = new StringBuilder();
@@ -203,8 +235,15 @@ public sealed class WebhookReceiver : IAsyncDisposable
                 flood.Append(System.Globalization.CultureInfo.InvariantCulture, $"X-Flood-{i}: {new string('a', 1000)}\r\n");
             }
 
-            var answer = $"HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n{(location is null ? "" : $"Location: {location}\r\n")}{flood}\r\nok";
-            await stream.WriteAsync(Encoding.ASCII.GetBytes(answer), _stop.Token);
+            foreach (var (name, value) in answer.Headers ?? [])
+            {
+                flood.Append(System.Globalization.CultureInfo.InvariantCulture, $"{name}: {value}\r\n");
+            }
+
+            var content = answer.Body ?? "ok"u8.ToArray();
+            var top = $"HTTP/1.1 {status} X\r\nContent-Length: {content.Length}\r\nConnection: close\r\n{(location is null ? "" : $"Location: {location}\r\n")}{flood}\r\n";
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(top), _stop.Token);
+            await stream.WriteAsync(content, _stop.Token);
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
         {
