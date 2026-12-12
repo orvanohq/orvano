@@ -210,11 +210,36 @@ internal sealed record WebhookBody(
     DateTimeOffset? PreviousSecretExpiresAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    WebhookDeliveryBody? LastDelivery);
+    WebhookDeliveryBody? LastDelivery,
+    string? DisabledReason = null);
 
 internal sealed record WebhookPage(IReadOnlyList<WebhookBody> Data, string? NextCursor);
 
 internal sealed record WebhookListResult(ProjectRef Project, IReadOnlyList<WebhookBody> Data);
+
+// Spec 0058: a webhook's message log, replay and the test send.
+internal sealed record WebhookMessageBody(
+    string Id,
+    string WebhookId,
+    string EventId,
+    string EventType,
+    bool Test,
+    string Status,
+    int AttemptCount,
+    DateTimeOffset? NextAttemptAt,
+    int? ResponseStatus,
+    string? Error,
+    int? DurationMs,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt);
+
+internal sealed record WebhookMessagePage(IReadOnlyList<WebhookMessageBody> Data, string? NextCursor);
+
+internal sealed record WebhookMessageListResult(ProjectRef Project, string WebhookId, IReadOnlyList<WebhookMessageBody> Data, bool More);
+
+internal sealed record WebhookMessageResult(ProjectRef Project, WebhookMessageBody Message);
+
+internal sealed record WebhookActionRequest;
 
 internal sealed record RoomRuleDeleteResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
@@ -362,6 +387,10 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(RoomRuleDeleteResult))]
 [JsonSerializable(typeof(WebhookPage))]
 [JsonSerializable(typeof(WebhookListResult))]
+[JsonSerializable(typeof(WebhookMessagePage))]
+[JsonSerializable(typeof(WebhookMessageListResult))]
+[JsonSerializable(typeof(WebhookMessageResult))]
+[JsonSerializable(typeof(WebhookActionRequest))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>
