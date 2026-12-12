@@ -361,9 +361,10 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
             .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName)
             .Order(StringComparer.Ordinal);
         Assert.Equal(["approval.get", "approval.list", "bucket.create", "bucket.get", "bucket.list", "bucket.update", "bucket_file.delete", "bucket_file.download", "bucket_file.get", "bucket_file.list", "bucket_file.replace", "bucket_file.sign_url", "bucket_file.update", "bucket_file.upload", "bucket_upload.append", "bucket_upload.cancel", "bucket_upload.create", "bucket_upload.get", "bucket_upload.head",
-            "function.create", "function.get", "function.list", "function.update", "function_build.cancel", "function_build.create", "function_build.get", "function_build.list", "function_build.logs", "function_runtime.list",
+            "function.create", "function.deploy", "function.get", "function.list", "function.update", "function_build.cancel", "function_build.create", "function_build.get", "function_build.list", "function_build.logs",
+            "function_deployment.activate", "function_deployment.create", "function_deployment.get", "function_deployment.list", "function_runtime.list",
             "migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "realtime_stats.get", "room_rule.create", "room_rule.delete", "room_rule.get", "room_rule.list", "room_rule.update",
-            "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",
+            "schema.get", "schema.stats", "schema.types", "secret.list", "secret.set", "table.get", "table.plan_rules",
             "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update",
             "webhook.create", "webhook.delete", "webhook.get", "webhook.list", "webhook.recover", "webhook.rotate_secret", "webhook.send_test", "webhook.update", "webhook_event_type.list",
             "webhook_message.get", "webhook_message.list", "webhook_message.replay"], marked);

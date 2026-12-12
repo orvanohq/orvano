@@ -80,9 +80,10 @@ public sealed class McpUnitTests
     public void The_committed_contract_gives_the_pinned_tools_with_closed_inlined_input_schemas()
     {
         var tools = McpTools.FromContract(Committed());
-        Assert.Equal(["apply_migration", "create_bucket", "create_function", "create_room_rule", "delete_room_rule", "describe_schema", "generate_types", "get_function_build_logs", "get_project_overview", "get_realtime_stats",
-            "insert_rows", "list_buckets", "list_files", "list_function_builds", "list_function_runtimes", "list_functions", "list_pending_approvals", "list_room_rules", "list_webhook_messages", "list_webhooks", "plan_migration",
-            "query_rows", "replay_webhook_message", "send_test_webhook", "set_table_permissions", "update_room_rule"],
+        Assert.Equal(["activate_function_deployment", "apply_migration", "create_bucket", "create_function", "create_room_rule", "delete_room_rule", "deploy_function", "describe_schema",
+            "generate_types", "get_function_build_logs", "get_project_overview", "get_realtime_stats", "insert_rows", "list_buckets", "list_files", "list_function_builds",
+            "list_function_deployments", "list_function_runtimes", "list_functions", "list_pending_approvals", "list_room_rules", "list_secrets", "list_webhook_messages", "list_webhooks", "plan_migration",
+            "query_rows", "replay_webhook_message", "send_test_webhook", "set_secret", "set_table_permissions", "update_room_rule"],
             tools.Select(t => t.Name));
         foreach (var tool in tools)
         {
@@ -91,6 +92,10 @@ public sealed class McpUnitTests
             Assert.Equal(tool.Method == "GET", tool.ReadOnly);
             Assert.Equal(!tool.ReadOnly, tool.DryRun);
         }
+
+        // Spec 0060: set_secret replaces a value, so it is destructive; deploy_function is not.
+        Assert.True(tools.Single(t => t.Name == "set_secret").Destructive);
+        Assert.False(tools.Single(t => t.Name == "deploy_function").Destructive);
 
         var apply = tools.Single(t => t.Name == "apply_migration");
         Assert.True(apply.Destructive);
