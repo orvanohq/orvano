@@ -363,7 +363,8 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
             "migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "realtime_stats.get", "room_rule.create", "room_rule.delete", "room_rule.get", "room_rule.list", "room_rule.update",
             "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",
             "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update",
-            "webhook.create", "webhook.delete", "webhook.get", "webhook.list", "webhook.rotate_secret", "webhook.update", "webhook_event_type.list"], marked);
+            "webhook.create", "webhook.delete", "webhook.get", "webhook.list", "webhook.recover", "webhook.rotate_secret", "webhook.send_test", "webhook.update", "webhook_event_type.list",
+            "webhook_message.get", "webhook_message.list", "webhook_message.replay"], marked);
     }
 
     [Fact]
