@@ -206,6 +206,13 @@ public static class ContractCases
             ["agent_token.get_current"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Get, "/v1/agent_token", token), ct),
             ["agent_token.revoke_current"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Delete, "/v1/agent_token", token), ct),
             ["agent_token.list_audit_events"] = async (c, ct) => await AgentTokenCaseAsync(c, (_, _, _, token) => AgentTestSupport.AsAgent(HttpMethod.Get, "/v1/agent_token/audit_events", token), ct),
+            ["approval.list"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/approvals?status=all", admin, project), ct),
+            ["approval.count_pending"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/approvals/count", admin, project), ct),
+            ["approval.get"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/approvals/{id}", admin, project), ct),
+            ["approval.approve"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, id) =>
+                ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/approvals/{id}/approve", admin, project, new { note = "Fine." }), ct),
+            ["approval.reject"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, id) =>
+                ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/approvals/{id}/reject", admin, project, new { note = "Not now." }), ct),
             // Spec 0016: users, end user sessions and signing keys.
             ["user.create"] = async (c, ct) =>
             {
@@ -1014,6 +1021,22 @@ public static class ContractCases
         var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
         var (body, token) = await c.Client.IssueAgentTokenAsync(admin, project, ct);
         return await c.Client.SendAsync(request(admin, project, body.GetProperty("id").GetString()!, token), ct);
+    }
+
+    private static readonly string[] DroppedTitle = ["posts.title"];
+
+    // A project whose agent's drop waits on a pending approval (spec 0061).
+    private static async Task<HttpResponseMessage> ApprovalCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+        await c.Client.MigrateAsync(admin, project, DbTestSupport.CreateTable("posts"), DbTestSupport.AddColumn("posts", "title", "text"));
+        var (_, token) = await c.Client.IssueAgentTokenAsync(admin, project, ct, scopes: ["database.read", "database.write"]);
+        var plan = await JsonAsync(await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, "/v1/db/migrations", token,
+            json: new { operations = new[] { DbTestSupport.Op("drop_column", "posts", new { column = "title" }) } }), ct), HttpStatusCode.Created, ct);
+        var waits = await JsonAsync(await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, $"/v1/db/migrations/{plan.GetProperty("id").GetString()}/apply", token,
+            json: new { confirm = DroppedTitle, reason = "The title is unused." }), ct), HttpStatusCode.OK, ct);
+        return await c.Client.SendAsync(request(admin, project, waits.GetProperty("pending_approval").GetProperty("id").GetString()!), ct);
     }
 
     private static async Task<HttpResponseMessage> ApiKeyCaseAsync(ContractCaseContext c, HttpMethod method, string path, object? json, CancellationToken ct)

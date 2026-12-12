@@ -157,17 +157,17 @@ internal static class ApprovalEndpoints
 
     private static Task<Results<Ok<ApprovalBody>, ProblemResult>> ApproveAsync(
         [FromRoute(Name = "approval_id")] ApprovalId approvalId,
-        DecideApprovalRequest? request,
+        DecideApprovalRequest request,
         ApprovalDecisions decisions,
         CancellationToken cancellationToken) =>
-        decisions.DecideAsync(approvalId, approve: true, request?.Note, cancellationToken);
+        decisions.DecideAsync(approvalId, approve: true, request.Note, cancellationToken);
 
     private static Task<Results<Ok<ApprovalBody>, ProblemResult>> RejectAsync(
         [FromRoute(Name = "approval_id")] ApprovalId approvalId,
-        DecideApprovalRequest? request,
+        DecideApprovalRequest request,
         ApprovalDecisions decisions,
         CancellationToken cancellationToken) =>
-        decisions.DecideAsync(approvalId, approve: false, request?.Note, cancellationToken);
+        decisions.DecideAsync(approvalId, approve: false, request.Note, cancellationToken);
 
     /// <summary>The agent tokens still on record for a page of approvals, read in the caller's transaction.</summary>
     internal static async Task<IReadOnlyDictionary<AgentTokenId, AgentToken>> TokensAsync(AiDbContext db, IReadOnlyCollection<Approval> approvals, CancellationToken cancellationToken)

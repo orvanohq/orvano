@@ -50,7 +50,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(
             [
-                "ai.agent_tokens:DELETE,INSERT,SELECT,UPDATE",
+                "ai.agent_tokens:DELETE,INSERT,SELECT,UPDATE", "ai.approvals:DELETE,INSERT,SELECT,UPDATE",
                 "auth.account_password_resets:DELETE,INSERT,SELECT,UPDATE", "auth.account_sessions:DELETE,INSERT,SELECT,UPDATE", "auth.accounts:DELETE,INSERT,SELECT,UPDATE", "auth.cli_logins:DELETE,INSERT,SELECT,UPDATE", "auth.email_tokens:DELETE,INSERT,SELECT,UPDATE", "auth.instance:DELETE,INSERT,SELECT,UPDATE", "auth.invitations:DELETE,INSERT,SELECT,UPDATE", "auth.oauth_flows:DELETE,INSERT,SELECT,UPDATE", "auth.oauth_providers:DELETE,INSERT,SELECT,UPDATE", "auth.security_settings:DELETE,INSERT,SELECT,UPDATE", "auth.sign_in_failures:DELETE,INSERT,SELECT,UPDATE", "auth.sign_in_methods:DELETE,INSERT,SELECT,UPDATE", "auth.sign_in_tokens:DELETE,INSERT,SELECT,UPDATE", "auth.signing_keys:DELETE,INSERT,SELECT,UPDATE", "auth.used_id_tokens:DELETE,INSERT,SELECT,UPDATE", "auth.user_identities:DELETE,INSERT,SELECT,UPDATE", "auth.user_sessions:DELETE,INSERT,SELECT,UPDATE", "auth.user_sign_in_failures:DELETE,INSERT,SELECT,UPDATE", "auth.users:DELETE,INSERT,SELECT,UPDATE",
                 "core.audit_events:INSERT,SELECT", "core.data_keys:DELETE,INSERT,SELECT,UPDATE", "core.dead_events:DELETE,INSERT,SELECT,UPDATE", "core.event_cursors:DELETE,INSERT,SELECT,UPDATE",
                 "core.event_log_state:SELECT", "core.events:SELECT", "core.idempotency_keys:DELETE,INSERT,SELECT,UPDATE",

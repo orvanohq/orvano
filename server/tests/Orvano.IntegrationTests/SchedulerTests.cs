@@ -36,6 +36,7 @@ public sealed class SchedulerTests(PostgresFixture postgres) : IClassFixture<Pos
 
         Assert.Equal(
             ["ai.agent_tokens.trim|code|50 3 * * *|UTC|ai.agent_tokens.trim|{}|true|2026-11-30 03:50:00+00",
+             "ai.approvals.trim|code|55 3 * * *|UTC|ai.approvals.trim|{}|true|2026-11-30 03:55:00+00",
              "audit.trim|code|23 * * * *|UTC|audit.trim|{}|true|2026-11-29 12:23:00+00",
              "auth.sessions.trim|code|30 3 * * *|UTC|auth.sessions.trim|{}|true|2026-11-30 03:30:00+00",
              "auth.signing_keys.trim|code|7 * * * *|UTC|auth.signing_keys.trim|{}|true|2026-11-29 12:07:00+00",

@@ -363,6 +363,108 @@ events:
         - "rolled_to_id"
         - "expires_at"
       additionalProperties: false
+  - type: "approval.approved"
+    summary: "A person approved an agent's change"
+    description: "Sent when a developer or admin approves an agent's change and it ran, once, as that person."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        approval_id:
+          type: "string"
+          pattern: "^apr_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target_id:
+          type: "string"
+        agent_token_id:
+          type: "string"
+          pattern: "^agt_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "approval_id"
+        - "kind"
+        - "target_id"
+        - "agent_token_id"
+      additionalProperties: false
+  - type: "approval.rejected"
+    summary: "A person rejected an agent's change"
+    description: "Sent when a developer or admin rejects an agent's change. Nothing ran."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        approval_id:
+          type: "string"
+          pattern: "^apr_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target_id:
+          type: "string"
+        agent_token_id:
+          type: "string"
+          pattern: "^agt_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "approval_id"
+        - "kind"
+        - "target_id"
+        - "agent_token_id"
+      additionalProperties: false
+  - type: "approval.requested"
+    summary: "An agent asked a person to approve a change"
+    description: "Sent when an agent's change that drops data or changes permission rules waits for a person instead of running."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        approval_id:
+          type: "string"
+          pattern: "^apr_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target_id:
+          type: "string"
+        agent_token_id:
+          type: "string"
+          pattern: "^agt_[0-9a-hjkmnp-tv-z]{26}$"
+        title:
+          type: "string"
+        expires_at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "approval_id"
+        - "kind"
+        - "target_id"
+        - "agent_token_id"
+        - "title"
+        - "expires_at"
+      additionalProperties: false
+  - type: "approval.voided"
+    summary: "An agent's change can no longer run"
+    description: "Sent when a pending approval is voided because its plan changed, went stale or was applied, or the agent lost its token, its issuer or its scope. Nothing ran."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        approval_id:
+          type: "string"
+          pattern: "^apr_[0-9a-hjkmnp-tv-z]{26}$"
+        kind:
+          type: "string"
+        target_id:
+          type: "string"
+        agent_token_id:
+          type: "string"
+          pattern: "^agt_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type: "string"
+      required:
+        - "approval_id"
+        - "kind"
+        - "target_id"
+        - "agent_token_id"
+        - "reason"
+      additionalProperties: false
   - type: "audit_log.trimmed"
     summary: "Old audit events were removed"
     description: "Written each time the retention trim removes audit events older than the configured retention."
@@ -1357,6 +1459,8 @@ events:
           type: "array"
           items:
             type: "string"
+        approval_id:
+          default: null
       required:
         - "migration_id"
         - "version"

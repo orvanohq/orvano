@@ -58,8 +58,8 @@ Spec [0061](../specs/0061-approval-queue/index.md). Today only migrations reach 
 - [x] Design it (spec): `/architect approval queue`
 - [ ] Build it: `/develop approval queue`
   - [x] The thread: `apr_` IDs, `ai.approvals`, an agent's drop waits, a person lists and approves, the audit log shows both (AC-1, AC-3, AC-4, AC-7, AC-21)
-  - [ ] Exactly once and never stale: locks, stale and changed plans, the agent's live cap, failures that stay pending, get, count, reject, limits, dry runs, access (AC-2, AC-5, AC-6, AC-8 to AC-14)
-  - [ ] Lifecycle and MCP: recheck consumer and job with the heal step, trim, forget project, `list_pending_approvals` and hints (AC-15 to AC-17)
+  - [x] Exactly once and never stale: locks, stale and changed plans, the agent's live cap, failures that stay pending, get, count, reject, limits, dry runs, access (AC-2, AC-5, AC-6, AC-8 to AC-14)
+  - [x] Lifecycle and MCP: recheck consumer and job with the heal step, trim, forget project, `list_pending_approvals` and hints (AC-15 to AC-17)
   - [ ] Surfaces: contract and SDKs, console page and badge, CLI exit 10 (AC-18 to AC-20, AC-22)
   - [ ] Close: docs page and sample, metrics, amendments (AC-22)
 - [ ] Verify it: `/check verify approval queue`

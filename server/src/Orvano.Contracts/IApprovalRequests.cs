@@ -85,8 +85,9 @@ public interface IApprovalTarget
     /// <param name="projectId">The project.</param>
     /// <param name="targetId">The target's ID.</param>
     /// <param name="digest">The digest recorded at request time.</param>
+    /// <param name="approvalId">The approval asking: a target that already ran under it answers <see cref="ApprovalTargetCheck.RanUnder"/>.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    Task<ApprovalTargetCheck> CheckAsync(ProjectId projectId, Guid targetId, byte[] digest, CancellationToken cancellationToken);
+    Task<ApprovalTargetCheck> CheckAsync(ProjectId projectId, Guid targetId, byte[] digest, ApprovalId approvalId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Runs the target once, in its own transaction, as the current request's caller (the approving person), checking it
@@ -113,6 +114,23 @@ public sealed record ApprovalTargetCheck(string? VoidReason, string? Detail)
 {
     /// <summary>The target can still run.</summary>
     public static ApprovalTargetCheck Runnable { get; } = new(null, null);
+
+    /// <summary>
+    /// Whether the target already ran under the asking approval (its change committed, the approval's own commit did not):
+    /// the approval is healed to approved with <see cref="RanBy"/> and <see cref="RanAt"/>, never voided.
+    /// </summary>
+    public bool Ran { get; init; }
+
+    /// <summary>The person whose approve ran it, when <see cref="Ran"/>.</summary>
+    public AccountId? RanBy { get; init; }
+
+    /// <summary>When it ran, when <see cref="Ran"/>.</summary>
+    public DateTimeOffset? RanAt { get; init; }
+
+    /// <summary>The target already ran under the asking approval, by <paramref name="by"/> at <paramref name="at"/>.</summary>
+    /// <param name="by">The approving person, or <see langword="null"/> when the run did not record one.</param>
+    /// <param name="at">When it ran.</param>
+    public static ApprovalTargetCheck RanUnder(AccountId? by, DateTimeOffset at) => new(null, null) { Ran = true, RanBy = by, RanAt = at };
 }
 
 /// <summary>The outcome of <see cref="IApprovalTarget.RunAsync"/>: exactly one of ran, void or refused.</summary>

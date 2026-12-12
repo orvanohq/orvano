@@ -6,6 +6,7 @@ import { AccountEmailService } from "./services/account-email.ts";
 import { AccountService } from "./services/account.ts";
 import { AgentTokenService } from "./services/agent-token.ts";
 import { ApiKeyService } from "./services/api-key.ts";
+import { ApprovalService } from "./services/approval.ts";
 import { AuditEventsService } from "./services/audit-events.ts";
 import { AuthTemplateService } from "./services/auth-template.ts";
 import { AuthUserService } from "./services/auth-user.ts";
@@ -47,6 +48,7 @@ export * from "./services/account-email.ts";
 export * from "./services/account.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
+export * from "./services/approval.ts";
 export * from "./services/audit-events.ts";
 export * from "./services/auth-template.ts";
 export * from "./services/auth-user.ts";
@@ -92,6 +94,7 @@ export type ManagementServices = {
   readonly cliLogin: CliLoginService;
   readonly agentToken: AgentTokenService;
   readonly apiKey: ApiKeyService;
+  readonly approval: ApprovalService;
   readonly auditEvents: AuditEventsService;
   readonly securitySettings: SecuritySettingsService;
   readonly signInMethods: SignInMethodsService;
@@ -137,6 +140,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     cliLogin: new CliLoginService(transport),
     agentToken: new AgentTokenService(transport),
     apiKey: new ApiKeyService(transport),
+    approval: new ApprovalService(transport),
     auditEvents: new AuditEventsService(transport),
     securitySettings: new SecuritySettingsService(transport),
     signInMethods: new SignInMethodsService(transport),
