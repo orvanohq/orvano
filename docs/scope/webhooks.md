@@ -18,10 +18,21 @@ Spec [0057](../specs/0057-webhook-endpoints-signed-delivery/index.md)
 - [x] Verify it: `/check verify webhook endpoints & signed delivery`
 - [x] Test it: `/test webhook endpoints & signed delivery`
 
-### 63. Webhook retries, log & replay · needs a decision
-What happens when the other side is down, and how you see and repair it.
+### 63. Webhook retries, log & replay · in-progress · Beta
+What happens when the other side is down, and how you see and repair it. Outbound traffic to tenant URLs, so it keeps the stricter tier (SSRF on every retry and replay, secrets in the log, log size and retention).
 **Done when:** failed deliveries retry with exponential backoff for up to 24 hours; after repeated failures the webhook turns itself off and the instance admin gets an email; the delivery log keeps request, response and latency for 7 days; replay and send test event work from the API and the console.
-- [ ] Design it (spec): `/architect webhook retries, log & replay`
+Spec [0058](../specs/0058-webhook-retries-log-replay/index.md)
+- [x] Design it (spec): `/architect webhook retries, log & replay`
+- [ ] Build it: `/develop webhook retries, log & replay`
+  - [ ] The thread: schema, the lane with lease and drain, the retry table, attempt rows, the consumer (AC-1 to AC-4)
+  - [ ] The log record, redaction, withheld answers, trim, overdue and the sweep (AC-5 to AC-8)
+  - [ ] Reading the log and the webhook body's new fields (AC-9, AC-15)
+  - [ ] Replay, recover, send test and the update rule (AC-10 to AC-12, AC-15)
+  - [ ] Auto off and the admin email (AC-13, AC-14)
+  - [ ] Access, agents, MCP, metrics, contract, SDK and CLI (AC-16, AC-17, AC-19, AC-21, AC-22)
+  - [ ] Console deliveries view and docs (AC-18, AC-20)
+- [ ] Verify it: `/check verify webhook retries, log & replay`
+- [ ] Test it: `/test webhook retries, log & replay`
 
 ## Deferred
 - **Filter expressions**: conditions on the event payload
