@@ -103,6 +103,9 @@ public sealed class FunctionRuntimeTests(SandboxEnvironment sandbox)
         Assert.True(started, "the executor sent no started line");
         Assert.True(result is { Status: "succeeded", ImageId: not null }, $"{runtime.Id} {buildId} build: {result.Reason} {result.ExitCode}{Environment.NewLine}{string.Join(Environment.NewLine, lines)}");
         Assert.StartsWith("sha256:", result.BaseImageId, StringComparison.Ordinal);
+
+        // A starter's log holds the build's own steps, not the toolchain's noise about the sandbox (spec 0055, AC-3).
+        Assert.DoesNotContain(lines, l => l.Contains("UNDICI-EHPA", StringComparison.Ordinal) || l.Contains("verifying workloads", StringComparison.Ordinal));
         return result.ImageId!;
     }
 

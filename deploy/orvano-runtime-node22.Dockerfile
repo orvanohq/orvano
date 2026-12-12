@@ -11,9 +11,11 @@ LABEL org.opencontainers.image.title="orvano-runtime-node22" \
       org.opencontainers.image.version="${VERSION}" \
       dev.orvano.runtime="node22"
 
-# Only run time variables: HOME on the one writable folder, and fetch plus node:http(s) through HTTP(S)_PROXY.
+# Only run time variables: HOME on the one writable folder, and fetch plus node:http(s) through HTTP(S)_PROXY, without
+# the experimental warning Node prints for that on every start (it would fill each build log and every run's output).
 ENV HOME=/tmp \
-    NODE_USE_ENV_PROXY=1
+    NODE_USE_ENV_PROXY=1 \
+    NODE_OPTIONS=--disable-warning=UNDICI-EHPA
 
 COPY --chmod=755 runtimes/node22/bin/ /opt/orvano/bin/
 COPY --chmod=755 runtimes/node22/shim/ /opt/orvano/shim/

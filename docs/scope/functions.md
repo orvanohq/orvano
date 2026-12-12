@@ -28,7 +28,7 @@ Spec [0055](../specs/0055-function-runtimes-builds/index.md)
   - [x] The Dart and .NET runtimes, and the security suites: hostile archives and builds, secrets, cache isolation, pinning, log scans (AC-2 to AC-4, AC-6, AC-10 to AC-12, AC-18)
   - [x] Surfaces and close: marks, MCP tools, contract and SDKs, CLI, Compose, AppHost, release, smoke test, metrics, docs (AC-15, AC-17 to AC-19)
 - [x] Verify it: `/check verify function runtimes & builds`
-- [ ] Test it: `/test function runtimes & builds` (Beta: hostile build scripts, resource and time limits, build cache isolation, secrets not leaking into logs or images, runtime version pinning)
+- [x] Test it: `/test function runtimes & builds` (Beta: hostile build scripts, resource and time limits, build cache isolation, secrets not leaking into logs or images, runtime version pinning)
 
 ### 56. Function deployments & secrets · needs a decision
 Deploy a function, keep every version, and give it its secrets and limits.

@@ -126,6 +126,9 @@ public sealed class FunctionBuildSecurityTests(SandboxEnvironment sandbox)
             Assert.True(aResult.Status == "succeeded", $"{aResult.Reason} {aResult.ExitCode}\n{log}");
             Assert.Contains("hostile done", log, StringComparison.Ordinal);
 
+            // The detached background process did not outlive the build: no container of it is left.
+            Assert.Empty(await DockerCli.ListAsync("container", $"name=orvano-sb-{SandboxEnvironment.ExtraInstance}-b-hostile"));
+
             // AC-10, AC-11: nothing past the wall answers.
             foreach (var label in new[] { "direct postgres", "direct gateway docker", "direct orvano" })
             {
@@ -225,7 +228,28 @@ public sealed class FunctionBuildSecurityTests(SandboxEnvironment sandbox)
 
             // Time.
             var watch = Stopwatch.StartNew();
-            var slow = await BuildAsync(client, project, "slow", Source("setTimeout(() => {}, 3_600_000);"), Limits(timeoutMs: 20_000));
+            var slowBuild = BuildAsync(client, project, "slow", Source("setTimeout(() => {}, 3_600_000);"), Limits(memoryMb: 512, timeoutMs: 20_000));
+
+            // While it sleeps, the container carries the limits: memory with no swap, one core and the build pids limit.
+            var name = $"orvano-sb-{SandboxEnvironment.ExtraInstance}-b-slow";
+            string? inspect = null;
+            for (var i = 0; i < 60 && inspect is null; i++)
+            {
+                var (exit, output, _) = await DockerCli.RunAsync("container", "inspect", name);
+                inspect = exit == 0 ? output : null;
+                if (inspect is null)
+                {
+                    await Task.Delay(250, Cancel);
+                }
+            }
+
+            Assert.NotNull(inspect);
+            var host = JsonDocument.Parse(inspect).RootElement[0].GetProperty("HostConfig");
+            Assert.Equal(512L * 1024 * 1024, host.GetProperty("Memory").GetInt64());
+            Assert.Equal(512L * 1024 * 1024, host.GetProperty("MemorySwap").GetInt64());
+            Assert.Equal(1_000_000_000L, host.GetProperty("NanoCpus").GetInt64());
+            Assert.Equal(128L, host.GetProperty("PidsLimit").GetInt64());
+            var slow = await slowBuild;
             Assert.Equal(FunctionBuildFailures.Timeout, slow.Result.Reason);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(90), $"the timeout took {watch.Elapsed}");
 
