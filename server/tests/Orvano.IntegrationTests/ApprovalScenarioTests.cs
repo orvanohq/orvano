@@ -226,6 +226,35 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(mine, Assert.Single(rest.GetProperty("data").EnumerateArray()).GetProperty("id").GetString());
     }
 
+    // covers: AC-1, AC-3
+    [Fact]
+    public async Task A_rules_change_from_an_agent_without_admin_waits_and_runs_when_a_person_approves()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var (project, agent) = await ProjectWithAgentAsync(client, admin);
+
+        var rules = await PlanAsAgentAsync(client, agent, SetRules("notes", read: ["users"]));
+        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{rules}/apply", agent, json: new { confirm = Array.Empty<string>() }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        Assert.Equal("planned", waits.GetProperty("status").GetString());
+        var approval = waits.GetProperty("pending_approval").GetProperty("id").GetString()!;
+
+        var seen = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/approvals/{approval}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("Change permission rules of notes", seen.GetProperty("title").GetString());
+        var preview = seen.GetProperty("preview");
+        Assert.True(preview.GetProperty("changes_rules").GetBoolean());
+        Assert.False(preview.GetProperty("destructive").GetBoolean());
+        Assert.Equal(["notes"], preview.GetProperty("affects").EnumerateArray().Select(a => a.GetString()));
+        var table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/notes", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(["any"], table.GetProperty("rules").GetProperty("read").EnumerateArray().Select(a => a.GetString()));
+
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{approval}/approve", admin, project, new { }), Cancel), HttpStatusCode.OK, Cancel);
+        table = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/db/tables/notes", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(["users"], table.GetProperty("rules").GetProperty("read").EnumerateArray().Select(a => a.GetString()));
+    }
+
     // covers: AC-22 (the approval metrics)
     [Fact]
     public async Task Requests_decisions_and_voids_are_counted_and_dry_runs_are_not()
