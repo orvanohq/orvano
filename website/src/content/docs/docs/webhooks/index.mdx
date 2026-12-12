@@ -1,0 +1,108 @@
+---
+title: Webhooks
+description: Send a project's events to your own HTTPS endpoint, signed in the Standard Webhooks format, with an ID you can use to apply each one once.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A **webhook** sends your project's events to an HTTPS address you own. You register an endpoint with a URL and a list of event patterns, such as `db.posts.*`. When an event of the project matches, Orvano stores one message for that endpoint and posts it, signed, in the [Standard Webhooks](https://www.standardwebhooks.com/) format. Your server checks the signature, then acts.
+
+An event only ever reaches the endpoints of its own project, and only endpoints that existed and were on when the event happened.
+
+## Create an endpoint
+
+In the console, open **Webhooks** in your project, choose **Add webhook**, enter the URL, pick the events and save. The secret shows once: copy it into your server's settings then.
+
+Over the API, a developer (or an agent token with `webhooks.write` and `admin`) sends:
+
+```http
+POST /v1/webhooks
+Orvano-Project: prj_...
+Content-Type: application/json
+
+{ "url": "https://api.example.com/orvano", "events": ["db.posts.*", "user.created"], "description": "Posts and sign ups" }
+```
+
+The answer is `201` with the webhook and its `secret` (`whsec_` and 32 random bytes in base64). No later read shows it again. `GET /v1/webhooks` lists them, `PATCH /v1/webhooks/{webhook_id}` changes the URL, events, description or `enabled`, and `DELETE` removes one with its messages. A project holds at most 20 webhooks by default.
+
+From the CLI, `orvano webhooks list` shows them with each one's last delivery.
+
+## Patterns
+
+Each entry in `events` matches an event's `type` or its `topic`:
+
+| Pattern                   | Matches                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `*`                       | every event you can receive                                                     |
+| `user.created`            | that one type                                                                   |
+| `user.*`                  | every type that starts with `user.`                                             |
+| `db.posts.*`              | every row event of the `posts` table (`db.posts.created`, `updated`, `deleted`) |
+| `storage.avatars.created` | new files in the `avatars` bucket                                               |
+
+`GET /v1/webhooks/event_types` lists every type you can receive, with its topic form. Today that is row, file and bucket events, user and user session events, `migration.applied`, and email topic and subscription events. Events about members, keys, agent tokens, settings and webhooks themselves are never sent.
+
+## The body
+
+The body is the same event object a realtime subscriber with a server key gets:
+
+```json
+{
+  "id": "evt_01m9kmzp82fhvr7q1pqnq5p17x",
+  "type": "db.row.created",
+  "topic": "db.posts.created",
+  "occurred_at": "2026-12-11T22:53:35.844300Z",
+  "data": {
+    "table": "posts",
+    "row": { "id": "01a2674f-d8ed-7cfd-960b-eedefccf69ee", "title": "Hello" }
+  }
+}
+```
+
+A body over 256 KiB is cut to the row or file short form and carries `"truncated": true`; fetch the full record from the API when you need it.
+
+## The headers
+
+| Header              | Value                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `webhook-id`        | The message ID, `msg_...`. The same message always carries the same ID.                                |
+| `webhook-timestamp` | When this request was sent, in Unix seconds                                                            |
+| `webhook-signature` | `v1,` and the base64 HMAC SHA256 of `{webhook-id}.{webhook-timestamp}.{body}` under the secret's bytes |
+| `content-type`      | `application/json`                                                                                     |
+| `user-agent`        | `Orvano-Webhooks/1`                                                                                    |
+
+## Verify the signature
+
+Check the signature on the raw body before you parse it, and refuse a timestamp more than five minutes away from your clock. This sample uses `node:crypto` alone and checks the Standard Webhooks test vector when you run it. Any Standard Webhooks library, such as the `standardwebhooks` package, verifies the same headers.
+
+<Sample file="typescript/verify-webhook.ts" />
+
+## Apply each message once
+
+Delivery is at least once: after a crash or a lost lease the same message can arrive again, with the same `webhook-id` and the same bytes. Store the IDs you have handled and skip a repeat. Answer with any `2xx` status within 10 seconds; anything else, a redirect or a timeout marks the message failed. Orvano never follows a redirect.
+
+## Rotate the secret
+
+`POST /v1/webhooks/{webhook_id}/rotate_secret` answers a new `secret`. For a grace period (24 hours unless you send `grace_seconds`, at most 7 days) each request carries two signatures separated by a space, the new one first, so your server can switch to the new secret before the old one stops. Send `{"grace_seconds": 0}` to stop the old secret at once, for example after a leak.
+
+## Addresses Orvano will not call
+
+A webhook reaches only public addresses. Orvano refuses a URL that is not `https`, carries a user name or password, or names `localhost`, an `.internal` or `.local` name, or a private, loopback, link local or reserved IP address, in any spelling (`127.1`, `0x7f.0.0.1`, `[::ffff:127.0.0.1]` and the like). At send time it looks the name up once, refuses the whole request when any address it gets is not public, and connects only to the address it checked, so a DNS answer that changes in between cannot reach your network. Cloud metadata addresses such as `169.254.169.254` are always refused.
+
+## Settings
+
+An operator sets these under `Webhooks:` (environment variables `Webhooks__<Name>`):
+
+| Setting                             | Default          | What it does                                                                                                                                       |
+| ----------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MaxPerProject`                     | 20               | Webhooks per project (1 to 1,000)                                                                                                                  |
+| `Timeout`                           | 10 seconds       | The whole request, connect to answer (1 to 30 seconds)                                                                                             |
+| `MaxBodyBytes`                      | 256 KiB          | Bodies above this are truncated (64 KiB to 1 MiB)                                                                                                  |
+| `RotationGrace`, `MaxRotationGrace` | 24 hours, 7 days | The old secret's grace after a rotation                                                                                                            |
+| `Messages:Retention`                | 7 days           | How long messages are kept (1 to 30 days)                                                                                                          |
+| `MaxPendingPerEndpoint`             | 1,000            | Messages waiting per endpoint; more fail as `backlog`                                                                                              |
+| `AllowHttp`                         | off              | Allows `http` URLs                                                                                                                                 |
+| `AllowPrivateRanges`                | empty            | Comma separated CIDR ranges a webhook may reach anyway, for receivers inside your network. In Compose, set `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES`. |
+
+## Coming next
+
+Each message gets one try today. Retries with backoff, a delivery log you can read, replay, a test event and turning off an endpoint that keeps failing come in a later release.

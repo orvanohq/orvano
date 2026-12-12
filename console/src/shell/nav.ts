@@ -152,7 +152,8 @@ export const serviceNav = {
     title: "Webhooks",
     icon: Webhook,
     route: "/project/webhooks/",
-    description: "Endpoints and delivery history.",
+    description:
+      "Send this project's events to your own HTTPS endpoints, signed with a secret.",
     milestone: "M5",
   },
   email: {

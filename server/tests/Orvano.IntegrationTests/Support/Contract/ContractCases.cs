@@ -571,6 +571,17 @@ public static class ContractCases
             ["topic.list_subscribers"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Get, "/v1/topics/news/subscribers?state=subscribed"), ct),
             ["topic.add_subscriber"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Post, "/v1/topics/news/subscribers", new { user_id = e.Other }), ct),
             ["topic.remove_subscriber"] = async (c, ct) => await EmailCaseAsync(c, e => e.Project.Key(HttpMethod.Delete, $"/v1/topics/news/subscribers/{e.User.UserId}"), ct),
+            // Spec 0057: webhook endpoints.
+            ["webhook.list"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/webhooks", admin, project), ct),
+            ["webhook.create"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/webhooks", admin, project,
+                new { url = "https://hooks.example.com/b?token=t", events = WebhookEvents, description = "Orders", enabled = true }), ct),
+            ["webhook_event_type.list"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/webhooks/event_types", admin, project), ct),
+            ["webhook.get"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/webhooks/{id}", admin, project), ct),
+            ["webhook.update"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Patch, $"/v1/webhooks/{id}", admin, project,
+                new { enabled = false, description = (string?)null }), ct),
+            ["webhook.delete"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/webhooks/{id}", admin, project), ct),
+            ["webhook.rotate_secret"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/webhooks/{id}/rotate_secret", admin, project,
+                new { grace_seconds = 600 }), ct),
             ["email_topic.list"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/topics", e.Admin, e.Project.Id), ct),
             ["email_topic.create"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/email/topics", e.Admin, e.Project.Id,
                 new { key = "offers", name = "Offers", description = "Deals now and then." }), ct),
@@ -710,7 +721,18 @@ public static class ContractCases
 
     private static readonly string[] RoomUsers = ["users"];
 
+    private static readonly string[] WebhookEvents = ["user.created"];
+
     /// <summary>A project with the room rule <c>chat</c>, then the case's call as the admin (spec 0044).</summary>
+    private static async Task<HttpResponseMessage> WebhookCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Hooked", ct);
+        var created = await AuthTestSupport.JsonAsync(await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/webhooks", admin, project,
+            new { url = "https://hooks.example.com/a", events = WebhookEvents }), ct), HttpStatusCode.Created, ct);
+        return await c.Client.SendAsync(request(admin, project, created.GetProperty("id").GetString()!), ct);
+    }
+
     private static async Task<HttpResponseMessage> RoomRuleCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct)
     {
         var admin = await c.AdminAsync(ct);

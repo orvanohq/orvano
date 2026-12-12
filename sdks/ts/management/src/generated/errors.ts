@@ -381,4 +381,14 @@ export type OrvanoErrorCode =
   | "user.not_found"
   /** Session not found */
   | "user_session.not_found"
+  /** That event pattern matches nothing */
+  | "webhook.event_pattern_invalid"
+  /** Too many webhooks */
+  | "webhook.limit_reached"
+  /** No such webhook */
+  | "webhook.not_found"
+  /** That URL cannot take webhooks */
+  | "webhook.url_invalid"
+  /** That address is not allowed */
+  | "webhook.url_not_allowed"
   | (string & {});

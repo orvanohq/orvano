@@ -40,10 +40,6 @@ internal static class WebhookEndpoints
         List the project's webhook endpoints, newest first, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor). Each has its URL, event patterns, whether it is on, and its newest delivery. Secrets are never listed.
         """;
 
-    private const string CreateTool = """
-        Create a webhook: Orvano posts each matching event of this project to url, signed in the Standard Webhooks format. url: an absolute https URL with a public host. events: 1 to 50 patterns such as db.posts.* (every row event of the posts table), user.created, storage.avatars.* or *; list the types with webhook_event_type.list. The answer holds the signing secret (whsec_...) once. Needs the admin scope, because the endpoint receives rows whatever the table rules say; without it the call answers agent.approval_required and a person must create it.
-        """;
-
     private static readonly ErrorDefinition[] ProjectCodes = [ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound];
 
     public static void Map(RouteGroupBuilder webhooks)
@@ -63,8 +59,7 @@ internal static class WebhookEndpoints
             .WithName("webhook.create")
             .WithSummary("Create a webhook: an HTTPS URL that receives the project's events matching its patterns, signed. The answer holds the signing secret, shown this once.")
             .WithErrors([.. ProjectCodes, WebhooksErrors.LimitReached, WebhooksErrors.UrlInvalid, WebhooksErrors.UrlNotAllowed, WebhooksErrors.EventPatternInvalid,
-                AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed])
-            .McpTool("create_webhook", "Create a webhook", CreateTool, destructive: true);
+                AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed]);
 
         webhooks.MapGet("/event_types", EventTypesAsync)
             .RequiresRole(ApiRole.Viewer)

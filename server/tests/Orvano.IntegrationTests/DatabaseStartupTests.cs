@@ -61,6 +61,7 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres) : IClassFixtu
                 "projects.projects:DELETE,INSERT,SELECT,UPDATE", "realtime.room_rules:DELETE,INSERT,SELECT,UPDATE",
                 "storage.buckets:DELETE,INSERT,SELECT,UPDATE", "storage.files:DELETE,INSERT,SELECT,UPDATE",
                 "storage.store_identity:INSERT,SELECT", "storage.uploads:DELETE,INSERT,SELECT,UPDATE",
+                "webhooks.endpoints:DELETE,INSERT,SELECT,UPDATE", "webhooks.messages:DELETE,INSERT,SELECT,UPDATE",
             ],
             await ColumnAsync(owner, """
                 SELECT table_schema || '.' || table_name || ':' || string_agg(privilege_type, ',' ORDER BY privilege_type)

@@ -9,12 +9,12 @@ Subscribe a URL to event patterns and receive signed deliveries. A webhook sends
 **Done when:** an HTTPS URL can subscribe to event patterns (such as `db.posts.*`); each delivery is signed in the Standard Webhooks format and its id works as an idempotency key; endpoints, event selection and secret rotation are managed from the API and the console.
 Spec [0057](../specs/0057-webhook-endpoints-signed-delivery/index.md)
 - [x] Design it (spec): `/architect webhook endpoints & signed delivery`
-- [ ] Build it: `/develop webhook endpoints & signed delivery`
-  - [ ] The thread: module, tables, create and list, shared event bodies, consumer, deliver job, signer and the guarded sender (AC-1, AC-9 to AC-12, AC-16)
-  - [ ] The outbound guard and URL rules, patterns and the event type list (AC-5 to AC-8, AC-13 to AC-15)
-  - [ ] Get, update, delete, limit, rotation, events and audit, access, agents and MCP (AC-2 to AC-4, AC-17 to AC-19)
-  - [ ] Lifecycle, backlog, cleanup, metrics, contract, SDK and CLI (AC-20 to AC-22, AC-24, AC-26, AC-27)
-  - [ ] Console page and docs (AC-23, AC-25)
+- [x] Build it: `/develop webhook endpoints & signed delivery`
+  - [x] The thread: module, tables, create and list, shared event bodies, consumer, deliver job, signer and the guarded sender (AC-1, AC-9 to AC-12, AC-16)
+  - [x] The outbound guard and URL rules, patterns and the event type list (AC-5 to AC-8, AC-13 to AC-15)
+  - [x] Get, update, delete, limit, rotation, events and audit, access, agents and MCP (AC-2 to AC-4, AC-17 to AC-19)
+  - [x] Lifecycle, backlog, cleanup, metrics, contract, SDK and CLI (AC-20 to AC-22, AC-24, AC-26, AC-27)
+  - [x] Console page and docs (AC-23, AC-25)
 - [ ] Verify it: `/check verify webhook endpoints & signed delivery`
 - [ ] Test it: `/test webhook endpoints & signed delivery`
 

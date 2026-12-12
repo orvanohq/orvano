@@ -227,4 +227,24 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
         var made = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/webhooks", trusted, project, new { url = Hook, events = All }), Cancel), HttpStatusCode.Created, Cancel);
         Assert.StartsWith("whsec_", made.GetProperty("secret").GetString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task List_webhooks_is_the_one_mcp_tool_and_runs_through_the_api()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Hooks", Cancel);
+        await client.CreateWebhookAsync(admin, project, $"{Hook}?token=abc", UserCreated);
+        var (_, reader) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.WebhooksRead, ApiScopes.WebhooksWrite, "admin"]);
+
+        await using var mcp = await host.McpAsync(reader, Cancel);
+        var tools = (await mcp.ListToolsAsync(cancellationToken: Cancel)).Select(t => t.Name).Where(n => n.Contains("webhook", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["list_webhooks"], tools);
+        var listed = await mcp.CallToolAsync("list_webhooks", cancellationToken: Cancel);
+        Assert.False(listed.IsError, listed.Text());
+        var hook = Assert.Single(listed.Structured().GetProperty("data").EnumerateArray());
+        Assert.Equal($"{Hook}?token=abc", hook.GetProperty("url").GetString());
+        Assert.False(hook.TryGetProperty("secret", out _));
+    }
 }

@@ -2106,3 +2106,77 @@ events:
         - "project_id"
         - "reason"
       additionalProperties: false
+  - type: "webhook.created"
+    summary: "A webhook was created"
+    description: "Sent when a project gains a webhook endpoint, with its URL (query redacted), its event patterns and whether it is on. The signing secret is never in the event."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+        url:
+          type: "string"
+        events:
+          type: "array"
+          items:
+            type: "string"
+        enabled:
+          type: "boolean"
+      required:
+        - "webhook_id"
+        - "url"
+        - "events"
+        - "enabled"
+      additionalProperties: false
+  - type: "webhook.deleted"
+    summary: "A webhook was deleted"
+    description: "Sent when a webhook endpoint is deleted. Its pending messages are never sent."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "webhook_id"
+      additionalProperties: false
+  - type: "webhook.secret_rotated"
+    summary: "A webhook secret was rotated"
+    description: "Sent when a webhook endpoint gets a new signing secret. Until previous_secret_expires_at, deliveries carry a signature under each secret. Neither secret is in the event."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+        previous_secret_expires_at:
+          type:
+            - "string"
+            - "null"
+          format: "date-time"
+      required:
+        - "webhook_id"
+        - "previous_secret_expires_at"
+      additionalProperties: false
+  - type: "webhook.updated"
+    summary: "A webhook changed"
+    description: "Sent when a webhook endpoint's URL, event patterns, description or on and off state changes, naming the fields that changed. The audit row holds the values."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "webhook_id"
+        - "changed"
+      additionalProperties: false

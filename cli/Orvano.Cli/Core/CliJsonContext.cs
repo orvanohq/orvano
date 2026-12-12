@@ -197,6 +197,25 @@ internal sealed record RoomRuleResult(
     ProjectRef Project,
     RoomRuleBody RoomRule);
 
+// Spec 0057: webhooks (read only in the CLI).
+internal sealed record WebhookDeliveryBody(string Id, string EventType, string Status, int? ResponseStatus, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+
+internal sealed record WebhookBody(
+    string Id,
+    string Url,
+    IReadOnlyList<string> Events,
+    string? Description,
+    bool Enabled,
+    DateTimeOffset? SecretRotatedAt,
+    DateTimeOffset? PreviousSecretExpiresAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    WebhookDeliveryBody? LastDelivery);
+
+internal sealed record WebhookPage(IReadOnlyList<WebhookBody> Data, string? NextCursor);
+
+internal sealed record WebhookListResult(ProjectRef Project, IReadOnlyList<WebhookBody> Data);
+
 internal sealed record RoomRuleDeleteResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
     ProjectRef Project,
@@ -341,6 +360,8 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(RoomRuleListResult))]
 [JsonSerializable(typeof(RoomRuleResult))]
 [JsonSerializable(typeof(RoomRuleDeleteResult))]
+[JsonSerializable(typeof(WebhookPage))]
+[JsonSerializable(typeof(WebhookListResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>

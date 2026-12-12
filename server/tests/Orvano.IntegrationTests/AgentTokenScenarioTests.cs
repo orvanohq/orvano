@@ -362,7 +362,8 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(["bucket.create", "bucket.get", "bucket.list", "bucket.update", "bucket_file.delete", "bucket_file.download", "bucket_file.get", "bucket_file.list", "bucket_file.replace", "bucket_file.sign_url", "bucket_file.update", "bucket_file.upload", "bucket_upload.append", "bucket_upload.cancel", "bucket_upload.create", "bucket_upload.get", "bucket_upload.head",
             "migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "realtime_stats.get", "room_rule.create", "room_rule.delete", "room_rule.get", "room_rule.list", "room_rule.update",
             "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",
-            "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update"], marked);
+            "table_row.count", "table_row.create", "table_row.create_many", "table_row.delete", "table_row.get", "table_row.list", "table_row.update",
+            "webhook.create", "webhook.delete", "webhook.get", "webhook.list", "webhook.rotate_secret", "webhook.update", "webhook_event_type.list"], marked);
     }
 
     [Fact]

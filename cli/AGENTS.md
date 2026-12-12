@@ -12,7 +12,7 @@ The `orvano` command line tool: one native binary compiled ahead of time (Native
 | `Orvano.Cli/Program.cs` | The entry point: runs `Cli.RunAsync` with the real `CliHost`; `orvano --version` prints the `<Version>` from `Directory.Build.props` |
 | `Orvano.Cli/Cli.cs` | The command tree and the one place every failure becomes its error output and exit code (spec 0031) |
 | `Orvano.Cli/Core/` | Shared parts: `CliHost` (stdio, environment, clock, HTTP handler, browser; the seam tests replace), `CliContext`, `ApiClient` (User-Agent, retries, idempotency keys, timeouts), `CliErrors` and `ExitCodes`, `Output` (`--json` on stdout, errors and prompts on stderr), `ConfigStore` (`credentials.json`), `ProjectRoot` (`.orvano/link.json`), `InstanceUrl`, `CliJsonContext` |
-| `Orvano.Cli/Commands/<Area>/` | One class per command, folder by feature: `Auth/` (`login`, `logout`, `whoami`), `Link/`, `Db/` (`db migrate new\|up\|status`, `MigrationFiles`; `db rows list\|get\|count\|insert\|update\|delete` over the management twins, spec 0032), `AgentTokens/` (`agent-tokens create\|list\|revoke`, spec 0033), `Types/` (`types --lang ts\|dart [--out <file>]` over `schema.types`, writing through a temporary file and a rename, spec 0036), `Realtime/` (`realtime rules list\|create\|update\|delete`, spec 0044) |
+| `Orvano.Cli/Commands/<Area>/` | One class per command, folder by feature: `Auth/` (`login`, `logout`, `whoami`), `Link/`, `Db/` (`db migrate new\|up\|status`, `MigrationFiles`; `db rows list\|get\|count\|insert\|update\|delete` over the management twins, spec 0032), `AgentTokens/` (`agent-tokens create\|list\|revoke`, spec 0033), `Types/` (`types --lang ts\|dart [--out <file>]` over `schema.types`, writing through a temporary file and a rename, spec 0036), `Realtime/` (`realtime rules list\|create\|update\|delete`, spec 0044), `Webhooks/` (`webhooks list`, read only, spec 0057) |
 | `Orvano.Cli.Tests/` | Unit tests through `Cli.RunAsync` with a test `CliHost` and `Support/FakeApi`; `Integration/CliIntegrationTests` runs the native flow against `tools/Orvano.SdkTestServer` |
 
 ## Commands
@@ -51,5 +51,6 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 - [0033 Agent tokens](../docs/specs/0033-agent-tokens/index.md): `ora_` tokens in the CLI and `agent-tokens create|list|revoke`
 - [0036 Typed models and SDK queries](../docs/specs/0036-typed-models-sdk-queries/index.md): `orvano types` and `cli.input_invalid`
 - [0044 Presence and broadcast](../docs/specs/0044-presence-broadcast/index.md): `orvano realtime rules`
+- [0057 Webhook endpoints and signed delivery](../docs/specs/0057-webhook-endpoints-signed-delivery/index.md): `orvano webhooks list`
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
