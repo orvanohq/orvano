@@ -13,6 +13,10 @@ export type OrvanoErrorCode =
   | "account.reset_token_invalid"
   /** A person must approve this */
   | "agent.approval_required"
+  /** Sign in request already answered */
+  | "agent_authorization.decided"
+  /** Sign in request not found */
+  | "agent_authorization.not_found"
   /** This token may only dry run */
   | "agent_token.dry_run_only"
   /** Agent token expired */

@@ -214,6 +214,27 @@ public static class ContractCases
                 ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/approvals/{id}/approve", admin, project, new { note = "Fine." }), ct),
             ["approval.reject"] = async (c, ct) => await ApprovalCaseAsync(c, (admin, project, id) =>
                 ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/approvals/{id}/reject", admin, project, new { note = "Not now." }), ct),
+            // Spec 0063: the consent screen's three calls, with the browser's request cookie.
+            ["agent_authorization.get"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var (_, handle) = await c.Client.PendingAsync(ct);
+                return await c.Client.SendAsync(AgentOAuthTestSupport.Consent(HttpMethod.Get, "/v1/agent_authorization", admin, handle), ct);
+            },
+            ["agent_authorization.approve"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var project = await c.Client.CreateProjectIdAsync(admin, "Store", ct);
+                var (_, handle) = await c.Client.PendingAsync(ct);
+                return await c.Client.SendAsync(AgentOAuthTestSupport.Consent(HttpMethod.Post, "/v1/agent_authorization/approve", admin, handle, project,
+                    new { name = "Claude Code", scopes = new[] { "database.read" }, expires_in_seconds = 3600, dry_run_only = false }), ct);
+            },
+            ["agent_authorization.deny"] = async (c, ct) =>
+            {
+                var admin = await c.AdminAsync(ct);
+                var (_, handle) = await c.Client.PendingAsync(ct);
+                return await c.Client.SendAsync(AgentOAuthTestSupport.Consent(HttpMethod.Post, "/v1/agent_authorization/deny", admin, handle), ct);
+            },
             // Spec 0016: users, end user sessions and signing keys.
             ["user.create"] = async (c, ct) =>
             {

@@ -82,6 +82,20 @@ errors:
     default_hint: "A person must make this change in the console, or give the agent a token with the admin scope where that is enough."
     docs_path: "/docs/start/agent-tokens/"
     type: "https://orvano.dev/errors/agent.approval_required"
+  - code: "agent_authorization.decided"
+    status: 409
+    title: "Sign in request already answered"
+    description: "The sign in request was approved or denied already."
+    default_hint: "This request was approved or denied already, perhaps by an answer that was lost on the way back. Start the sign in again from your MCP client."
+    docs_path: "/docs/start/mcp-oauth/"
+    type: "https://orvano.dev/errors/agent_authorization.decided"
+  - code: "agent_authorization.not_found"
+    status: 404
+    title: "Sign in request not found"
+    description: "There is no sign in request waiting in this browser: it expired, was already answered, or was started in another browser."
+    default_hint: "The request expired or was already answered. Start the sign in again from your MCP client."
+    docs_path: "/docs/start/mcp-oauth/"
+    type: "https://orvano.dev/errors/agent_authorization.not_found"
   - code: "agent_token.dry_run_only"
     status: 403
     title: "This token may only dry run"

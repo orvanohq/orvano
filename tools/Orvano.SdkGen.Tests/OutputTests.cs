@@ -193,7 +193,8 @@ public sealed partial class OutputTests
 
             Assert.DoesNotContain("fetch(", text, StringComparison.Ordinal);
             Assert.DoesNotContain("://", text, StringComparison.Ordinal);
-            Assert.DoesNotContain("Authorization", text, StringComparison.Ordinal);
+            // The header name on its own word; spec 0063's AgentAuthorization types carry it inside a longer name.
+            Assert.DoesNotMatch(@"\bAuthorization\b", text);
         }
     }
 
