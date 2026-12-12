@@ -41,6 +41,7 @@ public static class DatabaseModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DatabaseMetrics>();
         services.AddScoped<MigrationApplier>();
+        services.AddScoped<Orvano.Contracts.IApprovalTarget, MigrationApprovalTarget>();
         services.AddSingleton<SchemaCache>();
         services.AddSingleton<Orvano.Contracts.ISchemaOverview, Schema.SchemaOverview>();
         services.AddScoped<RowEngine>();

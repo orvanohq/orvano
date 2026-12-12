@@ -15,6 +15,23 @@ using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Database.Changes;
 
+/// <summary>What an approval binds an apply to (spec 0061): the approval, and the digest of the plan a person saw.</summary>
+internal sealed record ApprovalBinding(ApprovalId Id, byte[] Digest);
+
+/// <summary>
+/// The answer of <see cref="MigrationApplier.ApplyAsync"/> (spec 0061): exactly one of <see cref="Applied"/>, or a
+/// <see cref="Refusal"/>. A refusal that means the plan can never run as recorded carries the <see cref="VoidReason"/> an
+/// approval is voided with; one without (the project gone, the schema busy) may pass on a later try.
+/// </summary>
+internal sealed record ApplyOutcome(MigrationBody? Applied, ProblemResult? Refusal, string? VoidReason)
+{
+    public static ApplyOutcome Done(MigrationBody applied) => new(applied, null, null);
+
+    public static ApplyOutcome Refused(ProblemResult refusal) => new(null, refusal, null);
+
+    public static ApplyOutcome Void(ProblemResult refusal, string reason) => new(null, refusal, reason);
+}
+
 /// <summary>
 /// Applies a planned migration (spec 0028, "Flows", Apply). The only code in the module that opens a bypass tenant
 /// transaction (AC-16, pinned by an architecture test): the DDL runs as the project's <c>owner</c> role, the
@@ -35,12 +52,16 @@ internal sealed partial class MigrationApplier(
     ILogger<MigrationApplier> logger)
 {
     /// <summary>
-    /// Runs the plan. Answers the applied migration, or the refusal: <c>project.not_found</c>, <c>db.migration_not_found</c>,
-    /// <c>db.migration_not_planned</c>, <c>db.migration_expired</c>, <c>db.plan_stale</c>, <c>db.apply_in_progress</c>.
-    /// A failing statement throws <see cref="ApiException"/> with <c>db.migration_failed</c> after the rollback.
+    /// Runs the plan. Answers the applied migration, or the refusal: <c>project.not_found</c> or <c>db.apply_in_progress</c>
+    /// (no void reason), or <c>db.migration_not_found</c> (<c>plan_missing</c>), <c>db.migration_not_planned</c>
+    /// (<c>plan_applied</c>), <c>db.migration_expired</c> (<c>plan_expired</c>), <c>db.plan_stale</c> (<c>plan_stale</c>),
+    /// <c>db.migration_invalid</c> (<c>plan_invalid</c>), or, for an approved run whose stored plan no longer hashes to
+    /// <paramref name="approval"/>'s digest under the locks, <c>db.plan_stale</c> (<c>plan_changed</c>). A failing statement
+    /// throws <see cref="ApiException"/> with <c>db.migration_failed</c> after the rollback. With an
+    /// <paramref name="approval"/>, <c>migration.applied</c> names it.
     /// </summary>
-    public async Task<(MigrationBody? Applied, ProblemResult? Refusal)> ApplyAsync(ProjectId projectId, OrganizationId organizationId, MigrationId migrationId,
-        IReadOnlySet<string>? buckets, CancellationToken cancellationToken)
+    public async Task<ApplyOutcome> ApplyAsync(ProjectId projectId, OrganizationId organizationId, MigrationId migrationId,
+        IReadOnlySet<string>? buckets, ApprovalBinding? approval, CancellationToken cancellationToken)
     {
         TenantTransaction transaction;
         try
@@ -49,7 +70,7 @@ internal sealed partial class MigrationApplier(
         }
         catch (ProjectNotProvisionedException)
         {
-            return (null, ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists."));
+            return ApplyOutcome.Refused(ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists."));
         }
 
         await using (transaction)
@@ -75,25 +96,33 @@ internal sealed partial class MigrationApplier(
             }
             catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected)
             {
-                return (null, DatabaseErrors.ApplyInProgress.Problem("Another migration or a project delete holds this project's schema.")
+                return ApplyOutcome.Refused(DatabaseErrors.ApplyInProgress.Problem("Another migration or a project delete holds this project's schema.")
                     .WithHeader("Retry-After", "5"));
             }
 
             if (refusal is not null)
             {
-                return (null, refusal);
+                return ApplyOutcome.Refused(refusal);
             }
 
             refusal = MigrationEndpoints.RefusalFor(record, migrationId, now);
             if (refusal is not null)
             {
-                return (null, refusal);
+                return ApplyOutcome.Void(refusal, VoidReasonOf(record, now));
+            }
+
+            // Spec 0061, AC-9: under the schema lock and the row lock, the stored plan must still be the one a person saw.
+            if (approval is not null && !MigrationDigest.Matches(record!, approval.Digest))
+            {
+                Count("stale");
+                return ApplyOutcome.Void(DatabaseErrors.PlanStale.Problem(
+                    $"The migration {migrationId} is no longer the plan approval {approval.Id} was asked for, so it does not run."), ApprovalVoidReasons.PlanChanged);
             }
 
             if (locked!.Version != record!.BaseVersion)
             {
                 Count("stale");
-                return (null, Stale(record.BaseVersion, locked.Version));
+                return ApplyOutcome.Void(Stale(record.BaseVersion, locked.Version), ApprovalVoidReasons.PlanStale);
             }
 
             var operations = MigrationBody.OperationsOf(record.OperationsJson);
@@ -103,14 +132,15 @@ internal sealed partial class MigrationApplier(
             // Spec 0051, AC-2: a bucket deleted since the plan refuses the apply by name, not as a stale plan.
             if (errors.Count > 0 && errors.All(e => e.Code == "bucket_not_found"))
             {
-                return (null, DatabaseErrors.MigrationInvalid.Problem([.. errors]));
+                return ApplyOutcome.Void(DatabaseErrors.MigrationInvalid.Problem([.. errors]), ApprovalVoidReasons.PlanInvalid);
             }
 
             if (plan is null || errors.Count > 0 || !plan.Statements.SequenceEqual(record.Statements, StringComparer.Ordinal))
             {
                 Count("stale");
-                return (null, DatabaseErrors.PlanStale.Problem(
-                    $"The migration {migrationId} no longer plans to the same SQL on the current schema, so what was reviewed is not what would run."));
+                return ApplyOutcome.Void(DatabaseErrors.PlanStale.Problem(
+                    $"The migration {migrationId} no longer plans to the same SQL on the current schema, so what was reviewed is not what would run."),
+                    ApprovalVoidReasons.PlanStale);
             }
 
             var started = Stopwatch.GetTimestamp();
@@ -123,7 +153,7 @@ internal sealed partial class MigrationApplier(
                 await SchemaStore.SaveAsync(connection, platform, projectId, version, plan.Document, now, cancellationToken).ConfigureAwait(false);
                 await MigrationStore.MarkAppliedAsync(connection, platform, projectId, migrationId, version, actor, now, cancellationToken).ConfigureAwait(false);
                 await outbox.WriteAsync(connection, platform, MigrationApplied.Definition, organizationId, projectId, null,
-                    new MigrationApplied(migrationId, version, record.Tables), now, cancellationToken).ConfigureAwait(false);
+                    new MigrationApplied(migrationId, version, record.Tables, approval?.Id), now, cancellationToken).ConfigureAwait(false);
                 await audit.WriteAsync(connection, platform, new AuditEntry(MigrationApplied.Type, "migration", migrationId.ToString(),
                     AuditDiff.Of([("status", MigrationBody.Planned), ("version", record.BaseVersion)], [("status", MigrationBody.Applied), ("version", version)]),
                     organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
@@ -139,7 +169,7 @@ internal sealed partial class MigrationApplier(
             }
 
             var applied = record with { Status = MigrationBody.Applied, Version = version, AppliedBy = actor, AppliedAt = now };
-            return (MigrationBody.From(applied, now, version), null);
+            return ApplyOutcome.Done(MigrationBody.From(applied, now, version));
         }
     }
 
@@ -211,6 +241,15 @@ internal sealed partial class MigrationApplier(
             $"Statement {statement} of {count} failed, so the migration rolled back and nothing changed: {message}",
             errors: [new FieldError("body", $"sql[{statement}]", sqlState, message)]);
     }
+
+    /// <summary>The void reason of a plan <see cref="MigrationEndpoints.RefusalFor"/> refused.</summary>
+    private static string VoidReasonOf(MigrationRecord? record, DateTimeOffset now) => record switch
+    {
+        null => ApprovalVoidReasons.PlanMissing,
+        { Status: MigrationBody.Applied } => ApprovalVoidReasons.PlanApplied,
+        { } planned when planned.ExpiresAt <= now => ApprovalVoidReasons.PlanExpired,
+        _ => throw new InvalidOperationException("A live planned migration has no void reason."),
+    };
 
     private static ProblemResult Stale(int baseVersion, int version) =>
         DatabaseErrors.PlanStale.Problem($"The migration was planned on schema version {baseVersion}, and the schema is at version {version} now.");

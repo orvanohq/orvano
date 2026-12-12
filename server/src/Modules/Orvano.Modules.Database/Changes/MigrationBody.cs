@@ -23,6 +23,10 @@ namespace Orvano.Modules.Database.Changes;
 /// <param name="CreatedAt">When it was planned.</param>
 /// <param name="ExpiresAt">Until when it can be applied.</param>
 /// <param name="AppliedAt">When it was applied, or <see langword="null"/>.</param>
+/// <param name="PendingApproval">
+/// Set only in the answer of an agent's apply that must wait for a person (spec 0061): the approval it waits on. Nothing
+/// was applied, and <paramref name="Status"/> stays <c>planned</c>. Otherwise <see langword="null"/>.
+/// </param>
 internal sealed record MigrationBody(
     MigrationId Id,
     string Status,
@@ -40,7 +44,8 @@ internal sealed record MigrationBody(
     AuditActor? AppliedBy,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
-    DateTimeOffset? AppliedAt)
+    DateTimeOffset? AppliedAt,
+    PendingApprovalBody? PendingApproval = null)
 {
     public const string Planned = "planned";
     public const string Applied = "applied";
@@ -79,7 +84,7 @@ internal sealed record MigrationBody(
     public static IReadOnlyList<MigrationOperation> OperationsOf(string json) =>
         JsonSerializer.Deserialize<List<MigrationOperation>>(json, SchemaDocument.StorageOptions) ?? throw new JsonException("Stored operations are null.");
 
-    private static List<MigrationWarning> WarningsOf(string json) =>
+    public static IReadOnlyList<MigrationWarning> WarningsOf(string json) =>
         JsonSerializer.Deserialize<List<MigrationWarning>>(json, SchemaDocument.StorageOptions) ?? throw new JsonException("Stored warnings are null.");
 
     private static AuditActor ActorOf(StoredActor actor)
@@ -105,3 +110,9 @@ internal sealed record MigrationBody(
         return new AuditActor(type, prefixed, actor.Name);
     }
 }
+
+/// <summary>The approval an agent's apply waits on (spec 0061).</summary>
+/// <param name="Id">The approval; starts with <c>apr_</c>. Poll it with <c>approval.get</c>, or list yours with <c>approval.list</c>.</param>
+/// <param name="Status">Always <c>pending</c> in an apply's answer.</param>
+/// <param name="ExpiresAt">Until when a person can approve it: the earlier of the plan's and the agent token's expiry.</param>
+internal sealed record PendingApprovalBody(ApprovalId Id, string Status, DateTimeOffset ExpiresAt);

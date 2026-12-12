@@ -13,6 +13,7 @@ using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.InProcess;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
@@ -55,7 +56,7 @@ internal static partial class MigrationEndpoints
         """;
 
     private const string ApplyMigrationTool = """
-        Apply a planned migration by its id (mig_...) from plan_migration or set_table_permissions. It runs in one transaction and answers the applied migration. A plan that drops data (destructive) or changes permission rules is refused with agent.approval_required unless your token may apply it: a person then applies it from the console or with orvano db migrate up. A plan made before another migration applied is stale: plan it again. After applying, call describe_schema to see the result.
+        Apply a planned migration by its id (mig_...) from plan_migration or set_table_permissions. It runs in one transaction and answers the applied migration. A plan that drops data (destructive, send its confirm names) or changes permission rules without the admin scope does not run: the answer is the migration, still planned, with pending_approval {id, status, expires_at}, and a person approves or rejects it in the console. Send reason (up to 500 characters) to tell that person why. Poll with list_pending_approvals until it is approved (the change ran), rejected (read the note) or voided (plan again). A plan made before another migration applied is stale: plan it again. After applying, call describe_schema to see the result.
         """;
 
     public static void Map(RouteGroupBuilder migrations)
@@ -87,10 +88,10 @@ internal static partial class MigrationEndpoints
             .RequiresRole(ApiRole.Developer)
             .AllowsAgents(ApiScopes.DatabaseWrite)
             .WithName("migration.apply")
-            .WithSummary("Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm.")
+            .WithSummary("Apply a planned migration in one transaction as the project's owner role. A migration that drops something needs confirm. An agent's apply that drops data, or changes rules without the admin scope, waits for a person instead: the answer carries pending_approval and nothing runs.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, DatabaseErrors.MigrationNotFound, DatabaseErrors.MigrationNotPlanned,
                 DatabaseErrors.MigrationExpired, DatabaseErrors.PlanStale, DatabaseErrors.ApplyInProgress, DatabaseErrors.ConfirmationRequired,
-                DatabaseErrors.MigrationFailed, DatabaseErrors.MigrationInvalid, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed)
+                DatabaseErrors.MigrationFailed, DatabaseErrors.MigrationInvalid, ApprovalErrors.LimitReached, AccessErrors.CsrfFailed)
             .McpTool("apply_migration", "Apply a migration", ApplyMigrationTool, destructive: true);
 
         migrations.MapDelete("/{migration_id}", DiscardAsync)
@@ -290,12 +291,21 @@ internal static partial class MigrationEndpoints
         NpgsqlDataSource database,
         IFileReferences files,
         MigrationApplier applier,
+        IApprovalRequests approvals,
+        IDryRunContext dryRun,
         IHttpContextAccessor http,
         DatabaseMetrics metrics,
         TimeProvider time,
         ILogger<MigrationEndpointsLog> logger,
         CancellationToken cancellationToken)
     {
+        // Spec 0061, AC-1 and AC-2: the body first, for any caller, before anything is read.
+        var (reason, reasonError) = ApprovalText.Check(request.Reason, "reason");
+        if (reasonError is not null)
+        {
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "reason", "invalid", reasonError));
+        }
+
         var (projectId, organizationId) = TenantOf(tenant);
         MigrationRecord? record;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
@@ -311,17 +321,6 @@ internal static partial class MigrationEndpoints
             return refusal;
         }
 
-        // Spec 0033, AC-15: an agent plans anything, but a person applies a plan that drops data, and, unless the agent
-        // holds admin, a plan that changes permission rules (an agent under rules could otherwise open a table to any).
-        if (tenant.Actor.Type == ActorType.Agent && AgentRefusalFor(record!, http.HttpContext?.CallerScopesOf()) is { } agentRefusal)
-        {
-            metrics.AgentApplyRefused(agentRefusal);
-            LogAgentApplyRefused(logger, migrationId, agentRefusal);
-            return AccessErrors.AgentApprovalRequired.Problem(agentRefusal == "destructive"
-                ? $"The migration {migrationId} drops data ({string.Join(", ", record!.Confirm)}). An agent token may plan it, but a person must apply it."
-                : $"The migration {migrationId} changes permission rules (set_rules), and this agent token does not hold the admin scope. A person must apply it.");
-        }
-
         var sent = (request.Confirm ?? []).ToHashSet(StringComparer.Ordinal);
         if (!sent.SetEquals(record!.Confirm))
         {
@@ -332,10 +331,32 @@ internal static partial class MigrationEndpoints
                     $"Send \"confirm\": [{string.Join(", ", record.Confirm.Select(c => $"\"{c}\""))}].");
         }
 
+        // Spec 0033, AC-15 and spec 0061, AC-1: an agent plans anything, but a plan that drops data, or, unless the agent
+        // holds admin, changes permission rules, waits for a person instead of running.
+        if (tenant.Actor.Type == ActorType.Agent && AgentRefusalFor(record, http.HttpContext?.CallerScopesOf()) is { } waits)
+        {
+            var context = http.HttpContext ?? throw new InvalidOperationException("An agent's apply ran outside a request.");
+            var caller = context.AgentCallerOf() ?? throw new InvalidOperationException("An agent actor has no agent caller.");
+            var via = context.Features.Get<InProcessOperationFeature>() is null ? "api" : "mcp";
+            var agent = new ApprovalAgent(caller.Id, tenant.Actor.Name ?? caller.Id.ToString(), caller.IssuedBy, caller.ExpiresAt, via);
+            var ticket = await approvals.RequestAsync(MigrationApprovals.RequestFor(record, reason, agent), cancellationToken).ConfigureAwait(false);
+            if (ticket.Created && !dryRun.Active)
+            {
+                metrics.AgentApplyQueued(waits);
+                LogAgentApplyQueued(logger, migrationId, ticket.Id, waits);
+            }
+
+            var current = await CurrentVersionAsync(database, projectId, cancellationToken).ConfigureAwait(false);
+            return TypedResults.Ok(MigrationBody.From(record, time.GetUtcNow(), current) with
+            {
+                PendingApproval = new PendingApprovalBody(ticket.Id, ticket.Status, ticket.ExpiresAt),
+            });
+        }
+
         // Spec 0051, AC-2: the buckets are asked again before the apply takes the schema lock.
         var buckets = await FindBucketsAsync(files, projectId, MigrationBody.OperationsOf(record.OperationsJson), cancellationToken).ConfigureAwait(false);
-        var (applied, refused) = await applier.ApplyAsync(projectId, organizationId, migrationId, buckets, cancellationToken).ConfigureAwait(false);
-        return refused is not null ? refused : TypedResults.Ok(applied!);
+        var outcome = await applier.ApplyAsync(projectId, organizationId, migrationId, buckets, approval: null, cancellationToken).ConfigureAwait(false);
+        return outcome.Applied is { } applied ? TypedResults.Ok(applied) : outcome.Refusal!;
     }
 
     private static async Task<Results<NoContent, ProblemResult>> DiscardAsync(
@@ -386,10 +407,6 @@ internal static partial class MigrationEndpoints
         return ApiResults.NoContent();
     }
 
-    /// <summary>
-    /// Why an agent may not apply this plan (spec 0033, AC-15): <c>destructive</c> when it drops data, <c>rules</c> when it
-    /// holds a <c>set_rules</c> operation and the agent lacks <c>admin</c>, else <see langword="null"/>.
-    /// </summary>
     /// <summary>The bucket names the operations send that exist in the project, or <see langword="null"/> when they send none.</summary>
     internal static async Task<IReadOnlySet<string>?> FindBucketsAsync(IFileReferences? files, ProjectId projectId, IReadOnlyList<MigrationOperation> operations, CancellationToken cancellationToken)
     {
@@ -402,6 +419,10 @@ internal static partial class MigrationEndpoints
         return await files.FindBucketsAsync(projectId, names, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Why an agent's apply of this plan waits for a person (spec 0033, AC-15; spec 0061): <c>destructive</c> when it drops
+    /// data, <c>rules</c> when it holds a <c>set_rules</c> operation and the agent lacks <c>admin</c>, else <see langword="null"/>.
+    /// </summary>
     internal static string? AgentRefusalFor(MigrationRecord record, IReadOnlySet<string>? scopes)
     {
         if (record.Confirm.Count > 0)
@@ -423,8 +444,19 @@ internal static partial class MigrationEndpoints
     private static (ProjectId ProjectId, OrganizationId OrganizationId) TenantOf(ITenantContext tenant) =>
         (ProjectOf(tenant), tenant.OrganizationId ?? throw new InvalidOperationException("A caller in a project has an organization."));
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Refused an agent's apply of migration {MigrationId}: {Reason}")]
-    private static partial void LogAgentApplyRefused(ILogger logger, MigrationId migrationId, string reason);
+    /// <summary>The schema's current version, read without a lock.</summary>
+    private static async Task<int> CurrentVersionAsync(NpgsqlDataSource database, ProjectId projectId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await DbMetaSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        var schema = await SchemaStore.ReadAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return schema.Version;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "An agent's apply of migration {MigrationId} waits on approval {ApprovalId}: {Reason}")]
+    private static partial void LogAgentApplyQueued(ILogger logger, MigrationId migrationId, ApprovalId approvalId, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Planned migration {MigrationId} in project {ProjectId}: {Operations} operations, {Statements} statements")]
     private static partial void LogPlanned(ILogger logger, MigrationId migrationId, ProjectId projectId, int operations, int statements);

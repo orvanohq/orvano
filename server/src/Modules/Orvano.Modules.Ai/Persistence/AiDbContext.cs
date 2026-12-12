@@ -1,12 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Database;
 using Orvano.Modules.Ai.AgentTokens;
+using Orvano.Modules.Ai.Approvals;
 
 namespace Orvano.Modules.Ai.Persistence;
 
 /// <summary>
-/// The <c>ai</c> schema (spec 0033, "Data model"): <c>agent_tokens</c>, behind the project wall. The two reads across
+/// The <c>ai</c> schema (spec 0033, "Data model"): <c>agent_tokens</c> and, from spec 0061, <c>approvals</c>, both behind
+/// the project wall. The two reads across
 /// projects go through <see cref="FindAgentToken"/> and <see cref="FindIssuerTokens"/>, granted to the app login.
 /// </summary>
 internal sealed class AiDbContext(DbContextOptions<AiDbContext> options) : OrvanoDbContext(options)
@@ -28,7 +31,12 @@ internal sealed class AiDbContext(DbContextOptions<AiDbContext> options) : Orvan
     /// <summary>The unique index on a token's hash, which the lookup reads.</summary>
     public const string SecretHashIndex = "ix_agent_tokens_secret_hash";
 
+    /// <summary>The unique partial index that admits one pending approval per target and token (spec 0061).</summary>
+    public const string PendingTargetIndex = "ux_approvals_pending_target";
+
     public DbSet<AgentToken> AgentTokens => Set<AgentToken>();
+
+    public DbSet<Approval> Approvals => Set<Approval>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,7 +67,41 @@ internal sealed class AiDbContext(DbContextOptions<AiDbContext> options) : Orvan
             entity.HasIndex(t => new { t.ProjectId, t.Id }).HasDatabaseName("ix_agent_tokens_project_id_id");
             entity.HasIndex(t => t.IssuedBy).HasFilter("revoked_at IS NULL").HasDatabaseName("ix_agent_tokens_issued_by");
         });
+
+        // Spec 0061, "Data model". The (project_id, coalesce(decided_at, expires_at), id) index for the decided list and
+        // the trim is hand written in the migration: EF Core models no expression index.
+        modelBuilder.Entity<Approval>(entity =>
+        {
+            entity.ToTable("approvals", table =>
+            {
+                table.HasCheckConstraint("ck_approvals_kind", "kind IN (" + Quoted(ApprovalKinds.All) + ")");
+                table.HasCheckConstraint("ck_approvals_via", "via IN ('api', 'mcp')");
+                table.HasCheckConstraint("ck_approvals_title", "char_length(title) BETWEEN 1 AND 300");
+                table.HasCheckConstraint("ck_approvals_reason", "reason IS NULL OR char_length(reason) BETWEEN 1 AND 500");
+                table.HasCheckConstraint("ck_approvals_note", "note IS NULL OR char_length(note) BETWEEN 1 AND 500");
+                table.HasCheckConstraint("ck_approvals_digest", "octet_length(digest) = 32");
+                table.HasCheckConstraint("ck_approvals_status", "status IN (" + Quoted(ApprovalStatuses.Stored) + ")");
+                table.HasCheckConstraint("ck_approvals_void_reason",
+                    "(status = 'voided') = (void_reason IS NOT NULL) AND (void_reason IS NULL OR void_reason IN (" + Quoted(ApprovalVoidReasons.All) + "))");
+                table.HasCheckConstraint("ck_approvals_decided", "(status = 'pending') = (decided_at IS NULL)");
+            });
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Id).ValueGeneratedNever();
+            entity.Property(a => a.Kind).IsRequired();
+            entity.Property(a => a.TargetDisplayId).IsRequired();
+            entity.Property(a => a.AgentName).IsRequired();
+            entity.Property(a => a.Via).IsRequired();
+            entity.Property(a => a.Title).IsRequired();
+            entity.Property(a => a.Preview).IsRequired().HasColumnType("jsonb");
+            entity.Property(a => a.Digest).IsRequired();
+            entity.Property(a => a.Status).IsRequired();
+            entity.HasIndex(a => new { a.ProjectId, a.Kind, a.TargetId, a.AgentTokenId })
+                .IsUnique().HasFilter("status = 'pending'").HasDatabaseName(PendingTargetIndex);
+            entity.HasIndex(a => new { a.ProjectId, a.Id }).HasDatabaseName("ix_approvals_project_id_id");
+        });
     }
+
+    private static string Quoted(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"'{v}'"));
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>

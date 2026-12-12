@@ -12,6 +12,19 @@ internal sealed class AiOptions
 
     /// <summary>The <c>Ai:Mcp</c> settings (spec 0035).</summary>
     public McpOptions Mcp { get; set; } = new();
+
+    /// <summary>The <c>Ai:Approvals</c> settings (spec 0061).</summary>
+    public ApprovalOptions Approvals { get; set; } = new();
+}
+
+/// <summary>The <c>Ai:Approvals</c> settings (spec 0061, "Configuration required").</summary>
+internal sealed class ApprovalOptions
+{
+    /// <summary>Live pending approvals one project may hold: 1 to 10,000, default 100.</summary>
+    public int MaxPendingPerProject { get; set; } = 100;
+
+    /// <summary>How long an ended approval stays listed before the trim deletes it: 1 to 365 days, default 90 days.</summary>
+    public TimeSpan KeepDecided { get; set; } = TimeSpan.FromDays(90);
 }
 
 /// <summary>The <c>Ai:Mcp</c> settings (spec 0035, "Configuration required").</summary>
@@ -85,6 +98,17 @@ internal sealed class AiOptionsValidator : IValidateOptions<AiOptions>
         if (tokens.KeepEnded < TimeSpan.FromDays(1) || tokens.KeepEnded > TimeSpan.FromDays(365))
         {
             errors.Add("The setting Ai:AgentTokens:KeepEnded must be between 1.00:00:00 and 365.00:00:00.");
+        }
+
+        var approvals = options.Approvals;
+        if (approvals.MaxPendingPerProject is < 1 or > 10_000)
+        {
+            errors.Add("The setting Ai:Approvals:MaxPendingPerProject must be between 1 and 10000.");
+        }
+
+        if (approvals.KeepDecided < TimeSpan.FromDays(1) || approvals.KeepDecided > TimeSpan.FromDays(365))
+        {
+            errors.Add("The setting Ai:Approvals:KeepDecided must be between 1.00:00:00 and 365.00:00:00.");
         }
 
         var mcp = options.Mcp;

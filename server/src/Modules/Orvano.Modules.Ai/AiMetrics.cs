@@ -11,6 +11,10 @@ internal sealed class AiMetrics
     private readonly Counter<long> _revoked;
     private readonly Counter<long> _rejected;
 
+    private readonly Counter<long> _approvalsRequested;
+    private readonly Counter<long> _approvalsDecided;
+    private readonly Counter<long> _approvalsVoided;
+
     private readonly Counter<long> _toolCalls;
     private readonly Histogram<double> _toolDuration;
 
@@ -22,6 +26,9 @@ internal sealed class AiMetrics
         _toolDuration = meter.CreateHistogram<double>("orvano.ai.mcp.tool_duration", unit: "ms", description: "How long MCP tool calls take, by tool.");
         _created = meter.CreateCounter<long>("orvano.ai.agent_tokens.created", description: "Agent tokens issued.");
         _revoked = meter.CreateCounter<long>("orvano.ai.agent_tokens.revoked", description: "Agent tokens revoked, by reason.");
+        _approvalsRequested = meter.CreateCounter<long>("orvano.ai.approvals.requested", description: "Approvals agents asked for (spec 0061).");
+        _approvalsDecided = meter.CreateCounter<long>("orvano.ai.approvals.decided", description: "Approvals decided, by decision: approved, rejected or voided.");
+        _approvalsVoided = meter.CreateCounter<long>("orvano.ai.approvals.voided", description: "Approvals voided, by reason.");
         _rejected = meter.CreateCounter<long>("orvano.ai.agent_tokens.rejected", description: "Agent tokens refused in Identify, by reason: invalid, revoked, expired, issuer_inactive or limited.");
     }
 
@@ -41,6 +48,16 @@ internal sealed class AiMetrics
         var toolTag = new KeyValuePair<string, object?>("tool", tool);
         _toolCalls.Add(1, toolTag, new KeyValuePair<string, object?>("outcome", outcome));
         _toolDuration.Record(elapsed.TotalMilliseconds, toolTag);
+    }
+
+    public void ApprovalRequested() => _approvalsRequested.Add(1);
+
+    public void ApprovalDecided(string decision) => _approvalsDecided.Add(1, new KeyValuePair<string, object?>("decision", decision));
+
+    public void ApprovalVoided(string reason)
+    {
+        _approvalsDecided.Add(1, new KeyValuePair<string, object?>("decision", "voided"));
+        _approvalsVoided.Add(1, new KeyValuePair<string, object?>("reason", reason));
     }
 
     public void Rejected(string reason) => _rejected.Add(1, new KeyValuePair<string, object?>("reason", reason));

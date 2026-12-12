@@ -43,7 +43,7 @@ public sealed record McpToolOutcome(bool IsError, string Text, JsonObject Struct
     public static IReadOnlyDictionary<string, string> HintRewrites { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["agent_token.dry_run_only"] = "Call the tool again with dry_run set to true.",
-        ["agent.approval_required"] = "A person must apply this plan from the console or with orvano db migrate up. The approval queue will let agents request it.",
+        ["agent.approval_required"] = "A person must make this change in the console, or give the agent a token with the admin scope where that is enough.",
         ["idempotency.key_reused"] = "This idempotency_key was used with other arguments. Send a new key for a new call.",
         ["idempotency.in_progress"] = "The first call with this idempotency_key is still running. Call again with the same key in a moment.",
         ["db.plan_stale"] = "The schema changed after this plan. Call plan_migration again and apply the new plan.",
