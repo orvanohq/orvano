@@ -213,10 +213,10 @@ public sealed record PermissionCaller(CallerKind Kind, Guid? UserId, IReadOnlyLi
 
     /// <summary>
     /// The one bypass decision for a credential caller (spec 0042), shared by <c>CallerDatabase</c> and realtime: a user is
-    /// under rules with its labels, an agent bypasses only with the <c>admin</c> scope, a key always bypasses. A console
+    /// under rules with its labels, an agent bypasses only with the <c>admin</c> scope, a key and a function key (spec 0062) always bypass. A console
     /// account is decided by its endpoint's surface, so it is not handled here.
     /// </summary>
-    /// <param name="actorType">The caller's actor type: <c>user</c>, <c>agent</c> or <c>api_key</c>.</param>
+    /// <param name="actorType">The caller's actor type: <c>user</c>, <c>agent</c>, <c>api_key</c> or <c>function</c>.</param>
     /// <param name="userId">The user's UUID, for a user.</param>
     /// <param name="labels">The user's labels, read with the session.</param>
     /// <param name="scopes">The credential's full scope list.</param>
@@ -224,8 +224,9 @@ public sealed record PermissionCaller(CallerKind Kind, Guid? UserId, IReadOnlyLi
     {
         ActorType.User => new PermissionCaller(CallerKind.User, userId ?? throw new ArgumentException("A user caller needs its ID.", nameof(userId)), labels, Bypass: false),
         ActorType.Agent => new PermissionCaller(CallerKind.Agent, null, [], Bypass: scopes?.Contains(PermissionScopes.Admin, StringComparer.Ordinal) == true),
-        ActorType.ApiKey => new PermissionCaller(CallerKind.ApiKey, null, [], Bypass: true),
-        _ => throw new ArgumentOutOfRangeException(nameof(actorType), actorType, "Only a user, an agent or a key has a credential caller."),
+        // Spec 0062, AC-7: a function key runs exactly as a server key does.
+        ActorType.ApiKey or ActorType.Function => new PermissionCaller(CallerKind.ApiKey, null, [], Bypass: true),
+        _ => throw new ArgumentOutOfRangeException(nameof(actorType), actorType, "Only a user, an agent, a key or a function key has a credential caller."),
     };
 
     /// <summary>The metric and log name of <see cref="Kind"/>.</summary>

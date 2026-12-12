@@ -44,7 +44,7 @@ internal readonly record struct UploadCreator(string Type, Guid Id)
     private static UploadCreator? Of(ITenantContext tenant)
     {
         var actor = tenant.Actor;
-        return actor.Type is ActorType.User or ActorType.ApiKey or ActorType.Agent or ActorType.Account && actor.Id is { } id
+        return actor.Type is ActorType.User or ActorType.ApiKey or ActorType.Agent or ActorType.Account or ActorType.Function && actor.Id is { } id
             ? new UploadCreator(actor.Type.ToName(), id)
             : null;
     }

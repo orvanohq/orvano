@@ -203,7 +203,7 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_sends", x => x.id);
                     table.CheckConstraint("ck_sends_counts", "estimated >= 0 AND skipped >= 0");
-                    table.CheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account')");
+                    table.CheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account', 'function')");
                     table.CheckConstraint("ck_sends_dispatch_or_cancel", "NOT (dispatched_at IS NOT NULL AND canceled_at IS NOT NULL)");
                     table.CheckConstraint("ck_sends_error", "error IS NULL OR char_length(error) <= 1000");
                     table.CheckConstraint("ck_sends_html", "html IS NULL OR char_length(html) BETWEEN 1 AND 100000");

@@ -51,6 +51,8 @@ internal static class FunctionsSql
 
     public static NpgsqlParameter Bool(bool value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Boolean };
 
+    public static NpgsqlParameter TextArray(string[] value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text };
+
     public static bool IsUniqueViolation(PostgresException exception, string index) =>
         exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == index;
 

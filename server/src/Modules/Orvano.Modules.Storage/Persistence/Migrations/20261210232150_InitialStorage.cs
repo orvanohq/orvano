@@ -118,7 +118,7 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_uploads", x => x.id);
-                    table.CheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account')");
+                    table.CheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account', 'function')");
                     table.CheckConstraint("ck_uploads_file_id", "(state = 'finished') = (file_id IS NOT NULL)");
                     table.CheckConstraint("ck_uploads_length", "length >= 0");
                     table.CheckConstraint("ck_uploads_metadata", "jsonb_typeof(metadata) = 'object'");

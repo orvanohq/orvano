@@ -31,6 +31,62 @@ internal sealed class FunctionsOptions
 
     /// <summary>The deployment cap (spec 0060, AC-2 and AC-4).</summary>
     public DeploymentOptions Deployments { get; set; } = new();
+
+    /// <summary>The call path's caps and the function key (spec 0062).</summary>
+    public CallOptions Calls { get; set; } = new();
+
+    /// <summary>How long and how many run records are kept (spec 0062, AC-15).</summary>
+    public RunHistoryOptions RunHistory { get; set; } = new();
+}
+
+/// <summary><c>Functions:Calls</c> (spec 0062, "Configuration required").</summary>
+internal sealed class CallOptions
+{
+    /// <summary>The executor's own body cap (spec 0053), which a call body may not pass.</summary>
+    public const int ExecutorMaxBodyBytes = 6 * 1024 * 1024;
+
+    /// <summary>The longest path after the function name, in bytes (AC-2).</summary>
+    public const int MaxPathBytes = 1024;
+
+    /// <summary>The longest query, in bytes (AC-2).</summary>
+    public const int MaxQueryBytes = 8192;
+
+    /// <summary>Largest call body in bytes, 1 KiB to 6 MiB (default 6 MiB).</summary>
+    public int MaxBodyBytes { get; set; } = ExecutorMaxBodyBytes;
+
+    /// <summary>Most caller headers forwarded to a function (default 64).</summary>
+    public int MaxHeaderCount { get; set; } = 64;
+
+    /// <summary>Most bytes of caller header names and values forwarded (default 16384).</summary>
+    public int MaxHeaderBytes { get; set; } = 16_384;
+
+    /// <summary>Deepest chain of calls made with function keys, 1 to 10 (default 5).</summary>
+    public int MaxDepth { get; set; } = 5;
+
+    /// <summary>How long a function key outlives its call's timeout, 5 seconds to 5 minutes (default 10 seconds).</summary>
+    public TimeSpan KeyGrace { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Call bodies one process holds at once, 16 MiB to 4 GiB (default 256 MiB).</summary>
+    public long MaxInFlightBytes { get; set; } = 256L * 1024 * 1024;
+
+    /// <summary>The URL a function reaches Orvano's API at, through the executor's API route: <c>ORVANO_API_URL</c>.</summary>
+    public string ApiUrl { get; set; } = "http://orvano.internal";
+}
+
+/// <summary><c>Functions:RunHistory</c> (spec 0062, AC-15).</summary>
+internal sealed class RunHistoryOptions
+{
+    /// <summary>Run age kept, 1 hour to 90 days (default 7 days).</summary>
+    public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>Runs kept per function, 100 to 100000 (default 1000).</summary>
+    public int MaxPerFunction { get; set; } = 1000;
+
+    /// <summary>Runs kept per project, 1000 to 1000000 and at least <see cref="MaxPerFunction"/> (default 20000).</summary>
+    public int MaxPerProject { get; set; } = 20_000;
+
+    /// <summary>Log text kept per run, 1 KiB to 1 MiB (default 64 KiB).</summary>
+    public int MaxLogBytes { get; set; } = 65_536;
 }
 
 /// <summary>The <c>Functions:Runs</c> settings (spec 0060, "Configuration required").</summary>
@@ -211,6 +267,22 @@ internal sealed class FunctionsOptionsValidator : IValidateOptions<FunctionsOpti
         Need(r.Cpus is >= 0.1 and <= RunOptions.ExecutorMaxCpus, "Runs:Cpus", "must be from 0.1 to 2, the executor's Sandbox:MaxCpus default");
         Need(o.Secrets.MaxPerProject is >= 1 and <= 90, "Secrets:MaxPerProject", "must be from 1 to 90");
         Need(o.Deployments.MaxPerFunction is >= 1 and <= 100_000, "Deployments:MaxPerFunction", "must be from 1 to 100000");
+        var c = o.Calls;
+        Need(c.MaxBodyBytes is >= 1024 and <= CallOptions.ExecutorMaxBodyBytes, "Calls:MaxBodyBytes", "must be from 1024 to 6291456, the executor's Sandbox:MaxBodyBytes");
+        Need(c.MaxHeaderCount is >= 1 and <= 80, "Calls:MaxHeaderCount", "must be from 1 to 80, leaving room under the executor's 100 for Orvano's own");
+        Need(c.MaxHeaderBytes is >= 1024 and <= 24_576, "Calls:MaxHeaderBytes", "must be from 1024 to 24576, leaving room under the executor's 32 KiB for Orvano's own");
+        Need(c.MaxDepth is >= 1 and <= 10, "Calls:MaxDepth", "must be from 1 to 10");
+        Need(c.KeyGrace >= TimeSpan.FromSeconds(5) && c.KeyGrace <= TimeSpan.FromMinutes(5), "Calls:KeyGrace", "must be from 5 seconds to 5 minutes");
+        Need(c.MaxInFlightBytes >= 16L * 1024 * 1024 && c.MaxInFlightBytes <= 4L * 1024 * 1024 * 1024 && c.MaxInFlightBytes >= c.MaxBodyBytes, "Calls:MaxInFlightBytes",
+            "must be from 16 MiB to 4 GiB and at least Functions:Calls:MaxBodyBytes");
+        Need(Uri.TryCreate(c.ApiUrl, UriKind.Absolute, out var api) && api.Scheme == Uri.UriSchemeHttp && api.PathAndQuery == "/" && string.IsNullOrEmpty(api.UserInfo),
+            "Calls:ApiUrl", "must be an absolute http URL with no path, such as http://orvano.internal");
+        var h = o.RunHistory;
+        Need(h.Retention >= TimeSpan.FromHours(1) && h.Retention <= TimeSpan.FromDays(90), "RunHistory:Retention", "must be from 1 hour to 90 days");
+        Need(h.MaxPerFunction is >= 100 and <= 100_000, "RunHistory:MaxPerFunction", "must be from 100 to 100000");
+        Need(h.MaxPerProject is >= 1000 and <= 1_000_000 && h.MaxPerProject >= h.MaxPerFunction, "RunHistory:MaxPerProject",
+            "must be from 1000 to 1000000 and at least Functions:RunHistory:MaxPerFunction");
+        Need(h.MaxLogBytes is >= 1024 and <= 1024 * 1024, "RunHistory:MaxLogBytes", "must be from 1024 to 1048576");
         return errors;
     }
 }

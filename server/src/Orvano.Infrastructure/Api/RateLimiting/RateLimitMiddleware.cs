@@ -55,6 +55,8 @@ internal sealed class ApiRateLimiter : IDisposable
         {
             ActorType.User or ActorType.Account => ($"{actor.Type.ToName()}:{actor.Id}", Tiers.User),
             ActorType.ApiKey or ActorType.Agent => ($"{actor.Type.ToName()}:{actor.Id}", Tiers.Server),
+            // Spec 0062, AC-4: every call of a function shares its function's partition.
+            ActorType.Function => ($"function:{actor.Id}", Tiers.Server),
             _ => ("system:-", Tiers.Server),
         };
     }

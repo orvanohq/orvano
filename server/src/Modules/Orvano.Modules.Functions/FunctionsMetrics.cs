@@ -14,6 +14,10 @@ internal sealed class FunctionsMetrics
     private readonly Counter<long> _invocations;
     private readonly Histogram<double> _invocationDuration;
     private readonly Counter<long> _activated;
+    private readonly Counter<long> _calls;
+    private readonly Counter<long> _recordFailed;
+    private readonly Counter<long> _keysRejected;
+    private readonly Histogram<double> _prepare;
 
     public FunctionsMetrics(IMeterFactory meterFactory)
     {
@@ -26,6 +30,11 @@ internal sealed class FunctionsMetrics
         _invocationDuration = meter.CreateHistogram<double>("orvano.functions.invocation.duration", unit: "ms",
             description: "How long an invocation took in the executor, cold start included, by outcome.");
         _activated = meter.CreateCounter<long>("orvano.functions.deployments.activated", description: "Deployments that became active.");
+        _calls = meter.CreateCounter<long>("orvano.functions.calls", description: "Calls through /fn and function.invoke, by trigger and outcome (spec 0062).");
+        _recordFailed = meter.CreateCounter<long>("orvano.functions.runs.record_failed", description: "Run records that could not be written.");
+        _keysRejected = meter.CreateCounter<long>("orvano.functions.call_keys.rejected", description: "Function keys refused, by reason (invalid or expired).");
+        _prepare = meter.CreateHistogram<double>("orvano.functions.invocation.prepare.duration", unit: "ms",
+            description: "How long reading a function, its deployment and its secrets, and opening them, took before a call.");
     }
 
     /// <summary>An invocation the executor answered (spec 0060, AC-16).</summary>
@@ -40,6 +49,14 @@ internal sealed class FunctionsMetrics
 
     /// <summary>A deployment became active.</summary>
     public void DeploymentActivated() => _activated.Add(1);
+
+    public void Called(string trigger, string outcome) => _calls.Add(1, new TagList { { "trigger", trigger }, { "outcome", outcome } });
+
+    public void RunRecordFailed() => _recordFailed.Add(1);
+
+    public void KeyRejected(string reason) => _keysRejected.Add(1, new TagList { { "reason", reason } });
+
+    public void Prepared(TimeSpan elapsed) => _prepare.Record(elapsed.TotalMilliseconds);
 
     public void BuildEnded(string runtime, string status, string? reason, long? durationMs)
     {

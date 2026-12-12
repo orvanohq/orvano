@@ -185,6 +185,7 @@ internal sealed partial class AuditQuery(NpgsqlDataSource database, IOptions<Aud
         AuditActorType.User => UserId.From(id).ToString(),
         AuditActorType.ApiKey => ApiKeyId.From(id).ToString(),
         AuditActorType.Agent => AgentTokenId.From(id).ToString(),
+        AuditActorType.Function => FunctionId.From(id).ToString(),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "This actor type has no ID."),
     };
 

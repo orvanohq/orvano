@@ -24,15 +24,18 @@ internal sealed record RunLimits(int TimeoutMs, int MemoryMb, int Concurrency);
 
 /// <summary>A <c>functions.functions</c> row with its newest build and its active deployment.</summary>
 internal sealed record FunctionRow(FunctionId Id, ProjectId ProjectId, string Name, string Runtime, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    LatestFunctionBuild? LatestBuild, RunLimits Limits, ActiveFunctionDeployment? ActiveDeployment)
+    LatestFunctionBuild? LatestBuild, RunLimits Limits, ActiveFunctionDeployment? ActiveDeployment, IReadOnlyList<string> Invoke)
 {
     public FunctionInfo ToWire() =>
-        new(Id, Name, Runtime, CreatedAt, UpdatedAt, LatestBuild, Limits.TimeoutMs, Limits.MemoryMb, Limits.Concurrency, ActiveDeployment);
+        new(Id, Name, Runtime, CreatedAt, UpdatedAt, LatestBuild, Limits.TimeoutMs, Limits.MemoryMb, Limits.Concurrency, ActiveDeployment, Invoke);
 
     public IReadOnlyList<(string Name, object? Value)> Fields() =>
-        [("name", Name), ("runtime", Runtime), ("timeout_ms", (long)Limits.TimeoutMs), ("memory_mb", (long)Limits.MemoryMb), ("concurrency", (long)Limits.Concurrency)];
+    [
+        ("name", Name), ("runtime", Runtime), ("timeout_ms", (long)Limits.TimeoutMs), ("memory_mb", (long)Limits.MemoryMb), ("concurrency", (long)Limits.Concurrency),
+        ("invoke", Invoke),
+    ];
 
-    public FunctionChanged Changed() => new(Id, Name, Runtime, Limits.TimeoutMs, Limits.MemoryMb, Limits.Concurrency);
+    public FunctionChanged Changed() => new(Id, Name, Runtime, Limits.TimeoutMs, Limits.MemoryMb, Limits.Concurrency, Invoke);
 }
 
 /// <summary>Reads <c>functions.functions</c> with raw SQL in the caller's transaction.</summary>
@@ -42,7 +45,7 @@ internal static class FunctionStore
 
     private const string Select = """
         SELECT f.id, f.project_id, f.name, f.runtime, f.created_at, f.updated_at, lb.id, lb.status, lb.created_at,
-               f.timeout_ms, f.memory_mb, f.concurrency, ad.id, ad.build_id, ad.activated_at
+               f.timeout_ms, f.memory_mb, f.concurrency, ad.id, ad.build_id, ad.activated_at, f.invoke_rules
           FROM functions.functions f
           LEFT JOIN LATERAL (
                 SELECT b.id, b.status, b.created_at FROM functions.builds b
@@ -91,5 +94,6 @@ internal static class FunctionStore
         FunctionId.From(r.GetGuid(0)), ProjectId.From(r.GetGuid(1)), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetFieldValue<DateTimeOffset>(5),
         r.IsDBNull(6) ? null : new LatestFunctionBuild(BuildId.From(r.GetGuid(6)), BuildStatus.Parse(r.GetString(7)), r.GetFieldValue<DateTimeOffset>(8)),
         new RunLimits(r.GetInt32(9), r.GetInt32(10), r.GetInt32(11)),
-        r.IsDBNull(12) ? null : new ActiveFunctionDeployment(DeploymentId.From(r.GetGuid(12)), BuildId.From(r.GetGuid(13)), FunctionsSql.TimeOrNull(r, 14)));
+        r.IsDBNull(12) ? null : new ActiveFunctionDeployment(DeploymentId.From(r.GetGuid(12)), BuildId.From(r.GetGuid(13)), FunctionsSql.TimeOrNull(r, 14)),
+        r.GetFieldValue<string[]>(15));
 }

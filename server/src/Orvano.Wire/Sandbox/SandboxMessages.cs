@@ -97,6 +97,9 @@ public enum SandboxOutcome
 /// <param name="DurationMs">How long the call took, cold start included.</param>
 /// <param name="ColdStart">Whether a new container was started for this call.</param>
 /// <param name="SandboxId">The container that served the call (<c>r-</c> and 12 hex characters).</param>
+/// <param name="Logs">What the function wrote during this call, between its shim's markers (spec 0062, AC-12).</param>
+/// <param name="LogsDropped">Lines past a cap, not in <paramref name="Logs"/>.</param>
+/// <param name="LogsComplete">Both streams reached their end marker, or ended, with nothing dropped.</param>
 public sealed record SandboxInvocationResult(
     SandboxOutcome Outcome,
     int? Status,
@@ -104,7 +107,43 @@ public sealed record SandboxInvocationResult(
     string? BodyBase64,
     long DurationMs,
     bool ColdStart,
-    string SandboxId);
+    string SandboxId,
+    IReadOnlyList<SandboxLogLine>? Logs = null,
+    int LogsDropped = 0,
+    bool LogsComplete = false);
+
+/// <summary>One line a function wrote during a call (spec 0062, AC-12). Never logged by the executor or orvano.</summary>
+/// <param name="At">Docker's timestamp of the line.</param>
+/// <param name="Stream"><c>stdout</c> or <c>stderr</c>.</param>
+/// <param name="Line">The line without its newline, at most <c>Executor:Sandbox:MaxLogLineBytes</c> of UTF-8.</param>
+public sealed record SandboxLogLine(DateTimeOffset At, string Stream, string Line)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("At = ").Append(At.ToString("O", System.Globalization.CultureInfo.InvariantCulture)).Append(", Stream = ").Append(Stream).Append(", [redacted]");
+        return true;
+    }
+}
+
+/// <summary>
+/// How a call's output is told apart (spec 0062, AC-12): the executor sends each call a fresh nonce in <see cref="Header"/>;
+/// the runtime's shim removes it before any user code sees the request and writes <see cref="Start"/> and
+/// <see cref="End"/> lines to stdout and to stderr around the handler.
+/// </summary>
+public static class SandboxCallMarkers
+{
+    /// <summary>The request header that carries the call's nonce, 32 lowercase hex characters.</summary>
+    public const string Header = "Orvano-Sandbox-Call";
+
+    /// <summary>The first character of a marker line, the record separator.</summary>
+    public const char Lead = '\u001e';
+
+    /// <summary>The line the shim writes before the handler runs.</summary>
+    public static string Start(string nonce) => $"{Lead}orvano-call {nonce} start";
+
+    /// <summary>The line the shim writes after the answer is written.</summary>
+    public static string End(string nonce) => $"{Lead}orvano-call {nonce} end";
+}
 
 /// <summary>The <c>spec</c> part of a build (<c>POST /v1/sandbox/builds</c>, spec 0053, AC-5).</summary>
 /// <param name="ProjectId">The project, <c>prj_</c> ID text.</param>

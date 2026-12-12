@@ -79,13 +79,17 @@ public enum AuditActorType
     /// <summary>A caller nobody identified, such as a failed sign in. Has no ID or name.</summary>
     [JsonStringEnumMemberName("anonymous")]
     Anonymous,
+
+    /// <summary>A deployed function calling with the key of one of its calls (<c>fnc_</c>, spec 0062).</summary>
+    [JsonStringEnumMemberName("function")]
+    Function,
 }
 
 /// <summary>Converts <see cref="AuditActorType"/> to and from its stored name.</summary>
 public static class AuditActorTypeNames
 {
     /// <summary>Every stored name, in the order of <see cref="AuditActorType"/>.</summary>
-    public static IReadOnlyList<string> All { get; } = ["system", "account", "user", "api_key", "agent", "anonymous"];
+    public static IReadOnlyList<string> All { get; } = ["system", "account", "user", "api_key", "agent", "anonymous", "function"];
 
     /// <summary>The stored name, such as <c>api_key</c>.</summary>
     public static string ToName(this AuditActorType type) => type switch
@@ -96,6 +100,7 @@ public static class AuditActorTypeNames
         AuditActorType.ApiKey => "api_key",
         AuditActorType.Agent => "agent",
         AuditActorType.Anonymous => "anonymous",
+        AuditActorType.Function => "function",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown audit actor type."),
     };
 
@@ -110,6 +115,7 @@ public static class AuditActorTypeNames
             "api_key" => (true, AuditActorType.ApiKey),
             "agent" => (true, AuditActorType.Agent),
             "anonymous" => (true, AuditActorType.Anonymous),
+            "function" => (true, AuditActorType.Function),
             _ => (false, default),
         };
         return found;
