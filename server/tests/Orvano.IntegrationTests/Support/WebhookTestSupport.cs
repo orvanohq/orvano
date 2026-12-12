@@ -105,7 +105,7 @@ public sealed class WebhookReceiver : IAsyncDisposable
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
-    private readonly ConcurrentQueue<(int Status, string? Location, TimeSpan Delay)> _script = new();
+    private readonly ConcurrentQueue<(int Status, string? Location, TimeSpan Delay, int HeaderBytes)> _script = new();
 
     public WebhookReceiver(IPAddress? address = null)
     {
@@ -125,8 +125,12 @@ public sealed class WebhookReceiver : IAsyncDisposable
             ? $"http://[::1]:{Port}{pathAndQuery}"
             : $"http://127.0.0.1:{Port}{pathAndQuery}";
 
-    /// <summary>Answers the next request with <paramref name="status"/>, after <paramref name="delay"/>.</summary>
-    public void Next(int status, string? location = null, TimeSpan? delay = null) => _script.Enqueue((status, location, delay ?? TimeSpan.Zero));
+    /// <summary>
+    /// Answers the next request with <paramref name="status"/>, after <paramref name="delay"/>, with
+    /// <paramref name="headerBytes"/> bytes of extra answer headers (a header flood, AC-15).
+    /// </summary>
+    public void Next(int status, string? location = null, TimeSpan? delay = null, int headerBytes = 0) =>
+        _script.Enqueue((status, location, delay ?? TimeSpan.Zero, headerBytes));
 
     public async ValueTask DisposeAsync()
     {
@@ -187,13 +191,19 @@ public sealed class WebhookReceiver : IAsyncDisposable
             await stream.ReadExactlyAsync(body, _stop.Token);
             Requests.Enqueue(new ReceivedRequest(lines[0], headers, body));
 
-            var (status, location, delay) = _script.TryDequeue(out var scripted) ? scripted : (200, null, TimeSpan.Zero);
+            var (status, location, delay, headerBytes) = _script.TryDequeue(out var scripted) ? scripted : (200, null, TimeSpan.Zero, 0);
             if (delay > TimeSpan.Zero)
             {
                 await Task.Delay(delay, _stop.Token);
             }
 
-            var answer = $"HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n{(location is null ? "" : $"Location: {location}\r\n")}\r\nok";
+            var flood = new StringBuilder();
+            for (var i = 0; flood.Length < headerBytes; i++)
+            {
+                flood.Append(System.Globalization.CultureInfo.InvariantCulture, $"X-Flood-{i}: {new string('a', 1000)}\r\n");
+            }
+
+            var answer = $"HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n{(location is null ? "" : $"Location: {location}\r\n")}{flood}\r\nok";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(answer), _stop.Token);
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or SocketException or ObjectDisposedException)

@@ -16,7 +16,7 @@ Spec [0057](../specs/0057-webhook-endpoints-signed-delivery/index.md)
   - [x] Lifecycle, backlog, cleanup, metrics, contract, SDK and CLI (AC-20 to AC-22, AC-24, AC-26, AC-27)
   - [x] Console page and docs (AC-23, AC-25)
 - [x] Verify it: `/check verify webhook endpoints & signed delivery`
-- [ ] Test it: `/test webhook endpoints & signed delivery`
+- [x] Test it: `/test webhook endpoints & signed delivery`
 
 ### 63. Webhook retries, log & replay · needs a decision
 What happens when the other side is down, and how you see and repair it.
