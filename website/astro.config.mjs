@@ -103,6 +103,7 @@ export default defineConfig({
           label: "CLI",
           items: [
             { slug: "docs/cli/quickstart" },
+            { slug: "docs/cli/local-dev" },
             { slug: "docs/cli/reference" },
           ],
         },

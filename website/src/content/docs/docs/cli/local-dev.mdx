@@ -1,0 +1,134 @@
+---
+title: Local dev stack
+description: Run a full Orvano on your own machine with one command, with a local inbox, a seeded admin and a project ready, then stop, inspect and reset it.
+---
+
+import Sample from "@/components/Sample.astro";
+
+`orvano dev` runs a complete Orvano in Docker on your machine: the same services as a production server, with dev defaults on top. It serves plain HTTP on `127.0.0.1` only, catches every email in a local inbox, makes an admin with a random password, signs the CLI in and creates a project, so you can build against it at once.
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose 2.24.4 or newer (Docker Desktop on macOS and Windows) and the [CLI](/docs/cli/quickstart/). Nothing else.
+
+## Start it
+
+```bash
+orvano dev
+```
+
+The first run makes every secret at random, starts the stack, waits until each service is healthy, and then sets it up. It prints something like this:
+
+```text
+Orvano 0.3.0 is running at http://localhost:7480.
+  Console:  http://localhost:7480/console/
+  Inbox:    http://localhost:7480/mail/
+  Admin:    admin@orvano.localhost
+  Password: 4k7m2q9r8t1v6w3x0y5z8a2b
+            Shown only now. See it again with orvano dev status --show-password.
+  Project:  local (prj_01jf8k2m4q0000000000000000)
+The CLI is signed in to http://localhost:7480.
+Next: in your app's folder, run orvano link --url http://localhost:7480 --project local.
+```
+
+Behind that one command, the CLI:
+
+1. Writes the Compose files and a `.env` of random secrets into its own folder (`~/.config/orvano/dev/default/` on Linux and macOS).
+2. Runs `docker compose up` for `caddy`, `orvano`, `orvano-executor`, `docker-socket-proxy`, `postgres` and `mailpit`, under the Compose project `orvano-dev-default`.
+3. Claims the instance as `admin@orvano.localhost` with a 24 character random password.
+4. Signs the CLI in to `http://localhost:7480`, and makes it your default server if you had none.
+5. Points the instance's email at the local inbox and creates the project `local`.
+
+Each step is recorded, so a later `orvano dev` skips what is done and just starts the stack. If a run stops halfway, the next one carries on from there.
+
+| Option                          | What it does                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `--name <name>`                 | Runs a separate stack with its own data, such as `--name demo`. Default `default`                                  |
+| `--port <port>`                 | The local port, 1024 to 65535. Default `7480`                                                                      |
+| `--link`                        | Links the current folder to the project, as `orvano link` does                                                     |
+| `--email <email>`               | The admin's email on the first run. Default `admin@orvano.localhost`                                               |
+| `--project-name <name>`         | The first project's name on the first run. Default `local`                                                         |
+| `--image-tag <tag>`             | The Orvano images to run. Default: the CLI's own version                                                           |
+| `--runtime-registry <registry>` | Where the function runtime images come from, kept for later starts                                                 |
+| `--wait-timeout <seconds>`      | How long to wait for every service to be healthy. Default `300`                                                    |
+| `--dry-run`                     | Checks Docker, Compose and the port, prints the files, the Compose command and the steps left, and changes nothing |
+
+Two stacks with different names run side by side, each on its own port, with their own data, admin and sandbox network.
+
+## Use it
+
+Open the console at `http://localhost:7480/console/` and sign in with the admin email and password. A **Local dev** badge in the top bar, with a link to the inbox, tells you which instance you are on. Use a Chromium or Firefox based browser: Safari may refuse the console's secure session cookie on plain `http://localhost`.
+
+The CLI is already signed in, so project commands work straight away:
+
+```bash
+orvano link --url http://localhost:7480 --project local
+orvano db migrate up
+```
+
+Point your app or the SDK at `http://localhost:7480` with the project's ID. This sample signs a user in with an emailed code and reads the code from the local inbox, the way an end to end test of your app can:
+
+<Sample file="typescript/local-dev-inbox.ts" />
+
+## The inbox
+
+Every email the stack sends goes to [Mailpit](https://mailpit.axllent.org/) at `http://localhost:7480/mail/`, whatever the address: sign in codes, magic links, password resets, invitations and your own topic emails. Nothing leaves your machine. Mailpit's API sits under the same address (`/mail/api/v1/...`), as the sample above uses.
+
+## Stop, inspect and start again
+
+```bash
+orvano dev stop
+orvano dev status
+orvano dev logs orvano --follow
+orvano dev
+```
+
+- `stop` removes the containers and networks and keeps your data in Docker volumes. Stopping a stack that is not running is fine.
+- `status` reports `running`, `unhealthy`, `stopped` or `not_created`, each service's state and health, the URL, inbox, images, admin and project. `--show-password` shows the admin password again.
+- `logs` shows the last 200 lines of every service, or of the services you name; `--follow` keeps watching and `--tail <n>` changes the count.
+- `orvano dev` again finds the same data, admin, login and project, and sets up nothing twice.
+
+Each command takes `--name` for a stack other than `default`, and `--json` for one JSON document on stdout.
+
+## Reset
+
+```bash
+orvano dev reset
+```
+
+`reset` deletes the stack with all of its data: its containers, volumes, sandbox networks and images it built, its folder, and the CLI's saved login for its URL. It asks first; without a terminal, pass `--yes`. It never touches images Docker pulled, `.orvano/link.json` files in your projects, or any other Compose project. The next `orvano dev` starts from nothing with a new admin password.
+
+Until Orvano 1.0, data cannot move between versions. After you update the CLI, `orvano dev` says the stack holds data from the older version (`cli.dev_version_changed`): run `orvano dev reset`, or keep the old images with `--image-tag <old version>`.
+
+## What is different from production
+
+The stack runs the release's own `compose.yaml` with a small dev layer added by the CLI. Only that layer differs:
+
+- Caddy listens on `127.0.0.1:<port>` only, serves plain HTTP, and answers `421` to any host name but `localhost`, `*.localhost`, `127.0.0.1` and `::1`, so a web page that points its own name at your machine cannot reach the stack.
+- `mailpit` catches email, and `/mail/` serves its inbox.
+- The server says it is a local dev instance (`local_dev` on `GET /v1/setup`), which only shows the console's badge.
+- The executor uses its own instance name and sandbox address range, so it never shares networks with a production stack or another local one.
+
+No dev setting is in `compose.yaml`, `Caddyfile` or `.env.example`; a test keeps it that way. Never expose a local stack to a network: it has no HTTPS and its inbox has no sign in.
+
+## Development builds
+
+A CLI built from a checkout has a version such as `0.3.0-dev`, whose images are never published. Build them first, from the repository root:
+
+```bash
+ORVANO_VERSION=0.3.0-dev POSTGRES_PASSWORD=unused ORVANO_EXECUTOR_TOKEN=unused \
+  docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml build orvano orvano-executor
+```
+
+Without them `orvano dev` stops with `cli.dev_images_missing` and prints that command.
+
+## When something goes wrong
+
+| Code                         | What to do                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `cli.docker_unavailable`     | Start Docker, with Linux containers                                                             |
+| `cli.docker_compose_too_old` | Update Docker Desktop or the Compose plugin to 2.24.4 or newer                                  |
+| `cli.dev_port_in_use`        | Stop what listens on the port, or pass `--port`                                                 |
+| `cli.dev_start_failed`       | Read `orvano dev logs`, then run `orvano dev` again                                             |
+| `cli.dev_state_lost`         | The stack's folder is gone but its data is not; `orvano dev reset` starts over                  |
+| `cli.dev_login_failed`       | The admin password changed in the console: `orvano login --url http://localhost:7480`, or reset |
+
+Every code is on the [CLI reference](/docs/cli/reference/#cli-error-codes).
