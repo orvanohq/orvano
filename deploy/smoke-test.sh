@@ -482,8 +482,8 @@ mcp_token="$(jq -r .token "$WORK/api.body")"
   && "$(jq -r .result.serverInfo.name "$WORK/mcp.json")" == orvano ]] \
   || fail "MCP initialize did not answer the orvano server: $(cat "$WORK/api.body")"
 [[ "$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" == 200 \
-  && "$(jq -r '[.result.tools[].name] | sort | join(",")' "$WORK/mcp.json")" == describe_schema,generate_types,get_project_overview,query_rows ]] \
-  || fail "MCP tools/list is not the four read tools: $(cat "$WORK/api.body")"
+  && "$(jq -r '[.result.tools[].name] | sort | join(",")' "$WORK/mcp.json")" == describe_schema,generate_types,get_project_overview,list_pending_approvals,query_rows ]] \
+  || fail "MCP tools/list is not the five read tools: $(cat "$WORK/api.body")"
 [[ "$(mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_project_overview","arguments":{}}}')" == 200 \
   && "$(jq -r '.result.isError' "$WORK/mcp.json")" == false \
   && "$(jq -r '.result.structuredContent.project.id' "$WORK/mcp.json")" == "$project_id" ]] \
