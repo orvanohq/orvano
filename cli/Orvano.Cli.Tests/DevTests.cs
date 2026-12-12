@@ -51,7 +51,8 @@ public sealed class DevTests : IDisposable
         string url = Local,
         Func<Sent, HttpResponseMessage>? claim = null,
         Func<Sent, HttpResponseMessage>? smtp = null,
-        Func<Sent, HttpResponseMessage>? project = null)
+        Func<Sent, HttpResponseMessage>? project = null,
+        Func<Sent, HttpResponseMessage>? signOut = null)
     {
         _cli.Api.On(HttpMethod.Get, "/readyz", _ => Empty(502), _ => Json(200, """{"status":"Healthy"}"""));
         _cli.Api.On(HttpMethod.Post, "/v1/setup/claim", claim ?? (_ => WithCookie(201, Session("pending", null))));
@@ -59,7 +60,7 @@ public sealed class DevTests : IDisposable
         _cli.Api.On(HttpMethod.Post, "/v1/account/cli_logins", 201, Start.Replace(Local, url, StringComparison.Ordinal));
         _cli.Api.On(HttpMethod.Post, "/v1/account/cli_logins/ABCD-EFGH/approve", 200, """{"user_code":"ABCD-EFGH","status":"approved"}""");
         _cli.Api.On(HttpMethod.Post, "/v1/account/cli_logins/exchange", _ => Problem(400, "auth.cli_login_pending"), _ => Json(200, Exchanged()));
-        _cli.Api.On(HttpMethod.Delete, "/v1/account/session", _ => Empty(204));
+        _cli.Api.On(HttpMethod.Delete, "/v1/account/session", signOut ?? (_ => Empty(204)));
         _cli.Api.On(HttpMethod.Patch, "/v1/email/smtp", smtp ?? (_ => Json(200, """{"configured":true,"host":"mailpit","port":1025,"security":"none"}""")));
         _cli.Api.On(HttpMethod.Post, "/v1/projects", project ?? (_ => Json(201, $$"""{"id":"{{Project}}","organization_id":"org_01jf0000000000000000000000","name":"local"}""")));
     }
@@ -601,6 +602,20 @@ public sealed class DevTests : IDisposable
         Assert.False(Directory.Exists(Folder));
     }
 
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("status")]
+    [InlineData("logs")]
+    [InlineData("reset")]
+    public async Task Every_dev_command_refuses_url(string command)
+    {
+        // covers: AC-19, the local URL comes from --port only.
+        Assert.Equal(2, await _cli.RunAsync("dev", command, "--url", "https://orvano.example.com", "--yes", "--json"));
+
+        Assert.Equal("cli.usage", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Empty(_cli.Docker.Runs);
+    }
+
     [Fact]
     public async Task Up_dry_run_checks_and_prints_the_plan_but_changes_nothing()
     {
@@ -614,6 +629,72 @@ public sealed class DevTests : IDisposable
         Assert.Empty(_cli.Api.Requests);
         Assert.DoesNotContain(_cli.Docker.Lines, l => l.Contains(" up ", StringComparison.Ordinal));
         Assert.Contains(_cli.Docker.Lines, l => l.StartsWith("version", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task With_every_pool_taken_a_new_stack_is_a_usage_error_naming_reset()
+    {
+        // covers: AC-11, a pool is never shared, so the 33rd stack is refused before anything starts.
+        await UpOnceAsync();
+        var state = File.ReadAllText(Path.Combine(Folder, "state.json"));
+        for (var i = 1; i < DevStack.SandboxPools.Count; i++)
+        {
+            var other = Path.Combine(_cli.ConfigFolder, "dev", $"s{i}");
+            Directory.CreateDirectory(other);
+            File.WriteAllText(Path.Combine(other, "state.json"),
+                state.Replace(DevStack.SandboxPools[0], DevStack.SandboxPools[i], StringComparison.Ordinal));
+        }
+
+        // The fake Docker holds one stack; the new one has no containers of its own.
+        _cli.Docker.Containers = _cli.Docker.Running = _cli.Docker.Volumes = false;
+
+        Assert.Equal(2, await _cli.RunAsync("dev", "--name", "extra", "--port", "7481", "--json"));
+
+        Assert.Equal("cli.usage", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Contains("orvano dev reset", _cli.ErrorJson["error"]!["hint"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain(_cli.Docker.Lines, l => l.Contains(" up ", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(_cli.ConfigFolder, "dev", "extra", ".env")));
+    }
+
+    [Fact]
+    public async Task A_console_session_that_cannot_be_signed_out_is_only_a_notice()
+    {
+        // covers: AC-6, the CLI login is saved and the run succeeds; the session ends on its own.
+        FreshApi(signOut: _ => Problem(503, "api.unavailable"));
+
+        Assert.Equal(0, await _cli.RunAsync("dev"));
+
+        Assert.Contains("could not be signed out", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains(NewToken, File.ReadAllText(_cli.CredentialsPath), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("up")]
+    [InlineData("stop")]
+    public async Task Up_and_stop_write_the_embedded_files_again(string command)
+    {
+        // covers: AC-13, the state folder's Compose files always match the binary.
+        await UpOnceAsync();
+        File.WriteAllText(Path.Combine(Folder, "compose.yaml"), "services: {}\n");
+        File.WriteAllText(Path.Combine(Folder, "dev.Caddyfile"), ":80 { respond 200 }\n");
+
+        Assert.Equal(0, await _cli.RunAsync("dev", command, "--json"));
+
+        Assert.Equal(DevAssets.Compose, File.ReadAllBytes(Path.Combine(Folder, "compose.yaml")));
+        Assert.Equal(DevAssets.Caddyfile, File.ReadAllBytes(Path.Combine(Folder, "dev.Caddyfile")));
+    }
+
+    [Fact]
+    public async Task Stop_dry_run_stops_nothing()
+    {
+        // covers: AC-19
+        await UpOnceAsync();
+
+        Assert.Equal(0, await _cli.RunAsync("dev", "stop", "--dry-run", "--json"));
+
+        Assert.True(_cli.OutJson["dry_run"]!.GetValue<bool>());
+        Assert.DoesNotContain(_cli.Docker.Lines, l => l.EndsWith(" down", StringComparison.Ordinal) || l.StartsWith("rm", StringComparison.Ordinal));
+        Assert.True(_cli.Docker.Running);
     }
 
     [Fact]
