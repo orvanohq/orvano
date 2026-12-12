@@ -660,6 +660,145 @@ grep -qi '^content-security-policy: sandbox' "$WORK/api.headers" || fail "the /f
   && "$(jq -r .trigger "$WORK/api.body")" == http && "$(jq -r .caller_type "$WORK/api.body")" == guest && "$(jq -r .status "$WORK/api.body")" == 200 ]] \
   || fail "the run of the /fn call is not ok http guest 200: $(cat "$WORK/api.body")"
 pass "/fn closed -> 404, invoke any, POST /fn through Caddy -> the function's 200 with Orvano-Run and the sandbox CSP, its run ok http guest"
+# Spec 0062, AC-17: the limits hold end to end, through Caddy, orvano, the real executor and the Node runtime. A probe
+# function echoes its headers, sleeps, prints its secret, key and user token, and reads a row through ORVANO_API_URL.
+mkdir -p "$WORK/probe"
+cat >"$WORK/probe/index.js" <<'PROBE'
+// The smoke test's probe: ?mode= picks what it does. It hands its key back reversed, so redaction leaves it alone.
+export default async function handler(request) {
+  const url = new URL(request.url);
+  const mode = url.searchParams.get('mode') ?? 'echo';
+  const key = request.headers.get('orvano-key') ?? '';
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  if (mode === 'sleep') {
+    console.log('probe before the timeout');
+    await wait(15000);
+  }
+  if (mode === 'slow') await wait(2500);
+  if (mode === 'print') {
+    console.log(`secret ${process.env.SMOKE_KEY} key ${key} token ${request.headers.get('orvano-user-token') ?? ''}`);
+  }
+  if (mode === 'row') {
+    const read = async (project) => {
+      const headers = { authorization: `Bearer ${key}` };
+      if (project) headers['orvano-project'] = project;
+      const answer = await fetch(`${process.env.ORVANO_API_URL}/v1/db/notes/${url.searchParams.get('id')}`, { headers });
+      return { status: answer.status, body: await answer.json() };
+    };
+    return Response.json({ own: await read(null), other: await read(url.searchParams.get('other')) });
+  }
+  return Response.json({
+    headers: Object.fromEntries(request.headers),
+    user: request.headers.get('orvano-user-id'),
+    reversed_key: [...key].reverse().join(''),
+  });
+}
+PROBE
+cp ../runtimes/node22/template/package.json "$WORK/probe/package.json"
+[[ "$(api POST /v1/functions "${function_headers[@]}" -H 'Content-Type: application/json' \
+  -d '{"name":"probe","runtime":"node22","invoke":["any"],"timeout_ms":4000,"concurrency":1}')" == 201 ]] \
+  || fail "the probe create did not answer 201: $(cat "$WORK/api.body")"
+jq -n --rawfile index "$WORK/probe/index.js" --rawfile package "$WORK/probe/package.json" \
+  '{files: [{path: "index.js", content: $index}, {path: "package.json", content: $package}]}' >"$WORK/probe.json"
+[[ "$(api POST /v1/functions/probe/deploy "${function_headers[@]}" -H 'Content-Type: application/json' --data-binary "@$WORK/probe.json")" == 201 ]] \
+  || fail "the probe deploy did not answer 201: $(cat "$WORK/api.body")"
+probe_build="$(jq -r .id "$WORK/api.body")"
+probe_built() {
+  [[ "$(api GET "/v1/functions/probe/builds/$probe_build" "${function_headers[@]}")" == 200 ]] || return 1
+  case "$(jq -r .status "$WORK/api.body")" in
+    succeeded) return 0 ;;
+    failed | canceled) fail "the probe build ended $(jq -r .status "$WORK/api.body")" ;;
+    *) return 1 ;;
+  esac
+}
+poll_until 300000 "the probe build" probe_built
+# A notes table with one row, written with a key, for the probe to read through the API route.
+[[ "$(api POST /v1/db/migrations "${function_headers[@]}" -H 'Content-Type: application/json' -d '{"description":"Probe notes","operations":[
+  {"type":"create_table","table":"notes"},{"type":"add_column","table":"notes","column":"title","column_type":"text"}]}')" == 201 ]] \
+  || fail "the notes migration plan did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(api POST "/v1/db/migrations/$(jq -r .id "$WORK/api.body")/apply" "${function_headers[@]}" -H 'Content-Type: application/json' -d '{}')" == 200 ]] \
+  || fail "the notes migration apply did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(api POST /v1/api_keys "${function_headers[@]}" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke probe","scopes":["database.write","auth.read","auth.write"]}')" == 201 ]] \
+  || fail "the probe key create did not answer 201: $(cat "$WORK/api.body")"
+probe_key="$(jq -r .secret "$WORK/api.body")"
+[[ "$(api POST /v1/db/notes -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"title":"from the smoke test"}')" == 201 ]] \
+  || fail "the note insert did not answer 201: $(cat "$WORK/api.body")"
+note_id="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST /v1/users -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"email":"probe@orvano.example.com"}')" == 201 ]] \
+  || fail "the probe user create did not answer 201: $(cat "$WORK/api.body")"
+probe_user="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST "/v1/users/$probe_user/sessions" -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{}')" == 201 ]] \
+  || fail "the probe user session did not answer 201: $(cat "$WORK/api.body")"
+probe_token="$(jq -r .access_token "$WORK/api.body")"
+run_of_answer() { tr -d '\r' <"$WORK/api.headers" | sed -n 's/^[Oo]rvano-[Rr]un: //p' | head -n1; }
+run_count() { api GET /v1/functions/probe/runs "${function_headers[@]}" >/dev/null && jq -r '.data | length' "$WORK/api.body"; }
+
+# Headers: a forged Orvano-User-Id never arrives, a real user token does, and the echoed key comes back redacted.
+[[ "$(api GET "/fn/$functions_project/probe/" -H 'Orvano-User-Id: usr_forged' -H 'X-Orvano-Smoke: 1')" == 200 ]] \
+  || fail "the guest probe call did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r .user "$WORK/api.body")" == null && "$(jq -r '.headers["orvano-caller"]' "$WORK/api.body")" == guest ]] \
+  || fail "a guest's forged Orvano-User-Id reached the function: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.headers["orvano-key"]' "$WORK/api.body")" == '[redacted]' ]] || fail "the echoed key was not redacted: $(cat "$WORK/api.body")"
+reversed_key="$(jq -r .reversed_key "$WORK/api.body")"
+function_key="$(printf '%s' "$reversed_key" | rev)"
+[[ "$function_key" == orf_* ]] || fail "the probe handed back no function key: $reversed_key"
+key_call_started=$(now_ms)
+[[ "$(api GET "/fn/$functions_project/probe/" -H "Authorization: Bearer $probe_token" -H 'Orvano-User-Id: usr_forged')" == 200 \
+  && "$(jq -r .user "$WORK/api.body")" == "$probe_user" && "$(jq -r '.headers["orvano-user-token"]' "$WORK/api.body")" == '[redacted]' ]] \
+  || fail "the user's call did not carry its own Orvano-User-Id and a redacted token: $(cat "$WORK/api.body")"
+pass "/fn probe: a forged Orvano-User-Id never arrives, a real token sets it, the echoed key and token come back [redacted]"
+
+# The API route: the key reads its own project's row through ORVANO_API_URL with fetch, and another project's header is refused.
+[[ "$(api GET "/fn/$functions_project/probe/?mode=row&id=$note_id&other=$project_id")" == 200 ]] \
+  || fail "the row probe did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(jq -r .own.status "$WORK/api.body")" == 200 && "$(jq -r .own.body.title "$WORK/api.body")" == 'from the smoke test' ]] \
+  || fail "the function could not read its row through ORVANO_API_URL: $(cat "$WORK/api.body")"
+[[ "$(jq -r .other.status "$WORK/api.body")" == 403 && "$(jq -r .other.body.code "$WORK/api.body")" == project.mismatch ]] \
+  || fail "the function key reached another project: $(cat "$WORK/api.body")"
+pass "the probe reads its row through ORVANO_API_URL with fetch and Orvano-Key; another project answers 403 project.mismatch"
+
+# Caps and limits: a body one byte over the cap answers 413 with no run; concurrency 1 answers busy; a timeout keeps its log.
+runs_before="$(run_count)"
+head -c $((6 * 1024 * 1024 + 1)) /dev/zero >"$WORK/too-large.bin"
+[[ "$(api POST "/fn/$functions_project/probe/" -H 'Content-Type: application/octet-stream' --data-binary "@$WORK/too-large.bin")" == 413 \
+  && "$(jq -r .code "$WORK/api.body")" == function_call.body_too_large ]] || fail "a body over the cap did not answer 413: $(cat "$WORK/api.body")"
+[[ "$(run_count)" == "$runs_before" ]] || fail "a body over the cap reached the executor"
+curl -sS --max-time 20 --cacert "$ROOT_CERT" --connect-to "localhost:443:127.0.0.1:$HTTPS_PORT" -o "$WORK/slow.body" -w '%{http_code}' \
+  "https://localhost/fn/$functions_project/probe/?mode=slow" >"$WORK/slow.status" &
+slow_call=$!
+sleep 1
+[[ "$(api GET "/fn/$functions_project/probe/")" == 503 && "$(jq -r .code "$WORK/api.body")" == function_call.busy ]] \
+  || fail "a second call under concurrency 1 did not answer 503 busy: $(cat "$WORK/api.body")"
+grep -qi '^retry-after: 1' "$WORK/api.headers" || fail "the busy answer has no Retry-After: 1"
+wait "$slow_call" || true
+[[ "$(cat "$WORK/slow.status")" == 200 ]] || fail "the slow call did not answer 200: $(cat "$WORK/slow.body")"
+[[ "$(api GET "/fn/$functions_project/probe/?mode=sleep")" == 504 && "$(jq -r .code "$WORK/api.body")" == function_call.timeout ]] \
+  || fail "a call past timeout_ms did not answer 504: $(cat "$WORK/api.body")"
+timeout_run="$(run_of_answer)"
+[[ "$(api GET "/v1/functions/probe/runs/$timeout_run" "${function_headers[@]}")" == 200 && "$(jq -r .outcome "$WORK/api.body")" == timeout ]] \
+  || fail "the timed out run is not timeout: $(cat "$WORK/api.body")"
+jq -e '[.logs[].message] | any(contains("probe before the timeout"))' "$WORK/api.body" >/dev/null \
+  || fail "the timed out run lost the output written before the timeout: $(cat "$WORK/api.body")"
+pass "a body one byte over 6 MiB -> 413 with no run, concurrency 1 -> 503 busy with Retry-After: 1, past timeout_ms -> 504 with its log kept"
+
+# Redaction in the run's log: the secret value, the key and the user token printed by the function come back [redacted].
+[[ "$(api GET "/fn/$functions_project/probe/?mode=print" -H "Authorization: Bearer $probe_token")" == 200 ]] \
+  || fail "the print probe did not answer 200: $(cat "$WORK/api.body")"
+print_run="$(run_of_answer)"
+[[ "$(api GET "/v1/functions/probe/runs/$print_run" "${function_headers[@]}")" == 200 ]] || fail "the print run did not read: $(cat "$WORK/api.body")"
+jq -e '[.logs[].message] | any(startswith("secret [redacted] key [redacted] token [redacted]"))' "$WORK/api.body" >/dev/null \
+  || fail "the run's log does not hold the three values redacted: $(cat "$WORK/api.body")"
+! grep -q -- "$secret_value" "$WORK/api.body" && ! grep -q -- "$probe_token" "$WORK/api.body" \
+  || fail "the run's log holds the secret or the user token"
+
+# The key expires at its call's start plus timeout_ms (4 s) plus Functions:Calls:KeyGrace (10 s).
+key_expired() { (($(now_ms) - key_call_started > 15000)); }
+poll_until 20000 "the function key's expiry" key_expired
+[[ "$(api GET "/v1/db/notes/$note_id" -H "Authorization: Bearer $function_key")" == 401 \
+  && "$(jq -r .code "$WORK/api.body")" == auth.function_key_expired ]] || fail "the expired function key was not refused: $(cat "$WORK/api.body")"
+pass "the run's log holds the secret, the key and the user token as [redacted]; the key is refused as expired after its timeout and grace"
+[[ "$(api DELETE /v1/functions/probe "${function_headers[@]}")" == 204 ]] || fail "the probe delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api DELETE /v1/secrets/SMOKE_KEY "${function_headers[@]}")" == 204 ]] || fail "the secret unset did not answer 204: $(cat "$WORK/api.body")"
 compose logs --no-color orvano orvano-executor >"$WORK/functions.log" 2>&1 || fail "the logs did not read"
 ! grep -q -- "$secret_value" "$WORK/functions.log" || fail "a log holds the secret's value"
