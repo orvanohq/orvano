@@ -93,6 +93,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0053 Function sandbox and executor](../docs/specs/0053-function-sandbox-executor/index.md): the `/docs/start/function-sandbox/` page (settings, gVisor and the residual risks, no code sample: the sandbox has no public API yet)
 - [0054 Email sending and topics](../docs/specs/0054-email-sending-topics/index.md): the `/docs/email/sending/` and `/docs/email/topics/` pages in Start here, `samples/typescript/send-topic-email.ts` and `samples/dart/email_topics.dart`
 - [0056 Email templates, scheduling and log](../docs/specs/0056-email-templates-scheduling-log/index.md): the `/docs/email/templates/` and `/docs/email/scheduling/` pages, `samples/typescript/send-template-email.ts` and `schedule-email.ts`
+- [0058 Webhook retries, log and replay](../docs/specs/0058-webhook-retries-log-replay/index.md): the Retries, delivery log, Replay and recover, Test events and keeps failing sections of `/docs/webhooks/` and `samples/typescript/replay-webhook.ts` (it calls the API with `fetch`, since `@orvano/management` is never published)
 - [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): the `/docs/cli/local-dev/` page and `samples/typescript/local-dev-inbox.ts` (it runs `orvano dev status --json` and reads Mailpit's API)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
