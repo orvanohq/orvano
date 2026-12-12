@@ -126,7 +126,8 @@ public sealed class FunctionBuildSecurityTests(SandboxEnvironment sandbox)
             Assert.True(aResult.Status == "succeeded", $"{aResult.Reason} {aResult.ExitCode}\n{log}");
             Assert.Contains("hostile done", log, StringComparison.Ordinal);
 
-            // The detached background process did not outlive the build: no container of it is left.
+            // The detached background process did not outlive the build: its container is gone by the time the result
+            // line arrives, since the executor removes it before writing that line.
             Assert.Empty(await DockerCli.ListAsync("container", $"name=orvano-sb-{SandboxEnvironment.ExtraInstance}-b-hostile"));
 
             // AC-10, AC-11: nothing past the wall answers.
@@ -261,6 +262,8 @@ public sealed class FunctionBuildSecurityTests(SandboxEnvironment sandbox)
                 setTimeout(() => {}, 60_000);
                 """), Limits(timeoutMs: 120_000));
             Assert.Equal(FunctionBuildFailures.DiskLimit, disk.Result.Reason);
+            // The result line goes out only after the container is removed, a killed build's included.
+            Assert.Empty(await DockerCli.ListAsync("container", $"name=orvano-sb-{SandboxEnvironment.ExtraInstance}-b-disk"));
 
             // A fork bomb stops at the pids limit: the shell's forks fail past it, the build counts what runs, and ends on its own.
             var bomb = await BuildAsync(client, project, "bomb", Source("""
