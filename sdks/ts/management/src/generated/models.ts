@@ -658,6 +658,8 @@ export type FileId = `fil_${string}`;
 
 export type FileMetadata = Record<string, unknown>;
 
+export type FunctionBodyEncoding = "utf8" | "base64";
+
 export type FunctionBuild = {
   id: BuildId;
   function: string;
@@ -706,6 +708,25 @@ export type FunctionBuildStatus =
   | "failed"
   | "canceled";
 
+export type FunctionCallRequest = {
+  method?: string | null;
+  path?: string | null;
+  query?: string | null;
+  headers?: FunctionHeaders | null;
+  body?: string | null;
+  body_encoding?: FunctionBodyEncoding | null;
+};
+
+export type FunctionCallResult = {
+  run_id: RunId | null;
+  status: number | null;
+  headers: FunctionHeaders | null;
+  body: string | null;
+  body_encoding: FunctionBodyEncoding | (string & {});
+  duration_ms: number;
+  cold_start: boolean;
+};
+
 export type FunctionDeployment = {
   id: DeploymentId;
   function: string;
@@ -716,6 +737,8 @@ export type FunctionDeployment = {
   created_at: string;
   activated_at: string | null;
 };
+
+export type FunctionHeaders = Record<string, unknown>;
 
 export type FunctionId = `fnc_${string}`;
 

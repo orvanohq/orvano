@@ -373,6 +373,7 @@ test.describe("AC-6: the docs home", () => {
   // and the log after them.
   // spec 0055 adds Functions, with Runtimes and builds, after Realtime.
   // spec 0060 adds Deployments and secrets after Runtimes and builds.
+  // spec 0062 adds Calling functions after Deployments and secrets.
   // spec 0057 adds Webhooks, with its one page, after Realtime.
   // spec 0059 adds Local dev stack between CLI quickstart and CLI reference.
   // spec 0061 adds Approvals after MCP server.
@@ -443,6 +444,7 @@ test.describe("AC-6: the docs home", () => {
       "Realtime in the console",
       "Runtimes and builds",
       "Deployments and secrets",
+      "Calling functions",
       "Webhooks",
       "CLI quickstart",
       "Local dev stack",

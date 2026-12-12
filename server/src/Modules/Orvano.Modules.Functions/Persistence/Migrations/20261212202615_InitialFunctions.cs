@@ -134,7 +134,7 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_runs", x => x.id);
                     table.CheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
-                    table.CheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function')");
+                    table.CheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account')");
                     table.CheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
                     table.CheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
                     table.CheckConstraint("ck_runs_outcome", "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled')");

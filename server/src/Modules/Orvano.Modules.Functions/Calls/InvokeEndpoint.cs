@@ -48,6 +48,28 @@ internal static class InvokeEndpoint
         Call one of the project's functions and read its answer. method (default POST), path (default /), query, headers (an object of strings) and body (text, or base64 with body_encoding base64) build the request the function receives. The answer holds the function's status, its headers, its body (body_encoding utf8 or base64), duration_ms, cold_start and run_id; read the run's logs with get_function_logs. A function closed to this token answers function.not_found. Calling a function runs its code, which may change data: treat it like any change.
         """;
 
+    private const string TestSummary =
+        "Call a function as a member, past its invoke rule, and answer what it answered, as function.invoke does. The CLI's functions invoke and the console's test call use it; the function sees caller account.";
+
+    /// <summary>
+    /// Maps <c>function.test_invoke</c>, the <c>management</c> twin of <c>function.invoke</c> on the same handler (spec 0062,
+    /// build note): a CLI login and the console reach only <c>management</c>, and a member who may deploy code may run it.
+    /// </summary>
+    public static void MapTwin(RouteGroupBuilder functions, int maxJsonBody)
+    {
+        functions.MapPost("/{function}/test_invoke", InvokeAsync)
+            .RequiresRole(ApiRole.Developer)
+            .IgnoresIdempotencyKey()
+            .WithJsonBodyLimit(maxJsonBody, FunctionsErrors.BodyTooLarge)
+            .WithName("function.test_invoke")
+            .WithSummary(TestSummary)
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, FunctionsErrors.CallInvalid,
+                FunctionsErrors.UriTooLong, FunctionsErrors.BodyTooLarge, FunctionsErrors.HeadersTooLarge, FunctionsErrors.DepthExceeded, FunctionsErrors.NotDeployed,
+                FunctionsErrors.CallBusy, FunctionsErrors.CallUnavailable, FunctionsErrors.SecretsUnavailable, FunctionsErrors.CallFailed, FunctionsErrors.CallTimeout,
+                FunctionsErrors.CallOutOfMemory, FunctionsErrors.CallCrashed, FunctionsErrors.CallStartFailed, FunctionsErrors.ResponseTooLarge, FunctionsErrors.BadAnswer,
+                AccessErrors.CsrfFailed);
+    }
+
     public static void Map(RouteGroupBuilder functions, int maxJsonBody)
     {
         functions.MapPost("/{function}/invoke", InvokeAsync)
@@ -168,7 +190,10 @@ internal static class InvokeEndpoint
         }
     }
 
-    /// <summary>The caller of a <c>/v1</c> request: its permission caller as <c>ICallerDatabase</c> decides it (AC-9).</summary>
+    /// <summary>
+    /// The caller of a <c>/v1</c> request: its permission caller as <c>ICallerDatabase</c> decides it (AC-9). A member on the
+    /// <c>management</c> twin is a bypass caller of type <c>account</c>.
+    /// </summary>
     private static CallCaller CallerOf(TenantContextHolder tenant, PermissionCaller permission, HttpContext http)
     {
         if (!tenant.IsSet)

@@ -84,6 +84,17 @@ A read only review on another model found these, all applied to `index.md`:
 
 Kept as decided, with the reason recorded in the spec: the function key keeps the sixteen scopes and passes other functions' `invoke` rules (it is server code, and `management` stays closed to it); `Orvano-User-Token` stays (the caller's own credential, needed to act under rules); address keyed limits for keyless sandbox requests stay shared, since an instance has one organization; log capture stays on the container log (the failing calls are the ones that matter).
 
+## Build notes
+
+Choices made while building, inside what the spec decided:
+
+- **`function.test_invoke`, the member twin.** The CLI's `functions invoke` (build plan step 11) needs a credential that reaches the call, and a CLI login acts only on `management` operations (spec 0031). So `POST /v1/functions/{function}/test_invoke` maps the very handler of `function.invoke` on the `management` surface, developer and up, with no agent mark and no MCP tool. A member who may deploy code may run it, so the twin bypasses the `invoke` rule like a server key; its runs carry caller type `account` and `Orvano-Caller: account`. Agents keep calling `function.invoke` under their rules. The console's test call (feature 59) uses the same twin.
+- **No `IWebOrigins` contract.** `IProjectDirectory.IsRegisteredWebOrigin` (spec 0018) already answers from the same origin snapshot `/v1` uses, so AC-21 calls it instead of adding a contract.
+- **The function key's refusals are credential errors.** `auth.function_key_invalid` and `auth.function_key_expired` sit in `CredentialErrors.Refusals` beside the other bearer refusals, so every operation that needs a caller lists them, as the other credential kinds do.
+- **`FunctionCallResult` lives in the Functions module.** Its `headers` is a free form object of strings, and the SDK generator accepts only named free form schemas, which `[FreeFormObject]` (an Infrastructure attribute) provides. The CLI reads its own copy of the shape, as it does for every module type.
+- **The API route through a tunnel.** Node 22's built in `fetch` (undici) sends even plain `http` through a proxy as a `CONNECT` tunnel, so the first build of AC-16, which refused `CONNECT` to the API host, left `fetch` and the SDK unable to reach `ORVANO_API_URL` from a Node function. The proxy now accepts `CONNECT` to the API host on port 80 from run containers and serves exactly one plain request from the tunnel under the same checks and rewrite. Telling functions to use `node:http`, or patching `fetch` in the shim, were weighed: the first breaks the SDK, the second reaches into user code's globals.
+- **`IRateLimitGate`.** `/fn` runs outside the `/v1` stages, so the shared limiter is reached through a small gate in Infrastructure that partitions the request the way stage 7 does (AC-4), instead of a second limiter.
+
 ## References
 
 - Project sources: `docs/design/spec.md` (Functions, MCP, Security, Domains), specs 0012, 0013, 0030, 0033, 0035, 0042, 0043, 0053, 0055, 0056, 0060, root `AGENTS.md`.

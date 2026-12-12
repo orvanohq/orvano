@@ -1,0 +1,110 @@
+---
+title: Calling functions
+description: Call a deployed function on its own URL or from the SDKs, the CLI and MCP; decide who may call it; use the short lived key it gets; and read every run with its log lines.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Once a function has an [active deployment](/docs/functions/deployments-and-secrets/), you can call it two ways. Both go through the same checks, get the same answers and leave the same run record.
+
+- **On its URL**, as plain HTTP: any method on `https://<your host>/fn/<project id>/<function>` and anything below it, such as `/fn/prj_…/stripe-webhook/events`. Use this for webhooks from other services, for browsers and for anything that speaks HTTP.
+- **As an operation**: `POST /v1/functions/{function}/invoke` (`function.invoke`) with a JSON body. Use this from the SDKs, the CLI (`orvano functions invoke`) and agents (the MCP tool `invoke_function`).
+
+```bash
+curl -X POST "https://orvano.example.com/fn/prj_01jf.../hello/orders?draft=1" \
+  -H "Content-Type: application/json" -d '{"sku":"mug"}'
+orvano functions invoke hello --path /orders --query draft=1 -d '{"sku":"mug"}'
+```
+
+## Who may call
+
+A function carries an `invoke` list, the same principals [table rules](/docs/database/permissions/) use: `any` (every caller), `guests` (no user), `users` (any signed in user), `user:<user id>` and `label:<label>` (a user holding that label at the time of the call). Set it with `invoke` on `POST /v1/functions` or `PATCH /v1/functions/{function}`. The default is an empty list, which only these callers pass:
+
+- a server key holding `functions.write`;
+- a function's own key (one function calling another is server code calling);
+- an agent token holding `admin`, on `function.invoke`;
+- a member, through `orvano functions invoke` or the console's test call (`function.test_invoke`, developer and up).
+
+A user calls with their access token (`Authorization: Bearer <token>`). Anyone else is a guest. A caller the list does not match gets the same `404` `function.not_found` as a function that does not exist, so a closed function cannot be found by probing. On `/fn`, a token that is not an Orvano token, such as another service's bearer token sent to your webhook, is not read and reaches your function untouched; a refused Orvano token answers `401` and is never treated as a guest. An agent token on `/fn` answers `403`: agents call through `function.invoke`.
+
+Because a running function holds a key that passes table rules, an agent token without `admin` may narrow who calls a function but may not change what runs: widening `invoke`, deploying and activating answer `403` `agent.approval_required` for it.
+
+## What your function receives
+
+Your function gets the method, the path after its name (`/` when none, percent encoding kept), the query and the body exactly as sent, and the caller's headers except these, which Orvano removes: every `Orvano-*` header (so nobody can forge the ones below), `Cookie`, the `Authorization` Orvano read, and the hop by hop and proxy headers (`Host`, `Forwarded`, `X-Forwarded-*`, `X-Real-Ip` and the like). Then it adds:
+
+| Header               | Value                                                                         |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `Orvano-Run`         | The run ID (`run_…`)                                                          |
+| `Orvano-Request-Id`  | The request ID                                                                |
+| `Orvano-Trigger`     | `http` on `/fn`, `call` on `function.invoke`                                  |
+| `Orvano-Caller`      | `guest`, `user`, `api_key`, `function`, `agent` or `account`                  |
+| `Orvano-Caller-Id`   | The caller's ID; absent for a guest                                           |
+| `Orvano-User-Id`     | The user's ID, only when a real user token was sent                           |
+| `Orvano-User-Labels` | The user's labels, comma separated                                            |
+| `Orvano-User-Token`  | The user's own access token, so you can call the API as that user under rules |
+| `Orvano-Client-Ip`   | The caller's address as Orvano resolved it                                    |
+| `Orvano-Key`         | The call's function key (below)                                               |
+
+Its environment holds your [secrets](/docs/functions/deployments-and-secrets/#secrets) and `ORVANO_API_URL`, `ORVANO_PROJECT_ID`, `ORVANO_FUNCTION`, `ORVANO_FUNCTION_ID` and `ORVANO_DEPLOYMENT_ID`.
+
+## The function key
+
+Every call gets a key, `orf_…`, in `Orvano-Key`. It acts like a server key of the project holding every scope: it reads and writes your tables past their rules, uses storage, sends email and calls other functions, but never reaches `management` endpoints (no secrets, deployments, keys or members) and never another project. It expires when the call can no longer run (the function's timeout plus 10 seconds) and cannot be revoked earlier, so never return it or log it: Orvano blanks it out of your answer and your logs, but a copy you store elsewhere stays valid until it expires. Requests it makes count against the project's server rate limit under the function.
+
+Call the API at `ORVANO_API_URL` with the key, for example through the SDK. That route leaves the sandbox through Orvano's own executor and reaches only `/v1/`:
+
+<Sample file="typescript/function-calls-api.ts" />
+
+A call made with a function key is one level deeper than the call that holds the key, and its run names that call as `parent_run_id`. Past five levels (`Functions:Calls:MaxDepth`) a call answers `409` `function_call.depth_exceeded`, so a function that calls itself stops.
+
+## Calling from your server
+
+`function.invoke` takes `method` (default `POST`), `path` (default `/`), `query`, `headers` (an object of strings), `body` and `body_encoding` (`utf8`, the default, or `base64`). It answers `200` with `run_id`, the function's `status`, its `headers` and `body` (`body_encoding` says whether the bytes were text), `duration_ms` and `cold_start`, whatever status the function chose. An `Idempotency-Key` you send is passed to your function as a header and not stored by Orvano: a retry runs the function again, so deduplicate inside it if a call must happen once. With `Orvano-Dry-Run: true` Orvano checks the caller, the rule, the deployment and the caps and calls nothing.
+
+<Sample file="typescript/call-function.ts" />
+
+## Answers, caps and CORS
+
+On `/fn` your function's status and body come back as they are. Of its headers only `Content-Type`, `Content-Language`, `Content-Disposition`, `Content-Encoding`, `Cache-Control`, `Expires`, `ETag`, `Last-Modified`, `Location`, `Vary`, `Retry-After`, `WWW-Authenticate`, `Link`, `Allow` and your own `X-…` headers pass; `Set-Cookie`, `Content-Security-Policy`, `Access-Control-*` and the rest are dropped. Orvano adds `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, so an answer served from your Orvano host can never run a script or set a cookie there. A function's key and the caller's user token are replaced with `[redacted]` in the headers and body it returns, except inside a compressed body, which Orvano does not read.
+
+| Cap                              | Default                 | Past it                                  |
+| -------------------------------- | ----------------------- | ---------------------------------------- |
+| Request body                     | 6 MiB                   | `413` `function_call.body_too_large`     |
+| Path / query                     | 1,024 / 8,192 bytes     | `414` `function_call.uri_too_long`       |
+| Forwarded headers                | 64 headers, 16 KiB      | `431` `function_call.headers_too_large`  |
+| Answer                           | 6 MiB body, 100 headers | `502` `function_call.response_too_large` |
+| Guest calls on `/fn` per address | 600 a minute            | `429` `rate_limit.exceeded`              |
+
+The time, memory and concurrency of each run are the function's [run limits](/docs/functions/deployments-and-secrets/#run-limits). Browsers can call `/fn` from the origins of the project's `web` [platforms](/docs/start/projects-and-platforms/): Orvano answers their preflight itself and adds `Access-Control-Allow-Origin` to the answer. It never allows credentials, so send a user's token in `Authorization`, not a cookie.
+
+## Errors
+
+Every failure is problem+json with `Orvano-Request-Id`, and with `Orvano-Run` when the call reached your function:
+
+| Code                                                     | Status | Meaning                                                              |
+| -------------------------------------------------------- | ------ | -------------------------------------------------------------------- |
+| `function.not_found`                                     | 404    | No such function, or the caller may not call it                      |
+| `function_call.not_deployed`                             | 503    | The function has no active deployment                                |
+| `function_call.busy`                                     | 503    | At its concurrency, or the server is full; retry after `Retry-After` |
+| `function_call.unavailable`                              | 503    | The executor cannot be reached                                       |
+| `function_call.timeout`                                  | 504    | The run passed its timeout                                           |
+| `function_call.out_of_memory`                            | 502    | The run passed its memory                                            |
+| `function_call.crashed`                                  | 502    | The process exited before it answered                                |
+| `function_call.start_failed`                             | 502    | The container did not start                                          |
+| `function_call.bad_answer`                               | 502    | The function answered a status outside 200 to 599                    |
+| `function_call.secrets_unavailable`                      | 500    | A secret could not be opened                                         |
+| `auth.function_key_invalid`, `auth.function_key_expired` | 401    | A function key that is malformed, or past its call                   |
+
+## Runs and logs
+
+Every call that reached your function leaves a run: its trigger, caller, method, outcome (`ok`, `timeout`, `out_of_memory`, `crashed`, `start_failed`, `response_too_large`, `bad_answer`, `busy`, `unavailable`, `failed` or `canceled`), the function's status, duration, cold start and the lines it wrote to stdout and stderr during that call. A run never holds the path, query, body or a header value, since those often carry a webhook's shared secret.
+
+```bash
+orvano functions runs list hello --outcome timeout
+orvano functions runs get hello run_01jf...
+```
+
+`GET /v1/functions/{function}/runs` and `GET /v1/functions/{function}/runs/{run}` read them (viewer and up; agents through `list_function_runs` and `get_function_logs`). A line that is a JSON object with a `message` (or `msg`) becomes a structured line: its `level` (`debug`, `info`, `warn` or `error`), its message and its other members as `fields`. Any other line keeps its text, `info` on stdout and `error` on stderr. Each run keeps up to 64 KiB and 1,000 lines; `logs_dropped` counts the rest. Runs are kept for 7 days, at most 1,000 per function and 20,000 per project.
+
+Before a line is stored, every secret value of 8 bytes or more, the call's key and the user's token are replaced with `[redacted]`. A shorter value, or one your code encodes (base64, URL encoding, split across lines), is not found, so do not print secrets at all.

@@ -43,6 +43,9 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano functions deployments activate <name> <id>` | Makes a deployment the active one; the earlier image answers the next call.                                                                |
 | `orvano functions deployments delete <name> <id>`   | Deletes an inactive deployment with its build and image. Needs a person's CLI login.                                                       |
 | `orvano functions rollback <name>`                  | Activates the newest deployment made before the active one.                                                                                |
+| `orvano functions invoke <name>`                    | [Calls](/docs/functions/calling-functions/) a function and prints its answer; `-X`, `--path`, `--query`, `-H`, `-d`, `--data-file`, `-o`.  |
+| `orvano functions runs list <name>`                 | Lists a function's newest runs with their outcome; `--outcome`, `--limit <n>` (default 20).                                                |
+| `orvano functions runs get <name> <run_id>`         | Shows one run with the log lines its function wrote.                                                                                       |
 | `orvano secrets set <NAME> [<value>]`               | Sets a project secret; with no value it reads standard input, `--env-file <path>` sets one per `NAME=VALUE` line.                          |
 | `orvano secrets list`                               | Lists the project's secret names, never their values.                                                                                      |
 | `orvano secrets unset <NAME>`                       | Removes a secret. Needs a person's CLI login.                                                                                              |

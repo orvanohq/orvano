@@ -645,6 +645,21 @@ second_deployment="$(jq -r .deployment_id "$WORK/api.body")"
   && "$(jq -r '.data[] | select(.active) | .id' "$WORK/api.body")" == "$first_deployment" ]] || fail "the deployments list is not rolled back: $(cat "$WORK/api.body")"
 [[ "$(api DELETE "/v1/functions/smoke/deployments/$first_deployment" "${function_headers[@]}")" == 409 && "$(jq -r .code "$WORK/api.body")" == function_deployment.active ]] \
   || fail "deleting the active deployment did not answer 409 function_deployment.active: $(cat "$WORK/api.body")"
+# Spec 0062, AC-22: open the function to every caller, call it through Caddy at /fn as a guest, and read its run.
+[[ "$(api GET "/fn/$functions_project/smoke/orders?x=1")" == 404 && "$(jq -r .code "$WORK/api.body")" == function.not_found ]] \
+  || fail "a closed function did not answer 404 function.not_found on /fn: $(cat "$WORK/api.body")"
+[[ "$(api PATCH /v1/functions/smoke "${function_headers[@]}" -H 'Content-Type: application/json' -d '{"invoke":["any"]}')" == 200 \
+  && "$(jq -c .invoke "$WORK/api.body")" == '["any"]' ]] || fail "the invoke update did not answer 200 [\"any\"]: $(cat "$WORK/api.body")"
+[[ "$(api POST "/fn/$functions_project/smoke/orders?x=1" -H 'Content-Type: text/plain' -H 'Orvano-User-Id: usr_forged' -d 'hi')" == 200 \
+  && "$(jq -r .path "$WORK/api.body")" == /orders && "$(jq -r .method "$WORK/api.body")" == POST ]] \
+  || fail "the /fn call through Caddy did not answer the function's 200: $(cat "$WORK/api.body")"
+smoke_run="$(tr -d '\r' <"$WORK/api.headers" | sed -n 's/^[Oo]rvano-[Rr]un: //p' | head -n1)"
+[[ "$smoke_run" =~ ^run_[0-9a-hjkmnp-tv-z]{26}$ ]] || fail "the /fn answer has no Orvano-Run header: $(cat "$WORK/api.headers")"
+grep -qi '^content-security-policy: sandbox' "$WORK/api.headers" || fail "the /fn answer has no sandbox CSP: $(cat "$WORK/api.headers")"
+[[ "$(api GET "/v1/functions/smoke/runs/$smoke_run" "${function_headers[@]}")" == 200 && "$(jq -r .outcome "$WORK/api.body")" == ok \
+  && "$(jq -r .trigger "$WORK/api.body")" == http && "$(jq -r .caller_type "$WORK/api.body")" == guest && "$(jq -r .status "$WORK/api.body")" == 200 ]] \
+  || fail "the run of the /fn call is not ok http guest 200: $(cat "$WORK/api.body")"
+pass "/fn closed -> 404, invoke any, POST /fn through Caddy -> the function's 200 with Orvano-Run and the sandbox CSP, its run ok http guest"
 [[ "$(api DELETE /v1/secrets/SMOKE_KEY "${function_headers[@]}")" == 204 ]] || fail "the secret unset did not answer 204: $(cat "$WORK/api.body")"
 compose logs --no-color orvano orvano-executor >"$WORK/functions.log" 2>&1 || fail "the logs did not read"
 ! grep -q -- "$secret_value" "$WORK/functions.log" || fail "a log holds the secret's value"

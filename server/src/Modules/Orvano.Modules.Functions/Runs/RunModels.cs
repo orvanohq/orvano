@@ -11,7 +11,7 @@ namespace Orvano.Modules.Functions.Runs;
 /// <param name="DeploymentId">The deployment that ran.</param>
 /// <param name="ParentRunId">The run whose function key made this call, or null.</param>
 /// <param name="Trigger"><c>http</c> (<c>/fn</c>) or <c>call</c> (<c>function.invoke</c>).</param>
-/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c> or <c>function</c>.</param>
+/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c>, <c>function</c> or <c>account</c> (a member on <c>function.test_invoke</c>).</param>
 /// <param name="CallerId">The caller's prefixed ID, or null for a guest.</param>
 /// <param name="Method">The HTTP method.</param>
 /// <param name="Depth">How deep in a chain of function key calls: 1 for a call from outside.</param>
@@ -44,7 +44,7 @@ internal sealed record FunctionRun(
 /// <param name="DeploymentId">The deployment that ran.</param>
 /// <param name="ParentRunId">The run whose function key made this call, or null.</param>
 /// <param name="Trigger"><c>http</c> (<c>/fn</c>) or <c>call</c> (<c>function.invoke</c>).</param>
-/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c> or <c>function</c>.</param>
+/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c>, <c>function</c> or <c>account</c> (a member on <c>function.test_invoke</c>).</param>
 /// <param name="CallerId">The caller's prefixed ID, or null for a guest.</param>
 /// <param name="Method">The HTTP method.</param>
 /// <param name="Depth">How deep in a chain of function key calls: 1 for a call from outside.</param>

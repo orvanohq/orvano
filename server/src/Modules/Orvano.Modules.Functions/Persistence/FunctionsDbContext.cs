@@ -139,7 +139,7 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.ToTable("runs", table =>
             {
                 table.HasCheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call')");
-                table.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function')");
+                table.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account')");
                 table.HasCheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
                 table.HasCheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
                 table.HasCheckConstraint("ck_runs_outcome",
