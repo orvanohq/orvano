@@ -30,11 +30,11 @@ public sealed class McpConventionTests
             .Where(e => e.Mark is not null)
             .Select(e => $"{e.Mark!.Name} {e.Name}")
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["apply_migration migration.apply", "create_bucket bucket.create", "create_function function.create", "create_room_rule room_rule.create", "delete_room_rule room_rule.delete",
-            "describe_schema schema.get", "generate_types schema.types", "get_function_build_logs function_build.logs", "get_project_overview project.get_overview", "get_realtime_stats realtime_stats.get",
-            "insert_rows table_row.create_many", "list_buckets bucket.list", "list_files bucket_file.list", "list_function_builds function_build.list", "list_function_runtimes function_runtime.list",
-            "list_functions function.list", "list_pending_approvals approval.list", "list_room_rules room_rule.list", "list_webhook_messages webhook_message.list", "list_webhooks webhook.list", "plan_migration migration.plan",
-            "query_rows table_row.list", "replay_webhook_message webhook_message.replay", "send_test_webhook webhook.send_test", "set_table_permissions table.plan_rules", "update_room_rule room_rule.update"], tools);
+        Assert.Equal(["activate_function_deployment function_deployment.activate", "apply_migration migration.apply", "create_bucket bucket.create", "create_function function.create", "create_room_rule room_rule.create", "delete_room_rule room_rule.delete",
+            "deploy_function function.deploy", "describe_schema schema.get", "generate_types schema.types", "get_function_build_logs function_build.logs", "get_project_overview project.get_overview", "get_realtime_stats realtime_stats.get",
+            "insert_rows table_row.create_many", "list_buckets bucket.list", "list_files bucket_file.list", "list_function_builds function_build.list", "list_function_deployments function_deployment.list", "list_function_runtimes function_runtime.list",
+            "list_functions function.list", "list_pending_approvals approval.list", "list_room_rules room_rule.list", "list_secrets secret.list", "list_webhook_messages webhook_message.list", "list_webhooks webhook.list", "plan_migration migration.plan",
+            "query_rows table_row.list", "replay_webhook_message webhook_message.replay", "send_test_webhook webhook.send_test", "set_secret secret.set", "set_table_permissions table.plan_rules", "update_room_rule room_rule.update"], tools);
     }
 
     // covers: AC-4
