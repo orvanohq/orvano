@@ -119,6 +119,9 @@ internal sealed record ProjectRef(string Id, string? Name);
 // Spec 0033: agent tokens.
 internal sealed record AgentTokenIssuer(string Id, string? Name);
 
+// Spec 0063: the MCP client a token was issued to through an OAuth sign in; both null once the client is trimmed.
+internal sealed record AgentTokenOAuthClient(string Id, string? ClientId, string? Name);
+
 internal sealed record AgentTokenBody(
     string Id,
     string ProjectId,
@@ -132,7 +135,12 @@ internal sealed record AgentTokenBody(
     DateTimeOffset? RevokedAt,
     string? RevokedReason,
     DateTimeOffset? LastUsedAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    [property: JsonPropertyName("oauth_client")] AgentTokenOAuthClient? OAuthClient = null)
+{
+    /// <summary>Where the token came from (spec 0063, AC-23): <c>person</c>, or <c>oauth:&lt;client name&gt;</c>.</summary>
+    public string Source => OAuthClient is null ? "person" : $"oauth:{OAuthClient.Name ?? OAuthClient.ClientId ?? OAuthClient.Id}";
+}
 
 internal sealed record NewAgentTokenBody(
     string Id,
