@@ -253,10 +253,11 @@ public sealed class FunctionBuildSecurityTests(SandboxEnvironment sandbox)
             Assert.Equal(FunctionBuildFailures.Timeout, slow.Result.Reason);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(90), $"the timeout took {watch.Elapsed}");
 
-            // Disk: past MaxDiskMb in the writable layer.
+            // Disk: past MaxDiskMb in the writable layer. Each chunk is synced, so dirty page cache (which counts against the
+            // build's memory) stays near one chunk and the build meets the disk limit, not the memory one, on a fast disk too.
             var disk = await BuildAsync(client, project, "disk", Source("""
                 const fs = require('fs'); const chunk = Buffer.alloc(8 << 20, 7); const fd = fs.openSync('/workspace/filler', 'w');
-                for (let i = 0; i < 256; i++) fs.writeSync(fd, chunk);
+                for (let i = 0; i < 128; i++) { fs.writeSync(fd, chunk); fs.fsyncSync(fd); }
                 setTimeout(() => {}, 60_000);
                 """), Limits(timeoutMs: 120_000));
             Assert.Equal(FunctionBuildFailures.DiskLimit, disk.Result.Reason);
