@@ -77,5 +77,6 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0053 Function sandbox and executor](../docs/specs/0053-function-sandbox-executor/index.md): `docker-socket-proxy`, the `docker` and `egress` networks, `ORVANO_EXECUTOR_TOKEN` and the sandbox settings
 - [0055 Function runtimes and builds](../docs/specs/0055-function-runtimes-builds/index.md): the runtime images, `build-runtimes.sh`, `ORVANO_RUNTIME_REGISTRY`, the `orvano-functions` volume and the smoke test's function build
 - [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): `dev/`, the layer `orvano dev` adds, and the smoke test's dev layer step
+- [0060 Function deployments and secrets](../docs/specs/0060-function-deployments-secrets/index.md): the smoke test's deploy step (`deploy=true`, a secret, an inline deploy, a rollback, and no log holding the value)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
