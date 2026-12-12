@@ -68,6 +68,7 @@ Spec [0061](../specs/0061-approval-queue/index.md). Today only migrations reach 
 ### 76. MCP full tool set · needs a decision
 The rest of the roughly 20 task level tools.
 **Done when:** the tools for auth, storage, functions, webhooks, email and ops (including `explain_error` and `get_logs`) join the v0 set; all are generated from the contract with descriptions written for models; each mutating tool supports dry run. The two site tools arrive with M8.
+**From spec 0060:** `function_deployment.delete`, `function_build.delete` and `secret.delete` have no agent mark today; give agents reach to them only as new `IApprovalTarget` kinds (spec 0061), never as a direct delete. `set_secret` is an agent tool marked destructive (it replaces a value) and does not wait for approval; decide here whether it should.
 - [ ] Design it (spec): `/architect mcp full tool set`
 
 ### 77. MCP resources & prompts · needs a decision
