@@ -10,6 +10,8 @@ import type {
   Webhook,
   WebhookDelivery,
   WebhookId,
+  WebhookMessage,
+  WebhookMessageId,
 } from "@orvano/management";
 
 import { management } from "@/lib/api/transport";
@@ -32,6 +34,145 @@ export function useWebhooksQuery(project: string) {
     getNextPageParam: (last) => last.next_cursor,
     retry: false,
   });
+}
+
+/** `GET /v1/webhooks/{webhook_id}` (spec 0058, AC-18): the endpoint a deliveries view shows. */
+export function useWebhookQuery(project: string, webhook: string) {
+  return useQuery({
+    queryKey: [...webhooksKey(project), "one", webhook],
+    queryFn: ({ signal }) =>
+      management.webhook.get(webhook as WebhookId, {
+        signal,
+        project: project as ProjectId,
+      }),
+    retry: false,
+  });
+}
+
+/** The statuses a message can have, in the order the filter lists them (spec 0058, AC-9). */
+export const messageStatuses = [
+  "pending",
+  "retrying",
+  "succeeded",
+  "failed",
+  "canceled",
+] as const;
+
+/** Each message status in words, never by colour alone. */
+export const messageStatusLabels: Record<string, string> = {
+  pending: "Sending",
+  retrying: "Waiting to retry",
+  succeeded: "Succeeded",
+  failed: "Failed",
+  canceled: "Canceled",
+};
+
+/** Whether a message has ended: only an ended message can be replayed (AC-10). */
+export function isFinal(message: Pick<WebhookMessage, "status">): boolean {
+  return message.status !== "pending" && message.status !== "retrying";
+}
+
+/** `GET /v1/webhooks/{webhook_id}/messages` (AC-9): newest first, 50 at a time, optionally of one status. */
+export function useMessagesQuery(
+  project: string,
+  webhook: string,
+  status: string | null,
+) {
+  return useInfiniteQuery({
+    queryKey: [...webhooksKey(project), "messages", webhook, status],
+    queryFn: ({ pageParam, signal }) =>
+      management.webhookMessage.list(
+        webhook as WebhookId,
+        {
+          limit: 50,
+          ...(status ? { status } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal, project: project as ProjectId },
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
+    retry: false,
+  });
+}
+
+/**
+ * `GET /v1/webhooks/{webhook_id}/messages/{message_id}` (AC-9): the body and every try. While the message is open the
+ * panel follows it, every 2 seconds while it sends and every 15 while it waits to retry, until it ends (AC-18).
+ */
+export function useMessageQuery(
+  project: string,
+  webhook: string,
+  message: string | null,
+) {
+  return useQuery({
+    queryKey: [...webhooksKey(project), "message", webhook, message],
+    queryFn: ({ signal }) =>
+      management.webhookMessage.get(
+        webhook as WebhookId,
+        message as WebhookMessageId,
+        { signal, project: project as ProjectId },
+      ),
+    enabled: message !== null,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "pending"
+        ? 2000
+        : status === "retrying"
+          ? 15000
+          : false;
+    },
+    retry: false,
+  });
+}
+
+/** `POST /v1/webhooks/{webhook_id}/messages/{message_id}/replay` (AC-10): the same message, sent again now. */
+export function replayMessage(
+  project: string,
+  webhook: string,
+  message: string,
+) {
+  return management.webhookMessage.replay(
+    webhook as WebhookId,
+    message as WebhookMessageId,
+    { project: project as ProjectId },
+  );
+}
+
+/** `POST /v1/webhooks/{webhook_id}/recover` (AC-11): every failed message made since then, sent again. */
+export function recoverWebhook(project: string, webhook: string, since: Date) {
+  return management.webhook.recover(
+    webhook as WebhookId,
+    { since: since.toISOString() },
+    { project: project as ProjectId },
+  );
+}
+
+/** `POST /v1/webhooks/{webhook_id}/send_test` (AC-12): a signed `webhook.test` message. */
+export function sendTestEvent(project: string, webhook: string) {
+  return management.webhook.sendTest(webhook as WebhookId, {
+    project: project as ProjectId,
+  });
+}
+
+/** The recover picker's choices, in hours back from now; messages are kept 7 days. */
+export const recoverChoices = [
+  { value: "1", label: "The last hour" },
+  { value: "6", label: "The last 6 hours" },
+  { value: "24", label: "The last 24 hours" },
+  { value: "72", label: "The last 3 days" },
+  { value: "168", label: "The last 7 days" },
+] as const;
+
+/** A message's state in words: "Succeeded (200)", "Waiting to retry: Error status (500)", "Failed: Timed out". */
+export function messageText(message: WebhookMessage): string {
+  const status = messageStatusLabels[message.status] ?? message.status;
+  const code = message.response_status ? ` (${message.response_status})` : "";
+  const reason =
+    message.error && message.status !== "succeeded"
+      ? `: ${errorLabels[message.error] ?? message.error}`
+      : "";
+  return `${status}${reason}${code}`;
 }
 
 /** `GET /v1/webhooks/event_types` (AC-5): every type a webhook may receive, for the event picker. */
@@ -112,14 +253,7 @@ export function deliveryText(delivery: WebhookDelivery | null): string {
   if (!delivery) {
     return "None yet";
   }
-  const status =
-    delivery.status === "succeeded"
-      ? "Succeeded"
-      : delivery.status === "pending"
-        ? "Sending"
-        : delivery.status === "canceled"
-          ? "Canceled"
-          : "Failed";
+  const status = messageStatusLabels[delivery.status] ?? "Failed";
   const code = delivery.response_status ? ` (${delivery.response_status})` : "";
   const reason =
     delivery.error && delivery.status !== "succeeded"

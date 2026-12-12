@@ -1,7 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import type { Webhook, WebhookWithSecret } from "@orvano/management";
+import type {
+  Webhook,
+  WebhookMessage,
+  WebhookMessageDetail,
+  WebhookWithSecret,
+} from "@orvano/management";
 
 import {
   expect,
@@ -22,6 +27,8 @@ const orders: Webhook = {
   events: ["db.row.created", "db.posts.*"],
   description: "Orders",
   enabled: true,
+  disabled_reason: null,
+  failing_since: null,
   secret_rotated_at: null,
   previous_secret_expires_at: null,
   created_at: "2026-12-10T12:00:00.000000Z",
@@ -34,6 +41,8 @@ const orders: Webhook = {
     error: "http_status",
     created_at: "2026-12-10T12:01:00.000000Z",
     completed_at: "2026-12-10T12:01:01.000000Z",
+    attempt_count: 8,
+    next_attempt_at: null,
   },
 };
 
@@ -353,6 +362,364 @@ test.describe("webhooks page (spec 0057, AC-23)", () => {
       ).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Delete / })).toHaveCount(
+        0,
+      );
+      await axe(page);
+    });
+  }
+});
+
+const failing: Webhook = {
+  ...orders,
+  id: "whk_01jf8k2m4q0000000000000003",
+  url: "https://hooks.example.com/broken",
+  enabled: false,
+  disabled_reason: "failing",
+  failing_since: "2026-12-04T08:00:00.000000Z",
+};
+
+const failedMessage: WebhookMessage = {
+  id: "msg_01jf8k2m4q0000000000000010",
+  webhook_id: orders.id,
+  event_id: "evt_01jf8k2m4q0000000000000010",
+  event_type: "db.row.created",
+  test: false,
+  status: "failed",
+  attempt_count: 8,
+  next_attempt_at: null,
+  response_status: 500,
+  error: "http_status",
+  duration_ms: 120,
+  created_at: "2026-12-10T12:01:00.000000Z",
+  completed_at: "2026-12-11T09:00:00.000000Z",
+};
+
+const retryingMessage: WebhookMessage = {
+  ...failedMessage,
+  id: "msg_01jf8k2m4q0000000000000011",
+  status: "retrying",
+  attempt_count: 2,
+  next_attempt_at: "2026-12-10T12:07:00.000000Z",
+  completed_at: null,
+};
+
+const failedDetail: WebhookMessageDetail = {
+  ...failedMessage,
+  body: '{"id":"evt_01jf8k2m4q0000000000000010","type":"db.row.created"}',
+  attempts: [
+    {
+      number: 1,
+      trigger: "first",
+      started_at: "2026-12-10T12:01:00.000000Z",
+      duration_ms: 120,
+      status: "failed",
+      response_status: 500,
+      error: "http_status",
+      request_method: "POST",
+      request_url: "https://api.example.com/orvano?redacted",
+      request_headers: [
+        { name: "webhook-id", value: failedMessage.id },
+        { name: "webhook-signature", value: "v1,[redacted]" },
+      ],
+      response_headers: [{ name: "set-cookie", value: "[redacted]" }],
+      response_body: "upstream broke",
+      response_truncated: false,
+      response_withheld: false,
+    },
+  ],
+};
+
+const deliveriesPath = `${webhooksPath}&webhook=${orders.id}`;
+const messagesKey = `GET /v1/webhooks/${orders.id}/messages`;
+const detailKey = `GET /v1/webhooks/${orders.id}/messages/${failedMessage.id}`;
+
+function deliveries(page: Page) {
+  return page.getByRole("region", { name: "Deliveries", exact: true });
+}
+
+function answerDeliveries(api: ApiMock) {
+  api.set(`GET /v1/webhooks/${orders.id}`, ok(orders));
+  api.set(messagesKey, ok(apiPage([retryingMessage, failedMessage])));
+  api.set(detailKey, ok(failedDetail));
+}
+
+test.describe("webhook deliveries (spec 0058, AC-18)", () => {
+  test("the list links each endpoint to its deliveries and an endpoint that turned itself off shows a banner with Turn on", async ({
+    page,
+    api,
+  }) => {
+    api.set("GET /v1/webhooks", ok(apiPage([orders, failing])));
+    api.set(
+      `PATCH /v1/webhooks/${failing.id}`,
+      ok({
+        ...failing,
+        enabled: true,
+        disabled_reason: null,
+        failing_since: null,
+      }),
+    );
+    await page.goto(webhooksPath);
+    await hydrated(page);
+    await expect(
+      section(page).getByRole("row", { name: /broken/ }),
+    ).toContainText("Off, kept failing");
+    await expect(
+      page.getByText("https://hooks.example.com/broken turned itself off"),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Turn on https://hooks.example.com/broken" })
+      .click();
+    await expect
+      .poll(() => api.sent(`PATCH /v1/webhooks/${failing.id}`).length)
+      .toBe(1);
+    expect(api.sent(`PATCH /v1/webhooks/${failing.id}`)[0]!.body).toEqual({
+      enabled: true,
+    });
+    await expect(
+      section(page).getByRole("link", { name: `Deliveries of ${orders.url}` }),
+    ).toHaveAttribute("href", /webhook=whk_01jf8k2m4q0000000000000001/);
+  });
+
+  test("lists messages in words, filters by status in the address and opens a message with every try", async ({
+    page,
+    api,
+  }) => {
+    answerDeliveries(api);
+    await page.goto(deliveriesPath);
+    await hydrated(page);
+    const view = deliveries(page);
+    await expect(
+      view.getByRole("row", { name: /Waiting to retry/ }),
+    ).toContainText("Next try");
+    await expect(
+      view.getByRole("row", { name: /^.*Failed: Error status \(500\)/ }),
+    ).toBeVisible();
+
+    await view.getByLabel("Status").click();
+    await page.getByRole("option", { name: "Failed" }).click();
+    await expect(page).toHaveURL(/status=failed/);
+    await expect
+      .poll(() =>
+        api.sent(messagesKey).some((r) => r.search.includes("status=failed")),
+      )
+      .toBe(true);
+
+    await view
+      .getByRole("button", { name: /^Details of the db\.row\.created message/ })
+      .last()
+      .click();
+    const sheet = page.getByRole("dialog", { name: "Message" });
+    await expect(sheet.getByLabel("Body sent")).toContainText(
+      '"type": "db.row.created"',
+    );
+    await sheet.getByText("Request").click();
+    await expect(sheet).toContainText(
+      "POST https://api.example.com/orvano?redacted",
+    );
+    await expect(sheet).toContainText("v1,[redacted]");
+    await sheet.getByText("Response").click();
+    await expect(sheet).toContainText("upstream broke");
+    await expect(sheet).toContainText("set-cookie");
+  });
+
+  test("replays a final message from its panel and recovers failures from a picked time", async ({
+    page,
+    api,
+  }) => {
+    answerDeliveries(api);
+    api.set(
+      `POST /v1/webhooks/${orders.id}/messages/${failedMessage.id}/replay`,
+      ok({ ...failedMessage, status: "pending", completed_at: null }),
+    );
+    api.set(
+      `POST /v1/webhooks/${orders.id}/recover`,
+      ok({ replayed: 3, skipped: 0 }),
+    );
+    await page.goto(deliveriesPath);
+    await hydrated(page);
+    const view = deliveries(page);
+    await view
+      .getByRole("button", { name: /^Details of the db\.row\.created message/ })
+      .last()
+      .click();
+    const sheet = page.getByRole("dialog", { name: "Message" });
+    await sheet.getByRole("button", { name: "Replay" }).click();
+    await expect
+      .poll(
+        () =>
+          api.sent(
+            `POST /v1/webhooks/${orders.id}/messages/${failedMessage.id}/replay`,
+          ).length,
+      )
+      .toBe(1);
+    await page.keyboard.press("Escape");
+
+    await view.getByRole("button", { name: "Recover failed" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "Recover failed messages?",
+    });
+    await dialog.getByLabel("The last 24 hours").check();
+    await dialog.getByRole("button", { name: "Recover" }).click();
+    await expect(
+      view
+        .getByRole("status")
+        .filter({ hasText: "Sending 3 failed messages again." }),
+    ).toBeVisible();
+    const sent = api.sent(`POST /v1/webhooks/${orders.id}/recover`)[0]!
+      .body as { since: string };
+    const hours = (Date.now() - Date.parse(sent.since)) / 3_600_000;
+    expect(hours).toBeGreaterThan(23.9);
+    expect(hours).toBeLessThan(24.1);
+  });
+
+  test("a test event opens its panel and follows the message until it ends", async ({
+    page,
+    api,
+  }) => {
+    answerDeliveries(api);
+    const testMessage: WebhookMessage = {
+      ...failedMessage,
+      id: "msg_01jf8k2m4q0000000000000012",
+      event_type: "webhook.test",
+      test: true,
+      status: "pending",
+      attempt_count: 0,
+      response_status: null,
+      error: null,
+      completed_at: null,
+    };
+    const testKey = `GET /v1/webhooks/${orders.id}/messages/${testMessage.id}`;
+    api.set(`POST /v1/webhooks/${orders.id}/send_test`, ok(testMessage));
+    api.set(testKey, ok({ ...testMessage, body: "{}", attempts: [] }));
+    await page.goto(deliveriesPath);
+    await hydrated(page);
+    await deliveries(page)
+      .getByRole("button", { name: "Send test event" })
+      .click();
+    const sheet = page.getByRole("dialog", { name: "Message" });
+    await expect(sheet).toContainText(
+      "This panel follows the message until it ends.",
+    );
+    api.set(
+      testKey,
+      ok({
+        ...testMessage,
+        status: "succeeded",
+        attempt_count: 1,
+        response_status: 200,
+        completed_at: "2026-12-10T12:01:01.000000Z",
+        body: "{}",
+        attempts: [
+          {
+            ...failedDetail.attempts[0]!,
+            status: "succeeded",
+            response_status: 200,
+            error: null,
+          },
+        ],
+      }),
+    );
+    await expect(sheet.getByRole("status")).toContainText("Succeeded (200)", {
+      timeout: 10_000,
+    });
+    await expect(sheet).not.toContainText("This panel follows the message");
+  });
+
+  test("a refused replay shows the server's words", async ({ page, api }) => {
+    answerDeliveries(api);
+    api.set(
+      `POST /v1/webhooks/${orders.id}/messages/${failedMessage.id}/replay`,
+      problem(
+        409,
+        "webhook_message.attempt_limit",
+        "This message was tried 20 times.",
+        {
+          hint: "Look at the endpoint first.",
+        },
+      ),
+    );
+    await page.goto(deliveriesPath);
+    await hydrated(page);
+    await deliveries(page)
+      .getByRole("button", { name: /^Details of the db\.row\.created message/ })
+      .last()
+      .click();
+    const sheet = page.getByRole("dialog", { name: "Message" });
+    await sheet.getByRole("button", { name: "Replay" }).click();
+    await expect(sheet.getByRole("alert")).toContainText(
+      "This message was tried 20 times.",
+    );
+  });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`axe finds nothing on the deliveries, the panel, Recover and the off banner in ${colorScheme}`, async ({
+      page,
+      api,
+    }) => {
+      answerDeliveries(api);
+      api.set("GET /v1/webhooks", ok(apiPage([failing])));
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto(webhooksPath);
+      await hydrated(page);
+      await expect(page.getByText("turned itself off")).toBeVisible();
+      await axe(page);
+
+      await page.goto(deliveriesPath);
+      await hydrated(page);
+      await expect(
+        deliveries(page).getByRole("row", { name: /Waiting to retry/ }),
+      ).toBeVisible();
+      await axe(page);
+      await deliveries(page)
+        .getByRole("button", {
+          name: /^Details of the db\.row\.created message/,
+        })
+        .last()
+        .click();
+      const sheet = page.getByRole("dialog", { name: "Message" });
+      await sheet.getByText("Request").click();
+      await sheet.getByText("Response").click();
+      await expect(sheet).toContainText("upstream broke");
+      await axe(page);
+      await page.keyboard.press("Escape");
+      await deliveries(page)
+        .getByRole("button", { name: "Recover failed" })
+        .click();
+      await expect(
+        page.getByRole("dialog", { name: "Recover failed messages?" }),
+      ).toBeVisible();
+      await axe(page);
+    });
+
+    test(`a viewer reads deliveries with no actions, and axe finds nothing in ${colorScheme}`, async ({
+      page,
+      api,
+    }) => {
+      asRole(api, "viewer");
+      answerDeliveries(api);
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto(deliveriesPath);
+      await hydrated(page);
+      await expect(
+        page.getByText(
+          "Developers and admins can replay messages, recover failures and send test events.",
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Send test event" }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Recover failed" }),
+      ).toHaveCount(0);
+      await deliveries(page)
+        .getByRole("button", {
+          name: /^Details of the db\.row\.created message/,
+        })
+        .last()
+        .click();
+      const sheet = page.getByRole("dialog", { name: "Message" });
+      await expect(sheet.getByLabel("Body sent")).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Replay" })).toHaveCount(
         0,
       );
       await axe(page);
