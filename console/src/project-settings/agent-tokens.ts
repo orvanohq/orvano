@@ -104,6 +104,7 @@ export const revokeReasons: Record<string, string> = {
   issuer_password_reset: "Ended when the issuer's password was reset",
   issuer_deleted: "Ended when the issuer's account was deleted",
   issuer_removed: "Ended when the issuer left the organization",
+  oauth_code_reused: "Ended because its sign in code was used twice",
 };
 
 /** The audit log filtered to one agent's actions (admins only, spec 0014). */

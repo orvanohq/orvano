@@ -35,6 +35,7 @@ const live: AgentToken = {
   last_used_at: null,
   created_at: "2026-12-09T10:00:00.000000Z",
   updated_at: "2026-12-09T10:00:00.000000Z",
+  oauth_client: null,
 };
 
 const revoked: AgentToken = {
@@ -86,6 +87,75 @@ test.describe("project settings, agent tokens", () => {
     expect(api.sent("GET /v1/agent_tokens")[0].headers["orvano-project"]).toBe(
       sampleProject.id,
     );
+  });
+
+  test("the Source column says where each token came from (spec 0063)", async ({
+    page,
+    api,
+  }) => {
+    const signedInByApp: AgentToken = {
+      ...live,
+      id: "agt_01jf8k2m4q0000000000000002",
+      name: "Cursor",
+      oauth_client: {
+        id: "oac_01jf8k2m4q0000000000000000",
+        client_id: "https://tools.example.org/oauth/client.json",
+        name: "Example <i>tool</i>",
+      },
+    };
+    const clientGone: AgentToken = {
+      ...live,
+      id: "agt_01jf8k2m4q0000000000000003",
+      name: "Old app",
+      oauth_client: {
+        id: "oac_01jf8k2m4q0000000000000001",
+        client_id: null,
+        name: null,
+      },
+    };
+    const reused: AgentToken = {
+      ...revoked,
+      id: "agt_01jf8k2m4q0000000000000004",
+      name: "Reused",
+      revoked_reason: "oauth_code_reused",
+      oauth_client: signedInByApp.oauth_client,
+    };
+    api.set("GET /v1/agent_tokens", {
+      status: 200,
+      body: listPage([live, signedInByApp, clientGone, reused]),
+    });
+    await page.goto(settings);
+    await hydrated(page);
+
+    await expect(
+      section(page).getByRole("columnheader", { name: "Source" }),
+    ).toBeVisible();
+    await expect(
+      section(page)
+        .getByRole("row", { name: /Claude Code/ })
+        .getByText("Console or CLI"),
+    ).toBeVisible();
+    const app = section(page).getByRole("row", { name: /Cursor/ });
+    // The client's name is its own text, shown as text; its ID is in the tooltip and to screen readers.
+    const source = app.getByRole("button", {
+      name: /OAuth: Example <i>tool<\/i>/,
+    });
+    await expect(source).toBeVisible();
+    await expect(source).toHaveAccessibleName(
+      "OAuth: Example <i>tool</i>, client ID https://tools.example.org/oauth/client.json",
+    );
+    await source.focus();
+    await expect(page.getByRole("tooltip")).toContainText(
+      "https://tools.example.org/oauth/client.json",
+    );
+    const gone = section(page).getByRole("row", { name: /Old app/ });
+    await expect(gone.getByText("Client removed")).toBeVisible();
+    await expect(
+      section(page)
+        .getByRole("row", { name: /Reused/ })
+        .getByText("Ended because its sign in code was used twice"),
+    ).toBeVisible();
+    await axe(page);
   });
 
   test("the empty state suggests a token instead of an API key", async ({

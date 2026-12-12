@@ -21,7 +21,8 @@ const shared: NextConfig = {
 };
 
 /**
- * `next build` writes the static export. `next dev` serves the console on its own port, so it proxies `/v1` to the
+ * `next build` writes the static export. `next dev` serves the console on its own port, so it proxies `/v1` (and, from
+ * spec 0063, `/mcp`, `/oauth/` and `/.well-known/`) to the
  * API the AppHost names in `ORVANO_API_URL` (spec 0010, "Dev proxy"): the browser then sees one origin, and the
  * session cookie and the CSRF check work as they do behind Caddy. Static exports cannot rewrite, so the rewrite
  * exists only in development.
@@ -38,14 +39,13 @@ export default function config(phase: string): NextConfig {
     // export to match, so its page redirect goes too.
     skipTrailingSlashRedirect: true,
     async rewrites() {
+      // Spec 0063: the MCP server and its OAuth routes too, so the AppHost's public URL serves the whole sign in.
       return api
-        ? [
-            {
-              source: "/v1/:path*",
-              destination: `${api}/v1/:path*`,
-              basePath: false,
-            },
-          ]
+        ? ["/v1", "/mcp", "/oauth", "/.well-known"].map((prefix) => ({
+            source: `${prefix}/:path*`,
+            destination: `${api}${prefix}/:path*`,
+            basePath: false as const,
+          }))
         : [];
     },
   };

@@ -30,9 +30,10 @@ export function useProjectsQuery() {
  * Every project, walking every page of `GET /v1/projects` (spec 0014): the audit log names a row's project from it,
  * and a project not in it is shown as deleted. Its key sits under `projectsKey`, so a project change refreshes it.
  */
-export function useAllProjects() {
+export function useAllProjects(enabled = true) {
   return useQuery({
     queryKey: [...projectsKey, "all"],
+    enabled,
     queryFn: async ({ signal }) => {
       const all: Project[] = [];
       for await (const project of management.project.listAll(
