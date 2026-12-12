@@ -48,7 +48,7 @@ Spec [0054](../specs/0054-email-sending-topics/index.md) · code in `server/src/
 - [x] Verify it: `/check verify email sending & topics`
 - [x] Test it: `/test email sending & topics`
 
-### 65. Email templates, scheduling & log · in-progress
+### 65. Email templates, scheduling & log · done
 Reusable templates, scheduled sends and a record of what went out, with the console pages for all of it. Alpha, with Beta rigor for template rendering of untrusted values, scheduled sends acting for their creator later, and log contents.
 **Done when:** templates with `{{variables}}` have a live preview and a test send; an email can be sent now or scheduled; the delivery log shows queued, sent and failed with the SMTP error; the console Email pages cover templates, topics, compose and the log.
 Spec [0056](../specs/0056-email-templates-scheduling-log/index.md) · code in `server/src/Modules/Orvano.Modules.Email/` (`AppTemplates/`, `Sends/`, `Messages/`) and `console/src/email/`
@@ -59,8 +59,8 @@ Spec [0056](../specs/0056-email-templates-scheduling-log/index.md) · code in `s
   - [x] Log: the `user_id` filter, `email.list_messages`, redaction (AC-14 to AC-16)
   - [x] Console: Templates, editor, Send with templates and schedule, Log (AC-20)
   - [x] Close: cleanup, leaks, access, contract and SDKs, docs, smoke, pinned lists (AC-17 to AC-19, AC-21)
-- [ ] Verify it: `/check verify email templates, scheduling & log`
-- [ ] Test it: `/test email templates, scheduling & log`
+- [x] Verify it: `/check verify email templates, scheduling & log`
+- [x] Test it: `/test email templates, scheduling & log`
 
 ## Deferred
 - **Push notifications**: through FCM and APNs

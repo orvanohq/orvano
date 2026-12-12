@@ -85,7 +85,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 62 | Webhook endpoints & signed delivery | M5 | planned |
 | 63 | Webhook retries, log & replay | M5 | planned |
 | 64 | Email sending & topics | M5 | done |
-| 65 | Email templates, scheduling & log | M5 | in-progress |
+| 65 | Email templates, scheduling & log | M5 | done |
 | 66 | Config as code | M6 | planned |
 | 67 | Full CLI command set | M6 | planned |
 | 68 | Local dev stack | M6 | planned |
@@ -137,7 +137,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Functions](functions.md): features 54 to 58, 60, 61 · 1 of 7 done
 - [Webhooks](webhooks.md): features 62, 63 · 0 of 2 done
 - [Sites](sites.md): features 81 to 85 · 0 of 5 done
-- [Email](email.md): features 19, 64, 65, 102 · 3 of 4 done
+- [Email](email.md): features 19, 64, 65, 102 · 4 of 4 done
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 2 of 11 done
 - [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 5 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 1 of 6 done
