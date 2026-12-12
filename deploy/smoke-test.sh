@@ -7,7 +7,7 @@
 # never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
 # through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054 and AC-17 of spec 0055. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
@@ -582,7 +582,7 @@ fi
 [[ "$(api POST /v1/functions "${function_headers[@]}" -H 'Content-Type: application/json' -d '{"name":"smoke","runtime":"node22"}')" == 201 ]] \
   || fail "the function create did not answer 201: $(cat "$WORK/api.body")"
 (cd ../runtimes/node22/template && zip -qr "$WORK/smoke-function.zip" .) || fail "the Node template did not zip"
-[[ "$(api POST /v1/functions/smoke/builds "${function_headers[@]}" -F "source=@$WORK/smoke-function.zip;filename=source.zip;type=application/zip")" == 201 ]] \
+[[ "$(api POST '/v1/functions/smoke/builds?deploy=true' "${function_headers[@]}" -F "source=@$WORK/smoke-function.zip;filename=source.zip;type=application/zip")" == 201 ]] \
   || fail "the build upload did not answer 201: $(cat "$WORK/api.body")"
 build_id="$(jq -r .id "$WORK/api.body")"
 [[ "$build_id" =~ ^bld_[0-9a-hjkmnp-tv-z]{26}$ ]] || fail "the build ID is not a build ID: $build_id"
@@ -597,6 +597,41 @@ poll_until 300000 "the build log to end" build_log_done
 [[ "$(api GET "/v1/functions/smoke/builds/$build_id" "${function_headers[@]}")" == 200 \
   && "$(jq -r .status "$WORK/api.body")" == succeeded ]] || fail "the build did not succeed: $(cat "$WORK/api.body")"
 [[ "$(jq -r .base_image_id "$WORK/api.body")" == sha256:* ]] || fail "the build names no base image ID: $(cat "$WORK/api.body")"
+
+# Spec 0060: the upload above carried deploy=true, so its deployment is active. Set a secret, deploy again from inline
+# files, roll back to the first deployment, and find the secret's value in no answer and no log.
+first_deployment="$(jq -r .deployment_id "$WORK/api.body")"
+[[ "$first_deployment" =~ ^dpl_[0-9a-hjkmnp-tv-z]{26}$ ]] || fail "the deploy=true build made no deployment: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/functions/smoke "${function_headers[@]}")" == 200 && "$(jq -r .active_deployment.id "$WORK/api.body")" == "$first_deployment" ]] \
+  || fail "the first deployment is not active: $(cat "$WORK/api.body")"
+secret_value="smoke-secret-$(openssl rand -hex 16)"
+[[ "$(api POST /v1/secrets "${function_headers[@]}" -H 'Content-Type: application/json' -d "{\"name\":\"SMOKE_KEY\",\"value\":\"$secret_value\"}")" == 200 ]] \
+  || fail "the secret set did not answer 200: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/secrets "${function_headers[@]}")" == 200 && "$(jq -r '.data[].name' "$WORK/api.body")" == SMOKE_KEY ]] \
+  || fail "the secret list does not hold SMOKE_KEY alone: $(cat "$WORK/api.body")"
+! grep -q -- "$secret_value" "$WORK/api.body" || fail "the secret list holds the value"
+jq -n --rawfile index ../runtimes/node22/template/index.js --rawfile package ../runtimes/node22/template/package.json \
+  '{files: [{path: "index.js", content: $index}, {path: "package.json", content: $package}]}' >"$WORK/deploy.json"
+[[ "$(api POST /v1/functions/smoke/deploy "${function_headers[@]}" -H 'Content-Type: application/json' --data-binary "@$WORK/deploy.json")" == 201 ]] \
+  || fail "the inline deploy did not answer 201: $(cat "$WORK/api.body")"
+build_id="$(jq -r .id "$WORK/api.body")"
+log_after=0
+poll_until 300000 "the inline deploy's build log to end" build_log_done
+[[ "$(api GET "/v1/functions/smoke/builds/$build_id" "${function_headers[@]}")" == 200 && "$(jq -r .status "$WORK/api.body")" == succeeded ]] \
+  || fail "the inline deploy's build did not succeed: $(cat "$WORK/api.body")"
+second_deployment="$(jq -r .deployment_id "$WORK/api.body")"
+[[ "$(api GET /v1/functions/smoke "${function_headers[@]}")" == 200 && "$(jq -r .active_deployment.id "$WORK/api.body")" == "$second_deployment" ]] \
+  || fail "the inline deployment is not active: $(cat "$WORK/api.body")"
+[[ "$(api POST "/v1/functions/smoke/deployments/$first_deployment/activate" "${function_headers[@]}")" == 200 && "$(jq -r .active "$WORK/api.body")" == true ]] \
+  || fail "the rollback did not answer 200 active: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/functions/smoke/deployments "${function_headers[@]}")" == 200 && "$(jq -r '[.data[] | select(.active)] | length' "$WORK/api.body")" == 1 \
+  && "$(jq -r '.data[] | select(.active) | .id' "$WORK/api.body")" == "$first_deployment" ]] || fail "the deployments list is not rolled back: $(cat "$WORK/api.body")"
+[[ "$(api DELETE "/v1/functions/smoke/deployments/$first_deployment" "${function_headers[@]}")" == 409 && "$(jq -r .code "$WORK/api.body")" == function_deployment.active ]] \
+  || fail "deleting the active deployment did not answer 409 function_deployment.active: $(cat "$WORK/api.body")"
+[[ "$(api DELETE /v1/secrets/SMOKE_KEY "${function_headers[@]}")" == 204 ]] || fail "the secret unset did not answer 204: $(cat "$WORK/api.body")"
+compose logs --no-color orvano orvano-executor >"$WORK/functions.log" 2>&1 || fail "the logs did not read"
+! grep -q -- "$secret_value" "$WORK/functions.log" || fail "a log holds the secret's value"
+pass "deploy=true -> active deployment, secret set and listed without its value, inline deploy -> active, rollback -> the first again, no log holds the value"
 [[ "$(api DELETE /v1/functions/smoke "${function_headers[@]}")" == 204 ]] || fail "the function delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api GET /v1/functions/smoke "${function_headers[@]}")" == 404 && "$(jq -r .code "$WORK/api.body")" == function.not_found ]] \
   || fail "the deleted function is still there: $(cat "$WORK/api.body")"
