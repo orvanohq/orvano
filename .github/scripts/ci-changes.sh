@@ -70,8 +70,9 @@ while IFS= read -r path; do
   case "$path" in
     tools/alpha-gate/*) ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/*) dotnet=true ;;
-    # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053).
-    deploy/compose.yaml) dotnet=true ;;
+    # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053); the CLI embeds
+    # it and the dev layer, and its tests compare them and read deploy/Caddyfile and .env.example (spec 0059).
+    deploy/compose.yaml | deploy/dev/* | deploy/Caddyfile | deploy/.env.example) dotnet=true ;;
   esac
   if dotnet_root "$path"; then dotnet=true; fi
 

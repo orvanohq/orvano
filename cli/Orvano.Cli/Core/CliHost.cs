@@ -44,6 +44,16 @@ internal sealed class CliHost
 
     public required Func<string> NewIdempotencyKey { get; init; }
 
+    /// <summary>
+    /// Runs a program with an argument list, never a shell (spec 0059: <c>docker</c>). Tests replace it with a fake
+    /// <c>docker</c>; a host that does not set it refuses every run.
+    /// </summary>
+    public Func<ProcessRun, CancellationToken, Task<ProcessResult>> RunProcess { get; init; } = (_, _) =>
+        throw new InvalidOperationException("This CLI host runs no programs.");
+
+    /// <summary>Whether nothing listens on this TCP port of <c>127.0.0.1</c> (spec 0059, AC-2).</summary>
+    public Func<int, bool> IsPortFree { get; init; } = _ => true;
+
     /// <summary>Whether to apply Unix file modes (owner only credentials). False on Windows.</summary>
     public bool UnixModes { get; init; } = !OperatingSystem.IsWindows();
 
@@ -65,10 +75,13 @@ internal sealed class CliHost
         MachineName = Environment.MachineName,
         Time = TimeProvider.System,
         Delay = (wait, cancellationToken) => Task.Delay(wait, cancellationToken),
-        Handler = new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) },
+        // No cookie jar: the CLI sends only tokens, and the one cookie it handles (spec 0059's seed) it sends itself.
+        Handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) },
         OpenBrowser = Launch,
         Jitter = () => TimeSpan.FromMilliseconds(RandomNumberGenerator.GetInt32(0, 1001)),
         NewIdempotencyKey = () => Guid.NewGuid().ToString(),
+        RunProcess = ProcessRunner.RunAsync,
+        IsPortFree = ProcessRunner.IsPortFree,
     };
 
     private static string ProductVersion()

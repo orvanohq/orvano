@@ -164,6 +164,53 @@ internal static class CliErrors
     public static CliException InstanceUnclaimed(string url) =>
         new("cli.instance_unclaimed", $"{url} has not been set up yet, so nobody can sign in.", $"Open {url}/console/setup/ to claim it first.", ExitCodes.Usage);
 
+    // ---- Spec 0059: orvano dev ------------------------------------------------------------------------------------
+
+    public static CliException DockerUnavailable(string detail) =>
+        new("cli.docker_unavailable", detail, "Install Docker (Docker Desktop on macOS and Windows), start it, and run the command again.", ExitCodes.Unavailable);
+
+    public static CliException DockerComposeTooOld(string? found) =>
+        new("cli.docker_compose_too_old", found is null ? "Docker Compose v2 is not installed." : $"Docker Compose {found} is too old; orvano dev needs 2.24.4 or newer.",
+            "Update Docker Desktop, or install the current Docker Compose plugin.", ExitCodes.Unavailable);
+
+    public static CliException DevPortInUse(int port) =>
+        new("cli.dev_port_in_use", $"Port {port} on 127.0.0.1 is already in use.", $"Stop what listens there, or pick another port with orvano dev --port <port>.", ExitCodes.Conflict);
+
+    public static CliException DevBusy(string name) =>
+        new("cli.dev_busy", $"Another orvano dev command is running for the local stack {name}.", "Wait for it to finish, then run the command again.", ExitCodes.Conflict);
+
+    public static CliException DevStartFailed(string detail, string name) =>
+        new("cli.dev_start_failed", detail, $"See what went wrong with {DevCommandFor("logs", name)}, then run {DevCommandFor("up", name)} again: it carries on from where it stopped.", ExitCodes.Failed);
+
+    public static CliException DevVersionChanged(string name, string dataTag, string wantedTag) =>
+        new("cli.dev_version_changed", $"The local stack {name} holds data made by Orvano {dataTag}, not {wantedTag}.",
+            $"Until Orvano 1.0 data cannot move between versions. Run {DevCommandFor("reset", name)} to start over on {wantedTag} (this deletes the local data), or pass --image-tag {dataTag}.",
+            ExitCodes.Conflict);
+
+    public static CliException DevImagesMissing(string tag) =>
+        new("cli.dev_images_missing", $"This is a development build of the CLI, and the Orvano images tagged {tag} are not in your local Docker.",
+            $"From a checkout, build them with: ORVANO_VERSION={tag} POSTGRES_PASSWORD=unused ORVANO_EXECUTOR_TOKEN=unused docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml build orvano orvano-executor. Or pass --image-tag <a released version>.",
+            ExitCodes.NotFound);
+
+    public static CliException DevStateLost(string name) =>
+        new("cli.dev_state_lost", $"The local stack {name} is already set up, but the CLI no longer has its admin's password.",
+            $"Run {DevCommandFor("reset", name)} to start over (this deletes the local data).", ExitCodes.Conflict);
+
+    public static CliException DevNotCreated(string name) =>
+        new("cli.dev_not_created", $"There is no local stack named {name}.", $"Start it with {DevCommandFor("up", name)}.", ExitCodes.NotFound);
+
+    public static CliException DevLoginFailed(string url, string name) =>
+        new("cli.dev_login_failed", $"The local stack's admin password no longer signs in to {url}: it was changed in the console, or the account is locked.",
+            $"Sign in yourself with orvano login --url {url}, or run {DevCommandFor("reset", name)} to start over (this deletes the local data).", ExitCodes.NotSignedIn);
+
+    public static CliException DevResetConfirmation(string name) =>
+        new("cli.confirmation_required", $"Resetting the local stack {name} deletes all of its data, so it needs your confirmation.",
+            $"Run {DevCommandFor("reset", name)} --yes", ExitCodes.ConfirmationRequired);
+
+    /// <summary>The command to suggest for a local stack, with <c>--name</c> only when it is not the default.</summary>
+    public static string DevCommandFor(string verb, string name) =>
+        name == "default" ? $"orvano dev {verb}" : $"orvano dev {verb} --name {name}";
+
     public static CliException Interrupted() =>
         new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);
 

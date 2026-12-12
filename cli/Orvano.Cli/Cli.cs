@@ -2,6 +2,7 @@ using System.CommandLine;
 using Orvano.Cli.Commands.AgentTokens;
 using Orvano.Cli.Commands.Auth;
 using Orvano.Cli.Commands.Db;
+using Orvano.Cli.Commands.Dev;
 using Orvano.Cli.Commands.Link;
 using Orvano.Cli.Commands.Realtime;
 using Orvano.Cli.Commands.Types;
@@ -18,7 +19,7 @@ internal static class Cli
 {
     public static RootCommand Build(CliHost host)
     {
-        var root = new RootCommand("The Orvano command line: sign in, link a folder to a project, run database migrations, generate row types and manage agent tokens.");
+        var root = new RootCommand("The Orvano command line: sign in, link a folder to a project, run database migrations, generate row types, manage agent tokens and run a local Orvano in Docker.");
         root.Add(GlobalOptions.Json);
         root.Add(GlobalOptions.DryRun);
         root.Add(GlobalOptions.NoInput);
@@ -33,6 +34,7 @@ internal static class Cli
         root.Add(AgentTokenCommands.Create(host));
         root.Add(RoomRuleCommands.Create(host));
         root.Add(WebhookCommands.Create(host));
+        root.Add(DevCommands.Create(host));
         return root;
     }
 

@@ -164,6 +164,25 @@ if grep -Eq "^[[:space:]]*ORVANO_EXECUTOR_TOKEN=.+" .env.example; then fail ".en
 pass ".env.example documents ORVANO_EXECUTOR_TOKEN with no value (spec 0053)"
 
 # ---------------------------------------------------------------------------------------------------------
+step "Spec 0059, AC-9 and AC-12: the dev layer publishes only caddy, only on 127.0.0.1, and the production files hold no dev setting"
+# Renders compose.yaml plus the orvano dev layer the way the CLI runs it; nothing starts.
+printf 'ORVANO_VERSION=%s\nPOSTGRES_PASSWORD=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_DEV_PORT=7480\nORVANO_SANDBOX_INSTANCE=devsmoke\nORVANO_SANDBOX_SUBNET_POOL=10.214.0.0/16\n' \
+  "$VERSION" "$(openssl rand -hex 16)" "$EXECUTOR_TOKEN" >"$WORK/dev.env"
+docker compose -p orvano-smoke-dev --env-file "$WORK/dev.env" -f compose.yaml -f dev/compose.dev.yaml config --format json >"$WORK/dev.json"
+published="$(jq -c '[.services | to_entries[] | select(.value.ports != null) | {service: .key, ports: [.value.ports[] | "\(.host_ip)|\(.published)|\(.target)|\(.protocol)"]}]' "$WORK/dev.json")"
+[[ "$published" == '[{"service":"caddy","ports":["127.0.0.1|7480|80|tcp"]}]' ]] || fail "the dev layer publishes $published"
+pass "only caddy publishes, exactly 127.0.0.1:7480:80/tcp"
+[[ "$(jq -r '.services.orvano.environment.Api__LocalDev' "$WORK/dev.json")" == "true" ]] || fail "the dev layer does not set Api__LocalDev"
+[[ "$(jq -r '.services["orvano-executor"].environment.Executor__Sandbox__Instance' "$WORK/dev.json")" == "devsmoke" ]] || fail "the dev layer does not name the executor instance"
+jq -e '.services.mailpit' "$WORK/dev.json" >/dev/null || fail "the dev layer has no mailpit"
+pass "the dev layer adds mailpit, the local dev label and its own executor instance"
+for file in compose.yaml Caddyfile .env.example; do
+  if grep -Eiq 'mailpit|Api__LocalDev|/mail|auto_https|ORVANO_DEV_|ORVANO_SANDBOX_INSTANCE' "$file"; then fail "$file holds a dev setting"; fi
+  if grep -Eq "^[[:space:]]*-[[:space:]]*[\"']?127\.0\.0\.1:" "$file"; then fail "$file publishes a port on 127.0.0.1"; fi
+done
+pass "compose.yaml, Caddyfile and .env.example hold no dev setting"
+
+# ---------------------------------------------------------------------------------------------------------
 step "AC-1: the stack starts with five healthy services"
 printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" "$EXECUTOR_TOKEN" >"$ENV_FILE"
 if [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
@@ -341,7 +360,7 @@ token="$(compose logs --no-color --no-log-prefix orvano | grep 'The setup token 
 [[ -n "$token" ]] || fail "no setup token in the logs"
 pass "the logs hold one setup token"
 
-[[ "$(api GET /v1/setup)" == 200 && "$(jq -c . "$WORK/api.body")" == '{"claimed":false}' ]] || fail "GET /v1/setup is not {\"claimed\":false}: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/setup)" == 200 && "$(jq -c . "$WORK/api.body")" == '{"claimed":false,"local_dev":false}' ]] || fail "GET /v1/setup is not {\"claimed\":false,\"local_dev\":false}: $(cat "$WORK/api.body")"
 claim_body="$(jq -nc --arg t "$token" '{setup_token: $t, email: "smoke@orvano.example.com", name: "Smoke Admin", password: "smoke test password 1", organization_name: "Smoke Org"}')"
 [[ "$(api POST /v1/setup/claim -H 'Content-Type: application/json' -H 'Origin: https://localhost' -d "$claim_body")" == 201 ]] \
   || fail "the claim did not answer 201: $(cat "$WORK/api.body")"
