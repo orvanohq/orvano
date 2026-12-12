@@ -427,6 +427,8 @@ jobs:
         with:
           name: sdk-test-server-log
           path: .sdk-test-server.json.log
+          # The log is a dot file, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 
