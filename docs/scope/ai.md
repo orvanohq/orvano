@@ -51,7 +51,7 @@ Remote MCP clients sign in through standard OAuth instead of a pasted token.
 **Done when:** a remote MCP client can register itself, send the person through an OAuth 2.1 sign in and consent screen, and receive an agent token bound to one project with an expiry; the person can see and revoke it in the console.
 - [ ] Design it (spec): `/architect oauth sign in for agents`
 
-### 75. Approval queue · in-progress · Beta
+### 75. Approval queue · done · Beta
 Destructive changes from an agent wait for a person. This is the core of the safety model.
 **Done when:** a destructive change from an agent (drop a column or table, delete a bucket, function or site, rotate keys) returns `pending_approval` with a plan id and does nothing until a person approves it; the console Approvals page shows the plan as a diff with Approve and Reject, matching the `Approvals` mockup; the top bar badge counts pending items; the agent can poll `list_pending_approvals`; an approved plan runs exactly once; every decision is in the audit log.
 Spec [0061](../specs/0061-approval-queue/index.md). Today only migrations reach an agent (drop a column or table, change rules without `admin`); bucket, function and site deletes and key rotation join as new approval kinds with feature 76.
@@ -63,7 +63,7 @@ Spec [0061](../specs/0061-approval-queue/index.md). Today only migrations reach 
   - [x] Surfaces: contract and SDKs, console page and badge, CLI exit 10 (AC-18 to AC-20, AC-22)
   - [x] Close: docs page and sample, metrics, amendments (AC-22)
 - [x] Verify it: `/check verify approval queue`
-- [ ] Test it: `/test approval queue`
+- [x] Test it: `/test approval queue`
 
 ### 76. MCP full tool set · needs a decision
 The rest of the roughly 20 task level tools.

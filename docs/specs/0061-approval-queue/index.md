@@ -1,7 +1,7 @@
 # 0061. Approval queue: an agent's destructive or rules changing plan waits as an `apr_` approval that a person approves once, under their own rights and the agent's live cap
 
 **Date**: 2026-12-12
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -332,4 +332,4 @@ Tracer Bullet: one thin thread first (an agent's destructive apply waits, a pers
 - [ ] Notify people of a new request (email to developers, a webhook event type, realtime for the badge).
 - [ ] The MCP client's confirm prompt (elicitation) as a second place to decide, where clients support it.
 - [ ] An agent withdrawing its own pending request, and `orvano approvals list|approve|reject` in the CLI.
-- [ ] `/sync`: the approval trim as a named outbox exception, the approval rule in root `AGENTS.md`, the `Approvals/` folder in `server/AGENTS.md`, the console page in `console/AGENTS.md`, exit `10` in `cli/AGENTS.md`.
+- [x] `/sync`: the approval trim as a named outbox exception, the approval rule in root `AGENTS.md`, the `Approvals/` folder in `server/AGENTS.md`, the console page in `console/AGENTS.md`, exit `10` in `cli/AGENTS.md`.
