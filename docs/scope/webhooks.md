@@ -4,7 +4,7 @@ Signed HTTPS callbacks for events, with retries, a delivery log and replay. Part
 
 ## M5 (Phase 2: Core services)
 
-### 62. Webhook endpoints & signed delivery · in-progress · Beta
+### 62. Webhook endpoints & signed delivery · done · Beta
 Subscribe a URL to event patterns and receive signed deliveries. A webhook sends data out of the server to an address a member chooses, so it gets the stricter tier (SSRF, secrets, tenant isolation).
 **Done when:** an HTTPS URL can subscribe to event patterns (such as `db.posts.*`); each delivery is signed in the Standard Webhooks format and its id works as an idempotency key; endpoints, event selection and secret rotation are managed from the API and the console.
 Spec [0057](../specs/0057-webhook-endpoints-signed-delivery/index.md)
