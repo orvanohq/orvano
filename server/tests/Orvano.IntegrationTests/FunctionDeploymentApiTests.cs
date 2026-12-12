@@ -233,6 +233,37 @@ public sealed class FunctionDeploymentApiTests(PostgresFixture postgres) : IClas
         var stored = await JsonAsync(await client.SendAsync(Fn(HttpMethod.Get, "/hello", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(2048, stored.GetProperty("memory_mb").GetInt32());
     }
+
+    // covers: AC-6
+    [Fact]
+    public async Task The_keep_count_trim_spares_and_never_counts_builds_with_a_deployment()
+    {
+        var executor = new FakeExecutor();
+        var (host, owner, admin) = await StartWithFunctionsAsync(postgres, executor, new Dictionary<string, string> { ["Functions:Builds:KeepSucceeded"] = "1" });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Trim", Cancel);
+        await client.CreateFunctionAsync(admin, project);
+
+        var deployed = await DeployedBuildAsync(host, client, admin, project);
+        var plainOld = await DeployedBuildAsync(host, client, admin, project, deploy: false);
+        var plainNew = await DeployedBuildAsync(host, client, admin, project, deploy: false);
+        var deployedNew = await DeployedBuildAsync(host, client, admin, project);
+
+        // Keep one: of the builds with no deployment only the newest stays; the deployed ones neither go nor count.
+        foreach (var kept in new[] { deployed, plainNew, deployedNew })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Fn(HttpMethod.Get, $"/hello/builds/{kept}", admin, project), Cancel)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Fn(HttpMethod.Get, $"/hello/builds/{plainOld}", admin, project), Cancel)).StatusCode);
+        Assert.Equal(2, (await DeploymentsAsync(client, admin, project)).GetArrayLength());
+
+        await ExecuteAsync(postgres.SuperuserFor(owner), "UPDATE core.jobs SET run_at = now() - interval '1 second' WHERE kind = 'functions.delete_images' AND state = 'queued'",
+            Cancel);
+        await host.RunBuildsAsync();
+        Assert.Equal([plainOld], executor.DeletedImages);
+    }
 }
 
 /// <summary>Calls <see cref="FunctionInvoker"/> in a scope of the host.</summary>
