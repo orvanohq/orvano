@@ -70,12 +70,29 @@ public sealed class ApprovalLifecycleTests(PostgresFixture postgres) : IClassFix
         var approval = await WaitAsync(client, agent, drop, ["notes.body"]);
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{approval}/approve", admin, project, new { }), Cancel), HttpStatusCode.OK, Cancel);
 
-        // As if the approve's own commit was lost after the migration committed.
-        await ExecuteAsync(owner, "UPDATE ai.approvals SET status = 'pending', decided_by = NULL, decided_at = NULL", Cancel);
-        await RecheckAsync(host);
+        const string Lost = "UPDATE ai.approvals SET status = 'pending', decided_by = NULL, decided_at = NULL";
+        const string Decision = "SELECT status || ':' || core.typeid('acc', decided_by) FROM ai.approvals";
+        Assert.Equal(approval, await ScalarAsync<string>(owner, "SELECT core.typeid('apr', approval_id) FROM db_meta.migrations WHERE status = 'applied' AND approval_id IS NOT NULL", Cancel));
 
-        Assert.Equal("approved", await ScalarAsync<string>(owner, "SELECT status FROM ai.approvals", Cancel));
-        Assert.Equal(admin.AccountId, await ScalarAsync<string>(owner, "SELECT core.typeid('acc', decided_by) FROM ai.approvals", Cancel));
+        // As if the approve's own commit was lost after the migration committed: a recheck for any other event, run
+        // before the one for its own migration.applied, heals it from the migration row and never voids it.
+        await ExecuteAsync(owner, Lost, Cancel);
+        await host.EnqueueJobAsync(ApprovalJobs.Recheck, new RecheckApprovals(Orvano.Wire.Ids.ProjectId.Parse(project, null), null, null, null), Cancel);
+        await host.Jobs().RunJobsOnceAsync(Cancel);
+        Assert.Equal($"approved:{admin.AccountId}", await ScalarAsync<string>(owner, Decision, Cancel));
+
+        // The event's own job heals it the same way.
+        await ExecuteAsync(owner, Lost, Cancel);
+        await RecheckAsync(host);
+        Assert.Equal($"approved:{admin.AccountId}", await ScalarAsync<string>(owner, Decision, Cancel));
+
+        // A person approving it again sees it approved and nothing runs twice.
+        await ExecuteAsync(owner, Lost, Cancel);
+        var again = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{approval}/approve", admin, project, new { }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("approved", again.GetProperty("status").GetString());
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM db_meta.migrations WHERE status = 'applied' AND approval_id IS NOT NULL", Cancel));
+        await host.Relay().RelayOnceAsync(Cancel);
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.events WHERE type = 'migration.applied' AND payload->>'approval_id' IS NOT NULL", Cancel));
     }
 
     // covers: AC-16

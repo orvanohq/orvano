@@ -145,9 +145,17 @@ internal sealed partial class RecheckApprovalsJob(
                 continue;
             }
 
+            // The target first: one that already ran under this approval heals it, whatever the agent's cap says now.
+            var check = await target.CheckAsync(approval.ProjectId, approval.TargetId, approval.Digest, approval.Id, cancellationToken).ConfigureAwait(false);
+            if (check is { Ran: true, RanBy: { } ranBy })
+            {
+                approval.Approve(ranBy, null, check.RanAt ?? now);
+                decisions.Add(approval);
+                continue;
+            }
+
             var capped = await cap.CheckAsync(connection, transaction, approval, target.RequiredScope, now, cancellationToken).ConfigureAwait(false);
-            var reason = capped.VoidReason
-                ?? (await target.CheckAsync(approval.ProjectId, approval.TargetId, approval.Digest, cancellationToken).ConfigureAwait(false)).VoidReason;
+            var reason = capped.VoidReason ?? check.VoidReason;
             if (reason is not null)
             {
                 approval.Void(null, reason, now);

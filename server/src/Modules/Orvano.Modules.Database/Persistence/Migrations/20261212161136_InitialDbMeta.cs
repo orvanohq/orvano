@@ -40,12 +40,14 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    applied_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    applied_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    approval_id = table.Column<Guid>(type: "uuid", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_migrations", x => x.id);
                     table.CheckConstraint("ck_migrations_applied", "(status = 'applied') = (version IS NOT NULL AND applied_at IS NOT NULL AND applied_by_type IS NOT NULL)");
+                    table.CheckConstraint("ck_migrations_approval", "approval_id IS NULL OR status = 'applied'");
                     table.CheckConstraint("ck_migrations_base_version", "base_version >= 0");
                     table.CheckConstraint("ck_migrations_description", "description IS NULL OR char_length(description) BETWEEN 1 AND 200");
                     table.CheckConstraint("ck_migrations_status", "status IN ('planned', 'applied')");

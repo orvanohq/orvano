@@ -45,6 +45,10 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("applied_by_type");
 
+                    b.Property<Guid?>("ApprovalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approval_id");
+
                     b.Property<int>("BaseVersion")
                         .HasColumnType("integer")
                         .HasColumnName("base_version");
@@ -134,6 +138,8 @@ namespace Orvano.Modules.Database.Persistence.Migrations
                     b.ToTable("migrations", "db_meta", t =>
                         {
                             t.HasCheckConstraint("ck_migrations_applied", "(status = 'applied') = (version IS NOT NULL AND applied_at IS NOT NULL AND applied_by_type IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_migrations_approval", "approval_id IS NULL OR status = 'applied'");
 
                             t.HasCheckConstraint("ck_migrations_base_version", "base_version >= 0");
 

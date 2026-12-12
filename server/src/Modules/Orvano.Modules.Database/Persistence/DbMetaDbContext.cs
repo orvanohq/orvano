@@ -39,6 +39,7 @@ internal sealed class DbMetaDbContext(DbContextOptions<DbMetaDbContext> options)
                 table.HasCheckConstraint("ck_migrations_description", "description IS NULL OR char_length(description) BETWEEN 1 AND 200");
                 table.HasCheckConstraint("ck_migrations_base_version", "base_version >= 0");
                 table.HasCheckConstraint("ck_migrations_version", "version IS NULL OR version = base_version + 1");
+                table.HasCheckConstraint("ck_migrations_approval", "approval_id IS NULL OR status = 'applied'");
             });
             entity.HasKey(m => m.Id);
             entity.Property(m => m.Id).ValueGeneratedNever();
@@ -118,6 +119,9 @@ internal sealed class MigrationRow
     public DateTimeOffset UpdatedAt { get; set; }
 
     public DateTimeOffset? AppliedAt { get; set; }
+
+    /// <summary>The approval this migration was applied under (spec 0061), or null for a direct apply.</summary>
+    public Guid? ApprovalId { get; set; }
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>

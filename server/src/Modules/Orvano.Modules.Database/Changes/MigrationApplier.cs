@@ -151,7 +151,7 @@ internal sealed partial class MigrationApplier(
             await transaction.RunAsPlatformAsync(async (connection, platform) =>
             {
                 await SchemaStore.SaveAsync(connection, platform, projectId, version, plan.Document, now, cancellationToken).ConfigureAwait(false);
-                await MigrationStore.MarkAppliedAsync(connection, platform, projectId, migrationId, version, actor, now, cancellationToken).ConfigureAwait(false);
+                await MigrationStore.MarkAppliedAsync(connection, platform, projectId, migrationId, version, actor, now, approval?.Id.Value, cancellationToken).ConfigureAwait(false);
                 await outbox.WriteAsync(connection, platform, MigrationApplied.Definition, organizationId, projectId, null,
                     new MigrationApplied(migrationId, version, record.Tables, approval?.Id), now, cancellationToken).ConfigureAwait(false);
                 await audit.WriteAsync(connection, platform, new AuditEntry(MigrationApplied.Type, "migration", migrationId.ToString(),
@@ -168,7 +168,7 @@ internal sealed partial class MigrationApplier(
                 LogApplied(logger, migrationId, projectId, version, plan.Statements.Count, duration.TotalMilliseconds);
             }
 
-            var applied = record with { Status = MigrationBody.Applied, Version = version, AppliedBy = actor, AppliedAt = now };
+            var applied = record with { Status = MigrationBody.Applied, Version = version, AppliedBy = actor, AppliedAt = now, ApprovalId = approval?.Id.Value };
             return ApplyOutcome.Done(MigrationBody.From(applied, now, version));
         }
     }

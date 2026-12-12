@@ -45,6 +45,18 @@ export type OrvanoErrorCode =
   | "api_key.not_live"
   /** API key revoked */
   | "api_key.revoked"
+  /** Approval already decided */
+  | "approval.decided"
+  /** Approval expired */
+  | "approval.expired"
+  /** Approval being decided */
+  | "approval.in_progress"
+  /** Too many pending approvals */
+  | "approval.limit_reached"
+  /** Approval not found */
+  | "approval.not_found"
+  /** This approval can no longer run */
+  | "approval.stale"
   /** Audit event not found */
   | "audit_event.not_found"
   /** The audit query took too long */

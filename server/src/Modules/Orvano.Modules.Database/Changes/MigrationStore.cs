@@ -34,7 +34,8 @@ internal sealed record MigrationRecord(
     StoredActor? AppliedBy,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
-    DateTimeOffset? AppliedAt);
+    DateTimeOffset? AppliedAt,
+    Guid? ApprovalId = null);
 
 /// <summary>The status filter of <c>migration.list</c>.</summary>
 internal enum MigrationFilter
@@ -55,7 +56,7 @@ internal static class MigrationStore
     private const string Columns = """
         id, status, description, operations::text, statements, warnings::text, confirm, tables, base_version, version,
         planned_by_type, planned_by_id, planned_by_name, applied_by_type, applied_by_id, applied_by_name,
-        created_at, expires_at, applied_at
+        created_at, expires_at, applied_at, approval_id
         """;
 
     private const string Insert = """
@@ -66,7 +67,7 @@ internal static class MigrationStore
 
     private const string MarkApplied = """
         UPDATE db_meta.migrations
-        SET status = 'applied', version = $3, applied_by_type = $4, applied_by_id = $5, applied_by_name = $6, applied_at = $7, updated_at = $7
+        SET status = 'applied', version = $3, applied_by_type = $4, applied_by_id = $5, applied_by_name = $6, applied_at = $7, updated_at = $7, approval_id = $8
         WHERE project_id = $1 AND id = $2
         """;
 
@@ -153,7 +154,7 @@ internal static class MigrationStore
         return (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 
-    public static async Task MarkAppliedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, MigrationId id, int version, StoredActor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task MarkAppliedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, MigrationId id, int version, StoredActor actor, DateTimeOffset now, Guid? approvalId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
         await using var command = new NpgsqlCommand(MarkApplied, connection, transaction);
@@ -164,6 +165,7 @@ internal static class MigrationStore
         command.Parameters.Add(DbMetaSql.NullableUuid(actor.Id));
         command.Parameters.Add(DbMetaSql.Text(actor.Name));
         command.Parameters.Add(DbMetaSql.Time(now));
+        command.Parameters.Add(DbMetaSql.NullableUuid(approvalId));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -209,5 +211,6 @@ internal static class MigrationStore
         reader.IsDBNull(13) ? null : new StoredActor(reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetGuid(14), DbMetaSql.NullableString(reader, 15)),
         DbMetaSql.Timestamp(reader, 16),
         DbMetaSql.Timestamp(reader, 17),
-        reader.IsDBNull(18) ? null : DbMetaSql.Timestamp(reader, 18));
+        reader.IsDBNull(18) ? null : DbMetaSql.Timestamp(reader, 18),
+        reader.IsDBNull(19) ? null : reader.GetGuid(19));
 }

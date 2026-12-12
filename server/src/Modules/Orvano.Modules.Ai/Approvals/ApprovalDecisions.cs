@@ -63,7 +63,7 @@ internal sealed partial class ApprovalDecisions(
                 .AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
             approval = rows.Count == 0 ? null : rows[0];
         }
-        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.LockNotAvailable)
+        catch (Exception exception) when (IsLockNotAvailable(exception))
         {
             return ApprovalErrors.InProgress.Problem($"Another request is deciding the approval {approvalId} right now.")
                 .WithHeader(ApiHeaders.RetryAfter, RetryAfterSeconds);
@@ -159,6 +159,20 @@ internal sealed partial class ApprovalDecisions(
 
         var bodies = await ApprovalBody.ManyAsync([approval], tokens, accounts, forAgent: false, approval.DecidedAt!.Value, cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(bodies[0]);
+    }
+
+    /// <summary>The <c>NOWAIT</c> refusal, which EF Core's execution strategy may wrap.</summary>
+    private static bool IsLockNotAvailable(Exception? exception)
+    {
+        for (; exception is not null; exception = exception.InnerException)
+        {
+            if (exception is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<string> DecidedDetailAsync(Approval approval, CancellationToken cancellationToken)

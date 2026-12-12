@@ -85,6 +85,58 @@ export type ApiKeyId = `key_${string}`;
 
 export type ApplyMigrationRequest = {
   confirm?: string[] | null;
+  reason?: string | null;
+};
+
+export type Approval = {
+  id: ApprovalId;
+  project_id: ProjectId;
+  kind: string;
+  target_id: string;
+  status: string;
+  title: string;
+  reason: string | null;
+  preview: ApprovalPreview;
+  agent: ApprovalAgent;
+  issued_by: ApprovalIssuer;
+  via: string;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  decided_by: ApprovalDecider | null;
+  note: string | null;
+  void_reason: string | null;
+};
+
+export type ApprovalAgent = {
+  id: AgentTokenId;
+  name: string;
+  status: string;
+};
+
+export type ApprovalCount = {
+  pending: number;
+};
+
+export type ApprovalDecider = {
+  id: AccountId;
+  name: string | null;
+};
+
+export type ApprovalId = `apr_${string}`;
+
+export type ApprovalIssuer = {
+  id: AccountId;
+  name: string | null;
+  email: string | null;
+};
+
+export type ApprovalPreview = {
+  lines: string[];
+  destructive: boolean;
+  changes_rules: boolean;
+  affects: string[];
+  warnings: string[];
 };
 
 export type AuditActor = {
@@ -399,6 +451,10 @@ export type DbTypes = {
   content: string;
 };
 
+export type DecideApprovalRequest = {
+  note?: string | null;
+};
+
 export type DryRunEffects = {
   events: DryRunEvent[];
   sql: string[];
@@ -692,6 +748,7 @@ export type Migration = {
   created_at: string;
   expires_at: string;
   applied_at: string | null;
+  pending_approval: PendingApproval | null;
 };
 
 export type MigrationId = `mig_${string}`;
@@ -820,6 +877,12 @@ export type OverviewUrls = {
 export type PasswordMinLength = {
   value: number;
   is_default: boolean;
+};
+
+export type PendingApproval = {
+  id: ApprovalId;
+  status: string;
+  expires_at: string;
 };
 
 export type PlanMigrationRequest = {

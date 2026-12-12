@@ -41,7 +41,7 @@ internal sealed class MigrationApprovalTarget(NpgsqlDataSource database, Migrati
 
     public string RequiredScope => ApiScopes.DatabaseWrite;
 
-    public async Task<ApprovalTargetCheck> CheckAsync(ProjectId projectId, Guid targetId, byte[] digest, CancellationToken cancellationToken)
+    public async Task<ApprovalTargetCheck> CheckAsync(ProjectId projectId, Guid targetId, byte[] digest, ApprovalId approvalId, CancellationToken cancellationToken)
     {
         var migrationId = MigrationId.From(targetId);
         MigrationRecord? record;
@@ -59,6 +59,9 @@ internal sealed class MigrationApprovalTarget(NpgsqlDataSource database, Migrati
         return record switch
         {
             null => new ApprovalTargetCheck(ApprovalVoidReasons.PlanMissing, $"The migration {migrationId} was discarded or trimmed."),
+            // Applied by this approval's own approve, whose Ai commit did not land: heal it, never void it.
+            { Status: MigrationBody.Applied, ApprovalId: { } ranFor, AppliedAt: { } ranAt } when ranFor == approvalId.Value =>
+                ApprovalTargetCheck.RanUnder(record.AppliedBy is { Type: "account", Id: { } person } ? AccountId.From(person) : null, ranAt),
             { Status: MigrationBody.Applied } => new ApprovalTargetCheck(ApprovalVoidReasons.PlanApplied, $"The migration {migrationId} was already applied."),
             { } expired when expired.ExpiresAt <= now => new ApprovalTargetCheck(ApprovalVoidReasons.PlanExpired, $"The plan {migrationId} expired."),
             { } changed when !MigrationDigest.Matches(changed, digest) =>
@@ -80,6 +83,12 @@ internal sealed class MigrationApprovalTarget(NpgsqlDataSource database, Migrati
             await DbMetaSql.UseProjectAsync(connection, transaction, run.ProjectId, cancellationToken).ConfigureAwait(false);
             record = await MigrationStore.GetAsync(connection, transaction, run.ProjectId, migrationId, forUpdate: false, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (record is { Status: MigrationBody.Applied, ApprovalId: { } ranFor } && ranFor == run.ApprovalId.Value)
+        {
+            // It already ran under this approval (the approve's own commit was lost): never run it again.
+            return ApprovalRunResult.Done;
         }
 
         // The applier reads the plan again under its locks; this read only names the buckets to ask Storage about first.
