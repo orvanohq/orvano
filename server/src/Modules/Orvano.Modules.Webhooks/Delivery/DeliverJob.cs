@@ -130,9 +130,13 @@ internal sealed partial class DeliverJob(
         {
             LogSucceeded(logger, webhook.Id, messageId, host, outcome.ResponseStatus);
         }
+        else if (outcome.ResponseStatus is { } status)
+        {
+            LogFailed(logger, webhook.Id, messageId, host, outcome.Label, status);
+        }
         else
         {
-            LogFailed(logger, webhook.Id, messageId, host, outcome.Label, outcome.ResponseStatus);
+            LogFailedNoAnswer(logger, webhook.Id, messageId, host, outcome.Label);
         }
     }
 
@@ -140,7 +144,10 @@ internal sealed partial class DeliverJob(
     private static partial void LogSucceeded(ILogger logger, WebhookId webhookId, WebhookMessageId messageId, string host, int? responseStatus);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Webhook {WebhookId} message {MessageId} to {Host} ended {Outcome} ({ResponseStatus})")]
-    private static partial void LogFailed(ILogger logger, WebhookId webhookId, WebhookMessageId messageId, string host, string outcome, int? responseStatus);
+    private static partial void LogFailed(ILogger logger, WebhookId webhookId, WebhookMessageId messageId, string host, string outcome, int responseStatus);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Webhook {WebhookId} message {MessageId} to {Host} ended {Outcome} with no answer")]
+    private static partial void LogFailedNoAnswer(ILogger logger, WebhookId webhookId, WebhookMessageId messageId, string host, string outcome);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Webhook {WebhookId} message {MessageId}: the outbound guard refused {Host} ({Reason})")]
     private static partial void LogRefused(ILogger logger, WebhookId webhookId, WebhookMessageId messageId, string host, string reason);

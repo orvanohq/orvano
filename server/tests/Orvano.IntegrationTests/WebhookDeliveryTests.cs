@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,9 +52,19 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         await client.InsertAsync(key, project, "drafts", new { title = "Not this one" });
         await host.DeliverAsync();
         var (_, realtime) = await socket.ExpectEventAsync();
-        await host.DeliverWebhooksAsync(owner);
+        // Tracing is on in the real host: under a listener and an open activity, no trace header may leave (AC-10).
+        using (var listener = new ActivityListener { ShouldListenTo = _ => true, Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded })
+        {
+            ActivitySource.AddActivityListener(listener);
+            using var source = new ActivitySource("Orvano.Tests.Webhooks");
+            using var outer = source.StartActivity("deliver");
+            Assert.NotNull(outer);
+            await host.DeliverWebhooksAsync(owner);
+        }
 
         var request = Assert.Single(receiver.Requests);
+        Assert.Equal(["connection", "content-length", "content-type", "host", "user-agent", "webhook-id", "webhook-signature", "webhook-timestamp"],
+            request.Headers.Select(h => h.Name.ToLowerInvariant()).Order(StringComparer.Ordinal));
         Assert.Equal("POST /hook?token=abc HTTP/1.1", request.RequestLine);
         Assert.Matches("^msg_[0-9a-hjkmnp-tv-z]{26}$", request.Header("webhook-id"));
         Assert.InRange(long.Parse(request.Header("webhook-timestamp")!, System.Globalization.CultureInfo.InvariantCulture),

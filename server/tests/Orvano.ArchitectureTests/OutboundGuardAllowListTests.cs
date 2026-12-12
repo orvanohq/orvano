@@ -34,6 +34,7 @@ public sealed partial class OutboundGuardAllowListTests
         var source = File.ReadAllText(Path.Combine(RepoProjects.FindRepoRoot(), Sender));
         Assert.Contains("ConnectCallback = connector.ConnectAsync", source, StringComparison.Ordinal);
         Assert.Contains("UseProxy = false", source, StringComparison.Ordinal);
+        Assert.Contains("ActivityHeadersPropagator = null", source, StringComparison.Ordinal);
         Assert.Contains("AllowAutoRedirect = false", source, StringComparison.Ordinal);
         Assert.Contains("HttpVersionPolicy.RequestVersionExact", source, StringComparison.Ordinal);
     }
