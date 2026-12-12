@@ -155,7 +155,7 @@ internal static class CliErrors
     /// <summary>Spec 0061, AC-20: an agent token's apply waits for a person; nothing after the file ran.</summary>
     public static CliException ApprovalPending(IReadOnlyList<AppliedFile> applied, PendingFileApproval pending) =>
         new("cli.approval_pending",
-            $"{pending.File} waits for a person's approval ({pending.PendingApproval.Id}). Files after it were not applied.",
+            $"{pending.File} waits for a person's approval ({pending.PendingApproval.Id}).",
             $"Ask a person to approve {pending.PendingApproval.Id} in the console, then run orvano db migrate up again.",
             ExitCodes.ApprovalPending)
         {

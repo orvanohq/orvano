@@ -2,6 +2,7 @@
 #pragma warning disable CA1861
 
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using static Orvano.IntegrationTests.AgentTestSupport;
 using static Orvano.IntegrationTests.AuthTestSupport;
@@ -223,6 +224,80 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
         var next = page.GetProperty("next_cursor").GetString();
         var rest = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/approvals?limit=1&cursor={next}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
         Assert.Equal(mine, Assert.Single(rest.GetProperty("data").EnumerateArray()).GetProperty("id").GetString());
+    }
+
+    // covers: AC-22 (the approval metrics)
+    [Fact]
+    public async Task Requests_decisions_and_voids_are_counted_and_dry_runs_are_not()
+    {
+        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+
+        // Only this host's meters: each host has its own meter factory, so other tests running at the same time do not count here.
+        var factory = host.Services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>();
+        var measured = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, factory)
+                && (instrument.Name.StartsWith("orvano.ai.approvals.", StringComparison.Ordinal) || instrument.Name == "orvano.db.agent_applies_queued"))
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
+            measured.Enqueue(instrument.Name + " " + value + string.Concat(tags.ToArray().Select(t => $" {t.Key}={t.Value}"))));
+        listener.Start();
+
+        var (project, agent) = await ProjectWithAgentAsync(client, admin, "extra");
+
+        // A dry run apply asks for no approval and counts nothing.
+        var extra = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "extra" }));
+        await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{extra}/apply", agent, json: new { confirm = new[] { "notes.extra" } }, dryRun: true), Cancel),
+            HttpStatusCode.OK, Cancel);
+        Assert.Empty(measured);
+
+        var drop = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "body" }));
+        var approved = await WaitAsync(client, agent, drop, ["notes.body"]);
+        Assert.Equal(["orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive"], measured.ToArray());
+
+        // Asking again for the same plan returns the same approval and counts nothing more.
+        Assert.Equal(approved, await WaitAsync(client, agent, drop, ["notes.body"]));
+        Assert.Equal(2, measured.Count);
+
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{approved}/approve", admin, project, new { }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("orvano.ai.approvals.decided 1 decision=approved", measured.Last());
+
+        // The approve moved the schema on, so the agent plans again on the new version.
+        extra = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "extra" }));
+        var rejected = await WaitAsync(client, agent, extra, ["notes.extra"]);
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{rejected}/reject", admin, project, new { note = "No." }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        Assert.Equal("orvano.ai.approvals.decided 1 decision=rejected", measured.Last());
+
+        // A new approval after the reject counts again; a dry run decision on it counts nothing.
+        var voided = await WaitAsync(client, agent, extra, ["notes.extra"]);
+        var before = measured.Count;
+        using (var dryApprove = InProject(HttpMethod.Post, $"/v1/approvals/{voided}/approve", admin, project, new { }))
+        {
+            dryApprove.Headers.Add("Orvano-Dry-Run", "true");
+            await JsonAsync(await client.SendAsync(dryApprove, Cancel), HttpStatusCode.OK, Cancel);
+        }
+
+        Assert.Equal(before, measured.Count);
+
+        // A person applies the plan directly: the approve finds it applied and voids the approval.
+        await JsonAsync(await client.ApplyAsync(admin, project, extra, ["notes.extra"]), HttpStatusCode.OK, Cancel);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{voided}/approve", admin, project, new { }), Cancel),
+            HttpStatusCode.Conflict, "approval.stale");
+        Assert.Equal(
+        [
+            "orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive", "orvano.ai.approvals.decided 1 decision=approved",
+            "orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive", "orvano.ai.approvals.decided 1 decision=rejected",
+            "orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive",
+            "orvano.ai.approvals.decided 1 decision=voided", "orvano.ai.approvals.voided 1 reason=plan_applied",
+        ], measured.ToArray());
     }
 
     private static async Task<(string Project, string Agent)> ProjectWithAgentAsync(HttpClient client, TestSession admin, params string[] moreColumns)
