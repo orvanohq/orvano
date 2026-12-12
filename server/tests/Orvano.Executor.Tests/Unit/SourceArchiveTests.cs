@@ -66,6 +66,15 @@ public sealed class SourceArchiveTests
         { "character device", [new PaxTarEntry(TarEntryType.CharacterDevice, "null") { DeviceMajor = 1, DeviceMinor = 3 }] },
         { "block device", [new PaxTarEntry(TarEntryType.BlockDevice, "sda") { DeviceMajor = 8, DeviceMinor = 0 }] },
         { "fifo", [new PaxTarEntry(TarEntryType.Fifo, "pipe")] },
+        { "backslash", [File("a\\b", "x")] },
+        { "control character", [File("a\u0007b", "x")] },
+        { "delete character", [File("a\u007fb", "x")] },
+        { "file then a path under it", [File("a", "x"), File("a/b", "y")] },
+        { "path under it then the file", [File("a/b", "y"), File("a", "x")] },
+        { "folder then a file of its name", [new PaxTarEntry(TarEntryType.Directory, "a/"), File("a", "x")] },
+        { "file then a folder of its name", [File("a", "x"), new PaxTarEntry(TarEntryType.Directory, "a/")] },
+        { "folder twice", [new PaxTarEntry(TarEntryType.Directory, "a/"), new PaxTarEntry(TarEntryType.Directory, "a/")] },
+        { "link with a control character", [Link("l", "a\nb")] },
     };
 
     [Theory]
@@ -74,6 +83,14 @@ public sealed class SourceArchiveTests
     {
         Assert.NotNull(why);
         await Assert.ThrowsAsync<SourceInvalidException>(() => RewriteAsync(Tar(entries)));
+    }
+
+    [Fact]
+    public async Task A_folder_entry_after_its_files_keeps_the_implied_folder()
+    {
+        var entries = await RewriteAsync(Tar(File("a/b.txt", "x"), new PaxTarEntry(TarEntryType.Directory, "a/")));
+
+        Assert.Single(entries, e => e.Name.TrimEnd('/') == "workspace/a");
     }
 
     [Fact]

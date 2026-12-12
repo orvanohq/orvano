@@ -177,6 +177,24 @@ export type OrvanoErrorCode =
   | "email.topic_limit_reached"
   /** No such email topic */
   | "email.topic_not_found"
+  /** Too many functions */
+  | "function.limit_reached"
+  /** Function name taken */
+  | "function.name_taken"
+  /** Function not found */
+  | "function.not_found"
+  /** Build still running */
+  | "function_build.active"
+  /** Build already finished */
+  | "function_build.finished"
+  /** Too many builds waiting */
+  | "function_build.limit_reached"
+  /** Build not found */
+  | "function_build.not_found"
+  /** Source not valid */
+  | "function_build.source_invalid"
+  /** Source too large */
+  | "function_build.source_too_large"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

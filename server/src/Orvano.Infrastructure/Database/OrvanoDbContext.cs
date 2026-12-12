@@ -39,6 +39,8 @@ public abstract class OrvanoDbContext : DbContext
         configurationBuilder.Properties<FileId>().HaveConversion<OrvanoIdValueConverter<FileId>>();
         configurationBuilder.Properties<UploadId>().HaveConversion<OrvanoIdValueConverter<UploadId>>();
         configurationBuilder.Properties<EmailTopicId>().HaveConversion<OrvanoIdValueConverter<EmailTopicId>>();
+        configurationBuilder.Properties<FunctionId>().HaveConversion<OrvanoIdValueConverter<FunctionId>>();
+        configurationBuilder.Properties<BuildId>().HaveConversion<OrvanoIdValueConverter<BuildId>>();
         configurationBuilder.Properties<EmailSendId>().HaveConversion<OrvanoIdValueConverter<EmailSendId>>();
         configurationBuilder.Properties<EmailTemplateId>().HaveConversion<OrvanoIdValueConverter<EmailTemplateId>>();
         configurationBuilder.Properties<ActorType>().HaveConversion<ActorTypeValueConverter>();

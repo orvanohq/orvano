@@ -54,6 +54,14 @@ public sealed class OrvanoAppFactory(
         : Path.Combine(Path.GetTempPath(), "orvano-storage-tests", Guid.NewGuid().ToString("N"));
 
     /// <summary>
+    /// The <c>Functions:SourcePath</c> this host keeps build sources under (spec 0055): a fresh temporary folder per
+    /// factory, deleted on dispose, unless the test sets its own.
+    /// </summary>
+    public string FunctionsRoot { get; } = settings is not null && settings.TryGetValue("Functions:SourcePath", out var functions)
+        ? functions
+        : Path.Combine(Path.GetTempPath(), "orvano-functions-tests", Guid.NewGuid().ToString("N"));
+
+    /// <summary>
     /// The S3 bucket this host keeps file bytes in (spec 0047), or <see langword="null"/> on the local backend: set when
     /// the test sets <c>Storage:Backend</c> to <c>s3</c>, or when <c>ORVANO_TEST_STORAGE=s3</c> and it sets none.
     /// </summary>
@@ -192,6 +200,18 @@ public sealed class OrvanoAppFactory(
             }
         }
 
+        if (settings?.ContainsKey("Functions:SourcePath") != true)
+        {
+            try
+            {
+                Directory.Delete(FunctionsRoot, recursive: true);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // The host never started.
+            }
+        }
+
         if (missing is { Count: > 0 })
         {
             throw new InvalidOperationException(
@@ -279,6 +299,12 @@ public sealed class OrvanoAppFactory(
         if (!given.ContainsKey("Storage:RootPath"))
         {
             builder.UseSetting("Storage:RootPath", StorageRoot);
+        }
+
+        // Spec 0055: and its build sources in another.
+        if (!given.ContainsKey("Functions:SourcePath"))
+        {
+            builder.UseSetting("Functions:SourcePath", FunctionsRoot);
         }
 
         // Spec 0047: test hosts reuse databases with fresh folders and buckets, so the startup sample check is off

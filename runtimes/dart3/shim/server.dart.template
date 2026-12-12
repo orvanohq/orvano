@@ -1,0 +1,62 @@
+// The Dart 3 shim (spec 0055, AC-3; spec 0053's in container contract). The build writes this file with the
+// function's package name and compiles it. It listens on 0.0.0.0:$PORT, answers GET /_orvano/ready, and passes every
+// other request to the package's top level handle(HttpRequest). A handler that throws gets 500
+// {"error":"function_failed"} with its error on stderr; a handler that returns without closing the response has it
+// closed here.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:__ORVANO_PACKAGE__/main.dart' as function;
+
+/// Sends every HttpClient (and package:http on top of it) through HTTP_PROXY and HTTPS_PROXY.
+class _ProxyFromEnvironment extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    client.findProxy = (uri) => HttpClient.findProxyFromEnvironment(uri, environment: Platform.environment);
+    return client;
+  }
+}
+
+Future<void> main() async {
+  HttpOverrides.global = _ProxyFromEnvironment();
+  final port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 8080;
+  final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+  ProcessSignal.sigterm.watch().listen((_) => exit(0));
+  await for (final request in server) {
+    unawaited(_serve(request));
+  }
+}
+
+Future<void> _serve(HttpRequest request) async {
+  final response = request.response;
+  if (request.method == 'GET' && request.uri.path == '/_orvano/ready' && !request.uri.hasQuery) {
+    response.headers.contentType = ContentType.text;
+    response.write('ready');
+    await _close(response);
+    return;
+  }
+
+  try {
+    await function.handle(request);
+  } catch (error, stack) {
+    stderr.writeln('orvano: the handler failed: $error\n$stack');
+    try {
+      response.statusCode = HttpStatus.internalServerError;
+      response.headers.contentType = ContentType.json;
+      response.write('{"error":"function_failed"}');
+    } catch (_) {
+      // The handler already sent its headers; the connection just ends.
+    }
+  }
+
+  await _close(response);
+}
+
+Future<void> _close(HttpResponse response) async {
+  try {
+    await response.close();
+  } catch (_) {
+    // Already closed by the handler.
+  }
+}

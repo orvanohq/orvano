@@ -39,3 +39,6 @@ alpha-gate-*/
 
 # The contributor AppHost's storage folder (spec 0041): uploaded file bytes.
 .orvano/
+
+# Runtime build and start scripts (spec 0055), which bin/ above would hide.
+!runtimes/*/bin/

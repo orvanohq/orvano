@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Orvano.Executor.Egress;
 using Orvano.Executor.Sandbox;
+using Orvano.Wire.Functions;
 
 namespace Orvano.Executor;
 
@@ -77,10 +78,17 @@ internal sealed class SandboxSettings
 
 internal sealed class BuildSettings
 {
-    /// <summary>Comma separated exact image references (Compose <c>ORVANO_BUILD_BASE_IMAGES</c>).</summary>
+    /// <summary>
+    /// Comma separated exact image references (Compose <c>ORVANO_BUILD_BASE_IMAGES</c>). Empty allows exactly the three
+    /// runtime images in <see cref="RuntimeRegistry"/> at this release's version (spec 0055, AC-1); set, it replaces them.
+    /// </summary>
     public string BaseImages { get; set; } = "";
 
-    public IReadOnlyList<string> BaseImageList => CommaList.Split(BaseImages);
+    /// <summary>Where the runtime images come from (Compose <c>ORVANO_RUNTIME_REGISTRY</c>), with no port and no tag.</summary>
+    public string RuntimeRegistry { get; set; } = FunctionRuntimes.DefaultRegistry;
+
+    public IReadOnlyList<string> BaseImageList =>
+        CommaList.Split(BaseImages) is { Count: > 0 } set ? set : FunctionRuntimes.References(RuntimeRegistry);
 
     public int MemoryMb { get; set; } = 1024;
 
@@ -224,7 +232,9 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         Need(s.MaxBodyBytes is >= 1024 and <= 64 * 1024 * 1024, "Sandbox:MaxBodyBytes", "must be from 1024 to 67108864");
 
         var b = o.Builds;
-        Need(b.BaseImageList.All(i => ImageReference.IsValid(i)), "Builds:BaseImages", "must hold exact image references such as node:22-alpine");
+        Need(FunctionRuntimes.IsValidRegistry(b.RuntimeRegistry), "Builds:RuntimeRegistry",
+            "must be lowercase registry and path components such as ghcr.io/orvanohq, with no port and no tag");
+        Need(CommaList.Split(b.BaseImages).All(i => ImageReference.IsValid(i)), "Builds:BaseImages", "must hold exact image references such as node:22-alpine");
         Need(b.MaxMemoryMb is >= 64 and <= 65_536, "Builds:MaxMemoryMb", "must be from 64 to 65536");
         Need(b.MemoryMb >= 64 && b.MemoryMb <= b.MaxMemoryMb, "Builds:MemoryMb", "must be from 64 to Builds:MaxMemoryMb");
         Need(b.MaxCpus is >= 0.1 and <= 64, "Builds:MaxCpus", "must be from 0.1 to 64");

@@ -1,16 +1,31 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Functions.Builds;
+using Orvano.Modules.Functions.Cleanup;
 using Orvano.Modules.Functions.Executor;
+using Orvano.Modules.Functions.Functions;
+using Orvano.Modules.Functions.Persistence;
+using Orvano.Modules.Functions.Runtimes;
+using Orvano.Wire.Api;
+using Orvano.Wire.Events;
 
 namespace Orvano.Modules.Functions;
 
-/// <summary>The Functions module's two public entry points (spec 0053).</summary>
+/// <summary>The Functions module's two public entry points (spec 0053, spec 0055).</summary>
 public static class FunctionsModule
 {
     /// <summary>
-    /// Registers the module: the <c>Executor</c> settings (<c>BaseUrl</c> and <c>Token</c>, checked at startup) and the
-    /// executor client.
+    /// Registers the module: the <c>Executor</c> settings and client (spec 0053), and the <c>Functions</c> settings, the
+    /// <c>functions</c> schema, the build job, the cleanup jobs and the <c>project.deleted</c> consumer (spec 0055).
     /// </summary>
     public static IServiceCollection AddFunctionsModule(this IServiceCollection services)
     {
@@ -20,13 +35,44 @@ public static class FunctionsModule
         services.AddHttpClient<IExecutorClient, ExecutorClient>((provider, http) =>
                 ExecutorClient.Configure(http, provider.GetRequiredService<IOptions<ExecutorOptions>>().Value))
             .ConfigurePrimaryHttpMessageHandler(ExecutorClient.Handler);
+
+        services.AddOptions<FunctionsOptions>().BindConfiguration(FunctionsOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<FunctionsOptions>, FunctionsOptionsValidator>();
+        services.AddOrvanoDbContext<FunctionsDbContext>(FunctionsDbContext.Schema);
+        services.AddMetrics();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<FunctionsMetrics>();
+        services.AddSingleton<SourceFiles>();
+        services.AddSingleton<RuntimeImages>();
+        services.AddSingleton<BuildLogSignals>();
+        services.AddSingleton<BuildGate>();
+        services.AddHostedService<SourcePathCheck>();
+        services.AddEvents(
+            FunctionChanged.Created, FunctionChanged.Updated, FunctionDeleted.Definition,
+            FunctionBuildChanged.Created, FunctionBuildChanged.Started, FunctionBuildChanged.Succeeded, FunctionBuildChanged.Failed,
+            FunctionBuildChanged.Canceled, FunctionBuildChanged.Deleted);
+        services.AddErrors([.. FunctionsErrors.All]);
+        services.AddEventConsumer<FunctionsProjectsConsumer>();
+        services.AddJob<RunBuild, BuildJob>(FunctionsJobs.RunBuild);
+        services.AddJob<DeleteImages, DeleteImagesJob>(FunctionsJobs.DeleteImages);
+        services.AddJob<FunctionsProjectRef, ForgetProjectJob>(FunctionsJobs.ForgetProject);
+        services.AddJob<NoPayload, TrimJob>(FunctionsJobs.Trim);
+        services.AddSchedule(FunctionsJobs.Trim.Kind, FunctionsJobs.TrimCron, FunctionsJobs.Trim, NoPayload.Value);
         return services;
     }
 
-    /// <summary>Maps the module's endpoints. None yet: the functions endpoints arrive with features 55 to 58.</summary>
-    public static IEndpointRouteBuilder MapFunctionsEndpoints(this IEndpointRouteBuilder v1)
+    /// <summary>
+    /// Maps <c>/v1/functions</c> with its builds and <c>/v1/function_runtimes</c>, all <c>management</c> in the project the
+    /// <c>Orvano-Project</c> header (or the agent token) names (spec 0055).
+    /// </summary>
+    public static RouteGroupBuilder MapFunctionsEndpoints(this RouteGroupBuilder v1)
     {
         ArgumentNullException.ThrowIfNull(v1);
+        var settings = ((IEndpointRouteBuilder)v1).ServiceProvider.GetRequiredService<IOptions<FunctionsOptions>>().Value;
+        var functions = v1.MapGroup("/functions").WithSurface(ApiSurface.Management).RequiresProject();
+        FunctionEndpoints.Map(functions);
+        BuildEndpoints.Map(functions, settings.Builds.MaxUploadBytes + BuildEndpoints.MultipartOverhead);
+        RuntimeEndpoints.Map(v1.MapGroup("/function_runtimes").WithSurface(ApiSurface.Management).RequiresProject());
         return v1;
     }
 }

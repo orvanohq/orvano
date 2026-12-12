@@ -30,7 +30,9 @@ var executor = builder.AddDockerfile("orvano-executor", repoRoot, "deploy/orvano
     .WithEnvironment("Executor__Token", executorToken)
     .WithEnvironment("Executor__Docker__Url", "http://docker-socket-proxy:2375")
     .WithEnvironment("Executor__Sandbox__Instance", "dev")
-    .WithEnvironment("Executor__Sandbox__SubnetPool", "10.212.0.0/16");
+    .WithEnvironment("Executor__Sandbox__SubnetPool", "10.212.0.0/16")
+    // The runtime images deploy/build-runtimes.sh orvano-dev builds from this checkout (spec 0055).
+    .WithEnvironment("Executor__Builds__RuntimeRegistry", "orvano-dev");
 
 // The contributor's dev master key (spec 0009): made once, kept in the AppHost's user secrets, so it survives restarts.
 // Wiping the user secrets makes a new key, and the dev database must then be reset.
@@ -44,7 +46,9 @@ var orvano = builder.AddProject<Projects.Orvano_Host>("orvano")
     .WithEnvironment("Executor__BaseUrl", executor.GetEndpoint("http"))
     .WithEnvironment("Executor__Token", executorToken)
     // File bytes (spec 0041) in a git ignored folder at the repo root, so they survive restarts like the dev database.
-    .WithEnvironment("Storage__RootPath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/storage")));
+    .WithEnvironment("Storage__RootPath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/storage")))
+    .WithEnvironment("Functions__SourcePath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/functions")))
+    .WithEnvironment("Functions__Runtimes__Registry", "orvano-dev");
 
 // The console's Next.js dev server, with hot reload. next dev reads PORT; the dashboard link opens /console/, the base
 // path. It proxies /v1 to orvano (ORVANO_API_URL, spec 0010 "Dev proxy"), so the browser sees one origin and the

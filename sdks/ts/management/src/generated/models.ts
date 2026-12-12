@@ -174,6 +174,12 @@ export type BucketRulesChange = {
   delete?: string[] | null;
 };
 
+export type BuildId = `bld_${string}`;
+
+export type BuildSourceForm = {
+  source: Blob;
+};
+
 export type ClaimRequest = {
   setup_token: SecretValue;
   email: string;
@@ -301,6 +307,11 @@ export type CreateBucketRequest = {
   allowed_mime_types?: string[] | null;
   public?: boolean | null;
   rules?: BucketRulesChange | null;
+};
+
+export type CreateFunctionRequest = {
+  name: string | null;
+  runtime: string | null;
 };
 
 export type CreateInvitationRequest = {
@@ -501,6 +512,75 @@ export type FileId = `fil_${string}`;
 
 export type FileMetadata = Record<string, unknown>;
 
+export type FunctionBuild = {
+  id: BuildId;
+  function: string;
+  runtime: string;
+  base_image: string;
+  base_image_id: string | null;
+  status: FunctionBuildStatus | (string & {});
+  failure: FunctionBuildFailure | null;
+  source_bytes: number;
+  source_sha256: string;
+  log_lines: number;
+  log_truncated: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+};
+
+export type FunctionBuildFailure = {
+  reason: string;
+  exit_code: number | null;
+};
+
+export type FunctionBuildLogLine = {
+  seq: number;
+  stream: FunctionBuildLogSource | (string & {});
+  text: string;
+  at: string;
+};
+
+export type FunctionBuildLogPage = {
+  lines: FunctionBuildLogLine[];
+  next_after: number;
+  done: boolean;
+  truncated: boolean;
+};
+
+export type FunctionBuildLogSource = "stdout" | "stderr" | "system";
+
+export type FunctionBuildStatus =
+  | "queued"
+  | "building"
+  | "succeeded"
+  | "failed"
+  | "canceled";
+
+export type FunctionId = `fnc_${string}`;
+
+export type FunctionInfo = {
+  id: FunctionId;
+  name: string;
+  runtime: string;
+  created_at: string;
+  updated_at: string;
+  latest_build: LatestFunctionBuild | null;
+};
+
+export type FunctionRuntime = {
+  id: string;
+  name: string;
+  language: string;
+  version: string;
+  image: string;
+};
+
+export type FunctionRuntimeList = {
+  items: FunctionRuntime[];
+};
+
 export type IndexModel = {
   name: string;
   columns: string[];
@@ -562,6 +642,12 @@ export type InvitationPreview = {
   organization: InvitationOrganization;
   invited_by_name: string | null;
   expires_at: string;
+};
+
+export type LatestFunctionBuild = {
+  id: BuildId;
+  status: FunctionBuildStatus | (string & {});
+  created_at: string;
 };
 
 export type Limit = {
@@ -1108,6 +1194,10 @@ export type UpdateFileRequest = {
   name?: string | null;
   metadata?: FileMetadata | null;
   owner_id?: UserId | null;
+};
+
+export type UpdateFunctionRequest = {
+  runtime?: string | null;
 };
 
 export type UpdateMemberRequest = {

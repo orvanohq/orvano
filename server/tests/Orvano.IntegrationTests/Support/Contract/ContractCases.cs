@@ -510,6 +510,20 @@ public static class ContractCases
                     new { op = "update", table = "posts", row_id = row, data = new { title = "First!" }, filter = "title.eq.First" },
                 },
             }), ct),
+            // Spec 0055: functions, builds and runtimes, as the admin on a function "hello" with one queued build.
+            ["function_runtime.list"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/function_runtimes", admin, project), ct),
+            ["function.create"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Post, "", admin, project, new { name = "other", runtime = "dart3" }), ct),
+            ["function.list"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Get, "?limit=5", admin, project), ct),
+            ["function.get"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello", admin, project), ct),
+            ["function.update"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Patch, "/hello", admin, project, new { runtime = "dotnet10" }), ct),
+            ["function.delete"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Delete, "/hello", admin, project), ct),
+            ["function_build.create"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/builds", admin, project,
+                content: FunctionsTestSupport.SourceForm(FunctionsTestSupport.NodeSource())), ct),
+            ["function_build.list"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/builds?limit=5", admin, project), ct),
+            ["function_build.get"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/builds/{build}", admin, project), ct),
+            ["function_build.logs"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/builds/{build}/logs?after=0&limit=10", admin, project), ct),
+            ["function_build.cancel"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Post, $"/hello/builds/{build}/cancel", admin, project), ct),
+            ["function_build.delete"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Delete, $"/hello/builds/{build}", admin, project), ct, cancelFirst: true),
             // Spec 0041: buckets and files, the client set with a key and the management twins with the admin.
             ["bucket.list"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "", admin, project), ct),
             ["bucket.create"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Post, "", admin, project,
@@ -803,6 +817,23 @@ public static class ContractCases
         var (project, key) = await c.Client.StorageProjectAsync(admin);
         var file = await c.Client.UploadAsync(key, project, StorageTestSupport.Png, name: "cat.png", metadata: "{\"alt\":\"a cat\"}");
         return await c.Client.SendAsync(request(key, project, file.GetProperty("id").GetString()!), ct);
+    }
+
+    /// <summary>A project with a Node function <c>hello</c> and one queued build (canceled first for a delete), then the case's call as the admin.</summary>
+    private static async Task<HttpResponseMessage> FunctionCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct,
+        bool cancelFirst = false)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Functions", ct);
+        await c.Client.CreateFunctionAsync(admin, project);
+        var build = (await c.Client.UploadBuildAsync(admin, project, FunctionsTestSupport.NodeSource())).GetProperty("id").GetString()!;
+        if (cancelFirst)
+        {
+            using var canceled = await c.Client.SendAsync(FunctionsTestSupport.Fn(HttpMethod.Post, $"/hello/builds/{build}/cancel", admin, project), ct);
+            Assert.Equal(HttpStatusCode.OK, canceled.StatusCode);
+        }
+
+        return await c.Client.SendAsync(request(admin, project, build), ct);
     }
 
     private static async Task<HttpResponseMessage> StorageTwinCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)

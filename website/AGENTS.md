@@ -15,6 +15,7 @@ The Orvano documentation, npm package `@orvano/website` (private), built with As
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
 | `src/styles/theme.css` | Maps Starlight's variables onto the tokens; focus rings, current sidebar item |
 | `src/components/Sample.astro` | `<Sample file="...">`: shows a file from `samples/` as a code block |
+| `src/components/Starter.astro` | `<Starter runtime="node22" file="index.js">`: shows a file of a runtime's starter from `../runtimes/<id>/template/`, the same files the CLI writes and the executor tests build (spec 0055) |
 | `src/components/SiteTitle.astro` | The header mark and "Orvano" title |
 | `src/components/ErrorCode.astro` | One error code on `docs/api/errors.mdx`, a heading whose `id` is the code, so every problem's `docs_url` lands on it |
 | `src/components/ErrorList.astro` | The whole code list on `docs/api/errors.mdx`, grouped by area and rendered from the `errors` collection |
@@ -92,6 +93,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0052 Storage console](../docs/specs/0052-storage-console/index.md): the `/docs/storage/console/` page and `samples/typescript/storage-browse.ts`
 - [0053 Function sandbox and executor](../docs/specs/0053-function-sandbox-executor/index.md): the `/docs/start/function-sandbox/` page (settings, gVisor and the residual risks, no code sample: the sandbox has no public API yet)
 - [0054 Email sending and topics](../docs/specs/0054-email-sending-topics/index.md): the `/docs/email/sending/` and `/docs/email/topics/` pages in Start here, `samples/typescript/send-topic-email.ts` and `samples/dart/email_topics.dart`
+- [0055 Function runtimes and builds](../docs/specs/0055-function-runtimes-builds/index.md): the Functions sidebar group, the `/docs/functions/runtimes-and-builds/` page, `<Starter>` and `samples/typescript/build-function.ts`
 - [0056 Email templates, scheduling and log](../docs/specs/0056-email-templates-scheduling-log/index.md): the `/docs/email/templates/` and `/docs/email/scheduling/` pages, `samples/typescript/send-template-email.ts` and `schedule-email.ts`
 - [0058 Webhook retries, log and replay](../docs/specs/0058-webhook-retries-log-replay/index.md): the Retries, delivery log, Replay and recover, Test events and keeps failing sections of `/docs/webhooks/` and `samples/typescript/replay-webhook.ts` (it calls the API with `fetch`, since `@orvano/management` is never published)
 - [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): the `/docs/cli/local-dev/` page and `samples/typescript/local-dev-inbox.ts` (it runs `orvano dev status --json` and reads Mailpit's API)

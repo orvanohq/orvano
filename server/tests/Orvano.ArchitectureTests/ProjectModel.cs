@@ -44,6 +44,12 @@ public static class RepoProjects
 {
     private static readonly string[] SkippedFolders = ["bin", "obj", "node_modules", ".git", ".next", "out", "dist"];
 
+    /// <summary>
+    /// Folders under the repo root whose projects are not Orvano's: <c>runtimes/</c> holds the shim and template each
+    /// function runtime image builds a user's function with (spec 0055), never part of <c>Orvano.slnx</c>.
+    /// </summary>
+    private static readonly string[] SkippedRootFolders = ["runtimes"];
+
     private static readonly Lazy<IReadOnlyDictionary<string, ProjectInfo>> Cache = new(() => Load(FindRepoRoot()));
 
     public static IReadOnlyDictionary<string, ProjectInfo> All => Cache.Value;
@@ -89,7 +95,7 @@ public static class RepoProjects
 
             foreach (var sub in Directory.EnumerateDirectories(dir))
             {
-                if (!SkippedFolders.Contains(Path.GetFileName(sub)))
+                if (!SkippedFolders.Contains(Path.GetFileName(sub)) && !(dir == root && SkippedRootFolders.Contains(Path.GetFileName(sub))))
                 {
                     pending.Push(sub);
                 }

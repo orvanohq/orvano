@@ -10,3 +10,6 @@ docs
 **/TestResults/
 **/.env
 **/.DS_Store
+
+# Runtime build and start scripts (spec 0055) live in runtimes/<id>/bin/, which the line above would drop.
+!runtimes/*/bin/

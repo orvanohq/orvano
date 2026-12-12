@@ -92,7 +92,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        image: [orvano, orvano-executor]
+        image: [orvano, orvano-executor, orvano-runtime-node22, orvano-runtime-dart3, orvano-runtime-dotnet10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,7 +143,7 @@ jobs:
       contents: read
     strategy:
       matrix:
-        image: [orvano, orvano-executor]
+        image: [orvano, orvano-executor, orvano-runtime-node22, orvano-runtime-dart3, orvano-runtime-dotnet10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -421,7 +421,7 @@ jobs:
       - name: Promote the images
         run: |
           digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
-          for image in orvano orvano-executor; do
+          for image in orvano orvano-executor orvano-runtime-node22 orvano-runtime-dart3 orvano-runtime-dotnet10; do
             repo="ghcr.io/orvanohq/$image"
             candidate="$(digest_of "$repo:sha-$SHA")"
             [[ "$candidate" == sha256:* ]] || { echo "No candidate $repo:sha-$SHA" >&2; exit 1; }
@@ -540,7 +540,7 @@ jobs:
             if output="$(docker compose pull --quiet 2>&1)"; then exit 0; fi
             echo "$output" >&2
             if grep -qiE 'denied|unauthorized' <<<"$output"; then
-              echo "The anonymous pull was refused: make ghcr.io/orvanohq/orvano and orvano-executor public (RELEASING.md)." >&2
+              echo "The anonymous pull was refused: make ghcr.io/orvanohq/orvano, orvano-executor and the three orvano-runtime-* packages public (RELEASING.md)." >&2
             fi
             ((attempt < 3)) && sleep 10
           done

@@ -1,0 +1,6 @@
+name: runtime_check
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.5.0

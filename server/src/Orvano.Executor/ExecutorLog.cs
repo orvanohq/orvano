@@ -69,4 +69,7 @@ internal static partial class ExecutorLog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The sandbox reaper could not reach Docker: {Reason}")]
     public static partial void ReaperFailed(this ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not pull the build base image {Reference}: {Reason}")]
+    public static partial void BaseImagePullFailed(this ILogger logger, string reference, string reason);
 }

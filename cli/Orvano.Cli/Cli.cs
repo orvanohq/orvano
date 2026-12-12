@@ -3,6 +3,7 @@ using Orvano.Cli.Commands.AgentTokens;
 using Orvano.Cli.Commands.Auth;
 using Orvano.Cli.Commands.Db;
 using Orvano.Cli.Commands.Dev;
+using Orvano.Cli.Commands.Functions;
 using Orvano.Cli.Commands.Link;
 using Orvano.Cli.Commands.Realtime;
 using Orvano.Cli.Commands.Types;
@@ -35,6 +36,7 @@ internal static class Cli
         root.Add(RoomRuleCommands.Create(host));
         root.Add(WebhookCommands.Create(host));
         root.Add(DevCommands.Create(host));
+        root.Add(FunctionCommands.Create(host));
         return root;
     }
 

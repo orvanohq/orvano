@@ -3,6 +3,7 @@
 This is the maintainer's runbook for the release pipeline (`.github/workflows/release.yml`, spec [0029](docs/specs/0029-release-pipeline/index.md)). One tag, `vX.Y.Z` or `vX.Y.Z-pre.N`, builds and ships everything with that one version:
 
 - the `orvano` and `orvano-executor` images on GHCR, for amd64 and arm64,
+- the three function runtime images `orvano-runtime-node22`, `orvano-runtime-dart3` and `orvano-runtime-dotnet10` (spec 0055), with the same version and platforms, which the executor pulls when a project first builds a function,
 - the `orvano` npm package,
 - the `orvano` and `orvano_flutter` Dart packages on pub.dev,
 - a GitHub Release with the deploy bundle, six CLI archives and `SHA256SUMS`.
@@ -61,7 +62,7 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
    - under "Manage Actions access", check that `orvanohq/orvano` still has write access,
    - then approve the run.
 
-   The `Fresh server check` job then proves an anonymous pull works.
+   The `Fresh server check` job then proves an anonymous pull works. The three runtime packages (spec 0055) start private too: set them public as well, or a self hoster's first function build cannot pull its runtime image (the executor pulls with no login).
 
 ## Cut a release
 

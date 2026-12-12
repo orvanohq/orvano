@@ -104,8 +104,15 @@ services:
       # Private ranges webhooks may reach (spec 0057), comma separated CIDR, such as 10.20.0.0/16 for an internal
       # receiver. Empty refuses every private, loopback and link local address. https://orvano.dev/docs/webhooks/
       Webhooks__AllowPrivateRanges: ${ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES:-}
+      # Uploaded function sources wait here for their build (spec 0055). The volume below is mounted at the default;
+      # change both together.
+      Functions__SourcePath: ${ORVANO_FUNCTIONS_PATH:-/var/lib/orvano/functions}
+      # Where the function runtime images come from, as <registry>/orvano-runtime-<id>:<version>. Keep it equal to the
+      # executor's. https://orvano.dev/docs/functions/runtimes-and-builds/
+      Functions__Runtimes__Registry: ${ORVANO_RUNTIME_REGISTRY:-ghcr.io/orvanohq}
     volumes:
       - orvano-storage:/var/lib/orvano/storage
+      - orvano-functions:/var/lib/orvano/functions
     # To keep the key in a file instead of .env, uncomment this and the top level "secrets:" below, put the key in
     # ./orvano_master_key (readable by uid 1654), and set ORVANO_MASTER_KEY_FILE=/run/secrets/orvano_master_key in .env.
     # secrets:
@@ -135,6 +142,9 @@ services:
       Executor__Sandbox__SubnetPool: ${ORVANO_SANDBOX_SUBNET_POOL:-10.213.0.0/16}
       Executor__Sandbox__MaxContainers: ${ORVANO_SANDBOX_MAX_CONTAINERS:-50}
       Executor__Sandbox__MaxTotalMemoryMb: ${ORVANO_SANDBOX_MAX_TOTAL_MEMORY_MB:-4096}
+      # The function runtime images builds start from (spec 0055). Empty BaseImages allows exactly the three runtime
+      # images of this release from the registry; a value replaces that list.
+      Executor__Builds__RuntimeRegistry: ${ORVANO_RUNTIME_REGISTRY:-ghcr.io/orvanohq}
       Executor__Builds__BaseImages: ${ORVANO_BUILD_BASE_IMAGES:-}
       # What function code may reach through the egress proxy: comma separated host patterns, and your own private
       # networks in CIDR form (empty: none). Private, loopback and link local addresses are refused otherwise.
@@ -222,5 +232,6 @@ networks:
 volumes:
   postgres-data: {}
   orvano-storage: {}
+  orvano-functions: {}
   caddy-data: {}
   caddy-config: {}

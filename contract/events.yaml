@@ -835,6 +835,333 @@ events:
         - "key"
         - "changed"
       additionalProperties: false
+  - type: "function.created"
+    summary: "A function was created"
+    description: "Sent when a developer or an agent creates a function, with its name and runtime. It has no build yet."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        runtime:
+          type: "string"
+      required:
+        - "function_id"
+        - "name"
+        - "runtime"
+      additionalProperties: false
+  - type: "function.deleted"
+    summary: "A function was deleted"
+    description: "Sent when a function is deleted with every build, log and image it had. The builds send no events of their own; builds_deleted and builds_active count them."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        runtime:
+          type: "string"
+        builds_deleted:
+          type: "integer"
+        builds_active:
+          type: "integer"
+      required:
+        - "function_id"
+        - "name"
+        - "runtime"
+        - "builds_deleted"
+        - "builds_active"
+      additionalProperties: false
+  - type: "function.updated"
+    summary: "A function's runtime changed"
+    description: "Sent when a function's runtime changes. The next build uses it; images already built keep theirs."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        runtime:
+          type: "string"
+      required:
+        - "function_id"
+        - "name"
+        - "runtime"
+      additionalProperties: false
+  - type: "function_build.canceled"
+    summary: "A function build was canceled"
+    description: "Sent when a queued or running build is canceled. A running build's container is stopped and removed."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        runtime:
+          type: "string"
+        base_image:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "build_id"
+        - "function_id"
+        - "function"
+        - "runtime"
+        - "base_image"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
+  - type: "function_build.created"
+    summary: "A function build was queued"
+    description: "Sent when source is uploaded for a function and its build is queued, with the runtime image it will build on."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        runtime:
+          type: "string"
+        base_image:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "build_id"
+        - "function_id"
+        - "function"
+        - "runtime"
+        - "base_image"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
+  - type: "function_build.deleted"
+    summary: "A function build was deleted"
+    description: "Sent when a finished build is deleted with its log and source; its image is removed."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        runtime:
+          type: "string"
+        base_image:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "build_id"
+        - "function_id"
+        - "function"
+        - "runtime"
+        - "base_image"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
+  - type: "function_build.failed"
+    summary: "A function build failed"
+    description: "Sent when a build ends without an image: its command failed, it passed a limit, its source was refused, the executor stayed away or it was cut off. failure_reason says which."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        runtime:
+          type: "string"
+        base_image:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "build_id"
+        - "function_id"
+        - "function"
+        - "runtime"
+        - "base_image"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
+  - type: "function_build.started"
+    summary: "A function build started"
+    description: "Sent when the executor accepts a queued build and its build container starts."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        runtime:
+          type: "string"
+        base_image:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "build_id"
+        - "function_id"
+        - "function"
+        - "runtime"
+        - "base_image"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
+  - type: "function_build.succeeded"
+    summary: "A function build succeeded"
+    description: "Sent when a build ends with a stored image, with how long it took."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        runtime:
+          type: "string"
+        base_image:
+          type: "string"
+        status:
+          type: "string"
+        failure_reason:
+          type:
+            - "string"
+            - "null"
+        exit_code:
+          type:
+            - "integer"
+            - "null"
+        duration_ms:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "build_id"
+        - "function_id"
+        - "function"
+        - "runtime"
+        - "base_image"
+        - "status"
+        - "failure_reason"
+        - "exit_code"
+        - "duration_ms"
+      additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"
     description: "Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it."

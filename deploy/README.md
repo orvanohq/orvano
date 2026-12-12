@@ -95,6 +95,8 @@ All of them live in `deploy/.env`, which git ignores.
 | `ORVANO_STORAGE_PATH` | no | Where uploaded files live inside the container. Default `/var/lib/orvano/storage`, where the `orvano-storage` volume is mounted; change both together |
 | `ORVANO_STORAGE_TRANSFORMS_CACHE_MAX_BYTES` | no | The image transform cache size in bytes, on the storage volume. Default 1 GiB; `0` turns the cache off |
 | `ORVANO_STORAGE_TRANSFORMS_MAX_CONCURRENT` | no | How many image transforms run at once. Default 2; each can use about 300 MB of memory |
+| `ORVANO_RUNTIME_REGISTRY` | no | Where `orvano` and the executor pull the function runtime images from, as `<registry>/orvano-runtime-<id>:<version>`. Default `ghcr.io/orvanohq`; set a mirror you control, or the name you gave `deploy/build-runtimes.sh` |
+| `ORVANO_FUNCTIONS_PATH` | no | Where uploaded function sources wait for their build inside the container. Default `/var/lib/orvano/functions`, where the `orvano-functions` volume is mounted; change both together |
 | `ORVANO_SETUP_TOKEN` | no | The setup token that claims a new instance, 24 to 128 characters of 0-9 and A-Z without I, L, O and U. Unset: a new one in the logs at each start. Ignored once claimed |
 
 If `POSTGRES_PASSWORD` or `ORVANO_VERSION` is missing, Compose refuses to start and names it. If no master key is set, Compose starts, but `orvano` stops at once with exit code 1 and an error that names `Secrets:MasterKey`, and never becomes healthy (the key may come from a file, so Compose cannot check it). Any other setting `orvano` refuses at startup does the same and names that setting. Compose restarts the container after a growing delay, so `docker compose ps` shows it restarting until you fix the setting.
@@ -192,7 +194,8 @@ To make your browser trust it, add `caddy-root.crt` to your system's trust store
 - Function code runs in containers the executor creates on a separate internal network per project, with no route to Postgres, `orvano`, the Docker socket, the host or the internet. Check the sandbox with `docker compose -f compose.yaml exec orvano dotnet Orvano.Host.dll executor status`, which exits 0 when Docker and the runtime are ready. The [function sandbox page](https://orvano.dev/docs/start/function-sandbox/) covers gVisor, the egress allowlist and the risks that remain.
 - The `orvano` and `orvano-executor` containers run as a non root user on a chiseled image (no shell, no package manager) with a read only root filesystem and no Linux capabilities. You debug them from their logs, or with a temporary debug container.
 - Every log line from `orvano`, `orvano-executor`, `docker-socket-proxy` and `caddy` is one JSON object. Logs rotate at 10 MB, five files per container.
-- Data lives in four named volumes: `postgres-data`, `orvano-storage` (uploaded files), `caddy-data` (certificates) and `caddy-config`.
+- Data lives in five named volumes: `postgres-data`, `orvano-storage` (uploaded files), `orvano-functions` (function sources waiting for their build; nothing there needs a backup), `caddy-data` (certificates) and `caddy-config`.
+- A function build starts from a runtime image (`orvano-runtime-node22`, `-dart3` or `-dotnet10`) of the same version as `orvano`, which the executor pulls the first time a project builds on it. To build them yourself instead, run `deploy/build-runtimes.sh ghcr.io/orvanohq` from a clone of the same version.
 
 ## Smoke test
 

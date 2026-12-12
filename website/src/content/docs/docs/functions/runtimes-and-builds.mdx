@@ -1,0 +1,163 @@
+---
+title: Runtimes and builds
+description: Write a function for Node.js 22, Dart 3 or .NET 10, upload its source, and watch it build in a sandbox with live logs, fixed limits, pinned runtime versions and no secrets.
+---
+
+import Sample from "@/components/Sample.astro";
+import Starter from "@/components/Starter.astro";
+
+A function is a small HTTP handler you write and Orvano builds into an image in a locked down sandbox. This page covers the runtimes, the starter each one gives you, how a build runs, how to follow its log, and every way a build can fail. Running a built function on a URL comes in a later release.
+
+You need a server with the [function sandbox](/docs/start/function-sandbox/) running. The quickest way to start is the [CLI](/docs/cli/reference/):
+
+```bash
+orvano functions create hello --runtime node22
+orvano functions build hello
+```
+
+`create` makes the function on the server and writes the runtime's starter into `./hello`. `build` zips `./hello` (or `--dir <path>`), uploads it, prints the build log as it happens and exits `0` when the build succeeded, `1` when it failed or was canceled.
+
+## The runtimes
+
+| ID         | Runtime    | Language   | Image                         |
+| ---------- | ---------- | ---------- | ----------------------------- |
+| `node22`   | Node.js 22 | JavaScript | `orvano-runtime-node22:<v>`   |
+| `dart3`    | Dart 3     | Dart       | `orvano-runtime-dart3:<v>`    |
+| `dotnet10` | .NET 10    | C#         | `orvano-runtime-dotnet10:<v>` |
+
+Each image is built from an official upstream image pinned by digest, and its tag `<v>` is your Orvano version, so upgrading Orvano is the only thing that moves the runtime. `GET /v1/function_runtimes` lists them with the exact image your server builds with.
+
+A function keeps its runtime until you change it (`PATCH /v1/functions/{name}` with `{"runtime": "dart3"}`); the next build uses the new one and images already built never change.
+
+### Node.js 22
+
+The handler is the default export of the entry module: it takes a web standard `Request` and returns a `Response` (or a promise of one). The entry is `main` in `package.json`, else the first of `index.js`, `index.mjs`, `index.cjs` and `index.ts` at the root; TypeScript runs through Node's built in type stripping.
+
+<Starter runtime="node22" file="index.js" />
+<Starter runtime="node22" file="package.json" />
+
+The build runs `npm ci` when there is a `package-lock.json`, else `npm install` when there is a `package.json`, then `npm run build` when you have a `build` script, then `npm prune --omit=dev`, and finally checks that the entry's default export is a function. Both `fetch` and `node:http` go through the sandbox's proxy on their own.
+
+### Dart 3
+
+`pubspec.yaml` names the package and `lib/main.dart` defines a top level `handle(HttpRequest request)` from `dart:io` that answers on `request.response`. If your handler returns without closing the response, Orvano closes it.
+
+<Starter runtime="dart3" file="lib/main.dart" />
+<Starter runtime="dart3" file="pubspec.yaml" />
+
+The build runs `dart pub get` and compiles a native executable with `dart compile exe`. Every `HttpClient`, and `package:http` on top of it, uses the proxy.
+
+### .NET 10
+
+The folder holds exactly one `.csproj`, a class library for `net10.0`, with exactly one public static class named `Function` (any namespace) and a `public static Task<IResult> HandleAsync(HttpContext context)`.
+
+<Starter runtime="dotnet10" file="Function.cs" />
+<Starter runtime="dotnet10" file="Function.csproj" />
+
+The build publishes your project with Orvano's small host and then loads the handler once, so a missing `Function` class or a wrong signature fails the build with a line naming the rule. `HttpClient` reads the proxy settings itself.
+
+### Every runtime
+
+A function answers any method and path you send it. A handler that throws, or returns no answer, gives `500` with `{"error":"function_failed"}`, and its error goes to the function's own stderr. The function runs as an unprivileged user with only `/tmp` writable.
+
+## Uploading a source
+
+`POST /v1/functions/{name}/builds` takes `multipart/form-data` with exactly one file part named `source`: a `.zip`, or a `.tar.gz` (a `.tar.gz` keeps symbolic links and file modes). Orvano decides the format from the first bytes, never from the declared type. The sample below does what `orvano functions build` does, for a CI job with Node and an [agent token](/docs/start/agent-tokens/):
+
+<Sample file="typescript/build-function.ts" />
+
+Orvano checks every entry before it keeps anything, and answers `422` `function_build.source_invalid` naming the rule an entry broke:
+
+- no absolute path, no `..`, `.` or empty segment, no backslash or control character, no path over 1,024 bytes
+- no path twice, and no path that is both a file and a folder
+- no hard link, device, FIFO or sparse file; a symbolic link only when it is relative and stays inside the folder, and nothing under one
+- in a zip, no encrypted entry, no method other than stored or deflate, and no entry marked as a link (upload a `.tar.gz` to keep links)
+- in a `.tar.gz`, nothing but zeros after the end of the tar
+- at most 50,000 entries
+
+`__MACOSX/` and `.DS_Store` entries are dropped, and when the archive holds a single top folder and no file beside it, that folder becomes the root. Setuid, setgid and sticky bits and owners are dropped, and modes are capped at `0755`.
+
+An upload over 100 MiB as sent, or over 256 MiB once unpacked, answers `413` `function_build.source_too_large`. Orvano counts the bytes it actually inflates, never the sizes an archive claims, so a zip bomb stops at the cap. A [dry run](/docs/api/dry-runs/) reads and checks the whole archive and keeps nothing.
+
+The CLI leaves out `.git`, `.orvano` and the runtime's own outputs (`node_modules` for Node, `.dart_tool` and `build` for Dart, `bin` and `obj` for .NET) at any depth, and skips symbolic links with a warning.
+
+## How a build runs
+
+A build goes `queued`, then `building` once the executor has started its container, then ends `succeeded`, `failed` or `canceled`.
+
+- A project builds one function at a time; its next build waits `queued`. At most 5 builds of a project may be queued or building at once (`409` `function_build.limit_reached`).
+- When the executor is busy or away, the build waits and tries again every 20 seconds. After 30 minutes in the queue it fails with `queue_timeout` (the executor was busy) or `executor_unavailable` (it could not be reached).
+- Each build starts from the clean runtime image. Package caches live in the build's own folder or `/tmp` and never reach the image or another build, so there is no shared build cache: a build of one project finds nothing of another's.
+- A build gets no secret. Its environment holds only the sandbox's own build variables and the runtime image's, and it cannot reach your database, Orvano, the executor or Docker. It may reach only the build hosts: the npm, pub and NuGet registries by default (`ORVANO_EGRESS_BUILD_HOSTS`). A dependency fetched from anywhere else, such as a native addon downloaded from GitHub releases, fails unless your operator adds its host, and the images carry no C compiler.
+- When a function has more than 10 succeeded builds, the oldest are deleted with their images. Failed and canceled builds are deleted after 30 days.
+
+`POST /v1/functions/{name}/builds/{build}/cancel` stops a queued or building build at once (`409` `function_build.finished` for one that already ended). `DELETE /v1/functions/{name}/builds/{build}` removes an ended build with its log and image (`409` `function_build.active` while it runs). Deleting a function removes all its builds, running ones too.
+
+## Limits
+
+| Limit         | Default    | What happens past it                                        |
+| ------------- | ---------- | ----------------------------------------------------------- |
+| Memory        | 2048 MiB   | The build fails with `out_of_memory`                        |
+| CPU           | 1 core     | The build runs slower                                       |
+| Time          | 10 minutes | The build fails with `timeout`                              |
+| Disk          | 2048 MiB   | The build fails with `disk_limit`                           |
+| Processes     | 1024       | New processes fail, so a fork bomb stops; the build goes on |
+| Log           | 5 MiB      | Orvano stores one `log truncated` line and keeps no more    |
+| Upload        | 100 MiB    | `413` `function_build.source_too_large`                     |
+| Unpacked      | 256 MiB    | `413` `function_build.source_too_large`                     |
+| Functions     | 100        | `409` `function.limit_reached`                              |
+| Active builds | 5          | `409` `function_build.limit_reached`                        |
+
+Your operator sets these with `Functions:Builds:*` on `orvano` and `Executor:Builds:*` on the executor. A build that hits one limit never holds up the next build, of any project.
+
+## Live logs
+
+`GET /v1/functions/{name}/builds/{build}/logs` answers the log lines past `after` (a line number, default 0), up to `limit` (1 to 1,000, default 500). Add `wait` (up to 25 seconds) and the request waits for the next lines instead of answering at once, so following a log costs one request per batch:
+
+```http
+GET /v1/functions/hello/builds/bld_…/logs?after=42&wait=25
+```
+
+```json
+{
+  "lines": [
+    {
+      "seq": 43,
+      "stream": "stdout",
+      "text": "added 12 packages in 2s",
+      "at": "2026-12-11T09:30:02Z"
+    }
+  ],
+  "next_after": 43,
+  "done": false,
+  "truncated": false
+}
+```
+
+Pass `next_after` as the next `after` until `done` is true: then the build has ended and no line will follow. Each line keeps its stream: `stdout`, `stderr`, or `system` for Orvano's own lines (`orvano: ` steps from the build script, `build canceled`, `queue timeout`). A line keeps its text as the build printed it, colour codes included, cut to 16 KiB, with NUL characters replaced. The CLI prints the same with `orvano functions builds logs hello bld_… --follow`.
+
+## Why a build failed
+
+A failed build's `failure.reason` is one of these:
+
+| Reason                 | What it means                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `exit_code`            | A build step failed; `failure.exit_code` holds its code and the log's last lines say which step |
+| `timeout`              | The build ran past its time limit                                                               |
+| `out_of_memory`        | The build used more memory than its limit                                                       |
+| `disk_limit`           | The build wrote more than its disk limit                                                        |
+| `start_failed`         | The build container could not start                                                             |
+| `source_invalid`       | The executor refused the source archive                                                         |
+| `source_too_large`     | The source is larger than the executor allows; your operator's two size settings disagree       |
+| `source_missing`       | The stored source was gone when the build was picked up                                         |
+| `runtime_unavailable`  | The executor does not allow this runtime's image (`ORVANO_BUILD_BASE_IMAGES`)                   |
+| `queue_timeout`        | The executor stayed busy for 30 minutes                                                         |
+| `executor_unavailable` | The executor could not be reached for 30 minutes                                                |
+| `interrupted`          | Orvano restarted or lost the executor while the build ran; start the build again                |
+| `internal`             | Something else went wrong; a `system` line in the log names the setting or problem              |
+
+## Who may do what
+
+Viewers read functions, builds and logs. Developers and admins create, build, cancel and delete. An [agent token](/docs/start/agent-tokens/) with `functions.read` reads, and with `functions.write` creates functions, changes their runtime, builds and cancels, but never deletes. The MCP server offers `list_function_runtimes`, `list_functions`, `create_function`, `list_function_builds` and `get_function_build_logs`.
+
+Every change writes an event and an audit row: `function.created`, `function.updated`, `function.deleted`, and `function_build.created`, `started`, `succeeded`, `failed`, `canceled` and `deleted`. No event, audit row or Orvano log line holds a log line, your source or the built image's ID.

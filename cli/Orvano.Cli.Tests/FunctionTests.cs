@@ -1,0 +1,337 @@
+using System.IO.Compression;
+using Orvano.Cli.Commands.Functions;
+using Orvano.Cli.Tests.Support;
+using static Orvano.Cli.Tests.Support.FakeApi;
+
+namespace Orvano.Cli.Tests;
+
+/// <summary><c>orvano functions</c> (spec 0055, AC-15): create with the starter, list, delete, build and the build commands.</summary>
+public sealed class FunctionTests : IDisposable
+{
+    private const string AgentToken = "ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef";
+    private const string BuildId = "bld_01jf0000000000000000000000";
+    private const string Hello = """{"id":"fnc_01jf0000000000000000000000","name":"hello","runtime":"node22","created_at":"2026-12-10T12:00:00Z","updated_at":"2026-12-10T12:00:00Z","latest_build":null}""";
+
+    private readonly TestCli _cli = new();
+
+    public void Dispose() => _cli.Dispose();
+
+    private static string Build(string status, string failure = "null") => $$"""
+        {"id":"{{BuildId}}","function":"hello","runtime":"node22","base_image":"orvano/orvano-runtime-node22:0.3.0","base_image_id":null,"status":"{{status}}","failure":{{failure}},
+         "source_bytes":120,"source_sha256":"00","log_lines":2,"log_truncated":false,"created_at":"2026-12-10T12:00:00Z","started_at":null,"finished_at":null,"duration_ms":{{(status is "queued" or "building" ? "null" : "4200")}}}
+        """;
+
+    private static string Logs(int nextAfter, bool done, params string[] texts) =>
+        $$"""{"lines":[{{string.Join(",", texts.Select((t, i) => $$"""{"seq":{{nextAfter - texts.Length + i + 1}},"stream":"{{(t.StartsWith('!') ? "system" : "stdout")}}","text":"{{t.TrimStart('!')}}","at":"2026-12-10T12:00:00Z"}"""))}}],"next_after":{{nextAfter}},"done":{{(done ? "true" : "false")}},"truncated":false}""";
+
+    private const string LogsPath = $"/v1/functions/hello/builds/{BuildId}/logs";
+
+    // ---- create -------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Create_calls_the_server_then_writes_the_runtime_s_starter_into_a_new_folder()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Post, "/v1/functions", 201, Hello);
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "create", "hello", "--runtime", "node22"));
+
+        var sent = _cli.Api.To(HttpMethod.Post, "/v1/functions")[0];
+        Assert.Equal("""{"name":"hello","runtime":"node22"}""", sent.Body);
+        Assert.NotNull(sent.Header("Idempotency-Key"));
+        Assert.Equal(TestCli.ProjectId, sent.Header("Orvano-Project"));
+        var folder = Path.Combine(_cli.Work, "hello");
+        Assert.Equal(["index.js", "package.json"], Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Contains("Hello from Orvano", File.ReadAllText(Path.Combine(folder, "index.js")), StringComparison.Ordinal);
+        Assert.Contains("Build it with: orvano functions build hello", _cli.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Create_refuses_a_folder_with_files_before_it_calls_the_server()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        var folder = Path.Combine(_cli.Work, "taken");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "keep.txt"), "mine");
+
+        Assert.Equal(6, await _cli.RunAsync("functions", "create", "hello", "--runtime", "node22", "--dir", "taken", "--json"));
+
+        Assert.Equal("cli.input_invalid", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Empty(_cli.Api.Requests);
+        Assert.Equal(["keep.txt"], Directory.GetFiles(folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Create_with_no_template_or_a_dry_run_writes_no_file()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Post, "/v1/functions", 201, Hello);
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "create", "hello", "--runtime", "node22", "--no-template", "--json"));
+        Assert.False(Directory.Exists(Path.Combine(_cli.Work, "hello")));
+        Assert.Empty(_cli.OutJson["files"]!.AsArray());
+
+        _cli.Api.On(HttpMethod.Post, "/v1/functions", 200, Answers.DryRun(Hello));
+        Assert.Equal(0, await _cli.RunAsync("functions", "create", "hello", "--runtime", "node22", "--dry-run", "--json"));
+        Assert.True(_cli.OutJson["dry_run"]!.GetValue<bool>());
+        Assert.Equal(2, _cli.OutJson["files"]!.AsArray().Count);
+        Assert.Equal("true", _cli.Api.Requests[^1].Header("Orvano-Dry-Run"));
+        Assert.False(Directory.Exists(Path.Combine(_cli.Work, "hello")));
+    }
+
+    [Fact]
+    public async Task A_server_refusal_leaves_the_folder_alone()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Post, "/v1/functions", _ => Problem(409, "function.name_taken"));
+
+        Assert.Equal(7, await _cli.RunAsync("functions", "create", "hello", "--runtime", "node22", "--json"));
+
+        Assert.Equal("function.name_taken", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.False(Directory.Exists(Path.Combine(_cli.Work, "hello")));
+    }
+
+    [Theory]
+    [InlineData("node22")]
+    [InlineData("dart3")]
+    [InlineData("dotnet10")]
+    public void Each_embedded_starter_equals_the_repo_s_template(string runtime)
+    {
+        var folder = Path.Combine(RepoRoot(), "runtimes", runtime, "template");
+        var expected = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        var embedded = Templates.For(runtime);
+
+        Assert.Equal(expected, embedded.Select(f => f.Path));
+        Assert.All(embedded, f => Assert.Equal(File.ReadAllBytes(Path.Combine(folder, f.Path)), f.Bytes));
+    }
+
+    // ---- list and delete ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task List_walks_every_page()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Get, "/v1/functions?limit=200", 200, $$"""{"data":[{{Hello}}],"next_cursor":"c1"}""");
+        _cli.Api.On(HttpMethod.Get, "/v1/functions?limit=200&cursor=c1", 200, """{"data":[],"next_cursor":null}""");
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "list"));
+        Assert.Contains("hello\tnode22\t-\t-", _cli.Out, StringComparison.Ordinal);
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "list", "--json"));
+        Assert.Equal("hello", _cli.OutJson["data"]![0]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Delete_deletes_and_an_agent_token_is_refused_before_any_call()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Delete, "/v1/functions/hello", _ => Empty(204));
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "delete", "hello", "--dry-run", "--json"));
+        Assert.False(_cli.OutJson["deleted"]!.GetValue<bool>());
+        Assert.Equal("true", _cli.Api.Requests[^1].Header("Orvano-Dry-Run"));
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "delete", "hello"));
+        Assert.Contains("Deleted the function hello.", _cli.Out, StringComparison.Ordinal);
+
+        var before = _cli.Api.Requests.Count;
+        _cli.SignIn(token: AgentToken);
+        Assert.Equal(4, await _cli.RunAsync("functions", "delete", "hello", "--json"));
+        Assert.Equal("cli.agent_token_not_allowed", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Equal(before, _cli.Api.Requests.Count);
+    }
+
+    // ---- build --------------------------------------------------------------------------------------------------
+
+    private string NodeFolder()
+    {
+        var folder = Path.Combine(_cli.Work, "hello");
+        Directory.CreateDirectory(Path.Combine(folder, "node_modules", "left"));
+        Directory.CreateDirectory(Path.Combine(folder, ".git"));
+        Directory.CreateDirectory(Path.Combine(folder, "lib"));
+        File.WriteAllText(Path.Combine(folder, "index.js"), "export default () => new Response('hi');");
+        File.WriteAllText(Path.Combine(folder, "package.json"), "{}");
+        File.WriteAllText(Path.Combine(folder, "lib", "util.js"), "export const x = 1;");
+        File.WriteAllText(Path.Combine(folder, "node_modules", "left", "pad.js"), "no");
+        File.WriteAllText(Path.Combine(folder, ".git", "HEAD"), "ref");
+        return folder;
+    }
+
+    [Fact]
+    public async Task Build_uploads_the_folder_follows_the_log_and_exits_0_when_it_succeeds()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        NodeFolder();
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello", 200, Hello);
+        _cli.Api.On(HttpMethod.Post, "/v1/functions/hello/builds", 202, Build("queued"));
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=0&limit=1000&wait=25", 200, Logs(1, done: false, "!build started"));
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=1&limit=1000&wait=25", 200, Logs(2, done: true, "added 0 packages"));
+        _cli.Api.On(HttpMethod.Get, $"/v1/functions/hello/builds/{BuildId}", 200, Build("succeeded"));
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "build", "hello"));
+
+        var upload = _cli.Api.To(HttpMethod.Post, "/v1/functions/hello/builds")[0];
+        Assert.NotNull(upload.Header("Idempotency-Key"));
+        Assert.Contains("name=source; filename=source.zip", upload.Body, StringComparison.Ordinal);
+        Assert.Contains("orvano: build started", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains("added 0 packages", _cli.Error, StringComparison.Ordinal);
+        Assert.Contains($"Build {BuildId} succeeded in 4.2 s.", _cli.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Build_exits_1_with_cli_build_failed_and_prints_the_build_with_json()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        NodeFolder();
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello", 200, Hello);
+        _cli.Api.On(HttpMethod.Post, "/v1/functions/hello/builds", 202, Build("queued"));
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=0&limit=1000&wait=25", 200, Logs(1, done: true, "npm ERR! nope"));
+        _cli.Api.On(HttpMethod.Get, $"/v1/functions/hello/builds/{BuildId}", 200, Build("failed", """{"reason":"exit_code","exit_code":1}"""));
+
+        Assert.Equal(1, await _cli.RunAsync("functions", "build", "hello", "--json"));
+
+        Assert.Equal("failed", _cli.OutJson["build"]!["status"]!.GetValue<string>());
+        var error = _cli.ErrorJson["error"]!;
+        Assert.Equal("cli.build_failed", error["code"]!.GetValue<string>());
+        Assert.Contains("exit_code (exit code 1)", error["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("npm ERR", _cli.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Build_with_no_wait_prints_the_build_id_once_it_is_queued()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        var folder = NodeFolder();
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello", 200, Hello);
+        _cli.Api.On(HttpMethod.Post, "/v1/functions/hello/builds", 202, Build("queued"));
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "build", "hello", "--dir", folder, "--no-wait"));
+
+        Assert.Equal(BuildId, _cli.Out.Trim());
+        Assert.Empty(_cli.Api.To(HttpMethod.Get, $"{LogsPath}?after=0&limit=1000&wait=25"));
+    }
+
+    [Fact]
+    public async Task Build_dry_run_sends_the_header_and_reports_the_files()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        NodeFolder();
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello", 200, Hello);
+        _cli.Api.On(HttpMethod.Post, "/v1/functions/hello/builds", 200, Answers.DryRun(Build("queued"), 202));
+
+        Assert.Equal(0, await _cli.RunAsync("functions", "build", "hello", "--dry-run", "--json"));
+
+        Assert.Equal("true", _cli.Api.To(HttpMethod.Post, "/v1/functions/hello/builds")[0].Header("Orvano-Dry-Run"));
+        Assert.True(_cli.OutJson["dry_run"]!.GetValue<bool>());
+        Assert.Equal(["index.js", "lib/util.js", "package.json"], _cli.OutJson["files"]!.AsArray().Select(f => f!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Build_of_a_missing_folder_is_invalid_and_uploads_nothing()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello", 200, Hello);
+
+        Assert.Equal(6, await _cli.RunAsync("functions", "build", "hello", "--json"));
+
+        Assert.Equal("cli.input_invalid", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+        Assert.Empty(_cli.Api.To(HttpMethod.Post, "/v1/functions/hello/builds"));
+    }
+
+    [Fact]
+    public async Task Source_zip_leaves_out_each_runtime_s_outputs_and_skips_symbolic_links()
+    {
+        var folder = Path.Combine(_cli.Work, "app");
+        foreach (var dir in new[] { ".git", ".orvano", "node_modules", ".dart_tool", "build", "bin", "obj", "src" })
+        {
+            Directory.CreateDirectory(Path.Combine(folder, dir));
+            File.WriteAllText(Path.Combine(folder, dir, "file.txt"), dir);
+        }
+
+        File.WriteAllText(Path.Combine(folder, "main.txt"), "main");
+        var linked = !OperatingSystem.IsWindows();
+        if (linked)
+        {
+            File.CreateSymbolicLink(Path.Combine(folder, "secret.txt"), "/etc/hosts");
+        }
+
+        using (var node = await SourceZip.PackAsync(folder, "node22", TestContext.Current.CancellationToken))
+        {
+            Assert.Equal([".dart_tool/file.txt", "bin/file.txt", "build/file.txt", "main.txt", "obj/file.txt", "src/file.txt"], node.Files);
+            Assert.Equal(linked ? ["secret.txt"] : Array.Empty<string>(), node.Skipped);
+            using var zip = ZipFile.OpenRead(node.Path);
+            Assert.Equal(node.Files, zip.Entries.Select(e => e.FullName));
+            Assert.All(zip.Entries, e => Assert.Equal(new DateTime(1980, 1, 1), e.LastWriteTime.DateTime));
+        }
+
+        using (var dart = await SourceZip.PackAsync(folder, "dart3", TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(["bin/file.txt", "main.txt", "node_modules/file.txt", "obj/file.txt", "src/file.txt"], dart.Files);
+        }
+
+        using var dotnet = await SourceZip.PackAsync(folder, "dotnet10", TestContext.Current.CancellationToken);
+        Assert.Equal([".dart_tool/file.txt", "build/file.txt", "main.txt", "node_modules/file.txt", "src/file.txt"], dotnet.Files);
+
+        var first = File.ReadAllBytes(dotnet.Path);
+        using var again = await SourceZip.PackAsync(folder, "dotnet10", TestContext.Current.CancellationToken);
+        Assert.Equal(first, File.ReadAllBytes(again.Path));
+    }
+
+    // ---- builds -------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Builds_list_logs_and_cancel()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Get, "/v1/functions/hello/builds?limit=200", 200, $$"""{"data":[{{Build("failed", """{"reason":"timeout","exit_code":null}""")}}],"next_cursor":null}""");
+        Assert.Equal(0, await _cli.RunAsync("functions", "builds", "list", "hello"));
+        Assert.Contains($"{BuildId}\tfailed\tnode22", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("\ttimeout", _cli.Out, StringComparison.Ordinal);
+
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=0&limit=1000&wait=0", 200, Logs(2, done: false, "one", "two"));
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=2&limit=1000&wait=0", 200, Logs(2, done: false));
+        Assert.Equal(0, await _cli.RunAsync("functions", "builds", "logs", "hello", BuildId));
+        Assert.Equal("one\ntwo\n", _cli.Out.Replace("\r", "", StringComparison.Ordinal));
+
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=0&limit=1000&wait=25", 200, Logs(1, done: false, "one"));
+        _cli.Api.On(HttpMethod.Get, $"{LogsPath}?after=1&limit=1000&wait=25", 200, Logs(2, done: true, "!build canceled"));
+        Assert.Equal(0, await _cli.RunAsync("functions", "builds", "logs", "hello", BuildId, "--follow", "--json"));
+        Assert.True(_cli.OutJson["done"]!.GetValue<bool>());
+        Assert.Equal(2, _cli.OutJson["lines"]!.AsArray().Count);
+
+        _cli.Api.On(HttpMethod.Post, $"/v1/functions/hello/builds/{BuildId}/cancel", 200, Build("canceled"));
+        Assert.Equal(0, await _cli.RunAsync("functions", "builds", "cancel", "hello", BuildId));
+        Assert.Contains($"Canceled the build {BuildId}.", _cli.Out, StringComparison.Ordinal);
+
+        _cli.Api.On(HttpMethod.Post, $"/v1/functions/hello/builds/{BuildId}/cancel", _ => Problem(409, "function_build.finished"));
+        Assert.Equal(7, await _cli.RunAsync("functions", "builds", "cancel", "hello", BuildId, "--json"));
+        Assert.Equal("function_build.finished", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
+    }
+
+    private static string RepoRoot()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "Orvano.slnx")))
+        {
+            folder = folder.Parent;
+        }
+
+        return folder?.FullName ?? throw new InvalidOperationException("The repo root was not found.");
+    }
+}
