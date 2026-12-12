@@ -32,7 +32,7 @@ export class FunctionDeploymentService {
    * List a function's deployments, newest first.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   list(
     functionValue: string,
@@ -72,7 +72,7 @@ export class FunctionDeploymentService {
    * Make a deployment from a succeeded build of the function, active by default.
    *
    * Needs the role developer.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.not_found`, `function_deployment.build_not_succeeded`, `function_deployment.exists`, `function_deployment.limit_reached`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.not_found`, `function_deployment.build_not_succeeded`, `function_deployment.exists`, `function_deployment.limit_reached`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   create(
     functionValue: string,
@@ -100,7 +100,7 @@ export class FunctionDeploymentService {
    * Get one deployment of a function.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   get(
     functionValue: string,
@@ -127,7 +127,7 @@ export class FunctionDeploymentService {
    * Delete an inactive deployment with its build, log and image.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.active`, `function_deployment.not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.active`, `function_deployment.not_found`, `project.not_found`, `project.required`.
    */
   delete(
     functionValue: string,
@@ -154,7 +154,7 @@ export class FunctionDeploymentService {
    * Make a deployment the function's active one: its next call runs it, with no rebuild.
    *
    * Needs the role developer.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   activate(
     functionValue: string,
@@ -190,7 +190,7 @@ export class FunctionDeploymentDryRun {
    * Make a deployment from a succeeded build of the function, active by default.
    *
    * Needs the role developer.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.not_found`, `function_deployment.build_not_succeeded`, `function_deployment.exists`, `function_deployment.limit_reached`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.not_found`, `function_deployment.build_not_succeeded`, `function_deployment.exists`, `function_deployment.limit_reached`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   create(
     functionValue: string,
@@ -218,7 +218,7 @@ export class FunctionDeploymentDryRun {
    * Delete an inactive deployment with its build, log and image.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.active`, `function_deployment.not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.active`, `function_deployment.not_found`, `project.not_found`, `project.required`.
    */
   delete(
     functionValue: string,
@@ -245,7 +245,7 @@ export class FunctionDeploymentDryRun {
    * Make a deployment the function's active one: its next call runs it, with no rebuild.
    *
    * Needs the role developer.
-   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_deployment.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   activate(
     functionValue: string,

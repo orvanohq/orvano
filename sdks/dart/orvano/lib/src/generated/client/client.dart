@@ -7,6 +7,7 @@ import 'services/contract.dart';
 import 'services/email_subscription.dart';
 import 'services/email_unsubscribe.dart';
 import 'services/file.dart';
+import 'services/function.dart';
 import 'services/row.dart';
 import 'services/upload.dart';
 
@@ -17,6 +18,7 @@ export 'services/contract.dart';
 export 'services/email_subscription.dart';
 export 'services/email_unsubscribe.dart';
 export 'services/file.dart';
+export 'services/function.dart';
 export 'services/row.dart';
 export 'services/upload.dart';
 
@@ -29,6 +31,7 @@ base class ClientServices {
         row = RowService(transport),
         emailSubscription = EmailSubscriptionService(transport),
         emailUnsubscribe = EmailUnsubscribeService(transport),
+        function = FunctionService(transport),
         file = FileService(transport),
         upload = UploadService(transport);
 
@@ -41,6 +44,8 @@ base class ClientServices {
   final EmailSubscriptionService emailSubscription;
 
   final EmailUnsubscribeService emailUnsubscribe;
+
+  final FunctionService function;
 
   final FileService file;
 

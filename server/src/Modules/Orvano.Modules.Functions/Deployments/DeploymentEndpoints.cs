@@ -144,6 +144,7 @@ internal static class DeploymentEndpoints
     private static async Task<Results<Created<FunctionBuild>, ProblemResult>> DeployAsync(
         [FromRoute(Name = "function")] string name,
         DeployRequest request,
+        HttpContext http,
         FunctionsDbContext db,
         ITenantContext tenant,
         IProjectDirectory projects,
@@ -157,6 +158,11 @@ internal static class DeploymentEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
+        if (InvokeRules.IsAgentUnderRules(tenant, http))
+        {
+            return InvokeRules.AdminRequired("A deploy changes the code a function runs");
+        }
+
         var settings = options.Value.Builds;
         var projectId = FunctionsSql.ProjectOf(tenant);
         if (request.Files is not { Count: >= 1 and <= InlineSource.MaxFiles } list)
@@ -227,6 +233,7 @@ internal static class DeploymentEndpoints
     private static async Task<Results<Created<FunctionDeployment>, ProblemResult>> CreateAsync(
         [FromRoute(Name = "function")] string name,
         CreateDeploymentRequest request,
+        HttpContext http,
         FunctionsDbContext db,
         ITenantContext tenant,
         IOutboxWriter outbox,
@@ -237,6 +244,11 @@ internal static class DeploymentEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
+        if (request.Activate != false && InvokeRules.IsAgentUnderRules(tenant, http))
+        {
+            return InvokeRules.AdminRequired("An activating deployment changes the code a function runs");
+        }
+
         var projectId = FunctionsSql.ProjectOf(tenant);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -335,6 +347,7 @@ internal static class DeploymentEndpoints
     private static async Task<Results<Ok<FunctionDeployment>, ProblemResult>> ActivateAsync(
         [FromRoute(Name = "function")] string name,
         [FromRoute(Name = "deployment")] string deployment,
+        HttpContext http,
         FunctionsDbContext db,
         ITenantContext tenant,
         IOutboxWriter outbox,
@@ -345,6 +358,11 @@ internal static class DeploymentEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
+        if (InvokeRules.IsAgentUnderRules(tenant, http))
+        {
+            return InvokeRules.AdminRequired("Activating a deployment changes the code a function runs");
+        }
+
         var projectId = FunctionsSql.ProjectOf(tenant);
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);

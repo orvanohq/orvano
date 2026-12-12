@@ -23,7 +23,7 @@ export class SqlQueryService {
    * Run one read only query (SELECT, WITH, VALUES or TABLE) on the project's tables and get its rows as text. It runs on a login that can only read, in a read only transaction with a statement timeout, and every run is written to the audit log.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.sql_busy`, `db.sql_failed`, `db.sql_not_a_query`, `db.sql_read_only`, `db.sql_timeout`, `db.sql_unavailable`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.sql_busy`, `db.sql_failed`, `db.sql_not_a_query`, `db.sql_read_only`, `db.sql_timeout`, `db.sql_unavailable`, `project.not_found`, `project.required`.
    */
   run(
     body: DbSqlRequest,
@@ -59,7 +59,7 @@ export class SqlQueryDryRun {
    * Run one read only query (SELECT, WITH, VALUES or TABLE) on the project's tables and get its rows as text. It runs on a login that can only read, in a read only transaction with a statement timeout, and every run is written to the audit log.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.sql_busy`, `db.sql_failed`, `db.sql_not_a_query`, `db.sql_read_only`, `db.sql_timeout`, `db.sql_unavailable`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.sql_busy`, `db.sql_failed`, `db.sql_not_a_query`, `db.sql_read_only`, `db.sql_timeout`, `db.sql_unavailable`, `project.not_found`, `project.required`.
    */
   run(
     body: DbSqlRequest,

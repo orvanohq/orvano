@@ -228,6 +228,7 @@ enum AuditActorType {
   apiKey('api_key'),
   agent('agent'),
   anonymous('anonymous'),
+  function('function'),
 
   /// A value this version of the SDK does not know. It cannot be sent.
   unknown('');

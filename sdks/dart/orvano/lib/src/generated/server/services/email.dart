@@ -22,7 +22,7 @@ class EmailServerService {
   /// List the project's sends, newest first, with their counts.
   ///
   /// Needs the scope email.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [limit] How many items the page holds at most.
   /// [cursor] The next_cursor of the previous page. Leave it out for the first page.
@@ -65,7 +65,7 @@ class EmailServerService {
   /// Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background. An agent may only dry run it.
   ///
   /// Needs the scope email.write.
-  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<EmailSend> send({
     List<String>? userIds,
     String? topic,
@@ -112,7 +112,7 @@ class EmailServerService {
   /// Get one send and how its emails stand.
   ///
   /// Needs the scope email.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<EmailSend> getSend(
     String sendId, {
     Future<void>? abortTrigger,
@@ -140,7 +140,7 @@ class EmailServerService {
   /// Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
   ///
   /// Needs the scope email.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<EmailSend> cancelSend(
     String sendId, {
     String? idempotencyKey,
@@ -169,7 +169,7 @@ class EmailServerService {
   /// List one send's emails, newest first, by user ID with their status and the last SMTP error. No addresses.
   ///
   /// Needs the scope email.read.
-  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   ///
   /// [status] Only emails in this status: queued, sent, failed or skipped.
   /// [limit] How many items the page holds at most.
@@ -225,7 +225,7 @@ class EmailServerDryRun {
   /// Send an email to some of the project's users or to a topic's subscribers, now or at send_at, with a template or your own content. It is queued; each email goes out in the background. An agent may only dry run it.
   ///
   /// Needs the scope email.write.
-  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.recipient_not_found`, `email.send_limit_reached`, `email.smtp_not_configured`, `email.template_not_found`, `email.topic_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<EmailSend>> send({
     List<String>? userIds,
     String? topic,
@@ -271,7 +271,7 @@ class EmailServerDryRun {
   /// Cancel a send that has not started, such as a scheduled one. A canceled send stays canceled.
   ///
   /// Needs the scope email.write.
-  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
+  /// Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_not_cancelable`, `email.send_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
   Future<DryRunResult<EmailSend>> cancelSend(
     String sendId, {
     Future<void>? abortTrigger,

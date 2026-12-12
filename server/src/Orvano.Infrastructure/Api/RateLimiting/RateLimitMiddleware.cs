@@ -47,7 +47,10 @@ internal sealed class ApiRateLimiter : IDisposable
 
         if (!tenant.IsSet)
         {
-            return (CallerKeys.ForAddress(tenant.ClientIp), Tiers.Anonymous);
+            // Spec 0062, AC-4: a guest calling a function counts per address in its own partition.
+            return context.Features.Get<FunctionCallRateLimit>() is not null
+                ? ("functions:" + CallerKeys.ForAddress(tenant.ClientIp), Tiers.FunctionGuests)
+                : (CallerKeys.ForAddress(tenant.ClientIp), Tiers.Anonymous);
         }
 
         var actor = tenant.Actor;
@@ -66,6 +69,7 @@ internal sealed class ApiRateLimiter : IDisposable
         Tiers.Anonymous => settings.Anonymous,
         Tiers.User => settings.User,
         Tiers.Files => settings.FileUrls,
+        Tiers.FunctionGuests => settings.FunctionGuests,
         _ => settings.Server,
     };
 
@@ -82,6 +86,7 @@ internal sealed class ApiRateLimiter : IDisposable
         public const string Server = "server";
         public const string Forward = "forward";
         public const string Files = "files";
+        public const string FunctionGuests = "function_guests";
     }
 }
 
@@ -89,15 +94,27 @@ internal sealed class ApiRateLimiter : IDisposable
 /// Stage 7: under <c>/v1</c>, counts the caller and sets the three <c>RateLimit-*</c> headers in
 /// <c>Response.OnStarting</c>; a caller over its limit gets <c>429</c> and the endpoint does not run.
 /// </summary>
-internal sealed class RateLimitMiddleware(RequestDelegate next, ApiRateLimiter limiter, IOptions<ApiOptions> options, ApiMetrics metrics)
+/// <summary>Marks a <c>/fn</c> request (spec 0062, AC-4), so a guest counts in the <c>function_guests</c> tier.</summary>
+public sealed record FunctionCallRateLimit;
+
+/// <summary>
+/// The shared rate limit for a route outside <c>/v1</c> that runs its own steps (spec 0062, AC-4): the same limiter, partitions,
+/// headers and <c>429</c> as stage 7, counted when the route calls it, after its caller is set on <see cref="TenantContextHolder"/>.
+/// </summary>
+public interface IRateLimitGate
 {
-    public async Task InvokeAsync(HttpContext context)
+    /// <summary>Counts the request; when refused, writes the <c>429</c> problem and answers false.</summary>
+    Task<bool> TryEnterAsync(HttpContext context);
+}
+
+internal sealed class RateLimitGate(ApiRateLimiter limiter, IOptions<ApiOptions> options, ApiMetrics metrics) : IRateLimitGate
+{
+    public async Task<bool> TryEnterAsync(HttpContext context)
     {
         var settings = options.Value.RateLimits;
-        if (!settings.Enabled || !ApiPaths.IsV1(context.Request.Path))
+        if (!settings.Enabled)
         {
-            await next(context).ConfigureAwait(false);
-            return;
+            return true;
         }
 
         using var lease = limiter.Limiter.AttemptAcquire(context);
@@ -123,7 +140,7 @@ internal sealed class RateLimitMiddleware(RequestDelegate next, ApiRateLimiter l
             await ProblemWriter.For(context).WriteAsync(context, PlatformErrors.RateLimitExceeded,
                 $"This caller may send {limit} requests per {seconds} seconds.",
                 headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = reset.ToString(CultureInfo.InvariantCulture) }).ConfigureAwait(false);
-            return;
+            return false;
         }
 
         if (context.Features.Get<ForwardedClientIp>() is { } forwarded)
@@ -137,10 +154,21 @@ internal sealed class RateLimitMiddleware(RequestDelegate next, ApiRateLimiter l
                 await ProblemWriter.For(context).WriteAsync(context, PlatformErrors.RateLimitExceeded,
                     $"Requests forwarded with one forwarding key may number {settings.Server} per {seconds} seconds.",
                     headers: new Dictionary<string, string> { [ApiHeaders.RetryAfter] = forwardReset.ToString(CultureInfo.InvariantCulture) }).ConfigureAwait(false);
-                return;
+                return false;
             }
         }
 
-        await next(context).ConfigureAwait(false);
+        return true;
+    }
+}
+
+internal sealed class RateLimitMiddleware(RequestDelegate next, RateLimitGate gate)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        if (!ApiPaths.IsV1(context.Request.Path) || await gate.TryEnterAsync(context).ConfigureAwait(false))
+        {
+            await next(context).ConfigureAwait(false);
+        }
     }
 }

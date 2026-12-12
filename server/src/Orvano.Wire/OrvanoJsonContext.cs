@@ -125,6 +125,7 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(FunctionId))]
 [JsonSerializable(typeof(BuildId))]
 [JsonSerializable(typeof(DeploymentId))]
+[JsonSerializable(typeof(RunId))]
 [JsonSerializable(typeof(BucketCreated))]
 [JsonSerializable(typeof(BucketRulesEvent))]
 [JsonSerializable(typeof(BucketUpdated))]

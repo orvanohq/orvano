@@ -143,6 +143,11 @@ internal static class BuildEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
+        if (deploy == true && InvokeRules.IsAgentUnderRules(tenant, context))
+        {
+            return InvokeRules.AdminRequired("An upload with deploy=true changes the code a function runs");
+        }
+
         var settings = options.Value.Builds;
         var projectId = FunctionsSql.ProjectOf(tenant);
 

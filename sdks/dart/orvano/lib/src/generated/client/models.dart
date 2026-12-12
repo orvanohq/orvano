@@ -564,6 +564,95 @@ enum FileSignUrlFormat {
   }
 }
 
+enum FunctionBodyEncoding {
+  utf8('utf8'),
+  base64('base64'),
+
+  /// A value this version of the SDK does not know. It cannot be sent.
+  unknown('');
+
+  const FunctionBodyEncoding(this._value);
+
+  /// Reads a wire value. A value this version of the SDK does not know reads as [unknown].
+  factory FunctionBodyEncoding.fromJson(String value) {
+    for (final member in values) {
+      if (member != unknown && member._value == value) {
+        return member;
+      }
+    }
+    return unknown;
+  }
+
+  final String _value;
+
+  /// The wire value. Throws [StateError] for [unknown], which cannot be sent.
+  String get value {
+    if (this == unknown) {
+      throw StateError('FunctionBodyEncoding.unknown cannot be sent.');
+    }
+    return _value;
+  }
+}
+
+final class FunctionCallResult {
+  const FunctionCallResult({
+    required this.runId,
+    required this.status,
+    required this.headers,
+    required this.body,
+    required this.bodyEncoding,
+    required this.durationMs,
+    required this.coldStart,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory FunctionCallResult.fromJson(Map<String, Object?> json) => FunctionCallResult(
+        runId: json['run_id'] as String?,
+        status: json['status'] as int?,
+        headers: json['headers'] as Map<String, Object?>?,
+        body: json['body'] as String?,
+        bodyEncoding: FunctionBodyEncoding.fromJson(json['body_encoding'] as String),
+        durationMs: json['duration_ms'] as int,
+        coldStart: json['cold_start'] as bool,
+      );
+
+  final String? runId;
+
+  final int? status;
+
+  final Map<String, Object?>? headers;
+
+  final String? body;
+
+  final FunctionBodyEncoding bodyEncoding;
+
+  final int durationMs;
+
+  final bool coldStart;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FunctionCallResult &&
+      runId == other.runId &&
+      status == other.status &&
+      jsonEquals(headers, other.headers) &&
+      body == other.body &&
+      bodyEncoding == other.bodyEncoding &&
+      durationMs == other.durationMs &&
+      coldStart == other.coldStart;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        runId,
+        status,
+        jsonHash(headers),
+        body,
+        bodyEncoding,
+        durationMs,
+        coldStart,
+      ]);
+}
+
 final class Jwks {
   const Jwks({
     required this.keys,

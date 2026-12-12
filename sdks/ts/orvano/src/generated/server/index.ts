@@ -7,6 +7,7 @@ import { ContractService } from "../client/services/contract.ts";
 import { EmailSubscriptionService } from "../client/services/email-subscription.ts";
 import { EmailUnsubscribeService } from "../client/services/email-unsubscribe.ts";
 import { FileService } from "../client/services/file.ts";
+import { FunctionService } from "../client/services/function.ts";
 import { RowService } from "../client/services/row.ts";
 import { UploadService } from "../client/services/upload.ts";
 import { AgentTokenServerService } from "./services/agent-token.ts";
@@ -22,6 +23,7 @@ export * from "../client/services/contract.ts";
 export * from "../client/services/email-subscription.ts";
 export * from "../client/services/email-unsubscribe.ts";
 export * from "../client/services/file.ts";
+export * from "../client/services/function.ts";
 export * from "../client/services/row.ts";
 export * from "../client/services/upload.ts";
 export * from "./services/agent-token.ts";
@@ -46,6 +48,7 @@ export type ServerServices = {
   readonly emailSubscription: EmailSubscriptionService;
   readonly emailUnsubscribe: EmailUnsubscribeService;
   readonly email: EmailServerService;
+  readonly function: FunctionService;
   readonly file: FileService;
   readonly upload: UploadService;
   readonly template: TemplateServerService;
@@ -65,6 +68,7 @@ export function createServerServices(transport: Transport): ServerServices {
     emailSubscription: new EmailSubscriptionService(transport),
     emailUnsubscribe: new EmailUnsubscribeService(transport),
     email: new EmailServerService(transport),
+    function: new FunctionService(transport),
     file: new FileService(transport),
     upload: new UploadService(transport),
     template: new TemplateServerService(transport),

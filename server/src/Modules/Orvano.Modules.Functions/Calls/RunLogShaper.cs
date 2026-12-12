@@ -1,0 +1,202 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Orvano.Wire.Sandbox;
+
+namespace Orvano.Modules.Functions.Calls;
+
+/// <summary>A run's log, shaped: the JSON array stored in <c>functions.runs.logs</c> and the lines it dropped.</summary>
+internal sealed record ShapedLogs(string Json, int Dropped);
+
+/// <summary>
+/// Turns a call's captured lines into run log entries (spec 0062, AC-13): redact first, in the raw line, every opened secret
+/// value of at least 8 bytes, the function key and the user token, also in their JSON escaped forms; then read a JSON object
+/// line with a string <c>message</c> or <c>msg</c> as a structured line; then keep at most <c>Functions:RunHistory:MaxLogBytes</c>.
+/// Pure.
+/// </summary>
+internal static class RunLogShaper
+{
+    public const int MinSecretBytes = 8;
+    public const int MaxJsonLineBytes = 8 * 1024;
+    public const int MaxFieldsBytes = 4 * 1024;
+
+    private static readonly JavaScriptEncoder Relaxed = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+
+    public static ShapedLogs Shape(IReadOnlyList<SandboxLogLine>? lines, int executorDropped, IEnumerable<string> secretValues, string key, string? userToken,
+        int maxBytes)
+    {
+        var needles = Needles(secretValues, key, userToken);
+        var dropped = executorDropped;
+        var used = 0;
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            foreach (var line in lines ?? [])
+            {
+                var text = CallAnswers.RedactText(line.Line, needles);
+                var (level, message, fields, fieldsDropped) = Read(text, line.Stream, needles);
+                dropped += fieldsDropped;
+                var size = Encoding.UTF8.GetByteCount(message) + (fields?.Length ?? 0);
+                if (used + size > maxBytes)
+                {
+                    dropped++;
+                    continue;
+                }
+
+                used += size;
+                writer.WriteStartObject();
+                writer.WriteString("at", line.At);
+                writer.WriteString("stream", line.Stream);
+                writer.WriteString("level", level);
+                writer.WriteString("message", message);
+                writer.WritePropertyName("fields");
+                if (fields is null)
+                {
+                    writer.WriteNullValue();
+                }
+                else
+                {
+                    writer.WriteRawValue(fields, skipInputValidation: true);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        return new ShapedLogs(Encoding.UTF8.GetString(buffer.WrittenSpan), dropped);
+    }
+
+    /// <summary>The values to replace, each also as JSON would escape it, longest first.</summary>
+    public static IReadOnlyList<string> Needles(IEnumerable<string> secretValues, string key, string? userToken)
+    {
+        var raw = secretValues.Where(v => Encoding.UTF8.GetByteCount(v) >= MinSecretBytes).Append(key);
+        if (!string.IsNullOrEmpty(userToken))
+        {
+            raw = raw.Append(userToken);
+        }
+
+        var all = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var value in raw)
+        {
+            all.Add(value);
+            all.Add(JsonEncodedText.Encode(value).Value);
+            all.Add(JsonEncodedText.Encode(value, Relaxed).Value);
+        }
+
+        return [.. all.Where(v => v.Length > 0).OrderByDescending(v => v.Length)];
+    }
+
+    private static (string Level, string Message, string? Fields, int Dropped) Read(string text, string stream, IReadOnlyList<string> needles)
+    {
+        var plain = (stream == "stderr" ? "error" : "info", text, (string?)null, 0);
+        if (text.Length == 0 || text[0] != '{' || Encoding.UTF8.GetByteCount(text) > MaxJsonLineBytes)
+        {
+            return plain;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return plain;
+            }
+
+            string? messageName = null;
+            if (root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String)
+            {
+                messageName = "message";
+            }
+            else if (root.TryGetProperty("msg", out var m2) && m2.ValueKind == JsonValueKind.String)
+            {
+                messageName = "msg";
+            }
+
+            if (messageName is null)
+            {
+                return plain;
+            }
+
+            var level = root.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.String ? Level(l.GetString()!) : "info";
+            var message = CallAnswers.RedactText(root.GetProperty(messageName).GetString()!, needles);
+            var buffer = new ArrayBufferWriter<byte>();
+            var any = false;
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                foreach (var property in root.EnumerateObject())
+                {
+                    if (property.NameEquals(messageName) || property.NameEquals("level"))
+                    {
+                        continue;
+                    }
+
+                    any = true;
+                    writer.WritePropertyName(CallAnswers.RedactText(property.Name, needles));
+                    WriteRedacted(writer, property.Value, needles);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            if (!any)
+            {
+                return (level, message, null, 0);
+            }
+
+            return buffer.WrittenCount > MaxFieldsBytes
+                ? (level, message, null, 1)
+                : (level, message, Encoding.UTF8.GetString(buffer.WrittenSpan), 0);
+        }
+        catch (JsonException)
+        {
+            return plain;
+        }
+    }
+
+    private static void WriteRedacted(Utf8JsonWriter writer, JsonElement element, IReadOnlyList<string> needles)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                writer.WriteStringValue(CallAnswers.RedactText(element.GetString()!, needles));
+                break;
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    writer.WritePropertyName(CallAnswers.RedactText(property.Name, needles));
+                    WriteRedacted(writer, property.Value, needles);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                {
+                    WriteRedacted(writer, item, needles);
+                }
+
+                writer.WriteEndArray();
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
+        }
+    }
+
+    /// <summary>A structured line's level (AC-13).</summary>
+    public static string Level(string text) => text.ToLowerInvariant() switch
+    {
+        "trace" or "debug" => "debug",
+        "warn" or "warning" => "warn",
+        "error" or "fatal" or "critical" => "error",
+        _ => "info",
+    };
+}

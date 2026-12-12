@@ -85,6 +85,10 @@ export type OrvanoErrorCode =
   | "auth.csrf_failed"
   /** Not allowed */
   | "auth.forbidden"
+  /** Function key expired */
+  | "auth.function_key_expired"
+  /** Function key not valid */
+  | "auth.function_key_invalid"
   /** HTTPS required */
   | "auth.https_required"
   /** Email or password is wrong */
@@ -223,6 +227,8 @@ export type OrvanoErrorCode =
   | "function_deployment.limit_reached"
   /** Deployment not found */
   | "function_deployment.not_found"
+  /** Run not found */
+  | "function_run.not_found"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

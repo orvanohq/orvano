@@ -91,6 +91,29 @@ export type FileId = `fil_${string}`;
 
 export type FileMetadata = Record<string, unknown>;
 
+export type FunctionBodyEncoding = "utf8" | "base64";
+
+export type FunctionCallRequest = {
+  method?: string | null;
+  path?: string | null;
+  query?: string | null;
+  headers?: FunctionHeaders | null;
+  body?: string | null;
+  body_encoding?: FunctionBodyEncoding | null;
+};
+
+export type FunctionCallResult = {
+  run_id: RunId | null;
+  status: number | null;
+  headers: FunctionHeaders | null;
+  body: string | null;
+  body_encoding: FunctionBodyEncoding | (string & {});
+  duration_ms: number;
+  cold_start: boolean;
+};
+
+export type FunctionHeaders = Record<string, unknown>;
+
 export type IdTokenSignInRequest = {
   id_token: string;
   nonce: string;
@@ -173,6 +196,8 @@ export type ResumableUpload = {
   created_at: string;
   file: StoredFile | null;
 };
+
+export type RunId = `run_${string}`;
 
 export type SecretValue = string;
 

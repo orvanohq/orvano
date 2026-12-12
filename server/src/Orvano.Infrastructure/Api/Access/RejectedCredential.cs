@@ -114,6 +114,23 @@ public static class CredentialErrors
         "Fix the token your agent sends, then wait Retry-After seconds.",
         AgentDocs);
 
+    private const string FunctionKeyDocs = "/docs/functions/calling-functions/";
+
+    /// <summary><c>auth.function_key_invalid</c>: an <c>orf_</c> token that is not a function key Orvano issued (spec 0062).</summary>
+    public static readonly ErrorDefinition FunctionKeyInvalid = new("auth.function_key_invalid", 401, "Function key not valid",
+        "The Authorization header holds a token that starts with orf_ but is not a function key Orvano issued: its form or signature is wrong, or the master key changed since.",
+        "Use the Orvano-Key header of the call you are serving, as it came.",
+        FunctionKeyDocs);
+
+    /// <summary><c>auth.function_key_expired</c>: the function key passed its expiry (spec 0062).</summary>
+    public static readonly ErrorDefinition FunctionKeyExpired = new("auth.function_key_expired", 401, "Function key expired",
+        "The function key expired: a key lives for its call's timeout plus Functions:Calls:KeyGrace. The detail says when.",
+        "Call Orvano while serving the call, not after it ended.",
+        FunctionKeyDocs);
+
+    /// <summary>The two answers to a refused function key (spec 0062), declared on every operation that needs a caller.</summary>
+    public static IReadOnlyList<ErrorDefinition> FunctionKeyRefusals { get; } = [FunctionKeyInvalid, FunctionKeyExpired];
+
     /// <summary>The five answers to a refused agent token (spec 0033), declared on every operation that needs a caller.</summary>
     public static IReadOnlyList<ErrorDefinition> AgentRefusals { get; } =
         [AgentTokenInvalid, AgentTokenRevoked, AgentTokenExpired, AgentTokenIssuerInactive, AgentTokenLookupsLimited];
@@ -127,8 +144,8 @@ public static class CredentialErrors
     /// <summary>The answer to a refused CLI login token (spec 0031), declared on every operation that needs a caller.</summary>
     public static IReadOnlyList<ErrorDefinition> CliRefusals { get; } = [CliTokenInvalid];
 
-    /// <summary>Every answer to a refused credential: the key, token, CLI token and agent token refusals.</summary>
-    public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals, .. CliRefusals, .. AgentRefusals];
+    /// <summary>Every answer to a refused credential: the key, token, CLI token, agent token and function key refusals.</summary>
+    public static IReadOnlyList<ErrorDefinition> Refusals { get; } = [.. KeyRefusals, .. TokenRefusals, .. CliRefusals, .. AgentRefusals, .. FunctionKeyRefusals];
 
     /// <summary>
     /// The answers to a refused forwarding key (spec 0026, AC-14), declared on every <c>client</c> and <c>server</c>

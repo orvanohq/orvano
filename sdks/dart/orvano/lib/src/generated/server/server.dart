@@ -7,6 +7,7 @@ import '../client/services/contract.dart';
 import '../client/services/email_subscription.dart';
 import '../client/services/email_unsubscribe.dart';
 import '../client/services/file.dart';
+import '../client/services/function.dart';
 import '../client/services/row.dart';
 import '../client/services/upload.dart';
 import 'services/agent_token.dart';
@@ -23,6 +24,7 @@ export '../client/services/contract.dart';
 export '../client/services/email_subscription.dart';
 export '../client/services/email_unsubscribe.dart';
 export '../client/services/file.dart';
+export '../client/services/function.dart';
 export '../client/services/row.dart';
 export '../client/services/upload.dart';
 export 'errors.dart';
@@ -48,6 +50,7 @@ base class ServerServices {
         emailSubscription = EmailSubscriptionService(transport),
         emailUnsubscribe = EmailUnsubscribeService(transport),
         email = EmailServerService(transport),
+        function = FunctionService(transport),
         file = FileService(transport),
         upload = UploadService(transport),
         template = TemplateServerService(transport),
@@ -71,6 +74,8 @@ base class ServerServices {
   final EmailUnsubscribeService emailUnsubscribe;
 
   final EmailServerService email;
+
+  final FunctionService function;
 
   final FileService file;
 

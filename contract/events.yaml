@@ -33,6 +33,7 @@ envelope:
             - "api_key"
             - "agent"
             - "anonymous"
+            - "function"
         id:
           type:
             - "string"
@@ -998,7 +999,7 @@ events:
       additionalProperties: false
   - type: "function.created"
     summary: "A function was created"
-    description: "Sent when a developer or an agent creates a function, with its name, runtime and limits. It has no build yet."
+    description: "Sent when a developer or an agent creates a function, with its name, runtime, limits and invoke rule. It has no build yet."
     resource: null
     payload:
       type: "object"
@@ -1016,6 +1017,10 @@ events:
           type: "integer"
         concurrency:
           type: "integer"
+        invoke:
+          type: "array"
+          items:
+            type: "string"
       required:
         - "function_id"
         - "name"
@@ -1023,6 +1028,7 @@ events:
         - "timeout_ms"
         - "memory_mb"
         - "concurrency"
+        - "invoke"
       additionalProperties: false
   - type: "function.deleted"
     summary: "A function was deleted"
@@ -1062,8 +1068,8 @@ events:
         - "deployments_deleted"
       additionalProperties: false
   - type: "function.updated"
-    summary: "A function's runtime or limits changed"
-    description: "Sent when a function's runtime, timeout, memory or concurrency changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits."
+    summary: "A function's runtime, limits or invoke rule changed"
+    description: "Sent when a function's runtime, timeout, memory, concurrency or invoke rule changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits and the rule."
     resource: null
     payload:
       type: "object"
@@ -1081,6 +1087,10 @@ events:
           type: "integer"
         concurrency:
           type: "integer"
+        invoke:
+          type: "array"
+          items:
+            type: "string"
       required:
         - "function_id"
         - "name"
@@ -1088,6 +1098,7 @@ events:
         - "timeout_ms"
         - "memory_mb"
         - "concurrency"
+        - "invoke"
       additionalProperties: false
   - type: "function_build.canceled"
     summary: "A function build was canceled"

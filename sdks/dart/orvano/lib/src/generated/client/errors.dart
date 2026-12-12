@@ -54,6 +54,12 @@ abstract final class OrvanoErrorCodes {
   /// Not allowed
   static const String authForbidden = 'auth.forbidden';
 
+  /// Function key expired
+  static const String authFunctionKeyExpired = 'auth.function_key_expired';
+
+  /// Function key not valid
+  static const String authFunctionKeyInvalid = 'auth.function_key_invalid';
+
   /// ID token not valid
   static const String authIdTokenInvalid = 'auth.id_token_invalid';
 
@@ -179,6 +185,57 @@ abstract final class OrvanoErrorCodes {
 
   /// This unsubscribe link does not work
   static const String emailUnsubscribeLinkInvalid = 'email.unsubscribe_link_invalid';
+
+  /// Function not found
+  static const String functionNotFound = 'function.not_found';
+
+  /// Answer not valid
+  static const String functionCallBadAnswer = 'function_call.bad_answer';
+
+  /// Body too large
+  static const String functionCallBodyTooLarge = 'function_call.body_too_large';
+
+  /// Function busy
+  static const String functionCallBusy = 'function_call.busy';
+
+  /// Function crashed
+  static const String functionCallCrashed = 'function_call.crashed';
+
+  /// Call chain too deep
+  static const String functionCallDepthExceeded = 'function_call.depth_exceeded';
+
+  /// Call failed
+  static const String functionCallFailed = 'function_call.failed';
+
+  /// Too many headers
+  static const String functionCallHeadersTooLarge = 'function_call.headers_too_large';
+
+  /// Call not valid
+  static const String functionCallInvalidRequest = 'function_call.invalid_request';
+
+  /// Function not deployed
+  static const String functionCallNotDeployed = 'function_call.not_deployed';
+
+  /// Function out of memory
+  static const String functionCallOutOfMemory = 'function_call.out_of_memory';
+
+  /// Answer too large
+  static const String functionCallResponseTooLarge = 'function_call.response_too_large';
+
+  /// Secrets unavailable
+  static const String functionCallSecretsUnavailable = 'function_call.secrets_unavailable';
+
+  /// Function did not start
+  static const String functionCallStartFailed = 'function_call.start_failed';
+
+  /// Function timed out
+  static const String functionCallTimeout = 'function_call.timeout';
+
+  /// Functions unavailable
+  static const String functionCallUnavailable = 'function_call.unavailable';
+
+  /// Path or query too long
+  static const String functionCallUriTooLong = 'function_call.uri_too_long';
 
   /// Invalid ID
   static const String idInvalid = 'id.invalid';

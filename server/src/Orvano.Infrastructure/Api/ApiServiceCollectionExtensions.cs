@@ -95,6 +95,8 @@ public static class ApiServiceCollectionExtensions
         });
 
         services.AddSingleton<ApiRateLimiter>();
+        services.AddSingleton<RateLimitGate>();
+        services.AddSingleton<IRateLimitGate>(provider => provider.GetRequiredService<RateLimitGate>());
 
         services.AddSingleton<IdempotencyStore>();
         services.TryAddScoped<IdempotencyClaim>();

@@ -39,6 +39,10 @@ export type OrvanoErrorCode =
   | "auth.email_token_invalid"
   /** Not allowed */
   | "auth.forbidden"
+  /** Function key expired */
+  | "auth.function_key_expired"
+  /** Function key not valid */
+  | "auth.function_key_invalid"
   /** ID token not valid */
   | "auth.id_token_invalid"
   /** Another account is linked */
@@ -123,6 +127,40 @@ export type OrvanoErrorCode =
   | "email.topic_not_found"
   /** This unsubscribe link does not work */
   | "email.unsubscribe_link_invalid"
+  /** Function not found */
+  | "function.not_found"
+  /** Answer not valid */
+  | "function_call.bad_answer"
+  /** Body too large */
+  | "function_call.body_too_large"
+  /** Function busy */
+  | "function_call.busy"
+  /** Function crashed */
+  | "function_call.crashed"
+  /** Call chain too deep */
+  | "function_call.depth_exceeded"
+  /** Call failed */
+  | "function_call.failed"
+  /** Too many headers */
+  | "function_call.headers_too_large"
+  /** Call not valid */
+  | "function_call.invalid_request"
+  /** Function not deployed */
+  | "function_call.not_deployed"
+  /** Function out of memory */
+  | "function_call.out_of_memory"
+  /** Answer too large */
+  | "function_call.response_too_large"
+  /** Secrets unavailable */
+  | "function_call.secrets_unavailable"
+  /** Function did not start */
+  | "function_call.start_failed"
+  /** Function timed out */
+  | "function_call.timeout"
+  /** Functions unavailable */
+  | "function_call.unavailable"
+  /** Path or query too long */
+  | "function_call.uri_too_long"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

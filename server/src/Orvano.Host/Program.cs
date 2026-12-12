@@ -129,7 +129,7 @@ v1.MapAiEndpoints(app);
 v1.MapStorageEndpoints();
 v1.MapRealtimeEndpoints();
 v1.MapWebhooksEndpoints();
-v1.MapFunctionsEndpoints();
+v1.MapFunctionsEndpoints(app);
 
 if (contract.Options is { } export)
 {
