@@ -43,7 +43,7 @@ Spec [0060](../specs/0060-function-deployments-secrets/index.md)
 - [x] Verify it: `/check verify function deployments & secrets`
 - [x] Test it: `/test function deployments & secrets` (Beta: secrets never in a log, event, audit row, idempotency record or build; executor enforced limits; activation and delete races)
 
-### 57. HTTP triggers & direct calls · in-progress · Beta
+### 57. HTTP triggers & direct calls · done · Beta
 Call a function over HTTP or from an SDK, with the context it needs.
 **Done when:** a function answers at `/fn/<project>/<function>` and from SDK calls; it receives the request, the calling user if there is one, and a short lived server key scoped to the project; its structured logs are captured.
 Spec [0062](../specs/0062-http-triggers-direct-calls/index.md)
@@ -55,7 +55,7 @@ Spec [0062](../specs/0062-http-triggers-direct-calls/index.md)
   - [x] Logs and the API route: Dart and .NET markers, caps and settle, redaction and structure, the egress API route (AC-12, AC-13, AC-16)
   - [x] Runs, close and surfaces: runs API, trim, purge, metrics, the secret cost, the leak scan, the end to end limits suite, marks, MCP tools, contract, SDKs, CLI, docs, smoke test (AC-14, AC-15, AC-17 to AC-20, AC-22)
 - [x] Verify it: `/check verify http triggers & direct calls`
-- [ ] Test it: `/test http triggers & direct calls` (Beta: the function key scoped to its project and expiring, the caller identity only from a verified credential, request size, time and concurrency caps, no secret or key in a log, event, audit diff, run or answer)
+- [x] Test it: `/test http triggers & direct calls` (Beta: the function key scoped to its project and expiring, the caller identity only from a verified credential, request size, time and concurrency caps, no secret or key in a log, event, audit diff, run or answer)
 
 ### 58. Event & cron triggers · needs a decision
 Run a function when something happens or on a schedule.

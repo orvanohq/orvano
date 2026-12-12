@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Functions.CallKeys;
 using Orvano.Wire.Api;
 using Orvano.Wire.Ids;
 using static Orvano.IntegrationTests.KeyTestSupport;
@@ -23,7 +25,7 @@ public sealed class CredentialCheckParityTests(PostgresFixture postgres) : IClas
     [Fact]
     public async Task Every_refusal_answers_the_same_code_over_rest_and_through_the_credential_check()
     {
-        var (host, _, admin) = await StartWithRowsAsync(postgres, Cancel);
+        var (host, owner, admin) = await StartWithRowsAsync(postgres, Cancel);
         await using var _h = host;
         using var client = host.Client();
         var (project, key) = await client.NotesProjectAsync(admin, SetRules("notes", read: ["any"]));
@@ -52,6 +54,13 @@ public sealed class CredentialCheckParityTests(PostgresFixture postgres) : IClas
             (otherKey, project, "project.mismatch"),
             ("ora_" + new string('2', 48), project, "agent_token.invalid"),
             (revokedAgent, project, "agent_token.revoked"),
+
+            // Spec 0062, AC-7: a function key is checked with no database read, the same way over REST and the socket.
+            (await FunctionKeyAsync(host, owner, project, TimeSpan.FromMinutes(1)), project, "ok"),
+            (await FunctionKeyAsync(host, owner, project, TimeSpan.FromMinutes(-1)), project, "auth.function_key_expired"),
+            (Tampered(await FunctionKeyAsync(host, owner, project, TimeSpan.FromMinutes(1))), project, "auth.function_key_invalid"),
+            ("orf_" + new string('A', 40), project, "auth.function_key_invalid"),
+            (await FunctionKeyAsync(host, owner, other, TimeSpan.FromMinutes(1)), project, "project.mismatch"),
         ];
 
         foreach (var (token, inProject, code) in cases)
@@ -62,6 +71,18 @@ public sealed class CredentialCheckParityTests(PostgresFixture postgres) : IClas
 
         _ = other;
     }
+
+    /// <summary>A function key for <paramref name="project"/> signed with the host's own keyed hash, expiring after <paramref name="life"/>.</summary>
+    private static async Task<string> FunctionKeyAsync(OrvanoAppFactory host, string owner, string project, TimeSpan life)
+    {
+        var id = ProjectId.Parse(project, null);
+        var organization = await TenancyTestHelpers.ScalarAsync<Guid>(owner, "SELECT organization_id FROM projects.projects WHERE id = $1", Cancel, id.Value);
+        var key = new FunctionKey(OrganizationId.From(organization), id, FunctionId.New(), RunId.New(), 1, DateTimeOffset.UtcNow.Add(life), "hello");
+        return key.Issue(host.Services.GetRequiredService<IKeyedHash>());
+    }
+
+    /// <summary>The key with one character of its signature changed.</summary>
+    private static string Tampered(string key) => key[..^2] + (key[^2] == 'A' ? 'B' : 'A') + key[^1];
 
     private static async Task<string> RestCodeAsync(HttpClient client, string token, string project)
     {
