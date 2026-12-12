@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { CreateFunctionRequest, DryRunResult, FunctionInfo, ProjectId, UpdateFunctionRequest } from "../models.ts";
+import type { CreateFunctionRequest, DeployRequest, DryRunResult, FunctionBuild, FunctionInfo, ProjectId, UpdateFunctionRequest } from "../models.ts";
 
 /** Query parameters of `function.list`. */
 export type FunctionListParams = {
@@ -67,7 +67,7 @@ export class FunctionService {
   }
 
   /**
-   * Create a function with a name and a runtime. It has no build until you upload its source.
+   * Create a function with a name, a runtime and optional run limits. It has no build until you upload its source.
    *
    * Needs the role developer.
    * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.limit_reached`, `function.name_taken`, `project.mismatch`, `project.not_found`, `project.required`.
@@ -120,7 +120,7 @@ export class FunctionService {
   }
 
   /**
-   * Change a function's runtime. The next build uses it; images already built keep theirs. Its name never changes.
+   * Change a function's runtime or run limits. The next build uses the runtime and the next call the limits; images already built keep their runtime. Its name never changes.
    *
    * Needs the role developer.
    * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
@@ -148,7 +148,7 @@ export class FunctionService {
   }
 
   /**
-   * Delete a function with every build, log and image it has. A running build stops.
+   * Delete a function with every deployment, build, log and image it has. A running build stops.
    *
    * Needs the role developer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `project.not_found`, `project.required`.
@@ -172,6 +172,34 @@ export class FunctionService {
       options,
     );
   }
+
+  /**
+   * Build a function from inline files and deploy it when the build succeeds, as an upload with deploy=true does.
+   *
+   * Needs the role developer.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.limit_reached`, `function_build.source_invalid`, `function_build.source_too_large`, `project.mismatch`, `project.not_found`, `project.required`.
+   */
+  deploy(
+    functionValue: string,
+    body: DeployRequest,
+    options: WriteOptions & { project: ProjectId },
+  ): Promise<FunctionBuild> {
+    return this.#transport.request<FunctionBuild>(
+      {
+        operation: "function.deploy",
+        method: "POST",
+        path: `/v1/functions/${encodeURIComponent(functionValue)}/deploy`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
 }
 
 /** Dry runs of the `function` changes: nothing is changed, each answers a `DryRunResult`. */
@@ -183,7 +211,7 @@ export class FunctionDryRun {
   }
 
   /**
-   * Create a function with a name and a runtime. It has no build until you upload its source.
+   * Create a function with a name, a runtime and optional run limits. It has no build until you upload its source.
    *
    * Needs the role developer.
    * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.limit_reached`, `function.name_taken`, `project.mismatch`, `project.not_found`, `project.required`.
@@ -210,7 +238,7 @@ export class FunctionDryRun {
   }
 
   /**
-   * Change a function's runtime. The next build uses it; images already built keep theirs. Its name never changes.
+   * Change a function's runtime or run limits. The next build uses the runtime and the next call the limits; images already built keep their runtime. Its name never changes.
    *
    * Needs the role developer.
    * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `project.mismatch`, `project.not_found`, `project.required`.
@@ -238,7 +266,7 @@ export class FunctionDryRun {
   }
 
   /**
-   * Delete a function with every build, log and image it has. A running build stops.
+   * Delete a function with every deployment, build, log and image it has. A running build stops.
    *
    * Needs the role developer.
    * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `project.not_found`, `project.required`.
@@ -252,6 +280,34 @@ export class FunctionDryRun {
         operation: "function.delete",
         method: "DELETE",
         path: `/v1/functions/${encodeURIComponent(functionValue)}`,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Build a function from inline files and deploy it when the build succeeds, as an upload with deploy=true does.
+   *
+   * Needs the role developer.
+   * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.limit_reached`, `function_build.source_invalid`, `function_build.source_too_large`, `project.mismatch`, `project.not_found`, `project.required`.
+   */
+  deploy(
+    functionValue: string,
+    body: DeployRequest,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<FunctionBuild>> {
+    return this.#transport.request<DryRunResult<FunctionBuild>>(
+      {
+        operation: "function.deploy",
+        method: "POST",
+        path: `/v1/functions/${encodeURIComponent(functionValue)}/deploy`,
+        body,
         authenticated: true,
         projectScope: "required",
         project: options.project,

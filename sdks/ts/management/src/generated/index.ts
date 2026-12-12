@@ -19,6 +19,7 @@ import { EmailSendService } from "./services/email-send.ts";
 import { EmailTemplateService } from "./services/email-template.ts";
 import { EmailTopicService } from "./services/email-topic.ts";
 import { FunctionBuildService } from "./services/function-build.ts";
+import { FunctionDeploymentService } from "./services/function-deployment.ts";
 import { FunctionRuntimeService } from "./services/function-runtime.ts";
 import { FunctionService } from "./services/function.ts";
 import { InvitationService } from "./services/invitation.ts";
@@ -32,6 +33,7 @@ import { RealtimeInspectorService } from "./services/realtime-inspector.ts";
 import { RealtimeStatsService } from "./services/realtime-stats.ts";
 import { RoomRuleService } from "./services/room-rule.ts";
 import { SchemaService } from "./services/schema.ts";
+import { SecretService } from "./services/secret.ts";
 import { SecuritySettingsService } from "./services/security-settings.ts";
 import { SetupService } from "./services/setup.ts";
 import { SignInMethodsService } from "./services/sign-in-methods.ts";
@@ -61,6 +63,7 @@ export * from "./services/email-send.ts";
 export * from "./services/email-template.ts";
 export * from "./services/email-topic.ts";
 export * from "./services/function-build.ts";
+export * from "./services/function-deployment.ts";
 export * from "./services/function-runtime.ts";
 export * from "./services/function.ts";
 export * from "./services/invitation.ts";
@@ -74,6 +77,7 @@ export * from "./services/realtime-inspector.ts";
 export * from "./services/realtime-stats.ts";
 export * from "./services/room-rule.ts";
 export * from "./services/schema.ts";
+export * from "./services/secret.ts";
 export * from "./services/security-settings.ts";
 export * from "./services/setup.ts";
 export * from "./services/sign-in-methods.ts";
@@ -115,6 +119,7 @@ export type ManagementServices = {
   readonly functionRuntime: FunctionRuntimeService;
   readonly function: FunctionService;
   readonly functionBuild: FunctionBuildService;
+  readonly functionDeployment: FunctionDeploymentService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
   readonly oauthProvider: OauthProviderService;
@@ -123,6 +128,7 @@ export type ManagementServices = {
   readonly realtimeInspector: RealtimeInspectorService;
   readonly roomRule: RoomRuleService;
   readonly realtimeStats: RealtimeStatsService;
+  readonly secret: SecretService;
   readonly setup: SetupService;
   readonly signingKey: SigningKeyService;
   readonly bucket: BucketService;
@@ -161,6 +167,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     functionRuntime: new FunctionRuntimeService(transport),
     function: new FunctionService(transport),
     functionBuild: new FunctionBuildService(transport),
+    functionDeployment: new FunctionDeploymentService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),
     oauthProvider: new OauthProviderService(transport),
@@ -169,6 +176,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     realtimeInspector: new RealtimeInspectorService(transport),
     roomRule: new RoomRuleService(transport),
     realtimeStats: new RealtimeStatsService(transport),
+    secret: new SecretService(transport),
     setup: new SetupService(transport),
     signingKey: new SigningKeyService(transport),
     bucket: new BucketService(transport),

@@ -8,8 +8,9 @@ namespace Orvano.Cli.Commands.Functions;
 
 /// <summary>
 /// <c>orvano functions create|list|delete|build</c> and <c>orvano functions builds list|logs|cancel</c> (spec 0055,
-/// AC-15): the functions of the project in use, their builds and build logs. The server decides who may do what; an
-/// agent token runs every command but <c>delete</c>.
+/// AC-15), and <c>update</c>, <c>deploy</c>, <c>deployments list|activate|delete</c> and <c>rollback</c> (spec 0060,
+/// AC-14): the functions of the project in use, their builds, build logs and deployments. The server decides who may do
+/// what; an agent token runs every command but the two deletes.
 /// </summary>
 internal static class FunctionCommands
 {
@@ -26,6 +27,8 @@ internal static class FunctionCommands
     private static Argument<string> Name() => new("name") { Description = "The function's name: lowercase letters, digits and hyphens." };
 
     private static Argument<string> BuildArgument() => new("build") { Description = "The build's ID (bld_...)." };
+
+    private static Argument<string> DeploymentArgument() => new("deployment") { Description = "The deployment's ID (dpl_...)." };
 
     private static Option<string?> DirOption(string description) => new("--dir") { Description = description };
 
@@ -71,7 +74,52 @@ internal static class FunctionCommands
         cancel.SetAction(Cli.Action(host, (context, parse, ct) => CancelAsync(context, parse.GetValue(cancelName)!, parse.GetValue(cancelBuild)!, ct)));
 
         var builds = new Command("builds", "A function's builds and their logs.") { buildsList, logs, cancel };
-        return new Command("functions", "Functions of the project in use: create, build and delete them.") { create, list, delete, build, builds };
+
+        var updateName = Name();
+        var updateRuntime = new Option<string?>("--runtime") { Description = "The runtime the next build uses: node22, dart3 or dotnet10." };
+        var updateTimeout = new Option<int?>("--timeout") { Description = "Seconds a call may run before it ends timeout: 1 to 300 (the instance may allow less)." };
+        var updateMemory = new Option<int?>("--memory") { Description = "Megabytes of memory per call: 128 to 1024 (the instance may allow less)." };
+        var updateConcurrency = new Option<int?>("--concurrency") { Description = "Calls that may run at once: 1 to 10 (the instance may allow less)." };
+        var update = new Command("update", "Change a function's runtime or run limits.") { updateName, updateRuntime, updateTimeout, updateMemory, updateConcurrency };
+        update.SetAction(Cli.Action(host, (context, parse, ct) => UpdateAsync(context, parse.GetValue(updateName)!, parse.GetValue(updateRuntime),
+            parse.GetValue(updateTimeout), parse.GetValue(updateMemory), parse.GetValue(updateConcurrency), ct)));
+
+        var deployName = Name();
+        var deployDir = DirOption("The function's folder. Default ./<name>.");
+        var deployNoWait = new Option<bool>("--no-wait") { Description = "Print the build's ID once it is queued instead of following its log." };
+        var deploy = new Command("deploy",
+            "Zip the function's folder, build it and make it live when the build succeeds. Exit 0 when its deployment is active, 1 otherwise.")
+        {
+            deployName, deployDir, deployNoWait,
+        };
+        deploy.SetAction(Cli.Action(host, (context, parse, ct) => DeployAsync(context, parse.GetValue(deployName)!, parse.GetValue(deployDir),
+            parse.GetValue(deployNoWait), ct)));
+
+        var deploymentsListName = Name();
+        var deploymentsList = new Command("list", "List a function's deployments, newest first.") { deploymentsListName };
+        deploymentsList.SetAction(Cli.Action(host, (context, parse, ct) => DeploymentsListAsync(context, parse.GetValue(deploymentsListName)!, ct)));
+
+        var activateName = Name();
+        var activateDeployment = DeploymentArgument();
+        var activate = new Command("activate", "Make a deployment the function's active one: its next call runs it, with no rebuild.") { activateName, activateDeployment };
+        activate.SetAction(Cli.Action(host, (context, parse, ct) => ActivateAsync(context, parse.GetValue(activateName)!, parse.GetValue(activateDeployment)!, ct)));
+
+        var deploymentDeleteName = Name();
+        var deploymentDeleteId = DeploymentArgument();
+        var deploymentDelete = new Command("delete", "Delete an inactive deployment with its build, log and image.") { deploymentDeleteName, deploymentDeleteId };
+        deploymentDelete.SetAction(Cli.Action(host, (context, parse, ct) => DeploymentDeleteAsync(context, parse.GetValue(deploymentDeleteName)!,
+            parse.GetValue(deploymentDeleteId)!, ct)));
+
+        var deployments = new Command("deployments", "A function's deployments: list, activate and delete them.") { deploymentsList, activate, deploymentDelete };
+
+        var rollbackName = Name();
+        var rollback = new Command("rollback", "Activate the newest deployment made before the active one.") { rollbackName };
+        rollback.SetAction(Cli.Action(host, (context, parse, ct) => RollbackAsync(context, parse.GetValue(rollbackName)!, ct)));
+
+        return new Command("functions", "Functions of the project in use: create, build, deploy and delete them.")
+        {
+            create, list, update, delete, build, deploy, builds, deployments, rollback,
+        };
     }
 
     private sealed record Session(ApiClient Api, ProjectRef Project);
@@ -236,12 +284,32 @@ internal static class FunctionCommands
         var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
         using var api = session.Api;
         var project = session.Project;
+        var (build, source) = await UploadAsync(context, api, project, name, dir, deploy: false, cancellationToken).ConfigureAwait(false);
+        using var _ = source;
+        if (context.DryRun || noWait)
+        {
+            ReportBuild(context, project, build, source);
+            return;
+        }
+
+        var final = await FollowBuildAsync(context, api, project, name, build, cancellationToken).ConfigureAwait(false);
+        ReportBuild(context, project, final, source);
+        if (final.Status != "succeeded")
+        {
+            throw CliErrors.BuildFailed(final.Id, final.Status, final.Failure?.Reason, final.Failure?.ExitCode);
+        }
+    }
+
+    /// <summary>Packs the folder and uploads it as a new build, with <c>deploy=true</c> when deploying. The caller disposes the pack.</summary>
+    private static async Task<(BuildBody? Build, PackedSource Source)> UploadAsync(CliContext context, ApiClient api, ProjectRef project, string name, string? dir,
+        bool deploy, CancellationToken cancellationToken)
+    {
         FunctionBody? function = null;
         await DbCommands.InProjectAsync(project, async () =>
             function = await api.GetAsync(FunctionPath(name), CliJsonContext.Default.FunctionBody, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false))
             .ConfigureAwait(false);
 
-        using var source = await SourceZip.PackAsync(Resolve(context, dir, name), function!.Runtime, cancellationToken).ConfigureAwait(false);
+        var source = await SourceZip.PackAsync(Resolve(context, dir, name), function!.Runtime, cancellationToken).ConfigureAwait(false);
         foreach (var link in source.Skipped)
         {
             context.Output.Notice($"Skipped {link}: symbolic links and special files are not uploaded.");
@@ -254,34 +322,39 @@ internal static class FunctionCommands
             return new MultipartFormDataContent { { file, "source", "source.zip" } };
         }
 
-        var path = $"{FunctionPath(name)}/builds";
+        var path = $"{FunctionPath(name)}/builds{(deploy ? "?deploy=true" : "")}";
         var options = DbCommands.InProject(project) with { Timeout = UploadTimeout };
         BuildBody? build = null;
-        await DbCommands.InProjectAsync(project, async () =>
+        try
         {
-            build = context.DryRun
-                ? await api.DryRunContentAsync(HttpMethod.Post, path, Content, CliJsonContext.Default.BuildBody, options, cancellationToken).ConfigureAwait(false)
-                : await api.SendContentAsync(HttpMethod.Post, path, Content, CliJsonContext.Default.BuildBody, options, cancellationToken).ConfigureAwait(false);
-        }).ConfigureAwait(false);
-
-        if (context.DryRun || noWait)
+            await DbCommands.InProjectAsync(project, async () =>
+            {
+                build = context.DryRun
+                    ? await api.DryRunContentAsync(HttpMethod.Post, path, Content, CliJsonContext.Default.BuildBody, options, cancellationToken).ConfigureAwait(false)
+                    : await api.SendContentAsync(HttpMethod.Post, path, Content, CliJsonContext.Default.BuildBody, options, cancellationToken).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        catch
         {
-            ReportBuild(context, project, build, source);
-            return;
+            source.Dispose();
+            throw;
         }
 
+        return (build, source);
+    }
+
+    /// <summary>Follows a queued build's log to its end and answers the build as it ended.</summary>
+    private static async Task<BuildBody> FollowBuildAsync(CliContext context, ApiClient api, ProjectRef project, string name, BuildBody? build,
+        CancellationToken cancellationToken)
+    {
         if (build is null)
         {
             throw CliErrors.Unexpected("The server answered no build.");
         }
+
         context.Output.Notice($"Building {name} ({build.Id}) on {build.Runtime}.");
         await FollowAsync(api, project, name, build.Id, follow: true, line => context.Output.Notice(Show(line)), cancellationToken).ConfigureAwait(false);
-        var final = await api.GetAsync(BuildPath(name, build.Id), CliJsonContext.Default.BuildBody, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false);
-        ReportBuild(context, project, final, source);
-        if (final.Status != "succeeded")
-        {
-            throw CliErrors.BuildFailed(final.Id, final.Status, final.Failure?.Reason, final.Failure?.ExitCode);
-        }
+        return await api.GetAsync(BuildPath(name, build.Id), CliJsonContext.Default.BuildBody, cancellationToken, DbCommands.InProject(project)).ConfigureAwait(false);
     }
 
     private static void ReportBuild(CliContext context, ProjectRef project, BuildBody? build, PackedSource source)
@@ -307,6 +380,222 @@ internal static class FunctionCommands
             }
         });
     }
+
+    // ---- functions update ------------------------------------------------------------------------------------------
+
+    private static async Task UpdateAsync(CliContext context, string name, string? runtime, int? timeoutSeconds, int? memoryMb, int? concurrency,
+        CancellationToken cancellationToken)
+    {
+        if (runtime is null && timeoutSeconds is null && memoryMb is null && concurrency is null)
+        {
+            throw CliErrors.Usage("Nothing to change.", "Pass --runtime, --timeout, --memory or --concurrency.");
+        }
+
+        if (timeoutSeconds is < 1 or > 300)
+        {
+            throw CliErrors.InputInvalid("--timeout is from 1 to 300 seconds.", "Pass a whole number of seconds.");
+        }
+
+        var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
+        using var api = session.Api;
+        var project = session.Project;
+        var request = new UpdateFunctionRequest(runtime, timeoutSeconds * 1000, memoryMb, concurrency);
+        FunctionBody? function = null;
+        await DbCommands.InProjectAsync(project, async () =>
+        {
+            function = context.DryRun
+                ? await api.DryRunAsync(HttpMethod.Patch, FunctionPath(name), request, CliJsonContext.Default.UpdateFunctionRequest, CliJsonContext.Default.FunctionBody,
+                    DbCommands.InProject(project), cancellationToken).ConfigureAwait(false)
+                : await api.CallAsync(HttpMethod.Patch, FunctionPath(name), request, CliJsonContext.Default.UpdateFunctionRequest, CliJsonContext.Default.FunctionBody,
+                    DbCommands.InProject(project), cancellationToken).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+
+        context.Output.Result(new FunctionUpdateResult(context.DryRun ? true : null, project, function), CliJsonContext.Default.FunctionUpdateResult, output =>
+        {
+            if (context.DryRun || function is null)
+            {
+                output.WriteLine($"Dry run: the server would update the function {name}. Nothing was changed.");
+                return;
+            }
+
+            output.WriteLine($"Updated {function.Name}: {function.Runtime}, timeout {function.TimeoutMs / 1000.0:0.###} s, {function.MemoryMb} MB, "
+                + $"concurrency {function.Concurrency}.");
+        });
+    }
+
+    // ---- functions deploy ------------------------------------------------------------------------------------------
+
+    private static async Task DeployAsync(CliContext context, string name, string? dir, bool noWait, CancellationToken cancellationToken)
+    {
+        var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
+        using var api = session.Api;
+        var project = session.Project;
+        var (build, source) = await UploadAsync(context, api, project, name, dir, deploy: true, cancellationToken).ConfigureAwait(false);
+        using var _ = source;
+        if (context.DryRun || noWait)
+        {
+            ReportDeploy(context, project, build, null, source);
+            return;
+        }
+
+        var final = await FollowBuildAsync(context, api, project, name, build, cancellationToken).ConfigureAwait(false);
+        DeploymentBody? deployment = null;
+        if (final.DeploymentId is { } id)
+        {
+            deployment = await api.GetAsync($"{DeploymentsPath(name)}/{Uri.EscapeDataString(id)}", CliJsonContext.Default.DeploymentBody, cancellationToken,
+                DbCommands.InProject(project)).ConfigureAwait(false);
+        }
+
+        ReportDeploy(context, project, final, deployment, source);
+        if (final.Status != "succeeded")
+        {
+            throw CliErrors.BuildFailed(final.Id, final.Status, final.Failure?.Reason, final.Failure?.ExitCode);
+        }
+
+        if (deployment is not { Active: true })
+        {
+            throw CliErrors.DeployNotActive(final.Id, deployment?.Id);
+        }
+    }
+
+    private static void ReportDeploy(CliContext context, ProjectRef project, BuildBody? build, DeploymentBody? deployment, PackedSource source)
+    {
+        var result = new DeployResult(context.DryRun ? true : null, project, build, deployment, source.Files, source.Skipped, source.Bytes);
+        context.Output.Result(result, CliJsonContext.Default.DeployResult, output =>
+        {
+            if (context.DryRun)
+            {
+                output.WriteLine($"Dry run: the server would build and deploy {source.Files.Count} files ({Size(source.Bytes)} zipped). Nothing was built.");
+            }
+            else if (build is null)
+            {
+                output.WriteLine("The server answered no build.");
+            }
+            else if (build.Status is "queued" or "building")
+            {
+                output.WriteLine(build.Id);
+            }
+            else if (deployment is not null)
+            {
+                output.WriteLine($"Build {build.Id} {build.Status}; deployment {deployment.Id} is {(deployment.Active ? "active" : "not active")}.");
+            }
+            else
+            {
+                output.WriteLine($"Build {build.Id} {build.Status}.");
+            }
+        });
+    }
+
+    // ---- functions deployments -------------------------------------------------------------------------------------
+
+    private static string DeploymentsPath(string name) => $"{FunctionPath(name)}/deployments";
+
+    private static async Task<List<DeploymentBody>> AllDeploymentsAsync(ApiClient api, ProjectRef project, string name, CancellationToken cancellationToken)
+    {
+        var all = new List<DeploymentBody>();
+        await DbCommands.InProjectAsync(project, async () =>
+        {
+            string? cursor = null;
+            do
+            {
+                var page = await api.GetAsync($"{DeploymentsPath(name)}?limit=200{Cursor(cursor)}", CliJsonContext.Default.DeploymentPage, cancellationToken,
+                    DbCommands.InProject(project)).ConfigureAwait(false);
+                all.AddRange(page.Data);
+                cursor = page.NextCursor;
+            }
+            while (cursor is not null);
+        }).ConfigureAwait(false);
+        return all;
+    }
+
+    private static async Task DeploymentsListAsync(CliContext context, string name, CancellationToken cancellationToken)
+    {
+        var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
+        using var api = session.Api;
+        var project = session.Project;
+        var all = await AllDeploymentsAsync(api, project, name, cancellationToken).ConfigureAwait(false);
+        context.Output.Result(new DeploymentListResult(project, name, all), CliJsonContext.Default.DeploymentListResult, output =>
+        {
+            if (all.Count == 0)
+            {
+                output.WriteLine($"{name} has no deployments. Make one with orvano functions deploy {name}.");
+                return;
+            }
+
+            output.WriteLine("DEPLOYMENT	ACTIVE	BUILD	RUNTIME	CREATED");
+            foreach (var deployment in all)
+            {
+                output.WriteLine(string.Join('\t', deployment.Id, deployment.Active ? "yes" : "-", deployment.BuildId, deployment.Runtime,
+                    deployment.CreatedAt.ToString("u", CultureInfo.InvariantCulture)));
+            }
+        });
+    }
+
+    private static async Task ActivateAsync(CliContext context, string name, string deployment, CancellationToken cancellationToken)
+    {
+        var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
+        using var api = session.Api;
+        var project = session.Project;
+        var active = await ActivateOnServerAsync(context, api, project, name, deployment, cancellationToken).ConfigureAwait(false);
+        ReportActivated(context, project, name, deployment, active, rollback: false);
+    }
+
+    private static async Task<DeploymentBody?> ActivateOnServerAsync(CliContext context, ApiClient api, ProjectRef project, string name, string deployment,
+        CancellationToken cancellationToken)
+    {
+        var path = $"{DeploymentsPath(name)}/{Uri.EscapeDataString(deployment)}/activate";
+        DeploymentBody? active = null;
+        await DbCommands.InProjectAsync(project, async () =>
+        {
+            active = context.DryRun
+                ? await api.DryRunAsync<object, DeploymentBody>(HttpMethod.Post, path, null, null, CliJsonContext.Default.DeploymentBody, DbCommands.InProject(project),
+                    cancellationToken).ConfigureAwait(false)
+                : await api.CallAsync<object, DeploymentBody>(HttpMethod.Post, path, null, null, CliJsonContext.Default.DeploymentBody, DbCommands.InProject(project),
+                    cancellationToken).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        return active;
+    }
+
+    private static void ReportActivated(CliContext context, ProjectRef project, string name, string deployment, DeploymentBody? active, bool rollback) =>
+        context.Output.Result(new DeploymentResult(context.DryRun ? true : null, project, name, active), CliJsonContext.Default.DeploymentResult, output =>
+            output.WriteLine(context.DryRun
+                ? $"Dry run: the server would make {deployment} the active deployment of {name}. Nothing was changed."
+                : $"{(rollback ? "Rolled back" : "Activated")}: {name} now runs {deployment} (build {active?.BuildId})."));
+
+    private static async Task DeploymentDeleteAsync(CliContext context, string name, string deployment, CancellationToken cancellationToken)
+    {
+        if (context.ResolveCredential(context.ResolveInstance()).IsAgent)
+        {
+            throw CliErrors.AgentTokenNotAllowed("functions deployments delete");
+        }
+
+        var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
+        using var api = session.Api;
+        var project = session.Project;
+        await DbCommands.InProjectAsync(project, () => api.DeleteAsync($"{DeploymentsPath(name)}/{Uri.EscapeDataString(deployment)}",
+            DbCommands.InProject(project) with { DryRun = context.DryRun }, cancellationToken)).ConfigureAwait(false);
+        context.Output.Result(new DeploymentDeleteResult(context.DryRun ? true : null, project, name, deployment, !context.DryRun),
+            CliJsonContext.Default.DeploymentDeleteResult, output => output.WriteLine(context.DryRun
+                ? $"Dry run: the server would delete the deployment {deployment} with its build, log and image. Nothing was deleted."
+                : $"Deleted the deployment {deployment}."));
+    }
+
+    private static async Task RollbackAsync(CliContext context, string name, CancellationToken cancellationToken)
+    {
+        var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
+        using var api = session.Api;
+        var project = session.Project;
+        var all = await AllDeploymentsAsync(api, project, name, cancellationToken).ConfigureAwait(false);
+        var active = all.FirstOrDefault(d => d.Active) ?? throw CliErrors.NothingToRollBack(name, noneActive: true);
+        var target = RollbackTarget(all, active) ?? throw CliErrors.NothingToRollBack(name, noneActive: false);
+        var activated = await ActivateOnServerAsync(context, api, project, name, target.Id, cancellationToken).ConfigureAwait(false);
+        ReportActivated(context, project, name, target.Id, activated, rollback: true);
+    }
+
+    /// <summary>The newest deployment created before the active one: by <c>created_at</c>, then ID (spec 0060, "Value sourcing").</summary>
+    internal static DeploymentBody? RollbackTarget(IReadOnlyList<DeploymentBody> all, DeploymentBody active) =>
+        all.Where(d => d.CreatedAt < active.CreatedAt || (d.CreatedAt == active.CreatedAt && string.CompareOrdinal(d.Id, active.Id) < 0))
+            .OrderByDescending(d => d.CreatedAt).ThenByDescending(d => d.Id, StringComparer.Ordinal).FirstOrDefault();
 
     // ---- functions builds ------------------------------------------------------------------------------------------
 

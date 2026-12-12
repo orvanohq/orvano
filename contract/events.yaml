@@ -939,7 +939,7 @@ events:
       additionalProperties: false
   - type: "function.created"
     summary: "A function was created"
-    description: "Sent when a developer or an agent creates a function, with its name and runtime. It has no build yet."
+    description: "Sent when a developer or an agent creates a function, with its name, runtime and limits. It has no build yet."
     resource: null
     payload:
       type: "object"
@@ -951,14 +951,23 @@ events:
           type: "string"
         runtime:
           type: "string"
+        timeout_ms:
+          type: "integer"
+        memory_mb:
+          type: "integer"
+        concurrency:
+          type: "integer"
       required:
         - "function_id"
         - "name"
         - "runtime"
+        - "timeout_ms"
+        - "memory_mb"
+        - "concurrency"
       additionalProperties: false
   - type: "function.deleted"
     summary: "A function was deleted"
-    description: "Sent when a function is deleted with every build, log and image it had. The builds send no events of their own; builds_deleted and builds_active count them."
+    description: "Sent when a function is deleted with every deployment, build, log and image it had. The builds and deployments send no events of their own; builds_deleted, builds_active and deployments_deleted count them."
     resource: null
     payload:
       type: "object"
@@ -974,16 +983,28 @@ events:
           type: "integer"
         builds_active:
           type: "integer"
+        timeout_ms:
+          type: "integer"
+        memory_mb:
+          type: "integer"
+        concurrency:
+          type: "integer"
+        deployments_deleted:
+          type: "integer"
       required:
         - "function_id"
         - "name"
         - "runtime"
         - "builds_deleted"
         - "builds_active"
+        - "timeout_ms"
+        - "memory_mb"
+        - "concurrency"
+        - "deployments_deleted"
       additionalProperties: false
   - type: "function.updated"
-    summary: "A function's runtime changed"
-    description: "Sent when a function's runtime changes. The next build uses it; images already built keep theirs."
+    summary: "A function's runtime or limits changed"
+    description: "Sent when a function's runtime, timeout, memory or concurrency changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits."
     resource: null
     payload:
       type: "object"
@@ -995,10 +1016,19 @@ events:
           type: "string"
         runtime:
           type: "string"
+        timeout_ms:
+          type: "integer"
+        memory_mb:
+          type: "integer"
+        concurrency:
+          type: "integer"
       required:
         - "function_id"
         - "name"
         - "runtime"
+        - "timeout_ms"
+        - "memory_mb"
+        - "concurrency"
       additionalProperties: false
   - type: "function_build.canceled"
     summary: "A function build was canceled"
@@ -1033,6 +1063,8 @@ events:
           type:
             - "integer"
             - "null"
+        deploy:
+          type: "boolean"
       required:
         - "build_id"
         - "function_id"
@@ -1043,6 +1075,7 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "deploy"
       additionalProperties: false
   - type: "function_build.created"
     summary: "A function build was queued"
@@ -1077,6 +1110,8 @@ events:
           type:
             - "integer"
             - "null"
+        deploy:
+          type: "boolean"
       required:
         - "build_id"
         - "function_id"
@@ -1087,6 +1122,7 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "deploy"
       additionalProperties: false
   - type: "function_build.deleted"
     summary: "A function build was deleted"
@@ -1121,6 +1157,8 @@ events:
           type:
             - "integer"
             - "null"
+        deploy:
+          type: "boolean"
       required:
         - "build_id"
         - "function_id"
@@ -1131,6 +1169,7 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "deploy"
       additionalProperties: false
   - type: "function_build.failed"
     summary: "A function build failed"
@@ -1165,6 +1204,8 @@ events:
           type:
             - "integer"
             - "null"
+        deploy:
+          type: "boolean"
       required:
         - "build_id"
         - "function_id"
@@ -1175,6 +1216,7 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "deploy"
       additionalProperties: false
   - type: "function_build.started"
     summary: "A function build started"
@@ -1209,6 +1251,8 @@ events:
           type:
             - "integer"
             - "null"
+        deploy:
+          type: "boolean"
       required:
         - "build_id"
         - "function_id"
@@ -1219,6 +1263,7 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "deploy"
       additionalProperties: false
   - type: "function_build.succeeded"
     summary: "A function build succeeded"
@@ -1253,6 +1298,8 @@ events:
           type:
             - "integer"
             - "null"
+        deploy:
+          type: "boolean"
       required:
         - "build_id"
         - "function_id"
@@ -1263,6 +1310,97 @@ events:
         - "failure_reason"
         - "exit_code"
         - "duration_ms"
+        - "deploy"
+      additionalProperties: false
+  - type: "function_deployment.activated"
+    summary: "A function deployment became active"
+    description: "Sent when a deployment becomes the one its function's calls run: a rollback, a deployment made active by hand, or a build started with deploy that succeeded. The next call runs it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        deployment_id:
+          type: "string"
+          pattern: "^dpl_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        previous_deployment_id:
+          type:
+            - "string"
+            - "null"
+          pattern: "^dpl_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "deployment_id"
+        - "function_id"
+        - "function"
+        - "build_id"
+        - "previous_deployment_id"
+      additionalProperties: false
+  - type: "function_deployment.created"
+    summary: "A function deployment was made"
+    description: "Sent when a succeeded build becomes a deployment of its function, by hand or when a build started with deploy succeeds. active says whether its function's calls run it now."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        deployment_id:
+          type: "string"
+          pattern: "^dpl_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        runtime:
+          type: "string"
+        active:
+          type: "boolean"
+      required:
+        - "deployment_id"
+        - "function_id"
+        - "function"
+        - "build_id"
+        - "runtime"
+        - "active"
+      additionalProperties: false
+  - type: "function_deployment.deleted"
+    summary: "A function deployment was deleted"
+    description: "Sent when an inactive deployment is deleted with its build, whose function_build.deleted follows in the same change; its image is removed."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        deployment_id:
+          type: "string"
+          pattern: "^dpl_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        build_id:
+          type: "string"
+          pattern: "^bld_[0-9a-hjkmnp-tv-z]{26}$"
+        runtime:
+          type: "string"
+        active:
+          type: "boolean"
+      required:
+        - "deployment_id"
+        - "function_id"
+        - "function"
+        - "build_id"
+        - "runtime"
+        - "active"
       additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"
@@ -1848,6 +1986,42 @@ events:
         - "prefix"
         - "join"
         - "send"
+      additionalProperties: false
+  - type: "secret.created"
+    summary: "A project secret was created"
+    description: "Sent when a project secret is set for a name the project did not have. Carries the name only; the next function call gets it as an environment variable."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+      required:
+        - "name"
+      additionalProperties: false
+  - type: "secret.deleted"
+    summary: "A project secret was deleted"
+    description: "Sent when a project secret is deleted. The next function call no longer gets it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+      required:
+        - "name"
+      additionalProperties: false
+  - type: "secret.updated"
+    summary: "A project secret's value changed"
+    description: "Sent when an existing project secret is set again. Carries the name only, never the value; the next function call gets the new value."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+      required:
+        - "name"
       additionalProperties: false
   - type: "security_settings.updated"
     summary: "A project's auth security settings changed"
