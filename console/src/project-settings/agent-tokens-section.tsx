@@ -26,6 +26,11 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { formatDate } from "@/members/members";
 import { LoadFailed, MembersLoading } from "@/members/members-table";
 
@@ -136,6 +141,7 @@ export function AgentTokensSection({ project }: { project: string }) {
                   <TableHead scope="col">Token</TableHead>
                   <TableHead scope="col">Scopes</TableHead>
                   <TableHead scope="col">Issued by</TableHead>
+                  <TableHead scope="col">Source</TableHead>
                   <TableHead scope="col">Created</TableHead>
                   <TableHead scope="col">Last used</TableHead>
                   <TableHead scope="col">Expires</TableHead>
@@ -278,6 +284,9 @@ function TokenRow({
         {token.issued_by.name ?? "A removed account"}
       </TableCell>
       <TableCell className="text-ink-muted">
+        <TokenSource token={token} />
+      </TableCell>
+      <TableCell className="text-ink-muted">
         {formatDate(token.created_at)}
       </TableCell>
       <TableCell className="text-ink-muted">
@@ -311,5 +320,40 @@ function TokenRow({
         </TableCell>
       )}
     </TableRow>
+  );
+}
+
+/**
+ * Where a token came from (spec 0063, AC-23): "Console or CLI" for one a person issued, "OAuth: <client name>" for
+ * one an MCP client got by signing in, with its `client_id` in a tooltip on a focusable trigger, and a note when the
+ * client row is gone. The name is the app's own: plain text.
+ */
+function TokenSource({ token }: { token: AgentToken }) {
+  const client = token.oauth_client;
+  if (client === null) {
+    return <>Console or CLI</>;
+  }
+  const label = client.name ?? "a removed client";
+  const clientId = client.client_id ?? client.id;
+  return (
+    <span className="flex flex-col gap-0.5">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={`OAuth: ${label}, client ID ${clientId}`}
+            className="w-fit cursor-default rounded-sm text-left break-words focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            OAuth: {label}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-80 font-mono break-all">
+          {clientId}
+        </TooltipContent>
+      </Tooltip>
+      {client.name === null && (
+        <span className="text-small text-ink-muted">Client removed</span>
+      )}
+    </span>
   );
 }

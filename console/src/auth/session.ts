@@ -29,6 +29,12 @@ export const projectsRoute = "/";
  * whatever its access, so the gate never swaps it for "finishing setup" or "no access".
  */
 export const deviceRoute = "/device/";
+/**
+ * The agent sign in consent page (spec 0063, AC-22): like the CLI approval page it needs a session but is shown
+ * whatever its access (a viewer or an account with no membership may only deny). With an `#error=` fragment it shows
+ * only that error, so the gate lets it through signed out.
+ */
+export const authorizeRoute = "/authorize/";
 
 export const basePath = "/console";
 
@@ -65,6 +71,9 @@ export function normalisePath(pathname: string): string {
  */
 export function isOpenPath(pathname: string): boolean {
   const path = normalisePath(pathname);
+  if (isAuthorizePath(pathname) && authorizeError() !== null) {
+    return true;
+  }
   return [
     inviteRoute,
     forgotPasswordRoute,
@@ -74,7 +83,20 @@ export function isOpenPath(pathname: string): boolean {
 }
 
 export function isDevicePath(pathname: string): boolean {
-  return normalisePath(pathname) === normalisePath(deviceRoute);
+  const path = normalisePath(pathname);
+  return path === normalisePath(deviceRoute) || isAuthorizePath(pathname);
+}
+
+export function isAuthorizePath(pathname: string): boolean {
+  return normalisePath(pathname) === normalisePath(authorizeRoute);
+}
+
+/** The error code in the consent page's `#error=` fragment, or `null`. */
+export function authorizeError(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return new URLSearchParams(window.location.hash.slice(1)).get("error");
 }
 
 export function isEntryPath(pathname: string): boolean {

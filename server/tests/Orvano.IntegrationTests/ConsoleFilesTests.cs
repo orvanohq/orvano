@@ -141,6 +141,8 @@ public sealed class ConsoleFilesTests : IDisposable
     [InlineData("/console/", "text/html", IndexHtml)]
     [InlineData("/console/members/", "text/html", MembersHtml)]
     [InlineData("/console/project/database/?project=prj_x", "text/html", IndexHtml)]
+    // Spec 0063, AC-22: the agent consent page may never sit in a frame (clickjacking an Allow click).
+    [InlineData("/console/authorize/", "text/html", IndexHtml)]
     [InlineData("/console/index.txt", "text/plain", "route data")]
     public async Task Pages_and_files_are_served_with_no_cache(string path, string mediaType, string body)
     {
@@ -219,6 +221,7 @@ public sealed class ConsoleFilesTests : IDisposable
         Write("404.html", NotFoundHtml);
         Write("members/index.html", MembersHtml);
         Write("project/database/index.html", IndexHtml);
+        Write("authorize/index.html", IndexHtml);
         Write("_next/static/app.js", "console.log(1);");
     }
 

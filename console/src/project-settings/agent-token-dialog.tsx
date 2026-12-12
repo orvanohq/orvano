@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, TriangleAlert } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -15,7 +15,6 @@ import {
 } from "@/auth/form-problems";
 import { TextField } from "@/auth/text-field";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -24,21 +23,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FieldError, FieldGroup } from "@/components/ui/field";
+import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { nameSchema } from "@/projects/projects";
 
 import {
-  adminScope,
-  agentScopes,
-  agentTokensKey,
-  createAgentToken,
-  lifetimeChoices,
-  type AgentScope,
-} from "./agent-tokens";
+  AgentScopeFieldset,
+  DryRunField,
+  LifetimeFieldset,
+} from "./agent-token-fields";
+import { agentScopes, agentTokensKey, createAgentToken } from "./agent-tokens";
 import { ApiKeySecret } from "./api-key-secret";
-import { scopeGroups } from "./api-keys";
 
 const schema = z.object({
   name: nameSchema,
@@ -182,180 +177,25 @@ export function AgentTokenDialog({
               <Controller
                 control={form.control}
                 name="scopes"
-                render={({ field }) => {
-                  const chosen = new Set<AgentScope>(field.value);
-                  const toggle = (scope: AgentScope, on: boolean) => {
-                    const next = new Set(chosen);
-                    if (on) {
-                      next.add(scope);
-                    } else {
-                      next.delete(scope);
-                    }
-                    field.onChange(agentScopes.filter((s) => next.has(s)));
-                  };
-                  return (
-                    <fieldset
-                      className="flex flex-col gap-2"
-                      aria-describedby={`${id}-scopes-help ${id}-scopes-error`}
-                      aria-invalid={errors.scopes ? true : undefined}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <legend className="text-small font-medium text-ink">
-                          Scopes
-                        </legend>
-                        <span className="flex gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              field.onChange(
-                                agentScopes.filter(
-                                  (s) =>
-                                    s !== adminScope || chosen.has(adminScope),
-                                ),
-                              )
-                            }
-                          >
-                            Select all
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => field.onChange([])}
-                          >
-                            Clear
-                          </Button>
-                        </span>
-                      </div>
-                      <p
-                        id={`${id}-scopes-help`}
-                        className="text-small text-ink-muted"
-                      >
-                        Write does not include read. The agent never gets more
-                        than your own role allows.
-                      </p>
-                      <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 gap-y-2 rounded-md border border-border p-3">
-                        {scopeGroups.map((group) => (
-                          <div key={group.service} className="contents">
-                            <span className="text-small text-ink">
-                              {group.service}
-                            </span>
-                            {(["read", "write"] as const).map((kind) => {
-                              // Every service scope is an agent scope too.
-                              const scope = group[kind] as AgentScope;
-                              const box = `${id}-${scope}`;
-                              return (
-                                <span
-                                  key={scope}
-                                  className="flex items-center gap-2"
-                                >
-                                  <Checkbox
-                                    id={box}
-                                    checked={chosen.has(scope)}
-                                    onCheckedChange={(on) =>
-                                      toggle(scope, on === true)
-                                    }
-                                    aria-label={`${group.service} ${kind} (${scope})`}
-                                  />
-                                  <Label
-                                    htmlFor={box}
-                                    className="text-small font-normal text-ink-muted"
-                                  >
-                                    {kind === "read" ? "Read" : "Write"}
-                                  </Label>
-                                </span>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                      <div className="flex items-start gap-2 rounded-md border border-border p-3">
-                        <Checkbox
-                          id={`${id}-${adminScope}`}
-                          checked={chosen.has(adminScope)}
-                          onCheckedChange={(on) =>
-                            toggle(adminScope, on === true)
-                          }
-                          aria-describedby={`${id}-admin-help`}
-                          className="mt-0.5"
-                        />
-                        <div className="flex flex-col gap-0.5">
-                          <Label
-                            htmlFor={`${id}-${adminScope}`}
-                            className="text-small font-medium text-ink"
-                          >
-                            Admin ({adminScope})
-                          </Label>
-                          <p
-                            id={`${id}-admin-help`}
-                            className="flex items-start gap-1 text-small text-ink-muted"
-                          >
-                            <TriangleAlert
-                              aria-hidden="true"
-                              className="mt-0.5 size-4 shrink-0 text-warning"
-                            />
-                            Skips every table permission rule.
-                          </p>
-                        </div>
-                      </div>
-                      <FieldError id={`${id}-scopes-error`}>
-                        {errors.scopes?.message}
-                      </FieldError>
-                    </fieldset>
-                  );
-                }}
+                render={({ field }) => (
+                  <AgentScopeFieldset
+                    id={id}
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={errors.scopes?.message}
+                  />
+                )}
               />
-              <fieldset className="flex flex-col gap-2">
-                <legend className="text-small font-medium text-ink">
-                  Expires after
-                </legend>
-                <div className="flex flex-col gap-2">
-                  {lifetimeChoices.map((choice) => (
-                    <label
-                      key={choice.seconds}
-                      className="flex items-center gap-2 text-small text-ink"
-                    >
-                      <input
-                        type="radio"
-                        value={String(choice.seconds)}
-                        className="size-4 accent-primary"
-                        {...form.register("lifetime")}
-                      />
-                      {choice.label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <LifetimeFieldset register={form.register("lifetime")} />
               <Controller
                 control={form.control}
                 name="dryRunOnly"
                 render={({ field }) => (
-                  <div className="flex items-start gap-2">
-                    <Checkbox
-                      id={`${id}-dry`}
-                      role="switch"
-                      checked={field.value}
-                      onCheckedChange={(on) => field.onChange(on === true)}
-                      aria-describedby={`${id}-dry-help`}
-                      className="mt-0.5"
-                    />
-                    <div className="flex flex-col gap-0.5">
-                      <Label
-                        htmlFor={`${id}-dry`}
-                        className="text-small font-medium text-ink"
-                      >
-                        Dry run only
-                      </Label>
-                      <p
-                        id={`${id}-dry-help`}
-                        className="text-small text-ink-muted"
-                      >
-                        The agent can preview changes but never make them.
-                      </p>
-                    </div>
-                  </div>
+                  <DryRunField
+                    id={id}
+                    checked={field.value}
+                    onChange={field.onChange}
+                  />
                 )}
               />
             </FieldGroup>
