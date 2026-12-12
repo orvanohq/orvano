@@ -234,9 +234,21 @@ internal static class FunctionsTestSupport
         ColumnAsync(owner, "SELECT type FROM core.outbox_events WHERE project_id = $1 AND (type LIKE 'function%' OR type LIKE 'secret.%') ORDER BY seq",
             Cancel, ProjectId.Parse(project, null).Value);
 
-    /// <summary>The function audit rows of a project as <c>action target_type</c>, in time order.</summary>
+    /// <summary>
+    /// The function audit rows of a project as <c>action target_type</c>, in write order. Rows of one transaction share
+    /// <c>occurred_at</c> and the audit table has no insert sequence (its <c>id</c> is not monotonic), so ties take the order
+    /// of their events: relayed ones by <c>core.events.position</c>, then the rest by <c>core.outbox_events.seq</c>, since the
+    /// relay moves events in <c>seq</c> order.
+    /// </summary>
     public static Task<List<string>> FunctionAuditAsync(string owner, string project) =>
-        ColumnAsync(owner, "SELECT action || ' ' || target_type FROM core.audit_events WHERE project_id = $1 AND (action LIKE 'function%' OR action LIKE 'secret.%') ORDER BY occurred_at, id",
+        ColumnAsync(owner, """
+            SELECT a.action || ' ' || a.target_type FROM core.audit_events a
+            WHERE a.project_id = $1 AND (a.action LIKE 'function%' OR a.action LIKE 'secret.%')
+            ORDER BY a.occurred_at,
+              (SELECT min(e.position) FROM core.events e WHERE e.project_id = a.project_id AND e.type = a.action AND e.occurred_at = a.occurred_at) NULLS LAST,
+              (SELECT min(o.seq) FROM core.outbox_events o WHERE o.project_id = a.project_id AND o.type = a.action AND o.occurred_at = a.occurred_at) NULLS LAST,
+              a.id
+            """,
             Cancel, ProjectId.Parse(project, null).Value);
 
     /// <summary>The payloads of a project's events of one type, in order.</summary>
