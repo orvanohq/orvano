@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { CreateWebhookRequest, DryRunResult, ProjectId, RotateWebhookSecretRequest, UpdateWebhookRequest, Webhook, WebhookId, WebhookWithSecret } from "../models.ts";
+import type { CreateWebhookRequest, DryRunResult, ProjectId, RecoverWebhookRequest, RotateWebhookSecretRequest, UpdateWebhookRequest, Webhook, WebhookId, WebhookMessage, WebhookRecover, WebhookWithSecret } from "../models.ts";
 
 /** Query parameters of `webhook.list`. */
 export type WebhookListParams = {
@@ -175,6 +175,34 @@ export class WebhookService {
   }
 
   /**
+   * Send again, oldest first, up to 1,000 of a webhook's failed and canceled messages made in a time range.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `webhook.disabled`, `webhook.not_found`.
+   */
+  recover(
+    webhookId: WebhookId,
+    body: RecoverWebhookRequest,
+    options: WriteOptions & { project: ProjectId },
+  ): Promise<WebhookRecover> {
+    return this.#transport.request<WebhookRecover>(
+      {
+        operation: "webhook.recover",
+        method: "POST",
+        path: `/v1/webhooks/${encodeURIComponent(webhookId)}/recover`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
    * Give a webhook a new signing secret. The old one keeps signing beside it for the grace period. The answer holds the new secret, shown this once.
    *
    * Needs the role developer.
@@ -198,6 +226,32 @@ export class WebhookService {
         idempotent: true,
         dryRun: false,
         secretResponse: true,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Send a webhook a signed test event once, also while it is off. A webhook takes 10 test events an hour.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `webhook.backlog`, `webhook.not_found`, `webhook.test_limit_reached`.
+   */
+  sendTest(
+    webhookId: WebhookId,
+    options: WriteOptions & { project: ProjectId },
+  ): Promise<WebhookMessage> {
+    return this.#transport.request<WebhookMessage>(
+      {
+        operation: "webhook.send_test",
+        method: "POST",
+        path: `/v1/webhooks/${encodeURIComponent(webhookId)}/send_test`,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
       },
       options,
     );
@@ -295,6 +349,34 @@ export class WebhookDryRun {
   }
 
   /**
+   * Send again, oldest first, up to 1,000 of a webhook's failed and canceled messages made in a time range.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `webhook.disabled`, `webhook.not_found`.
+   */
+  recover(
+    webhookId: WebhookId,
+    body: RecoverWebhookRequest,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<WebhookRecover>> {
+    return this.#transport.request<DryRunResult<WebhookRecover>>(
+      {
+        operation: "webhook.recover",
+        method: "POST",
+        path: `/v1/webhooks/${encodeURIComponent(webhookId)}/recover`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
    * Give a webhook a new signing secret. The old one keeps signing beside it for the grace period. The answer holds the new secret, shown this once.
    *
    * Needs the role developer.
@@ -318,6 +400,32 @@ export class WebhookDryRun {
         idempotent: false,
         dryRun: true,
         secretResponse: true,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Send a webhook a signed test event once, also while it is off. A webhook takes 10 test events an hour.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `webhook.backlog`, `webhook.not_found`, `webhook.test_limit_reached`.
+   */
+  sendTest(
+    webhookId: WebhookId,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<WebhookMessage>> {
+    return this.#transport.request<DryRunResult<WebhookMessage>>(
+      {
+        operation: "webhook.send_test",
+        method: "POST",
+        path: `/v1/webhooks/${encodeURIComponent(webhookId)}/send_test`,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
       },
       options,
     );

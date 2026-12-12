@@ -105,7 +105,7 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
         {
             entity.ToTable("account_messages", table =>
             {
-                table.HasCheckConstraint("ck_account_messages_kind", "kind IN ('invitation', 'password_reset')");
+                table.HasCheckConstraint("ck_account_messages_kind", "kind IN ('invitation', 'password_reset', 'webhook_disabled')");
                 table.HasCheckConstraint("ck_account_messages_status", "status IN ('queued', 'sent', 'failed')");
                 table.HasCheckConstraint("ck_account_messages_attempts", "attempts >= 0");
                 table.HasCheckConstraint("ck_account_messages_error", "error IS NULL OR char_length(error) <= 1000");

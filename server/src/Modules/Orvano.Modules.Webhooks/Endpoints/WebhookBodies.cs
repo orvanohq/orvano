@@ -34,7 +34,10 @@ internal sealed class UpdateWebhookRequest
     /// <summary>A new note, at most 200 characters; null or empty clears it.</summary>
     public Optional<string?> Description { get; init; }
 
-    /// <summary>Turns it on or off. While off, events make no messages and pending ones are canceled.</summary>
+    /// <summary>
+    /// Turns it on or off. While off, events make no messages and open ones are canceled; turning it on (or changing
+    /// its URL) starts its health afresh.
+    /// </summary>
     public Optional<bool?> Enabled { get; init; }
 }
 
@@ -52,16 +55,21 @@ internal sealed class RotateWebhookSecretRequest
 /// <summary>The newest message of a webhook.</summary>
 /// <param name="Id">The message; starts with <c>msg_</c>. It is the <c>webhook-id</c> header the receiver saw.</param>
 /// <param name="EventType">The event's type, such as <c>db.row.created</c>.</param>
-/// <param name="Status"><c>pending</c>, <c>succeeded</c>, <c>failed</c> or <c>canceled</c>.</param>
-/// <param name="ResponseStatus">The receiver's status code, when it answered.</param>
-/// <param name="Error">Why it failed or was canceled: <c>address_not_allowed</c>, <c>dns_failed</c>, <c>connect_failed</c>, <c>tls_failed</c>, <c>timeout</c>, <c>redirect</c>, <c>http_status</c>, <c>secret_unavailable</c>, <c>endpoint_disabled</c>, <c>backlog</c> or <c>internal</c>; null otherwise.</param>
+/// <param name="Status"><c>pending</c>, <c>retrying</c>, <c>succeeded</c>, <c>failed</c> or <c>canceled</c>.</param>
+/// <param name="ResponseStatus">The receiver's status code on the latest try, when it answered.</param>
+/// <param name="Error">Why the latest try failed or the message was canceled: <c>address_not_allowed</c>, <c>dns_failed</c>, <c>connect_failed</c>, <c>tls_failed</c>, <c>timeout</c>, <c>redirect</c>, <c>http_status</c>, <c>secret_unavailable</c>, <c>endpoint_disabled</c>, <c>backlog</c> or <c>internal</c>; null otherwise.</param>
 /// <param name="CreatedAt">When the event made it.</param>
-/// <param name="CompletedAt">When it reached its final state, or null while pending.</param>
-internal sealed record WebhookDeliveryBody(WebhookMessageId Id, string EventType, string Status, int? ResponseStatus, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt)
+/// <param name="CompletedAt">When it reached its final state, or null while open.</param>
+/// <param name="AttemptCount">How many tries it has had.</param>
+/// <param name="NextAttemptAt">When its next try is due, or null when it is final.</param>
+internal sealed record WebhookDeliveryBody(
+    WebhookMessageId Id, string EventType, string Status, int? ResponseStatus, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt,
+    int AttemptCount, DateTimeOffset? NextAttemptAt)
 {
     public static WebhookDeliveryBody? From(StoredDelivery? delivery) => delivery is null
         ? null
-        : new(delivery.Id, delivery.EventType, delivery.Status, delivery.ResponseStatus, delivery.Error, delivery.CreatedAt, delivery.CompletedAt);
+        : new(delivery.Id, delivery.EventType, delivery.Status, delivery.ResponseStatus, delivery.Error, delivery.CreatedAt, delivery.CompletedAt,
+            delivery.AttemptCount, delivery.NextAttemptAt);
 }
 
 /// <summary>A webhook endpoint. Never its secret.</summary>
@@ -74,7 +82,9 @@ internal sealed record WebhookDeliveryBody(WebhookMessageId Id, string EventType
 /// <param name="PreviousSecretExpiresAt">Until when the old secret still signs beside the new one, or null when no old secret does.</param>
 /// <param name="CreatedAt">When it was created.</param>
 /// <param name="UpdatedAt">When it last changed.</param>
-/// <param name="LastDelivery">Its newest message, or null when it has none.</param>
+/// <param name="LastDelivery">Its newest message, tests included, or null when it has none.</param>
+/// <param name="DisabledReason"><c>failing</c> when it turned itself off after failing for <c>Webhooks:DisableAfter</c>, else null.</param>
+/// <param name="FailingSince">Since when its tries have failed with no success, or null while it is healthy.</param>
 internal sealed record WebhookBody(
     WebhookId Id,
     string Url,
@@ -85,11 +95,13 @@ internal sealed record WebhookBody(
     DateTimeOffset? PreviousSecretExpiresAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    WebhookDeliveryBody? LastDelivery)
+    WebhookDeliveryBody? LastDelivery,
+    string? DisabledReason,
+    DateTimeOffset? FailingSince)
 {
     public static WebhookBody From(StoredWebhook webhook, StoredDelivery? last, DateTimeOffset now) => new(
         webhook.Id, webhook.Url, webhook.Events, webhook.Description, webhook.Enabled, webhook.SecretRotatedAt, webhook.LivePreviousUntil(now),
-        webhook.CreatedAt, webhook.UpdatedAt, WebhookDeliveryBody.From(last));
+        webhook.CreatedAt, webhook.UpdatedAt, WebhookDeliveryBody.From(last), webhook.DisabledReason, webhook.FailingSince);
 }
 
 /// <summary>A webhook endpoint with its signing secret, shown this once.</summary>
@@ -102,7 +114,9 @@ internal sealed record WebhookBody(
 /// <param name="PreviousSecretExpiresAt">Until when the old secret still signs beside the new one, or null when no old secret does.</param>
 /// <param name="CreatedAt">When it was created.</param>
 /// <param name="UpdatedAt">When it last changed.</param>
-/// <param name="LastDelivery">Its newest message, or null when it has none.</param>
+/// <param name="LastDelivery">Its newest message, tests included, or null when it has none.</param>
+/// <param name="DisabledReason"><c>failing</c> when it turned itself off after failing for <c>Webhooks:DisableAfter</c>, else null.</param>
+/// <param name="FailingSince">Since when its tries have failed with no success, or null while it is healthy.</param>
 /// <param name="Secret">The signing secret, <c>whsec_</c> and the base64 of 32 bytes, shown only in this answer; null in a dry run. Verify each delivery's <c>webhook-signature</c> with it.</param>
 internal sealed record WebhookWithSecretBody(
     WebhookId Id,
@@ -115,11 +129,13 @@ internal sealed record WebhookWithSecretBody(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     WebhookDeliveryBody? LastDelivery,
+    string? DisabledReason,
+    DateTimeOffset? FailingSince,
     string? Secret)
 {
     public static WebhookWithSecretBody From(StoredWebhook webhook, StoredDelivery? last, DateTimeOffset now, string? secret) => new(
         webhook.Id, webhook.Url, webhook.Events, webhook.Description, webhook.Enabled, webhook.SecretRotatedAt, webhook.LivePreviousUntil(now),
-        webhook.CreatedAt, webhook.UpdatedAt, WebhookDeliveryBody.From(last), secret);
+        webhook.CreatedAt, webhook.UpdatedAt, WebhookDeliveryBody.From(last), webhook.DisabledReason, webhook.FailingSince, secret);
 }
 
 /// <summary>An event type a webhook can receive.</summary>

@@ -81,7 +81,7 @@ public sealed class McpUnitTests
     {
         var tools = McpTools.FromContract(Committed());
         Assert.Equal(["apply_migration", "create_bucket", "create_room_rule", "delete_room_rule", "describe_schema", "generate_types", "get_project_overview", "get_realtime_stats", "insert_rows", "list_buckets",
-            "list_files", "list_room_rules", "list_webhooks", "plan_migration", "query_rows", "set_table_permissions", "update_room_rule"],
+            "list_files", "list_room_rules", "list_webhook_messages", "list_webhooks", "plan_migration", "query_rows", "replay_webhook_message", "send_test_webhook", "set_table_permissions", "update_room_rule"],
             tools.Select(t => t.Name));
         foreach (var tool in tools)
         {

@@ -1,12 +1,14 @@
 using Orvano.Contracts;
+using Orvano.Modules.Email.AuthEmails;
 using Orvano.Modules.Email.Messages;
 using Orvano.Modules.Email.Templates;
 
 namespace Orvano.Modules.Email.AccountEmails;
 
 /// <summary>
-/// The two built in account emails (spec 0024, "Templates"): fixed, English, rendered with spec 0017's
-/// <see cref="TemplateRenderer"/> and <see cref="ExpiresIn"/> rules in the same plain table layout as the auth emails.
+/// The built in account emails (spec 0024, "Templates"; spec 0058 adds the webhook notice): fixed, English, rendered
+/// with spec 0017's <see cref="TemplateRenderer"/> and <see cref="ExpiresIn"/> rules in the same plain table layout as
+/// the auth emails.
 /// </summary>
 internal static class AccountTemplates
 {
@@ -20,6 +22,7 @@ internal static class AccountTemplates
     /// <param name="inviterName">Who invited, or <see langword="null"/>.</param>
     /// <param name="role">The invited role's wire name, for an invitation.</param>
     /// <param name="expiresInMinutes">The link's remaining life in whole minutes.</param>
+    /// <param name="webhook">What a webhook notice names.</param>
     public static RenderedEmail Render(
         AccountEmailKind kind,
         string to,
@@ -27,7 +30,8 @@ internal static class AccountTemplates
         string organizationName,
         string? inviterName,
         string? role,
-        int expiresInMinutes)
+        int expiresInMinutes,
+        WebhookNoticePayload? webhook = null)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -44,6 +48,14 @@ internal static class AccountTemplates
         if (role is not null)
         {
             values["role"] = RoleWords(role);
+        }
+
+        if (webhook is not null)
+        {
+            values["project_name"] = webhook.ProjectName;
+            values["webhook_url"] = webhook.Url;
+            values["failing_since"] = webhook.FailingSince.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+            values["last_error"] = webhook.LastError ?? "unknown";
         }
 
         var content = For(kind, inviterName is not null);
@@ -76,6 +88,12 @@ internal static class AccountTemplates
             "Someone asked to reset the password of {{email}} on {{organization_name}}'s Orvano.",
             "Reset password",
             ["This link expires in {{expires_in}}.", "If you didn't ask for this, you can ignore this email. Your password is unchanged."]),
+        AccountEmailKind.WebhookDisabled => Build(
+            "A webhook in {{project_name}} turned itself off",
+            "A webhook turned itself off",
+            "The webhook {{webhook_url}} in {{project_name}} has failed every delivery since {{failing_since}} (last error: {{last_error}}), so Orvano turned it off.",
+            "Open the webhook",
+            ["Fix the receiver, turn the webhook back on, then recover the messages it missed from its delivery log.", "You get this email because you are an admin of {{organization_name}}."]),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not an account email kind."),
     };
 

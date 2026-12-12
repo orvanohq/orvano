@@ -2143,6 +2143,55 @@ events:
       required:
         - "webhook_id"
       additionalProperties: false
+  - type: "webhook.disabled"
+    summary: "A webhook turned itself off"
+    description: "Sent when a webhook endpoint has failed with no success for Webhooks:DisableAfter and turns itself off. Its open messages are canceled and the organization's admins get an email. The actor is the system."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+        reason:
+          type: "string"
+        failing_since:
+          type: "string"
+          format: "date-time"
+        last_error:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "webhook_id"
+        - "reason"
+        - "failing_since"
+        - "last_error"
+      additionalProperties: false
+  - type: "webhook.recovered"
+    summary: "A webhook's failed messages were recovered"
+    description: "Sent when the failed and canceled messages a webhook made in a time range are reopened for one more try each."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+        since:
+          type: "string"
+          format: "date-time"
+        until:
+          type: "string"
+          format: "date-time"
+        replayed:
+          type: "integer"
+      required:
+        - "webhook_id"
+        - "since"
+        - "until"
+        - "replayed"
+      additionalProperties: false
   - type: "webhook.secret_rotated"
     summary: "A webhook secret was rotated"
     description: "Sent when a webhook endpoint gets a new signing secret. Until previous_secret_expires_at, deliveries carry a signature under each secret. Neither secret is in the event."
@@ -2162,6 +2211,23 @@ events:
         - "webhook_id"
         - "previous_secret_expires_at"
       additionalProperties: false
+  - type: "webhook.test_sent"
+    summary: "A webhook test event was sent"
+    description: "Sent when a test message of type webhook.test is made for a webhook. It is tried once and never changes the webhook's health."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+        message_id:
+          type: "string"
+          pattern: "^msg_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "webhook_id"
+        - "message_id"
+      additionalProperties: false
   - type: "webhook.updated"
     summary: "A webhook changed"
     description: "Sent when a webhook endpoint's URL, event patterns, description or on and off state changes, naming the fields that changed. The audit row holds the values."
@@ -2179,4 +2245,21 @@ events:
       required:
         - "webhook_id"
         - "changed"
+      additionalProperties: false
+  - type: "webhook_message.replayed"
+    summary: "A webhook message was replayed"
+    description: "Sent when a finished webhook message is reopened for one more try, with the same webhook-id and body, to the endpoint's current URL."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        webhook_id:
+          type: "string"
+          pattern: "^whk_[0-9a-hjkmnp-tv-z]{26}$"
+        message_id:
+          type: "string"
+          pattern: "^msg_[0-9a-hjkmnp-tv-z]{26}$"
+      required:
+        - "webhook_id"
+        - "message_id"
       additionalProperties: false

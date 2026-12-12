@@ -116,7 +116,7 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
     }
 
     [Fact]
-    public async Task A_failed_answer_a_redirect_and_a_timeout_each_end_the_message_failed_with_no_second_request()
+    public async Task A_failed_answer_and_a_timeout_wait_for_a_retry_and_a_redirect_fails_at_once()
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel, new Dictionary<string, string> { ["Webhooks:Timeout"] = "00:00:01" });
         await using var _h = host;
@@ -137,10 +137,12 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         await client.InsertAsync(key, project, "posts", new { title = "three" });
         await host.DeliverWebhooksAsync(owner);
 
-        Assert.Equal(["failed http_status 500", "failed redirect 302", "failed timeout -"], await MessagesAsync(owner, project));
+        // Spec 0058, AC-1: 500 and a timeout are retried later; a redirect is never followed and never retried.
+        Assert.Equal(["retrying http_status 500", "failed redirect 302", "retrying timeout -"], await MessagesAsync(owner, project));
         Assert.Equal(3, receiver.Requests.Count);
         Assert.Empty(elsewhere.Requests);
-        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'webhooks.deliver' AND state <> 'succeeded'", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'webhooks.deliver' AND state <> 'succeeded' AND run_at <= now()", Cancel));
+        Assert.True(await ScalarAsync<long>(owner, "SELECT count(*) FROM core.jobs WHERE kind = 'webhooks.deliver' AND state = 'queued' AND run_at > now()", Cancel) >= 1);
     }
 
     [Fact]
@@ -309,12 +311,12 @@ public sealed class WebhookDeliveryTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/webhooks/{first}", admin, project), Cancel)).StatusCode);
         Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages", Cancel));
 
-        // A message stuck pending for over an hour ends failed internal; one past the retention goes.
-        await ExecuteAsync(owner, "UPDATE webhooks.messages SET status = 'pending', completed_at = NULL, response_status = NULL, created_at = now() - interval '2 hours'", Cancel);
+        // An open message whose next try is overdue by over an hour ends failed internal; one final past the retention goes.
+        await ExecuteAsync(owner, "UPDATE webhooks.messages SET status = 'pending', completed_at = NULL, response_status = NULL, next_trigger = 'first', next_attempt_at = now() - interval '2 hours'", Cancel);
         await host.EnqueueJobAsync(WebhookJobs.TrimMessages, NoPayload.Value, Cancel);
         await host.DeliverWebhooksAsync(owner);
         Assert.Equal(["failed internal -"], await MessagesAsync(owner, project));
-        await ExecuteAsync(owner, "UPDATE webhooks.messages SET created_at = now() - interval '8 days'", Cancel);
+        await ExecuteAsync(owner, "UPDATE webhooks.messages SET created_at = now() - interval '8 days', completed_at = now() - interval '8 days'", Cancel);
         await host.EnqueueJobAsync(WebhookJobs.TrimMessages, NoPayload.Value, Cancel);
         await host.DeliverWebhooksAsync(owner);
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages", Cancel));

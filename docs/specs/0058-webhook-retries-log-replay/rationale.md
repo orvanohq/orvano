@@ -115,6 +115,10 @@ Rejected, with reasons:
 - *Give immediate wakeups a dedupe key, or use one key per endpoint with a `wake_at`.* A dedupe key held by a running job that already passed its final check drops the new wakeup (a lost wakeup), and a queued far future job would block a new immediate one. Wakeups stay keyless; duplicates end at once on the live lease.
 - *Cap log rows per endpoint.* The open message cap, 20 attempts per message, the body and header caps and the 7 day retention already bound the size; the bound is stated in the spec's Consequences.
 
+### Build amendment: the actions answer `200`
+
+The design said `202` for replay, recover and the test send, since the work happens later in the lane. The SDK generator (spec 0015) allows no body on a `202`, and every one of these answers carries one (the reopened message, or the counts). So they answer `200` with the same body. Nothing else changes: the message is still sent later, and its `status` (`pending`) says so.
+
 ## References
 
 **Project sources**:

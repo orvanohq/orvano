@@ -34,7 +34,8 @@ internal sealed class AccountEmails(IJobQueue queue, ISecretProtector secrets, N
         var variables = JsonSerializer.Serialize(new SealedLink(request.Link), EmailJsonContext.Default.SealedLink);
         var sealedValue = await secrets.ProtectAsync(SecretScope.Instance, EmailJobs.AccountVariablesPurpose, new SecretValue(variables), id.ToString(), cancellationToken).ConfigureAwait(false);
         var payload = new SendAccountEmailPayload(id, request.Kind.ToName(), to, request.AccountId, request.InvitationId, request.OrganizationName,
-            request.InviterName, request.Role, requestedAt, request.ExpiresAt, Convert.ToBase64String(sealedValue));
+            request.InviterName, request.Role, requestedAt, request.ExpiresAt, Convert.ToBase64String(sealedValue),
+            request.Webhook is { } notice ? new WebhookNoticePayload(notice.ProjectName, notice.Url, notice.FailingSince, notice.LastError) : null);
         await queue.EnqueueAsync(npgsqlConnection, npgsqlTransaction, EmailJobs.SendAccount, payload, new EnqueueOptions(), cancellationToken).ConfigureAwait(false);
         return id;
     }
@@ -92,8 +93,18 @@ internal sealed class AccountEmails(IJobQueue queue, ISecretProtector secrets, N
                 }
 
                 break;
+            case AccountEmailKind.WebhookDisabled:
+                if (request.AccountId is null || request.Webhook is not { } notice
+                    || string.IsNullOrWhiteSpace(notice.ProjectName) || notice.ProjectName.Length > MaxNameLength
+                    || string.IsNullOrEmpty(notice.Url) || notice.Url.Length > MaxLinkLength
+                    || notice.LastError is { Length: > 64 })
+                {
+                    throw new ArgumentException("A webhook notice needs its account ID, the project's name and the webhook's URL.", nameof(request));
+                }
+
+                break;
             default:
-                throw new ArgumentException("The kind is not one of the two account emails.", nameof(request));
+                throw new ArgumentException("The kind is not an account email.", nameof(request));
         }
 
         return to;

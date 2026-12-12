@@ -37,6 +37,7 @@ import { SqlQueryService } from "./services/sql-query.ts";
 import { TableRowService } from "./services/table-row.ts";
 import { TableService } from "./services/table.ts";
 import { WebhookEventTypeService } from "./services/webhook-event-type.ts";
+import { WebhookMessageService } from "./services/webhook-message.ts";
 import { WebhookService } from "./services/webhook.ts";
 
 export * from "./services/account-email.ts";
@@ -74,6 +75,7 @@ export * from "./services/sql-query.ts";
 export * from "./services/table-row.ts";
 export * from "./services/table.ts";
 export * from "./services/webhook-event-type.ts";
+export * from "./services/webhook-message.ts";
 export * from "./services/webhook.ts";
 export type * from "./errors.ts";
 export type * from "./models.ts";
@@ -116,6 +118,7 @@ export type ManagementServices = {
   readonly bucketUpload: BucketUploadService;
   readonly webhook: WebhookService;
   readonly webhookEventType: WebhookEventTypeService;
+  readonly webhookMessage: WebhookMessageService;
 };
 
 /** Builds every management service on one transport. */
@@ -157,5 +160,6 @@ export function createManagementServices(transport: Transport): ManagementServic
     bucketUpload: new BucketUploadService(transport),
     webhook: new WebhookService(transport),
     webhookEventType: new WebhookEventTypeService(transport),
+    webhookMessage: new WebhookMessageService(transport),
   };
 }

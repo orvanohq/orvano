@@ -12,10 +12,11 @@ using Orvano.Wire.Ids;
 namespace Orvano.Modules.Webhooks.Delivery;
 
 /// <summary>
-/// <c>webhooks</c> (spec 0057, "Consume"): for each deliverable event of a project, one message per enabled endpoint of
-/// that project made at or before the event whose patterns match, and its <c>webhooks.deliver</c> job, both in the
-/// consumer's one transaction; for <c>project.deleted</c>, <c>webhooks.forget_project</c>. Database work only, safe to
-/// repeat: the unique (endpoint, event) key makes a second pass insert nothing and queue nothing.
+/// <c>webhooks</c> (spec 0057, "Consume"; spec 0058): for each deliverable event of a project, one open message per
+/// enabled endpoint of that project made at or before the event whose patterns match, and one <c>webhooks.deliver</c>
+/// lane per endpoint that got a message, all in the consumer's one transaction; for <c>project.deleted</c>,
+/// <c>webhooks.forget_project</c>. Database work only, safe to repeat: the unique (endpoint, event) key makes a second
+/// pass insert nothing and queue nothing.
 /// </summary>
 internal sealed class WebhooksConsumer(IJobQueue queue, IOptions<WebhooksOptions> options, WebhooksMetrics metrics, TimeProvider time) : IEventConsumer
 {
@@ -28,6 +29,7 @@ internal sealed class WebhooksConsumer(IJobQueue queue, IOptions<WebhooksOptions
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(context);
         var endpoints = new Dictionary<ProjectId, List<Target>>();
+        var lanes = new Dictionary<WebhookId, (ProjectId Project, OrganizationId? Organization)>();
         foreach (var recorded in events)
         {
             var envelope = recorded.Event;
@@ -36,6 +38,11 @@ internal sealed class WebhooksConsumer(IJobQueue queue, IOptions<WebhooksOptions
                 var deleted = envelope.Payload.Deserialize(OrvanoJsonContext.Default.ProjectDeleted)
                     ?? throw new InvalidOperationException($"The event {envelope.Id} has no project.deleted payload.");
                 endpoints.Remove(deleted.ProjectId);
+                foreach (var lane in lanes.Where(l => l.Value.Project == deleted.ProjectId).Select(l => l.Key).ToList())
+                {
+                    lanes.Remove(lane);
+                }
+
                 await queue.EnqueueAsync(context.Connection, context.Transaction, WebhookJobs.ForgetProject, new WebhookProjectRef(deleted.ProjectId),
                     new EnqueueOptions { DedupeKey = $"webhooks.forget_project:{deleted.ProjectId}", OrganizationId = deleted.OrganizationId, ProjectId = deleted.ProjectId },
                     cancellationToken).ConfigureAwait(false);
@@ -73,7 +80,7 @@ internal sealed class WebhooksConsumer(IJobQueue queue, IOptions<WebhooksOptions
                 var backlog = target.Pending >= options.Value.MaxPendingPerEndpoint ? DeliveryOutcome.Backlog : null;
                 var id = WebhookMessageId.New();
                 var inserted = await MessageStore.InsertAsync(context.Connection, context.Transaction, projectId, id, target.Webhook.Id, envelope.Id,
-                    envelope.Type, body, now, backlog, cancellationToken).ConfigureAwait(false);
+                    envelope.Type, body, now, backlog, test: false, cancellationToken).ConfigureAwait(false);
                 if (!inserted)
                 {
                     continue;
@@ -86,10 +93,13 @@ internal sealed class WebhooksConsumer(IJobQueue queue, IOptions<WebhooksOptions
                 }
 
                 target.Pending++;
-                await queue.EnqueueAsync(context.Connection, context.Transaction, WebhookJobs.Deliver, new DeliverPayload(id, projectId),
-                    new EnqueueOptions { DedupeKey = $"webhooks.deliver:{id}", OrganizationId = envelope.OrganizationId, ProjectId = projectId },
-                    cancellationToken).ConfigureAwait(false);
+                lanes[target.Webhook.Id] = (projectId, envelope.OrganizationId);
             }
+        }
+
+        foreach (var (webhookId, (projectId, organizationId)) in lanes)
+        {
+            await WebhookJobs.WakeAsync(queue, context.Connection, context.Transaction, webhookId, projectId, organizationId, cancellationToken).ConfigureAwait(false);
         }
     }
 

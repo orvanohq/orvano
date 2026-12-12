@@ -95,7 +95,7 @@ public sealed class ContractCatalogTests
 
         Assert.Equal(1, errors["version"]!.GetValue<int>());
         Assert.Equal(ErrorDefinition.TypeBase, errors["type_base"]!.GetValue<string>());
-        Assert.Equal(215, entries.Count);
+        Assert.Equal(221, entries.Count);
         Assert.Equal(codes.Order(StringComparer.Ordinal), codes);
         Assert.Equal(PlatformErrors.All.Select(d => d.Code).Append("console.not_built").Concat(Orvano.Modules.Auth.AuthErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Projects.ProjectsErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Audit.AuditErrors.All.Select(d => d.Code)).Concat(Orvano.Infrastructure.Api.Access.CredentialErrors.TokenRefusals.Select(d => d.Code)).Concat(Orvano.Infrastructure.Api.Access.CredentialErrors.CliRefusals.Select(d => d.Code)).Concat(Orvano.Modules.Email.EmailErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Database.DatabaseErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Ai.AiErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Storage.StorageErrors.All.Select(d => d.Code)).Concat(Orvano.Wire.Realtime.RealtimeErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Realtime.RoomRules.RoomRuleErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Realtime.Inspector.InspectorErrors.All.Select(d => d.Code)).Concat(Orvano.Modules.Webhooks.WebhooksErrors.All.Select(d => d.Code)).Order(StringComparer.Ordinal), codes);
         Assert.All(entries, e =>
@@ -122,7 +122,7 @@ public sealed class ContractCatalogTests
              "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "migration.applied", "migration.discarded", "migration.planned", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated", "project.created",
              "project.deleted", "project.renamed", "project_smtp_settings.deleted", "project_smtp_settings.updated", "room_rule.created", "room_rule.deleted", "room_rule.updated", "security_settings.updated", "sign_in_methods.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated", "storage.file.created", "storage.file.deleted", "storage.file.updated", "topic_subscription.opted_out", "topic_subscription.removed", "topic_subscription.subscribed", "user.created", "user.deleted", "user.email_verified", "user.identity_linked", "user.identity_removed", "user.password_changed", "user.password_reset_requested", "user.updated",
              "user.verification_requested", "user_session.created", "user_session.ended",
-             "webhook.created", "webhook.deleted", "webhook.secret_rotated", "webhook.updated"],
+             "webhook.created", "webhook.deleted", "webhook.disabled", "webhook.recovered", "webhook.secret_rotated", "webhook.test_sent", "webhook.updated", "webhook_message.replayed"],
             all.Select(e => e!["type"]!.GetValue<string>()));
         var entry = all.Single(e => e!["type"]!.GetValue<string>() == "project.created")!;
 
@@ -152,7 +152,7 @@ public sealed class ContractCatalogTests
              "invitation.accepted", "invitation.created", "invitation.revoked", "magic_link.requested", "member.added", "member.removed", "member.role_changed", "migration.applied", "migration.discarded", "migration.planned", "oauth_provider.deleted", "oauth_provider.updated", "organization.created", "passcode.requested", "platform.created", "platform.deleted", "platform.updated", "probe.created",
              "project.created", "project.deleted", "project.renamed", "project_smtp_settings.deleted", "project_smtp_settings.updated", "room_rule.created", "room_rule.deleted", "room_rule.updated", "security_settings.updated", "sign_in_methods.updated", "signing_key.created", "signing_key.deleted", "signing_key.revoked", "signing_key.superseded", "smtp_settings.deleted", "smtp_settings.updated", "storage.file.created", "storage.file.deleted", "storage.file.updated", "topic_subscription.opted_out", "topic_subscription.removed", "topic_subscription.subscribed", "user.created", "user.deleted", "user.email_verified", "user.identity_linked", "user.identity_removed", "user.password_changed", "user.password_reset_requested",
              "user.updated", "user.verification_requested", "user_session.created", "user_session.ended",
-             "webhook.created", "webhook.deleted", "webhook.secret_rotated", "webhook.updated"],
+             "webhook.created", "webhook.deleted", "webhook.disabled", "webhook.recovered", "webhook.secret_rotated", "webhook.test_sent", "webhook.updated", "webhook_message.replayed"],
             events["events"]!.AsArray().Select(e => e!["type"]!.GetValue<string>()));
         Assert.Contains("probe.name_taken", errors["errors"]!.AsArray().Select(e => e!["code"]!.GetValue<string>()));
         Assert.Equal(StatusCodes.Status200OK, (int)(await client.GetAsync("/v1/contract/errors", Cancel)).StatusCode);

@@ -87,7 +87,7 @@ namespace Orvano.Modules.Email.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_account_messages_error", "error IS NULL OR char_length(error) <= 1000");
 
-                            t.HasCheckConstraint("ck_account_messages_kind", "kind IN ('invitation', 'password_reset')");
+                            t.HasCheckConstraint("ck_account_messages_kind", "kind IN ('invitation', 'password_reset', 'webhook_disabled')");
 
                             t.HasCheckConstraint("ck_account_messages_sent_at", "(status = 'sent') = (sent_at IS NOT NULL)");
 

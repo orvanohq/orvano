@@ -23,7 +23,7 @@ internal sealed class WebhooksOptions
     /// <summary>The longest grace a rotation may ask for: up to 7 days, default 7 days.</summary>
     public TimeSpan MaxRotationGrace { get; set; } = TimeSpan.FromDays(7);
 
-    /// <summary>How many <c>pending</c> messages one endpoint may hold before new ones fail with <c>backlog</c>: 10 to 100,000, default 1,000.</summary>
+    /// <summary>How many open (<c>pending</c> or <c>retrying</c>) messages one endpoint may hold before new ones fail with <c>backlog</c>: 10 to 100,000, default 1,000.</summary>
     public int MaxPendingPerEndpoint { get; set; } = 1_000;
 
     /// <summary>Whether <c>http</c> URLs are accepted. Default off; the AppHost and test hosts turn it on for loopback receivers.</summary>
@@ -37,6 +37,12 @@ internal sealed class WebhooksOptions
 
     /// <summary>The <c>Webhooks:Messages</c> settings.</summary>
     public WebhookMessagesOptions Messages { get; set; } = new();
+
+    /// <summary>
+    /// How long an endpoint may fail with no success before a failed message turns it off (spec 0058, AC-13): 1 to 30
+    /// days, default 5.
+    /// </summary>
+    public TimeSpan DisableAfter { get; set; } = TimeSpan.FromDays(5);
 }
 
 /// <summary>The <c>Webhooks:Messages</c> settings.</summary>
@@ -86,6 +92,11 @@ internal sealed class WebhooksOptionsValidator : IValidateOptions<WebhooksOption
         if (options.Messages.Retention < TimeSpan.FromDays(1) || options.Messages.Retention > TimeSpan.FromDays(30))
         {
             errors.Add("The setting Webhooks:Messages:Retention must be between 1.00:00:00 and 30.00:00:00.");
+        }
+
+        if (options.DisableAfter < TimeSpan.FromDays(1) || options.DisableAfter > TimeSpan.FromDays(30))
+        {
+            errors.Add("The setting Webhooks:DisableAfter must be between 1.00:00:00 and 30.00:00:00.");
         }
 
         try

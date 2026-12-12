@@ -25,4 +25,28 @@ internal sealed class MembershipDirectory(NpgsqlDataSource database) : IMembersh
             ? new AccountMembership(MemberId.From(reader.GetGuid(0)), OrganizationId.From(reader.GetGuid(1)), reader.GetString(2), reader.GetString(3), reader.GetString(4))
             : null;
     }
+
+    public async Task<(IReadOnlyList<AccountId> Accounts, int Total)> ListAdminAccountsAsync(OrganizationId organizationId, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        await using var command = database.CreateCommand("""
+            SELECT m.account_id, count(*) OVER ()::int
+            FROM projects.members m
+            WHERE m.organization_id = $1 AND m.role = 'admin'
+            ORDER BY m.account_id
+            LIMIT $2
+            """);
+        command.Parameters.Add(new NpgsqlParameter { Value = organizationId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        command.Parameters.Add(new NpgsqlParameter { Value = limit, NpgsqlDbType = NpgsqlDbType.Integer });
+        var accounts = new List<AccountId>();
+        var total = 0;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            accounts.Add(AccountId.From(reader.GetGuid(0)));
+            total = reader.GetInt32(1);
+        }
+
+        return (accounts, total);
+    }
 }

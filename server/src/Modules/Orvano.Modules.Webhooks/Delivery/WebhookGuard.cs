@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Outbound;
@@ -14,7 +15,9 @@ internal sealed partial class WebhookGuard
     public WebhookGuard(IOptions<WebhooksOptions> options, ILogger<WebhookGuard> logger)
     {
         ArgumentNullException.ThrowIfNull(options);
-        Rule = new OutboundAddressRule(OutboundAddressRule.ParseRanges(options.Value.AllowPrivateRanges), OutboundAddressRule.LocalAddresses());
+        var own = OutboundAddressRule.LocalAddresses();
+        Rule = new OutboundAddressRule(OutboundAddressRule.ParseRanges(options.Value.AllowPrivateRanges), own);
+        StrictRule = new OutboundAddressRule([], own);
         AllowHttp = options.Value.AllowHttp;
         foreach (var range in Rule.SensitiveAllowances())
         {
@@ -22,15 +25,28 @@ internal sealed partial class WebhookGuard
         }
     }
 
-    /// <summary>A guard over a given rule, for tests.</summary>
-    public WebhookGuard(OutboundAddressRule rule, bool allowHttp)
+    /// <summary>
+    /// A guard over a given rule, for tests. <paramref name="strictRule"/> decides which answers are kept (spec 0058,
+    /// AC-7); left out, <see cref="OutboundAddressRule.Strict"/>.
+    /// </summary>
+    public WebhookGuard(OutboundAddressRule rule, bool allowHttp, OutboundAddressRule? strictRule = null)
     {
         Rule = rule;
+        StrictRule = strictRule ?? OutboundAddressRule.Strict;
         AllowHttp = allowHttp;
     }
 
     /// <summary>Which addresses a webhook may reach.</summary>
     public OutboundAddressRule Rule { get; }
+
+    /// <summary>The same rule with no range lifted: an answer from an address it refuses is withheld from the log (spec 0058, AC-7).</summary>
+    public OutboundAddressRule StrictRule { get; }
+
+    /// <summary>
+    /// Whether the answer of a request connected to <paramref name="address"/> must stay out of the log: the address is
+    /// reachable only because <c>Webhooks:AllowPrivateRanges</c> lifts it, or unknown.
+    /// </summary>
+    public bool Withholds(IPAddress? address) => address is null || !StrictRule.IsAllowed(address);
 
     /// <summary>Whether <c>http</c> URLs are accepted.</summary>
     public bool AllowHttp { get; }

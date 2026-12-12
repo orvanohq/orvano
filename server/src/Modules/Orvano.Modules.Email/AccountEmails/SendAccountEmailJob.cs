@@ -73,7 +73,7 @@ internal sealed partial class SendAccountEmailJob(
         else
         {
             var rendered = AccountTemplates.Render(kind, payload.To, link, payload.OrganizationName, payload.InviterName, payload.Role,
-                ExpiresIn.Minutes(payload.RequestedAt, payload.ExpiresAt));
+                ExpiresIn.Minutes(payload.RequestedAt, payload.ExpiresAt), payload.Webhook);
             var message = MessageBuilder.Build(settings.FromName, settings.FromAddress, payload.To, rendered,
                 MessageBuilder.AuthMessageId(payload.EmailId, settings.FromAddress), time.GetUtcNow());
             failure = await sender.SendAsync(endpoint, message, cancellationToken).ConfigureAwait(false);
@@ -114,7 +114,7 @@ internal sealed partial class SendAccountEmailJob(
         {
             (final, reason) = (row.Error is { } last ? SmtpFailure.Clean($"{SendAuthEmailJob.Expired} The last error: {last}") : SendAuthEmailJob.Expired, "expired");
         }
-        else if (!await links.IsCurrentAsync(payload.EmailId, cancellationToken).ConfigureAwait(false))
+        else if (payload.Kind != AccountEmailKinds.WebhookDisabled && !await links.IsCurrentAsync(payload.EmailId, cancellationToken).ConfigureAwait(false))
         {
             // Auth's own code on its own connection; this transaction touches only email.account_messages.
             (final, reason) = (NotCurrent, "link not current");

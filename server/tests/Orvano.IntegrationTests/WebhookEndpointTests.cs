@@ -229,7 +229,7 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
     }
 
     [Fact]
-    public async Task List_webhooks_is_the_one_mcp_tool_and_runs_through_the_api()
+    public async Task The_webhook_mcp_tools_list_read_the_log_replay_and_test_and_run_through_the_api()
     {
         var (host, _, admin) = await StartAsync(postgres, Cancel);
         await using var _h = host;
@@ -240,7 +240,7 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
 
         await using var mcp = await host.McpAsync(reader, Cancel);
         var tools = (await mcp.ListToolsAsync(cancellationToken: Cancel)).Select(t => t.Name).Where(n => n.Contains("webhook", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["list_webhooks"], tools);
+        Assert.Equal(["list_webhook_messages", "list_webhooks", "replay_webhook_message", "send_test_webhook"], tools.Order(StringComparer.Ordinal));
         var listed = await mcp.CallToolAsync("list_webhooks", cancellationToken: Cancel);
         Assert.False(listed.IsError, listed.Text());
         var hook = Assert.Single(listed.Structured().GetProperty("data").EnumerateArray());
