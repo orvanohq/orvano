@@ -740,6 +740,58 @@ test.describe("email page, Log (spec 0056, AC-20)", () => {
     ).toBe(true);
     await expect(page.getByText("No email yet.")).toBeVisible();
   });
+
+  test("drops a user or send ID that is not one, and keeps the filters it can use", async ({
+    page,
+    api,
+  }) => {
+    await open(
+      page,
+      `${logPath}&status=failed&user_id=usr_nope&send_id=snd_${"0".repeat(26)}x`,
+    );
+    await expect(
+      page.getByText(
+        "The page address had a filter the log cannot use (user_id, send_id)",
+      ),
+    ).toBeVisible();
+    const sent = api.sent("GET /v1/email/messages");
+    expect(sent.length).toBeGreaterThan(0);
+    for (const request of sent) {
+      expect(request.search).toContain("status=failed");
+      expect(request.search).not.toContain("user_id=");
+      expect(request.search).not.toContain("send_id=");
+    }
+  });
+});
+
+test.describe("email preview subject (spec 0056, AC-8)", () => {
+  test("a value with a control character or a line separator shows on one line in the subject, as it is sent", async ({
+    page,
+    api,
+  }) => {
+    asRole(api, "developer");
+    api.set("GET /v1/email/templates/order_shipped", ok(shipped));
+    await open(page, editorPath("order_shipped"));
+    await page.getByLabel("{{order_id}}").fill("A-1");
+    await page
+      .getByLabel("{{order_id}}")
+      .evaluate((input: HTMLInputElement) => {
+        // A text input strips line breaks itself, so send a tab and a line separator, which it keeps.
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!;
+        setter.call(
+          input,
+          "A-1\tBcc: x@example.com" + String.fromCharCode(0x2028) + "B",
+        );
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const preview = page.getByRole("region", { name: "Preview" });
+    await expect(
+      preview.getByRole("definition").filter({ hasText: "Order" }),
+    ).toHaveText("Order A-1 Bcc: x@example.com B shipped");
+  });
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
