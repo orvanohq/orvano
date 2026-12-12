@@ -17,7 +17,7 @@ Spec [0053](../specs/0053-function-sandbox-executor/index.md)
 - [x] Verify it: `/check verify function sandbox & executor`
 - [x] Test it: `/test function sandbox & executor` (Beta: escapes, limits, network isolation, timeouts, other projects unreachable)
 
-### 55. Function runtimes & builds · in-progress · Beta
+### 55. Function runtimes & builds · done · Beta
 The three runtimes and the build path that turns source into a runnable image.
 **Done when:** Node.js 22, Dart 3 and .NET 10 each have a base image, a small HTTP shim and a starter template; the worker queues a build, the executor builds and stores the image, and build logs stream live.
 Spec [0055](../specs/0055-function-runtimes-builds/index.md)

@@ -1,7 +1,7 @@
 # 0055. Function runtimes and builds: three Orvano runtime images on pinned upstream bases, a queued build job that streams logs into Postgres, and long polled build logs
 
 **Date**: 2026-12-11
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
