@@ -89,7 +89,7 @@ test.describe("project settings, agent tokens", () => {
     );
   });
 
-  test("the Source column says where each token came from (spec 0063)", async ({
+  test("the Source column says where each token came from (spec 0063, AC-23)", async ({
     page,
     api,
   }) => {
@@ -155,6 +155,10 @@ test.describe("project settings, agent tokens", () => {
         .getByRole("row", { name: /Reused/ })
         .getByText("Ended because its sign in code was used twice"),
     ).toBeVisible();
+    // The tooltip is still open: let its fade in finish, or axe measures contrast on a half transparent box.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((a) => a.playState !== "running"),
+    );
     await axe(page);
   });
 

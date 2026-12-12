@@ -77,7 +77,7 @@ async function holdNavigation(page: Page) {
   );
 }
 
-test.describe("Agent sign in consent", () => {
+test.describe("Agent sign in consent (spec 0063, AC-22)", () => {
   test("a signed out visitor is sent to sign in and back", async ({
     page,
     api,
