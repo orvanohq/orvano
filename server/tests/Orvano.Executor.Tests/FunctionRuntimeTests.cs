@@ -73,6 +73,10 @@ public sealed class FunctionRuntimeTests(SandboxEnvironment sandbox)
             var thrown = await CallAsync(client, project, check, "/throw");
             Assert.Equal(500, thrown.Status);
             Assert.Equal("""{"error":"function_failed"}""", thrown.Text.Trim());
+
+            // Spec 0062, AC-12: the shim marks the call on both streams, so the error it wrote is the call's own log line.
+            Assert.Contains(thrown.Logs, l => l.Stream == "stderr" && l.Line.StartsWith("orvano: the handler failed", StringComparison.Ordinal));
+            Assert.DoesNotContain(thrown.Logs, l => l.Line.Contains("orvano-call", StringComparison.Ordinal));
         }
         finally
         {
@@ -109,12 +113,15 @@ public sealed class FunctionRuntimeTests(SandboxEnvironment sandbox)
         return result.ImageId!;
     }
 
-    private async Task<(int Status, string Text)> CallAsync(Orvano.Modules.Functions.Executor.ExecutorClient client, string project, string image, string pathAndQuery)
+    private async Task<(int Status, string Text, IReadOnlyList<SandboxLogLine> Logs)> CallAsync(Orvano.Modules.Functions.Executor.ExecutorClient client, string project, string image, string pathAndQuery)
     {
         var result = await client.InvokeAsync(sandbox.Invocation(pathAndQuery, projectId: project, imageId: image, key: image[7..19],
             limits: new SandboxLimits(512, 1, 30_000, 4)), Cancel);
         Assert.True(result.Outcome == SandboxOutcome.Ok, $"{pathAndQuery}: {result.Outcome}");
-        return (result.Status ?? 0, result.BodyBase64 is null ? "" : System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(result.BodyBase64)));
+
+        // Spec 0062, AC-12: every runtime's shim writes both end markers, so every call's logs are complete.
+        Assert.True(result.LogsComplete, $"{pathAndQuery}: the call's logs are incomplete ({result.LogsDropped} dropped)");
+        return (result.Status ?? 0, result.BodyBase64 is null ? "" : System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(result.BodyBase64)), result.Logs ?? []);
     }
 
     /// <summary>A plain tar of a folder, with <c>.csproj.in</c> files named <c>.csproj</c> (they cannot sit in the repo as projects).</summary>

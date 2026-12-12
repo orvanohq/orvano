@@ -75,6 +75,9 @@ public sealed class SandboxEnvironment : IAsyncLifetime
 
     private int _listenerHits;
 
+    /// <summary>The request heads the egress target received, the API route's upstream too (spec 0062, AC-16).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> ListenerHeads { get; } = new();
+
     public Uri ExecutorUrl { get; private set; } = null!;
 
     /// <summary>The probe image built by the executor, shared by every test that does not need its own.</summary>
@@ -370,6 +373,8 @@ public sealed class SandboxEnvironment : IAsyncLifetime
         ["Executor__Egress__BuildHosts"] = AllowedHost,
         ["Executor__Egress__Ports"] = $"80,443,{ListenerPort}",
         ["Executor__Egress__AllowPrivate"] = $"{GatewayAddress}/32",
+        // The API route (spec 0062, AC-16) goes to the test's own listener, which records each request head.
+        ["Executor__Egress__ApiUpstream"] = $"http://{AllowedHost}:{ListenerPort}",
         ["Logging__LogLevel__Default"] = "Information",
     };
 
@@ -453,6 +458,7 @@ public sealed class SandboxEnvironment : IAsyncLifetime
                             }
 
                             Interlocked.Increment(ref _listenerHits);
+                            ListenerHeads.Enqueue(Encoding.Latin1.GetString(buffer, 0, read));
                             await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\negress-ok"u8.ToArray(), stop);
                         }
                         catch (Exception)

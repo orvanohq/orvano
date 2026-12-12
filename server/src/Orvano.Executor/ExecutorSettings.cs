@@ -72,6 +72,15 @@ internal sealed class SandboxSettings
 
     public int MaxBodyBytes { get; set; } = 6 * 1024 * 1024;
 
+    /// <summary>How long a call waits for its end markers after the answer, or for its log stream to end (spec 0062, AC-12): 50 ms to 10 seconds.</summary>
+    public TimeSpan LogSettleTimeout { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Log text one call keeps (spec 0062, AC-12): 1 KiB to 1 MiB; lines past it count as dropped.</summary>
+    public int MaxCallLogBytes { get; set; } = 64 * 1024;
+
+    /// <summary>Longest log line kept whole (spec 0062, AC-12): 256 bytes to 64 KiB; a longer line is cut.</summary>
+    public int MaxLogLineBytes { get; set; } = 8 * 1024;
+
     /// <summary>The executor's own container, to join project networks. Empty means the <c>HOSTNAME</c> variable.</summary>
     public string? SelfContainer { get; set; }
 }
@@ -173,6 +182,15 @@ internal sealed class EgressSettings
     public TimeSpan MaxTunnelLifetime { get; set; } = TimeSpan.FromMinutes(30);
 
     public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The host name a run container reaches orvano's API at (spec 0062, AC-16). Default <c>orvano.internal</c>.</summary>
+    public string ApiHost { get; set; } = "orvano.internal";
+
+    /// <summary>Where the API route sends: an absolute <c>http</c> URL with no path (Compose: <c>http://orvano:8080</c>). Empty turns the route off.</summary>
+    public string ApiUpstream { get; set; } = "";
+
+    /// <summary>The parsed <see cref="ApiUpstream"/>, or null when the route is off.</summary>
+    public Uri? ApiUpstreamUri => string.IsNullOrWhiteSpace(ApiUpstream) ? null : new Uri(ApiUpstream, UriKind.Absolute);
 }
 
 /// <summary>Checks every setting; each failure names the setting so the operator can find it.</summary>
@@ -230,6 +248,11 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         Need(s.PidsLimit is >= 16 and <= 65_536, "Sandbox:PidsLimit", "must be from 16 to 65536");
         Need(s.TmpSizeMb is >= 1 and <= 65_536, "Sandbox:TmpSizeMb", "must be from 1 to 65536");
         Need(s.MaxBodyBytes is >= 1024 and <= 64 * 1024 * 1024, "Sandbox:MaxBodyBytes", "must be from 1024 to 67108864");
+        Need(s.LogSettleTimeout >= TimeSpan.FromMilliseconds(50) && s.LogSettleTimeout <= TimeSpan.FromSeconds(10), "Sandbox:LogSettleTimeout",
+            "must be from 50 milliseconds to 10 seconds");
+        Need(s.MaxCallLogBytes is >= 1024 and <= 1024 * 1024, "Sandbox:MaxCallLogBytes", "must be from 1024 to 1048576");
+        Need(s.MaxLogLineBytes >= 256 && s.MaxLogLineBytes <= 64 * 1024 && s.MaxLogLineBytes <= s.MaxCallLogBytes, "Sandbox:MaxLogLineBytes",
+            "must be from 256 to 65536 and at most Sandbox:MaxCallLogBytes");
 
         var b = o.Builds;
         Need(FunctionRuntimes.IsValidRegistry(b.RuntimeRegistry), "Builds:RuntimeRegistry",
@@ -270,6 +293,12 @@ internal sealed partial class ExecutorSettingsValidator : IValidateOptions<Execu
         Need(e.MaxTunnelLifetime >= TimeSpan.FromSeconds(10) && e.MaxTunnelLifetime <= TimeSpan.FromHours(24), "Egress:MaxTunnelLifetime",
             "must be from 10 seconds to 24 hours");
         Need(e.IdleTimeout >= TimeSpan.FromSeconds(1) && e.IdleTimeout <= TimeSpan.FromHours(1), "Egress:IdleTimeout", "must be from 1 second to 1 hour");
+        Need(EgressHost.Normalize(e.ApiHost ?? "", out var apiNumeric) is { } apiHost && !apiNumeric && apiHost == e.ApiHost && !IPAddress.TryParse(apiHost.Trim('[', ']'), out _),
+            "Egress:ApiHost", "must be a lowercase host name such as orvano.internal, with no trailing dot");
+        Need(string.IsNullOrWhiteSpace(e.ApiUpstream)
+             || (Uri.TryCreate(e.ApiUpstream, UriKind.Absolute, out var upstream) && upstream.Scheme == Uri.UriSchemeHttp && upstream.AbsolutePath == "/"
+                 && string.IsNullOrEmpty(upstream.Query) && string.IsNullOrEmpty(upstream.UserInfo) && string.IsNullOrEmpty(upstream.Fragment)),
+            "Egress:ApiUpstream", "must be empty (the API route off) or an absolute http URL with no path, such as http://orvano:8080 (Compose: ORVANO_EXECUTOR_API_UPSTREAM)");
 
         return errors;
     }

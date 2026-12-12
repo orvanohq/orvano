@@ -5,6 +5,7 @@
 // closed here.
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:__ORVANO_PACKAGE__/main.dart' as function;
 
@@ -28,6 +29,21 @@ Future<void> main() async {
   }
 }
 
+/// Spec 0062, AC-12: the executor names each call with a nonce in this header. The shim takes it off before the handler
+/// sees the request and writes the call's markers around it on stdout and stderr; the handler never learns the nonce.
+const _callHeader = 'orvano-sandbox-call';
+final _nonceRule = RegExp(r'^[0-9a-f]{32}$');
+
+void _mark(String? nonce, String edge) {
+  if (nonce == null) {
+    return;
+  }
+
+  final line = edge == 'start' ? '\x1eorvano-call $nonce start\n' : '\n\x1eorvano-call $nonce end\n';
+  stdout.write(line);
+  stderr.write(line);
+}
+
 Future<void> _serve(HttpRequest request) async {
   final response = request.response;
   if (request.method == 'GET' && request.uri.path == '/_orvano/ready' && !request.uri.hasQuery) {
@@ -37,6 +53,19 @@ Future<void> _serve(HttpRequest request) async {
     return;
   }
 
+  final sent = request.headers.value(_callHeader);
+  final nonce = sent != null && _nonceRule.hasMatch(sent) ? sent : null;
+  _mark(nonce, 'start');
+  try {
+    // An incoming request's headers cannot change, so the handler gets a view that leaves the call header out.
+    await _handle(_Request(request));
+  } finally {
+    _mark(nonce, 'end');
+  }
+}
+
+Future<void> _handle(HttpRequest request) async {
+  final response = request.response;
   try {
     await function.handle(request);
   } catch (error, stack) {
@@ -59,4 +88,146 @@ Future<void> _close(HttpResponse response) async {
   } catch (_) {
     // Already closed by the handler.
   }
+}
+
+/// The request the handler sees: the shim's own, less the call header (spec 0062, AC-12).
+class _Request extends StreamView<Uint8List> implements HttpRequest {
+  _Request(this._inner)
+      : headers = _Headers(_inner.headers),
+        super(_inner);
+
+  final HttpRequest _inner;
+
+  @override
+  final HttpHeaders headers;
+
+  @override
+  int get contentLength => _inner.contentLength;
+
+  @override
+  String get method => _inner.method;
+
+  @override
+  Uri get uri => _inner.uri;
+
+  @override
+  Uri get requestedUri => _inner.requestedUri;
+
+  @override
+  List<Cookie> get cookies => _inner.cookies;
+
+  @override
+  bool get persistentConnection => _inner.persistentConnection;
+
+  @override
+  X509Certificate? get certificate => _inner.certificate;
+
+  @override
+  HttpSession get session => _inner.session;
+
+  @override
+  String get protocolVersion => _inner.protocolVersion;
+
+  @override
+  HttpConnectionInfo? get connectionInfo => _inner.connectionInfo;
+
+  @override
+  HttpResponse get response => _inner.response;
+}
+
+/// The request's headers less the call header; like the original, they cannot change.
+class _Headers implements HttpHeaders {
+  _Headers(this._inner);
+
+  final HttpHeaders _inner;
+
+  static bool _isCall(String name) => name.toLowerCase() == _callHeader;
+
+  static Never _immutable() => throw HttpException('HTTP headers are not mutable');
+
+  @override
+  List<String>? operator [](String name) => _isCall(name) ? null : _inner[name];
+
+  @override
+  String? value(String name) => _isCall(name) ? null : _inner.value(name);
+
+  @override
+  void forEach(void Function(String name, List<String> values) action) =>
+      _inner.forEach((name, values) {
+        if (!_isCall(name)) {
+          action(name, values);
+        }
+      });
+
+  @override
+  DateTime? get date => _inner.date;
+
+  @override
+  set date(DateTime? value) => _immutable();
+
+  @override
+  DateTime? get expires => _inner.expires;
+
+  @override
+  set expires(DateTime? value) => _immutable();
+
+  @override
+  DateTime? get ifModifiedSince => _inner.ifModifiedSince;
+
+  @override
+  set ifModifiedSince(DateTime? value) => _immutable();
+
+  @override
+  String? get host => _inner.host;
+
+  @override
+  set host(String? value) => _immutable();
+
+  @override
+  int? get port => _inner.port;
+
+  @override
+  set port(int? value) => _immutable();
+
+  @override
+  ContentType? get contentType => _inner.contentType;
+
+  @override
+  set contentType(ContentType? value) => _immutable();
+
+  @override
+  int get contentLength => _inner.contentLength;
+
+  @override
+  set contentLength(int value) => _immutable();
+
+  @override
+  bool get persistentConnection => _inner.persistentConnection;
+
+  @override
+  set persistentConnection(bool value) => _immutable();
+
+  @override
+  bool get chunkedTransferEncoding => _inner.chunkedTransferEncoding;
+
+  @override
+  set chunkedTransferEncoding(bool value) => _immutable();
+
+  @override
+  void add(String name, Object value, {bool preserveHeaderCase = false}) => _immutable();
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) => _immutable();
+
+  @override
+  void remove(String name, Object value) => _immutable();
+
+  @override
+  void removeAll(String name) => _immutable();
+
+  @override
+  void noFolding(String name) => _immutable();
+
+  @override
+  void clear() => _immutable();
 }

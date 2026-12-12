@@ -75,10 +75,16 @@ internal sealed class DockerClient(HttpClient http, Microsoft.Extensions.Options
         return wait.StatusCode;
     }
 
-    /// <summary>Opens a container's log stream (stdout and stderr, multiplexed, following).</summary>
-    public async Task<Stream> FollowLogsAsync(string name, CancellationToken ct)
+    /// <summary>
+    /// Opens a container's log stream (stdout and stderr, multiplexed, following). With <paramref name="timestamps"/> each
+    /// message starts with its RFC 3339 time and a space; <paramref name="since"/> (Unix seconds with a fraction) skips
+    /// older messages (spec 0062, AC-12).
+    /// </summary>
+    public async Task<Stream> FollowLogsAsync(string name, CancellationToken ct, bool timestamps = false, string? since = null)
     {
-        var response = await SendAsync(HttpMethod.Get, $"/containers/{Name(name)}/logs?follow=true&stdout=true&stderr=true", null, ct,
+        var query = "follow=true&stdout=true&stderr=true" + (timestamps ? "&timestamps=true" : "")
+            + (since is null ? "" : "&since=" + Uri.EscapeDataString(since));
+        var response = await SendAsync(HttpMethod.Get, $"/containers/{Name(name)}/logs?{query}", null, ct,
             HttpCompletionOption.ResponseHeadersRead);
         try
         {

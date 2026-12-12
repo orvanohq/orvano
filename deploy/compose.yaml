@@ -152,6 +152,9 @@ services:
       Executor__Egress__RunHosts: ${ORVANO_EGRESS_RUN_HOSTS:-*}
       Executor__Egress__BuildHosts: ${ORVANO_EGRESS_BUILD_HOSTS:-registry.npmjs.org,pub.dev,storage.googleapis.com,api.nuget.org,globalcdn.nuget.org}
       Executor__Egress__AllowPrivate: ${ORVANO_EGRESS_ALLOW_PRIVATE:-}
+      # Where function code's http://orvano.internal/v1/ requests go (spec 0062): orvano on the executor network.
+      # Empty turns the route off.
+      Executor__Egress__ApiUpstream: ${ORVANO_EXECUTOR_API_UPSTREAM-http://orvano:8080}
     # executor: orvano calls it. docker: the socket proxy. egress: the way out for function traffic it allows.
     # Never data or edge. Function containers run on their own internal network per project, made at runtime.
     networks:

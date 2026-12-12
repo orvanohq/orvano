@@ -272,6 +272,7 @@ internal enum EgressRefusal
     HostNotAllowed,
     PortNotAllowed,
     AddressNotAllowed,
+    PathNotAllowed,
     NotRegistered,
     Busy,
 }

@@ -50,6 +50,9 @@ var orvano = builder.AddProject<Projects.Orvano_Host>("orvano")
     .WithEnvironment("Functions__SourcePath", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../.orvano/functions")))
     .WithEnvironment("Functions__Runtimes__Registry", "orvano-dev");
 
+// Function code reaches orvano's API at http://orvano.internal/v1/ through the executor's egress proxy (spec 0062).
+executor.WithEnvironment("Executor__Egress__ApiUpstream", orvano.GetEndpoint("http"));
+
 // The console's Next.js dev server, with hot reload. next dev reads PORT; the dashboard link opens /console/, the base
 // path. It proxies /v1 to orvano (ORVANO_API_URL, spec 0010 "Dev proxy"), so the browser sees one origin and the
 // session cookie works; orvano accepts the dev server's origin in its CSRF check (Auth:AllowedOrigins).

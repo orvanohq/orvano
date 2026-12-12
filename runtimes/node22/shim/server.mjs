@@ -15,6 +15,22 @@ try {
   process.exit(1);
 }
 
+// Spec 0062, AC-12: the executor names each call with a nonce in this header. The shim takes it off before the handler
+// sees the request and writes the call's markers around it on stdout and stderr, so the executor can give the call its
+// own log lines. The handler never learns the nonce.
+const callHeader = 'orvano-sandbox-call';
+const nonceRule = /^[0-9a-f]{32}$/;
+
+function mark(nonce, edge) {
+  if (nonce === undefined) {
+    return;
+  }
+
+  const line = edge === 'start' ? `\x1eorvano-call ${nonce} start\n` : `\n\x1eorvano-call ${nonce} end\n`;
+  process.stdout.write(line);
+  process.stderr.write(line);
+}
+
 function failed(res) {
   if (res.headersSent) {
     res.destroy();
@@ -33,11 +49,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  const sent = req.headers[callHeader];
+  const nonce = typeof sent === 'string' && nonceRule.test(sent) ? sent : undefined;
+  delete req.headers[callHeader];
+  mark(nonce, 'start');
   try {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const headers = new Headers();
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
-      headers.append(req.rawHeaders[i], req.rawHeaders[i + 1]);
+      if (req.rawHeaders[i].toLowerCase() !== callHeader) {
+        headers.append(req.rawHeaders[i], req.rawHeaders[i + 1]);
+      }
     }
 
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
@@ -74,6 +96,8 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     console.error('orvano: the handler failed:', error);
     failed(res);
+  } finally {
+    mark(nonce, 'end');
   }
 });
 

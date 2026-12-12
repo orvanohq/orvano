@@ -13,6 +13,9 @@ internal sealed class RunContainer
     /// <summary>Set once its address is leased.</summary>
     public AddressLease? Lease { get; set; }
 
+    /// <summary>The follow of this container's log (spec 0062, AC-12), made with the container.</summary>
+    public RunLogFollower? Logs { get; set; }
+
     public RunState State { get; set; }
     public DateTimeOffset LastUsed { get; set; }
 
