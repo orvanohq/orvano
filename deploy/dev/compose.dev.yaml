@@ -1,0 +1,54 @@
+# The local dev layer of `orvano dev` (spec 0059), applied on top of compose.yaml:
+#   docker compose -p orvano-dev-<name> -f compose.yaml -f compose.dev.yaml --env-file .env up -d --wait
+# The CLI embeds this file and compose.yaml and writes both into its state folder; nothing here ever ships in the
+# release bundle. It changes only what a local stack needs: plain HTTP on 127.0.0.1 only, a Mailpit inbox at /mail,
+# the local dev label for the console, and the executor's own instance name so its sandboxes never meet another
+# stack's. Everything else (the sandbox wall, the socket proxy, every setting) is compose.yaml as it is.
+services:
+  caddy:
+    # Loopback only, one port, no HTTPS. !override replaces compose.yaml's 80, 443 and 443/udp (Compose 2.24.4).
+    ports: !override
+      - "127.0.0.1:${ORVANO_DEV_PORT:?ORVANO_DEV_PORT is required}:80"
+    volumes:
+      # Same target as compose.yaml's ./Caddyfile mount, so it replaces it.
+      - ./dev.Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  orvano:
+    environment:
+      # Shows the "Local dev" badge in the console (GET /v1/setup answers local_dev). It changes nothing else.
+      Api__LocalDev: "true"
+
+  orvano-executor:
+    environment:
+      # Its own name for sandbox containers, networks and images (spec 0053): the executor removes every object of
+      # its own instance when it starts, so two stacks on one Docker must never share one.
+      Executor__Sandbox__Instance: ${ORVANO_SANDBOX_INSTANCE:?ORVANO_SANDBOX_INSTANCE is required}
+      # Its pool comes from ORVANO_SANDBOX_SUBNET_POOL in .env, which compose.yaml already passes: the CLI gives each
+      # dev stack its own pool from 10.214.0.0/16 to 10.245.0.0/16.
+
+  # The fake SMTP inbox. orvano sends to mailpit:1025 (the CLI saves those SMTP settings); Caddy serves its web view
+  # at /mail. Nothing is published: it is reachable only through Caddy on 127.0.0.1.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    environment:
+      MP_WEBROOT: mail
+      MP_MAX_MESSAGES: "1000"
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s

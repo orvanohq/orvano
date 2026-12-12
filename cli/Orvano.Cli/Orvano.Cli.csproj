@@ -21,6 +21,13 @@
     <ProjectReference Include="..\..\server\src\Orvano.Wire\Orvano.Wire.csproj" />
   </ItemGroup>
 
+  <!-- Spec 0059: orvano dev writes these into its state folder, so the files always match the binary. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\deploy\compose.yaml" LogicalName="orvano.dev.compose.yaml" />
+    <EmbeddedResource Include="..\..\deploy\dev\compose.dev.yaml" LogicalName="orvano.dev.compose.dev.yaml" />
+    <EmbeddedResource Include="..\..\deploy\dev\Caddyfile" LogicalName="orvano.dev.Caddyfile" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Orvano.Cli.Tests" />
   </ItemGroup>

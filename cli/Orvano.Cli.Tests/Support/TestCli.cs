@@ -36,6 +36,12 @@ internal sealed class TestCli : IDisposable
 
     public FakeApi Api { get; } = new();
 
+    /// <summary>The <c>docker</c> the dev commands run (spec 0059).</summary>
+    public FakeDocker Docker { get; } = new();
+
+    /// <summary>Ports something else listens on, as <see cref="CliHost.IsPortFree"/> answers.</summary>
+    public HashSet<int> BusyPorts { get; } = [];
+
     public Dictionary<string, string> Env { get; } = new(StringComparer.Ordinal);
 
     public string Work => Path.Combine(_root, "work");
@@ -94,6 +100,8 @@ internal sealed class TestCli : IDisposable
         Jitter = () => TimeSpan.Zero,
         NewIdempotencyKey = () => $"key-{++_keys}",
         Version = "1.2.3",
+        RunProcess = Docker.RunAsync,
+        IsPortFree = port => !BusyPorts.Contains(port),
     };
 
     public async Task<int> RunAsync(params string[] args)

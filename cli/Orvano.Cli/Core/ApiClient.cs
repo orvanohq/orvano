@@ -27,6 +27,12 @@ internal sealed record CallOptions
 
     /// <summary>Whether to send the token. Off for the anonymous setup read, start and exchange.</summary>
     public bool Authenticated { get; init; } = true;
+
+    /// <summary>More request headers, sent as they are (spec 0059's seed: <c>Cookie</c>, <c>Orvano-Csrf</c>, <c>Origin</c>).</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Headers { get; init; } = [];
+
+    /// <summary>Called with the answer's headers on success (spec 0059's seed reads <c>Set-Cookie</c>).</summary>
+    public Action<HttpResponseHeaders>? OnHeaders { get; init; }
 }
 
 /// <summary>
@@ -137,6 +143,11 @@ internal sealed class ApiClient : IDisposable
                 message.Headers.TryAddWithoutValidation("Orvano-Dry-Run", "true");
             }
 
+            foreach (var (name, value) in options.Headers)
+            {
+                message.Headers.TryAddWithoutValidation(name, value);
+            }
+
             if (body is not null && request is not null)
             {
                 message.Content = JsonContent.Create(body, request);
@@ -172,6 +183,7 @@ internal sealed class ApiClient : IDisposable
                 var text = await ReadAsync(answer, timeout.Token, cancellationToken).ConfigureAwait(false);
                 if (answer.IsSuccessStatusCode)
                 {
+                    options.OnHeaders?.Invoke(answer.Headers);
                     return Decode(answer, text, response);
                 }
 
