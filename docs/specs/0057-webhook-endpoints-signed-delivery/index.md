@@ -1,7 +1,7 @@
 # 0057. Webhook endpoints and signed delivery: a project subscribes HTTPS URLs to event patterns, a consumer turns each matching event into a stored message, and a job posts it signed in the Standard Webhooks format through an outbound guard that reaches only public addresses
 
 **Date**: 2026-12-11
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
