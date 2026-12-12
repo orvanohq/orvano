@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -531,6 +532,19 @@ public static class ContractCases
             ["function_build.logs"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/builds/{build}/logs?after=0&limit=10", admin, project), ct),
             ["function_build.cancel"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Post, $"/hello/builds/{build}/cancel", admin, project), ct),
             ["function_build.delete"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Delete, $"/hello/builds/{build}", admin, project), ct, cancelFirst: true),
+
+            // Spec 0060: deployments and secrets, on a function "hello" whose build succeeded through the fake executor.
+            ["function.deploy"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, build) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/deploy", admin, project,
+                new { files = new object[] { new { path = "index.js", content = "export default () => new Response('hi');" }, new { path = "package.json", content = "{}" } } }), ct),
+            ["function_deployment.create"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, build, _) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/deployments", admin, project,
+                new { build, activate = true }), ct, deploy: false),
+            ["function_deployment.list"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, _, _) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/deployments?limit=5", admin, project), ct),
+            ["function_deployment.get"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, _, deployment) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/deployments/{deployment}", admin, project), ct),
+            ["function_deployment.activate"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, _, deployment) => FunctionsTestSupport.Fn(HttpMethod.Post, $"/hello/deployments/{deployment}/activate", admin, project), ct),
+            ["function_deployment.delete"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, _, deployment) => FunctionsTestSupport.Fn(HttpMethod.Delete, $"/hello/deployments/{deployment}", admin, project), ct, inactive: true),
+            ["secret.set"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "STRIPE_KEY", value = "sk_test_contract" }), ct),
+            ["secret.list"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/secrets?limit=5", admin, project), ct),
+            ["secret.delete"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/secrets/STRIPE_KEY", admin, project), ct),
             // Spec 0041: buckets and files, the client set with a key and the management twins with the admin.
             ["bucket.list"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Get, "", admin, project), ct),
             ["bucket.create"] = async (c, ct) => await StorageTwinCaseAsync(c, (admin, project, file) => StorageTestSupport.Console(HttpMethod.Post, "", admin, project,
@@ -841,6 +855,46 @@ public static class ContractCases
         }
 
         return await c.Client.SendAsync(request(admin, project, build), ct);
+    }
+
+    /// <summary>
+    /// A function <c>hello</c> whose build succeeded through the fake executor, made with <c>deploy=true</c> unless
+    /// <paramref name="deploy"/> is false; with <paramref name="inactive"/> a second build's deployment replaces it, so
+    /// the case's deployment is the inactive first one. Then the case's call with the build and deployment IDs.
+    /// </summary>
+    private static async Task<HttpResponseMessage> DeploymentCaseAsync(ContractCaseContext c, Func<TestSession, string, string, string?, HttpRequestMessage> request,
+        CancellationToken ct, bool deploy = true, bool inactive = false)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Deployments", ct);
+        await c.Client.CreateFunctionAsync(admin, project);
+        async Task<JsonElement> BuildAsync()
+        {
+            using var upload = await c.Client.SendAsync(FunctionsTestSupport.Fn(HttpMethod.Post, $"/hello/builds?deploy={(deploy ? "true" : "false")}", admin, project,
+                content: FunctionsTestSupport.SourceForm(FunctionsTestSupport.NodeSource())), ct);
+            var queued = await AuthTestSupport.JsonAsync(upload, HttpStatusCode.Created, ct);
+            await c.Factory.RunBuildsAsync();
+            return await c.Client.BuildAsync(admin, project, queued.GetProperty("id").GetString()!);
+        }
+
+        var first = await BuildAsync();
+        if (inactive)
+        {
+            await BuildAsync();
+        }
+
+        return await c.Client.SendAsync(request(admin, project, first.GetProperty("id").GetString()!,
+            first.GetProperty("deployment_id").ValueKind == JsonValueKind.String ? first.GetProperty("deployment_id").GetString() : null), ct);
+    }
+
+    /// <summary>A project with the secret <c>STRIPE_KEY</c>, then the case's call as the admin.</summary>
+    private static async Task<HttpResponseMessage> SecretCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Secrets", ct);
+        using var set = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "STRIPE_KEY", value = "sk_test_contract" }), ct);
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        return await c.Client.SendAsync(request(admin, project), ct);
     }
 
     private static async Task<HttpResponseMessage> StorageTwinCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)

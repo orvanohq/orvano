@@ -1,3 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orvano.Modules.Functions.Executor;
+
 namespace Orvano.IntegrationTests;
 
 /// <summary>Every operation of the committed contract has a contract case that passes (spec 0007, AC-14).</summary>
@@ -12,7 +16,9 @@ public sealed class ContractCaseTests(PostgresFixture postgres, OidcStubFixture 
     public async Task Each_operation_has_a_case_that_answers_2xx_and_passes_the_check(string operationId)
     {
         Assert.True(ContractCases.All.TryGetValue(operationId, out var call), $"No contract case for '{operationId}'. Add one to ContractCases.");
-        await using var host = await new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: AuthTestSupport.Settings(OAuthTestSupport.Settings(oidc.Stub))).StartAsync(Cancel);
+        // Spec 0060: a fake executor, so a deployment case can run its build job to success.
+        await using var host = await new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: AuthTestSupport.Settings(OAuthTestSupport.Settings(oidc.Stub)),
+            configureServices: services => services.Replace(ServiceDescriptor.Singleton<IExecutorClient>(new FakeExecutor()))).StartAsync(Cancel);
         using var client = host.Client();
 
         using var response = await call(new ContractCaseContext(host, client, oidc.Stub), Cancel);
