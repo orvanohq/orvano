@@ -281,6 +281,97 @@ public sealed class WebhookReplayTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("webhook.test", receiver.Requests.Last().Json.GetProperty("type").GetString());
     }
 
+    [Fact]
+    public async Task The_open_message_cap_stops_replay_recover_and_test_and_a_dry_run_of_each_changes_nothing()
+    {
+        // Covers AC-10, AC-11, AC-12 and AC-16: webhook.backlog at the cap, recover's skipped count, and dry runs.
+        var (host, owner, admin) = await StartAsync(settings: new Dictionary<string, string> { ["Webhooks:MaxPendingPerEndpoint"] = "10" });
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var id = (await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts)).GetProperty("id").GetString()!;
+        receiver.Next(302, location: "https://elsewhere.example.com/");
+        await client.InsertAsync(key, project, "posts", new { title = "failed" });
+        await host.DeliverWebhooksAsync(owner);
+        var failed = await OnlyMessageAsync(client, admin, project, id);
+        var since = DateTimeOffset.UtcNow.AddHours(-1);
+        await host.Relay().RelayOnceAsync(Cancel);
+        var events = await ScalarAsync<long>(owner, "SELECT count(*) FROM core.events", Cancel);
+
+        // Dry runs check everything and change nothing: no reopen, no test message, no event, no job.
+        var replay = Replay(admin, project, id, failed);
+        replay.Headers.Add("Orvano-Dry-Run", "true");
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(replay, Cancel)).StatusCode);
+        var recover = Recover(admin, project, id, new { since });
+        recover.Headers.Add("Orvano-Dry-Run", "true");
+        var counted = await JsonAsync(await client.SendAsync(recover, Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(1, counted.GetProperty("result").GetProperty("replayed").GetInt32());
+        var test = SendTest(admin, project, id);
+        test.Headers.Add("Orvano-Dry-Run", "true");
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(test, Cancel)).StatusCode);
+        await host.DeliverWebhooksAsync(owner);
+        await host.Relay().RelayOnceAsync(Cancel);
+        Assert.Equal(["failed redirect 302"], await MessagesAsync(owner, project));
+        Assert.Single(receiver.Requests);
+        Assert.Equal(events, await ScalarAsync<long>(owner, "SELECT count(*) FROM core.events", Cancel));
+
+        // Ten open messages fill the endpoint's queue.
+        for (var i = 0; i < 10; i++)
+        {
+            receiver.Next(500);
+            await client.InsertAsync(key, project, "posts", new { title = $"open {i}" });
+        }
+
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(10L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages WHERE status = 'retrying'", Cancel));
+
+        await ProblemAsync(await client.SendAsync(Replay(admin, project, id, failed), Cancel), HttpStatusCode.Conflict, "webhook.backlog");
+        await ProblemAsync(await client.SendAsync(SendTest(admin, project, id), Cancel), HttpStatusCode.Conflict, "webhook.backlog");
+        var skipped = await JsonAsync(await client.SendAsync(Recover(admin, project, id, new { since }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(0, skipped.GetProperty("replayed").GetInt32());
+        Assert.Equal(1, skipped.GetProperty("skipped").GetInt32());
+        Assert.Equal(1L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.messages WHERE status = 'failed'", Cancel));
+    }
+
+    [Fact]
+    public async Task The_off_notice_goes_once_and_not_at_all_once_a_member_turned_the_endpoint_back_on()
+    {
+        // Covers AC-14: the notify job checks disabled_notified_at and that the endpoint is still off for that same off.
+        var clock = new ManualClock();
+        var (host, owner, admin) = await StartAsync(clock);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var id = (await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts)).GetProperty("id").GetString()!;
+        await ExecuteAsync(owner, "UPDATE webhooks.endpoints SET failing_since = $1", Cancel, clock.GetUtcNow().AddDays(-6));
+        receiver.Next(302, location: "https://elsewhere.example.com/");
+        await client.InsertAsync(key, project, "posts", new { title = "last" });
+        await host.DeliverWebhooksAsync(owner, clock);
+        // One email.send_account job per admin, queued in the same transaction that records disabled_notified_at.
+        Assert.Equal(1L, await ScalarAsync<long>(owner,
+            "SELECT count(*) FROM core.jobs WHERE kind = 'email.send_account' AND payload::text LIKE '%webhook_disabled%'", Cancel));
+        var notifiedAt = await ScalarAsync<DateTime>(owner, "SELECT disabled_notified_at FROM webhooks.endpoints", Cancel);
+
+        // The same notice again (a job run twice) sends nothing more and leaves the record alone.
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var disabledAt = new DateTimeOffset(await ScalarAsync<DateTime>(owner, "SELECT disabled_at FROM webhooks.endpoints", Cancel));
+        var payload = new NotifyDisabledPayload(Orvano.Wire.Ids.WebhookId.Parse(id, null), Orvano.Wire.Ids.ProjectId.Parse(project, null), disabledAt, "redirect");
+        await host.EnqueueJobAsync(WebhookJobs.NotifyDisabled, payload, Cancel);
+        await host.DeliverWebhooksAsync(owner, clock);
+        Assert.Equal(notifiedAt, await ScalarAsync<DateTime>(owner, "SELECT disabled_notified_at FROM webhooks.endpoints", Cancel));
+
+        // A notice whose off was undone by a member before it ran sends nothing.
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InProject(HttpMethod.Patch, $"/v1/webhooks/{id}", admin, project, new { enabled = true }), Cancel)).StatusCode);
+        await ExecuteAsync(owner, "UPDATE webhooks.endpoints SET disabled_notified_at = NULL", Cancel);
+        await host.EnqueueJobAsync(WebhookJobs.NotifyDisabled, payload, Cancel);
+        await host.DeliverWebhooksAsync(owner, clock);
+        Assert.Null(await ScalarAsync<DateTime?>(owner, "SELECT disabled_notified_at FROM webhooks.endpoints", Cancel));
+    }
+
     private static async Task<string> OnlyMessageAsync(HttpClient client, TestSession admin, string project, string webhookId)
     {
         var list = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/webhooks/{webhookId}/messages", admin, project), Cancel), HttpStatusCode.OK, Cancel);
@@ -296,8 +387,8 @@ public sealed class WebhookReplayTests(PostgresFixture postgres) : IClassFixture
     private static HttpRequestMessage SendTest(TestSession session, string project, string webhookId) =>
         InProject(HttpMethod.Post, $"/v1/webhooks/{webhookId}/send_test", session, project, new { });
 
-    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null) =>
-        ProjectTestSupport.StartAsync(postgres, Cancel, null, services =>
+    private Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartAsync(ManualClock? clock = null, IReadOnlyDictionary<string, string>? settings = null) =>
+        ProjectTestSupport.StartAsync(postgres, Cancel, settings, services =>
         {
             services.Replace(ServiceDescriptor.Singleton<IWebhookJitter>(new FixedJitter()));
             if (clock is not null)
