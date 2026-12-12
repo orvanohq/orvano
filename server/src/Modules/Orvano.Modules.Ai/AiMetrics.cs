@@ -15,6 +15,11 @@ internal sealed class AiMetrics
     private readonly Counter<long> _approvalsDecided;
     private readonly Counter<long> _approvalsVoided;
 
+    private readonly Counter<long> _oauthRegistrations;
+    private readonly Counter<long> _oauthFetches;
+    private readonly Counter<long> _oauthAuthorizations;
+    private readonly Counter<long> _oauthTokens;
+
     private readonly Counter<long> _toolCalls;
     private readonly Histogram<double> _toolDuration;
 
@@ -29,6 +34,10 @@ internal sealed class AiMetrics
         _approvalsRequested = meter.CreateCounter<long>("orvano.ai.approvals.requested", description: "Approvals agents asked for (spec 0061).");
         _approvalsDecided = meter.CreateCounter<long>("orvano.ai.approvals.decided", description: "Approvals decided, by decision: approved, rejected or voided.");
         _approvalsVoided = meter.CreateCounter<long>("orvano.ai.approvals.voided", description: "Approvals voided, by reason.");
+        _oauthRegistrations = meter.CreateCounter<long>("orvano.ai.oauth.registrations", description: "OAuth client registrations, by outcome: created, invalid or limited (spec 0063).");
+        _oauthFetches = meter.CreateCounter<long>("orvano.ai.oauth.metadata_fetches", description: "Client metadata document reads, by outcome: fetched, cached or failed.");
+        _oauthAuthorizations = meter.CreateCounter<long>("orvano.ai.oauth.authorizations", description: "OAuth sign ins, by outcome: started, refused, approved or denied.");
+        _oauthTokens = meter.CreateCounter<long>("orvano.ai.oauth.tokens", description: "OAuth code exchanges, by outcome: issued, invalid_client, invalid_grant, reused or limited.");
         _rejected = meter.CreateCounter<long>("orvano.ai.agent_tokens.rejected", description: "Agent tokens refused in Identify, by reason: invalid, revoked, expired, issuer_inactive or limited.");
     }
 
@@ -59,6 +68,14 @@ internal sealed class AiMetrics
         _approvalsDecided.Add(1, new KeyValuePair<string, object?>("decision", "voided"));
         _approvalsVoided.Add(1, new KeyValuePair<string, object?>("reason", reason));
     }
+
+    public void OAuthRegistration(string outcome) => _oauthRegistrations.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void OAuthMetadataFetch(string outcome) => _oauthFetches.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void OAuthAuthorization(string outcome) => _oauthAuthorizations.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void OAuthToken(string outcome) => _oauthTokens.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 
     public void Rejected(string reason) => _rejected.Add(1, new KeyValuePair<string, object?>("reason", reason));
 }

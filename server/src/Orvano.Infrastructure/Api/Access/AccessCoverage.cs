@@ -40,6 +40,12 @@ public static class AccessCoverage
                 }
             }
 
+            // Spec 0063: the CLI login refusal only means something where a CLI login may call at all.
+            if (ApiPaths.IsV1(route) && surface != ApiSurface.Management && endpoint.Metadata.GetMetadata<RefusesCliLoginMetadata>() is not null)
+            {
+                violations.Add($"{name} carries .RefusesCliLogin() but is not a management endpoint. Only management endpoints may carry it.");
+            }
+
             if (!ApiPaths.IsV1(route) || surface != ApiSurface.Management)
             {
                 continue;

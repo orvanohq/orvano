@@ -23,8 +23,24 @@ namespace Orvano.Modules.Ai.Mcp;
 /// </summary>
 internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> options, PublicUrl publicUrl, InProcessApi api)
 {
-    /// <summary>The value of <c>WWW-Authenticate</c> on a refused <c>/mcp</c> request.</summary>
+    /// <summary>The value of <c>WWW-Authenticate</c> on a refused <c>/mcp</c> request with OAuth off.</summary>
     public const string Challenge = "Bearer realm=\"orvano\"";
+
+    /// <summary>
+    /// The challenge on a <c>401</c> (spec 0063, AC-3): with OAuth on, the protected resource metadata and the default
+    /// scopes, and <c>error="invalid_token"</c> first for a refused token; with it off, spec 0035's challenge, or
+    /// <paramref name="relayed"/> as the token check sent it.
+    /// </summary>
+    public static string? ChallengeFor(AiOptions settings, string origin, bool invalidToken, string? relayed)
+    {
+        if (!OAuth.OAuthEndpoints.IsEnabled(settings))
+        {
+            return invalidToken ? relayed : Challenge;
+        }
+
+        var challenge = $"realm=\"orvano\", resource_metadata=\"{origin}{OAuth.OAuthEndpoints.ResourceMetadataMcpPath}\", scope=\"{OAuth.OAuthScopes.McpDefault}\"";
+        return invalidToken ? $"Bearer error=\"invalid_token\", {challenge}" : $"Bearer {challenge}";
+    }
 
     private const string TokenOperation = "agent_token.get_current";
 
@@ -76,7 +92,7 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
         if (authorization.Count != 1 || authorization.ToString() is not { } value || !value.StartsWith("Bearer ora_", StringComparison.Ordinal))
         {
             await writer.WriteAsync(context, McpErrors.AgentTokenRequired, "Send an agent token as Authorization: Bearer ora_....",
-                headers: new Dictionary<string, string> { [HeaderNames.WWWAuthenticate] = Challenge }).ConfigureAwait(false);
+                headers: new Dictionary<string, string> { [HeaderNames.WWWAuthenticate] = ChallengeFor(options.CurrentValue, publicUrl.Origin, false, null)! }).ConfigureAwait(false);
             return;
         }
 
@@ -84,7 +100,7 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
             McpHeaders.For(context), MaxResponseBytes: null), context.RequestAborted).ConfigureAwait(false);
         if (answer.Status != StatusCodes.Status200OK || JsonNode.Parse(answer.Body) is not JsonObject token)
         {
-            await RelayAsync(context, answer).ConfigureAwait(false);
+            await RelayAsync(context, answer, options.CurrentValue, publicUrl.Origin).ConfigureAwait(false);
             return;
         }
 
@@ -143,15 +159,22 @@ internal sealed class McpGate(RequestDelegate next, IOptionsMonitor<AiOptions> o
     }
 
     // The token check's refusal goes back as the /mcp answer: its status, problem body and the headers a client acts on.
-    private static async Task RelayAsync(HttpContext context, InProcessResponse answer)
+    // A 401's challenge is replaced, never merged (spec 0063, AC-3); no other status carries one.
+    private static async Task RelayAsync(HttpContext context, InProcessResponse answer, AiOptions settings, string origin)
     {
         var response = context.Response;
         response.StatusCode = answer.Status;
-        foreach (var name in (string[])[HeaderNames.WWWAuthenticate, HeaderNames.RetryAfter])
+        if (answer.Headers.TryGetValue(HeaderNames.RetryAfter, out var retryAfter))
         {
-            if (answer.Headers.TryGetValue(name, out var header))
+            response.Headers[HeaderNames.RetryAfter] = retryAfter;
+        }
+
+        if (answer.Status == StatusCodes.Status401Unauthorized)
+        {
+            var relayed = answer.Headers.TryGetValue(HeaderNames.WWWAuthenticate, out var header) ? header.ToString() : null;
+            if (ChallengeFor(settings, origin, true, relayed) is { } challenge)
             {
-                response.Headers[name] = header;
+                response.Headers[HeaderNames.WWWAuthenticate] = challenge;
             }
         }
 

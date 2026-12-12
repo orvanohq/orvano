@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
@@ -48,6 +49,7 @@ internal static class CurrentAgentTokenEndpoints
     private static async Task<Results<Ok<CurrentAgentTokenBody>, ProblemResult>> GetAsync(
         ITenantContext tenant,
         AiDbContext db,
+        NpgsqlDataSource database,
         IAccountDirectory accounts,
         IProjectDirectory projects,
         TimeProvider time,
@@ -74,7 +76,8 @@ internal static class CurrentAgentTokenEndpoints
             return ProjectErrors.ProjectNotFound.Problem($"The project {token.ProjectId} no longer exists.");
         }
 
-        return TypedResults.Ok(CurrentAgentTokenBody.From(token, issuer?.Name, new AgentTokenProjectBody(project.Id, project.Name), time.GetUtcNow()));
+        var clients = await AgentTokenOAuthClientBody.ClientsAsync(database, [token], cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(CurrentAgentTokenBody.From(token, issuer?.Name, clients, new AgentTokenProjectBody(project.Id, project.Name), time.GetUtcNow()));
     }
 
     private static async Task<Results<NoContent, ProblemResult>> RevokeAsync(

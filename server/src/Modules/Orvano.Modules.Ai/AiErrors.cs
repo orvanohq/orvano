@@ -23,5 +23,5 @@ internal static class AiErrors
     /// and the approval codes (spec 0061).
     /// </summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [AgentTokenNotFound, AgentTokenLimitReached, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors, .. Orvano.Wire.Mcp.McpErrors.All, .. ApprovalErrors.All];
+        [AgentTokenNotFound, AgentTokenLimitReached, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors, .. Orvano.Wire.Mcp.McpErrors.All, .. ApprovalErrors.All, .. OAuth.OAuthErrors.All];
 }

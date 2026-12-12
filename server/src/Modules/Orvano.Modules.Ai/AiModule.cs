@@ -15,6 +15,7 @@ using Orvano.Modules.Ai.AgentTokens.Identify;
 using Orvano.Modules.Ai.Approvals;
 using Orvano.Modules.Ai.Approvals.Lifecycle;
 using Orvano.Modules.Ai.Mcp;
+using Orvano.Modules.Ai.OAuth;
 using Orvano.Modules.Ai.Overview;
 using Orvano.Modules.Ai.Persistence;
 using Orvano.Wire.Api;
@@ -37,7 +38,7 @@ public static class AiModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<AiOptions>().BindConfiguration(AiOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<AiOptions>, AiOptionsValidator>();
-        services.AddOrvanoDbContext<AiDbContext>(AiDbContext.Schema, functions: [AiDbContext.FindAgentToken, AiDbContext.FindIssuerTokens]);
+        services.AddOrvanoDbContext<AiDbContext>(AiDbContext.Schema, functions: [AiDbContext.FindAgentToken, AiDbContext.FindIssuerTokens, AiDbContext.FindOAuthCode, AiDbContext.FindIssuerCodes]);
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AiMetrics>();
@@ -67,6 +68,15 @@ public static class AiModule
         services.AddJob<NoPayload, TrimApprovalsJob>(ApprovalJobs.Trim);
         services.AddSchedule(ApprovalJobs.Trim.Kind, ApprovalJobs.TrimCron, ApprovalJobs.Trim, NoPayload.Value);
 
+        // OAuth sign in for MCP clients (spec 0063): the CIMD fetcher, the consent events and the daily trim.
+        services.AddSingleton<IValidateOptions<AiOptions>, OAuthPublicUrlValidator>();
+        services.AddHostedService<OAuthStartupCheck>();
+        services.TryAddSingleton<Orvano.Infrastructure.Outbound.IOutboundDns, Orvano.Infrastructure.Outbound.SystemOutboundDns>();
+        services.AddSingleton<ClientMetadataFetcher>();
+        services.AddEvents(AgentAuthorizationApproved.Definition, AgentAuthorizationDenied.Definition);
+        services.AddJob<NoPayload, OAuthTrimJob>(OAuthJobs.Trim);
+        services.AddSchedule(OAuthJobs.Trim.Kind, OAuthJobs.TrimCron, OAuthJobs.Trim, NoPayload.Value);
+
         // The MCP server at /mcp (spec 0035): its gate stage, the tool catalog and runner, the SDK in stateless mode.
         McpServerSetup.Add(services);
         return services;
@@ -85,7 +95,9 @@ public static class AiModule
         CurrentAgentTokenEndpoints.Map(v1);
         ApprovalEndpoints.Map(v1.MapGroup("/approvals").WithSurface(ApiSurface.Management).RequiresProject());
         ProjectOverviewEndpoint.Map(v1.MapGroup("/project").WithSurface(ApiSurface.Management).RequiresProject());
+        AgentAuthorizationEndpoints.Map(v1.MapGroup("/agent_authorization").WithSurface(ApiSurface.Management));
         McpServerSetup.Map(root);
+        OAuthEndpoints.Map(root);
         return v1;
     }
 }

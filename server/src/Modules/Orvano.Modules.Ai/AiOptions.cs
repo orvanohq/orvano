@@ -15,6 +15,9 @@ internal sealed class AiOptions
 
     /// <summary>The <c>Ai:Approvals</c> settings (spec 0061).</summary>
     public ApprovalOptions Approvals { get; set; } = new();
+
+    /// <summary>The <c>Ai:OAuth</c> settings (spec 0063).</summary>
+    public OAuth.OAuthOptions OAuth { get; set; } = new();
 }
 
 /// <summary>The <c>Ai:Approvals</c> settings (spec 0061, "Configuration required").</summary>
@@ -135,6 +138,7 @@ internal sealed class AiOptionsValidator : IValidateOptions<AiOptions>
             }
         }
 
+        errors.AddRange(Ai.OAuth.OAuthOptions.Check(options.OAuth));
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 }

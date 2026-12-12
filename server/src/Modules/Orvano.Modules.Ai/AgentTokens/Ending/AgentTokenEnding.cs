@@ -94,11 +94,15 @@ internal sealed class AiIssuersConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>
-/// <c>ai.revoke_issuer_tokens</c> (spec 0033, AC-18): revokes every live token the account issued at or before the
-/// event, project by project. Each project is held first (a project being deleted is skipped; its tokens go with it),
-/// then, in one transaction under its wall, each token still live is revoked with <c>agent_token.revoked</c> and its
-/// audit row, actor <c>system</c>. Running it twice writes nothing the second time. This folder is the only place that
-/// names <c>ai.find_issuer_tokens</c> (<c>AgentTokenFunctionAllowListTests</c>).
+/// <c>ai.revoke_issuer_tokens</c> (spec 0033, AC-18): revokes every live token the account authorized at or before the
+/// event, project by project. From spec 0063 (AC-18) it first marks used every unused OAuth code the account approved
+/// by then, each project in its own transaction under its wall; that update waits for an exchange holding the code, so
+/// the token step after it (a later statement, at <c>READ COMMITTED</c>) sees any token that exchange issued. Each
+/// project is held first (a project being deleted is skipped; its tokens go with it), then, in one transaction under
+/// its wall, each token still live is revoked with <c>agent_token.revoked</c> and its audit row, actor <c>system</c>.
+/// Running it twice writes nothing the second time. This folder is the only place that names
+/// <c>ai.find_issuer_tokens</c> and <c>ai.find_issuer_codes</c> (<c>AgentTokenFunctionAllowListTests</c>,
+/// <c>OAuthFunctionAllowListTests</c>).
 /// </summary>
 internal sealed partial class RevokeIssuerTokensJob(
     NpgsqlDataSource database,
@@ -109,11 +113,15 @@ internal sealed partial class RevokeIssuerTokensJob(
     TimeProvider time,
     ILogger<RevokeIssuerTokensJob> logger) : IJobHandler<RevokeIssuerTokens>
 {
-    private const string FindSql = "SELECT id, project_id, organization_id, created_at FROM ai.find_issuer_tokens($1)";
+    private const string FindSql = "SELECT id, project_id, organization_id, authorized_at FROM ai.find_issuer_tokens($1)";
+
+    private const string FindCodesSql = "SELECT DISTINCT project_id FROM ai.find_issuer_codes($1) WHERE decided_at <= $2";
+
+    private const string BurnCodesSql = "UPDATE ai.oauth_codes SET used_at = $3 WHERE issued_by = $1 AND used_at IS NULL AND decided_at <= $2";
 
     private const string LockSql = """
         SELECT id, name FROM ai.agent_tokens
-        WHERE issued_by = $1 AND revoked_at IS NULL AND created_at <= $2
+        WHERE issued_by = $1 AND revoked_at IS NULL AND authorized_at <= $2
         ORDER BY id FOR NO KEY UPDATE
         """;
 
@@ -124,6 +132,7 @@ internal sealed partial class RevokeIssuerTokensJob(
         ArgumentNullException.ThrowIfNull(job);
         var (accountId, reason, before) = job.Payload;
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await BurnCodesAsync(connection, accountId, before, cancellationToken).ConfigureAwait(false);
 
         var byProject = new Dictionary<ProjectId, OrganizationId>();
         await using (var find = new NpgsqlCommand(FindSql, connection))
@@ -192,6 +201,38 @@ internal sealed partial class RevokeIssuerTokensJob(
         LogRevoked(logger, revoked, accountId, reason);
     }
 
+    // Spec 0063, AC-18: no code the account approved by then may still turn into a token. Each project's update runs in
+    // its own committed transaction before the token step reads anything.
+    private async Task BurnCodesAsync(NpgsqlConnection connection, AccountId accountId, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        var projectIds = new List<ProjectId>();
+        await using (var find = new NpgsqlCommand(FindCodesSql, connection))
+        {
+            find.Parameters.Add(new NpgsqlParameter { Value = accountId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            find.Parameters.Add(new NpgsqlParameter { Value = before, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            await using var reader = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                projectIds.Add(ProjectId.From(reader.GetGuid(0)));
+            }
+        }
+
+        foreach (var projectId in projectIds)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
+            await AiSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+            await using (var burn = new NpgsqlCommand(BurnCodesSql, connection, transaction))
+            {
+                burn.Parameters.Add(new NpgsqlParameter { Value = accountId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+                burn.Parameters.Add(new NpgsqlParameter { Value = before, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                burn.Parameters.Add(new NpgsqlParameter { Value = time.GetUtcNow(), NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                await burn.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Revoked {Count} agent tokens issued by {AccountId} ({Reason})")]
     private static partial void LogRevoked(ILogger logger, int count, AccountId accountId, string reason);
 }
@@ -227,8 +268,8 @@ internal sealed class AiProjectsConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>
-/// <c>ai.forget_project</c> (spec 0033, AC-19): deletes a deleted project's agent tokens, and from spec 0061 its
-/// approvals, in one transaction under its wall. No event. It does not hold the project: it is already gone.
+/// <c>ai.forget_project</c> (spec 0033, AC-19): deletes a deleted project's agent tokens, from spec 0061 its
+/// approvals and from spec 0063 its OAuth codes, in one transaction under its wall. No event. It does not hold the project: it is already gone.
 /// </summary>
 internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogger<ForgetProjectJob> logger) : IJobHandler<AiProjectRef>
 {
@@ -244,6 +285,13 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
         {
             delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
             deleted = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        // Spec 0063, AC-21: the project's OAuth codes go with it.
+        await using (var delete = new NpgsqlCommand("DELETE FROM ai.oauth_codes WHERE project_id = $1", connection, transaction))
+        {
+            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         // Spec 0061, AC-16: the project's approvals go with it.
