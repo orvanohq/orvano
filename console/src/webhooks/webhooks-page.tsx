@@ -1,0 +1,261 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import type { Webhook } from "@orvano/management";
+
+import { hasRole, useRole } from "@/auth/roles";
+import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScroll,
+} from "@/components/ui/table";
+import {
+  ActionAlert,
+  problemOf,
+  type ActionProblem,
+} from "@/members/action-alert";
+import { ConfirmDialog } from "@/members/confirm-dialog";
+import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { SettingsSection } from "@/project-settings/settings-section";
+import { serviceNav } from "@/shell/nav";
+import { useGuardedProjectId } from "@/shell/project-guard";
+
+import { RotateDialog } from "./rotate-dialog";
+import { WebhookDialog } from "./webhook-dialog";
+import {
+  deleteWebhook,
+  deliveryText,
+  useEventTypesQuery,
+  useWebhooksQuery,
+  webhooksKey,
+} from "./webhooks";
+
+const item = serviceNav.webhooks;
+
+/** `/console/project/webhooks/` (spec 0057, AC-23). The guard has already loaded the project. */
+export function WebhooksPage() {
+  const project = useGuardedProjectId();
+  return (
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <PageHeader title={item.title} description={item.description} />
+      <WebhooksSection project={project} />
+    </div>
+  );
+}
+
+/**
+ * The project's webhooks: URL, patterns, on or off and the last delivery in words; Add, Edit, Rotate secret and a
+ * confirmed Delete that names the URL for developers and admins. Viewers read the list.
+ */
+function WebhooksSection({ project }: { project: string }) {
+  const id = useId();
+  const canChange = hasRole(useRole(), "developer");
+  const webhooks = useWebhooksQuery(project);
+  const types = useEventTypesQuery(project);
+  const client = useQueryClient();
+  const addButton = useRef<HTMLButtonElement>(null);
+  // The control that opened a dialog, to give focus back to when it closes (WCAG 2.4.3).
+  const opener = useRef<HTMLElement | null>(null);
+  const [dialog, setDialog] = useState<{
+    open: boolean;
+    editing: Webhook | null;
+  }>({ open: false, editing: null });
+  const [rotating, setRotating] = useState<Webhook | null>(null);
+  const [removing, setRemoving] = useState<Webhook | null>(null);
+  const [problem, setProblem] = useState<ActionProblem | null>(null);
+
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    const target = opener.current;
+    opener.current = null;
+    if (target && target.isConnected) {
+      target.focus();
+    } else {
+      addButton.current?.focus();
+    }
+  };
+
+  const remove = async (webhook: Webhook) => {
+    setProblem(null);
+    try {
+      await deleteWebhook(project, webhook.id);
+      await client.invalidateQueries({ queryKey: webhooksKey(project) });
+    } catch (error) {
+      setProblem(problemOf(error));
+    }
+  };
+
+  const rows = webhooks.data?.pages.flatMap((page) => page.data) ?? [];
+  return (
+    <SettingsSection
+      id={`${id}-title`}
+      title="Endpoints"
+      description="Orvano posts each matching event of this project to these URLs, signed with the endpoint's secret. Each message is tried once."
+      actions={
+        canChange && (
+          <Button
+            ref={addButton}
+            variant="secondary"
+            disabled={!types.data}
+            onClick={() => {
+              opener.current = addButton.current;
+              setDialog({ open: true, editing: null });
+            }}
+          >
+            <Plus aria-hidden="true" />
+            Add webhook
+          </Button>
+        )
+      }
+    >
+      {!canChange && (
+        <p className="rounded-md border border-border bg-surface-subtle p-3 text-small text-ink">
+          Developers and admins can add, change and delete webhooks.
+        </p>
+      )}
+      <ActionAlert problem={problem} />
+      {webhooks.isPending ? (
+        <MembersLoading label="Loading webhooks" />
+      ) : webhooks.isError ? (
+        <LoadFailed
+          error={webhooks.error}
+          retry={() => void webhooks.refetch()}
+        />
+      ) : rows.length === 0 ? (
+        <p className="text-body text-ink-muted">No webhooks yet.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <TableScroll label="Webhooks">
+            <Table>
+              <caption className="sr-only">Webhooks of this project</caption>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col">URL</TableHead>
+                  <TableHead scope="col">Events</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead scope="col">Last delivery</TableHead>
+                  <TableHead scope="col">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((webhook) => (
+                  <TableRow key={webhook.id}>
+                    <TableCell>
+                      <span className="block max-w-80 truncate font-mono text-mono-small text-ink">
+                        {webhook.url}
+                      </span>
+                      {webhook.description && (
+                        <span className="block max-w-80 truncate text-small text-ink-muted">
+                          {webhook.description}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-mono text-mono-small">
+                      {webhook.events.join(", ")}
+                    </TableCell>
+                    <TableCell>{webhook.enabled ? "On" : "Off"}</TableCell>
+                    <TableCell>{deliveryText(webhook.last_delivery)}</TableCell>
+                    <TableCell>
+                      {canChange && (
+                        <span className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Edit ${webhook.url}`}
+                            disabled={!types.data}
+                            onClick={(event) => {
+                              opener.current = event.currentTarget;
+                              setDialog({ open: true, editing: webhook });
+                            }}
+                          >
+                            <Pencil aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Rotate the secret of ${webhook.url}`}
+                            onClick={(event) => {
+                              opener.current = event.currentTarget;
+                              setRotating(webhook);
+                            }}
+                          >
+                            <KeyRound aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete ${webhook.url}`}
+                            onClick={(event) => {
+                              opener.current = event.currentTarget;
+                              setRemoving(webhook);
+                            }}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableScroll>
+          {webhooks.hasNextPage && (
+            <div>
+              <Button
+                variant="secondary"
+                disabled={webhooks.isFetchingNextPage}
+                onClick={() => void webhooks.fetchNextPage()}
+              >
+                Load more
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      {canChange && types.data && (
+        <>
+          <WebhookDialog
+            key={dialog.editing?.id ?? "new"}
+            project={project}
+            open={dialog.open}
+            editing={dialog.editing}
+            types={types.data.data}
+            onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
+            onCloseAutoFocus={returnFocus}
+          />
+          <RotateDialog
+            project={project}
+            webhook={rotating}
+            onClose={() => setRotating(null)}
+            onCloseAutoFocus={returnFocus}
+          />
+          <ConfirmDialog
+            open={removing !== null}
+            onOpenChange={(open) => !open && setRemoving(null)}
+            onCloseAutoFocus={returnFocus}
+            title="Delete this webhook?"
+            description={`Orvano stops posting to ${removing?.url ?? ""} and deletes its messages. Your server keeps what it already received.`}
+            action="Delete webhook"
+            destructive
+            onConfirm={async () => {
+              if (removing) {
+                await remove(removing);
+              }
+            }}
+          />
+        </>
+      )}
+    </SettingsSection>
+  );
+}

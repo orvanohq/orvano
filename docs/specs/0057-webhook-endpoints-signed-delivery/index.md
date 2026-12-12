@@ -15,7 +15,7 @@ A project can now register webhook endpoints: an HTTPS URL plus a list of event 
 - As a developer, I want a stable message ID on every delivery so that I can process each event once even when it arrives twice.
 - As a developer, I want to rotate an endpoint's secret with a grace period so that I can roll the secret on my receiver without dropping deliveries.
 - As an instance operator, I want webhooks to be unable to reach my private network, the cloud metadata service or the server's own addresses, so that a project member cannot use them to attack the server. (Orvano's own public name stays reachable, like any public site; what it serves there is the public API.)
-- As an agent, I want `create_webhook` and `list_webhooks` tools so that I can wire an app's backend while I build it, under the same checks as the API.
+- As an agent, I want a `list_webhooks` tool so that I can see where a project's events go while I build it; I create a webhook through the API, under the same checks, because its answer holds a secret that no tool result may carry.
 
 **Acceptance criteria** (the contract, each one checkable on its own):
 
@@ -48,7 +48,7 @@ A project can now register webhook endpoints: an HTTPS URL plus a list of event 
 
 *Access*
 - **AC-18**: Every webhook operation is `management` with `.RequiresProject()`; agents reach them with `webhooks.read` for reads and `webhooks.write` for changes. An agent token without `admin` gets `403` `agent.approval_required` on create, on rotate (the answer holds a secret that could forge deliveries), and on an update that sets `url` or `events`, because the endpoint will carry rows its rules do not let it read. Turning an existing endpoint on or off, its description and delete need only `webhooks.write`: they never widen what leaves or where it goes. Viewers get `403` `auth.role_required` on every change; keys and users get `403` `auth.forbidden`.
-- **AC-19**: `create_webhook` and `list_webhooks` are MCP tools on `webhook.create` and `webhook.list`, running through the `/v1` pipeline like every tool. `create_webhook` carries `destructive: true`, which is only the MCP client hint (`destructiveHint`, spec 0035): an agent with `admin` succeeds, one without gets AC-18's refusal.
+- **AC-19**: `list_webhooks` is an MCP tool on `webhook.list`, running through the `/v1` pipeline like every tool. `webhook.create` and `webhook.rotate_secret` are not tools: their answers hold a secret, and the contract lint refuses a tool on a secret response (spec 0035). An agent with `admin` calls them over the API; one without gets AC-18's refusal.
 
 *Lifecycle and cleanup*
 - **AC-20**: A message whose endpoint is disabled when its job runs is marked `canceled`; one whose endpoint was deleted, or whose project is gone (`HoldAsync` answers false), is dropped without a request. The job reads the URL and secrets at send time.
@@ -198,7 +198,7 @@ What leaves, per type (reviewed for this spec; none holds a secret, a token, an 
 
 | Operation | Method and path | Access | Success | Key errors |
 |---|---|---|---|---|
-| `webhook.create` | `POST /webhooks` | management, developer; agents `webhooks.write` with `admin`; MCP `create_webhook` | `201` webhook with `secret` | `403` agent, `409` limit, `422` url, `422` pattern |
+| `webhook.create` | `POST /webhooks` | management, developer; agents `webhooks.write` with `admin` | `201` webhook with `secret` | `403` agent, `409` limit, `422` url, `422` pattern |
 | `webhook.list` | `GET /webhooks` | management, viewer; agents `webhooks.read`; MCP `list_webhooks` | `Page<Webhook>` | |
 | `webhook.get` | `GET /webhooks/{webhook_id}` | management, viewer; agents `webhooks.read` | webhook | `404` |
 | `webhook.update` | `PATCH /webhooks/{webhook_id}` | management, developer; agents `webhooks.write` (`admin` for `url`, `events`) | webhook | `403` agent, `404`, `422` |
@@ -290,7 +290,7 @@ No Compose variable passes them except `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` (f
 
 ### Docs site
 
-`/docs/webhooks/` (sidebar after Realtime): what a webhook is, create one (console and API), patterns and the type list, the body, the headers, verify (the TypeScript sample with `node:crypto`, also shown as a few lines with the `standardwebhooks` package), idempotency, rotation, the blocked addresses and the settings, and that retries and the log come in feature 63.
+`/docs/webhooks/` (sidebar after Realtime): what a webhook is, create one (console and API), patterns and the type list, the body, the headers, verify (the TypeScript sample with `node:crypto`, which checks the Standard Webhooks test vector when run and in `website/tests/samples.spec.ts`; the `standardwebhooks` package is named in prose only, since every program on a page is a compiled sample and the docs site takes no dependency for it), idempotency, rotation, the blocked addresses and the settings, and that retries and the log come in feature 63.
 
 ### Critical test scenarios
 
@@ -310,7 +310,7 @@ No Compose variable passes them except `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` (f
 - Guard extras: an own interface address refused with no allow range covering it, and a metadata address refused even under an allow range that covers it; HTTP/1.1 exact (the receiver sees `HTTP/1.1` and `Connection: close`); a zone ID literal refused. Verifies **AC-13**, **AC-14**, **AC-15**.
 - Payload review: each deliverable type's `data` property names equal the review table. Verifies **AC-11**.
 - Limit race: two creates at the limit in parallel, one wins. Verifies **AC-3**.
-- MCP: `create_webhook` with an agent with `admin`, and refused without. Verifies **AC-19**.
+- MCP: `list_webhooks` answers the project's webhooks for an agent, and `tools/list` holds no `create_webhook`. Verifies **AC-19**.
 - Console e2e and axe: list, create with the secret shown once, edit, rotate, delete, viewer view, errors, light and dark. Verifies **AC-23**.
 
 ### Handed to later specs
@@ -324,7 +324,7 @@ No Compose variable passes them except `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES` (f
 2. The guard in full: `OutboundAddressRule`, `OutboundUrl`, the literal and name checks at create, the rebinding and redirect behavior, the settings and the startup warning; unit tables. Satisfies **AC-6**, **AC-7**, **AC-13**, **AC-14**, **AC-15**.
 3. Patterns and the deliverable list, `webhook_event_type.list`. Satisfies **AC-5**, **AC-8**.
 4. Get, update, delete, the limit, rotate with two signatures, the four events and audit rows. Satisfies **AC-2**, **AC-3**, **AC-4**, **AC-17**.
-5. Access marks, the agent rule and the two MCP tools. Satisfies **AC-18**, **AC-19**.
+5. Access marks, the agent rule and the MCP tool. Satisfies **AC-18**, **AC-19**.
 6. Lifecycle: canceled and dropped messages, the pending cap, `project.deleted`, the trim and the stale sweep, metrics and logs; the outbox exception line. Satisfies **AC-20**, **AC-21**, **AC-22**, **AC-26**, **AC-27**.
 7. Contract export, management SDK regeneration, contract cases, pinned counts; `orvano webhooks list`. Satisfies **AC-24** and the contract rule.
 8. Console page with its e2e and axe tests. Satisfies **AC-23**.

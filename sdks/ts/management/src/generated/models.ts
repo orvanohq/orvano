@@ -341,6 +341,13 @@ export type CreateTopicRequest = {
   self_service?: boolean | null;
 };
 
+export type CreateWebhookRequest = {
+  url: string;
+  events: string[];
+  description?: string | null;
+  enabled?: boolean | null;
+};
+
 export type DbRow = Record<string, unknown>;
 
 export type DbRowBulkInsert = {
@@ -857,6 +864,10 @@ export type RotateSigningKeyRequest = {
   revoke_previous?: boolean;
 };
 
+export type RotateWebhookSecretRequest = {
+  grace_seconds?: number | null;
+};
+
 export type Schema = {
   version: number;
   updated_at: string | null;
@@ -1177,6 +1188,13 @@ export type UpdateUserRequest = {
   blocked?: boolean | null;
 };
 
+export type UpdateWebhookRequest = {
+  url?: string | null;
+  events?: string[] | null;
+  description?: string | null;
+  enabled?: boolean | null;
+};
+
 export type UploadFileForm = {
   file: Blob;
   name?: string;
@@ -1229,3 +1247,55 @@ export type UserSession = {
 };
 
 export type UserSessionId = `uss_${string}`;
+
+export type Webhook = {
+  id: WebhookId;
+  url: string;
+  events: string[];
+  description: string | null;
+  enabled: boolean;
+  secret_rotated_at: string | null;
+  previous_secret_expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  last_delivery: WebhookDelivery | null;
+};
+
+export type WebhookDelivery = {
+  id: WebhookMessageId;
+  event_type: string;
+  status: string;
+  response_status: number | null;
+  error: string | null;
+  created_at: string;
+  completed_at: string | null;
+};
+
+export type WebhookEventType = {
+  type: string;
+  summary: string;
+  resource: string | null;
+  topic: string;
+};
+
+export type WebhookEventTypeList = {
+  data: WebhookEventType[];
+};
+
+export type WebhookId = `whk_${string}`;
+
+export type WebhookMessageId = `msg_${string}`;
+
+export type WebhookWithSecret = {
+  id: WebhookId;
+  url: string;
+  events: string[];
+  description: string | null;
+  enabled: boolean;
+  secret_rotated_at: string | null;
+  previous_secret_expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  last_delivery: WebhookDelivery | null;
+  secret: string | null;
+};

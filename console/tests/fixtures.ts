@@ -17,6 +17,7 @@ import type {
   SmtpSettings,
   TableModel,
   User,
+  WebhookEventType,
 } from "@orvano/management";
 import type { FieldProblem, Page as ApiPage } from "orvano";
 
@@ -437,6 +438,28 @@ export const zeroStats: RealtimeStats = {
   measured_at: "2026-12-10T12:04:31.000000Z",
 };
 
+/** A few of the types `webhook_event_type.list` answers (spec 0057, AC-5), in the server's order. */
+export const sampleEventTypes: WebhookEventType[] = [
+  {
+    type: "db.row.created",
+    summary: "A row was inserted into a table.",
+    resource: "table",
+    topic: "db.<table>.created",
+  },
+  {
+    type: "storage.file.created",
+    summary: "A file was uploaded to a bucket.",
+    resource: "bucket",
+    topic: "storage.<bucket>.created",
+  },
+  {
+    type: "user.created",
+    summary: "An end user signed up or was created.",
+    resource: null,
+    topic: "user.created",
+  },
+];
+
 export class ApiMock {
   readonly requests: {
     method: string;
@@ -476,6 +499,11 @@ export class ApiMock {
     ["GET /v1/realtime/room_rules", [{ status: 200, body: page([]) }]],
     ["GET /v1/storage/buckets", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/stats", [{ status: 200, body: zeroStats }]],
+    ["GET /v1/webhooks", [{ status: 200, body: page([]) }]],
+    [
+      "GET /v1/webhooks/event_types",
+      [{ status: 200, body: { data: sampleEventTypes } }],
+    ],
     ["GET /v1/storage/buckets", [{ status: 200, body: page([]) }]],
     [
       `GET /v1/auth/users/${sampleUser.id}`,

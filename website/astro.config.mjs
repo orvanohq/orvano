@@ -96,6 +96,10 @@ export default defineConfig({
           ],
         },
         {
+          label: "Webhooks",
+          items: [{ slug: "docs/webhooks" }],
+        },
+        {
           label: "CLI",
           items: [
             { slug: "docs/cli/quickstart" },
