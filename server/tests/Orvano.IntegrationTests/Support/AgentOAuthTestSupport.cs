@@ -51,11 +51,11 @@ public static class AgentOAuthTestSupport
     }
 
     /// <summary>Opens the authorize link as a browser would and answers the cookie's handle (asserting the redirect to the console).</summary>
-    public static async Task<string> AuthorizeAsync(this HttpClient client, string url, CancellationToken cancellationToken)
+    public static async Task<string> AuthorizeAsync(this HttpClient client, string url, CancellationToken cancellationToken, string origin = OrvanoAppFactory.TestPublicUrl)
     {
         using var response = await client.GetAsync(url, cancellationToken);
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal(OrvanoAppFactory.TestPublicUrl + "/console/authorize/", response.Headers.Location?.ToString());
+        Assert.Equal(origin + "/console/authorize/", response.Headers.Location?.ToString());
         return HandleOf(response) ?? throw new InvalidOperationException("The authorize answer set no request cookie.");
     }
 
