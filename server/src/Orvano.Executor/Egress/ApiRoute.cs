@@ -34,6 +34,40 @@ internal static class ApiRoute
         return !path.Split('/').Any(segment => segment is "." or "..");
     }
 
+    /// <summary>The first byte of a TLS record carrying a handshake: a tunnel that starts with it is closed unanswered.</summary>
+    public const byte TlsHandshake = 0x16;
+
+    /// <summary>
+    /// The head of the one request inside a <c>CONNECT</c> tunnel to the API host, in the absolute form the parser checks:
+    /// an origin form target (<c>/v1/...</c>) gains <c>http://</c> and the authority its <c>Host</c> header names, so the
+    /// parser checks that authority and the proxy then holds it to the API host on port 80. An absolute form head is kept
+    /// as it is. Null for a head with no request line target, or an origin form one with no <c>Host</c>.
+    /// </summary>
+    public static byte[]? AbsoluteForm(byte[] head)
+    {
+        ArgumentNullException.ThrowIfNull(head);
+        var space = Array.IndexOf(head, (byte)' ');
+        if (space <= 0 || space + 1 >= head.Length)
+        {
+            return null;
+        }
+
+        if (head[space + 1] != (byte)'/')
+        {
+            return head;
+        }
+
+        var host = Encoding.ASCII.GetString(head).Split("\r\n").Skip(1)
+            .Select(line => line.Split(':', 2))
+            .FirstOrDefault(parts => parts.Length == 2 && parts[0].Equals("Host", StringComparison.OrdinalIgnoreCase))?[1].Trim(' ', '\t');
+        if (string.IsNullOrEmpty(host) || host.Any(c => c is '/' or '?' or '#' or '@' or ' ' or '\\'))
+        {
+            return null;
+        }
+
+        return [.. head.AsSpan(0, space + 1), .. Encoding.ASCII.GetBytes("http://" + host), .. head.AsSpan(space + 1)];
+    }
+
     /// <summary>Whether the route removes a header the parser kept: <c>Forwarded</c>, <c>X-Forwarded-*</c>, <c>X-Real-Ip</c>, <c>Proxy-*</c> and <c>Orvano-Client-Ip</c>.</summary>
     public static bool IsDropped(string name)
     {
