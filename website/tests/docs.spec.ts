@@ -372,7 +372,8 @@ test.describe("AC-6: the docs home", () => {
   // spec 0054 adds Sending email and Email topics after Account emails; spec 0056 adds Email templates and Scheduling
   // and the log after them.
   // spec 0057 adds Webhooks, with its one page, after Realtime.
-  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Webhooks, then CLI, then Concepts, then API, then SDKs", async ({
+  // spec 0059 adds Local dev stack between CLI quickstart and CLI reference.
+  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Webhooks, then CLI (quickstart, local dev stack, reference), then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -435,6 +436,7 @@ test.describe("AC-6: the docs home", () => {
       "Realtime in the console",
       "Webhooks",
       "CLI quickstart",
+      "Local dev stack",
       "CLI reference",
       "IDs",
       "Project isolation",

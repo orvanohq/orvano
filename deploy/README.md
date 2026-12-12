@@ -10,6 +10,9 @@ Everything you need to run Orvano on one Linux server with Docker Compose: Caddy
 | `orvano.Dockerfile`, `orvano-executor.Dockerfile` | The two images. They build with the repo root as context |
 | `.env.example` | Every setting, with no secret value (no password, no master key) |
 | `smoke-test.sh` | The end to end check CI runs on every change |
+| `dev/compose.dev.yaml`, `dev/Caddyfile` | The dev layer `orvano dev` puts over `compose.yaml` on your own machine (spec 0059): plain HTTP on `127.0.0.1`, Mailpit at `/mail/`. Never for a server |
+
+To run Orvano on your own machine for development, use `orvano dev` from the CLI instead of these steps: see the [local dev stack](https://orvano.dev/docs/cli/local-dev/) docs.
 
 ## Run it
 

@@ -31,6 +31,11 @@ This page is the full reference for the `orvano` command line tool. Start with t
 | `orvano realtime rules update <prefix>`  | Changes `--join`, `--send` or both; `''` sends an empty list, which allows nobody.                                        |
 | `orvano realtime rules delete <prefix>`  | Deletes a room rule; its rooms fall back to a shorter prefix, `*` or signed in users.                                     |
 | `orvano webhooks list`                   | Lists the project's [webhooks](/docs/webhooks/) with each one's events and last delivery.                                 |
+| `orvano dev`, `orvano dev up`            | Runs a full [local Orvano](/docs/cli/local-dev/) in Docker on `127.0.0.1` with an inbox, an admin and a project.          |
+| `orvano dev stop`                        | Stops the local stack and keeps its data.                                                                                 |
+| `orvano dev status`                      | Shows the local stack's state, services, URL and admin; `--show-password` shows the admin password again.                 |
+| `orvano dev logs [service ...]`          | Shows the local stack's logs; `--follow`, `--tail <n>` (default 200).                                                     |
+| `orvano dev reset`                       | Deletes the local stack with all of its data, after asking; `--yes` without a terminal.                                   |
 
 `login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, and `--yes` to skip the question before applying. `agent-tokens create` takes `--name <name>` and `--scope <scope>` (repeat it for each scope; both are asked for at a terminal), `--expires-in <duration>` as minutes, hours or days such as `30m`, `8h` or `7d` (default `8h`), and `--dry-run-only`. The token prints alone on stdout and the line "Shown once." on stderr. `types` needs `--lang` (`ts` or `dart`); without `--out` it prints the file to stdout (with `--json`, the whole answer: `lang`, `schema_version`, `file_name`, `content`), and with `--out` it writes the file in one step and prints `Wrote <path> (schema version <n>).`, never touching the file on `--dry-run`.
 
@@ -167,6 +172,16 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | `cli.instance_unclaimed`      | 2    | Open `<url>/console/setup/` to set the server up first                                 |
 | `cli.interrupted`             | 130  | None                                                                                   |
 | `cli.unexpected`              | 1    | Check the address is an Orvano server and that the CLI and server versions match       |
+| `cli.docker_unavailable`      | 9    | Install Docker, start it (with Linux containers), and run the command again            |
+| `cli.docker_compose_too_old`  | 9    | Update Docker Desktop or the Compose plugin to 2.24.4 or newer                         |
+| `cli.dev_port_in_use`         | 7    | Stop what listens on the port, or pass `--port`                                        |
+| `cli.dev_busy`                | 7    | Wait for the other `orvano dev` command on that stack to finish                        |
+| `cli.dev_start_failed`        | 1    | Read `orvano dev logs`, then run `orvano dev` again; it carries on                     |
+| `cli.dev_version_changed`     | 7    | Run `orvano dev reset` (deletes local data), or pass `--image-tag <old version>`       |
+| `cli.dev_images_missing`      | 5    | Build the dev images with the printed command, or pass a released `--image-tag`        |
+| `cli.dev_state_lost`          | 7    | Run `orvano dev reset` to start over (deletes local data)                              |
+| `cli.dev_not_created`         | 5    | Start the local stack with `orvano dev`                                                |
+| `cli.dev_login_failed`        | 3    | Run `orvano login --url http://localhost:<port>`, or `orvano dev reset`                |
 
 The server's own codes for CLI sign in (`auth.cli_login_*` and `auth.cli_token_invalid`) are on the [errors page](/docs/api/errors/).
 
