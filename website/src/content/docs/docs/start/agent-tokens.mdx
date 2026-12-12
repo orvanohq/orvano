@@ -46,7 +46,9 @@ Start a new agent with a dry run only token, read what it would do, then issue a
 
 ## Changes a person must make
 
-Even with `database.write`, an agent cannot apply a migration that drops data. It may plan one, and you apply the plan from the console or with `orvano db migrate up`. Without `admin`, it also cannot apply a plan that changes permission rules (`set_rules`), so an agent under the rules can never open a table to itself. Both answer `403` `agent.approval_required`.
+Even with `database.write`, an agent cannot apply a migration that drops data on its own. Without `admin`, it also cannot apply a plan that changes permission rules (`set_rules`), so an agent under the rules can never open a table to itself. Such an apply answers `200` with the plan still planned and a `pending_approval`: it waits on the project's [Approvals](/docs/start/approvals/) page until a developer or admin approves it (it then runs as that person) or rejects it.
+
+Other changes an agent may not make alone, such as room rules, bucket rules, webhooks and email, answer `403` `agent.approval_required`: a person makes them in the console, or gives the agent a token with `admin` where that is enough.
 
 ## Call Orvano with a token
 
@@ -76,17 +78,17 @@ An admin sees **View activity** on each token, which opens the audit log filtere
 
 ## When a token is refused
 
-| Status | Code                          | What it means                                                           |
-| ------ | ----------------------------- | ----------------------------------------------------------------------- |
-| `401`  | `agent_token.invalid`         | Not an agent token, or no such token                                    |
-| `401`  | `agent_token.revoked`         | Someone revoked it, or the agent revoked itself                         |
-| `401`  | `agent_token.expired`         | Its lifetime ended; issue a new one                                     |
-| `401`  | `agent_token.issuer_inactive` | The person who issued it left the organization or deleted their account |
-| `403`  | `auth.forbidden`              | An agent may not call this endpoint; a person must do it                |
-| `403`  | `auth.scope_required`         | The token lacks the scope the call needs                                |
-| `403`  | `auth.role_required`          | The person who issued it no longer has the role this call needs         |
-| `403`  | `agent_token.dry_run_only`    | Resend with `Orvano-Dry-Run: true`                                      |
-| `403`  | `agent.approval_required`     | A person must apply this migration                                      |
-| `429`  | `agent_token.lookups_limited` | Too many unknown tokens from one address; wait for `Retry-After`        |
+| Status | Code                          | What it means                                                                   |
+| ------ | ----------------------------- | ------------------------------------------------------------------------------- |
+| `401`  | `agent_token.invalid`         | Not an agent token, or no such token                                            |
+| `401`  | `agent_token.revoked`         | Someone revoked it, or the agent revoked itself                                 |
+| `401`  | `agent_token.expired`         | Its lifetime ended; issue a new one                                             |
+| `401`  | `agent_token.issuer_inactive` | The person who issued it left the organization or deleted their account         |
+| `403`  | `auth.forbidden`              | An agent may not call this endpoint; a person must do it                        |
+| `403`  | `auth.scope_required`         | The token lacks the scope the call needs                                        |
+| `403`  | `auth.role_required`          | The person who issued it no longer has the role this call needs                 |
+| `403`  | `agent_token.dry_run_only`    | Resend with `Orvano-Dry-Run: true`                                              |
+| `403`  | `agent.approval_required`     | A person must make this change, or the agent needs `admin` where that is enough |
+| `429`  | `agent_token.lookups_limited` | Too many unknown tokens from one address; wait for `Retry-After`                |
 
 Every code has its own entry on the [errors page](/docs/api/errors/).

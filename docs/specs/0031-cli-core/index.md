@@ -9,6 +9,8 @@
 
 > Amended 2026-12-09 by [spec 0036](../0036-typed-models-sdk-queries/index.md): the CLI gains `orvano types --lang ts|dart [--out <file>]` (hand written over `schema.types`) and the code `cli.input_invalid` (exit `6`), answered when `--out` names a folder.
 
+> Amended 2026-12-12 by [spec 0061](../0061-approval-queue/index.md): AC-8 adds exit `10` approval pending, `cli.approval_pending`: `db migrate up` with an agent token stops at a file whose apply answers `pending_approval`, keeps its plan and applies nothing after it; the JSON error adds `applied` and `pending`. `db migrate up` gains `--reason <text>` (at most 500 characters, checked locally), sent on every apply.
+
 ## Summary
 
 This spec gives the `orvano` binary its first real commands: `login`, `logout`, `whoami`, `link` and `db migrate new|up|status`. It also fixes the rules every later command follows: `--json` output, `--dry-run`, a non interactive mode, documented exit codes, and the API's `hint` on every error. Signing in works like the GitHub CLI. The CLI shows a short code, you approve it in the console in your browser, and the CLI receives its own token. That token is a "CLI login": tied to your account, carrying your role, ending after 30 idle days or 90 days at most, and revocable at any time. CI uses the same kind of token, printed once by `orvano login --print-token`. Building it means a few new Auth endpoints, one console approval page, the CLI itself, and docs. Because it mints a credential with your full console role, this feature runs at the Beta tier (`/check verify`, then `/test`).

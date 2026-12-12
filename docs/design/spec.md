@@ -305,7 +305,7 @@ Status: **locked** for v1.
 
 - **Resources:** `orvano://project/config` (the current `orvano.json`), `orvano://schema`, `orvano://docs/{slug}`, `orvano://events`.
 - **Prompts:** `scaffold_app`, `add_auth`, `design_schema`, `debug_request`.
-- **Safety model:** agent tokens are scoped to one project and expire (default 8h). Every mutating tool supports dry run. Destructive changes (drop column or table, delete bucket, delete function or site, rotate keys) go to an **approval queue**: the agent gets a `pending_approval` result with a plan id, the human approves or rejects in the dashboard (or the MCP client's confirm prompt where supported), and the agent can poll `list_pending_approvals`. Every agent action is tagged in the audit log.
+- **Safety model:** agent tokens are scoped to one project and expire (default 8h). Every mutating tool supports dry run. Destructive changes (drop column or table, delete bucket, delete function or site, rotate keys) go to an **approval queue**: the agent gets a `pending_approval` result with a plan id, the human approves or rejects in the dashboard or through the management API, and the agent can poll `list_pending_approvals` (spec 0061; the MCP client's confirm prompt is a follow up, and v1 queues only migrations: the other kinds join as agents gain a path to them). Every agent action is tagged in the audit log.
 
 ### 2. Orvano skills
 
