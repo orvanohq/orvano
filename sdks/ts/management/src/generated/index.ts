@@ -4,6 +4,7 @@ import type { Transport } from "orvano";
 
 import { AccountEmailService } from "./services/account-email.ts";
 import { AccountService } from "./services/account.ts";
+import { AgentAuthorizationService } from "./services/agent-authorization.ts";
 import { AgentTokenService } from "./services/agent-token.ts";
 import { ApiKeyService } from "./services/api-key.ts";
 import { ApprovalService } from "./services/approval.ts";
@@ -48,6 +49,7 @@ import { WebhookService } from "./services/webhook.ts";
 
 export * from "./services/account-email.ts";
 export * from "./services/account.ts";
+export * from "./services/agent-authorization.ts";
 export * from "./services/agent-token.ts";
 export * from "./services/api-key.ts";
 export * from "./services/approval.ts";
@@ -96,6 +98,7 @@ export type * from "./models.ts";
 export type ManagementServices = {
   readonly account: AccountService;
   readonly cliLogin: CliLoginService;
+  readonly agentAuthorization: AgentAuthorizationService;
   readonly agentToken: AgentTokenService;
   readonly apiKey: ApiKeyService;
   readonly approval: ApprovalService;
@@ -144,6 +147,7 @@ export function createManagementServices(transport: Transport): ManagementServic
   return {
     account: new AccountService(transport),
     cliLogin: new CliLoginService(transport),
+    agentAuthorization: new AgentAuthorizationService(transport),
     agentToken: new AgentTokenService(transport),
     apiKey: new ApiKeyService(transport),
     approval: new ApprovalService(transport),

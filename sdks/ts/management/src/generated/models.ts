@@ -48,6 +48,35 @@ export type ActiveFunctionDeployment = {
   activated_at: string | null;
 };
 
+export type AgentAuthorizationClient = {
+  id: OAuthClientId;
+  client_id: string;
+  name: string;
+  kind: string;
+};
+
+export type AgentAuthorizationDecision = {
+  status: string;
+  redirect_to: string | null;
+};
+
+export type AgentAuthorizationRequest = {
+  client: AgentAuthorizationClient;
+  client_host: string | null;
+  client_created_at: string | null;
+  redirect_uri: string;
+  redirect_origin: string;
+  redirect_loopback: boolean;
+  requested_scopes: string[];
+  suggested_name: string;
+  resource: string;
+  client_ip: string | null;
+  approver_ip: string | null;
+  created_at: string;
+  expires_at: string;
+  status: string;
+};
+
 export type AgentToken = {
   id: AgentTokenId;
   project_id: ProjectId;
@@ -63,12 +92,19 @@ export type AgentToken = {
   last_used_at: string | null;
   created_at: string;
   updated_at: string;
+  oauth_client: AgentTokenOAuthClient | null;
 };
 
 export type AgentTokenId = `agt_${string}`;
 
 export type AgentTokenIssuer = {
   id: AccountId;
+  name: string | null;
+};
+
+export type AgentTokenOAuthClient = {
+  id: OAuthClientId;
+  client_id: string | null;
   name: string | null;
 };
 
@@ -143,6 +179,31 @@ export type ApprovalPreview = {
   changes_rules: boolean;
   affects: string[];
   warnings: string[];
+};
+
+export type ApproveAgentAuthorizationRequest = {
+  name: string;
+  scopes: (
+    | "auth.read"
+    | "auth.write"
+    | "database.read"
+    | "database.write"
+    | "email.read"
+    | "email.write"
+    | "functions.read"
+    | "functions.write"
+    | "realtime.read"
+    | "realtime.write"
+    | "sites.read"
+    | "sites.write"
+    | "storage.read"
+    | "storage.write"
+    | "webhooks.read"
+    | "webhooks.write"
+    | "admin"
+  )[];
+  expires_in_seconds?: number | null;
+  dry_run_only?: boolean | null;
 };
 
 export type AuditActor = {
@@ -839,6 +900,7 @@ export type NewAgentToken = {
   last_used_at: string | null;
   created_at: string;
   updated_at: string;
+  oauth_client: AgentTokenOAuthClient | null;
   token: string | null;
 };
 
@@ -857,6 +919,8 @@ export type NewApiKey = {
   updated_at: string;
   secret: string | null;
 };
+
+export type OAuthClientId = `oac_${string}`;
 
 export type OAuthProvider = {
   provider: string;

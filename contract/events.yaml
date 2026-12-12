@@ -199,9 +199,65 @@ events:
         - "account_id"
         - "fields"
       additionalProperties: false
+  - type: "agent_authorization.approved"
+    summary: "A person let an MCP client sign in"
+    description: "Sent when a developer or admin approves an MCP client's OAuth sign in for a project. The client gets its agent token when it exchanges the one minute code; that writes agent_token.created."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        oauth_client_id:
+          type: "string"
+          pattern: "^oac_[0-9a-hjkmnp-tv-z]{26}$"
+        client_name:
+          type: "string"
+        redirect_uri:
+          type: "string"
+        project_id:
+          type: "string"
+          pattern: "^prj_[0-9a-hjkmnp-tv-z]{26}$"
+        name:
+          type: "string"
+        scopes:
+          type: "array"
+          items:
+            type: "string"
+        dry_run_only:
+          type: "boolean"
+        expires_in_seconds:
+          type: "integer"
+      required:
+        - "oauth_client_id"
+        - "client_name"
+        - "redirect_uri"
+        - "project_id"
+        - "name"
+        - "scopes"
+        - "dry_run_only"
+        - "expires_in_seconds"
+      additionalProperties: false
+  - type: "agent_authorization.denied"
+    summary: "A person refused an MCP client's sign in"
+    description: "Sent when a signed in person denies an MCP client's OAuth sign in. It names no project."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        oauth_client_id:
+          type: "string"
+          pattern: "^oac_[0-9a-hjkmnp-tv-z]{26}$"
+        client_name:
+          type: "string"
+        redirect_uri:
+          type: "string"
+      required:
+        - "oauth_client_id"
+        - "client_name"
+        - "redirect_uri"
+      additionalProperties: false
   - type: "agent_token.created"
     summary: "An agent token was issued"
-    description: "Sent when a developer or admin issues an agent token for a project. It never carries the token."
+    description: "Sent when a developer or admin issues an agent token for a project, or when an MCP client exchanges the code a developer or admin approved for one. It never carries the token."
     resource: null
     payload:
       type: "object"
@@ -226,6 +282,8 @@ events:
         issued_by:
           type: "string"
           pattern: "^acc_[0-9a-hjkmnp-tv-z]{26}$"
+        oauth_client_id:
+          default: null
       required:
         - "agent_token_id"
         - "project_id"
@@ -234,10 +292,11 @@ events:
         - "dry_run_only"
         - "expires_at"
         - "issued_by"
+        - "oauth_client_id"
       additionalProperties: false
   - type: "agent_token.revoked"
     summary: "An agent token was revoked"
-    description: "Sent when a person or the agent itself revokes an agent token, or when its issuer signs out everywhere, changes or resets their password, is deleted or leaves the organization. The very next request with it is refused."
+    description: "Sent when a person or the agent itself revokes an agent token, or when its issuer signs out everywhere, changes or resets their password, is deleted or leaves the organization, or when the sign in code it came from is used a second time. The very next request with it is refused."
     resource: null
     payload:
       type: "object"

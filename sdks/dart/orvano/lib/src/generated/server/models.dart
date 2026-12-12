@@ -33,6 +33,41 @@ final class AgentTokenIssuer {
       ]);
 }
 
+final class AgentTokenOAuthClient {
+  const AgentTokenOAuthClient({
+    required this.id,
+    required this.clientId,
+    required this.name,
+  });
+
+  /// Reads the JSON object of the API. Fields it does not know are ignored.
+  factory AgentTokenOAuthClient.fromJson(Map<String, Object?> json) => AgentTokenOAuthClient(
+        id: json['id'] as String,
+        clientId: json['client_id'] as String?,
+        name: json['name'] as String?,
+      );
+
+  final String id;
+
+  final String? clientId;
+
+  final String? name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentTokenOAuthClient &&
+      id == other.id &&
+      clientId == other.clientId &&
+      name == other.name;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        id,
+        clientId,
+        name,
+      ]);
+}
+
 final class AgentTokenProject {
   const AgentTokenProject({
     required this.id,
@@ -371,6 +406,7 @@ final class CurrentAgentToken {
     required this.lastUsedAt,
     required this.createdAt,
     required this.updatedAt,
+    required this.oauthClient,
     required this.project,
   });
 
@@ -390,6 +426,7 @@ final class CurrentAgentToken {
         lastUsedAt: json['last_used_at'] == null ? null : DateTime.parse(json['last_used_at'] as String),
         createdAt: DateTime.parse(json['created_at'] as String),
         updatedAt: DateTime.parse(json['updated_at'] as String),
+        oauthClient: json['oauth_client'] == null ? null : AgentTokenOAuthClient.fromJson(json['oauth_client'] as Map<String, Object?>),
         project: AgentTokenProject.fromJson(json['project'] as Map<String, Object?>),
       );
 
@@ -421,6 +458,8 @@ final class CurrentAgentToken {
 
   final DateTime updatedAt;
 
+  final AgentTokenOAuthClient? oauthClient;
+
   final AgentTokenProject project;
 
   @override
@@ -440,6 +479,7 @@ final class CurrentAgentToken {
       lastUsedAt?.microsecondsSinceEpoch == other.lastUsedAt?.microsecondsSinceEpoch &&
       createdAt.microsecondsSinceEpoch == other.createdAt.microsecondsSinceEpoch &&
       updatedAt.microsecondsSinceEpoch == other.updatedAt.microsecondsSinceEpoch &&
+      oauthClient == other.oauthClient &&
       project == other.project;
 
   @override
@@ -458,6 +498,7 @@ final class CurrentAgentToken {
         lastUsedAt?.microsecondsSinceEpoch,
         createdAt.microsecondsSinceEpoch,
         updatedAt.microsecondsSinceEpoch,
+        oauthClient,
         project,
       ]);
 }

@@ -15,6 +15,12 @@ export type AgentTokenIssuer = {
   name: string | null;
 };
 
+export type AgentTokenOAuthClient = {
+  id: OAuthClientId;
+  client_id: string | null;
+  name: string | null;
+};
+
 export type AgentTokenProject = {
   id: ProjectId;
   name: string;
@@ -117,6 +123,7 @@ export type CurrentAgentToken = {
   last_used_at: string | null;
   created_at: string;
   updated_at: string;
+  oauth_client: AgentTokenOAuthClient | null;
   project: AgentTokenProject;
 };
 
@@ -233,6 +240,8 @@ export type EmailTopic = {
 export type EmailTopicId = `tpc_${string}`;
 
 export type EmailVariables = Record<string, unknown>;
+
+export type OAuthClientId = `oac_${string}`;
 
 export type OrganizationId = `org_${string}`;
 
