@@ -30,10 +30,18 @@ Spec [0055](../specs/0055-function-runtimes-builds/index.md)
 - [x] Verify it: `/check verify function runtimes & builds`
 - [x] Test it: `/test function runtimes & builds` (Beta: hostile build scripts, resource and time limits, build cache isolation, secrets not leaking into logs or images, runtime version pinning)
 
-### 56. Function deployments & secrets · needs a decision
+### 56. Function deployments & secrets · in-progress · Beta
 Deploy a function, keep every version, and give it its secrets and limits.
 **Done when:** a function deploys from `orvano functions deploy` or a zip upload; every deployment is kept and switching the active one is an instant rollback; project secrets reach the function as environment variables; the timeout (15 seconds by default, up to 5 minutes), memory and concurrency caps are enforced.
-- [ ] Design it (spec): `/architect function deployments & secrets`
+Spec [0060](../specs/0060-function-deployments-secrets/index.md)
+- [x] Design it (spec): `/architect function deployments & secrets`
+- [ ] Build it: `/develop function deployments & secrets`
+  - [ ] Tracer bullet: wire types and the schema, function limits, deploy on success, secret set, the invoker with a fake executor, events and audit (AC-1, AC-2, AC-7 to AC-10, AC-12)
+  - [ ] Deployments, activation and delete with their races; the secrets API, caps and sealing; inline deploy (AC-3 to AC-8)
+  - [ ] Invoker failures, metrics, the leak scan, the real executor limits suite and project purge (AC-10, AC-11, AC-15, AC-16)
+  - [ ] Surfaces and close: marks, MCP tools, contract and SDKs, the CLI, docs (AC-13, AC-14, AC-17)
+- [ ] Verify it: `/check verify function deployments & secrets`
+- [ ] Test it: `/test function deployments & secrets` (Beta: secrets never in a log, event, audit row, idempotency record or build; executor enforced limits; activation and delete races)
 
 ### 57. HTTP triggers & direct calls · needs a decision
 Call a function over HTTP or from an SDK, with the context it needs.
@@ -61,3 +69,5 @@ The console pages for running and watching functions.
 - **Long running jobs**: work past the 5 minute cap
 - **GPUs**: functions with graphics cards
 - **Workflows**: several steps chained with state
+- **Take a function offline**: deactivate without deleting, removing the deployment's warm containers at once (from spec 0060)
+- **Per deployment limits**: a rollback that brings back the limits its release ran with (from spec 0060)
