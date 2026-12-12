@@ -32,7 +32,7 @@ Spec [0058](../specs/0058-webhook-retries-log-replay/index.md)
   - [x] Access, agents, MCP, metrics, contract, SDK and CLI (AC-16, AC-17, AC-19, AC-21, AC-22)
   - [x] Console deliveries view and docs (AC-18, AC-20)
 - [x] Verify it: `/check verify webhook retries, log & replay`
-- [ ] Test it: `/test webhook retries, log & replay`
+- [x] Test it: `/test webhook retries, log & replay`
 
 ## Deferred
 - **Filter expressions**: conditions on the event payload

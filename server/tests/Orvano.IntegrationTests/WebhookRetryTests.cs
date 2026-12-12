@@ -265,6 +265,90 @@ public sealed class WebhookRetryTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(0L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.attempts WHERE response_body IS NOT NULL OR response_headers IS NOT NULL", Cancel));
     }
 
+    [Fact]
+    public async Task A_replay_and_a_test_send_check_the_address_again_and_send_nothing_to_a_name_that_moved()
+    {
+        // Covers AC-3 and AC-12: replay and test go through the same guard at connect time; a test never touches health.
+        var dns = new SwitchableDns(IPAddress.Loopback);
+        var (host, owner, admin) = await StartAsync(null, new Dictionary<string, string> { ["Webhooks:AllowPrivateRanges"] = "127.0.0.0/8" },
+            services => services.Replace(ServiceDescriptor.Singleton<IOutboundDns>(dns)));
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var id = (await client.CreateWebhookAsync(admin, project, $"http://hooks.example.com:{receiver.Port}/hook", Posts)).GetProperty("id").GetString()!;
+        receiver.Next(200);
+        await client.InsertAsync(key, project, "posts", new { title = "delivered" });
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Single(receiver.Requests);
+
+        // The name now answers the cloud metadata address, which no setting lifts.
+        dns.Answer = IPAddress.Parse("169.254.169.254");
+        var test = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/webhooks/{id}/send_test", admin, project, new { }), Cancel), HttpStatusCode.OK, Cancel);
+        await host.DeliverWebhooksAsync(owner);
+        var tested = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/webhooks/{id}/messages/{test.GetProperty("id").GetString()}", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("failed", tested.GetProperty("status").GetString());
+        Assert.Equal("address_not_allowed", tested.GetProperty("error").GetString());
+        Assert.Equal(1, tested.GetProperty("attempt_count").GetInt32());
+        Assert.Null(await ScalarAsync<DateTime?>(owner, "SELECT failing_since FROM webhooks.endpoints", Cancel));
+
+        var delivered = await MessageIdAsync(client, admin, project, id, m => !m.GetProperty("test").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InProject(HttpMethod.Post, $"/v1/webhooks/{id}/messages/{delivered}/replay", admin, project, new { }), Cancel)).StatusCode);
+        await host.DeliverWebhooksAsync(owner);
+
+        Assert.Single(receiver.Requests);
+        Assert.Equal(["1 first succeeded - 200", "2 replay failed address_not_allowed -", "1 first failed address_not_allowed -"], await AttemptsAsync(owner, project));
+    }
+
+    [Fact]
+    public async Task The_trim_drops_old_final_messages_with_their_tries_and_keeps_open_ones_and_a_recent_replay()
+    {
+        // Covers AC-8: retention counts from completed_at; an open message is never trimmed; a replay sets completed_at again.
+        var (host, owner, admin) = await StartAsync(null);
+        await using var _h = host;
+        using var client = host.Client();
+        await host.ArmWebhooksAsync();
+        var (project, key) = await client.RowsProjectAsync(admin, PostsTable);
+        await using var receiver = new WebhookReceiver();
+        var id = (await client.CreateWebhookAsync(admin, project, receiver.Url(), Posts)).GetProperty("id").GetString()!;
+        receiver.Next(200);
+        receiver.Next(200);
+        receiver.Next(500);
+        foreach (var title in new[] { "replayed", "old", "open" })
+        {
+            await client.InsertAsync(key, project, "posts", new { title });
+        }
+
+        await host.DeliverWebhooksAsync(owner);
+        Assert.Equal(["retrying http_status 500", "succeeded - 200", "succeeded - 200"], (await MessagesAsync(owner, project)).Order(StringComparer.Ordinal));
+
+        // Every message is eight days old, past the 7 day retention; the open one waits for a try an hour away.
+        await ExecuteAsync(owner, """
+            UPDATE webhooks.messages SET created_at = now() - interval '8 days',
+                completed_at = CASE WHEN completed_at IS NULL THEN NULL ELSE now() - interval '8 days' END,
+                next_attempt_at = CASE WHEN completed_at IS NULL THEN now() + interval '1 hour' ELSE next_attempt_at END
+            """, Cancel);
+        var replayed = await MessageIdAsync(client, admin, project, id, m => m.GetProperty("status").GetString() == "succeeded");
+        receiver.Next(200);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InProject(HttpMethod.Post, $"/v1/webhooks/{id}/messages/{replayed}/replay", admin, project, new { }), Cancel)).StatusCode);
+        await host.DeliverWebhooksAsync(owner);
+
+        await host.EnqueueJobAsync(WebhookJobs.TrimMessages, NoPayload.Value, Cancel);
+        await host.DeliverWebhooksAsync(owner);
+
+        Assert.Equal(["retrying http_status 500", "succeeded - 200"], (await MessagesAsync(owner, project)).Order(StringComparer.Ordinal));
+        Assert.Equal(3L, await ScalarAsync<long>(owner, "SELECT count(*) FROM webhooks.attempts", Cancel));
+        Assert.Equal(0L, await ScalarAsync<long>(owner,
+            "SELECT count(*) FROM webhooks.attempts a WHERE NOT EXISTS (SELECT 1 FROM webhooks.messages m WHERE m.id = a.message_id)", Cancel));
+    }
+
+    private static async Task<string> MessageIdAsync(HttpClient client, TestSession admin, string project, string webhookId, Func<JsonElement, bool> pick)
+    {
+        var list = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, $"/v1/webhooks/{webhookId}/messages", admin, project), Cancel), HttpStatusCode.OK, Cancel);
+        return list.GetProperty("data").EnumerateArray().First(pick).GetProperty("id").GetString()!;
+    }
+
     private static Dictionary<string, string> Headers(JsonElement list) =>
         list.EnumerateArray().ToDictionary(h => h.GetProperty("name").GetString()!, h => h.GetProperty("value").GetString()!, StringComparer.Ordinal);
 
