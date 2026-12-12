@@ -134,6 +134,25 @@ public static class AgentOAuthTestSupport
         return client.PostAsync("/oauth/token", new FormUrlEncodedContent(form), cancellationToken);
     }
 
+    /// <summary>Register, authorize and approve: answers the client, the code and its verifier, ready to exchange.</summary>
+    public static async Task<(string ClientId, string Code, string Verifier)> ApprovedCodeAsync(this HttpClient client, TestSession session, string project,
+        CancellationToken cancellationToken, string? clientId = null, long? expiresInSeconds = null)
+    {
+        clientId ??= await client.RegisterAsync(cancellationToken);
+        var (verifier, challenge) = Pkce();
+        var handle = await client.AuthorizeAsync(AuthorizeUrl(clientId, challenge), cancellationToken);
+        var redirect = await client.ApproveAsync(session, handle, project, cancellationToken, expiresInSeconds: expiresInSeconds);
+        return (clientId, QueryOf(redirect)["code"], verifier);
+    }
+
+    /// <summary>Register and authorize: answers the client and the browser's handle.</summary>
+    public static async Task<(string ClientId, string Handle)> PendingAsync(this HttpClient client, CancellationToken cancellationToken)
+    {
+        var clientId = await client.RegisterAsync(cancellationToken);
+        var (_, challenge) = Pkce();
+        return (clientId, await client.AuthorizeAsync(AuthorizeUrl(clientId, challenge), cancellationToken));
+    }
+
     /// <summary>The whole sign in: register, authorize, approve as <paramref name="session"/>, exchange. Answers the client and the token answer.</summary>
     public static async Task<(string ClientId, JsonElement Token)> SignInAgentAsync(this HttpClient client, TestSession session, string project, CancellationToken cancellationToken)
     {
