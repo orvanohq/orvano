@@ -104,7 +104,7 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(["pending"], await ColumnAsync(owner, "SELECT status FROM ai.oauth_requests", Cancel));
     }
 
-    // covers: AC-11, AC-13
+    // covers: AC-11, AC-12, AC-13
     [Fact]
     public async Task Approve_and_deny_answer_decided_expired_and_the_token_limit()
     {
@@ -128,6 +128,9 @@ public sealed class AgentOAuthConsentTests(PostgresFixture postgres) : IClassFix
             Assert.Contains(deny.Headers.GetValues("Set-Cookie"), c => c.StartsWith(AuthCookie + "=;", StringComparison.Ordinal));
         }
 
+        // AC-12: the row records who denied and when; a viewer may deny.
+        Assert.Equal(["denied true true"],
+            await ColumnAsync(owner, "SELECT r.status || ' ' || (r.decided_by = a.id)::text || ' ' || (r.decided_at IS NOT NULL)::text FROM ai.oauth_requests r JOIN auth.accounts a ON a.email = 'grace@orvano.example.com' WHERE r.status <> 'pending'", Cancel));
         Assert.Equal(["agent_authorization.denied account -"],
             await ColumnAsync(owner, "SELECT action || ' ' || actor_type || ' ' || coalesce(project_id::text, '-') FROM core.audit_events WHERE action LIKE 'agent_authorization.%'", Cancel));
         using (var again = await client.SendAsync(Consent(HttpMethod.Post, Approve, admin, denied, project, Grant), Cancel))

@@ -263,6 +263,7 @@ public sealed class AgentTokenTests : IDisposable
         Assert.Equal("revoked: true", _cli.Out.Trim());
     }
 
+    // covers: AC-23 (spec 0063)
     [Fact]
     public async Task List_shows_where_each_token_came_from()
     {
