@@ -23,7 +23,7 @@ export class ProjectSmtpSettingsService {
    * Get the project's own SMTP settings. The password is never returned. Not configured means the project uses the instance's settings.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   get(options: CallOptions & { project: ProjectId }): Promise<SmtpSettings> {
     return this.#transport.request<SmtpSettings>(
@@ -46,7 +46,7 @@ export class ProjectSmtpSettingsService {
    * Save the project's own SMTP settings. The first save needs host, port, security and from_address; later saves change only the fields sent.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   update(
     body: UpdateSmtpSettingsRequest = {},
@@ -73,7 +73,7 @@ export class ProjectSmtpSettingsService {
    * Remove the project's own SMTP settings. The project's email then goes through the instance's settings.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   delete(options: WriteOptions & { project: ProjectId }): Promise<void> {
     return this.#transport.request<void>(
@@ -96,7 +96,7 @@ export class ProjectSmtpSettingsService {
    * Send a test email through the project's own SMTP settings to your own account email.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `project.not_found`, `project.required`.
    */
   test(options: WriteOptions & { project: ProjectId }): Promise<TestEmail> {
     return this.#transport.request<TestEmail>(
@@ -128,7 +128,7 @@ export class ProjectSmtpSettingsDryRun {
    * Save the project's own SMTP settings. The first save needs host, port, security and from_address; later saves change only the fields sent.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   update(
     body: UpdateSmtpSettingsRequest = {},
@@ -155,7 +155,7 @@ export class ProjectSmtpSettingsDryRun {
    * Remove the project's own SMTP settings. The project's email then goes through the instance's settings.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   delete(options: CallOptions & { project: ProjectId }): Promise<DryRunResult<null>> {
     return this.#transport.request<DryRunResult<null>>(
@@ -178,7 +178,7 @@ export class ProjectSmtpSettingsDryRun {
    * Send a test email through the project's own SMTP settings to your own account email.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `project.not_found`, `project.required`.
    */
   test(options: CallOptions & { project: ProjectId }): Promise<DryRunResult<TestEmail>> {
     return this.#transport.request<DryRunResult<TestEmail>>(

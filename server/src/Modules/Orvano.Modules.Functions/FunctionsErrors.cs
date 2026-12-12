@@ -1,3 +1,4 @@
+using Orvano.Infrastructure.Api.Access;
 using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Functions;
@@ -186,15 +187,9 @@ internal static class FunctionsErrors
         "List the function's runs. A run ID starts with run_.",
         CallDocs);
 
-    public static readonly ErrorDefinition FunctionKeyInvalid = new("auth.function_key_invalid", 401, "Function key not valid",
-        "The Authorization header holds a token that starts with orf_ but is not a function key Orvano issued: its form or signature is wrong, or the master key changed since.",
-        "Use the Orvano-Key header of the call you are serving, as it came.",
-        CallDocs);
+    public static readonly ErrorDefinition FunctionKeyInvalid = CredentialErrors.FunctionKeyInvalid;
 
-    public static readonly ErrorDefinition FunctionKeyExpired = new("auth.function_key_expired", 401, "Function key expired",
-        "The function key expired: a key lives for its call's timeout plus Functions:Calls:KeyGrace. The detail says when.",
-        "Call Orvano while serving the call, not after it ended.",
-        CallDocs);
+    public static readonly ErrorDefinition FunctionKeyExpired = CredentialErrors.FunctionKeyExpired;
 
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [

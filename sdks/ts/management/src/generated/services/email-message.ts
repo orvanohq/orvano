@@ -33,7 +33,7 @@ export class EmailMessageService {
    * List the project's emails, newest first, with their status and the last SMTP error. Filter by status, source (auth or send), send or user. Records are kept 30 days.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.not_found`, `project.required`.
    */
   list(
     params: EmailMessageListParams = {},

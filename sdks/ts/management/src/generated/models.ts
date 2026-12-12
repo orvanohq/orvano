@@ -218,7 +218,8 @@ export type AuditActorType =
   | "user"
   | "api_key"
   | "agent"
-  | "anonymous";
+  | "anonymous"
+  | "function";
 
 export type AuditDiff = {
   before: unknown;
@@ -439,6 +440,7 @@ export type CreateFunctionRequest = {
   timeout_ms?: number | null;
   memory_mb?: number | null;
   concurrency?: number | null;
+  invoke?: string[] | null;
 };
 
 export type CreateInvitationRequest = {
@@ -728,6 +730,54 @@ export type FunctionInfo = {
   memory_mb: number;
   concurrency: number;
   active_deployment: ActiveFunctionDeployment | null;
+  invoke: string[];
+};
+
+export type FunctionRun = {
+  id: RunId;
+  function_id: FunctionId;
+  deployment_id: DeploymentId;
+  parent_run_id: RunId | null;
+  trigger: string;
+  caller_type: string;
+  caller_id: string | null;
+  method: string;
+  depth: number;
+  request_id: RequestId;
+  outcome: string;
+  status: number | null;
+  duration_ms: number;
+  cold_start: boolean;
+  started_at: string;
+};
+
+export type FunctionRunDetail = {
+  id: RunId;
+  function_id: FunctionId;
+  deployment_id: DeploymentId;
+  parent_run_id: RunId | null;
+  trigger: string;
+  caller_type: string;
+  caller_id: string | null;
+  method: string;
+  depth: number;
+  request_id: RequestId;
+  outcome: string;
+  status: number | null;
+  duration_ms: number;
+  cold_start: boolean;
+  started_at: string;
+  logs: FunctionRunLog[];
+  logs_dropped: number;
+  logs_complete: boolean;
+};
+
+export type FunctionRunLog = {
+  at: string;
+  stream: string;
+  level: string;
+  message: string;
+  fields: RunLogFields | null;
 };
 
 export type FunctionRuntime = {
@@ -1130,6 +1180,10 @@ export type RotateWebhookSecretRequest = {
   grace_seconds?: number | null;
 };
 
+export type RunId = `run_${string}`;
+
+export type RunLogFields = Record<string, unknown>;
+
 export type Schema = {
   version: number;
   updated_at: string | null;
@@ -1383,6 +1437,7 @@ export type UpdateFunctionRequest = {
   timeout_ms?: number | null;
   memory_mb?: number | null;
   concurrency?: number | null;
+  invoke?: string[] | null;
 };
 
 export type UpdateMemberRequest = {

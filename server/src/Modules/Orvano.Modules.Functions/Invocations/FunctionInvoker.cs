@@ -25,31 +25,70 @@ internal sealed partial class FunctionInvoker(
     FunctionsMetrics metrics,
     ILogger<FunctionInvoker> logger)
 {
+    /// <summary>
+    /// The spec 0060 call: find, open every secret, run, in one step. Kept for direct callers; the call path of spec 0062
+    /// runs the same steps one by one, with its rule and caps between them.
+    /// </summary>
     public async Task<FunctionInvocation> InvokeAsync(ProjectId projectId, string functionName, SandboxHttpRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(functionName);
         ArgumentNullException.ThrowIfNull(request);
-        InvocationTarget? target;
-        FunctionId? functionId;
+        var found = await FindAsync(projectId, functionName, cancellationToken).ConfigureAwait(false);
+        if (found is null)
+        {
+            return Refuse(FunctionInvokeFailure.NotFound);
+        }
+
+        if (found.Target is not { } target)
+        {
+            LogNotDeployed(logger, projectId, found.FunctionId);
+            return Refuse(FunctionInvokeFailure.NotDeployed);
+        }
+
+        var secrets = await OpenSecretsAsync(projectId, target, cancellationToken).ConfigureAwait(false);
+        if (secrets is null)
+        {
+            return Refuse(FunctionInvokeFailure.SecretsUnavailable);
+        }
+
+        return await RunAsync(projectId, target, InvocationPlan.Build(projectId, target, secrets, options.Value.Runs, request), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The function by name with its invoke rule and its call target (spec 0062, AC-2), read in one short transaction behind
+    /// the project wall; null when the project has no such function (an unknown project included). Opens nothing.
+    /// </summary>
+    public async Task<FoundFunction?> FindAsync(ProjectId projectId, string functionName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(functionName);
+        if (!FunctionName.IsValid(functionName))
+        {
+            return null;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var (connection, raw) = FunctionsSql.Raw(db, transaction);
+        await FunctionsSql.UseProjectAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
+        var found = await ReadTargetAsync(connection, raw, projectId, functionName, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return found;
+    }
+
+    /// <summary>
+    /// Every project secret, opened (spec 0060, AC-10): all or none. Null when one did not open, which is logged by its reason
+    /// only and refuses the call.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string>?> OpenSecretsAsync(ProjectId projectId, InvocationTarget target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
         List<(string Name, byte[] Sealed)> sealedSecrets;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
             var (connection, raw) = FunctionsSql.Raw(db, transaction);
             await FunctionsSql.UseProjectAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
-            (functionId, target) = await ReadTargetAsync(connection, raw, projectId, functionName, cancellationToken).ConfigureAwait(false);
-            sealedSecrets = target is null ? [] : await SecretStore.ReadAllAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
+            sealedSecrets = await SecretStore.ReadAllAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (functionId is null)
-        {
-            return Refuse(FunctionInvokeFailure.NotFound);
-        }
-
-        if (target is null)
-        {
-            LogNotDeployed(logger, projectId, functionId.Value);
-            return Refuse(FunctionInvokeFailure.NotDeployed);
         }
 
         var secrets = new Dictionary<string, string>(sealedSecrets.Count, StringComparer.Ordinal);
@@ -65,11 +104,18 @@ internal sealed partial class FunctionInvoker(
             {
                 // Every secret or none: the call is refused, never sent with some missing.
                 LogSecretsUnavailable(logger, projectId, target.FunctionId, target.DeploymentId, exception.Reason.ToString());
-                return Refuse(FunctionInvokeFailure.SecretsUnavailable);
+                return null;
             }
         }
 
-        var invocation = InvocationPlan.Build(projectId, target, secrets, options.Value.Runs, request);
+        return secrets;
+    }
+
+    /// <summary>Sends one prepared invocation to the executor and maps what comes back; never throws the request.</summary>
+    public async Task<FunctionInvocation> RunAsync(ProjectId projectId, InvocationTarget target, SandboxInvocationRequest invocation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(invocation);
         try
         {
             var result = await executor.InvokeAsync(invocation, cancellationToken).ConfigureAwait(false);
@@ -98,17 +144,21 @@ internal sealed partial class FunctionInvoker(
         }
     }
 
-    private FunctionInvocation Refuse(FunctionInvokeFailure failure)
+    /// <summary>Counts a call refused before the executor (spec 0060's metric).</summary>
+    public FunctionInvocation Refuse(FunctionInvokeFailure failure)
     {
         metrics.InvokeRefused(InvocationPlan.Name(failure));
         return FunctionInvocation.Failed(failure);
     }
 
-    private static async Task<(FunctionId? Function, InvocationTarget? Target)> ReadTargetAsync(Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction raw,
+    /// <summary>Logs a function with no active deployment, by IDs only.</summary>
+    public void NotDeployed(ProjectId projectId, FunctionId functionId) => LogNotDeployed(logger, projectId, functionId);
+
+    private static async Task<FoundFunction?> ReadTargetAsync(Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction raw,
         ProjectId projectId, string functionName, CancellationToken cancellationToken)
     {
         await using var command = FunctionsSql.Command("""
-            SELECT f.id, f.timeout_ms, f.memory_mb, f.concurrency, d.id, d.build_id, b.image_id
+            SELECT f.id, f.timeout_ms, f.memory_mb, f.concurrency, d.id, d.build_id, b.image_id, f.invoke_rules
               FROM functions.functions f
               LEFT JOIN functions.deployments d ON d.function_id = f.id AND d.active
               LEFT JOIN functions.builds b ON b.id = d.build_id
@@ -117,17 +167,19 @@ internal sealed partial class FunctionInvoker(
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            return (null, null);
+            return null;
         }
 
         var functionId = FunctionId.From(reader.GetGuid(0));
+        var rules = reader.GetFieldValue<string[]>(7);
         if (reader.IsDBNull(4) || reader.IsDBNull(6))
         {
-            return (functionId, null);
+            return new FoundFunction(functionId, functionName, rules, null);
         }
 
-        return (functionId, new InvocationTarget(functionId, new RunLimits(reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3)),
-            DeploymentId.From(reader.GetGuid(4)), BuildId.From(reader.GetGuid(5)), reader.GetString(6)));
+        return new FoundFunction(functionId, functionName, rules, new InvocationTarget(functionId,
+            new RunLimits(reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3)), DeploymentId.From(reader.GetGuid(4)), BuildId.From(reader.GetGuid(5)),
+            reader.GetString(6)));
     }
 
     [LoggerMessage(Level = LogLevel.Information,

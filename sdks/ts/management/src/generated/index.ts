@@ -21,6 +21,7 @@ import { EmailTemplateService } from "./services/email-template.ts";
 import { EmailTopicService } from "./services/email-topic.ts";
 import { FunctionBuildService } from "./services/function-build.ts";
 import { FunctionDeploymentService } from "./services/function-deployment.ts";
+import { FunctionRunService } from "./services/function-run.ts";
 import { FunctionRuntimeService } from "./services/function-runtime.ts";
 import { FunctionService } from "./services/function.ts";
 import { InvitationService } from "./services/invitation.ts";
@@ -66,6 +67,7 @@ export * from "./services/email-template.ts";
 export * from "./services/email-topic.ts";
 export * from "./services/function-build.ts";
 export * from "./services/function-deployment.ts";
+export * from "./services/function-run.ts";
 export * from "./services/function-runtime.ts";
 export * from "./services/function.ts";
 export * from "./services/invitation.ts";
@@ -123,6 +125,7 @@ export type ManagementServices = {
   readonly function: FunctionService;
   readonly functionBuild: FunctionBuildService;
   readonly functionDeployment: FunctionDeploymentService;
+  readonly functionRun: FunctionRunService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
   readonly oauthProvider: OauthProviderService;
@@ -172,6 +175,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     function: new FunctionService(transport),
     functionBuild: new FunctionBuildService(transport),
     functionDeployment: new FunctionDeploymentService(transport),
+    functionRun: new FunctionRunService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),
     oauthProvider: new OauthProviderService(transport),

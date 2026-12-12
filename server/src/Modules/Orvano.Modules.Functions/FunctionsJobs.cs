@@ -45,6 +45,11 @@ internal static class FunctionsJobs
         new("functions.forget_project", FunctionsJsonContext.Default.FunctionsProjectRef, new JobOptions { MaxAttempts = 50 });
 
     public static readonly JobDefinition<NoPayload> Trim = new("functions.builds.trim", FunctionsJsonContext.Default.NoPayload, new JobOptions());
+
+    /// <summary>Every 10 minutes (spec 0062, AC-15).</summary>
+    public const string TrimRunsCron = "*/10 * * * *";
+
+    public static readonly JobDefinition<NoPayload> TrimRuns = new("functions.trim_runs", FunctionsJsonContext.Default.NoPayload, new JobOptions());
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]

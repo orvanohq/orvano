@@ -55,7 +55,8 @@ export type AuditActorType =
   | "user"
   | "api_key"
   | "agent"
-  | "anonymous";
+  | "anonymous"
+  | "function";
 
 export type AuditDiff = {
   before: unknown;

@@ -16,7 +16,8 @@ export type AuditEventsListParams = {
     | "user"
     | "api_key"
     | "agent"
-    | "anonymous";
+    | "anonymous"
+    | "function";
   /** Only events made by this caller: an account, user, API key or agent ID. */
   actor_id?: string;
   /** One action, such as api_key.created, or a family ending in .*, such as api_key.*. */
@@ -49,7 +50,7 @@ export class AuditEventsService {
    * List the instance's audit events, newest first, narrowed by project, actor, action, target, time or request.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.query_timeout`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.query_timeout`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   list(
     params: AuditEventsListParams = {},
@@ -95,7 +96,7 @@ export class AuditEventsService {
    * Get one audit event with every field and its diff.
    *
    * Needs the role admin.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.not_found`, `audit_event.query_timeout`, `auth.cli_token_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `audit_event.not_found`, `audit_event.query_timeout`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   get(
     auditEventId: AuditEventId,

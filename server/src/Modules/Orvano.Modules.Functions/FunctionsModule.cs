@@ -11,12 +11,14 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.CallKeys;
+using Orvano.Modules.Functions.Calls;
 using Orvano.Modules.Functions.Cleanup;
 using Orvano.Modules.Functions.Deployments;
 using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Functions;
 using Orvano.Modules.Functions.Invocations;
 using Orvano.Modules.Functions.Persistence;
+using Orvano.Modules.Functions.Runs;
 using Orvano.Modules.Functions.Runtimes;
 using Orvano.Modules.Functions.Secrets;
 using Orvano.Wire.Api;
@@ -57,6 +59,10 @@ public static class FunctionsModule
         services.AddSingleton<FunctionKeyCheck>();
         services.AddSingleton<Orvano.Contracts.ICredentialCheck, FunctionKeyCredentialCheck>();
         services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<FunctionKeyIdentifyStage>(), order: 165);
+
+        // Spec 0062: the call path both surfaces share.
+        services.AddSingleton<CallBudget>();
+        services.AddScoped<FunctionCalls>();
         services.AddHostedService<SourcePathCheck>();
         services.AddEvents(
             FunctionChanged.Created, FunctionChanged.Updated, FunctionDeleted.Definition,
@@ -71,6 +77,8 @@ public static class FunctionsModule
         services.AddJob<FunctionsProjectRef, ForgetProjectJob>(FunctionsJobs.ForgetProject);
         services.AddJob<NoPayload, TrimJob>(FunctionsJobs.Trim);
         services.AddSchedule(FunctionsJobs.Trim.Kind, FunctionsJobs.TrimCron, FunctionsJobs.Trim, NoPayload.Value);
+        services.AddJob<NoPayload, TrimRunsJob>(FunctionsJobs.TrimRuns);
+        services.AddSchedule(FunctionsJobs.TrimRuns.Kind, FunctionsJobs.TrimRunsCron, FunctionsJobs.TrimRuns, NoPayload.Value);
         return services;
     }
 
@@ -78,9 +86,10 @@ public static class FunctionsModule
     /// Maps <c>/v1/functions</c> with its builds and <c>/v1/function_runtimes</c>, all <c>management</c> in the project the
     /// <c>Orvano-Project</c> header (or the agent token) names (spec 0055).
     /// </summary>
-    public static RouteGroupBuilder MapFunctionsEndpoints(this RouteGroupBuilder v1)
+    public static RouteGroupBuilder MapFunctionsEndpoints(this RouteGroupBuilder v1, IEndpointRouteBuilder root)
     {
         ArgumentNullException.ThrowIfNull(v1);
+        ArgumentNullException.ThrowIfNull(root);
         var settings = ((IEndpointRouteBuilder)v1).ServiceProvider.GetRequiredService<IOptions<FunctionsOptions>>().Value;
         var functions = v1.MapGroup("/functions").WithSurface(ApiSurface.Management).RequiresProject();
         FunctionEndpoints.Map(functions);
@@ -88,6 +97,12 @@ public static class FunctionsModule
         DeploymentEndpoints.Map(functions, settings.Builds.MaxInlineBytes);
         RuntimeEndpoints.Map(v1.MapGroup("/function_runtimes").WithSurface(ApiSurface.Management).RequiresProject());
         SecretEndpoints.Map(v1.MapGroup("/secrets").WithSurface(ApiSurface.Management).RequiresProject());
+
+        // Spec 0062: runs, the direct call on the client surface, and /fn on the root, outside /v1.
+        RunEndpoints.Map(functions);
+        InvokeEndpoint.Map(v1.MapGroup("/functions").WithSurface(ApiSurface.Client).RequiresProject(),
+            (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
+        FnEndpoint.Map(root);
         return v1;
     }
 }
