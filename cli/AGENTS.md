@@ -59,5 +59,6 @@ dotnet test --project cli/Orvano.Cli.Tests   # unit tests; the integration class
 - [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): `orvano dev` and its state folder, the dev layer it embeds
 - [0060 Function deployments and secrets](../docs/specs/0060-function-deployments-secrets/index.md): `orvano functions deploy`, `deployments`, `rollback`, `update`, `orvano secrets`, `cli.deploy_not_active` and `cli.nothing_to_roll_back`
 - [0061 Approval queue](../docs/specs/0061-approval-queue/index.md): `db migrate up` stops at an agent apply that waits (`cli.approval_pending`, exit `10`) and `--reason`
+- [0063 OAuth sign in for agents](../docs/specs/0063-oauth-sign-in-for-agents/index.md): `agent-tokens list` shows `SOURCE` (`person` or `oauth:<client>`)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
