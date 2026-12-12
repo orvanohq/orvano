@@ -15,6 +15,16 @@ public interface ICredentialCheck
     /// <param name="credential">The bearer text.</param>
     bool Owns(string credential);
 
+    /// <summary>
+    /// Whether this check owns <paramref name="credential"/> on the <c>/fn</c> route of <paramref name="projectId"/> (spec 0062,
+    /// AC-3), where a bearer a check does not own reaches the function untouched. Reads nothing. By default the same as
+    /// <see cref="Owns"/>; the access token check narrows it to tokens of Orvano's shape for that project, so a third party's JWT
+    /// sent to a webhook function is not read.
+    /// </summary>
+    /// <param name="credential">The bearer token.</param>
+    /// <param name="projectId">The project in the path.</param>
+    bool OwnsOn(string credential, ProjectId projectId) => Owns(credential);
+
     /// <summary>Checks the credential for one project, counting a refused lookup against the client address.</summary>
     /// <param name="credential">The bearer text.</param>
     /// <param name="projectId">The project the connection belongs to.</param>

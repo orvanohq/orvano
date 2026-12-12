@@ -11,7 +11,8 @@ namespace Orvano.Wire.Events;
 /// <param name="TimeoutMs">Its timeout after the change, in milliseconds (spec 0060, AC-12).</param>
 /// <param name="MemoryMb">Its memory per run container after the change, in MiB.</param>
 /// <param name="Concurrency">Its concurrency after the change.</param>
-public sealed record FunctionChanged(FunctionId FunctionId, string Name, string Runtime, int TimeoutMs, int MemoryMb, int Concurrency)
+/// <param name="Invoke">Who may call it after the change (spec 0062, AC-1): principals from the rule language; empty means only server keys and function keys.</param>
+public sealed record FunctionChanged(FunctionId FunctionId, string Name, string Runtime, int TimeoutMs, int MemoryMb, int Concurrency, IReadOnlyList<string> Invoke)
 {
     /// <summary>The type of a new function.</summary>
     public const string CreatedType = "function.created";
@@ -23,14 +24,14 @@ public sealed record FunctionChanged(FunctionId FunctionId, string Name, string 
     public static EventDefinition<FunctionChanged> Created { get; } = new(
         CreatedType,
         "A function was created",
-        "Sent when a developer or an agent creates a function, with its name, runtime and limits. It has no build yet.",
+        "Sent when a developer or an agent creates a function, with its name, runtime, limits and invoke rule. It has no build yet.",
         OrvanoJsonContext.Default.FunctionChanged);
 
     /// <summary><c>function.updated</c>, registered by the Functions module.</summary>
     public static EventDefinition<FunctionChanged> Updated { get; } = new(
         UpdatedType,
-        "A function's runtime or limits changed",
-        "Sent when a function's runtime, timeout, memory or concurrency changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits.",
+        "A function's runtime, limits or invoke rule changed",
+        "Sent when a function's runtime, timeout, memory, concurrency or invoke rule changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits and the rule.",
         OrvanoJsonContext.Default.FunctionChanged);
 }
 

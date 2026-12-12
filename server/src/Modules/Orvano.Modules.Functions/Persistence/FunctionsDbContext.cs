@@ -33,6 +33,8 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
 
     public DbSet<SecretRecord> Secrets => Set<SecretRecord>();
 
+    public DbSet<RunRecord> Runs => Set<RunRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -48,6 +50,7 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
                 table.HasCheckConstraint("ck_functions_timeout_ms", "timeout_ms BETWEEN 1000 AND 300000");
                 table.HasCheckConstraint("ck_functions_memory_mb", "memory_mb BETWEEN 128 AND 2048");
                 table.HasCheckConstraint("ck_functions_concurrency", "concurrency BETWEEN 1 AND 100");
+                table.HasCheckConstraint("ck_functions_invoke_rules", "cardinality(invoke_rules) <= 50");
             });
             entity.HasKey(f => f.Id);
             entity.Property(f => f.Id).ValueGeneratedNever();
@@ -56,6 +59,9 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.Property(f => f.TimeoutMs).HasDefaultValue(15_000);
             entity.Property(f => f.MemoryMb).HasDefaultValue(256);
             entity.Property(f => f.Concurrency).HasDefaultValue(5);
+
+            // Spec 0062, AC-1: who may call it, in Principal order; empty is closed to users and guests.
+            entity.Property(f => f.InvokeRules).HasDefaultValueSql("'{}'::text[]");
             entity.HasIndex(f => new { f.ProjectId, f.Name }).IsUnique().HasDatabaseName(NameIndex);
         });
 
@@ -126,6 +132,34 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.HasKey(x => new { x.ProjectId, x.Name });
             entity.Property(x => x.Value).IsRequired();
         });
+
+        // Spec 0062, AC-11: one row per call that reached the executor, written once, never updated.
+        modelBuilder.Entity<RunRecord>(entity =>
+        {
+            entity.ToTable("runs", table =>
+            {
+                table.HasCheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call')");
+                table.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function')");
+                table.HasCheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
+                table.HasCheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
+                table.HasCheckConstraint("ck_runs_outcome",
+                    "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled')");
+                table.HasCheckConstraint("ck_runs_status", "(outcome = 'ok') = (status IS NOT NULL) AND (status IS NULL OR status BETWEEN 200 AND 599)");
+                table.HasCheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
+            });
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Id).ValueGeneratedNever();
+            entity.Property(r => r.Trigger).IsRequired();
+            entity.Property(r => r.CallerType).IsRequired();
+            entity.Property(r => r.Method).IsRequired();
+            entity.Property(r => r.Outcome).IsRequired();
+            entity.Property(r => r.Logs).HasColumnType("jsonb").IsRequired();
+            entity.Property(r => r.LogsDropped).HasDefaultValue(0);
+            entity.HasOne<FunctionRecord>().WithMany().HasForeignKey(r => r.FunctionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => new { r.FunctionId, r.StartedAt, r.Id }).IsDescending(false, true, true).HasDatabaseName("ix_runs_function_id_started_at");
+            entity.HasIndex(r => r.StartedAt).HasDatabaseName("ix_runs_started_at");
+            entity.HasIndex(r => new { r.ProjectId, r.StartedAt, r.Id }).IsDescending(false, true, true).HasDatabaseName("ix_runs_project_id_started_at");
+        });
     }
 }
 
@@ -149,6 +183,8 @@ internal sealed class FunctionRecord
     public int MemoryMb { get; set; }
 
     public int Concurrency { get; set; }
+
+    public string[] InvokeRules { get; set; } = [];
 }
 
 /// <summary>A <c>functions.builds</c> row.</summary>
@@ -244,6 +280,47 @@ internal sealed class SecretRecord
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>
+internal sealed class RunRecord
+{
+    public RunId Id { get; set; }
+
+    public ProjectId ProjectId { get; set; }
+
+    public FunctionId FunctionId { get; set; }
+
+    public DeploymentId DeploymentId { get; set; }
+
+    public RunId? ParentRunId { get; set; }
+
+    public string Trigger { get; set; } = "";
+
+    public string CallerType { get; set; } = "";
+
+    public Guid? CallerId { get; set; }
+
+    public string Method { get; set; } = "";
+
+    public short Depth { get; set; }
+
+    public RequestId RequestId { get; set; }
+
+    public string Outcome { get; set; } = "";
+
+    public int? Status { get; set; }
+
+    public long DurationMs { get; set; }
+
+    public bool ColdStart { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    public string Logs { get; set; } = "[]";
+
+    public int LogsDropped { get; set; }
+
+    public bool LogsComplete { get; set; }
+}
+
 internal sealed class FunctionsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<FunctionsDbContext>
 {
     public FunctionsDbContext CreateDbContext(string[] args) =>

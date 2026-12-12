@@ -83,7 +83,7 @@ internal sealed class StorageDbContext(DbContextOptions<StorageDbContext> option
         {
             entity.ToTable("uploads", table =>
             {
-                table.HasCheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account')");
+                table.HasCheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account', 'function')");
                 table.HasCheckConstraint("ck_uploads_name", "octet_length(name) BETWEEN 1 AND 1024");
                 table.HasCheckConstraint("ck_uploads_metadata", "jsonb_typeof(metadata) = 'object'");
                 table.HasCheckConstraint("ck_uploads_length", "length >= 0");

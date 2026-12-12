@@ -83,7 +83,7 @@ public static class AccessErrors
 
     /// <summary><c>agent.approval_required</c>: an agent tried an admin only change its token cannot make (spec 0033; spec 0061 moved migrations to the approval queue).</summary>
     public static readonly ErrorDefinition AgentApprovalRequired = new("agent.approval_required", 403, "A person must approve this",
-        "An agent token may not make this change: it is an admin only change (room rules, bucket rules or `public`, webhooks, email sends and topics) that the token's scopes do not cover. The `detail` names the reason. Nothing ran. A migration that drops data or changes rules no longer answers this: it waits for a person's approval instead (spec 0061).",
+        "An agent token may not make this change: it is an admin only change (room rules, bucket rules or `public`, webhooks, email sends and topics, opening a function's invoke rule or changing the code it runs) that the token's scopes do not cover. The `detail` names the reason. Nothing ran. A migration that drops data or changes rules no longer answers this: it waits for a person's approval instead (spec 0061).",
         "A person must make this change in the console, or give the agent a token with the admin scope where that is enough.",
         "/docs/start/agent-tokens/");
 

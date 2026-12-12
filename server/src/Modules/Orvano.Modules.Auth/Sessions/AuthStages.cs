@@ -310,6 +310,14 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
             return;
         }
 
+        // Spec 0062, AC-7: a function key is a server key of its project, so it never reaches management endpoints.
+        if (actorType == ActorType.Function && endpoint.Surface is not (ApiSurface.Client or ApiSurface.Server))
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden,
+                "A function key may call only client and server endpoints. Management calls need a console session.").ConfigureAwait(false);
+            return;
+        }
+
         // Spec 0033: an agent token. Its steps run here, before the session step, so it never gets that step's wording.
         var agent = actorType == ActorType.Agent;
         if (agent)
@@ -347,7 +355,7 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
         }
 
         var scopes = context.CallerScopesOf();
-        if (actorType == ActorType.ApiKey && scopes is null)
+        if (actorType is ActorType.ApiKey or ActorType.Function && scopes is null)
         {
             // The key stage always sets the scopes; without them the check fails closed, never open.
             LogKeyWithoutScopes(logger, request.Path.Value ?? "");

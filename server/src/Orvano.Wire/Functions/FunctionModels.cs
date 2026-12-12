@@ -16,6 +16,7 @@ namespace Orvano.Wire.Functions;
 /// <param name="MemoryMb">Memory per run container, in MiB.</param>
 /// <param name="Concurrency">How many run containers of its active deployment may serve calls at once.</param>
 /// <param name="ActiveDeployment">The deployment its calls run, or null when none is active.</param>
+/// <param name="Invoke">Who may call it (spec 0062, AC-1): <c>any</c>, <c>guests</c>, <c>users</c>, <c>user:&lt;id&gt;</c> or <c>label:&lt;label&gt;</c>. Empty: only server keys holding functions.write and function keys.</param>
 /// <remarks>Named <c>FunctionInfo</c>, never <c>Function</c>: the SDK model would shadow the built in <c>Function</c> type of TypeScript and Dart.</remarks>
 public sealed record FunctionInfo(
     FunctionId Id,
@@ -27,7 +28,8 @@ public sealed record FunctionInfo(
     int TimeoutMs,
     int MemoryMb,
     int Concurrency,
-    ActiveFunctionDeployment? ActiveDeployment);
+    ActiveFunctionDeployment? ActiveDeployment,
+    IReadOnlyList<string> Invoke);
 
 /// <summary>A function's active deployment, as its function answers it (spec 0060, AC-1).</summary>
 /// <param name="Id">The deployment.</param>

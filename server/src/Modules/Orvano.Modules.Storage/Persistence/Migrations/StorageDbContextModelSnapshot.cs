@@ -317,7 +317,7 @@ namespace Orvano.Modules.Storage.Persistence.Migrations
 
                     b.ToTable("uploads", "storage", t =>
                         {
-                            t.HasCheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account')");
+                            t.HasCheckConstraint("ck_uploads_creator_type", "creator_type IN ('user', 'api_key', 'agent', 'account', 'function')");
 
                             t.HasCheckConstraint("ck_uploads_file_id", "(state = 'finished') = (file_id IS NOT NULL)");
 

@@ -48,6 +48,7 @@ internal sealed partial class SendDispatch(
     public const string TooLateError = "The send could not start within 24 hours of its time.";
     public const string KeyRevokedError = "The key that made this send was revoked.";
     public const string MemberLostError = "The member who made this send can no longer send.";
+    public const string FunctionGoneError = "The function that made this send was deleted.";
     public const string LimitError = "The daily sending limit was reached when this send was due.";
     public const string FailedError = "The send could not be started.";
 
@@ -94,12 +95,17 @@ internal sealed partial class SendDispatch(
         }
 
         // 2. The creator, on Projects' own connection. A throw fails this attempt; it is never a yes.
-        var type = send.CreatedByType == "api_key" ? ActorType.ApiKey : ActorType.Account;
+        var type = send.CreatedByType switch
+        {
+            "api_key" => ActorType.ApiKey,
+            "function" => ActorType.Function,
+            _ => ActorType.Account,
+        };
         var mayStill = await standing.StillMayAsync(payload.ProjectId, type, send.CreatedById, ApiScopes.EmailWrite, "developer", cancellationToken)
             .ConfigureAwait(false);
         if (!mayStill)
         {
-            await CancelAsync(payload, organization, SendCancel.CreatorLostAccess, type == ActorType.ApiKey ? KeyRevokedError : MemberLostError, cancellationToken)
+            await CancelAsync(payload, organization, SendCancel.CreatorLostAccess, type switch { ActorType.ApiKey => KeyRevokedError, ActorType.Function => FunctionGoneError, _ => MemberLostError }, cancellationToken)
                 .ConfigureAwait(false);
             return DispatchOutcome.Stop;
         }

@@ -105,6 +105,7 @@ internal sealed record MigrationBody(
             AuditActorType.User => UserId.From(id).ToString(),
             AuditActorType.ApiKey => ApiKeyId.From(id).ToString(),
             AuditActorType.Agent => AgentTokenId.From(id).ToString(),
+            AuditActorType.Function => FunctionId.From(id).ToString(),
             _ => null,
         };
         return new AuditActor(type, prefixed, actor.Name);

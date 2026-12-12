@@ -8,8 +8,8 @@ internal static class FunctionsErrors
     private const string Docs = "/docs/functions/runtimes-and-builds/";
 
     public static readonly ErrorDefinition FunctionNotFound = new("function.not_found", 404, "Function not found",
-        "The project has no function with this name.",
-        "List the project's functions. A function name is lowercase letters, digits and hyphens.",
+        "The project has no function with this name, or, on a call, the function's invoke rule does not let this caller call it (spec 0062): the two answer alike.",
+        "List the project's functions. A function name is lowercase letters, digits and hyphens. To call a function, open its invoke rule or call with a server key holding functions.write.",
         Docs);
 
     public static readonly ErrorDefinition NameTaken = new("function.name_taken", 409, "Function name taken",
@@ -99,8 +99,107 @@ internal static class FunctionsErrors
         "Delete secrets you no longer use, or shorten values.",
         DeployDocs);
 
+    private const string CallDocs = "/docs/functions/calling-functions/";
+
+    public static readonly ErrorDefinition CallInvalid = new("function_call.invalid_request", 400, "Call not valid",
+        "The call's path, method, headers or body break a rule: a control character, space, # or backslash in the path, a header name that is not an HTTP token or a value with CR, LF or NUL, or a base64 body that does not decode. The detail names the rule.",
+        "Fix the request as the detail says.",
+        CallDocs);
+
+    public static readonly ErrorDefinition UriTooLong = new("function_call.uri_too_long", 414, "Path or query too long",
+        "The path after the function name is longer than 1,024 bytes, or the query is longer than 8,192 bytes.",
+        "Send long input in the body.",
+        CallDocs);
+
+    public static readonly ErrorDefinition BodyTooLarge = new("function_call.body_too_large", 413, "Body too large",
+        "The call's body is larger than Functions:Calls:MaxBodyBytes (6 MiB by default).",
+        "Send less, or store large input in a bucket and pass its file ID.",
+        CallDocs);
+
+    public static readonly ErrorDefinition HeadersTooLarge = new("function_call.headers_too_large", 431, "Too many headers",
+        "The caller's headers passed to the function are more than Functions:Calls:MaxHeaderCount (64) or Functions:Calls:MaxHeaderBytes (16,384 bytes of names and values).",
+        "Send fewer or shorter headers.",
+        CallDocs);
+
+    public static readonly ErrorDefinition DepthExceeded = new("function_call.depth_exceeded", 409, "Call chain too deep",
+        "Functions calling functions with their keys went deeper than Functions:Calls:MaxDepth (5 by default). The call was not made.",
+        "Look for a function that calls itself, or a loop of functions calling each other.",
+        CallDocs);
+
+    public static readonly ErrorDefinition NotDeployed = new("function_call.not_deployed", 503, "Function not deployed",
+        "The function has no active deployment, so there is nothing to run.",
+        "Deploy the function, or activate one of its deployments.",
+        CallDocs);
+
+    public static readonly ErrorDefinition CallBusy = new("function_call.busy", 503, "Function busy",
+        "Every run container the function's concurrency allows is serving a call, or this server holds as many call bodies as it may (Functions:Calls:MaxInFlightBytes).",
+        "Retry after the Retry-After seconds, or raise the function's concurrency.",
+        CallDocs);
+
+    public static readonly ErrorDefinition CallUnavailable = new("function_call.unavailable", 503, "Functions unavailable",
+        "The executor could not be reached or cannot run containers right now.",
+        "Retry after the Retry-After seconds. An operator can check orvano executor status.",
+        CallDocs);
+
+    public static readonly ErrorDefinition SecretsUnavailable = new("function_call.secrets_unavailable", 500, "Secrets unavailable",
+        "A project secret could not be opened, so the call was not made: a function gets every secret or none.",
+        "An operator can check the master key and the secret keys.",
+        CallDocs);
+
+    public static readonly ErrorDefinition CallFailed = new("function_call.failed", 500, "Call failed",
+        "The call could not be made for a reason inside Orvano. The server log names it by run and request ID.",
+        "Retry the call; if it keeps failing, an operator can read the log for this request ID.",
+        CallDocs);
+
+    public static readonly ErrorDefinition CallTimeout = new("function_call.timeout", 504, "Function timed out",
+        "The function did not answer within its timeout_ms. Its container was stopped; the run keeps what it wrote before.",
+        "Read the run's logs, make the function faster, or raise its timeout_ms.",
+        CallDocs);
+
+    public static readonly ErrorDefinition CallOutOfMemory = new("function_call.out_of_memory", 502, "Function out of memory",
+        "The function used more than its memory_mb and was stopped.",
+        "Read the run's logs, use less memory, or raise its memory_mb.",
+        CallDocs);
+
+    public static readonly ErrorDefinition CallCrashed = new("function_call.crashed", 502, "Function crashed",
+        "The function's process ended before it answered.",
+        "Read the run's logs for the error.",
+        CallDocs);
+
+    public static readonly ErrorDefinition CallStartFailed = new("function_call.start_failed", 502, "Function did not start",
+        "The function's container did not become ready, usually because the handler failed to load.",
+        "Read the run's logs, and check the handler loads as the runtime's starter shows.",
+        CallDocs);
+
+    public static readonly ErrorDefinition ResponseTooLarge = new("function_call.response_too_large", 502, "Answer too large",
+        "The function's answer passed the executor's caps: 6 MiB of body, 100 headers or 32 KiB of headers.",
+        "Answer with less, or store large output in a bucket and answer its file ID.",
+        CallDocs);
+
+    public static readonly ErrorDefinition BadAnswer = new("function_call.bad_answer", 502, "Answer not valid",
+        "The function answered with a status outside 200 to 599.",
+        "Answer with a status from 200 to 599.",
+        CallDocs);
+
+    public static readonly ErrorDefinition RunNotFound = new("function_run.not_found", 404, "Run not found",
+        "The function has no run with this ID. It may belong to another function, or it was trimmed.",
+        "List the function's runs. A run ID starts with run_.",
+        CallDocs);
+
+    public static readonly ErrorDefinition FunctionKeyInvalid = new("auth.function_key_invalid", 401, "Function key not valid",
+        "The Authorization header holds a token that starts with orf_ but is not a function key Orvano issued: its form or signature is wrong, or the master key changed since.",
+        "Use the Orvano-Key header of the call you are serving, as it came.",
+        CallDocs);
+
+    public static readonly ErrorDefinition FunctionKeyExpired = new("auth.function_key_expired", 401, "Function key expired",
+        "The function key expired: a key lives for its call's timeout plus Functions:Calls:KeyGrace. The detail says when.",
+        "Call Orvano while serving the call, not after it ended.",
+        CallDocs);
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
+        CallInvalid, UriTooLong, BodyTooLarge, HeadersTooLarge, DepthExceeded, NotDeployed, CallBusy, CallUnavailable, SecretsUnavailable,
+        CallFailed, CallTimeout, CallOutOfMemory, CallCrashed, CallStartFailed, ResponseTooLarge, BadAnswer, RunNotFound, FunctionKeyInvalid, FunctionKeyExpired,
         FunctionNotFound, NameTaken, LimitReached, BuildNotFound, BuildLimitReached, SourceInvalid, SourceTooLarge, BuildFinished, BuildActive,
         BuildDeployed, DeploymentNotFound, BuildNotSucceeded, DeploymentExists, DeploymentLimitReached, DeploymentActive, SecretNotFound, SecretNameReserved,
         SecretLimitReached,

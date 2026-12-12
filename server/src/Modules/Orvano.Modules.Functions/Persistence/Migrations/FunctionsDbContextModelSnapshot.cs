@@ -268,6 +268,13 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.PrimitiveCollection<string[]>("InvokeRules")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("invoke_rules")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<int>("MemoryMb")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -309,6 +316,8 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_functions_concurrency", "concurrency BETWEEN 1 AND 100");
 
+                            t.HasCheckConstraint("ck_functions_invoke_rules", "cardinality(invoke_rules) <= 50");
+
                             t.HasCheckConstraint("ck_functions_memory_mb", "memory_mb BETWEEN 128 AND 2048");
 
                             t.HasCheckConstraint("ck_functions_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'");
@@ -316,6 +325,123 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                             t.HasCheckConstraint("ck_functions_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
 
                             t.HasCheckConstraint("ck_functions_timeout_ms", "timeout_ms BETWEEN 1000 AND 300000");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.RunRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CallerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("caller_id");
+
+                    b.Property<string>("CallerType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("caller_type");
+
+                    b.Property<bool>("ColdStart")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cold_start");
+
+                    b.Property<Guid>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<short>("Depth")
+                        .HasColumnType("smallint")
+                        .HasColumnName("depth");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<Guid>("FunctionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("function_id");
+
+                    b.Property<string>("Logs")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("logs");
+
+                    b.Property<bool>("LogsComplete")
+                        .HasColumnType("boolean")
+                        .HasColumnName("logs_complete");
+
+                    b.Property<int>("LogsDropped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("logs_dropped");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid?>("ParentRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_run_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<int?>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id")
+                        .HasName("pk_runs");
+
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("ix_runs_started_at");
+
+                    b.HasIndex("FunctionId", "StartedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_runs_function_id_started_at");
+
+                    b.HasIndex("ProjectId", "StartedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_runs_project_id_started_at");
+
+                    b.ToTable("runs", "functions", t =>
+                        {
+                            t.HasCheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function')");
+
+                            t.HasCheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
+
+                            t.HasCheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("ck_runs_outcome", "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled')");
+
+                            t.HasCheckConstraint("ck_runs_status", "(outcome = 'ok') = (status IS NOT NULL) AND (status IS NULL OR status BETWEEN 200 AND 599)");
+
+                            t.HasCheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call')");
                         });
                 });
 
@@ -386,6 +512,16 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_deployments_functions_function_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.RunRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Functions.Persistence.FunctionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FunctionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_runs_functions_function_id");
                 });
 #pragma warning restore 612, 618
         }

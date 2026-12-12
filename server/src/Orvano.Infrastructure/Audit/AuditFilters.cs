@@ -269,12 +269,14 @@ internal sealed partial class AuditFilters
                     return (ApiKeyId.Parse(text, null).Value, AuditActorType.ApiKey, null);
                 case var p when p == AgentTokenId.Prefix:
                     return (AgentTokenId.Parse(text, null).Value, AuditActorType.Agent, null);
+                case var p when p == FunctionId.Prefix:
+                    return (FunctionId.Parse(text, null).Value, AuditActorType.Function, null);
                 default:
-                    return (Guid.Empty, default, Error(ActorIdName, "invalid_value", $"actor_id is an account (acc_), user (usr_), API key (key_) or agent (agt_) ID, not {kind.KindWithArticle} ID."));
+                    return (Guid.Empty, default, Error(ActorIdName, "invalid_value", $"actor_id is an account (acc_), user (usr_), API key (key_), agent (agt_) or function (fnc_) ID, not {kind.KindWithArticle} ID."));
             }
         }
 
-        return (Guid.Empty, default, Error(ActorIdName, "invalid_format", "actor_id is an account (acc_), user (usr_), API key (key_) or agent (agt_) ID."));
+        return (Guid.Empty, default, Error(ActorIdName, "invalid_format", "actor_id is an account (acc_), user (usr_), API key (key_), agent (agt_) or function (fnc_) ID."));
     }
 
     private static string KindOf(AuditActorType type) => type switch
@@ -282,6 +284,7 @@ internal sealed partial class AuditFilters
         AuditActorType.Account => "an account",
         AuditActorType.User => "a user",
         AuditActorType.ApiKey => "an API key",
+        AuditActorType.Function => "a function",
         _ => "an agent",
     };
 

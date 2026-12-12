@@ -380,6 +380,7 @@ internal static partial class SendEndpoints
         var (createdByType, createdById) = tenant.Actor switch
         {
             { Type: ActorType.ApiKey, Id: { } keyId } => ("api_key", keyId),
+            { Type: ActorType.Function, Id: { } functionId } => ("function", functionId),
             { Type: ActorType.Account, Id: { } accountId } => ("account", accountId),
             { Type: ActorType.Agent } when dryRun.Active => ("api_key", Guid.Empty),
             _ => throw new InvalidOperationException($"A send cannot be made by a {tenant.Actor.Type} actor."),

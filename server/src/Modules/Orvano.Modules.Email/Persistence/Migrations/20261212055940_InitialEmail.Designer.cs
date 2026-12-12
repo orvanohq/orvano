@@ -492,7 +492,7 @@ namespace Orvano.Modules.Email.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_sends_counts", "estimated >= 0 AND skipped >= 0");
 
-                            t.HasCheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account')");
+                            t.HasCheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account', 'function')");
 
                             t.HasCheckConstraint("ck_sends_dispatch_or_cancel", "NOT (dispatched_at IS NOT NULL AND canceled_at IS NOT NULL)");
 

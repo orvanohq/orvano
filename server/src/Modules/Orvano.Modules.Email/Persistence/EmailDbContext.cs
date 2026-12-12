@@ -169,7 +169,7 @@ internal sealed class EmailDbContext(DbContextOptions<EmailDbContext> options) :
                 table.HasCheckConstraint("ck_sends_template_key", "template_key IS NULL OR template_key ~ '^[a-z0-9][a-z0-9_-]{0,62}$'");
                 table.HasCheckConstraint("ck_sends_variables", "variables IS NULL OR jsonb_typeof(variables) = 'object'");
                 table.HasCheckConstraint("ck_sends_dispatch_or_cancel", "NOT (dispatched_at IS NOT NULL AND canceled_at IS NOT NULL)");
-                table.HasCheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account')");
+                table.HasCheckConstraint("ck_sends_created_by_type", "created_by_type IN ('api_key', 'account', 'function')");
             });
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Id).ValueGeneratedNever();

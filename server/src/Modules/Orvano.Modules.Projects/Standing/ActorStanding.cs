@@ -8,9 +8,10 @@ namespace Orvano.Modules.Projects.Standing;
 
 /// <summary>
 /// Answers <see cref="IActorStanding"/> (spec 0056, AC-11) with one read of the key or of the membership, on the app
-/// login behind the project wall. Expiry is not read: a key that merely expired keeps what it scheduled.
+/// login behind the project wall. Expiry is not read: a key that merely expired keeps what it scheduled. A function
+/// actor (spec 0062) is answered by the Functions module through <see cref="IFunctionStanding"/>.
 /// </summary>
-internal sealed class ActorStanding(NpgsqlDataSource database) : IActorStanding
+internal sealed class ActorStanding(NpgsqlDataSource database, IFunctionStanding functions) : IActorStanding
 {
     private const string Wall = "SELECT set_config('orvano.project_id', $1, true)";
 
@@ -32,6 +33,12 @@ internal sealed class ActorStanding(NpgsqlDataSource database) : IActorStanding
         if (minimum < 0)
         {
             throw new ArgumentException($"'{minimumRole}' is not a role.", nameof(minimumRole));
+        }
+
+        if (type == ActorType.Function)
+        {
+            // Spec 0062, AC-7: a function stands while it exists; its key held every scope.
+            return await functions.ExistsAsync(project, FunctionId.From(id), cancellationToken).ConfigureAwait(false);
         }
 
         if (type is not (ActorType.ApiKey or ActorType.Account))

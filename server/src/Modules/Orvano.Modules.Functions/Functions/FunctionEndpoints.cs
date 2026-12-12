@@ -47,9 +47,15 @@ internal sealed class CreateFunctionRequest
 
     /// <summary>How many run containers may serve calls at once: 1 up to the instance's highest (10 by default). Default 5.</summary>
     public int? Concurrency { get; init; }
+
+    /// <summary>
+    /// Who may call it at <c>/fn/{project_id}/{name}</c> besides server keys with <c>functions.write</c> and function keys: up to 50 of
+    /// <c>any</c>, <c>guests</c>, <c>users</c>, <c>user:&lt;id&gt;</c> and <c>label:&lt;label&gt;</c>. Default empty, closed.
+    /// </summary>
+    public IReadOnlyList<string?>? Invoke { get; init; }
 }
 
-/// <summary>A change to a function's runtime or run limits. Its name never changes; images already built keep their runtime.</summary>
+/// <summary>A change to a function's runtime, run limits or invoke rule. Its name never changes; images already built keep their runtime.</summary>
 internal sealed class UpdateFunctionRequest
 {
     /// <summary>The runtime the next build uses: node22, dart3 or dotnet10.</summary>
@@ -63,6 +69,9 @@ internal sealed class UpdateFunctionRequest
 
     /// <summary>How many run containers may serve calls at once: 1 up to the instance's highest (10 by default).</summary>
     public Optional<int?> Concurrency { get; init; }
+
+    /// <summary>The whole new invoke rule (spec 0062): up to 50 of <c>any</c>, <c>guests</c>, <c>users</c>, <c>user:&lt;id&gt;</c> and <c>label:&lt;label&gt;</c>; <c>[]</c> closes it.</summary>
+    public Optional<IReadOnlyList<string?>?> Invoke { get; init; }
 }
 
 /// <summary>The run limit bounds (spec 0060, AC-1), from <c>Functions:Runs</c>.</summary>
@@ -127,7 +136,7 @@ internal static class FunctionEndpoints
             .RequiresRole(ApiRole.Developer)
             .AllowsAgents(ApiScopes.FunctionsWrite)
             .WithName("function.update")
-            .WithSummary("Change a function's runtime or run limits. The next build uses the runtime and the next call the limits; images already built keep their runtime. Its name never changes.")
+            .WithSummary("Change a function's runtime, run limits or invoke rule. The next build uses the runtime and the next call the limits and rule; images already built keep their runtime. Its name never changes.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, AccessErrors.AgentApprovalRequired,
                 AccessErrors.CsrfFailed);
 
@@ -143,6 +152,7 @@ internal static class FunctionEndpoints
 
     private static async Task<Results<Created<FunctionInfo>, ProblemResult>> CreateAsync(
         CreateFunctionRequest request,
+        HttpContext http,
         FunctionsDbContext db,
         ITenantContext tenant,
         IProjectDirectory projects,
@@ -167,16 +177,22 @@ internal static class FunctionEndpoints
         var runs = options.Value.Runs;
         RunLimitRules.Check(runs, request.TimeoutMs is not null, request.TimeoutMs, request.MemoryMb is not null, request.MemoryMb, request.Concurrency is not null,
             request.Concurrency, errors);
+        var invoke = request.Invoke is null ? [] : InvokeRules.Parse(request.Invoke, errors);
         if (errors.Count > 0)
         {
             return PlatformErrors.ValidationFailed.Problem([.. errors]);
+        }
+
+        if (invoke!.Length > 0 && InvokeRules.IsAgentUnderRules(tenant, http))
+        {
+            return InvokeRules.AdminRequired("Creating a function with an invoke rule opens it to callers");
         }
 
         var projectId = FunctionsSql.ProjectOf(tenant);
         var now = time.GetUtcNow();
         var limits = new RunLimits(request.TimeoutMs ?? Math.Min(RunOptions.DefaultTimeoutMs, runs.MaxTimeoutMs), request.MemoryMb ?? runs.DefaultMemoryMb,
             request.Concurrency ?? runs.DefaultConcurrency);
-        var function = new FunctionRow(FunctionId.New(), projectId, request.Name!, request.Runtime!, now, now, null, limits, null);
+        var function = new FunctionRow(FunctionId.New(), projectId, request.Name!, request.Runtime!, now, now, null, limits, null, invoke);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = FunctionsSql.Raw(db, transaction);
         if (!await projects.HoldAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false))
@@ -199,11 +215,11 @@ internal static class FunctionEndpoints
             await using var savepoint = FunctionsSql.Command("SAVEPOINT function_insert", connection, raw);
             await savepoint.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             await using var insert = FunctionsSql.Command("""
-                INSERT INTO functions.functions (id, project_id, name, runtime, created_at, updated_at, timeout_ms, memory_mb, concurrency)
-                VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8)
+                INSERT INTO functions.functions (id, project_id, name, runtime, created_at, updated_at, timeout_ms, memory_mb, concurrency, invoke_rules)
+                VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)
                 """, connection, raw, FunctionsSql.Uuid(function.Id.Value), FunctionsSql.Uuid(projectId.Value), FunctionsSql.Text(function.Name),
                 FunctionsSql.Text(function.Runtime), FunctionsSql.Time(now), FunctionsSql.Int(limits.TimeoutMs), FunctionsSql.Int(limits.MemoryMb),
-                FunctionsSql.Int(limits.Concurrency));
+                FunctionsSql.Int(limits.Concurrency), FunctionsSql.TextArray(invoke));
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (FunctionsSql.IsUniqueViolation(exception, FunctionStore.NameIndex))
@@ -260,6 +276,7 @@ internal static class FunctionEndpoints
     private static async Task<Results<Ok<FunctionInfo>, ProblemResult>> UpdateAsync(
         [FromRoute(Name = "function")] string name,
         UpdateFunctionRequest request,
+        HttpContext http,
         FunctionsDbContext db,
         ITenantContext tenant,
         IOutboxWriter outbox,
@@ -277,6 +294,7 @@ internal static class FunctionEndpoints
 
         RunLimitRules.Check(options.Value.Runs, request.TimeoutMs.HasValue, request.TimeoutMs.Value, request.MemoryMb.HasValue, request.MemoryMb.Value,
             request.Concurrency.HasValue, request.Concurrency.Value, errors);
+        var invoke = request.Invoke.HasValue ? InvokeRules.Parse(request.Invoke.Value, errors) : null;
         if (errors.Count > 0)
         {
             return PlatformErrors.ValidationFailed.Problem([.. errors]);
@@ -300,8 +318,14 @@ internal static class FunctionEndpoints
                 request.TimeoutMs.HasValue ? request.TimeoutMs.Value!.Value : old.TimeoutMs,
                 request.MemoryMb.HasValue ? request.MemoryMb.Value!.Value : old.MemoryMb,
                 request.Concurrency.HasValue ? request.Concurrency.Value!.Value : old.Concurrency),
+            Invoke = invoke ?? function.Invoke,
         };
-        if (updated.Runtime == function.Runtime && updated.Limits == old)
+        if (InvokeRules.Opens(function.Invoke, updated.Invoke) && InvokeRules.IsAgentUnderRules(tenant, http))
+        {
+            return InvokeRules.AdminRequired("This change opens the function to callers its invoke rule did not let in");
+        }
+
+        if (updated.Runtime == function.Runtime && updated.Limits == old && updated.Invoke.SequenceEqual(function.Invoke, StringComparer.Ordinal))
         {
             // Nothing changes: no event, no audit row, and the answer is the function as it is.
             await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
@@ -311,16 +335,16 @@ internal static class FunctionEndpoints
 
         updated = updated with { UpdatedAt = now };
         await using (var update = FunctionsSql.Command(
-            "UPDATE functions.functions SET runtime = $2, updated_at = $3, timeout_ms = $4, memory_mb = $5, concurrency = $6 WHERE id = $1", connection, raw,
-            FunctionsSql.Uuid(function.Id.Value), FunctionsSql.Text(updated.Runtime), FunctionsSql.Time(now), FunctionsSql.Int(updated.Limits.TimeoutMs),
-            FunctionsSql.Int(updated.Limits.MemoryMb), FunctionsSql.Int(updated.Limits.Concurrency)))
+            "UPDATE functions.functions SET runtime = $2, updated_at = $3, timeout_ms = $4, memory_mb = $5, concurrency = $6, invoke_rules = $7 WHERE id = $1",
+            connection, raw, FunctionsSql.Uuid(function.Id.Value), FunctionsSql.Text(updated.Runtime), FunctionsSql.Time(now), FunctionsSql.Int(updated.Limits.TimeoutMs),
+            FunctionsSql.Int(updated.Limits.MemoryMb), FunctionsSql.Int(updated.Limits.Concurrency), FunctionsSql.TextArray([.. updated.Invoke])))
         {
             await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
         var before = function.Fields().Skip(1).ToList();
         var after = updated.Fields().Skip(1).ToList();
-        var changed = Enumerable.Range(0, before.Count).Where(i => !Equals(before[i].Value, after[i].Value)).ToList();
+        var changed = Enumerable.Range(0, before.Count).Where(i => !FieldEquals(before[i].Value, after[i].Value)).ToList();
         await outbox.WriteAsync(connection, raw, FunctionChanged.Updated, tenant.OrganizationId, projectId, null,
             updated.Changed(), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, raw, new AuditEntry(FunctionChanged.UpdatedType, "function", updated.Id.ToString(),
@@ -411,6 +435,9 @@ internal static class FunctionEndpoints
 
         return ApiResults.NoContent();
     }
+
+    private static bool FieldEquals(object? a, object? b) =>
+        a is IReadOnlyList<string> x && b is IReadOnlyList<string> y ? x.SequenceEqual(y, StringComparer.Ordinal) : Equals(a, b);
 
     private static FieldError RuntimeError() =>
         new("body", "runtime", "invalid_value", $"runtime is one of {string.Join(", ", FunctionRuntimes.All.Select(r => r.Id))}.");

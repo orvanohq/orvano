@@ -12,7 +12,8 @@ public interface IActorStanding
     /// <summary>
     /// For an <see cref="ActorType.ApiKey"/>: the key exists in <paramref name="project"/>, is not revoked and holds
     /// <paramref name="scope"/> (expiry is ignored). For an <see cref="ActorType.Account"/>: the account is a member of
-    /// the project's organization with <paramref name="minimumRole"/> or higher. Any other actor: false. A read that
+    /// the project's organization with <paramref name="minimumRole"/> or higher. For an <see cref="ActorType.Function"/>
+    /// (spec 0062): the function still exists in the project, through <see cref="IFunctionStanding"/>. Any other actor: false. A read that
     /// fails throws; it is never taken as an answer.
     /// </summary>
     /// <param name="project">The project the earlier action was made in.</param>

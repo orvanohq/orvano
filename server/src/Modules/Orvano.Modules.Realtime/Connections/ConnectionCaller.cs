@@ -33,12 +33,13 @@ internal sealed record ConnectionCaller(
 
     public bool IsGuest => ActorType == ActorType.Anonymous;
 
-    /// <summary>The protocol's name for the caller: <c>user</c>, <c>guest</c>, <c>api_key</c> or <c>agent</c>.</summary>
+    /// <summary>The protocol's name for the caller: <c>user</c>, <c>guest</c>, <c>api_key</c>, <c>agent</c> or <c>function</c> (spec 0062).</summary>
     public string KindName => ActorType switch
     {
         ActorType.User => "user",
         ActorType.ApiKey => "api_key",
         ActorType.Agent => "agent",
+        ActorType.Function => "function",
         _ => "guest",
     };
 
@@ -51,7 +52,7 @@ internal sealed record ConnectionCaller(
         : PermissionCaller.For(ActorType, UserId?.Value, Labels, Scopes);
 
     /// <summary>Whether a key or agent token holds <paramref name="scope"/>; a user or guest needs none.</summary>
-    public bool HasScope(string scope) => ActorType is not (ActorType.ApiKey or ActorType.Agent) || Scopes.Contains(scope, StringComparer.Ordinal);
+    public bool HasScope(string scope) => ActorType is not (ActorType.ApiKey or ActorType.Agent or ActorType.Function) || Scopes.Contains(scope, StringComparer.Ordinal);
 
     /// <summary>Whether <paramref name="other"/> is the same caller (AC-12): the same user, key or agent token, or both guests.</summary>
     public bool SameCallerAs(ConnectionCaller other) =>

@@ -28,12 +28,14 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     timeout_ms = table.Column<int>(type: "integer", nullable: false, defaultValue: 15000),
                     memory_mb = table.Column<int>(type: "integer", nullable: false, defaultValue: 256),
-                    concurrency = table.Column<int>(type: "integer", nullable: false, defaultValue: 5)
+                    concurrency = table.Column<int>(type: "integer", nullable: false, defaultValue: 5),
+                    invoke_rules = table.Column<string[]>(type: "text[]", nullable: false, defaultValueSql: "'{}'::text[]")
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_functions", x => x.id);
                     table.CheckConstraint("ck_functions_concurrency", "concurrency BETWEEN 1 AND 100");
+                    table.CheckConstraint("ck_functions_invoke_rules", "cardinality(invoke_rules) <= 50");
                     table.CheckConstraint("ck_functions_memory_mb", "memory_mb BETWEEN 128 AND 2048");
                     table.CheckConstraint("ck_functions_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'");
                     table.CheckConstraint("ck_functions_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
@@ -96,6 +98,50 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     table.CheckConstraint("ck_builds_status", "status IN ('queued', 'building', 'succeeded', 'failed', 'canceled')");
                     table.ForeignKey(
                         name: "fk_builds_functions_function_id",
+                        column: x => x.function_id,
+                        principalSchema: "functions",
+                        principalTable: "functions",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "runs",
+                schema: "functions",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    function_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    deployment_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    parent_run_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    trigger = table.Column<string>(type: "text", nullable: false),
+                    caller_type = table.Column<string>(type: "text", nullable: false),
+                    caller_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    method = table.Column<string>(type: "text", nullable: false),
+                    depth = table.Column<short>(type: "smallint", nullable: false),
+                    request_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    outcome = table.Column<string>(type: "text", nullable: false),
+                    status = table.Column<int>(type: "integer", nullable: true),
+                    duration_ms = table.Column<long>(type: "bigint", nullable: false),
+                    cold_start = table.Column<bool>(type: "boolean", nullable: false),
+                    started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    logs = table.Column<string>(type: "jsonb", nullable: false),
+                    logs_dropped = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
+                    logs_complete = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_runs", x => x.id);
+                    table.CheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
+                    table.CheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function')");
+                    table.CheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
+                    table.CheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
+                    table.CheckConstraint("ck_runs_outcome", "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled')");
+                    table.CheckConstraint("ck_runs_status", "(outcome = 'ok') = (status IS NOT NULL) AND (status IS NULL OR status BETWEEN 200 AND 599)");
+                    table.CheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call')");
+                    table.ForeignKey(
+                        name: "fk_runs_functions_function_id",
                         column: x => x.function_id,
                         principalSchema: "functions",
                         principalTable: "functions",
@@ -228,13 +274,34 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 columns: new[] { "project_id", "name" },
                 unique: true);
 
-            // Spec 0055 and spec 0060: every table sits behind the project wall; their leading project_id indexes (the
+            migrationBuilder.CreateIndex(
+                name: "ix_runs_function_id_started_at",
+                schema: "functions",
+                table: "runs",
+                columns: new[] { "function_id", "started_at", "id" },
+                descending: new[] { false, true, true });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_runs_project_id_started_at",
+                schema: "functions",
+                table: "runs",
+                columns: new[] { "project_id", "started_at", "id" },
+                descending: new[] { false, true, true });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_runs_started_at",
+                schema: "functions",
+                table: "runs",
+                column: "started_at");
+
+            // Spec 0055, spec 0060 and spec 0062: every table sits behind the project wall; their leading project_id indexes (the
             // secrets key) serve it.
             migrationBuilder.EnableProjectWall("functions", "functions");
             migrationBuilder.EnableProjectWall("functions", "builds");
             migrationBuilder.EnableProjectWall("functions", "build_logs");
             migrationBuilder.EnableProjectWall("functions", "deployments");
             migrationBuilder.EnableProjectWall("functions", "secrets");
+            migrationBuilder.EnableProjectWall("functions", "runs");
         }
 
         /// <inheritdoc />
@@ -246,6 +313,10 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "deployments",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
+                name: "runs",
                 schema: "functions");
 
             migrationBuilder.DropTable(

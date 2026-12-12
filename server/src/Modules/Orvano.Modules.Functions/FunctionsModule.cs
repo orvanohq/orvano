@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Functions.Builds;
+using Orvano.Modules.Functions.CallKeys;
 using Orvano.Modules.Functions.Cleanup;
 using Orvano.Modules.Functions.Deployments;
 using Orvano.Modules.Functions.Executor;
@@ -50,6 +51,12 @@ public static class FunctionsModule
         services.AddSingleton<BuildLogSignals>();
         services.AddSingleton<BuildGate>();
         services.AddScoped<FunctionInvoker>();
+        services.AddSingleton<Orvano.Contracts.IFunctionStanding, FunctionStanding>();
+
+        // Spec 0062, AC-7: the function key, one check shared by its identify stage, /fn and the realtime socket.
+        services.AddSingleton<FunctionKeyCheck>();
+        services.AddSingleton<Orvano.Contracts.ICredentialCheck, FunctionKeyCredentialCheck>();
+        services.AddApiStage(ApiStage.Identify, app => app.UseMiddleware<FunctionKeyIdentifyStage>(), order: 165);
         services.AddHostedService<SourcePathCheck>();
         services.AddEvents(
             FunctionChanged.Created, FunctionChanged.Updated, FunctionDeleted.Definition,

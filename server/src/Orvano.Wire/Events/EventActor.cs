@@ -32,6 +32,7 @@ public sealed record EventActor(ActorType Type, string? Id)
             ActorType.User => UserId.From(value).ToString(),
             ActorType.ApiKey => ApiKeyId.From(value).ToString(),
             ActorType.Agent => AgentTokenId.From(value).ToString(),
+            ActorType.Function => FunctionId.From(value).ToString(),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown actor type."),
         };
         return new EventActor(type, text);

@@ -76,7 +76,7 @@ internal sealed class CallerDatabase(
         var caller = actor.Type switch
         {
             ActorType.User => UserCaller(actor),
-            ActorType.Agent or ActorType.ApiKey => PermissionCaller.For(actor.Type, null, [], context?.CallerScopesOf()),
+            ActorType.Agent or ActorType.ApiKey or ActorType.Function => PermissionCaller.For(actor.Type, null, [], context?.CallerScopesOf()),
             // A console session may call only management endpoints, where its role mark is the gate (spec 0030, AC-7).
             ActorType.Account when context?.GetEndpoint()?.Metadata.GetMetadata<SurfaceMetadata>()?.Surface == ApiSurface.Management =>
                 new PermissionCaller(CallerKind.Account, null, [], Bypass: true),
