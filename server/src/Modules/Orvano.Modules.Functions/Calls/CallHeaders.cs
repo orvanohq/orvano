@@ -136,6 +136,7 @@ internal static class CallHeaders
         "api_key" => ApiKeyId.From(id).ToString(),
         "agent" => AgentTokenId.From(id).ToString(),
         "function" => FunctionId.From(id).ToString(),
+        "account" => AccountId.From(id).ToString(),
         _ => id.ToString("D", CultureInfo.InvariantCulture),
     };
 

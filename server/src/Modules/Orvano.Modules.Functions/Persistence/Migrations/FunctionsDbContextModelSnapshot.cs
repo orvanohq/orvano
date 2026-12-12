@@ -431,7 +431,7 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function')");
+                            t.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account')");
 
                             t.HasCheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
 

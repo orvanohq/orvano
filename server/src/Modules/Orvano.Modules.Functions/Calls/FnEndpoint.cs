@@ -247,7 +247,20 @@ internal static class FnEndpoint
     /// <summary>The path after the function name as sent, percent encoding kept; <c>/</c> when none.</summary>
     private static string PathAfter(HttpRequest request, string name)
     {
-        var raw = request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget ?? request.Path.Value ?? "";
+        var raw = request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget;
+        if (string.IsNullOrEmpty(raw))
+        {
+            // No raw target (an in memory server): the path as ASP.NET Core escapes it again.
+            raw = (request.PathBase + request.Path).ToUriComponent();
+        }
+        else if (!raw.StartsWith('/'))
+        {
+            // Absolute form (a proxy style request line): keep only its path.
+            var scheme = raw.IndexOf("://", StringComparison.Ordinal);
+            var slash = scheme < 0 ? -1 : raw.IndexOf('/', scheme + 3);
+            raw = slash < 0 ? "/" : raw[slash..];
+        }
+
         var query = raw.IndexOf('?', StringComparison.Ordinal);
         if (query >= 0)
         {
@@ -256,13 +269,17 @@ internal static class FnEndpoint
 
         // /fn/{project}/{function} then the rest: skip three segments of the raw target.
         var at = 0;
-        for (var i = 0; i < 3 && at >= 0; i++)
+        for (var i = 0; i < 3; i++)
         {
-            at = raw.IndexOf('/', at + 1);
+            at = at + 1 < raw.Length ? raw.IndexOf('/', at + 1) : -1;
+            if (at < 0)
+            {
+                return "/";
+            }
         }
 
         _ = name;
-        return at < 0 ? "/" : raw[at..];
+        return raw[at..];
     }
 
     private static bool IsPlainPath(string path)

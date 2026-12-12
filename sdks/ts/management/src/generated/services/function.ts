@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { CreateFunctionRequest, DeployRequest, DryRunResult, FunctionBuild, FunctionInfo, ProjectId, UpdateFunctionRequest } from "../models.ts";
+import type { CreateFunctionRequest, DeployRequest, DryRunResult, FunctionBuild, FunctionCallRequest, FunctionCallResult, FunctionInfo, ProjectId, UpdateFunctionRequest } from "../models.ts";
 
 /** Query parameters of `function.list`. */
 export type FunctionListParams = {
@@ -200,6 +200,34 @@ export class FunctionService {
       options,
     );
   }
+
+  /**
+   * Call a function as a member, past its invoke rule, and answer what it answered, as function.invoke does. The CLI's functions invoke and the console's test call use it; the function sees caller account.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_call.bad_answer`, `function_call.body_too_large`, `function_call.busy`, `function_call.crashed`, `function_call.depth_exceeded`, `function_call.failed`, `function_call.headers_too_large`, `function_call.invalid_request`, `function_call.not_deployed`, `function_call.out_of_memory`, `function_call.response_too_large`, `function_call.secrets_unavailable`, `function_call.start_failed`, `function_call.timeout`, `function_call.unavailable`, `function_call.uri_too_long`, `project.not_found`, `project.required`.
+   */
+  testInvoke(
+    functionValue: string,
+    body: FunctionCallRequest = {},
+    options: CallOptions & { project: ProjectId },
+  ): Promise<FunctionCallResult> {
+    return this.#transport.request<FunctionCallResult>(
+      {
+        operation: "function.test_invoke",
+        method: "POST",
+        path: `/v1/functions/${encodeURIComponent(functionValue)}/test_invoke`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
 }
 
 /** Dry runs of the `function` changes: nothing is changed, each answers a `DryRunResult`. */
@@ -307,6 +335,34 @@ export class FunctionDryRun {
         operation: "function.deploy",
         method: "POST",
         path: `/v1/functions/${encodeURIComponent(functionValue)}/deploy`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * Call a function as a member, past its invoke rule, and answer what it answered, as function.invoke does. The CLI's functions invoke and the console's test call use it; the function sees caller account.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_call.bad_answer`, `function_call.body_too_large`, `function_call.busy`, `function_call.crashed`, `function_call.depth_exceeded`, `function_call.failed`, `function_call.headers_too_large`, `function_call.invalid_request`, `function_call.not_deployed`, `function_call.out_of_memory`, `function_call.response_too_large`, `function_call.secrets_unavailable`, `function_call.start_failed`, `function_call.timeout`, `function_call.unavailable`, `function_call.uri_too_long`, `project.not_found`, `project.required`.
+   */
+  testInvoke(
+    functionValue: string,
+    body: FunctionCallRequest = {},
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<FunctionCallResult>> {
+    return this.#transport.request<DryRunResult<FunctionCallResult>>(
+      {
+        operation: "function.test_invoke",
+        method: "POST",
+        path: `/v1/functions/${encodeURIComponent(functionValue)}/test_invoke`,
         body,
         authenticated: true,
         projectScope: "required",

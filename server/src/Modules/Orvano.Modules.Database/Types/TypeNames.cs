@@ -174,6 +174,9 @@ internal static class TypeNames
         "ResumableOptions", "ResumableSender", "ResumableSetup", "ResumableUpload", "TusAnswer", "TusRequest", "TusSender", "UploadForm",
         "UploadId", "UploadOptions", "UploadProgress", "UploadRoutes", "UploadService", "UploadState", "WithResumableUpload",
 
+        // Spec 0062: direct function calls.
+        "FunctionBodyEncoding", "FunctionCallRequest", "FunctionCallResult", "FunctionDryRun", "FunctionHeaders", "FunctionService", "RunId",
+
         // Spec 0048: realtime in the SDKs, the React hooks and the internal protocol and channel types.
         "AnyCore", "BroadcastChannel", "BroadcastCore", "BroadcastFrame", "BroadcastHandle", "BroadcastMessage", "ChannelCore",
         "ChannelFilter", "ChannelHost", "ChannelKind", "ChannelStatus", "DataCore", "DataHandle", "ErrorFrame", "EventFrame",

@@ -563,6 +563,14 @@ public static class ContractCases
             ["function_deployment.get"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, _, deployment) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/deployments/{deployment}", admin, project), ct),
             ["function_deployment.activate"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, _, deployment) => FunctionsTestSupport.Fn(HttpMethod.Post, $"/hello/deployments/{deployment}/activate", admin, project), ct),
             ["function_deployment.delete"] = async (c, ct) => await DeploymentCaseAsync(c, (admin, project, _, deployment) => FunctionsTestSupport.Fn(HttpMethod.Delete, $"/hello/deployments/{deployment}", admin, project), ct, inactive: true),
+
+            // Spec 0062: the direct call and the run history.
+            ["function.invoke"] = async (c, ct) => await RunCaseAsync(c, (_, project, key, _) => KeyTestSupport.WithKey(HttpMethod.Post, "/v1/functions/hello/invoke", key, project,
+                new { method = "GET", path = "/x", headers = new Dictionary<string, string> { ["X-One"] = "1" } }), ct),
+            ["function.test_invoke"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/test_invoke", admin, project,
+                new { method = "POST", body = "aGk=", body_encoding = "base64" }), ct),
+            ["function_run.list"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/runs?limit=5", admin, project), ct),
+            ["function_run.get"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, run) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/runs/{run}", admin, project), ct),
             ["secret.set"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "STRIPE_KEY", value = "sk_test_contract" }), ct),
             ["secret.list"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/secrets?limit=5", admin, project), ct),
             ["secret.delete"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/secrets/STRIPE_KEY", admin, project), ct),
@@ -906,6 +914,26 @@ public static class ContractCases
 
         return await c.Client.SendAsync(request(admin, project, first.GetProperty("id").GetString()!,
             first.GetProperty("deployment_id").ValueKind == JsonValueKind.String ? first.GetProperty("deployment_id").GetString() : null), ct);
+    }
+
+    /// <summary>A deployed function open to nobody, a key holding <c>functions.write</c> and one run it made, then the case's call.</summary>
+    private static async Task<HttpResponseMessage> RunCaseAsync(ContractCaseContext c, Func<TestSession, string, string, string, HttpRequestMessage> request,
+        CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Runs", ct);
+        await c.Client.CreateFunctionAsync(admin, project);
+        using (var upload = await c.Client.SendAsync(FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/builds?deploy=true", admin, project,
+            content: FunctionsTestSupport.SourceForm(FunctionsTestSupport.NodeSource())), ct))
+        {
+            Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        }
+
+        await c.Factory.RunBuildsAsync();
+        var (_, key) = await c.Client.CreateKeyAsync(admin, project, ct, [Orvano.Wire.Api.ApiScopes.FunctionsWrite], name: "Caller");
+        using var first = await c.Client.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/fn/{project}/hello") { Headers = { { "Authorization", "Bearer " + key } } }, ct);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        return await c.Client.SendAsync(request(admin, project, key, first.Headers.GetValues("Orvano-Run").Single()), ct);
     }
 
     /// <summary>A project with the secret <c>STRIPE_KEY</c>, then the case's call as the admin.</summary>

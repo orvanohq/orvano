@@ -100,6 +100,7 @@ public static class FunctionsModule
 
         // Spec 0062: runs, the direct call on the client surface, and /fn on the root, outside /v1.
         RunEndpoints.Map(functions);
+        InvokeEndpoint.MapTwin(functions, (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
         InvokeEndpoint.Map(v1.MapGroup("/functions").WithSurface(ApiSurface.Client).RequiresProject(),
             (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
         FnEndpoint.Map(root);

@@ -294,6 +294,28 @@ internal sealed record DeploymentBody(string Id, string Function, string BuildId
 
 internal sealed record DeploymentPage(IReadOnlyList<DeploymentBody> Data, string? NextCursor);
 
+// Spec 0062: a direct call and the run history.
+internal sealed record FunctionCallRequestBody(
+    string Method,
+    string Path,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Query,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string>? Headers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Body,
+    string BodyEncoding);
+
+internal sealed record FunctionCallResultBody(string? RunId, int? Status, Dictionary<string, string>? Headers, string? Body, string BodyEncoding, long DurationMs,
+    bool ColdStart);
+
+internal sealed record RunBody(string Id, string Trigger, string CallerType, string? CallerId, string Method, int Depth, string Outcome, int? Status, long DurationMs,
+    bool ColdStart, DateTimeOffset StartedAt, string? ParentRunId = null);
+
+internal sealed record RunPage(IReadOnlyList<RunBody> Data, string? NextCursor);
+
+internal sealed record RunLogBody(DateTimeOffset At, string Stream, string Level, string Message, JsonElement? Fields);
+
+internal sealed record RunDetailBody(string Id, string Trigger, string CallerType, string? CallerId, string Method, int Depth, string Outcome, int? Status,
+    long DurationMs, bool ColdStart, DateTimeOffset StartedAt, IReadOnlyList<RunLogBody> Logs, int LogsDropped, bool LogsComplete, string? ParentRunId = null);
+
 internal sealed record SecretBody(string Name, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 internal sealed record SecretPage(IReadOnlyList<SecretBody> Data, string? NextCursor);
@@ -336,6 +358,16 @@ internal sealed record DeploymentDeleteResult(
     string Function,
     string Deployment,
     bool Deleted);
+
+internal sealed record InvokeResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    FunctionCallResultBody? Result);
+
+internal sealed record RunListResult(ProjectRef Project, string Function, IReadOnlyList<RunBody> Data);
+
+internal sealed record RunGetResult(ProjectRef Project, string Function, RunDetailBody Run);
 
 internal sealed record SecretSetResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
@@ -579,6 +611,13 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(FunctionUpdateResult))]
 [JsonSerializable(typeof(DeployResult))]
 [JsonSerializable(typeof(DeploymentListResult))]
+[JsonSerializable(typeof(FunctionCallRequestBody))]
+[JsonSerializable(typeof(FunctionCallResultBody))]
+[JsonSerializable(typeof(RunPage))]
+[JsonSerializable(typeof(RunDetailBody))]
+[JsonSerializable(typeof(InvokeResult))]
+[JsonSerializable(typeof(RunListResult))]
+[JsonSerializable(typeof(RunGetResult))]
 [JsonSerializable(typeof(DeploymentResult))]
 [JsonSerializable(typeof(DeploymentDeleteResult))]
 [JsonSerializable(typeof(SecretSetResult))]
