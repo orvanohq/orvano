@@ -73,7 +73,7 @@ internal static class Cli
             try
             {
                 await body(context, parse, cancellationToken).ConfigureAwait(false);
-                return ExitCodes.Done;
+                return context.ExitCode ?? ExitCodes.Done;
             }
             catch (NotSentException e)
             {

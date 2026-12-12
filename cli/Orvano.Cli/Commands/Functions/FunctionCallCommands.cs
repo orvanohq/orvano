@@ -15,6 +15,7 @@ internal static class FunctionCallCommands
 {
     /// <summary>A call may run up to five minutes on the server, plus a cold start.</summary>
     private static readonly TimeSpan CallTimeout = TimeSpan.FromMinutes(6);
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public static Command Invoke(CliHost host)
     {
@@ -86,8 +87,17 @@ internal static class FunctionCallCommands
                 throw CliErrors.InputInvalid($"{file} does not exist.", "Pass --data-file with a file you can read.");
             }
 
-            body = Convert.ToBase64String(await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false));
-            encoding = "base64";
+            // A file that is valid UTF-8 is sent as text; any other bytes go as base64 (spec 0062, AC-20).
+            var bytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                body = StrictUtf8.GetString(bytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                body = Convert.ToBase64String(bytes);
+                encoding = "base64";
+            }
         }
 
         var request = new FunctionCallRequestBody(method.ToUpperInvariant(), path, query, sent.Count == 0 ? null : sent, body, encoding);
@@ -115,6 +125,25 @@ internal static class FunctionCallCommands
             await File.WriteAllBytesAsync(Path.GetFullPath(output, context.Host.WorkingDirectory), bytes, cancellationToken).ConfigureAwait(false);
         }
 
+        // The summary goes to stderr, so stdout holds the function's body alone and pipes cleanly.
+        if (!context.DryRun && result is not null)
+        {
+            context.Output.Notice($"{name} answered {result.Status} in {result.DurationMs} ms{(result.ColdStart ? " (cold start)" : "")}. Run {result.RunId}.");
+            if (output is not null && result.Body is { Length: > 0 })
+            {
+                context.Output.Notice($"Wrote the body to {output}.");
+            }
+            else if (result.BodyEncoding == "base64" && result.Body is { Length: > 0 } binary)
+            {
+                context.Output.Notice($"The body is {Convert.FromBase64String(binary).Length} bytes that are not text. Pass --output <file> to save it.");
+            }
+
+            if (result.Status >= 400)
+            {
+                context.ExitCode = ExitCodes.Failed;
+            }
+        }
+
         context.Output.Result(new InvokeResult(context.DryRun ? true : null, project, name, result), CliJsonContext.Default.InvokeResult, writer =>
         {
             if (context.DryRun || result is null)
@@ -123,23 +152,13 @@ internal static class FunctionCallCommands
                 return;
             }
 
-            writer.WriteLine($"{name} answered {result.Status} in {result.DurationMs} ms{(result.ColdStart ? " (cold start)" : "")}. Run {result.RunId}.");
-            if (result.Body is not { Length: > 0 } text)
+            if (output is null && result.BodyEncoding != "base64" && result.Body is { Length: > 0 } text)
             {
-                return;
-            }
-
-            if (output is not null)
-            {
-                writer.WriteLine($"Wrote the body to {output}.");
-            }
-            else if (result.BodyEncoding == "base64")
-            {
-                writer.WriteLine($"The body is {Convert.FromBase64String(text).Length} bytes that are not text. Pass --output <file> to save it.");
-            }
-            else
-            {
-                writer.WriteLine(text);
+                writer.Write(text);
+                if (!text.EndsWith('\n'))
+                {
+                    writer.WriteLine();
+                }
             }
         });
     }

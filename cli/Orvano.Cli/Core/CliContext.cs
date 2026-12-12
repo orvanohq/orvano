@@ -55,6 +55,12 @@ internal sealed class CliContext
 
     public Output Output { get; }
 
+    /// <summary>
+    /// The exit code for a command that finished its work but must still report a failure without an error object,
+    /// such as <c>functions invoke</c> when the function answered 400 or more (spec 0062, AC-20); unset means done.
+    /// </summary>
+    public int? ExitCode { get; set; }
+
     public ConfigStore Config { get; }
 
     /// <summary>Whether <c>CI</c> is set to anything but empty, <c>0</c> or <c>false</c>.</summary>
