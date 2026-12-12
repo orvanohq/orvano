@@ -947,6 +947,7 @@ export type SessionTimes = {
 
 export type SetupStatus = {
   claimed: boolean;
+  local_dev: boolean;
 };
 
 export type SignInLock = {

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { LocalDevBadge } from "@/shell/local-dev-badge";
 import { ThemeMenu } from "@/shell/theme-menu";
 
 /** The first run guide on the docs site: the setup token, signing in, sessions and a lost password. */
@@ -10,7 +11,8 @@ export const accountEmailsDocs =
 
 /**
  * The page around the setup and sign in screens and the session gate's own states (spec 0010, "Entry screens"):
- * no rail and no drawer, the Orvano mark and the theme menu on top, one centered column about 400px wide, and a
+ * no rail and no drawer, the Orvano mark, the "Local dev" badge on a local dev instance (spec 0059) and the theme menu
+ * on top, one centered column about 400px wide, and a
  * quiet footer. Owns `main#main`, the skip link's target.
  */
 export function EntryFrame({ children }: { children: ReactNode }) {
@@ -19,7 +21,8 @@ export function EntryFrame({ children }: { children: ReactNode }) {
       <header className="flex h-12 shrink-0 items-center gap-2 px-4">
         <span aria-hidden="true" className="size-2.5 rounded-sm bg-brand" />
         <span className="text-body font-semibold text-ink">Orvano</span>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-3">
+          <LocalDevBadge />
           <ThemeMenu />
         </div>
       </header>

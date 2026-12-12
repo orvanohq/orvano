@@ -471,7 +471,10 @@ export class ApiMock {
   }[] = [];
   private readonly answers = new Map<string, Answer[]>([
     ["GET /v1/account/session", [{ status: 200, body: signedIn }]],
-    ["GET /v1/setup", [{ status: 200, body: { claimed: true } }]],
+    [
+      "GET /v1/setup",
+      [{ status: 200, body: { claimed: true, local_dev: false } }],
+    ],
     ["GET /v1/members", [{ status: 200, body: page([adminMember]) }]],
     ["GET /v1/projects", [{ status: 200, body: page([sampleProject]) }]],
     [
@@ -538,7 +541,18 @@ export class ApiMock {
   /** Signed out on a claimed instance (or an unclaimed one). */
   signedOut(claimed = true) {
     this.set("GET /v1/account/session", unauthorized);
-    this.set("GET /v1/setup", { status: 200, body: { claimed } });
+    this.set("GET /v1/setup", {
+      status: 200,
+      body: { claimed, local_dev: false },
+    });
+  }
+
+  /** A local dev instance (`orvano dev`, spec 0059): `GET /v1/setup` says `local_dev`. */
+  localDev(claimed = true) {
+    this.set("GET /v1/setup", {
+      status: 200,
+      body: { claimed, local_dev: true },
+    });
   }
 
   sent(key: string) {
