@@ -161,7 +161,7 @@ export const serviceNav = {
     icon: Mail,
     route: "/project/email/",
     description:
-      "Send email to your users and topics, manage topics and the project's own SMTP server.",
+      "Send email to your users and topics now or later, keep templates and topics, read the log and set the project's own SMTP server.",
     milestone: "M5",
   },
   ai: {

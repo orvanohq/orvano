@@ -78,6 +78,8 @@ public sealed class UnsubscribeTests(PostgresFixture postgres, MailpitFixture ma
             HttpStatusCode.Conflict, "email.subscriber_opted_out");
         var next = await client.SendEmailAsync(project, new { topic = "news", subject = "Again", text = "Hi" }, Cancel);
         Assert.Equal(0, next.GetProperty("recipients").GetProperty("estimated").GetInt32());
+        // Spec 0056 (AC-11): an empty send gets its fan out job too, which dispatches it and finds nobody.
+        await host.DrainEmailAsync(owner, Cancel);
         Assert.Equal("done", (await client.GetSendAsync(project, next.GetProperty("id").GetString()!, Cancel)).GetProperty("status").GetString());
     }
 
