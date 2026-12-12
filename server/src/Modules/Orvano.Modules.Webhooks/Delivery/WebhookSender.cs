@@ -40,6 +40,8 @@ internal sealed class WebhookSender : IDisposable
             ConnectCallback = connector.ConnectAsync,
             UseProxy = false,
             AllowAutoRedirect = false,
+            // No traceparent or other trace header leaves for a tenant URL (AC-10): the request carries exactly its headers.
+            ActivityHeadersPropagator = null,
             UseCookies = false,
             AutomaticDecompression = DecompressionMethods.None,
             MaxResponseHeadersLength = 64,
