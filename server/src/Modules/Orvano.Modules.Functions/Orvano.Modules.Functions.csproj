@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The Functions module (spec 0053 onward): the executor client and settings, the executor status command; the
-       functions, builds, deployments and triggers of features 55 to 61 land here. No schema yet. Exposes its two
-       entry points in FunctionsModule.cs and the host command in Commands/; everything else is internal. -->
+  <!-- The Functions module (schema functions, spec 0053 onward): the executor client and settings, the executor status
+       command, then functions, runtimes and builds (spec 0055); the deployments and triggers of features 56 to 61 land
+       here. Exposes its two entry points in FunctionsModule.cs and the host command in Commands/; everything else is
+       internal. -->
 
   <ItemGroup>
     <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
@@ -12,6 +13,10 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

@@ -210,6 +210,12 @@ internal static class CliErrors
     /// <summary>The command to suggest for a local stack, with <c>--name</c> only when it is not the default.</summary>
     public static string DevCommandFor(string verb, string name) =>
         name == "default" ? $"orvano dev {verb}" : $"orvano dev {verb} --name {name}";
+    /// <summary>Spec 0055, AC-15: the build <c>functions build</c> followed did not succeed.</summary>
+    public static CliException BuildFailed(string build, string status, string? reason, long? exitCode) =>
+        new("cli.build_failed",
+            status == "canceled" ? $"Build {build} was canceled." : $"Build {build} failed{(reason is null ? "" : $": {reason}{(exitCode is { } code ? $" (exit code {code})" : "")}")}.",
+            status == "canceled" ? "Run orvano functions build again to start a new one." : "Read the log above, fix the source and run orvano functions build again.",
+            ExitCodes.Failed);
 
     public static CliException Interrupted() =>
         new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);

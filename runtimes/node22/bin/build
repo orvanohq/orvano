@@ -1,0 +1,49 @@
+#!/bin/sh
+# The Node.js 22 build (spec 0055, AC-3). Runs in /workspace as uid 10001 inside the executor's build sandbox.
+# Installs the function's dependencies, runs its build script, drops dev dependencies and checks the handler loads.
+# Package caches stay under /workspace/.orvano/cache and are removed before the build ends, so none reaches the image.
+set -eu
+cd /workspace
+
+export npm_config_cache=/workspace/.orvano/cache/npm
+export npm_config_update_notifier=false
+export npm_config_fund=false
+export npm_config_audit=false
+
+cleanup() {
+  rm -rf /workspace/.orvano/cache
+}
+trap cleanup EXIT
+
+# run <step> <command...>: prints the step, runs it, and stops the build naming the step when it fails.
+run() {
+  step=$1
+  shift
+  echo "orvano: $step"
+  if "$@"; then
+    return 0
+  else
+    code=$?
+    echo "orvano: $step failed with exit code $code"
+    exit "$code"
+  fi
+}
+
+mkdir -p /workspace/.orvano/cache
+
+if [ -f package-lock.json ]; then
+  run "npm ci" npm ci --no-audit --no-fund
+elif [ -f package.json ]; then
+  run "npm install" npm install --no-audit --no-fund
+fi
+
+if [ -f package.json ] && node -e 'process.exit(require("/workspace/package.json")?.scripts?.build ? 0 : 1)' 2>/dev/null; then
+  run "npm run build" npm run build
+fi
+
+if [ -f package.json ]; then
+  run "npm prune --omit=dev" npm prune --omit=dev --no-audit --no-fund
+fi
+
+run "check the handler" node /opt/orvano/shim/check.mjs
+echo "orvano: build done"

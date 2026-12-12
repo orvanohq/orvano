@@ -166,9 +166,12 @@ internal sealed class BuildRunner(
         catch (DockerException e)
         {
             logger.BuildStartFailed(name, spec.ProjectId, e.Message);
-            await FinishAsync(writer, spec, "start_failed", null, null, watch);
+            await FinishAsync(writer, spec, "start_failed", null, null, null, watch);
             return;
         }
+
+        // The caller learns the build was accepted before any log line (spec 0055, AC-16).
+        await writer.WriteAsync(new SandboxBuildLine(SandboxBuildLine.StartedType), CancellationToken.None);
 
         var reason = (string?)null;
         using var deadline = new CancellationTokenSource(timeout);
@@ -216,7 +219,7 @@ internal sealed class BuildRunner(
 
         if (reason is null && exitCode != 0)
         {
-            await FinishAsync(writer, spec, "exit_code", exitCode, null, watch);
+            await FinishAsync(writer, spec, "exit_code", exitCode, null, baseImage.Id, watch);
             return;
         }
 
@@ -227,7 +230,7 @@ internal sealed class BuildRunner(
 
         if (reason is not null)
         {
-            await FinishAsync(writer, spec, reason, null, null, watch);
+            await FinishAsync(writer, spec, reason, null, null, baseImage.Id, watch);
             return;
         }
 
@@ -241,7 +244,7 @@ internal sealed class BuildRunner(
             Labels = naming.Labels("image", spec.ProjectId),
         };
         var imageId = await docker.CommitAsync(name, naming.ImageRepo(spec.ProjectId), spec.BuildId, commit, CancellationToken.None);
-        await FinishAsync(writer, spec, null, null, imageId, watch);
+        await FinishAsync(writer, spec, null, null, imageId, baseImage.Id, watch);
     }
 
     /// <summary>
@@ -265,14 +268,16 @@ internal sealed class BuildRunner(
         return result;
     }
 
-    private async Task FinishAsync(LineWriter writer, SandboxBuildRequest spec, string? reason, long? exitCode, string? imageId, Stopwatch watch)
+    private async Task FinishAsync(LineWriter writer, SandboxBuildRequest spec, string? reason, long? exitCode, string? imageId,
+        string? baseImageId, Stopwatch watch)
     {
         var line = new SandboxBuildLine("result",
             Status: imageId is null ? "failed" : "succeeded",
             Reason: reason,
             ExitCode: exitCode,
             ImageId: imageId,
-            DurationMs: watch.ElapsedMilliseconds);
+            DurationMs: watch.ElapsedMilliseconds,
+            BaseImageId: baseImageId);
         await writer.WriteAsync(line, CancellationToken.None);
         metrics.Build(imageId is null ? reason ?? "failed" : "succeeded");
         logger.BuildFinished(
@@ -493,7 +498,18 @@ internal sealed class BuildRunner(
         var image = await docker.InspectImageAsync(reference, ct);
         if (image is null)
         {
-            await docker.PullAsync(reference, ct);
+            // A missing base image is pulled once; a failed pull is retryable (spec 0055, AC-16), so the caller waits and
+            // tries again rather than failing the build.
+            try
+            {
+                await docker.PullAsync(reference, ct);
+            }
+            catch (DockerException e)
+            {
+                logger.BaseImagePullFailed(reference, e.Message);
+                throw new SandboxProblemException(SandboxErrors.BaseImageUnavailable, $"Could not pull the base image {reference}.");
+            }
+
             image = await docker.InspectImageAsync(reference, ct);
         }
 

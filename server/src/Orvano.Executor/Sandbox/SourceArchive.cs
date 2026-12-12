@@ -1,5 +1,5 @@
 using System.Formats.Tar;
-using System.Text;
+using Orvano.Wire.Sandbox;
 
 namespace Orvano.Executor.Sandbox;
 
@@ -12,7 +12,6 @@ namespace Orvano.Executor.Sandbox;
 internal static class SourceArchive
 {
     public const int Owner = 10001;
-    public const int MaxPathBytes = 1024;
     private const string Root = "workspace";
     private const UnixFileMode MaxMode =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
@@ -24,10 +23,7 @@ internal static class SourceArchive
     public static async Task<int> RewriteAsync(Stream source, Stream output, long maxBytes, int maxEntries, CancellationToken ct)
     {
         var counted = new CappedStream(source, maxBytes);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var made = new HashSet<string>(StringComparer.Ordinal);
-        var links = new Dictionary<string, string>(StringComparer.Ordinal);
-        var count = 0;
+        var paths = new SourcePaths(maxEntries);
 
         await using var writer = new TarWriter(output, TarEntryFormat.Pax, leaveOpen: true);
         await WriteDirectoryAsync(writer, Root, DateTimeOffset.UtcNow, ct);
@@ -37,36 +33,25 @@ internal static class SourceArchive
             await using var reader = new TarReader(counted, leaveOpen: true);
             while (await reader.GetNextEntryAsync(copyData: false, ct) is { } entry)
             {
-                if (++count > maxEntries)
-                {
-                    throw new SourceInvalidException($"the archive has more than {maxEntries} entries");
-                }
-
+                paths.CountEntry();
                 var path = Clean(entry.Name)
-                    ?? throw new SourceInvalidException("an entry has an absolute path, a .. segment, an empty segment or a path over 1024 bytes");
-
-                if (UnderLink(path, links))
-                {
-                    throw new SourceInvalidException("an entry lies under a symbolic link");
-                }
+                    ?? throw new SourceInvalidException("an entry has an absolute path, a .. segment, an empty segment, a backslash or control character, or a path over 1024 bytes");
 
                 var time = entry.ModificationTime < DateTimeOffset.UnixEpoch ? DateTimeOffset.UnixEpoch : entry.ModificationTime;
                 switch (entry.EntryType)
                 {
                     case TarEntryType.Directory:
-                        if (path.Length == 0 || made.Contains(path))
+                        var (folderParents, isNew) = paths.AddFolder(path);
+                        await ParentsAsync(writer, folderParents, ct);
+                        if (isNew)
                         {
-                            continue;
+                            await WriteDirectoryAsync(writer, $"{Root}/{path}", time, ct, entry.Mode & MaxMode);
                         }
 
-                        Claim(seen, path);
-                        await ParentsAsync(writer, path, seen, made, ct);
-                        await WriteDirectoryAsync(writer, $"{Root}/{path}", time, ct, entry.Mode & MaxMode);
                         break;
 
                     case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
-                        Claim(seen, path);
-                        await ParentsAsync(writer, path, seen, made, ct);
+                        await ParentsAsync(writer, paths.AddFile(path), ct);
                         var file = new PaxTarEntry(TarEntryType.RegularFile, $"{Root}/{path}")
                         {
                             Mode = entry.Mode & MaxMode,
@@ -79,14 +64,7 @@ internal static class SourceArchive
                         break;
 
                     case TarEntryType.SymbolicLink:
-                        Claim(seen, path);
-                        if (!LinkStaysInside(path, entry.LinkName))
-                        {
-                            throw new SourceInvalidException("a symbolic link points outside the workspace or to an absolute path");
-                        }
-
-                        links[path] = entry.LinkName;
-                        await ParentsAsync(writer, path, seen, made, ct);
+                        await ParentsAsync(writer, paths.AddLink(path, entry.LinkName), ct);
                         await writer.WriteEntryAsync(new PaxTarEntry(TarEntryType.SymbolicLink, $"{Root}/{path}")
                         {
                             Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
@@ -103,15 +81,11 @@ internal static class SourceArchive
                 }
             }
 
-            // A link whose target passes through another link could leave the workspace once both exist, so every
-            // target is walked again against the whole set: no segment of it may be a link.
-            foreach (var (path, target) in links)
-            {
-                if (TargetCrossesLink(path, target, links))
-                {
-                    throw new SourceInvalidException("a symbolic link points through another symbolic link");
-                }
-            }
+            paths.Finish();
+        }
+        catch (SourcePathException e)
+        {
+            throw new SourceInvalidException(e.Message);
         }
         catch (Exception e) when (e is InvalidDataException or FormatException or ArgumentException or EndOfStreamException)
         {
@@ -123,124 +97,17 @@ internal static class SourceArchive
             throw new SourceInvalidException("the body is not a valid tar archive");
         }
 
-        return count;
+        return paths.Count;
     }
 
     /// <summary>The path inside the workspace with no leading <c>./</c> and no trailing <c>/</c>, or null when it breaks a rule.</summary>
-    public static string? Clean(string name)
+    public static string? Clean(string name) => SourcePaths.Clean(name);
+
+    /// <summary>Writes a folder entry, owned by 10001, for every parent an entry implied.</summary>
+    private static async Task ParentsAsync(TarWriter writer, IReadOnlyList<string> parents, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(name) || Encoding.UTF8.GetByteCount(name) > MaxPathBytes || name.StartsWith('/')
-            || name.Contains('\\') || name.Contains('\0'))
+        foreach (var parent in parents)
         {
-            return null;
-        }
-
-        var path = name;
-        while (path.StartsWith("./", StringComparison.Ordinal))
-        {
-            path = path[2..];
-        }
-
-        path = path.TrimEnd('/');
-        if (path is "." or "")
-        {
-            return "";
-        }
-
-        var parts = path.Split('/');
-        return parts.Any(p => p is "" or "." or "..") ? null : path;
-    }
-
-    /// <summary>Whether a relative link at <paramref name="path"/> to <paramref name="target"/> resolves inside the workspace.</summary>
-    public static bool LinkStaysInside(string path, string target)
-    {
-        if (string.IsNullOrEmpty(target) || target.StartsWith('/') || target.Contains('\\') || target.Contains('\0')
-            || Encoding.UTF8.GetByteCount(target) > MaxPathBytes)
-        {
-            return false;
-        }
-
-        var depth = new List<string>(path.Split('/').SkipLast(1));
-        foreach (var part in target.Split('/'))
-        {
-            switch (part)
-            {
-                case "" or ".":
-                    continue;
-                case "..":
-                    if (depth.Count == 0)
-                    {
-                        return false;
-                    }
-
-                    depth.RemoveAt(depth.Count - 1);
-                    break;
-                default:
-                    depth.Add(part);
-                    break;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool UnderLink(string path, Dictionary<string, string> links)
-    {
-        var parts = path.Split('/');
-        for (var i = 1; i < parts.Length; i++)
-        {
-            if (links.ContainsKey(string.Join('/', parts.Take(i))))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool TargetCrossesLink(string path, string target, Dictionary<string, string> links)
-    {
-        var depth = new List<string>(path.Split('/').SkipLast(1));
-        var segments = target.Split('/').Where(p => p is not ("" or ".")).ToList();
-        for (var i = 0; i < segments.Count; i++)
-        {
-            if (segments[i] == "..")
-            {
-                depth.RemoveAt(depth.Count - 1);
-                continue;
-            }
-
-            depth.Add(segments[i]);
-            if (i < segments.Count - 1 && links.ContainsKey(string.Join('/', depth)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static void Claim(HashSet<string> seen, string path)
-    {
-        if (path.Length == 0 || !seen.Add(path))
-        {
-            throw new SourceInvalidException("the archive holds the same path twice");
-        }
-    }
-
-    /// <summary>Writes a folder entry, owned by 10001, for every parent not written yet.</summary>
-    private static async Task ParentsAsync(TarWriter writer, string path, HashSet<string> seen, HashSet<string> made, CancellationToken ct)
-    {
-        var parts = path.Split('/');
-        for (var i = 1; i < parts.Length; i++)
-        {
-            var parent = string.Join('/', parts.Take(i));
-            if (seen.Contains(parent) || made.Contains(parent))
-            {
-                continue;
-            }
-
-            made.Add(parent);
             await WriteDirectoryAsync(writer, $"{Root}/{parent}", DateTimeOffset.UtcNow, ct);
         }
     }

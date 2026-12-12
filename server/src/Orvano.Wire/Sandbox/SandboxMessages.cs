@@ -107,8 +107,11 @@ public sealed record SandboxBuildRequest(
 /// <param name="TimeoutMs">How long the build may take, in milliseconds.</param>
 public sealed record SandboxBuildLimits(int? MemoryMb, double? Cpus, int? TimeoutMs);
 
-/// <summary>One line of a build's NDJSON answer: a log line, or the one result line that ends it.</summary>
-/// <param name="Type"><c>log</c> or <c>result</c>.</param>
+/// <summary>
+/// One line of a build's NDJSON answer: the <c>started</c> line once the build container runs (spec 0055, AC-16), then
+/// log lines, then the one result line that ends it. A build that fails to start sends only its result.
+/// </summary>
+/// <param name="Type"><c>started</c>, <c>log</c> or <c>result</c>.</param>
 /// <param name="Stream">For a log line: <c>stdout</c>, <c>stderr</c> or <c>system</c>.</param>
 /// <param name="Line">For a log line: the text, without its line break.</param>
 /// <param name="Status">For the result: <c>succeeded</c> or <c>failed</c>.</param>
@@ -116,6 +119,7 @@ public sealed record SandboxBuildLimits(int? MemoryMb, double? Cpus, int? Timeou
 /// <param name="ExitCode">For a failed result with reason <c>exit_code</c>: the command's exit code.</param>
 /// <param name="ImageId">For a succeeded result: the <c>sha256:</c> image ID.</param>
 /// <param name="DurationMs">For the result: how long the build took.</param>
+/// <param name="BaseImageId">For the result of a build that started: the <c>sha256:</c> ID of the base image it used (spec 0055, AC-12).</param>
 public sealed record SandboxBuildLine(
     string Type,
     string? Stream = null,
@@ -124,11 +128,19 @@ public sealed record SandboxBuildLine(
     string? Reason = null,
     long? ExitCode = null,
     string? ImageId = null,
-    long? DurationMs = null)
+    long? DurationMs = null,
+    string? BaseImageId = null)
 {
+    /// <summary>The type of the line that says the build container started.</summary>
+    public const string StartedType = "started";
+
     /// <summary>Whether this is the result line.</summary>
     [JsonIgnore]
     public bool IsResult => Type == "result";
+
+    /// <summary>Whether this is the <c>started</c> line.</summary>
+    [JsonIgnore]
+    public bool IsStarted => Type == StartedType;
 }
 
 /// <summary>What the executor knows about Docker and its own containers (<c>GET /v1/sandbox/status</c>).</summary>

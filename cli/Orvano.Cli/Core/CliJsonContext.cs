@@ -247,6 +247,72 @@ internal sealed record RoomRuleDeleteResult(
     string Prefix,
     bool Deleted);
 
+// Spec 0055: functions and builds.
+internal sealed record LatestBuildBody(string Id, string Status, DateTimeOffset CreatedAt);
+
+internal sealed record FunctionBody(string Id, string Name, string Runtime, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, LatestBuildBody? LatestBuild);
+
+internal sealed record FunctionPage(IReadOnlyList<FunctionBody> Data, string? NextCursor);
+
+internal sealed record CreateFunctionRequest(string Name, string Runtime);
+
+internal sealed record BuildFailureBody(string Reason, long? ExitCode);
+
+internal sealed record BuildBody(
+    string Id,
+    string Function,
+    string Runtime,
+    string BaseImage,
+    string? BaseImageId,
+    string Status,
+    BuildFailureBody? Failure,
+    long SourceBytes,
+    string SourceSha256,
+    int LogLines,
+    bool LogTruncated,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? FinishedAt,
+    long? DurationMs);
+
+internal sealed record BuildPage(IReadOnlyList<BuildBody> Data, string? NextCursor);
+
+internal sealed record BuildLogLine(int Seq, string Stream, string Text, DateTimeOffset At);
+
+internal sealed record BuildLogPage(IReadOnlyList<BuildLogLine> Lines, int NextAfter, bool Done, bool Truncated);
+
+internal sealed record FunctionResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    FunctionBody Function,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder,
+    IReadOnlyList<string> Files);
+
+internal sealed record FunctionListResult(ProjectRef Project, IReadOnlyList<FunctionBody> Data);
+
+internal sealed record FunctionDeleteResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Name,
+    bool Deleted);
+
+internal sealed record BuildResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    BuildBody? Build,
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string> Skipped,
+    long SourceBytes);
+
+internal sealed record BuildListResult(ProjectRef Project, string Function, IReadOnlyList<BuildBody> Data);
+
+internal sealed record BuildLogsResult(ProjectRef Project, string Build, IReadOnlyList<BuildLogLine> Lines, bool Done, bool Truncated);
+
+internal sealed record BuildCancelResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    BuildBody? Build);
+
 internal sealed record LoginResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
     string Url,
@@ -391,6 +457,19 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(WebhookMessageListResult))]
 [JsonSerializable(typeof(WebhookMessageResult))]
 [JsonSerializable(typeof(WebhookActionRequest))]
+[JsonSerializable(typeof(FunctionBody))]
+[JsonSerializable(typeof(FunctionPage))]
+[JsonSerializable(typeof(CreateFunctionRequest))]
+[JsonSerializable(typeof(BuildBody))]
+[JsonSerializable(typeof(BuildPage))]
+[JsonSerializable(typeof(BuildLogPage))]
+[JsonSerializable(typeof(FunctionResult))]
+[JsonSerializable(typeof(FunctionListResult))]
+[JsonSerializable(typeof(FunctionDeleteResult))]
+[JsonSerializable(typeof(BuildResult))]
+[JsonSerializable(typeof(BuildListResult))]
+[JsonSerializable(typeof(BuildLogsResult))]
+[JsonSerializable(typeof(BuildCancelResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>

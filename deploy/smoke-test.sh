@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # End to end check of the Compose stack (spec 0002). CI runs it on every change to the stack; /check verify runs it too.
-# Needs Docker with Compose v2, bash, curl, jq and openssl. Run from anywhere: deploy/smoke-test.sh
+# Needs Docker with Compose v2, bash, curl, jq, openssl and zip. Run from anywhere: deploy/smoke-test.sh
 #
 # It uses its own project name (orvano-smoke) and its own temporary env file, so it never touches a stack
 # you already run. Caddy is published on free loopback ports that Docker picks (an override in the temporary folder),
 # never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
 # through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021 and AC-28 of spec 0054. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054 and AC-17 of spec 0055. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
@@ -57,7 +57,7 @@ step() { printf '\n==> %s\n' "$*"; }
 pass() { printf '    ok: %s\n' "$*"; }
 fail() { printf '    FAILED: %s\n' "$*" >&2; exit 1; }
 
-for tool in docker curl jq openssl; do
+for tool in docker curl jq openssl zip; do
   command -v "$tool" >/dev/null || fail "$tool is required"
 done
 
@@ -561,6 +561,46 @@ grep -qi '^content-type: image/webp' "$WORK/api.headers" \
   || fail "the transformed download is not image/webp: $(cat "$WORK/api.headers")"
 [[ "$(head -c 4 "$WORK/api.body")" == RIFF ]] || fail "the transformed download is not a WebP file"
 pass "GET .../content?w=1&format=webp -> 200 image/webp (the Skia library is in the image)"
+
+# Spec 0055, AC-17: build the Node starter as a function through Caddy with the console session. The runtime image is
+# the one orvano names in GET /v1/function_runtimes: built here from this checkout, or in pull mode the candidate tag
+# pulled and tagged with that name, so the executor finds it without pulling (its pulls carry no registry login).
+[[ "$(api POST /v1/projects "${session_headers[@]}" -H 'Content-Type: application/json' -d '{"name":"smoke-functions"}')" == 201 ]] \
+  || fail "the functions project create did not answer 201: $(cat "$WORK/api.body")"
+functions_project="$(jq -r .id "$WORK/api.body")"
+function_headers=("${session_headers[@]}" -H "Orvano-Project: $functions_project")
+[[ "$(api GET /v1/function_runtimes "${function_headers[@]}")" == 200 ]] || fail "the runtime list did not answer 200: $(cat "$WORK/api.body")"
+node_image="$(jq -r '.items[] | select(.id == "node22") | .image' "$WORK/api.body")"
+[[ "$node_image" =~ ^ghcr\.io/orvanohq/orvano-runtime-node22:.+$ ]] || fail "the node22 image is not on ghcr.io/orvanohq: $node_image"
+if [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
+  docker pull --quiet "ghcr.io/orvanohq/orvano-runtime-node22:$ORVANO_SMOKE_IMAGE_TAG" >/dev/null || fail "the node22 runtime image did not pull"
+  docker tag "ghcr.io/orvanohq/orvano-runtime-node22:$ORVANO_SMOKE_IMAGE_TAG" "$node_image"
+else
+  docker build --quiet --file orvano-runtime-node22.Dockerfile --build-arg "VERSION=${node_image##*:}" --tag "$node_image" .. >/dev/null \
+    || fail "the node22 runtime image did not build"
+fi
+[[ "$(api POST /v1/functions "${function_headers[@]}" -H 'Content-Type: application/json' -d '{"name":"smoke","runtime":"node22"}')" == 201 ]] \
+  || fail "the function create did not answer 201: $(cat "$WORK/api.body")"
+(cd ../runtimes/node22/template && zip -qr "$WORK/smoke-function.zip" .) || fail "the Node template did not zip"
+[[ "$(api POST /v1/functions/smoke/builds "${function_headers[@]}" -F "source=@$WORK/smoke-function.zip;filename=source.zip;type=application/zip")" == 201 ]] \
+  || fail "the build upload did not answer 201: $(cat "$WORK/api.body")"
+build_id="$(jq -r .id "$WORK/api.body")"
+[[ "$build_id" =~ ^bld_[0-9a-hjkmnp-tv-z]{26}$ ]] || fail "the build ID is not a build ID: $build_id"
+log_after=0
+build_log_done() { # follows the log with a 10 second server wait per read (api gives up at 20); true once the server says it is done
+  [[ "$(api GET "/v1/functions/smoke/builds/$build_id/logs?after=$log_after&wait=10" "${function_headers[@]}")" == 200 ]] || return 1
+  jq -r '.lines[] | "      " + .text' "$WORK/api.body"
+  log_after="$(jq -r .next_after "$WORK/api.body")"
+  [[ "$(jq -r .done "$WORK/api.body")" == true ]]
+}
+poll_until 300000 "the build log to end" build_log_done
+[[ "$(api GET "/v1/functions/smoke/builds/$build_id" "${function_headers[@]}")" == 200 \
+  && "$(jq -r .status "$WORK/api.body")" == succeeded ]] || fail "the build did not succeed: $(cat "$WORK/api.body")"
+[[ "$(jq -r .base_image_id "$WORK/api.body")" == sha256:* ]] || fail "the build names no base image ID: $(cat "$WORK/api.body")"
+[[ "$(api DELETE /v1/functions/smoke "${function_headers[@]}")" == 204 ]] || fail "the function delete did not answer 204: $(cat "$WORK/api.body")"
+[[ "$(api GET /v1/functions/smoke "${function_headers[@]}")" == 404 && "$(jq -r .code "$WORK/api.body")" == function.not_found ]] \
+  || fail "the deleted function is still there: $(cat "$WORK/api.body")"
+pass "POST /v1/functions -> 201, upload the Node template -> 201, its log ends succeeded with a base image ID, DELETE -> 204"
 
 # Spec 0027: label the user with the server key and find it by label, then read the sign in methods as the admin,
 # all through Caddy.

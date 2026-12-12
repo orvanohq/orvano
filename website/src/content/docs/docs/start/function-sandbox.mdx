@@ -3,7 +3,7 @@ title: Function sandbox
 description: How Orvano keeps code it did not write away from your server, your data and other projects, and how to turn on gVisor.
 ---
 
-Functions (coming in the next features) run code that you and your users write. Orvano never runs that code in its own process. Every build and every run happens in its own Docker container, which a separate service, `orvano-executor`, creates and watches. This page explains what that wall stops, how each part works, the settings you may want to change, and what it does not stop yet.
+Functions run code that you and your users write (see [Runtimes and builds](/docs/functions/runtimes-and-builds/)). Orvano never runs that code in its own process. Every build and every run happens in its own Docker container, which a separate service, `orvano-executor`, creates and watches. This page explains what that wall stops, how each part works, the settings you may want to change, and what it does not stop yet.
 
 ## What the wall stops
 
@@ -36,19 +36,24 @@ The executor's test suite proves each of these against real containers on every 
 
 The settings you are most likely to change, with their Compose variables:
 
-| Compose variable                     | Default                         | What it does                                                                      |
-| ------------------------------------ | ------------------------------- | --------------------------------------------------------------------------------- |
-| `ORVANO_EXECUTOR_TOKEN`              | none (required)                 | The shared secret between `orvano` and the executor, 32 characters or more        |
-| `ORVANO_SANDBOX_RUNTIME`             | `runc`                          | The Docker runtime of every sandbox container; `runsc` turns on gVisor            |
-| `ORVANO_SANDBOX_SUBNET_POOL`         | `10.213.0.0/16`                 | Where project networks come from; it must not overlap your host's networks        |
-| `ORVANO_SANDBOX_MAX_CONTAINERS`      | `50`                            | Run containers at once                                                            |
-| `ORVANO_SANDBOX_MAX_TOTAL_MEMORY_MB` | `4096`                          | Memory of all run containers together                                             |
-| `ORVANO_EGRESS_RUN_HOSTS`            | `*`                             | Comma separated hosts functions may reach, such as `api.stripe.com,*.example.com` |
-| `ORVANO_EGRESS_BUILD_HOSTS`          | the npm, PyPI and Go registries | Hosts builds may reach                                                            |
-| `ORVANO_EGRESS_ALLOW_PRIVATE`        | empty                           | Private networks of yours that functions may reach                                |
-| `ORVANO_BUILD_BASE_IMAGES`           | empty                           | The exact base images builds may use                                              |
+| Compose variable                     | Default                      | What it does                                                                      |
+| ------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------- |
+| `ORVANO_EXECUTOR_TOKEN`              | none (required)              | The shared secret between `orvano` and the executor, 32 characters or more        |
+| `ORVANO_SANDBOX_RUNTIME`             | `runc`                       | The Docker runtime of every sandbox container; `runsc` turns on gVisor            |
+| `ORVANO_SANDBOX_SUBNET_POOL`         | `10.213.0.0/16`              | Where project networks come from; it must not overlap your host's networks        |
+| `ORVANO_SANDBOX_MAX_CONTAINERS`      | `50`                         | Run containers at once                                                            |
+| `ORVANO_SANDBOX_MAX_TOTAL_MEMORY_MB` | `4096`                       | Memory of all run containers together                                             |
+| `ORVANO_EGRESS_RUN_HOSTS`            | `*`                          | Comma separated hosts functions may reach, such as `api.stripe.com,*.example.com` |
+| `ORVANO_EGRESS_BUILD_HOSTS`          | the npm, pub and NuGet hosts | Hosts builds may reach                                                            |
+| `ORVANO_EGRESS_ALLOW_PRIVATE`        | empty                        | Private networks of yours that functions may reach                                |
+| `ORVANO_BUILD_BASE_IMAGES`           | empty                        | The exact base images builds may use; empty means the three runtime images        |
+| `ORVANO_RUNTIME_REGISTRY`            | `ghcr.io/orvanohq`           | Where the runtime images come from, for both `orvano` and the executor            |
 
 `ORVANO_EGRESS_RUN_HOSTS` set to `*` lets a function reach any public host. You may want to narrow it to the APIs your functions call.
+
+### Runtime images
+
+With `ORVANO_BUILD_BASE_IMAGES` empty, builds may use exactly the three runtime images, `<registry>/orvano-runtime-node22`, `-dart3` and `-dotnet10`, tagged with your Orvano version, where `<registry>` is `ORVANO_RUNTIME_REGISTRY`. The executor pulls an image the first time a build needs it. On a server with no internet access, load the images first, or build them from a checkout with `deploy/build-runtimes.sh <registry>` and set `ORVANO_RUNTIME_REGISTRY` to the same registry name. Setting `ORVANO_BUILD_BASE_IMAGES` replaces the list, so name the runtime images there too if you set it.
 
 ### Reaching your own private services
 
@@ -105,5 +110,5 @@ These are known limits of this first version:
 - **A fully taken over executor.** The socket proxy checks each call's method, path and bind mounts, but not the rest of a request body. An attacker who took over the executor itself could still ask Docker for a privileged container or a volume mount. The executor only accepts authenticated, bounded requests, and [#84](https://github.com/orvanohq/orvano/issues/84) replaces the proxy with one that checks the whole body.
 - **Kernel bugs under `runc`.** With the default runtime, a Linux kernel bug reachable through Docker's seccomp profile is an escape. gVisor closes this; turn it on.
 - **Egress volume.** There is no bandwidth limit, and with `ORVANO_EGRESS_RUN_HOSTS=*` a function can send data to any public host.
-- **Build disk use.** A build's disk use is checked every 5 seconds, so a fast writer can pass `MaxDiskMb` by a few gigabytes before it is stopped, and built images stay until a later feature deletes them. On a host disk with no quotas this can fill the disk, so keep an eye on free space.
+- **Build disk use.** A build's disk use is checked every 5 seconds, so a fast writer can pass `MaxDiskMb` by a few gigabytes before it is stopped, and each function keeps the images of its last 10 succeeded builds on the host. On a host disk with no quotas this can fill the disk, so keep an eye on free space.
 - **Within one project.** Functions and builds of the same project can reach each other on their network. They belong to the same tenant.

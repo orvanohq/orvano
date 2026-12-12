@@ -1,0 +1,44 @@
+#!/bin/sh
+# The Dart 3 build (spec 0055, AC-3). Runs in /workspace as uid 10001 inside the executor's build sandbox.
+# Gets the package's dependencies, writes the shim beside it and compiles both into one native binary.
+# The pub cache stays under /workspace/.orvano/cache and is removed before the build ends, so none reaches the image.
+set -eu
+cd /workspace
+
+export PUB_CACHE=/workspace/.orvano/cache/pub
+
+cleanup() {
+  rm -rf /workspace/.orvano/cache /workspace/.dart_tool
+}
+trap cleanup EXIT
+
+run() {
+  step=$1
+  shift
+  echo "orvano: $step"
+  if "$@"; then
+    return 0
+  else
+    code=$?
+    echo "orvano: $step failed with exit code $code"
+    exit "$code"
+  fi
+}
+
+stop() {
+  echo "orvano: $1"
+  exit 1
+}
+
+[ -f pubspec.yaml ] || stop "pubspec.yaml is missing: a Dart function is a package with pubspec.yaml at its root"
+[ -f lib/main.dart ] || stop "lib/main.dart is missing: it must define a top level handle(HttpRequest request)"
+name=$(sed -n 's/^name:[[:space:]]*["'\'']\{0,1\}\([a-z_][a-z0-9_]*\).*/\1/p' pubspec.yaml | head -n 1)
+[ -n "$name" ] || stop "pubspec.yaml has no valid name: use lowercase letters, digits and underscores"
+
+mkdir -p /workspace/.orvano/cache
+dart --disable-analytics >/dev/null 2>&1 || true
+
+run "dart pub get" dart pub get
+sed "s/__ORVANO_PACKAGE__/$name/" /opt/orvano/shim/server.dart.template > /workspace/.orvano/server.dart
+run "dart compile exe" dart compile exe /workspace/.orvano/server.dart -o /workspace/.orvano/server
+echo "orvano: build done"

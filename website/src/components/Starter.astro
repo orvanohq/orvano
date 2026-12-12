@@ -1,0 +1,45 @@
+---
+/**
+ * Shows one file of a function runtime's starter template from the repo's runtimes/<id>/template/ (spec 0055, AC-19).
+ * These are the files the CLI writes with `orvano functions create` and the files the executor's runtime tests build,
+ * so the page never shows code nobody built.
+ *
+ *   <Starter runtime="node22" file="index.js" />
+ */
+import { Code } from "@astrojs/starlight/components";
+
+interface Props {
+  /** The runtime ID: node22, dart3 or dotnet10. */
+  runtime: "node22" | "dart3" | "dotnet10";
+  /** Path under the runtime's template folder, for example `lib/main.dart`. */
+  file: string;
+}
+
+const languages: Record<string, string> = {
+  ".js": "js",
+  ".json": "json",
+  ".dart": "dart",
+  ".yaml": "yaml",
+  ".cs": "csharp",
+  ".csproj": "xml",
+};
+
+const templates = import.meta.glob<string>(
+  "../../../runtimes/*/template/**/*.{js,json,dart,yaml,cs,csproj}",
+  { query: "?raw", import: "default", eager: true },
+);
+
+const { runtime, file } = Astro.props;
+const key = `../../../runtimes/${runtime}/template/${file}`;
+const text = templates[key];
+if (text === undefined) {
+  throw new Error(
+    `Starter file "${file}" not found in runtimes/${runtime}/template/`,
+  );
+}
+
+const dot = file.lastIndexOf(".");
+const lang = languages[dot >= 0 ? file.slice(dot) : ""] ?? "text";
+---
+
+<Code code={text.trimEnd()} lang={lang} title={file} />

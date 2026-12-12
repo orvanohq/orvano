@@ -28,6 +28,13 @@
     <EmbeddedResource Include="..\..\deploy\dev\Caddyfile" LogicalName="orvano.dev.Caddyfile" />
   </ItemGroup>
 
+  <!-- The starters orvano functions create writes (spec 0055, AC-4), from runtimes/<id>/template/. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\runtimes\node22\template\**\*" Exclude="..\..\runtimes\node22\template\**\node_modules\**" LogicalName="templates/node22/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\runtimes\dart3\template\**\*" Exclude="..\..\runtimes\dart3\template\**\.dart_tool\**;..\..\runtimes\dart3\template\**\build\**" LogicalName="templates/dart3/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\runtimes\dotnet10\template\**\*" Exclude="..\..\runtimes\dotnet10\template\**\bin\**;..\..\runtimes\dotnet10\template\**\obj\**" LogicalName="templates/dotnet10/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Orvano.Cli.Tests" />
   </ItemGroup>

@@ -73,6 +73,9 @@ while IFS= read -r path; do
     # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053); the CLI embeds
     # it and the dev layer, and its tests compare them and read deploy/Caddyfile and .env.example (spec 0059).
     deploy/compose.yaml | deploy/dev/* | deploy/Caddyfile | deploy/.env.example) dotnet=true ;;
+    # The runtime images (spec 0055): the unit tests read the Dockerfiles, the executor tests build each image and its
+    # starter, and the CLI embeds the starters.
+    runtimes/* | deploy/orvano-runtime-*.Dockerfile) dotnet=true ;;
   esac
   if dotnet_root "$path"; then dotnet=true; fi
 
@@ -121,13 +124,13 @@ while IFS= read -r path; do
   # Both images and the Compose smoke test: what the Dockerfiles copy, and the stack itself. The smoke test
   # compares the served contract with contract/.
   case "$path" in
-    server/src/* | console/* | sdks/ts/* | examples/next/package.json | tools/alpha-gate/package.json | deploy/* | contract/* | .dockerignore) images=true ;;
+    server/src/* | console/* | sdks/ts/* | examples/next/package.json | tools/alpha-gate/package.json | deploy/* | contract/* | .dockerignore | runtimes/*) images=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
   # The release scripts and the publish dry runs (spec 0029, AC-16): the scripts, what they stamp or bundle, and
   # the CLI and version they build.
   case "$path" in
-    .github/* | deploy/* | sdks/* | cli/* | Directory.Build.props | tools/alpha-gate/*.sh) release=true ;;
+    .github/* | deploy/* | sdks/* | cli/* | runtimes/* | Directory.Build.props | tools/alpha-gate/*.sh) release=true ;;
   esac
   if node_root "$path"; then release=true; fi
 done

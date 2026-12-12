@@ -1,0 +1,60 @@
+#!/bin/sh
+# The .NET 10 build (spec 0055, AC-3). Runs in /workspace as uid 10001 inside the executor's build sandbox.
+# Publishes Orvano's shim with the function's one class library referenced, then checks the handler loads.
+# The NuGet cache stays under /workspace/.orvano/cache and is removed before the build ends, so none reaches the image.
+set -eu
+cd /workspace
+
+export DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+export DOTNET_CLI_TELEMETRY_OPTOUT=1
+export DOTNET_NOLOGO=1
+export DOTNET_CLI_HOME=/tmp
+export DOTNET_GENERATE_ASPNET_CERTIFICATE=false
+export NUGET_PACKAGES=/workspace/.orvano/cache/nuget
+export MSBUILDDISABLENODEREUSE=1
+
+cleanup() {
+  rm -rf /workspace/.orvano/cache /workspace/.orvano/shim/obj /workspace/.orvano/shim/bin /workspace/obj /workspace/bin
+}
+trap cleanup EXIT
+
+run() {
+  step=$1
+  shift
+  echo "orvano: $step"
+  if "$@"; then
+    return 0
+  else
+    code=$?
+    echo "orvano: $step failed with exit code $code"
+    exit "$code"
+  fi
+}
+
+stop() {
+  echo "orvano: $1"
+  exit 1
+}
+
+count=0
+project=""
+for file in /workspace/*.csproj; do
+  [ -f "$file" ] || continue
+  count=$((count + 1))
+  project=$file
+done
+[ "$count" -eq 1 ] || stop "the function folder must hold exactly one .csproj at its root, a class library for net10.0 (found $count)"
+
+mkdir -p /workspace/.orvano/cache
+rm -rf /workspace/.orvano/shim /workspace/.orvano/out
+cp -R /opt/orvano/shim /workspace/.orvano/shim
+
+echo "orvano: read the assembly name"
+assembly=$(dotnet msbuild "$project" -getProperty:AssemblyName | tr -d '[:space:]') || stop "could not read the project's AssemblyName"
+[ -n "$assembly" ] || stop "the project has no AssemblyName"
+
+run "dotnet publish" dotnet publish /workspace/.orvano/shim/OrvanoShim.csproj -c Release -o /workspace/.orvano/out \
+  --disable-build-servers -nodeReuse:false -p:UseAppHost=false \
+  "-p:OrvanoFunctionProject=$project" "-p:OrvanoFunctionAssembly=$assembly"
+run "check the handler" dotnet /workspace/.orvano/out/OrvanoShim.dll --check
+echo "orvano: build done"

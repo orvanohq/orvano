@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts a built Dart 3 function (spec 0055, AC-3): the compiled shim listens on $PORT and calls handle().
+exec /workspace/.orvano/server

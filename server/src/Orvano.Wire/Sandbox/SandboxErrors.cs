@@ -81,10 +81,15 @@ public static class SandboxErrors
         "Docker does not list the runtime named in Executor:Sandbox:Runtime. The executor never falls back to another runtime.",
         "Install the runtime (for gVisor: runsc) and restart Docker, or set the runtime back to runc.", Docs);
 
+    /// <summary>A build base image that is missing and could not be pulled (spec 0055, AC-16).</summary>
+    public static readonly ErrorDefinition BaseImageUnavailable = new("sandbox.base_image_unavailable", 503, "Base image not available",
+        "The build's base image is not on this host and pulling it failed. The executor logs the reference.",
+        "Check that the runtime registry is reachable and holds the image, or build the runtime images locally with deploy/build-runtimes.sh.", Docs);
+
     /// <summary>Every code, for the executor's problem writer.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         Unauthorized, Forbidden, InvalidRequest, LimitOutOfRange, BaseImageNotAllowed, SourceInvalid, SourceTooLarge,
-        BuildExists, BodyTooLarge, ImageNotFound, Busy, DockerUnavailable, DockerTooOld, RuntimeUnavailable,
+        BuildExists, BodyTooLarge, ImageNotFound, Busy, DockerUnavailable, DockerTooOld, RuntimeUnavailable, BaseImageUnavailable,
     ];
 }

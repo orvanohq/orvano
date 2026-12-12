@@ -27,6 +27,10 @@ public sealed class SettingsTests
     [InlineData("Sandbox:SubnetPool", "127.0.0.0/8")]
     [InlineData("Sandbox:SubnetPool", "169.254.0.0/16")]
     [InlineData("Builds:BaseImages", "node:22-alpine,not a ref")]
+    [InlineData("Builds:RuntimeRegistry", "")]
+    [InlineData("Builds:RuntimeRegistry", "localhost:5000/orvano")]
+    [InlineData("Builds:RuntimeRegistry", "ghcr.io/orvanohq:tag")]
+    [InlineData("Builds:RuntimeRegistry", "GHCR.io/orvanohq")]
     [InlineData("Egress:RunHosts", "ex*.com")]
     [InlineData("Egress:Ports", "80,0")]
     [InlineData("Egress:Ports", "80,http")]
@@ -36,6 +40,27 @@ public sealed class SettingsTests
         var errors = ExecutorSettingsValidator.Check(Settings.Make(s => Set(s, setting, value)));
 
         Assert.Contains(errors, e => e.Contains($"Executor:{setting}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Empty_base_images_allow_exactly_the_three_runtime_images_of_this_release()
+    {
+        var settings = Settings.Make(s => s.Builds.RuntimeRegistry = "registry.example.com/team");
+        var version = Orvano.Wire.Functions.FunctionRuntimes.ReleaseVersion;
+
+        Assert.Equal(
+            [$"registry.example.com/team/orvano-runtime-node22:{version}", $"registry.example.com/team/orvano-runtime-dart3:{version}",
+                $"registry.example.com/team/orvano-runtime-dotnet10:{version}"],
+            settings.Builds.BaseImageList);
+        Assert.DoesNotContain('+', version);
+    }
+
+    [Fact]
+    public void Set_base_images_replace_the_runtime_images()
+    {
+        var settings = Settings.Make(s => s.Builds.BaseImages = "node:22-alpine");
+
+        Assert.Equal(["node:22-alpine"], settings.Builds.BaseImageList);
     }
 
     [Fact]
@@ -120,6 +145,7 @@ public sealed class SettingsTests
             case "Sandbox:Runtime": s.Sandbox.Runtime = value; break;
             case "Sandbox:SubnetPool": s.Sandbox.SubnetPool = value; break;
             case "Builds:BaseImages": s.Builds.BaseImages = value; break;
+            case "Builds:RuntimeRegistry": s.Builds.RuntimeRegistry = value; break;
             case "Egress:RunHosts": s.Egress.RunHosts = value; break;
             case "Egress:Ports": s.Egress.Ports = value; break;
             case "Egress:AllowPrivate": s.Egress.AllowPrivate = value; break;

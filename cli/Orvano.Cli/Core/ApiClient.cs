@@ -83,14 +83,29 @@ internal sealed class ApiClient : IDisposable
         CancellationToken cancellationToken) =>
         SendAsync(method, path, body, request, response, options, cancellationToken);
 
+    /// <summary>
+    /// Sends a body that is not JSON, such as a multipart upload (spec 0055). <paramref name="content"/> builds the body
+    /// again for each attempt, so a retry never sends a stream that was already read.
+    /// </summary>
+    public Task<T> SendContentAsync<T>(HttpMethod method, string path, Func<HttpContent> content, JsonTypeInfo<T> response, CallOptions options,
+        CancellationToken cancellationToken) =>
+        SendAsync<object, T>(method, path, null, null, response, options, cancellationToken, content);
+
+    /// <summary>The dry run form of <see cref="SendContentAsync"/>: the envelope's <c>result</c> read as <typeparamref name="T"/>.</summary>
+    public Task<T?> DryRunContentAsync<T>(HttpMethod method, string path, Func<HttpContent> content, JsonTypeInfo<T> result, CallOptions options,
+        CancellationToken cancellationToken)
+        where T : class =>
+        DryRunAsync<object, T>(method, path, null, null, result, options, cancellationToken, content);
+
     public Task DeleteAsync(string path, CallOptions options, CancellationToken cancellationToken) =>
         SendAsync<object, NoContent>(HttpMethod.Delete, path, null, null, null, options, cancellationToken);
 
     /// <summary>Sends with <c>Orvano-Dry-Run</c> and answers the envelope's <c>result</c> read as <typeparamref name="T"/>.</summary>
-    public async Task<T?> DryRunAsync<TRequest, T>(HttpMethod method, string path, TRequest? body, JsonTypeInfo<TRequest>? request, JsonTypeInfo<T> result, CallOptions options, CancellationToken cancellationToken)
+    public async Task<T?> DryRunAsync<TRequest, T>(HttpMethod method, string path, TRequest? body, JsonTypeInfo<TRequest>? request, JsonTypeInfo<T> result, CallOptions options, CancellationToken cancellationToken,
+        Func<HttpContent>? content = null)
         where T : class
     {
-        var envelope = await SendAsync(method, path, body, request, CliJsonContext.Default.DryRunEnvelope, options with { DryRun = true }, cancellationToken).ConfigureAwait(false);
+        var envelope = await SendAsync(method, path, body, request, CliJsonContext.Default.DryRunEnvelope, options with { DryRun = true }, cancellationToken, content).ConfigureAwait(false);
         if (envelope.Result is not { ValueKind: JsonValueKind.Object } value)
         {
             return null;
@@ -113,7 +128,8 @@ internal sealed class ApiClient : IDisposable
         JsonTypeInfo<TRequest>? request,
         JsonTypeInfo<T>? response,
         CallOptions options,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<HttpContent>? content = null)
     {
         var change = method != HttpMethod.Get;
         var key = change && options.Idempotent ? _host.NewIdempotencyKey() : null;
@@ -148,7 +164,11 @@ internal sealed class ApiClient : IDisposable
                 message.Headers.TryAddWithoutValidation(name, value);
             }
 
-            if (body is not null && request is not null)
+            if (content is not null)
+            {
+                message.Content = content();
+            }
+            else if (body is not null && request is not null)
             {
                 message.Content = JsonContent.Create(body, request);
             }

@@ -7,40 +7,49 @@ This page is the full reference for the `orvano` command line tool. Start with t
 
 ## Commands
 
-| Command                                            | What it does                                                                                                                            |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `orvano login`                                     | Signs in by approving a code in the console. `--token <token>` (or `--token -` for stdin) signs in with a token instead.                |
-| `orvano logout`                                    | Ends the CLI login on the server and removes the saved token. `--local` only removes the token.                                         |
-| `orvano whoami`                                    | Shows the server, account, organization, role, token source, when the login ends, and the linked project.                               |
-| `orvano link`                                      | Links the folder to a project by writing `.orvano/link.json`.                                                                           |
-| `orvano db migrate new <name>`                     | Writes an empty migration file. Calls no server.                                                                                        |
-| `orvano db migrate status`                         | Lists each migration file as applied or pending, and applied migrations with no file.                                                   |
-| `orvano db migrate up`                             | Checks, then plans and applies every pending file in name order.                                                                        |
-| `orvano db rows list <table>`                      | Lists [rows](/docs/database/rows/) as a project member: `--filter`, `--sort`, `--select`, `--limit`, `--cursor`, `--all`.               |
-| `orvano db rows get <table> <row_id>`              | Shows one row; `--select` shapes it.                                                                                                    |
-| `orvano db rows count <table>`                     | Counts the rows matching `--filter`.                                                                                                    |
-| `orvano db rows insert <table>`                    | Creates a row from a JSON object, or 1 to 1,000 rows from an array, given with `--data <json>` or `--file <path\|->`.                   |
-| `orvano db rows update <table> <row_id>`           | Changes the columns in a JSON object given with `--data` or `--file`.                                                                   |
-| `orvano db rows delete <table> <row_id>`           | Deletes one row.                                                                                                                        |
-| `orvano types --lang ts\|dart`                     | Prints [types](/docs/database/typed-queries/) for the project's tables; `--out <file>` writes them to a file instead.                   |
-| `orvano agent-tokens create`                       | Issues an [agent token](/docs/start/agent-tokens/) for the project and prints it once.                                                  |
-| `orvano agent-tokens list`                         | Lists the project's live agent tokens; `--all` adds revoked and expired ones.                                                           |
-| `orvano agent-tokens revoke`                       | Revokes an agent token by its `agt_` ID. The agent's next call fails.                                                                   |
-| `orvano realtime rules list`                       | Lists the project's [room rules](/docs/realtime/room-rules/) and says what applies when none matches.                                   |
-| `orvano realtime rules create <prefix>`            | Creates a room rule; `--join` and `--send` take comma separated principals (default `users`).                                           |
-| `orvano realtime rules update <prefix>`            | Changes `--join`, `--send` or both; `''` sends an empty list, which allows nobody.                                                      |
-| `orvano realtime rules delete <prefix>`            | Deletes a room rule; its rooms fall back to a shorter prefix, `*` or signed in users.                                                   |
-| `orvano webhooks list`                             | Lists the project's [webhooks](/docs/webhooks/) with each one's events and last delivery.                                               |
-| `orvano webhooks messages <webhook_id>`            | Lists a webhook's newest 100 messages with their status, tries and last answer; `--status` filters (`failed`, `retrying` and the rest). |
-| `orvano webhooks replay <webhook_id> <message_id>` | Sends a message that has ended once more, now, with the same `webhook-id`.                                                              |
-| `orvano webhooks test <webhook_id>`                | Sends a signed `webhook.test` event to the webhook now.                                                                                 |
-| `orvano dev`, `orvano dev up`                      | Runs a full [local Orvano](/docs/cli/local-dev/) in Docker on `127.0.0.1` with an inbox, an admin and a project.                        |
-| `orvano dev stop`                                  | Stops the local stack and keeps its data.                                                                                               |
-| `orvano dev status`                                | Shows the local stack's state, services, URL and admin; `--show-password` shows the admin password again.                               |
-| `orvano dev logs [service ...]`                    | Shows the local stack's logs; `--follow`, `--tail <n>` (default 200).                                                                   |
-| `orvano dev reset`                                 | Deletes the local stack with all of its data, after asking; `--yes` without a terminal.                                                 |
+| Command                                            | What it does                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `orvano login`                                     | Signs in by approving a code in the console. `--token <token>` (or `--token -` for stdin) signs in with a token instead.                   |
+| `orvano logout`                                    | Ends the CLI login on the server and removes the saved token. `--local` only removes the token.                                            |
+| `orvano whoami`                                    | Shows the server, account, organization, role, token source, when the login ends, and the linked project.                                  |
+| `orvano link`                                      | Links the folder to a project by writing `.orvano/link.json`.                                                                              |
+| `orvano db migrate new <name>`                     | Writes an empty migration file. Calls no server.                                                                                           |
+| `orvano db migrate status`                         | Lists each migration file as applied or pending, and applied migrations with no file.                                                      |
+| `orvano db migrate up`                             | Checks, then plans and applies every pending file in name order.                                                                           |
+| `orvano db rows list <table>`                      | Lists [rows](/docs/database/rows/) as a project member: `--filter`, `--sort`, `--select`, `--limit`, `--cursor`, `--all`.                  |
+| `orvano db rows get <table> <row_id>`              | Shows one row; `--select` shapes it.                                                                                                       |
+| `orvano db rows count <table>`                     | Counts the rows matching `--filter`.                                                                                                       |
+| `orvano db rows insert <table>`                    | Creates a row from a JSON object, or 1 to 1,000 rows from an array, given with `--data <json>` or `--file <path\|->`.                      |
+| `orvano db rows update <table> <row_id>`           | Changes the columns in a JSON object given with `--data` or `--file`.                                                                      |
+| `orvano db rows delete <table> <row_id>`           | Deletes one row.                                                                                                                           |
+| `orvano types --lang ts\|dart`                     | Prints [types](/docs/database/typed-queries/) for the project's tables; `--out <file>` writes them to a file instead.                      |
+| `orvano agent-tokens create`                       | Issues an [agent token](/docs/start/agent-tokens/) for the project and prints it once.                                                     |
+| `orvano agent-tokens list`                         | Lists the project's live agent tokens; `--all` adds revoked and expired ones.                                                              |
+| `orvano agent-tokens revoke`                       | Revokes an agent token by its `agt_` ID. The agent's next call fails.                                                                      |
+| `orvano realtime rules list`                       | Lists the project's [room rules](/docs/realtime/room-rules/) and says what applies when none matches.                                      |
+| `orvano realtime rules create <prefix>`            | Creates a room rule; `--join` and `--send` take comma separated principals (default `users`).                                              |
+| `orvano realtime rules update <prefix>`            | Changes `--join`, `--send` or both; `''` sends an empty list, which allows nobody.                                                         |
+| `orvano realtime rules delete <prefix>`            | Deletes a room rule; its rooms fall back to a shorter prefix, `*` or signed in users.                                                      |
+| `orvano functions create <name>`                   | Creates a [function](/docs/functions/runtimes-and-builds/) with `--runtime <id>` and writes its starter into `--dir` (default `./<name>`). |
+| `orvano functions list`                            | Lists the project's functions with their runtime and latest build.                                                                         |
+| `orvano functions delete <name>`                   | Deletes a function with all its builds, running ones too. Needs a person's CLI login.                                                      |
+| `orvano functions build <name>`                    | Zips `--dir` (default `./<name>`), uploads it, follows the log and exits by the result; `--no-wait` returns once queued.                   |
+| `orvano functions builds list <name>`              | Lists a function's builds, newest first.                                                                                                   |
+| `orvano functions builds logs <name> <id>`         | Prints a build's log; `--follow` keeps printing until the build ends.                                                                      |
+| `orvano functions builds cancel <name> <id>`       | Cancels a queued or building build.                                                                                                        |
+| `orvano webhooks list`                             | Lists the project's [webhooks](/docs/webhooks/) with each one's events and last delivery.                                                  |
+| `orvano webhooks messages <webhook_id>`            | Lists a webhook's newest 100 messages with their status, tries and last answer; `--status` filters (`failed`, `retrying` and the rest).    |
+| `orvano webhooks replay <webhook_id> <message_id>` | Sends a message that has ended once more, now, with the same `webhook-id`.                                                                 |
+| `orvano webhooks test <webhook_id>`                | Sends a signed `webhook.test` event to the webhook now.                                                                                    |
+| `orvano dev`, `orvano dev up`                      | Runs a full [local Orvano](/docs/cli/local-dev/) in Docker on `127.0.0.1` with an inbox, an admin and a project.                           |
+| `orvano dev stop`                                  | Stops the local stack and keeps its data.                                                                                                  |
+| `orvano dev status`                                | Shows the local stack's state, services, URL and admin; `--show-password` shows the admin password again.                                  |
+| `orvano dev logs [service ...]`                    | Shows the local stack's logs; `--follow`, `--tail <n>` (default 200).                                                                      |
+| `orvano dev reset`                                 | Deletes the local stack with all of its data, after asking; `--yes` without a terminal.                                                    |
 
 `login` also takes `--name <name>` (what the console shows, default `orvano CLI on <host name>`), `--no-browser`, and `--print-token` (print the new token instead of saving it). `db migrate up` takes `--confirm <name>`, repeated for each drop, and `--yes` to skip the question before applying. `agent-tokens create` takes `--name <name>` and `--scope <scope>` (repeat it for each scope; both are asked for at a terminal), `--expires-in <duration>` as minutes, hours or days such as `30m`, `8h` or `7d` (default `8h`), and `--dry-run-only`. The token prints alone on stdout and the line "Shown once." on stderr. `types` needs `--lang` (`ts` or `dart`); without `--out` it prints the file to stdout (with `--json`, the whole answer: `lang`, `schema_version`, `file_name`, `content`), and with `--out` it writes the file in one step and prints `Wrote <path> (schema version <n>).`, never touching the file on `--dry-run`.
+
+`functions create` runs the server call first and then writes the starter with no file overwritten, into an empty or new folder; `--no-template` writes nothing. `functions build` leaves out `.git`, `.orvano` and the runtime's own outputs (`node_modules`; `.dart_tool` and `build`; `bin` and `obj`) at any depth and skips symbolic links with a warning on stderr. It prints the log as it comes, `system` lines starting `orvano: `, and exits `1` with `cli.build_failed` when the build failed or was canceled; `--json` prints the final build instead of the log. `--dry-run` checks and lists the files it would upload, and the server checks the archive, but nothing is built. An agent token with the `functions` scopes works for every `functions` command but `delete`.
 
 ## Global options and environment variables
 
@@ -161,6 +170,7 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | `cli.token_unsupported`       | 2    | Only CLI login and agent tokens work here; make one with `orvano login --print-token`  |
 | `cli.project_mismatch`        | 2    | Leave the project out, or name the agent token's own project                           |
 | `cli.agent_token_not_allowed` | 4    | This command needs a person's CLI login (`orvano login`)                               |
+| `cli.build_failed`            | 1    | Read the build's log; its last lines say which step failed                             |
 | `cli.not_linked`              | 2    | Run `orvano link`, or pass `--project`                                                 |
 | `cli.project_not_found`       | 5    | Check the name or ID; `orvano link` lists your projects                                |
 | `cli.project_ambiguous`       | 2    | Pass the project's `prj_` ID instead of its name                                       |

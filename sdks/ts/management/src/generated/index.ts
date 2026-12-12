@@ -17,6 +17,9 @@ import { EmailMessageService } from "./services/email-message.ts";
 import { EmailSendService } from "./services/email-send.ts";
 import { EmailTemplateService } from "./services/email-template.ts";
 import { EmailTopicService } from "./services/email-topic.ts";
+import { FunctionBuildService } from "./services/function-build.ts";
+import { FunctionRuntimeService } from "./services/function-runtime.ts";
+import { FunctionService } from "./services/function.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { MemberService } from "./services/member.ts";
 import { MigrationService } from "./services/migration.ts";
@@ -55,6 +58,9 @@ export * from "./services/email-message.ts";
 export * from "./services/email-send.ts";
 export * from "./services/email-template.ts";
 export * from "./services/email-topic.ts";
+export * from "./services/function-build.ts";
+export * from "./services/function-runtime.ts";
+export * from "./services/function.ts";
 export * from "./services/invitation.ts";
 export * from "./services/member.ts";
 export * from "./services/migration.ts";
@@ -103,6 +109,9 @@ export type ManagementServices = {
   readonly smtpSettings: SmtpSettingsService;
   readonly emailTemplate: EmailTemplateService;
   readonly emailTopic: EmailTopicService;
+  readonly functionRuntime: FunctionRuntimeService;
+  readonly function: FunctionService;
+  readonly functionBuild: FunctionBuildService;
   readonly invitation: InvitationService;
   readonly member: MemberService;
   readonly oauthProvider: OauthProviderService;
@@ -145,6 +154,9 @@ export function createManagementServices(transport: Transport): ManagementServic
     smtpSettings: new SmtpSettingsService(transport),
     emailTemplate: new EmailTemplateService(transport),
     emailTopic: new EmailTopicService(transport),
+    functionRuntime: new FunctionRuntimeService(transport),
+    function: new FunctionService(transport),
+    functionBuild: new FunctionBuildService(transport),
     invitation: new InvitationService(transport),
     member: new MemberService(transport),
     oauthProvider: new OauthProviderService(transport),

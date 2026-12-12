@@ -1,0 +1,170 @@
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Orvano.Infrastructure.Database;
+
+#nullable disable
+
+namespace Orvano.Modules.Functions.Persistence.Migrations
+{
+    /// <inheritdoc />
+    internal partial class InitialFunctions : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.EnsureSchema(
+                name: "functions");
+
+            migrationBuilder.CreateTable(
+                name: "functions",
+                schema: "functions",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: false),
+                    runtime = table.Column<string>(type: "text", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_functions", x => x.id);
+                    table.CheckConstraint("ck_functions_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'");
+                    table.CheckConstraint("ck_functions_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "builds",
+                schema: "functions",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    function_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    runtime = table.Column<string>(type: "text", nullable: false),
+                    base_image = table.Column<string>(type: "text", nullable: false),
+                    base_image_id = table.Column<string>(type: "text", nullable: true),
+                    image_id = table.Column<string>(type: "text", nullable: true),
+                    status = table.Column<string>(type: "text", nullable: false),
+                    failure_reason = table.Column<string>(type: "text", nullable: true),
+                    exit_code = table.Column<long>(type: "bigint", nullable: true),
+                    source_format = table.Column<string>(type: "text", nullable: false),
+                    source_bytes = table.Column<long>(type: "bigint", nullable: false),
+                    source_sha256 = table.Column<string>(type: "text", nullable: false),
+                    log_lines = table.Column<int>(type: "integer", nullable: false, defaultValue: 0),
+                    log_bytes = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
+                    log_truncated = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    finished_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_builds", x => x.id);
+                    table.CheckConstraint("ck_builds_counts", "source_bytes >= 0 AND log_lines >= 0 AND log_bytes >= 0");
+                    table.CheckConstraint("ck_builds_exit_code", "exit_code IS NULL OR failure_reason = 'exit_code'");
+                    table.CheckConstraint("ck_builds_failure_reason", "(failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal')) AND ((status = 'failed') = (failure_reason IS NOT NULL))");
+                    table.CheckConstraint("ck_builds_finished_at", "(status IN ('succeeded', 'failed', 'canceled')) = (finished_at IS NOT NULL)");
+                    table.CheckConstraint("ck_builds_image_id", "status <> 'succeeded' OR image_id IS NOT NULL");
+                    table.CheckConstraint("ck_builds_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
+                    table.CheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz')");
+                    table.CheckConstraint("ck_builds_status", "status IN ('queued', 'building', 'succeeded', 'failed', 'canceled')");
+                    table.ForeignKey(
+                        name: "fk_builds_functions_function_id",
+                        column: x => x.function_id,
+                        principalSchema: "functions",
+                        principalTable: "functions",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "build_logs",
+                schema: "functions",
+                columns: table => new
+                {
+                    build_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    seq = table.Column<int>(type: "integer", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    stream = table.Column<short>(type: "smallint", nullable: false),
+                    text = table.Column<string>(type: "text", nullable: false),
+                    at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_build_logs", x => new { x.build_id, x.seq });
+                    table.CheckConstraint("ck_build_logs_seq", "seq >= 1");
+                    table.CheckConstraint("ck_build_logs_stream", "stream IN (1, 2, 3)");
+                    table.CheckConstraint("ck_build_logs_text", "octet_length(text) <= 16384");
+                    table.ForeignKey(
+                        name: "fk_build_logs_builds_build_id",
+                        column: x => x.build_id,
+                        principalSchema: "functions",
+                        principalTable: "builds",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_build_logs_project_id",
+                schema: "functions",
+                table: "build_logs",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_builds_function_id_created_at",
+                schema: "functions",
+                table: "builds",
+                columns: new[] { "function_id", "created_at", "id" },
+                descending: new[] { false, true, true });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_builds_project_id",
+                schema: "functions",
+                table: "builds",
+                columns: new[] { "project_id", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_builds_project_id_active",
+                schema: "functions",
+                table: "builds",
+                column: "project_id",
+                filter: "status IN ('queued', 'building')");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_builds_status_created_at",
+                schema: "functions",
+                table: "builds",
+                columns: new[] { "status", "created_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_functions_project_id_name",
+                schema: "functions",
+                table: "functions",
+                columns: new[] { "project_id", "name" },
+                unique: true);
+
+            // Spec 0055: all three tables sit behind the project wall; their leading project_id indexes serve it.
+            migrationBuilder.EnableProjectWall("functions", "functions");
+            migrationBuilder.EnableProjectWall("functions", "builds");
+            migrationBuilder.EnableProjectWall("functions", "build_logs");
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(
+                name: "build_logs",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
+                name: "builds",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
+                name: "functions",
+                schema: "functions");
+        }
+    }
+}

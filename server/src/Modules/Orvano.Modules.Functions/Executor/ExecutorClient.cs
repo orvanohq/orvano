@@ -19,7 +19,16 @@ internal interface IExecutorClient
     Task<SandboxStatus> GetStatusAsync(CancellationToken cancellationToken);
 
     /// <summary>Runs a build. Each log line goes to <paramref name="onLog"/> as it arrives; the answer is the result line.</summary>
-    Task<SandboxBuildLine> BuildAsync(SandboxBuildRequest spec, Stream sourceTar, Func<SandboxBuildLine, Task>? onLog, CancellationToken cancellationToken);
+    Task<SandboxBuildLine> BuildAsync(SandboxBuildRequest spec, Stream sourceTar, Func<SandboxBuildLine, Task>? onLog, CancellationToken cancellationToken) =>
+        BuildAsync(spec, sourceTar, null, onLog, cancellationToken);
+
+    /// <summary>
+    /// Runs a build. <paramref name="onStarted"/> runs when the executor's <c>started</c> line arrives, the moment the
+    /// build container runs (spec 0055, AC-16); each log line then goes to <paramref name="onLog"/> as it arrives; the
+    /// answer is the result line. The call has no overall timeout: cancel it to stop the build.
+    /// </summary>
+    Task<SandboxBuildLine> BuildAsync(SandboxBuildRequest spec, Stream sourceTar, Func<Task>? onStarted, Func<SandboxBuildLine, Task>? onLog,
+        CancellationToken cancellationToken);
 
     /// <summary>Calls a built function image.</summary>
     Task<SandboxInvocationResult> InvokeAsync(SandboxInvocationRequest request, CancellationToken cancellationToken);
@@ -63,8 +72,11 @@ internal sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> 
         return await ReadAsync(response, SandboxJsonContext.Default.SandboxStatus, cancellationToken);
     }
 
-    public async Task<SandboxBuildLine> BuildAsync(SandboxBuildRequest spec, Stream sourceTar, Func<SandboxBuildLine, Task>? onLog,
-        CancellationToken cancellationToken)
+    public Task<SandboxBuildLine> BuildAsync(SandboxBuildRequest spec, Stream sourceTar, Func<SandboxBuildLine, Task>? onLog,
+        CancellationToken cancellationToken) => BuildAsync(spec, sourceTar, null, onLog, cancellationToken);
+
+    public async Task<SandboxBuildLine> BuildAsync(SandboxBuildRequest spec, Stream sourceTar, Func<Task>? onStarted,
+        Func<SandboxBuildLine, Task>? onLog, CancellationToken cancellationToken)
     {
         using var form = new MultipartFormDataContent();
         var specPart = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(spec, SandboxJsonContext.Default.SandboxBuildRequest));
@@ -89,6 +101,16 @@ internal sealed class ExecutorClient(HttpClient http, IOptions<ExecutorOptions> 
             if (line.IsResult)
             {
                 return line;
+            }
+
+            if (line.IsStarted)
+            {
+                if (onStarted is not null)
+                {
+                    await onStarted();
+                }
+
+                continue;
             }
 
             if (onLog is not null)

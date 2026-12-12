@@ -5,8 +5,10 @@ using Orvano.Wire.Contract;
 using Orvano.Wire.DryRun;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
+using Orvano.Wire.Functions;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Json;
+using Orvano.Wire.Paging;
 using Orvano.Wire.Realtime;
 
 namespace Orvano.Wire;
@@ -113,6 +115,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(EmailTopicId))]
 [JsonSerializable(typeof(EmailSendId))]
 [JsonSerializable(typeof(EmailTemplateId))]
+[JsonSerializable(typeof(FunctionId))]
+[JsonSerializable(typeof(BuildId))]
 [JsonSerializable(typeof(BucketCreated))]
 [JsonSerializable(typeof(BucketRulesEvent))]
 [JsonSerializable(typeof(BucketUpdated))]
@@ -131,6 +135,15 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(EmailSendCanceled))]
 [JsonSerializable(typeof(ProjectSmtpSettingsUpdated))]
 [JsonSerializable(typeof(ProjectSmtpSettingsDeleted))]
+[JsonSerializable(typeof(FunctionChanged))]
+[JsonSerializable(typeof(FunctionDeleted))]
+[JsonSerializable(typeof(FunctionBuildChanged))]
+[JsonSerializable(typeof(FunctionInfo))]
+[JsonSerializable(typeof(Page<FunctionInfo>))]
+[JsonSerializable(typeof(FunctionBuild))]
+[JsonSerializable(typeof(Page<FunctionBuild>))]
+[JsonSerializable(typeof(FunctionBuildLogPage))]
+[JsonSerializable(typeof(FunctionRuntimeList))]
 [JsonSerializable(typeof(EventActor))]
 [JsonSerializable(typeof(RealtimeAuth))]
 [JsonSerializable(typeof(RealtimeSubscribe))]
