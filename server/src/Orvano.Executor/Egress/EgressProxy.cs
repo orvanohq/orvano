@@ -176,13 +176,14 @@ internal sealed class EgressProxy(
             return;
         }
 
-        await ForwardPlainAsync(stream, client, up, request.UpstreamHead(), request.ContentLength, extra, idle, lifetime.Token);
+        await ForwardPlainAsync(stream, stream, client, up, request.UpstreamHead(), request.ContentLength, extra, idle, lifetime.Token);
     }
 
     /// <summary>
-    /// The API route (spec 0062, AC-16): a run container's plain request to <c>Egress:ApiHost</c> goes to
-    /// <c>Egress:ApiUpstream</c>, only under <c>/v1/</c>, with the forwarding headers removed. A build container, a
-    /// <c>CONNECT</c>, a port other than 80 and a route turned off are refused.
+    /// The API route (spec 0062, AC-16): a run container's request to <c>Egress:ApiHost</c> goes to
+    /// <c>Egress:ApiUpstream</c>, only under <c>/v1/</c>, with the forwarding headers removed. It comes either plain or as
+    /// one plain request inside a <c>CONNECT</c> to port 80 (how Node's <c>fetch</c> sends plain http through a proxy). A
+    /// build container, a port other than 80 and a route turned off are refused.
     /// </summary>
     private async Task ServeApiAsync(NetworkStream stream, Socket client, AddressLease source, EgressRequest request, byte[] extra, CancellationToken stopping)
     {
@@ -193,15 +194,88 @@ internal sealed class EgressProxy(
             return;
         }
 
-        if (request.IsConnect || request.Port != 80)
+        if (request.Port != 80)
         {
             await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port);
             return;
         }
 
+        if (!request.IsConnect)
+        {
+            await ForwardApiAsync(stream, stream, client, source, request, extra, upstreamUri, stopping);
+            return;
+        }
+
+        // The tunnel carries exactly one plain HTTP/1.1 request, checked like a plain one; never TLS, never a second.
+        await stream.WriteAsync("HTTP/1.1 200 Connection established\r\n\r\n"u8.ToArray(), stopping);
+        var tunnel = new PrefixedStream(extra, stream);
+        using var headTimeout = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        headTimeout.CancelAfter(HeadTimeout);
+        int first;
+        try
+        {
+            first = await tunnel.ReadByteAsync(headTimeout.Token);
+        }
+        catch (OperationCanceledException) when (!stopping.IsCancellationRequested)
+        {
+            first = -1;
+        }
+
+        if (first < 0)
+        {
+            return;
+        }
+
+        if (first == ApiRoute.TlsHandshake)
+        {
+            metrics.EgressDenied("tls_in_tunnel");
+            logger.EgressDenied(source.ProjectId, request.Host, request.Port, "tls_in_tunnel");
+            return;
+        }
+
+        tunnel.Unread((byte)first);
+        var (head, more) = await ReadHeadAsync(tunnel, headTimeout.Token);
+        if (head is null || ApiRoute.AbsoluteForm(head) is not { } absolute)
+        {
+            await DenyAsync(stream, source, EgressRefusal.BadRequest, request.Host, request.Port);
+            return;
+        }
+
+        var parsed = EgressRequest.Parse(absolute);
+        if (parsed.Request is not { } inner)
+        {
+            await DenyAsync(stream, source, parsed.Refusal, request.Host, request.Port);
+            return;
+        }
+
+        if (inner.IsConnect)
+        {
+            await DenyAsync(stream, source, EgressRefusal.BadRequest, inner.Host, inner.Port);
+            return;
+        }
+
+        if (inner.Host != Settings.ApiHost)
+        {
+            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, inner.Host, inner.Port);
+            return;
+        }
+
+        if (inner.Port != 80)
+        {
+            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, inner.Host, inner.Port);
+            return;
+        }
+
+        await ForwardApiAsync(tunnel, stream, client, source, inner, more, upstreamUri, stopping);
+    }
+
+    /// <summary>Checks the path of an API route request and sends it, rewritten, to the upstream; the answer goes back.</summary>
+    private async Task ForwardApiAsync(Stream from, NetworkStream to, Socket client, AddressLease source, EgressRequest request, byte[] extra, Uri upstreamUri,
+        CancellationToken stopping)
+    {
         if (!ApiRoute.IsAllowedPath(request.PathAndQuery))
         {
-            await DenyAsync(stream, source, EgressRefusal.PathNotAllowed, request.Host, request.Port);
+            await DenyAsync(to, source, EgressRefusal.PathNotAllowed, request.Host, request.Port);
             return;
         }
 
@@ -219,7 +293,7 @@ internal sealed class EgressProxy(
         using var upstream = targets.Length == 0 ? null : await ConnectAsync(targets, upstreamUri.Port, stopping);
         if (upstream is null)
         {
-            await RefuseAsync(stream, 502, null, "the destination did not answer");
+            await RefuseAsync(to, 502, null, "the destination did not answer");
             return;
         }
 
@@ -229,12 +303,12 @@ internal sealed class EgressProxy(
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         lifetime.CancelAfter(Settings.MaxTunnelLifetime);
         var idle = new IdleWatch(Settings.IdleTimeout, lifetime);
-        await ForwardPlainAsync(stream, client, up, ApiRoute.UpstreamHead(request, upstreamUri), request.ContentLength, extra, idle, lifetime.Token);
+        await ForwardPlainAsync(from, to, client, up, ApiRoute.UpstreamHead(request, upstreamUri), request.ContentLength, extra, idle, lifetime.Token);
     }
 
     /// <summary>Sends a plain request's head and its body by its one <c>Content-Length</c>, then copies the answer back.</summary>
     private static async Task ForwardPlainAsync(
-        NetworkStream stream, Socket client, NetworkStream up, byte[] head, long contentLength, byte[] extra, IdleWatch idle, CancellationToken ct)
+        Stream from, Stream to, Socket client, NetworkStream up, byte[] head, long contentLength, byte[] extra, IdleWatch idle, CancellationToken ct)
     {
         await up.WriteAsync(head, ct);
         var remaining = contentLength;
@@ -248,7 +322,7 @@ internal sealed class EgressProxy(
         var buffer = new byte[81920];
         while (remaining > 0)
         {
-            var n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
+            var n = await from.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
             if (n == 0)
             {
                 return;
@@ -259,7 +333,7 @@ internal sealed class EgressProxy(
             remaining -= n;
         }
 
-        await CopyAsync(up, stream, client, idle, ct);
+        await CopyAsync(up, to, client, idle, ct);
     }
 
     private async Task DenyAsync(Stream stream, AddressLease source, EgressRefusal refusal, string host, int port)

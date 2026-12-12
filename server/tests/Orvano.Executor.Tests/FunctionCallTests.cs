@@ -61,9 +61,13 @@ public sealed class FunctionCallTests(SandboxEnvironment sandbox)
               return Response.json(answer);
             }
             case '/fetch': {
-              // Node 22's fetch (undici 6) tunnels even plain http with CONNECT.
-              const answer = await fetch('http://orvano.internal/v1/x').then((r) => String(r.status), (e) => String(e.cause?.cause?.message ?? e));
-              return Response.json({ answer });
+              // Node 22's fetch (undici 6) sends even plain http through a CONNECT tunnel.
+              const answer = await fetch('http://orvano.internal/v1/' + url.searchParams.get('tag') + '?a=1', {
+                method: 'POST',
+                body: '{}',
+                headers: { 'x-forwarded-for': '1.2.3.4', 'orvano-client-ip': '1.2.3.4', 'x-keep': 'kept' },
+              });
+              return Response.json({ status: answer.status, body: await answer.text() });
             }
           }
           return new Response('no route', { status: 404 });
@@ -129,9 +133,15 @@ public sealed class FunctionCallTests(SandboxEnvironment sandbox)
             Assert.Equal((200, "egress-ok"), (api.GetProperty("status").GetInt32(), api.GetProperty("body").GetString()));
             AssertUpstreamHead(tag, "GET", "x-keep: kept");
 
-            // Node 22's fetch tunnels plain http with CONNECT, which the route refuses (port_not_allowed). Pinned so a
-            // runtime change that fixes or breaks this is seen.
-            Assert.Contains("403", Body(await Call("/fetch")).GetProperty("answer").GetString(), StringComparison.Ordinal);
+            // Node's fetch tunnels plain http with CONNECT to port 80: the one request inside gets the same checks and rewrite.
+            var fetchTag = "fetch-" + Guid.NewGuid().ToString("N")[..12];
+            var fetched = await Call("/fetch?tag=" + fetchTag);
+            Assert.True(fetched.Status == 200, string.Join('\n', (fetched.Logs ?? []).Select(l => l.Line)));
+            var viaFetch = Body(fetched);
+            Assert.Equal((200, "egress-ok"), (viaFetch.GetProperty("status").GetInt32(), viaFetch.GetProperty("body").GetString()));
+            AssertUpstreamHead(fetchTag, "POST", "x-keep: kept");
+            Assert.Contains("\r\nContent-Length: 2\r\n", sandbox.ListenerHeads.Single(h => h.Contains(fetchTag, StringComparison.Ordinal)),
+                StringComparison.OrdinalIgnoreCase);
 
             // A timeout keeps what the function wrote before it.
             var slow = await Call("/slow", timeoutMs: 2000);
@@ -163,7 +173,8 @@ public sealed class FunctionCallTests(SandboxEnvironment sandbox)
     [InlineData("GET http://orvano.internal/v1//x HTTP/1.1\r\nHost: orvano.internal\r\n\r\n", 403, "path_not_allowed")]
     [InlineData("GET http://orvano.internal/healthz HTTP/1.1\r\nHost: orvano.internal\r\n\r\n", 403, "path_not_allowed")]
     [InlineData("GET http://orvano.internal:8080/v1/x HTTP/1.1\r\nHost: orvano.internal:8080\r\n\r\n", 403, "port_not_allowed")]
-    [InlineData("CONNECT orvano.internal:80 HTTP/1.1\r\nHost: orvano.internal:80\r\n\r\n", 403, "port_not_allowed")]
+    [InlineData("CONNECT orvano.internal:443 HTTP/1.1\r\nHost: orvano.internal:443\r\n\r\n", 403, "port_not_allowed")]
+    [InlineData("CONNECT orvano.internal:8080 HTTP/1.1\r\nHost: orvano.internal:8080\r\n\r\n", 403, "port_not_allowed")]
     [InlineData("POST http://orvano.internal/v1/x HTTP/1.1\r\nHost: orvano.internal\r\nTransfer-Encoding: chunked\r\n\r\n", 400, null)]
     [InlineData("GET http://orvano.internal/v1/x HTTP/1.1\r\nHost: orvano.internal\r\nX-A: 1\r\n folded\r\n\r\n", 400, null)]
     public async Task The_api_route_refuses_what_its_rules_do_not_allow(string head, int status, string? reason)
@@ -181,17 +192,89 @@ public sealed class FunctionCallTests(SandboxEnvironment sandbox)
     }
 
     [Fact]
+    public async Task A_connect_tunnel_to_port_80_carries_one_request_through_the_same_rewrite()
+    {
+        var tag = "tunnel-" + Guid.NewGuid().ToString("N")[..12];
+        var answer = await RawAsync(Connect + $"GET /v1/{tag}?a=1 HTTP/1.1\r\nHost: orvano.internal:80\r\nX-Forwarded-For: 1.2.3.4\r\n"
+            + "Orvano-Client-Ip: 1.2.3.4\r\nAuthorization: Bearer kept\r\n\r\n");
+
+        Assert.Equal(200, answer.GetProperty("status").GetInt32());
+        Assert.Equal("egress-ok", Inner(answer).Body);
+        AssertUpstreamHead(tag, "GET", "Authorization: Bearer kept");
+    }
+
+    public static TheoryData<string, int, string?> TunnelRefusals => new()
+    {
+        { "GET /v1/../management HTTP/1.1\r\nHost: orvano.internal\r\n\r\n", 403, "path_not_allowed" },
+        { "GET /healthz HTTP/1.1\r\nHost: orvano.internal\r\n\r\n", 403, "path_not_allowed" },
+        { "GET http://orvano.internal/v1/%2f HTTP/1.1\r\nHost: orvano.internal\r\n\r\n", 403, "path_not_allowed" },
+        { "GET /v1/x HTTP/1.1\r\nHost: example.com\r\n\r\n", 403, "host_not_allowed" },
+        { "GET http://example.com/v1/x HTTP/1.1\r\nHost: example.com\r\n\r\n", 403, "host_not_allowed" },
+        { "GET /v1/x HTTP/1.1\r\n\r\n", 400, null },
+        { "POST /v1/x HTTP/1.1\r\nHost: orvano.internal\r\nTransfer-Encoding: chunked\r\n\r\n", 400, null },
+        { "POST /v1/x HTTP/1.1\r\nHost: orvano.internal\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nx", 400, null },
+        { "GET /v1/x HTTP/1.1\r\nHost: orvano.internal\r\nX-A: 1\r\n folded\r\n\r\n", 400, null },
+        { "CONNECT orvano.internal:80 HTTP/1.1\r\nHost: orvano.internal:80\r\n\r\n", 400, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(TunnelRefusals))]
+    public async Task A_request_in_the_tunnel_that_breaks_a_rule_is_refused_inside_it(string request, int status, string? reason)
+    {
+        var hits = sandbox.ListenerHits;
+        var answer = await RawAsync(Connect + request);
+
+        Assert.Equal(200, answer.GetProperty("status").GetInt32());
+        var inner = Inner(answer);
+        Assert.Equal(status, inner.Status);
+        Assert.Equal(reason, inner.Denied);
+        Assert.Equal(hits, sandbox.ListenerHits);
+    }
+
+    [Fact]
+    public async Task Tls_inside_the_tunnel_closes_it_unanswered()
+    {
+        var hits = sandbox.ListenerHits;
+        // The first bytes of a TLS ClientHello record.
+        var answer = await RawAsync(Connect + "\u0016\u0003\u0001\u0002\u0000\u0001\u0000\u0001\u00fc\u0003\u0003");
+
+        Assert.Equal(200, answer.GetProperty("status").GetInt32());
+        Assert.Equal("", answer.GetProperty("body").GetString());
+        Assert.Equal(hits, sandbox.ListenerHits);
+    }
+
+    [Fact]
+    public async Task A_second_request_in_the_tunnel_is_never_served()
+    {
+        var (first, second) = ("one-" + Guid.NewGuid().ToString("N")[..12], "two-" + Guid.NewGuid().ToString("N")[..12]);
+        var answer = await RawAsync(Connect + $"GET /v1/{first}?a=1 HTTP/1.1\r\nHost: orvano.internal\r\n\r\n"
+            + $"GET /v1/{second}?a=1 HTTP/1.1\r\nHost: orvano.internal\r\n\r\n");
+
+        var body = answer.GetProperty("body").GetString()!;
+        Assert.Equal(1, body.Split("HTTP/1.1 ").Length - 1);
+        Assert.Equal("egress-ok", Inner(answer).Body);
+        Assert.Single(sandbox.ListenerHeads, h => h.Contains(first, StringComparison.Ordinal));
+        Assert.DoesNotContain(sandbox.ListenerHeads, h => h.Contains(second, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_build_container_cannot_reach_the_api_route()
     {
         var project = ProjectId.New().ToString();
         const string Script = """
             const net = require('net');
             const proxy = new URL(process.env.HTTP_PROXY);
-            const s = net.connect(+proxy.port, proxy.hostname, () => s.write('GET http://orvano.internal/v1/build HTTP/1.1\r\nHost: orvano.internal\r\nConnection: close\r\n\r\n'));
-            let text = '';
-            s.on('data', (d) => { text += d; });
-            s.on('end', () => console.log('api route: ' + text.split('\r\n').filter((l) => /^HTTP|^orvano-egress-denied/i.test(l)).join(' | ')));
-            s.on('error', (e) => console.log('api route: ' + e.code));
+            const ask = (label, head) => new Promise((done) => {
+              const s = net.connect(+proxy.port, proxy.hostname, () => s.write(head));
+              let text = '';
+              s.on('data', (d) => { text += d; });
+              s.on('end', () => { console.log(label + ': ' + text.split('\r\n').filter((l) => /^HTTP|^orvano-egress-denied/i.test(l)).join(' | ')); done(); });
+              s.on('error', (e) => { console.log(label + ': ' + e.code); done(); });
+            });
+            (async () => {
+              await ask('api route plain', 'GET http://orvano.internal/v1/build HTTP/1.1\r\nHost: orvano.internal\r\nConnection: close\r\n\r\n');
+              await ask('api route connect', 'CONNECT orvano.internal:80 HTTP/1.1\r\nHost: orvano.internal:80\r\n\r\nGET /v1/build HTTP/1.1\r\nHost: orvano.internal\r\n\r\n');
+            })();
             """;
         var lines = new List<string>();
         try
@@ -206,9 +289,13 @@ public sealed class FunctionCallTests(SandboxEnvironment sandbox)
                 }, Cancel);
 
             Assert.True(result.Status == "succeeded", $"{result.Reason}\n{string.Join('\n', lines)}");
-            var line = Assert.Single(lines, l => l.StartsWith("api route: ", StringComparison.Ordinal));
-            Assert.Contains("403", line, StringComparison.Ordinal);
-            Assert.Contains("host_not_allowed", line, StringComparison.Ordinal);
+            foreach (var label in new[] { "api route plain: ", "api route connect: " })
+            {
+                var line = Assert.Single(lines, l => l.StartsWith(label, StringComparison.Ordinal));
+                Assert.Contains("403", line, StringComparison.Ordinal);
+                Assert.Contains("host_not_allowed", line, StringComparison.Ordinal);
+                Assert.DoesNotContain("200", line, StringComparison.Ordinal);
+            }
             Assert.Equal(hits, sandbox.ListenerHits);
         }
         finally
@@ -217,7 +304,20 @@ public sealed class FunctionCallTests(SandboxEnvironment sandbox)
         }
     }
 
-    private Task<JsonElement> RawAsync(string head) => sandbox.AskAsync("/raw", Convert.ToBase64String(Encoding.ASCII.GetBytes(head)));
+    private const string Connect = "CONNECT orvano.internal:80 HTTP/1.1\r\nHost: orvano.internal:80\r\n\r\n";
+
+    private Task<JsonElement> RawAsync(string head) => sandbox.AskAsync("/raw", Convert.ToBase64String(Encoding.Latin1.GetBytes(head)));
+
+    /// <summary>The answer written inside a tunnel, after its <c>200 Connection established</c>.</summary>
+    private static (int Status, string? Denied, string Body) Inner(JsonElement answer)
+    {
+        var text = answer.GetProperty("body").GetString()!;
+        var end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        var lines = (end < 0 ? text : text[..end]).Split("\r\n");
+        var status = lines[0].StartsWith("HTTP/1.1 ", StringComparison.Ordinal) ? int.Parse(lines[0][9..12], System.Globalization.CultureInfo.InvariantCulture) : 0;
+        var denied = lines.Skip(1).Select(l => l.Split(':', 2)).FirstOrDefault(p => p.Length == 2 && p[0].Equals("Orvano-Egress-Denied", StringComparison.OrdinalIgnoreCase))?[1].Trim();
+        return (status, denied, end < 0 ? "" : text[(end + 4)..]);
+    }
 
     /// <summary>The upstream saw the request in origin form, with the upstream's host and none of the forwarding headers.</summary>
     private void AssertUpstreamHead(string tag, string method, string kept)

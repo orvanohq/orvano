@@ -58,6 +58,53 @@ public sealed class ApiRouteTests
     }
 
     [Theory]
+    [InlineData("GET /v1/rows?a=1 HTTP/1.1\r\nHost: orvano.internal", "GET http://orvano.internal/v1/rows?a=1 HTTP/1.1\r\nHost: orvano.internal")]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nhost:  orvano.internal:80", "GET http://orvano.internal:80/v1/rows HTTP/1.1\r\nhost:  orvano.internal:80")]
+    [InlineData("GET http://orvano.internal/v1/rows HTTP/1.1\r\nHost: orvano.internal", "GET http://orvano.internal/v1/rows HTTP/1.1\r\nHost: orvano.internal")]
+    [InlineData("GET http://example.com/v1/rows HTTP/1.1", "GET http://example.com/v1/rows HTTP/1.1")]
+    [InlineData("GET /v1/rows HTTP/1.1", null)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nX-Host: orvano.internal", null)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: orvano.internal/x", null)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: user@orvano.internal", null)]
+    [InlineData("GARBAGE", null)]
+    public void A_tunnelled_head_is_put_in_absolute_form_by_its_host(string head, string? expected)
+    {
+        var form = ApiRoute.AbsoluteForm(Encoding.ASCII.GetBytes(head));
+
+        Assert.Equal(expected, form is null ? null : Encoding.ASCII.GetString(form));
+    }
+
+    [Theory]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: orvano.internal", "orvano.internal", 80)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: orvano.internal:80", "orvano.internal", 80)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: ORVANO.internal.", "orvano.internal", 80)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: example.com", "example.com", 80)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: orvano.internal:8080", "orvano.internal", 8080)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: orvano.internal\r\nTransfer-Encoding: chunked", null, 0)]
+    [InlineData("GET /v1/rows HTTP/1.1\r\nHost: orvano.internal\r\nHost: orvano.internal", null, 0)]
+    public void An_origin_form_request_in_a_tunnel_is_checked_for_the_host_and_port_it_names(string head, string? host, int port)
+    {
+        var parse = EgressRequest.Parse(ApiRoute.AbsoluteForm(Encoding.ASCII.GetBytes(head))!);
+
+        Assert.Equal(host, parse.Request?.Host);
+        Assert.Equal(port, parse.Request?.Port ?? 0);
+    }
+
+    [Fact]
+    public async Task A_prefixed_stream_hands_out_its_prefix_and_a_byte_taken_back_before_the_rest()
+    {
+        var stream = new PrefixedStream("bc"u8.ToArray(), new MemoryStream("de"u8.ToArray()));
+        var first = await stream.ReadByteAsync(TestContext.Current.CancellationToken);
+        stream.Unread((byte)first);
+        stream.Unread((byte)'a');
+
+        var all = new MemoryStream();
+        await stream.CopyToAsync(all, TestContext.Current.CancellationToken);
+
+        Assert.Equal("abcde", Encoding.ASCII.GetString(all.ToArray()));
+    }
+
+    [Theory]
     [InlineData("Forwarded", true)]
     [InlineData("x-forwarded-host", true)]
     [InlineData("X-Real-IP", true)]
