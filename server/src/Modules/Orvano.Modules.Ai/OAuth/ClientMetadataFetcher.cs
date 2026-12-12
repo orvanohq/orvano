@@ -41,7 +41,7 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
     private readonly ILogger<ClientMetadataFetcher> _logger;
 
     public ClientMetadataFetcher(NpgsqlDataSource database, IOutboundDns dns, IOptionsMonitor<AiOptions> options, AiMetrics metrics, TimeProvider time,
-        ILogger<ClientMetadataFetcher> logger)
+        ILogger<ClientMetadataFetcher> logger, ClientMetadataTrust? trust = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _database = database;
@@ -70,7 +70,11 @@ internal sealed partial class ClientMetadataFetcher : IDisposable
             MaxResponseHeadersLength = 64,
             PooledConnectionLifetime = TimeSpan.FromMinutes(1),
             ConnectTimeout = TimeSpan.FromSeconds(5),
-            SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 },
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                RemoteCertificateValidationCallback = trust?.Check,
+            },
         };
         _client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Orvano-OAuth", "1"));
@@ -343,3 +347,9 @@ internal sealed class AddressWindowCounter(TimeProvider time, TimeSpan window)
         return allowed;
     }
 }
+
+/// <summary>
+/// A certificate check for metadata document fetches in place of the system trust store. The product never registers
+/// one; only a test host does, to trust its own local document server (spec 0063, AC-24).
+/// </summary>
+internal sealed record ClientMetadataTrust(RemoteCertificateValidationCallback Check);
