@@ -97,6 +97,7 @@ Candidates found by `/architect`, not installed (read before trusting): `aaronon
 - [console/AGENTS.md](console/AGENTS.md): Next.js static export dashboard, design system and mockups
 - [website/AGENTS.md](website/AGENTS.md): Astro Starlight docs site
 - [deploy/AGENTS.md](deploy/AGENTS.md): Compose, Caddy and Dockerfiles for self hosters
+- [runtimes/AGENTS.md](runtimes/AGENTS.md): the function runtime images' build and start scripts, shims and starter templates (spec 0055)
 - [tools/AGENTS.md](tools/AGENTS.md): the SDK generator (`Orvano.SdkGen`), its templates and fixture contract, the SDK test server and the private alpha gate (`tools/alpha-gate/`)
 - [sdks/AGENTS.md](sdks/AGENTS.md): the TypeScript and Dart SDK packages, hand written seam plus generated folders
 - [examples/next/AGENTS.md](examples/next/AGENTS.md): the Next.js sample app for the `orvano/next` helpers, and its Playwright suite
