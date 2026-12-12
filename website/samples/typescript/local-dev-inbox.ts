@@ -1,6 +1,6 @@
 // Signs a user in with an emailed code against your local dev stack, reading the code from the stack's own inbox,
 // the way an end to end test of your app can. Start the stack with `orvano dev` first, then run it with Node 26:
-// node local-dev-inbox.ts
+// node local-dev-inbox.ts   (or node local-dev-inbox.ts <name> for a stack started with --name)
 import { execFileSync } from "node:child_process";
 import { createClient } from "orvano";
 
@@ -11,8 +11,11 @@ type DevStatus = {
   mail_url: string | null;
   project: { id: string; name: string } | null;
 };
+const name = process.argv[2] ?? "default";
 const status = JSON.parse(
-  execFileSync("orvano", ["dev", "status", "--json"], { encoding: "utf8" }),
+  execFileSync("orvano", ["dev", "status", "--name", name, "--json"], {
+    encoding: "utf8",
+  }),
 ) as DevStatus;
 if (
   status.state !== "running" ||
