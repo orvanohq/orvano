@@ -88,7 +88,7 @@ internal static partial class InvocationRules
                     throw Invalid("env names must match ^[A-Za-z_][A-Za-z0-9_]{0,127}$ and values hold no NUL");
                 }
 
-                if (SandboxPolicy.IsReservedEnv(name))
+                if (SandboxEnv.IsReserved(name))
                 {
                     throw Invalid($"env may not set {name}: the sandbox sets it");
                 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.Options;
 using Orvano.Executor.Docker;
+using Orvano.Wire.Sandbox;
 
 namespace Orvano.Executor.Sandbox;
 
@@ -34,14 +35,6 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
 
     private static readonly string[] NetworkOptionKeys =
         ["com.docker.network.bridge.enable_icc", "com.docker.network.bridge.inhibit_ipv4"];
-
-    /// <summary>The variable names a function's <c>env</c> may never set (spec 0053, AC-6).</summary>
-    public static bool IsReservedEnv(string name)
-    {
-        var upper = name.ToUpperInvariant();
-        return upper is "PORT" or "HOME" or "PATH" or "HTTP_PROXY" or "HTTPS_PROXY" or "NO_PROXY" or "ORVANO_SANDBOX"
-            || upper.StartsWith("ORVANO_SANDBOX_", StringComparison.Ordinal);
-    }
 
     private ExecutorSettings Settings => options.Value;
 
@@ -229,7 +222,7 @@ internal sealed class SandboxPolicy(IOptions<ExecutorSettings> options, Naming n
         }
 
         var names = env.Select(e => e[..Math.Max(0, e.IndexOf('=', StringComparison.Ordinal))]).ToList();
-        return names.Skip(fixedEnv.Count).All(n => n.Length > 0 && !IsReservedEnv(n))
+        return names.Skip(fixedEnv.Count).All(n => n.Length > 0 && !SandboxEnv.IsReserved(n))
                && names.Distinct(StringComparer.Ordinal).Count() == names.Count;
     }
 

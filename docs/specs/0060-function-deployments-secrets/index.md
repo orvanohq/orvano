@@ -1,7 +1,7 @@
 # 0060. Function deployments and secrets: deployments made from succeeded builds with one active per function, run limits on the function, and project secrets sealed in Postgres and read at every call
 
 **Date**: 2026-12-12
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

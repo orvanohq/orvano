@@ -10,7 +10,7 @@ namespace Orvano.Modules.Functions.Builds;
 /// <summary>
 /// One build job's database side (spec 0055, AC-8): buffers the executor's lines and writes them in batches at least
 /// every 250 milliseconds or 500 lines, each batch under the build row lock and only while the build is active, then
-/// wakes waiting readers after the commit. Every transaction of the job goes through <see cref="LockedAsync{T}"/>, so the
+/// wakes waiting readers after the commit. Every transaction of the job goes through <c>LockedAsync</c>, so the
 /// final status and the last batch commit together. When the build is no longer active (canceled, deleted) it cancels
 /// <see cref="Stopped"/>, which ends the executor call.
 /// </summary>
@@ -74,7 +74,16 @@ internal sealed class BuildLogWriter : IAsyncDisposable
     /// first stores the buffered lines while the build is active. <paramref name="work"/> gets the build as it stands after
     /// those lines (null when gone).
     /// </summary>
-    public async Task<T> LockedAsync<T>(Func<NpgsqlConnection, NpgsqlTransaction, BuildRow?, Task<T>> work, CancellationToken cancellationToken)
+    public Task<T> LockedAsync<T>(Func<NpgsqlConnection, NpgsqlTransaction, BuildRow?, Task<T>> work, CancellationToken cancellationToken) =>
+        LockedAsync(null, work, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="LockedAsync{T}(Func{NpgsqlConnection, NpgsqlTransaction, BuildRow?, Task{T}}, CancellationToken)"/>, but
+    /// first locks the function row (<c>FOR UPDATE</c>) when <paramref name="lockFunction"/> is given, so the deployment
+    /// step (spec 0060, AC-2) takes the function's lock before the build's, in the order a function delete takes them.
+    /// </summary>
+    public async Task<T> LockedAsync<T>(FunctionId? lockFunction, Func<NpgsqlConnection, NpgsqlTransaction, BuildRow?, Task<T>> work,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -90,6 +99,13 @@ internal sealed class BuildLogWriter : IAsyncDisposable
                 if (await _projects.HoldAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false))
                 {
                     await FunctionsSql.UseProjectAsync(connection, raw, _projectId, cancellationToken).ConfigureAwait(false);
+                    if (lockFunction is { } functionId)
+                    {
+                        await using var lockRow = FunctionsSql.Command("SELECT 1 FROM functions.functions WHERE id = $1 FOR UPDATE", connection, raw,
+                            FunctionsSql.Uuid(functionId.Value));
+                        await lockRow.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    }
+
                     build = await BuildStore.FindAsync(connection, raw, _projectId, _buildId, null, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
                 }
 

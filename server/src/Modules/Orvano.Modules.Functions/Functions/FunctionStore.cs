@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Npgsql;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.Persistence;
+using Orvano.Wire.Events;
 using Orvano.Wire.Functions;
 using Orvano.Wire.Ids;
 
@@ -18,13 +19,20 @@ internal static partial class FunctionName
     private static partial Regex Rule();
 }
 
-/// <summary>A <c>functions.functions</c> row with its newest build.</summary>
-internal sealed record FunctionRow(FunctionId Id, ProjectId ProjectId, string Name, string Runtime, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    LatestFunctionBuild? LatestBuild)
-{
-    public FunctionInfo ToWire() => new(Id, Name, Runtime, CreatedAt, UpdatedAt, LatestBuild);
+/// <summary>A function's run limits (spec 0060, AC-1).</summary>
+internal sealed record RunLimits(int TimeoutMs, int MemoryMb, int Concurrency);
 
-    public IReadOnlyList<(string Name, object? Value)> Fields() => [("name", Name), ("runtime", Runtime)];
+/// <summary>A <c>functions.functions</c> row with its newest build and its active deployment.</summary>
+internal sealed record FunctionRow(FunctionId Id, ProjectId ProjectId, string Name, string Runtime, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    LatestFunctionBuild? LatestBuild, RunLimits Limits, ActiveFunctionDeployment? ActiveDeployment)
+{
+    public FunctionInfo ToWire() =>
+        new(Id, Name, Runtime, CreatedAt, UpdatedAt, LatestBuild, Limits.TimeoutMs, Limits.MemoryMb, Limits.Concurrency, ActiveDeployment);
+
+    public IReadOnlyList<(string Name, object? Value)> Fields() =>
+        [("name", Name), ("runtime", Runtime), ("timeout_ms", (long)Limits.TimeoutMs), ("memory_mb", (long)Limits.MemoryMb), ("concurrency", (long)Limits.Concurrency)];
+
+    public FunctionChanged Changed() => new(Id, Name, Runtime, Limits.TimeoutMs, Limits.MemoryMb, Limits.Concurrency);
 }
 
 /// <summary>Reads <c>functions.functions</c> with raw SQL in the caller's transaction.</summary>
@@ -33,11 +41,14 @@ internal static class FunctionStore
     public const string NameIndex = FunctionsDbContext.NameIndex;
 
     private const string Select = """
-        SELECT f.id, f.project_id, f.name, f.runtime, f.created_at, f.updated_at, lb.id, lb.status, lb.created_at
+        SELECT f.id, f.project_id, f.name, f.runtime, f.created_at, f.updated_at, lb.id, lb.status, lb.created_at,
+               f.timeout_ms, f.memory_mb, f.concurrency, ad.id, ad.build_id, ad.activated_at
           FROM functions.functions f
           LEFT JOIN LATERAL (
                 SELECT b.id, b.status, b.created_at FROM functions.builds b
                  WHERE b.function_id = f.id ORDER BY b.created_at DESC, b.id DESC LIMIT 1) lb ON true
+          LEFT JOIN LATERAL (
+                SELECT d.id, d.build_id, d.activated_at FROM functions.deployments d WHERE d.function_id = f.id AND d.active) ad ON true
         """;
 
     /// <summary>The function by name in the project, or null; a malformed name simply misses. <paramref name="lockClause"/> locks only the function row.</summary>
@@ -78,5 +89,7 @@ internal static class FunctionStore
 
     private static FunctionRow Read(NpgsqlDataReader r) => new(
         FunctionId.From(r.GetGuid(0)), ProjectId.From(r.GetGuid(1)), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetFieldValue<DateTimeOffset>(5),
-        r.IsDBNull(6) ? null : new LatestFunctionBuild(BuildId.From(r.GetGuid(6)), BuildStatus.Parse(r.GetString(7)), r.GetFieldValue<DateTimeOffset>(8)));
+        r.IsDBNull(6) ? null : new LatestFunctionBuild(BuildId.From(r.GetGuid(6)), BuildStatus.Parse(r.GetString(7)), r.GetFieldValue<DateTimeOffset>(8)),
+        new RunLimits(r.GetInt32(9), r.GetInt32(10), r.GetInt32(11)),
+        r.IsDBNull(12) ? null : new ActiveFunctionDeployment(DeploymentId.From(r.GetGuid(12)), BuildId.From(r.GetGuid(13)), FunctionsSql.TimeOrNull(r, 14)));
 }

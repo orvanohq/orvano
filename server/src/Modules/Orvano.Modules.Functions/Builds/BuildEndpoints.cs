@@ -77,7 +77,7 @@ internal static class BuildEndpoints
             .RequiresRole(ApiRole.Developer)
             .AllowsAgents(ApiScopes.FunctionsWrite)
             .WithName("function_build.create")
-            .WithSummary("Upload a function's folder as a zip or a gzipped tar in a multipart/form-data part named source, and queue its build on the function's runtime.")
+            .WithSummary("Upload a function's folder as a zip or a gzipped tar in a multipart/form-data part named source, and queue its build on the function's runtime. With deploy=true, a success makes a deployment.")
             .Accepts<BuildSourceForm>(Multipart, AnyType)
             .WithStreamedBody(maxUploadBody)
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, FunctionsErrors.BuildLimitReached,
@@ -117,9 +117,9 @@ internal static class BuildEndpoints
         builds.MapDelete("/{build}", DeleteAsync)
             .RequiresRole(ApiRole.Developer)
             .WithName("function_build.delete")
-            .WithSummary("Delete a finished build with its log and image.")
+            .WithSummary("Delete a finished build with its log and image. A build with a deployment is deleted only with its deployment.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, FunctionsErrors.BuildNotFound,
-                FunctionsErrors.BuildActive, AccessErrors.CsrfFailed);
+                FunctionsErrors.BuildActive, FunctionsErrors.BuildDeployed, AccessErrors.CsrfFailed);
     }
 
     private static ProblemResult BuildNotFound(string build) =>
@@ -127,6 +127,8 @@ internal static class BuildEndpoints
 
     private static async Task<Results<Created<FunctionBuild>, ProblemResult>> CreateAsync(
         [FromRoute(Name = "function")] string name,
+        [Description("true to make a deployment of the build when it succeeds, active unless a newer build's deployment is; default false.")]
+        [FromQuery(Name = "deploy")] bool? deploy,
         HttpContext context,
         FunctionsDbContext db,
         ITenantContext tenant,
@@ -178,7 +180,7 @@ internal static class BuildEndpoints
         }
 
         var (tempPath, tempStream) = sources.CreateTemp();
-        var placed = false;
+        var handedOff = false;
         try
         {
             PackedSource packed;
@@ -194,11 +196,36 @@ internal static class BuildEndpoints
                 packed = read.Packed!;
             }
 
-            var now = time.GetUtcNow();
+            handedOff = true;
+            return await QueueBuildAsync(new BuildQueue(db, tenant, projects, outbox, audit, queue, dryRun, sources, images, options, time), name, tempPath, packed,
+                deploy ?? false, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+                SourceFiles.TryDelete(tempPath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stores a checked source tar waiting at <paramref name="tempPath"/> as a new queued build of the function, with its
+    /// job, event and audit row (spec 0055, AC-6; spec 0060, AC-2 and AC-3). Owns the temporary file: it is placed or deleted.
+    /// </summary>
+    internal static async Task<Results<Created<FunctionBuild>, ProblemResult>> QueueBuildAsync(BuildQueue q, string name, string tempPath, PackedSource packed,
+        bool deploy, CancellationToken cancellationToken)
+    {
+        var placed = false;
+        var projectId = FunctionsSql.ProjectOf(q.Tenant);
+        var settings = q.Options.Value.Builds;
+        try
+        {
+            var now = q.Time.GetUtcNow();
             var buildId = BuildId.New();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var (connection, raw) = FunctionsSql.Raw(db, transaction);
-            if (!await projects.HoldAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false))
+            await using var transaction = await q.Db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var (connection, raw) = FunctionsSql.Raw(q.Db, transaction);
+            if (!await q.Projects.HoldAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false))
             {
                 return ProjectErrors.ProjectNotFound.Problem($"The project {projectId} no longer exists.");
             }
@@ -215,30 +242,30 @@ internal static class BuildEndpoints
             }
 
             var runtime = FunctionRuntimes.Find(function.Runtime)!;
-            var build = new BuildRow(buildId, projectId, function.Id, runtime.Id, images.Reference(runtime), null, null, BuildStatus.Queued, null, null,
-                packed.FormatName, packed.Bytes, packed.Sha256, 0, 0, false, now, null, null);
+            var build = new BuildRow(buildId, projectId, function.Id, runtime.Id, q.Images.Reference(runtime), null, null, BuildStatus.Queued, null, null,
+                packed.FormatName, packed.Bytes, packed.Sha256, 0, 0, false, now, null, null, deploy, null);
             await using (var insert = FunctionsSql.Command("""
-                INSERT INTO functions.builds (id, project_id, function_id, runtime, base_image, status, source_format, source_bytes, source_sha256, created_at)
-                VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8, $9)
+                INSERT INTO functions.builds (id, project_id, function_id, runtime, base_image, status, source_format, source_bytes, source_sha256, created_at, deploy)
+                VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8, $9, $10)
                 """, connection, raw, FunctionsSql.Uuid(build.Id.Value), FunctionsSql.Uuid(projectId.Value), FunctionsSql.Uuid(function.Id.Value),
                 FunctionsSql.Text(build.Runtime), FunctionsSql.Text(build.BaseImage), FunctionsSql.Text(build.SourceFormat), FunctionsSql.Long(build.SourceBytes),
-                FunctionsSql.Text(build.SourceSha256), FunctionsSql.Time(now)))
+                FunctionsSql.Text(build.SourceSha256), FunctionsSql.Time(now), FunctionsSql.Bool(deploy)))
             {
                 await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await queue.EnqueueAsync(connection, raw, FunctionsJobs.RunBuild, new RunBuild(projectId, build.Id),
-                new EnqueueOptions { DedupeKey = $"functions.run_build:{build.Id}", OrganizationId = tenant.OrganizationId, ProjectId = projectId },
+            await q.Queue.EnqueueAsync(connection, raw, FunctionsJobs.RunBuild, new RunBuild(projectId, build.Id),
+                new EnqueueOptions { DedupeKey = $"functions.run_build:{build.Id}", OrganizationId = q.Tenant.OrganizationId, ProjectId = projectId },
                 cancellationToken).ConfigureAwait(false);
-            await BuildStore.WriteEventAsync(outbox, audit, connection, raw, FunctionBuildChanged.Created, tenant.OrganizationId, build, function.Name, null, now,
+            await BuildStore.WriteEventAsync(q.Outbox, q.Audit, connection, raw, FunctionBuildChanged.Created, q.Tenant.OrganizationId, build, function.Name, null, now,
                 cancellationToken).ConfigureAwait(false);
-            if (dryRun.Active)
+            if (q.DryRun.Active)
             {
-                dryRun.RecordFile(sources.PathOf(projectId, build.Id), "create");
+                q.DryRun.RecordFile(q.Sources.PathOf(projectId, build.Id), "create");
             }
             else
             {
-                sources.Place(tempPath, projectId, build.Id);
+                q.Sources.Place(tempPath, projectId, build.Id);
                 placed = true;
             }
 
@@ -250,7 +277,7 @@ internal static class BuildEndpoints
             {
                 if (placed)
                 {
-                    sources.Delete(projectId, build.Id);
+                    q.Sources.Delete(projectId, build.Id);
                 }
 
                 throw;
@@ -612,7 +639,15 @@ internal static class BuildEndpoints
             return FunctionsErrors.BuildActive.Problem($"The build {row.Id} is still {row.Status}. Cancel it first.");
         }
 
-        await using (var delete = FunctionsSql.Command("DELETE FROM functions.builds WHERE id = $1", connection, raw, FunctionsSql.Uuid(row.Id.Value)))
+        if (row.DeploymentId is { } deployment)
+        {
+            return FunctionsErrors.BuildDeployed.Problem($"The build {row.Id} has the deployment {deployment}.",
+                $"Delete the deployment {deployment} instead: that deletes its build too. An active deployment must be replaced first.");
+        }
+
+        await using (var delete = FunctionsSql.Command("""
+            DELETE FROM functions.builds b WHERE b.id = $1 AND NOT EXISTS (SELECT 1 FROM functions.deployments d WHERE d.build_id = b.id)
+            """, connection, raw, FunctionsSql.Uuid(row.Id.Value)))
         {
             await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -655,3 +690,17 @@ internal static class BuildEndpoints
         return row is null ? (function, null, BuildNotFound(build)) : (function, row, null);
     }
 }
+
+/// <summary>The services <see cref="BuildEndpoints.QueueBuildAsync"/> writes through.</summary>
+internal sealed record BuildQueue(
+    FunctionsDbContext Db,
+    ITenantContext Tenant,
+    IProjectDirectory Projects,
+    IOutboxWriter Outbox,
+    IAuditWriter Audit,
+    IJobQueue Queue,
+    IDryRunContext DryRun,
+    SourceFiles Sources,
+    RuntimeImages Images,
+    IOptions<FunctionsOptions> Options,
+    TimeProvider Time);

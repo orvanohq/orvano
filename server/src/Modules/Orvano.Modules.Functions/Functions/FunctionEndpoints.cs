@@ -38,13 +38,52 @@ internal sealed class CreateFunctionRequest
     /// <summary>A runtime ID from <c>GET /v1/function_runtimes</c>: node22, dart3 or dotnet10.</summary>
     [Required]
     public string? Runtime { get; init; }
+
+    /// <summary>How long one call may run, in milliseconds: 1000 up to the instance's highest (300000 by default). Default 15000.</summary>
+    public int? TimeoutMs { get; init; }
+
+    /// <summary>Memory per run container in MiB: 128 up to the instance's highest (1024 by default). Default 256.</summary>
+    public int? MemoryMb { get; init; }
+
+    /// <summary>How many run containers may serve calls at once: 1 up to the instance's highest (10 by default). Default 5.</summary>
+    public int? Concurrency { get; init; }
 }
 
-/// <summary>A change to a function: only its runtime can change. Images already built keep theirs.</summary>
+/// <summary>A change to a function's runtime or run limits. Its name never changes; images already built keep their runtime.</summary>
 internal sealed class UpdateFunctionRequest
 {
     /// <summary>The runtime the next build uses: node22, dart3 or dotnet10.</summary>
     public Optional<string?> Runtime { get; init; }
+
+    /// <summary>How long one call may run, in milliseconds: 1000 up to the instance's highest (300000 by default).</summary>
+    public Optional<int?> TimeoutMs { get; init; }
+
+    /// <summary>Memory per run container in MiB: 128 up to the instance's highest (1024 by default).</summary>
+    public Optional<int?> MemoryMb { get; init; }
+
+    /// <summary>How many run containers may serve calls at once: 1 up to the instance's highest (10 by default).</summary>
+    public Optional<int?> Concurrency { get; init; }
+}
+
+/// <summary>The run limit bounds (spec 0060, AC-1), from <c>Functions:Runs</c>.</summary>
+internal static class RunLimitRules
+{
+    /// <summary>Adds a field error for each given limit outside its bounds, or given as null.</summary>
+    public static void Check(RunOptions runs, bool timeoutGiven, int? timeoutMs, bool memoryGiven, int? memoryMb, bool concurrencyGiven, int? concurrency,
+        List<FieldError> errors)
+    {
+        Bound(errors, timeoutGiven, timeoutMs, "timeout_ms", RunOptions.MinTimeoutMs, runs.MaxTimeoutMs);
+        Bound(errors, memoryGiven, memoryMb, "memory_mb", RunOptions.MinMemoryMb, runs.MaxMemoryMb);
+        Bound(errors, concurrencyGiven, concurrency, "concurrency", 1, runs.MaxConcurrency);
+    }
+
+    private static void Bound(List<FieldError> errors, bool given, int? value, string field, int min, int max)
+    {
+        if (given && (value is null || value < min || value > max))
+        {
+            errors.Add(new FieldError("body", field, "out_of_range", $"{field} is from {min} to {max} on this instance."));
+        }
+    }
 }
 
 /// <summary>The <c>/v1/functions</c> endpoints (spec 0055, AC-5), all <c>management</c> in the caller's project.</summary>
@@ -55,7 +94,7 @@ internal static class FunctionEndpoints
         """;
 
     private const string CreateTool = """
-        Create a function in the project: name is 1 to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, unique in the project; runtime is node22 (a default export (request: Request) => Response), dart3 (a top level handle(HttpRequest request) in lib/main.dart) or dotnet10 (a public static class Function with public static Task<IResult> HandleAsync(HttpContext context)). It has no build yet: upload its folder with orvano functions build, then read the build's log with get_function_build_logs.
+        Create a function in the project: name is 1 to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, unique in the project; runtime is node22 (a default export (request: Request) => Response), dart3 (a top level handle(HttpRequest request) in lib/main.dart) or dotnet10 (a public static class Function with public static Task<IResult> HandleAsync(HttpContext context)). Optional limits: timeout_ms (1000 up to 300000, default 15000), memory_mb (128 up to 1024, default 256) and concurrency (1 up to 10, default 5); the instance may set lower maxima. It has no build yet: deploy it with deploy_function, then read the build's log with get_function_build_logs.
         """;
 
     public static void Map(RouteGroupBuilder functions)
@@ -64,7 +103,7 @@ internal static class FunctionEndpoints
             .RequiresRole(ApiRole.Developer)
             .AllowsAgents(ApiScopes.FunctionsWrite)
             .WithName("function.create")
-            .WithSummary("Create a function with a name and a runtime. It has no build until you upload its source.")
+            .WithSummary("Create a function with a name, a runtime and optional run limits. It has no build until you upload its source.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.NameTaken, FunctionsErrors.LimitReached,
                 AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed)
             .McpTool("create_function", "Create a function", CreateTool);
@@ -88,14 +127,14 @@ internal static class FunctionEndpoints
             .RequiresRole(ApiRole.Developer)
             .AllowsAgents(ApiScopes.FunctionsWrite)
             .WithName("function.update")
-            .WithSummary("Change a function's runtime. The next build uses it; images already built keep theirs. Its name never changes.")
+            .WithSummary("Change a function's runtime or run limits. The next build uses the runtime and the next call the limits; images already built keep their runtime. Its name never changes.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, AccessErrors.AgentApprovalRequired,
                 AccessErrors.CsrfFailed);
 
         functions.MapDelete("/{function}", DeleteAsync)
             .RequiresRole(ApiRole.Developer)
             .WithName("function.delete")
-            .WithSummary("Delete a function with every build, log and image it has. A running build stops.")
+            .WithSummary("Delete a function with every deployment, build, log and image it has. A running build stops.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, AccessErrors.CsrfFailed);
     }
 
@@ -125,6 +164,9 @@ internal static class FunctionEndpoints
             errors.Add(RuntimeError());
         }
 
+        var runs = options.Value.Runs;
+        RunLimitRules.Check(runs, request.TimeoutMs is not null, request.TimeoutMs, request.MemoryMb is not null, request.MemoryMb, request.Concurrency is not null,
+            request.Concurrency, errors);
         if (errors.Count > 0)
         {
             return PlatformErrors.ValidationFailed.Problem([.. errors]);
@@ -132,7 +174,9 @@ internal static class FunctionEndpoints
 
         var projectId = FunctionsSql.ProjectOf(tenant);
         var now = time.GetUtcNow();
-        var function = new FunctionRow(FunctionId.New(), projectId, request.Name!, request.Runtime!, now, now, null);
+        var limits = new RunLimits(request.TimeoutMs ?? Math.Min(RunOptions.DefaultTimeoutMs, runs.MaxTimeoutMs), request.MemoryMb ?? runs.DefaultMemoryMb,
+            request.Concurrency ?? runs.DefaultConcurrency);
+        var function = new FunctionRow(FunctionId.New(), projectId, request.Name!, request.Runtime!, now, now, null, limits, null);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = FunctionsSql.Raw(db, transaction);
         if (!await projects.HoldAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false))
@@ -155,9 +199,11 @@ internal static class FunctionEndpoints
             await using var savepoint = FunctionsSql.Command("SAVEPOINT function_insert", connection, raw);
             await savepoint.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             await using var insert = FunctionsSql.Command("""
-                INSERT INTO functions.functions (id, project_id, name, runtime, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)
+                INSERT INTO functions.functions (id, project_id, name, runtime, created_at, updated_at, timeout_ms, memory_mb, concurrency)
+                VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8)
                 """, connection, raw, FunctionsSql.Uuid(function.Id.Value), FunctionsSql.Uuid(projectId.Value), FunctionsSql.Text(function.Name),
-                FunctionsSql.Text(function.Runtime), FunctionsSql.Time(now));
+                FunctionsSql.Text(function.Runtime), FunctionsSql.Time(now), FunctionsSql.Int(limits.TimeoutMs), FunctionsSql.Int(limits.MemoryMb),
+                FunctionsSql.Int(limits.Concurrency));
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (FunctionsSql.IsUniqueViolation(exception, FunctionStore.NameIndex))
@@ -166,7 +212,7 @@ internal static class FunctionEndpoints
         }
 
         await outbox.WriteAsync(connection, raw, FunctionChanged.Created, tenant.OrganizationId, projectId, null,
-            new FunctionChanged(function.Id, function.Name, function.Runtime), now, cancellationToken).ConfigureAwait(false);
+            function.Changed(), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, raw, new AuditEntry(FunctionChanged.CreatedType, "function", function.Id.ToString(),
             AuditDiff.Of(null, function.Fields()), tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -219,12 +265,21 @@ internal static class FunctionEndpoints
         IOutboxWriter outbox,
         IAuditWriter audit,
         IdempotencyClaim idempotency,
+        IOptions<FunctionsOptions> options,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
+        var errors = new List<FieldError>();
         if (request.Runtime.HasValue && FunctionRuntimes.Find(request.Runtime.Value) is null)
         {
-            return PlatformErrors.ValidationFailed.Problem(RuntimeError());
+            errors.Add(RuntimeError());
+        }
+
+        RunLimitRules.Check(options.Value.Runs, request.TimeoutMs.HasValue, request.TimeoutMs.Value, request.MemoryMb.HasValue, request.MemoryMb.Value,
+            request.Concurrency.HasValue, request.Concurrency.Value, errors);
+        if (errors.Count > 0)
+        {
+            return PlatformErrors.ValidationFailed.Problem([.. errors]);
         }
 
         var projectId = FunctionsSql.ProjectOf(tenant);
@@ -237,7 +292,16 @@ internal static class FunctionEndpoints
             return NotFound(name);
         }
 
-        if (!request.Runtime.HasValue || request.Runtime.Value == function.Runtime)
+        var old = function.Limits;
+        var updated = function with
+        {
+            Runtime = request.Runtime.HasValue ? request.Runtime.Value! : function.Runtime,
+            Limits = new RunLimits(
+                request.TimeoutMs.HasValue ? request.TimeoutMs.Value!.Value : old.TimeoutMs,
+                request.MemoryMb.HasValue ? request.MemoryMb.Value!.Value : old.MemoryMb,
+                request.Concurrency.HasValue ? request.Concurrency.Value!.Value : old.Concurrency),
+        };
+        if (updated.Runtime == function.Runtime && updated.Limits == old)
         {
             // Nothing changes: no event, no audit row, and the answer is the function as it is.
             await idempotency.MarkCommittedAsync(connection, raw, cancellationToken).ConfigureAwait(false);
@@ -245,17 +309,22 @@ internal static class FunctionEndpoints
             return TypedResults.Ok(function.ToWire());
         }
 
-        var updated = function with { Runtime = request.Runtime.Value!, UpdatedAt = now };
-        await using (var update = FunctionsSql.Command("UPDATE functions.functions SET runtime = $2, updated_at = $3 WHERE id = $1", connection, raw,
-            FunctionsSql.Uuid(function.Id.Value), FunctionsSql.Text(updated.Runtime), FunctionsSql.Time(now)))
+        updated = updated with { UpdatedAt = now };
+        await using (var update = FunctionsSql.Command(
+            "UPDATE functions.functions SET runtime = $2, updated_at = $3, timeout_ms = $4, memory_mb = $5, concurrency = $6 WHERE id = $1", connection, raw,
+            FunctionsSql.Uuid(function.Id.Value), FunctionsSql.Text(updated.Runtime), FunctionsSql.Time(now), FunctionsSql.Int(updated.Limits.TimeoutMs),
+            FunctionsSql.Int(updated.Limits.MemoryMb), FunctionsSql.Int(updated.Limits.Concurrency)))
         {
             await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        var before = function.Fields().Skip(1).ToList();
+        var after = updated.Fields().Skip(1).ToList();
+        var changed = Enumerable.Range(0, before.Count).Where(i => !Equals(before[i].Value, after[i].Value)).ToList();
         await outbox.WriteAsync(connection, raw, FunctionChanged.Updated, tenant.OrganizationId, projectId, null,
-            new FunctionChanged(updated.Id, updated.Name, updated.Runtime), now, cancellationToken).ConfigureAwait(false);
+            updated.Changed(), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, raw, new AuditEntry(FunctionChanged.UpdatedType, "function", updated.Id.ToString(),
-            AuditDiff.Of([("runtime", function.Runtime)], [("runtime", updated.Runtime)]), tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+            AuditDiff.Of([.. changed.Select(i => before[i])], [.. changed.Select(i => after[i])]), tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(updated.ToWire());
     }
@@ -295,6 +364,13 @@ internal static class FunctionEndpoints
             }
         }
 
+        long deployments;
+        await using (var count = FunctionsSql.Command("SELECT count(*) FROM functions.deployments WHERE function_id = $1", connection, raw,
+            FunctionsSql.Uuid(function.Id.Value)))
+        {
+            deployments = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
+        }
+
         await using (var delete = FunctionsSql.Command("DELETE FROM functions.functions WHERE id = $1", connection, raw, FunctionsSql.Uuid(function.Id.Value)))
         {
             await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -309,9 +385,11 @@ internal static class FunctionEndpoints
 
         var active = builds.Count(b => b.Active);
         await outbox.WriteAsync(connection, raw, FunctionDeleted.Definition, tenant.OrganizationId, projectId, null,
-            new FunctionDeleted(function.Id, function.Name, function.Runtime, builds.Count, active), now, cancellationToken).ConfigureAwait(false);
+            new FunctionDeleted(function.Id, function.Name, function.Runtime, builds.Count, active, function.Limits.TimeoutMs, function.Limits.MemoryMb,
+                function.Limits.Concurrency, deployments), now, cancellationToken).ConfigureAwait(false);
         await audit.WriteAsync(connection, raw, new AuditEntry(FunctionDeleted.Type, "function", function.Id.ToString(),
-            AuditDiff.Of([.. function.Fields(), ("builds_deleted", (long)builds.Count), ("builds_active", (long)active)], null), tenant.OrganizationId, projectId, now),
+            AuditDiff.Of([.. function.Fields(), ("builds_deleted", (long)builds.Count), ("builds_active", (long)active), ("deployments_deleted", deployments)], null),
+            tenant.OrganizationId, projectId, now),
             cancellationToken).ConfigureAwait(false);
         if (dryRun.Active)
         {

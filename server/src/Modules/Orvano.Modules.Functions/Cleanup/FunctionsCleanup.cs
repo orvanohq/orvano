@@ -97,6 +97,12 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, Source
                 functions = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            // Spec 0060: the deployments went with their functions; the secrets are the project's own.
+            await using (var delete = FunctionsSql.Command("DELETE FROM functions.secrets WHERE project_id = $1", connection, transaction, FunctionsSql.Uuid(projectId.Value)))
+            {
+                await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -172,7 +178,7 @@ internal sealed partial class TrimJob(
                 {
                     while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                     {
-                        stale.Add((BuildStore.Read(reader), reader.GetString(19)));
+                        stale.Add((BuildStore.Read(reader), reader.GetString(BuildStore.ColumnCount)));
                     }
                 }
 

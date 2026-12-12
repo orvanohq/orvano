@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Wire.Errors;
 
@@ -13,7 +14,8 @@ public sealed record BufferedBodyFeature(ReadOnlyMemory<byte> Body);
 
 /// <summary>
 /// Stage 9: under <c>/v1</c>, for a request with a body and an endpoint with no size limit of its own, refuses a body
-/// over <c>Api:MaxJsonBodyBytes</c> with <c>request.too_large</c>, else reads the whole body into memory and puts
+/// over <c>Api:MaxJsonBodyBytes</c> (or the endpoint's <see cref="JsonBodyLimitMetadata"/>) with <c>request.too_large</c>
+/// (or the endpoint's own error), else reads the whole body into memory and puts
 /// that copy in <c>Request.Body</c>.
 /// </summary>
 internal sealed class JsonBodyMiddleware(RequestDelegate next, IOptions<ApiOptions> options)
@@ -29,17 +31,24 @@ internal sealed class JsonBodyMiddleware(RequestDelegate next, IOptions<ApiOptio
             return;
         }
 
-        var limit = options.Value.MaxJsonBodyBytes;
+        var own = context.GetEndpoint()?.Metadata.GetMetadata<JsonBodyLimitMetadata>();
+        var limit = own?.MaxBytes ?? options.Value.MaxJsonBodyBytes;
+        var tooLarge = own?.TooLarge ?? PlatformErrors.RequestTooLarge;
         if (request.ContentLength > limit)
         {
-            await TooLargeAsync(context, limit).ConfigureAwait(false);
+            await TooLargeAsync(context, tooLarge, limit).ConfigureAwait(false);
             return;
+        }
+
+        if (own is not null && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } server && server.MaxRequestBodySize < limit)
+        {
+            server.MaxRequestBodySize = limit;
         }
 
         var body = await ReadAsync(request.Body, limit, context.RequestAborted).ConfigureAwait(false);
         if (body is null)
         {
-            await TooLargeAsync(context, limit).ConfigureAwait(false);
+            await TooLargeAsync(context, tooLarge, limit).ConfigureAwait(false);
             return;
         }
 
@@ -74,6 +83,6 @@ internal sealed class JsonBodyMiddleware(RequestDelegate next, IOptions<ApiOptio
         return buffer.ToArray();
     }
 
-    private static Task TooLargeAsync(HttpContext context, long limit) =>
-        ProblemWriter.For(context).WriteAsync(context, PlatformErrors.RequestTooLarge, $"The body is over the limit of {limit} bytes.");
+    private static Task TooLargeAsync(HttpContext context, ErrorDefinition error, long limit) =>
+        ProblemWriter.For(context).WriteAsync(context, error, $"The body is over the limit of {limit} bytes.");
 }

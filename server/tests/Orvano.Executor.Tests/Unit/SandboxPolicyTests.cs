@@ -1,6 +1,7 @@
 using System.Net;
 using Orvano.Executor.Docker;
 using Orvano.Executor.Sandbox;
+using Orvano.Wire.Sandbox;
 
 namespace Orvano.Executor.Tests.Unit;
 
@@ -90,7 +91,7 @@ public sealed class SandboxPolicyTests
     [InlineData("orvano_sandbox_token")]
     public void A_function_cannot_set_a_reserved_variable(string name)
     {
-        Assert.True(SandboxPolicy.IsReservedEnv(name));
+        Assert.True(SandboxEnv.IsReserved(name));
         var policy = Policy();
         Assert.Throws<SandboxPolicyException>(() => policy.Container(Plan(SandboxKind.Run) with
         {

@@ -10,12 +10,20 @@ internal enum SourceFormat
 {
     Zip,
     TarGz,
+
+    /// <summary>Files sent as JSON to the inline deploy (spec 0060, AC-3); never sniffed from an upload.</summary>
+    Inline,
 }
 
 /// <summary>The checked source: its format, the stored tar's size and SHA-256, and how many entries it holds.</summary>
 internal sealed record PackedSource(SourceFormat Format, long Bytes, string Sha256, int Entries)
 {
-    public string FormatName => Format == SourceFormat.Zip ? "zip" : "tar_gz";
+    public string FormatName => Format switch
+    {
+        SourceFormat.Zip => "zip",
+        SourceFormat.TarGz => "tar_gz",
+        _ => "inline",
+    };
 }
 
 /// <summary>The caps one unpack runs under.</summary>
