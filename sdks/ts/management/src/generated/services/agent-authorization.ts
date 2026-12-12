@@ -22,7 +22,7 @@ export class AgentAuthorizationService {
   /**
    * Read the MCP client sign in waiting in this browser: which client asks, where it returns, and the scopes it asks for.
    *
-   * Errors: `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   get(options?: CallOptions): Promise<AgentAuthorizationRequest> {
     return this.#transport.request<AgentAuthorizationRequest>(
@@ -45,7 +45,7 @@ export class AgentAuthorizationService {
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   approve(
     body: ApproveAgentAuthorizationRequest,
@@ -71,7 +71,7 @@ export class AgentAuthorizationService {
   /**
    * Deny the MCP client sign in waiting in this browser. Answers where to send the browser.
    *
-   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deny(options?: WriteOptions): Promise<AgentAuthorizationDecision> {
     return this.#transport.request<AgentAuthorizationDecision>(
@@ -103,7 +103,7 @@ export class AgentAuthorizationDryRun {
    *
    * Needs the role developer.
    * Shows a secret once. Do not log or store the answer.
-   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.limit_reached`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   approve(
     body: ApproveAgentAuthorizationRequest,
@@ -129,7 +129,7 @@ export class AgentAuthorizationDryRun {
   /**
    * Deny the MCP client sign in waiting in this browser. Answers where to send the browser.
    *
-   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
+   * Errors: `agent_authorization.decided`, `agent_authorization.not_found`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`.
    */
   deny(options?: CallOptions): Promise<DryRunResult<AgentAuthorizationDecision>> {
     return this.#transport.request<DryRunResult<AgentAuthorizationDecision>>(
