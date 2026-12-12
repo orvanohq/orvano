@@ -18,7 +18,7 @@ namespace Orvano.Modules.Email.AccountEmails;
 
 /// <summary>One account email the instance queued, and what became of it. Holds no link, token or body.</summary>
 /// <param name="Id">The email's ID.</param>
-/// <param name="Kind"><c>invitation</c> or <c>password_reset</c>.</param>
+/// <param name="Kind"><c>invitation</c>, <c>password_reset</c> or <c>webhook_disabled</c>.</param>
 /// <param name="To">The recipient.</param>
 /// <param name="AccountId">The console account a password reset was for, or <see langword="null"/>.</param>
 /// <param name="InvitationId">The invitation an invite email was for, or <see langword="null"/>.</param>
@@ -71,7 +71,7 @@ internal static class AccountMessageEndpoints
 
         if (kind is not null && !AccountEmailKinds.All.Contains(kind))
         {
-            errors.Add(new FieldError("query", "kind", "invalid", "kind is invitation or password_reset."));
+            errors.Add(new FieldError("query", "kind", "invalid", "kind is invitation, password_reset or webhook_disabled."));
         }
 
         if (errors.Count > 0)

@@ -78,7 +78,7 @@ public sealed class WebhookSecurityTests(PostgresFixture postgres) : IClassFixtu
 
     // covers: AC-12 (connect_failed), AC-15 (headers capped at 64 KiB: a flood is a failure, never a success)
     [Fact]
-    public async Task A_closed_port_and_a_header_flood_end_the_message_failed()
+    public async Task A_closed_port_and_a_header_flood_leave_the_message_retrying()
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel);
         await using var _h = host;
@@ -93,7 +93,7 @@ public sealed class WebhookSecurityTests(PostgresFixture postgres) : IClassFixtu
         var dead = (await client.CreateWebhookAsync(admin, project, $"http://127.0.0.1:{port}/hook", Posts)).GetProperty("id").GetString()!;
         await client.InsertAsync(key, project, "posts", new { title = "nobody home" });
         await host.DeliverWebhooksAsync(owner);
-        Assert.Equal(["failed connect_failed -"], await MessagesAsync(owner, project));
+        Assert.Equal(["retrying connect_failed -"], await MessagesAsync(owner, project));
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(InProject(HttpMethod.Delete, $"/v1/webhooks/{dead}", admin, project), Cancel)).StatusCode);
 
         await using var receiver = new WebhookReceiver();
@@ -103,7 +103,7 @@ public sealed class WebhookSecurityTests(PostgresFixture postgres) : IClassFixtu
         await host.DeliverWebhooksAsync(owner);
 
         Assert.Single(receiver.Requests);
-        Assert.Equal(["failed http_status -"], await MessagesAsync(owner, project));
+        Assert.Equal(["retrying http_status -"], await MessagesAsync(owner, project));
     }
 
     // covers: AC-9 (the consumer is safe to repeat: one message per endpoint and event), AC-12 (a job run again sends the same webhook-id and body)

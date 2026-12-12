@@ -222,6 +222,7 @@ internal static class WebhookEndpoints
         IdempotencyClaim idempotency,
         ChangeCommitter committer,
         WebhookGuard guard,
+        WebhooksMetrics metrics,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -340,7 +341,23 @@ internal static class WebhookEndpoints
         }
 
         after = after with { UpdatedAt = now };
+        if ((after.Enabled && !before.Enabled) || after.Url != before.Url)
+        {
+            // Spec 0058, AC-15: turning it on or pointing it elsewhere starts its health afresh.
+            after = after with { DisabledReason = null, DisabledAt = null, DisabledNotifiedAt = null, FailingSince = null, HealthResetAt = now };
+        }
+
         await WebhookStore.UpdateAsync(connection, transaction, after, cancellationToken).ConfigureAwait(false);
+        if (before.Enabled && !after.Enabled)
+        {
+            // AC-15: turned off by a member, its open messages that are not tests and have no try in flight end canceled.
+            var canceled = await MessageStore.CancelOpenAsync(connection, transaction, projectId, webhookId, now, cancellationToken).ConfigureAwait(false);
+            for (var i = 0; i < canceled; i++)
+            {
+                metrics.Finished(DeliveryOutcome.Canceled);
+            }
+        }
+
         var oldFields = before.AuditFields().Where(f => changed.Contains(f.Name)).ToList();
         var newFields = after.AuditFields().Where(f => changed.Contains(f.Name)).ToList();
         await outbox.WriteAsync(connection, transaction, WebhookUpdated.Definition, tenant.OrganizationId, projectId, null,

@@ -17,7 +17,12 @@ internal sealed record StoredWebhook(
     DateTimeOffset? PreviousSecretExpiresAt,
     DateTimeOffset? SecretRotatedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    string? DisabledReason = null,
+    DateTimeOffset? DisabledAt = null,
+    DateTimeOffset? DisabledNotifiedAt = null,
+    DateTimeOffset? FailingSince = null,
+    DateTimeOffset? HealthResetAt = null)
 {
     /// <summary>The fields an audit diff names (never a secret); the URL with its query redacted.</summary>
     public IReadOnlyList<(string Name, object? Value)> AuditFields() =>
@@ -28,17 +33,25 @@ internal sealed record StoredWebhook(
         PreviousSecret is not null && PreviousSecretExpiresAt is { } until && until > now ? until : null;
 }
 
-/// <summary>The newest message of an endpoint, for <c>last_delivery</c>.</summary>
-internal sealed record StoredDelivery(WebhookMessageId Id, string EventType, string Status, int? ResponseStatus, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+/// <summary>The newest message of an endpoint, tests included, for <c>last_delivery</c>.</summary>
+internal sealed record StoredDelivery(
+    WebhookMessageId Id, string EventType, string Status, int? ResponseStatus, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt,
+    int AttemptCount, DateTimeOffset? NextAttemptAt);
 
 /// <summary>Reads and writes <c>webhooks.endpoints</c> in the caller's transaction, behind the project wall.</summary>
 internal static class WebhookStore
 {
-    private const string Columns = "e.id, e.project_id, e.url, e.events, e.description, e.enabled, e.secret, e.previous_secret, e.previous_secret_expires_at, e.secret_rotated_at, e.created_at, e.updated_at";
+    private const string Columns = "e.id, e.project_id, e.url, e.events, e.description, e.enabled, e.secret, e.previous_secret, e.previous_secret_expires_at, e.secret_rotated_at, e.created_at, e.updated_at, "
+        + "e.disabled_reason, e.disabled_at, e.disabled_notified_at, e.failing_since, e.health_reset_at";
+
+    private const string DeliveryColumns = "d.id, d.event_type, d.status, d.response_status, d.error, d.created_at, d.completed_at, d.attempt_count, d.next_attempt_at";
+
+    /// <summary>The column index of the first <c>last_delivery</c> column.</summary>
+    private const int DeliveryAt = 17;
 
     private const string LastDelivery = """
         LEFT JOIN LATERAL (
-            SELECT m.id, m.event_type, m.status, m.response_status, m.error, m.created_at, m.completed_at
+            SELECT m.id, m.event_type, m.status, m.response_status, m.error, m.created_at, m.completed_at, m.attempt_count, m.next_attempt_at
             FROM webhooks.messages m WHERE m.endpoint_id = e.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1
         ) d ON true
         """;
@@ -53,8 +66,8 @@ internal static class WebhookStore
     public static async Task InsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, StoredWebhook webhook, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
-            INSERT INTO webhooks.endpoints (id, project_id, url, events, description, enabled, secret, previous_secret, previous_secret_expires_at, secret_rotated_at, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, NULL, NULL, $8, $8)
+            INSERT INTO webhooks.endpoints (id, project_id, url, events, description, enabled, secret, previous_secret, previous_secret_expires_at, secret_rotated_at, created_at, updated_at, health_reset_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, NULL, NULL, $8, $8, $8)
             """, connection, transaction);
         command.Parameters.Add(WebhooksSql.Uuid(webhook.Id.Value));
         command.Parameters.Add(WebhooksSql.Uuid(webhook.ProjectId.Value));
@@ -72,7 +85,7 @@ internal static class WebhookStore
         NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, (DateTimeOffset At, Guid Id)? before, int limit, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand($"""
-            SELECT {Columns}, d.id, d.event_type, d.status, d.response_status, d.error, d.created_at, d.completed_at
+            SELECT {Columns}, {DeliveryColumns}
             FROM webhooks.endpoints e
             {LastDelivery}
             WHERE e.project_id = $1 AND ($2::timestamptz IS NULL OR (e.created_at, e.id) < ($2, $3))
@@ -87,7 +100,7 @@ internal static class WebhookStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            rows.Add((Read(reader), ReadDelivery(reader, 12)));
+            rows.Add((Read(reader), ReadDelivery(reader, DeliveryAt)));
         }
 
         return rows;
@@ -98,7 +111,7 @@ internal static class WebhookStore
         NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, WebhookId id, bool forUpdate, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand($"""
-            SELECT {Columns}, d.id, d.event_type, d.status, d.response_status, d.error, d.created_at, d.completed_at
+            SELECT {Columns}, {DeliveryColumns}
             FROM webhooks.endpoints e
             {LastDelivery}
             WHERE e.project_id = $1 AND e.id = $2
@@ -107,16 +120,17 @@ internal static class WebhookStore
         command.Parameters.Add(WebhooksSql.Uuid(projectId.Value));
         command.Parameters.Add(WebhooksSql.Uuid(id.Value));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? (Read(reader), ReadDelivery(reader, 12)) : null;
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? (Read(reader), ReadDelivery(reader, DeliveryAt)) : null;
     }
 
-    /// <summary>Writes the fields a change may touch.</summary>
+    /// <summary>Writes the fields a change may touch: never the lease, which only the lane writes.</summary>
     public static async Task UpdateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, StoredWebhook webhook, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
             UPDATE webhooks.endpoints
             SET url = $3, events = $4, description = $5, enabled = $6, secret = $7, previous_secret = $8,
-                previous_secret_expires_at = $9, secret_rotated_at = $10, updated_at = $11
+                previous_secret_expires_at = $9, secret_rotated_at = $10, updated_at = $11, disabled_reason = $12, disabled_at = $13,
+                disabled_notified_at = $14, failing_since = $15, health_reset_at = $16
             WHERE project_id = $1 AND id = $2
             """, connection, transaction);
         command.Parameters.Add(WebhooksSql.Uuid(webhook.ProjectId.Value));
@@ -130,6 +144,11 @@ internal static class WebhookStore
         command.Parameters.Add(WebhooksSql.NullableTime(webhook.PreviousSecretExpiresAt));
         command.Parameters.Add(WebhooksSql.NullableTime(webhook.SecretRotatedAt));
         command.Parameters.Add(WebhooksSql.Time(webhook.UpdatedAt));
+        command.Parameters.Add(WebhooksSql.Text(webhook.DisabledReason));
+        command.Parameters.Add(WebhooksSql.NullableTime(webhook.DisabledAt));
+        command.Parameters.Add(WebhooksSql.NullableTime(webhook.DisabledNotifiedAt));
+        command.Parameters.Add(WebhooksSql.NullableTime(webhook.FailingSince));
+        command.Parameters.Add(WebhooksSql.Time(webhook.HealthResetAt ?? webhook.CreatedAt));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -142,13 +161,13 @@ internal static class WebhookStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Every enabled endpoint of the project, with its <c>pending</c> message count, for the consumer.</summary>
+    /// <summary>Every enabled endpoint of the project, with its open message count, for the consumer.</summary>
     public static async Task<IReadOnlyList<(StoredWebhook Webhook, int Pending)>> ListEnabledAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand($"""
             SELECT {Columns},
-                (SELECT count(*)::int FROM webhooks.messages m WHERE m.endpoint_id = e.id AND m.status = 'pending')
+                (SELECT count(*)::int FROM webhooks.messages m WHERE m.endpoint_id = e.id AND m.status IN ('pending', 'retrying'))
             FROM webhooks.endpoints e
             WHERE e.project_id = $1 AND e.enabled
             ORDER BY e.created_at, e.id
@@ -158,7 +177,7 @@ internal static class WebhookStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            rows.Add((Read(reader), reader.GetInt32(12)));
+            rows.Add((Read(reader), reader.GetInt32(DeliveryAt)));
         }
 
         return rows;
@@ -184,7 +203,12 @@ internal static class WebhookStore
         WebhooksSql.NullableTime(reader, 8),
         WebhooksSql.NullableTime(reader, 9),
         WebhooksSql.Timestamp(reader, 10),
-        WebhooksSql.Timestamp(reader, 11));
+        WebhooksSql.Timestamp(reader, 11),
+        WebhooksSql.NullableString(reader, 12),
+        WebhooksSql.NullableTime(reader, 13),
+        WebhooksSql.NullableTime(reader, 14),
+        WebhooksSql.NullableTime(reader, 15),
+        WebhooksSql.Timestamp(reader, 16));
 
     private static StoredDelivery? ReadDelivery(NpgsqlDataReader reader, int at) => reader.IsDBNull(at)
         ? null
@@ -195,5 +219,7 @@ internal static class WebhookStore
             WebhooksSql.NullableInt(reader, at + 3),
             WebhooksSql.NullableString(reader, at + 4),
             WebhooksSql.Timestamp(reader, at + 5),
-            WebhooksSql.NullableTime(reader, at + 6));
+            WebhooksSql.NullableTime(reader, at + 6),
+            reader.GetInt32(at + 7),
+            WebhooksSql.NullableTime(reader, at + 8));
 }

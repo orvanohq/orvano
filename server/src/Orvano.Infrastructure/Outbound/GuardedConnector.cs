@@ -27,6 +27,7 @@ public sealed class GuardedConnector(OutboundAddressRule rule, IOutboundDns dns)
             try
             {
                 await socket.ConnectAsync(new IPEndPoint(address, endpoint.Port), cancellationToken).ConfigureAwait(false);
+                context.InitialRequestMessage.Options.Set(OutboundConnection.Address, address);
                 return new NetworkStream(socket, ownsSocket: true);
             }
             catch (SocketException exception)

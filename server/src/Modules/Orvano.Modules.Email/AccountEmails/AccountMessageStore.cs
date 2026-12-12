@@ -11,13 +11,15 @@ internal static class AccountEmailKinds
 {
     public const string Invitation = "invitation";
     public const string PasswordReset = "password_reset";
+    public const string WebhookDisabled = "webhook_disabled";
 
-    public static readonly IReadOnlyList<string> All = [Invitation, PasswordReset];
+    public static readonly IReadOnlyList<string> All = [Invitation, PasswordReset, WebhookDisabled];
 
     public static string ToName(this Contracts.AccountEmailKind kind) => kind switch
     {
         Contracts.AccountEmailKind.Invitation => Invitation,
         Contracts.AccountEmailKind.PasswordReset => PasswordReset,
+        Contracts.AccountEmailKind.WebhookDisabled => WebhookDisabled,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not an account email kind."),
     };
 
@@ -30,6 +32,9 @@ internal static class AccountEmailKinds
                 return true;
             case PasswordReset:
                 kind = Contracts.AccountEmailKind.PasswordReset;
+                return true;
+            case WebhookDisabled:
+                kind = Contracts.AccountEmailKind.WebhookDisabled;
                 return true;
             default:
                 kind = default;

@@ -23,6 +23,96 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Orvano.Modules.Webhooks.Persistence.AttemptRow", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("RequestHeaders")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("request_headers");
+
+                    b.Property<string>("RequestUrl")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("request_url");
+
+                    b.Property<string>("ResponseBody")
+                        .HasColumnType("text")
+                        .HasColumnName("response_body");
+
+                    b.Property<string>("ResponseHeaders")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("response_headers");
+
+                    b.Property<int?>("ResponseStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("response_status");
+
+                    b.Property<bool>("ResponseTruncated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("response_truncated");
+
+                    b.Property<bool>("ResponseWithheld")
+                        .HasColumnType("boolean")
+                        .HasColumnName("response_withheld");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("MessageId", "Number")
+                        .HasName("pk_attempts");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_attempts_project_id");
+
+                    b.ToTable("attempts", "webhooks", t =>
+                        {
+                            t.HasCheckConstraint("ck_attempts_error", "error IS NULL OR error IN ('address_not_allowed', 'dns_failed', 'connect_failed', 'tls_failed', 'timeout', 'redirect', 'http_status', 'secret_unavailable')");
+
+                            t.HasCheckConstraint("ck_attempts_number", "number BETWEEN 1 AND 20");
+
+                            t.HasCheckConstraint("ck_attempts_response_body", "response_body IS NULL OR char_length(response_body) <= 4096");
+
+                            t.HasCheckConstraint("ck_attempts_response_status", "response_status IS NULL OR response_status BETWEEN 100 AND 999");
+
+                            t.HasCheckConstraint("ck_attempts_status", "status IN ('succeeded', 'failed')");
+
+                            t.HasCheckConstraint("ck_attempts_trigger", "trigger IN ('first', 'retry', 'replay')");
+
+                            t.HasCheckConstraint("ck_attempts_withheld", "NOT response_withheld OR (response_headers IS NULL AND response_body IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Webhooks.Persistence.EndpointRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -37,6 +127,26 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
+                    b.Property<DateTimeOffset?>("DisabledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("disabled_at");
+
+                    b.Property<DateTimeOffset?>("DisabledNotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("disabled_notified_at");
+
+                    b.Property<string>("DisabledReason")
+                        .HasColumnType("text")
+                        .HasColumnName("disabled_reason");
+
+                    b.Property<Guid?>("DispatchToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dispatch_token");
+
+                    b.Property<DateTimeOffset?>("DispatchUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dispatch_until");
+
                     b.Property<bool>("Enabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -47,6 +157,14 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("events");
+
+                    b.Property<DateTimeOffset?>("FailingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failing_since");
+
+                    b.Property<DateTimeOffset>("HealthResetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("health_reset_at");
 
                     b.Property<byte[]>("PreviousSecret")
                         .HasColumnType("bytea")
@@ -89,6 +207,10 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_endpoints_description", "description IS NULL OR char_length(description) BETWEEN 1 AND 200");
 
+                            t.HasCheckConstraint("ck_endpoints_disabled_reason", "disabled_reason IS NULL OR (disabled_reason = 'failing' AND NOT enabled AND disabled_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_endpoints_dispatch", "(dispatch_until IS NULL) = (dispatch_token IS NULL)");
+
                             t.HasCheckConstraint("ck_endpoints_events", "cardinality(events) BETWEEN 1 AND 50");
 
                             t.HasCheckConstraint("ck_endpoints_previous_secret", "(previous_secret IS NULL) = (previous_secret_expires_at IS NULL)");
@@ -102,6 +224,12 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
 
                     b.Property<string>("Body")
                         .IsRequired()
@@ -137,6 +265,14 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("event_type");
 
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<string>("NextTrigger")
+                        .HasColumnType("text")
+                        .HasColumnName("next_trigger");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("project_id");
@@ -145,27 +281,42 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("response_status");
 
+                    b.Property<DateTimeOffset?>("SendingUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sending_until");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<bool>("Test")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("test");
+
                     b.HasKey("Id")
                         .HasName("pk_messages");
 
-                    b.HasIndex("CreatedAt")
-                        .HasDatabaseName("ix_messages_created_at");
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_messages_completed_at")
+                        .HasFilter("status IN ('succeeded', 'failed', 'canceled')");
 
                     b.HasIndex("ProjectId")
                         .HasDatabaseName("ix_messages_project_id");
 
                     b.HasIndex("EndpointId", "CreatedAt")
-                        .HasDatabaseName("ix_messages_pending")
-                        .HasFilter("status = 'pending'");
+                        .HasDatabaseName("ix_messages_tests")
+                        .HasFilter("test");
 
                     b.HasIndex("EndpointId", "EventId")
                         .IsUnique()
                         .HasDatabaseName("ux_messages_endpoint_id_event_id");
+
+                    b.HasIndex("EndpointId", "NextAttemptAt")
+                        .HasDatabaseName("ix_messages_open")
+                        .HasFilter("status IN ('pending', 'retrying')");
 
                     b.HasIndex("EndpointId", "CreatedAt", "Id")
                         .IsDescending(false, true, true)
@@ -173,14 +324,30 @@ namespace Orvano.Modules.Webhooks.Persistence.Migrations
 
                     b.ToTable("messages", "webhooks", t =>
                         {
+                            t.HasCheckConstraint("ck_messages_attempt_count", "attempt_count BETWEEN 0 AND 20");
+
                             t.HasCheckConstraint("ck_messages_error", "error IS NULL OR error IN ('address_not_allowed', 'dns_failed', 'connect_failed', 'tls_failed', 'timeout', 'redirect', 'http_status', 'secret_unavailable', 'endpoint_disabled', 'backlog', 'internal')");
 
-                            t.HasCheckConstraint("ck_messages_final", "(status = 'pending') = (completed_at IS NULL)");
+                            t.HasCheckConstraint("ck_messages_final", "(status IN ('pending', 'retrying')) = (completed_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_messages_next_trigger", "next_trigger IS NULL OR next_trigger IN ('first', 'retry', 'replay')");
+
+                            t.HasCheckConstraint("ck_messages_open", "(status IN ('pending', 'retrying')) = (next_attempt_at IS NOT NULL) AND (status IN ('pending', 'retrying')) = (next_trigger IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_messages_response_status", "response_status IS NULL OR response_status BETWEEN 100 AND 999");
 
-                            t.HasCheckConstraint("ck_messages_status", "status IN ('pending', 'succeeded', 'failed', 'canceled')");
+                            t.HasCheckConstraint("ck_messages_status", "status IN ('pending', 'retrying', 'succeeded', 'failed', 'canceled')");
                         });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Webhooks.Persistence.AttemptRow", b =>
+                {
+                    b.HasOne("Orvano.Modules.Webhooks.Persistence.MessageRow", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_attempts_messages_message_id");
                 });
 
             modelBuilder.Entity("Orvano.Modules.Webhooks.Persistence.MessageRow", b =>

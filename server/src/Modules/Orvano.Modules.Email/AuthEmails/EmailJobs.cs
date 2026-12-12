@@ -31,7 +31,7 @@ internal sealed record SealedVariables(string? Link, string? Code);
 /// reads nothing from Auth or Projects to render.
 /// </summary>
 /// <param name="EmailId">The email's ID, made by the seam; also the sealed value's context.</param>
-/// <param name="Kind">The wire name of the kind: <c>invitation</c> or <c>password_reset</c>.</param>
+/// <param name="Kind">The wire name of the kind: <c>invitation</c>, <c>password_reset</c> or <c>webhook_disabled</c>.</param>
 /// <param name="To">The recipient.</param>
 /// <param name="AccountId">The account a reset is for.</param>
 /// <param name="InvitationId">The invitation an invite is for.</param>
@@ -41,6 +41,7 @@ internal sealed record SealedVariables(string? Link, string? Code);
 /// <param name="RequestedAt">When the caller queued it; the row's <c>created_at</c>.</param>
 /// <param name="ExpiresAt">When the link stops working; retries stop then.</param>
 /// <param name="Sealed">The protected <c>{"link": …}</c>, base64.</param>
+/// <param name="Webhook">What a webhook notice names (spec 0058).</param>
 internal sealed record SendAccountEmailPayload(
     EmailId EmailId,
     string Kind,
@@ -52,7 +53,15 @@ internal sealed record SendAccountEmailPayload(
     string? Role,
     DateTimeOffset RequestedAt,
     DateTimeOffset ExpiresAt,
-    string Sealed);
+    string Sealed,
+    WebhookNoticePayload? Webhook = null);
+
+/// <summary>The values of a webhook notice (spec 0058, AC-14).</summary>
+/// <param name="ProjectName">The project's name.</param>
+/// <param name="Url">The URL with its query redacted.</param>
+/// <param name="FailingSince">Since when it failed.</param>
+/// <param name="LastError">The last error code, or null.</param>
+internal sealed record WebhookNoticePayload(string ProjectName, string Url, DateTimeOffset FailingSince, string? LastError);
 
 /// <summary>The link of one account email, before it is sealed and after it is opened.</summary>
 /// <param name="Link">The link.</param>

@@ -15,6 +15,15 @@ public interface IMembershipDirectory
     /// <param name="accountId">The account.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<AccountMembership?> FindByAccountAsync(AccountId accountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The first <paramref name="limit"/> admin accounts of an organization, by account ID, and how many it has in all
+    /// (spec 0058, AC-14).
+    /// </summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <param name="limit">The most accounts to answer, 1 or more.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    Task<(IReadOnlyList<AccountId> Accounts, int Total)> ListAdminAccountsAsync(OrganizationId organizationId, int limit, CancellationToken cancellationToken);
 }
 
 /// <summary>One account's place in one organization.</summary>

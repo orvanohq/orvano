@@ -582,6 +582,16 @@ public static class ContractCases
             ["webhook.delete"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Delete, $"/v1/webhooks/{id}", admin, project), ct),
             ["webhook.rotate_secret"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/webhooks/{id}/rotate_secret", admin, project,
                 new { grace_seconds = 600 }), ct),
+            // Spec 0058: the delivery log, replay, recover and test events.
+            ["webhook_message.list"] = async (c, ct) => await WebhookMessageCaseAsync(c, (admin, project, id, _) => ProjectTestSupport.InProject(HttpMethod.Get,
+                $"/v1/webhooks/{id}/messages?status=failed", admin, project), ct),
+            ["webhook_message.get"] = async (c, ct) => await WebhookMessageCaseAsync(c, (admin, project, id, message) => ProjectTestSupport.InProject(HttpMethod.Get,
+                $"/v1/webhooks/{id}/messages/{message}", admin, project), ct),
+            ["webhook_message.replay"] = async (c, ct) => await WebhookMessageCaseAsync(c, (admin, project, id, message) => ProjectTestSupport.InProject(HttpMethod.Post,
+                $"/v1/webhooks/{id}/messages/{message}/replay", admin, project), ct),
+            ["webhook.recover"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/webhooks/{id}/recover", admin, project,
+                new { since = "2026-01-01T00:00:00Z" }), ct),
+            ["webhook.send_test"] = async (c, ct) => await WebhookCaseAsync(c, (admin, project, id) => ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/webhooks/{id}/send_test", admin, project), ct),
             ["email_topic.list"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/email/topics", e.Admin, e.Project.Id), ct),
             ["email_topic.create"] = async (c, ct) => await EmailCaseAsync(c, e => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/email/topics", e.Admin, e.Project.Id,
                 new { key = "offers", name = "Offers", description = "Deals now and then." }), ct),
@@ -731,6 +741,20 @@ public static class ContractCases
         var created = await AuthTestSupport.JsonAsync(await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/webhooks", admin, project,
             new { url = "https://hooks.example.com/a", events = WebhookEvents }), ct), HttpStatusCode.Created, ct);
         return await c.Client.SendAsync(request(admin, project, created.GetProperty("id").GetString()!), ct);
+    }
+
+    /// <summary>A webhook on a closed loopback port with one test message that failed, then the call (spec 0058).</summary>
+    private static async Task<HttpResponseMessage> WebhookMessageCaseAsync(ContractCaseContext c, Func<TestSession, string, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Logged", ct);
+        var created = await AuthTestSupport.JsonAsync(await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, "/v1/webhooks", admin, project,
+            new { url = "http://127.0.0.1:9/hook", events = WebhookEvents }), ct), HttpStatusCode.Created, ct);
+        var id = created.GetProperty("id").GetString()!;
+        var test = await AuthTestSupport.JsonAsync(await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Post, $"/v1/webhooks/{id}/send_test", admin, project), ct),
+            HttpStatusCode.OK, ct);
+        await c.Factory.Jobs().RunJobsOnceAsync(ct);
+        return await c.Client.SendAsync(request(admin, project, id, test.GetProperty("id").GetString()!), ct);
     }
 
     private static async Task<HttpResponseMessage> RoomRuleCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct)

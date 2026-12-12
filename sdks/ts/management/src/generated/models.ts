@@ -830,6 +830,11 @@ export type RealtimeStats = {
   measured_at: string;
 };
 
+export type RecoverWebhookRequest = {
+  since: string | null;
+  until?: string | null;
+};
+
 export type ReplaceFileForm = {
   file: Blob;
 };
@@ -1260,6 +1265,25 @@ export type Webhook = {
   created_at: string;
   updated_at: string;
   last_delivery: WebhookDelivery | null;
+  disabled_reason: string | null;
+  failing_since: string | null;
+};
+
+export type WebhookAttempt = {
+  number: number;
+  trigger: string;
+  started_at: string;
+  duration_ms: number | null;
+  status: string;
+  response_status: number | null;
+  error: string | null;
+  request_method: string;
+  request_url: string;
+  request_headers: WebhookHeader[];
+  response_headers: WebhookHeader[] | null;
+  response_body: string | null;
+  response_truncated: boolean;
+  response_withheld: boolean;
 };
 
 export type WebhookDelivery = {
@@ -1270,6 +1294,8 @@ export type WebhookDelivery = {
   error: string | null;
   created_at: string;
   completed_at: string | null;
+  attempt_count: number;
+  next_attempt_at: string | null;
 };
 
 export type WebhookEventType = {
@@ -1283,9 +1309,53 @@ export type WebhookEventTypeList = {
   data: WebhookEventType[];
 };
 
+export type WebhookHeader = {
+  name: string;
+  value: string;
+};
+
 export type WebhookId = `whk_${string}`;
 
+export type WebhookMessage = {
+  id: WebhookMessageId;
+  webhook_id: WebhookId;
+  event_id: EventId;
+  event_type: string;
+  test: boolean;
+  status: string;
+  attempt_count: number;
+  next_attempt_at: string | null;
+  response_status: number | null;
+  error: string | null;
+  duration_ms: number | null;
+  created_at: string;
+  completed_at: string | null;
+};
+
+export type WebhookMessageDetail = {
+  id: WebhookMessageId;
+  webhook_id: WebhookId;
+  event_id: EventId;
+  event_type: string;
+  test: boolean;
+  status: string;
+  attempt_count: number;
+  next_attempt_at: string | null;
+  response_status: number | null;
+  error: string | null;
+  duration_ms: number | null;
+  created_at: string;
+  completed_at: string | null;
+  body: string;
+  attempts: WebhookAttempt[];
+};
+
 export type WebhookMessageId = `msg_${string}`;
+
+export type WebhookRecover = {
+  replayed: number;
+  skipped: number;
+};
 
 export type WebhookWithSecret = {
   id: WebhookId;
@@ -1298,5 +1368,7 @@ export type WebhookWithSecret = {
   created_at: string;
   updated_at: string;
   last_delivery: WebhookDelivery | null;
+  disabled_reason: string | null;
+  failing_since: string | null;
   secret: string | null;
 };
