@@ -1,6 +1,6 @@
 ---
 title: Webhooks
-description: Send a project's events to your own HTTPS endpoint, signed in the Standard Webhooks format, with an ID you can use to apply each one once.
+description: Send a project's events to your own HTTPS endpoint, signed in the Standard Webhooks format, retried for 24 hours, with a delivery log, replay and test events.
 ---
 
 import Sample from "@/components/Sample.astro";
@@ -25,7 +25,7 @@ Content-Type: application/json
 
 The answer is `201` with the webhook and its `secret` (`whsec_` and 32 random bytes in base64). No later read shows it again. `GET /v1/webhooks` lists them, `PATCH /v1/webhooks/{webhook_id}` changes the URL, events, description or `enabled`, and `DELETE` removes one with its messages. A project holds at most 20 webhooks by default.
 
-From the CLI, `orvano webhooks list` shows them with each one's last delivery.
+From the CLI, `orvano webhooks list` shows them with each one's last delivery, `orvano webhooks messages <webhook_id>` lists an endpoint's newest messages (`--status failed` to filter), `orvano webhooks replay <webhook_id> <message_id>` sends one again and `orvano webhooks test <webhook_id>` sends a test event.
 
 ## Patterns
 
@@ -78,7 +78,72 @@ Check the signature on the raw body before you parse it, and refuse a timestamp 
 
 ## Apply each message once
 
-Delivery is at least once: after a crash or a lost lease the same message can arrive again, with the same `webhook-id` and the same bytes. Store the IDs you have handled and skip a repeat. Answer with any `2xx` status within 10 seconds; anything else, a redirect or a timeout marks the message failed. Orvano never follows a redirect.
+Delivery is at least once: a retry, a replay, or a crash at the wrong moment sends the same message again, with the same `webhook-id` and the same bytes (only `webhook-timestamp` and the signature are new). Store the IDs you have handled and skip a repeat. Answer with any `2xx` status within 10 seconds. Orvano never follows a redirect.
+
+## Retries
+
+When a try fails because your server could not be reached, the name did not resolve, TLS failed, it timed out, or it answered outside `2xx` and `3xx`, the message waits and is tried again. The waits after each failed try are:
+
+| After try | Wait       |
+| --------- | ---------- |
+| 1         | 10 seconds |
+| 2         | 1 minute   |
+| 3         | 5 minutes  |
+| 4         | 30 minutes |
+| 5         | 2 hours    |
+| 6         | 6 hours    |
+| 7         | 15 hours   |
+
+Each wait varies by up to 10% either way, so many failed messages do not all come back at the same second, and no try happens more than 24 hours after the event. If try 8 fails too, the message ends `failed`. A redirect, an address Orvano will not call, and a secret it cannot read end the message `failed` at once, with no retry.
+
+Each endpoint gets one try at a time, oldest message first, so a slow endpoint never holds up another one and your server never sees two requests from one endpoint at once. Every try, the first, a retry, a replay or a test, looks the name up again and checks the address again before it connects.
+
+While a message waits, its `status` is `retrying` and `next_attempt_at` says when the next try is due.
+
+## The delivery log
+
+Orvano keeps every message and each of its tries for 7 days after the message ends. In the console, open **Webhooks**, then the deliveries of an endpoint: filter by status, and open a message to see the exact body sent and, for every try, when it ran, how long it took, the request and the answer.
+
+Over the API, `GET /v1/webhooks/{webhook_id}/messages` lists the newest first (`?status=failed` to filter), and `GET /v1/webhooks/{webhook_id}/messages/{message_id}` adds the `body` and the `attempts`. A viewer may read the log; an agent token needs `admin` to read a body, since a body holds rows past every table rule.
+
+The log never holds a secret or a usable signature:
+
+- the request's `webhook-signature` shows as `v1,[redacted]`, and a query in the URL as `?redacted`;
+- the answer keeps at most 50 headers and 8 KiB of them, with `set-cookie`, `authorization`, `www-authenticate` and the other credential headers shown as `[redacted]`, and the first 4 KiB of the body as text (`response_truncated` when more was cut);
+- any signature or secret your server echoes back is replaced with `[redacted]`;
+- when the address is reachable only because an operator allowed a private range, only the status code is kept (`response_withheld`), so an allowed range never becomes a way to read internal services.
+
+## Replay and recover
+
+A message that has ended, `succeeded`, `failed` or `canceled`, can be sent again: in the console choose **Replay** in its panel, or call `POST /v1/webhooks/{webhook_id}/messages/{message_id}/replay`. It goes once, now, to the endpoint's current URL, with the same `webhook-id` and body, so a receiver that already handled it can skip it. A message still being tried answers `409` `webhook_message.not_final`, and one message holds at most 20 tries.
+
+**Recover failed** sends every failed message made in a time again, oldest first: choose it in the console, or call `POST /v1/webhooks/{webhook_id}/recover` with `since` (and `until`, which is now when left out). It answers how many it `replayed`, and how many it `skipped` because the endpoint's queue was full (1,000 waiting messages, at most 1,000 per call). An endpoint that is off answers `409` `webhook.disabled`: turn it on first.
+
+This sample sends a test event, replays the failed messages and recovers the last hour, with an agent token over the API:
+
+<Sample file="typescript/replay-webhook.ts" />
+
+## Test events
+
+**Send test event** in the console, `POST /v1/webhooks/{webhook_id}/send_test` or `orvano webhooks test` sends a signed message of type `webhook.test` at once, with a new `msg_` and `evt_` ID:
+
+```json
+{
+  "id": "evt_01m9kmzp82fhvr7q1pqnq5p17x",
+  "type": "webhook.test",
+  "topic": "webhook.test",
+  "occurred_at": "2026-12-11T22:53:35.844300Z",
+  "data": { "webhook_id": "whk_01m9kmrjfqfgh8fwfsf42ebt11" }
+}
+```
+
+A test is tried once, never retried, also goes to an endpoint that is off, and never counts toward turning an endpoint off. Each endpoint takes 10 tests an hour; the eleventh answers `429` `webhook.test_limit_reached` with `Retry-After`.
+
+## When an endpoint keeps failing
+
+An endpoint whose messages have failed for 5 days without one success turns itself off when the next message ends `failed`. Its waiting messages are canceled (`endpoint_disabled`), its `enabled` becomes `false` with `disabled_reason: "failing"`, and every admin of the organization (the first 50) gets an email naming the project, the URL with its query hidden, since when it failed, the last error and a link to the endpoint in the console. The console shows a banner with **Turn on**.
+
+Turning it back on, or changing its URL, starts its health again: tries before that no longer count. Messages made while it was off are never sent; use recover for the ones that failed before. Tests and a missing secret never count toward turning it off.
 
 ## Rotate the secret
 
@@ -98,11 +163,8 @@ An operator sets these under `Webhooks:` (environment variables `Webhooks__<Name
 | `Timeout`                           | 10 seconds       | The whole request, connect to answer (1 to 30 seconds)                                                                                             |
 | `MaxBodyBytes`                      | 256 KiB          | Bodies above this are truncated (64 KiB to 1 MiB)                                                                                                  |
 | `RotationGrace`, `MaxRotationGrace` | 24 hours, 7 days | The old secret's grace after a rotation                                                                                                            |
-| `Messages:Retention`                | 7 days           | How long messages are kept (1 to 30 days)                                                                                                          |
+| `Messages:Retention`                | 7 days           | How long a message and its tries are kept after it ends (1 to 30 days)                                                                             |
 | `MaxPendingPerEndpoint`             | 1,000            | Messages waiting per endpoint; more fail as `backlog`                                                                                              |
+| `DisableAfter`                      | 5 days           | How long every message must fail before an endpoint turns itself off (1 to 30 days)                                                                |
 | `AllowHttp`                         | off              | Allows `http` URLs                                                                                                                                 |
 | `AllowPrivateRanges`                | empty            | Comma separated CIDR ranges a webhook may reach anyway, for receivers inside your network. In Compose, set `ORVANO_WEBHOOKS_ALLOW_PRIVATE_RANGES`. |
-
-## Coming next
-
-Each message gets one try today. Retries with backoff, a delivery log you can read, replay, a test event and turning off an endpoint that keeps failing come in a later release.

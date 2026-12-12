@@ -119,6 +119,10 @@ Rejected, with reasons:
 
 The design said `202` for replay, recover and the test send, since the work happens later in the lane. The SDK generator (spec 0015) allows no body on a `202`, and every one of these answers carries one (the reopened message, or the counts). So they answer `200` with the same body. Nothing else changes: the message is still sent later, and its `status` (`pending`) says so.
 
+### Build amendment: the docs sample calls the API with `fetch`
+
+AC-20 said the sample goes "through the management SDK". `@orvano/management` is private and never published (spec 0015), so a reader cannot install it. The sample `replay-webhook.ts` calls the same endpoints with `fetch` and an agent token holding `webhooks.read` and `webhooks.write`, as the other management samples do, and CI compiles it.
+
 ## References
 
 **Project sources**:
