@@ -405,4 +405,4 @@ Tracer Bullet: one thin thread first (a registered client signs in and calls `/m
 - [ ] A token revocation endpoint (RFC 7009) for clients that sign out; today the agent uses `DELETE /v1/agent_token`.
 - [ ] Refresh tokens, if people find signing in again too frequent; they must keep one agent token ID per grant.
 - [ ] Browser based MCP clients: CORS on `/mcp` (with `WWW-Authenticate` exposed) for origins an admin allows, if a web client needs to call Orvano directly.
-- [ ] `/sync`: the routes outside `/v1`, the named outbox exceptions, `HttpsGuard` in Infrastructure, `.RefusesCliLogin()`, `Ai:OAuth:*` in `server/AGENTS.md`, the consent page and the dev proxy in `console/AGENTS.md`.
+- [x] `/sync`: the routes outside `/v1`, the named outbox exceptions, `HttpsGuard` in Infrastructure, `.RefusesCliLogin()`, `Ai:OAuth:*` in `server/AGENTS.md`, the consent page and the dev proxy in `console/AGENTS.md`.

@@ -99,6 +99,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): the `/docs/cli/local-dev/` page and `samples/typescript/local-dev-inbox.ts` (it runs `orvano dev status --json` and reads Mailpit's API)
 - [0060 Function deployments and secrets](../docs/specs/0060-function-deployments-secrets/index.md): the `/docs/functions/deployments-and-secrets/` page and `samples/typescript/deploy-function.ts` (it calls the API with `fetch`, since `@orvano/management` is never published)
 - [0061 Approval queue](../docs/specs/0061-approval-queue/index.md): the `/docs/start/approvals/` page and `samples/typescript/approvals.ts` (an agent polling its approval with `fetch`)
+- [0063 OAuth sign in for agents](../docs/specs/0063-oauth-sign-in-for-agents/index.md): the `/docs/start/mcp-oauth/` page and `samples/typescript/mcp-oauth.ts` (discovery, registration and PKCE by hand with `fetch`, then the MCP SDK client)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
