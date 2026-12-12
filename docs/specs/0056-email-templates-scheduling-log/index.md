@@ -308,12 +308,12 @@ Constants: 30 days ahead, 50 variables, 10,000 characters a value, 100,000 chara
 ### Critical test scenarios
 
 - Templates (`EmailTemplateTests`): create, list, get, update, delete on both twins; key, size and name rules; 51 custom names; taken key; the cap under concurrency; `variables` and `topic_only`; events and audit rows, verifies **AC-1** to **AC-3**
-- Template test (`EmailTemplateTestSendTests`, Mailpit): arrives at the caller's address with sample values and `[name]`; project SMTP used; dry run sends nothing, verifies **AC-4**
+- Template test (`EmailTemplateTests`, Mailpit): arrives at the caller's address with sample values and `[name]`; project SMTP used; dry run sends nothing, verifies **AC-4**
 - Template sends (`TemplateSendTests`, Mailpit): a template send with variables arrives rendered; edit and delete after the send change nothing; missing, built in, oversized and NUL values; `topic_only` in a user send; both content sources; a value with `{{email}}` and `"><script>` arrives literally and encoded, verifies **AC-5** to **AC-8**
 - Scheduling (`ScheduledSendTests`, `PipelineTestHost` and a `ManualClock`): `send_at` bounds; status `scheduled` then `done`; the job runs only when due; the topic snapshot at `send_at`; cancel before, after (409) and twice; the limit by `send_at` both sides and its details; a topic that grew past the limit cancels at dispatch; give up from `send_at`, verifies **AC-9**, **AC-10**, **AC-12**, **AC-13**
-- Acting later (`SendDispatchTests`): a revoked key, a removed member and a demoted member cancel at dispatch with the event; an expired key and a rolled key still send; a send now with a revoked key cancels too; agents cancel but cannot send, verifies **AC-11**, **AC-13**
+- Acting later (`ScheduledSendTests`): a revoked key, a removed member and a demoted member cancel at dispatch with the event; an expired key and a rolled key still send; a send now with a revoked key cancels too; agents cancel but cannot send, verifies **AC-11**, **AC-13**
 - Log (`EmailLogTests`): `user_id` filter; `email.list_messages` without addresses; an SMTP error naming the address in any case is stored redacted, verifies **AC-14** to **AC-16**
-- Access (`RoleMatrixTests`, `ScopeCoverageTests`, contract cases, `EmailAccessTests`), verifies **AC-17**
+- Access (`RoleMatrixTests`, `ScopeCoverageTests`, contract cases, `EmailTemplateTests`), verifies **AC-17**
 - Cleanup and leaks (`EmailCleanupTests`, `ProjectWallTests`, `EmailLeakTests`), verifies **AC-18**, **AC-19**
 - Console (Playwright and axe, route mocks): the five tabs for a developer and a viewer; template dialog, editor, preview with variables, test, delete; compose with a template and variables, schedule and its confirm, cancel; the log with each filter and Load more, verifies **AC-20**
 - SDKs, docs, contract and smoke (`ReaderTests` counts, the docs build, `generate --check`, the smoke step), verifies **AC-21**
