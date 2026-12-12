@@ -75,7 +75,11 @@ type Values = z.infer<typeof schema>;
 
 const serverFields = { name: "name", scopes: "scopes" } as const;
 
-const noSubscribe = () => () => {};
+/** Follows the fragment, so a new `#error=` on an open page shows without a reload. */
+function subscribeToHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
 
 /**
  * `/console/authorize/` (spec 0063, AC-22). An `#error=` fragment from `/oauth/authorize` shows alone; otherwise the
@@ -84,7 +88,7 @@ const noSubscribe = () => () => {};
  */
 export function AgentConsent() {
   const error = useSyncExternalStore(
-    noSubscribe,
+    subscribeToHash,
     () => authorizeError() ?? "",
     () => null,
   );
@@ -257,7 +261,7 @@ function ClientDetails({ request }: { request: AgentAuthorizationRequest }) {
             </p>
             <p className="text-small text-ink-muted">
               Orvano cannot verify this name. The app registered{" "}
-              {formatAgo(request.client_created_at)}.
+              {inSentence(formatAgo(request.client_created_at))}.
             </p>
           </>
         )}
@@ -519,4 +523,9 @@ function DenyOnly({
       </Button>
     </div>
   );
+}
+
+/** "Just now" starts a sentence; inside one it reads "just now". */
+function inSentence(text: string) {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
