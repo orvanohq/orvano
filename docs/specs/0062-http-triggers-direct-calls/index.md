@@ -265,9 +265,9 @@ Tracer bullet: one `/fn` call with a context header and a captured log line thro
 
 - [ ] Feature 58: event and cron triggers run through `FunctionCalls` with triggers `event` and `cron`, and the run record's `trigger` check gains them
 - [ ] Feature 59: decide whether run logs move into the tenant log stream or are read from `functions.runs` (the run carries `request_id` for the join)
-- [ ] Feature 61: run history, run logs and the invoke panel in the console (a `management` invoke for members)
+- [ ] Feature 61: run history, run logs and the invoke panel in the console (the `management` twin `function.test_invoke` is built; the console calls it)
 - [ ] M8: functions on custom domains, where the answer rules can allow pages and cookies
 - [ ] Streaming answers and server sent events from functions
 - [ ] A per function scope list for the function key, if least privilege inside a project is asked for
 - [ ] Partition address keyed limits by project for sandbox requests without a key, if one organization's functions ever need isolating from each other
-- [ ] Cache a project's opened secrets only if AC-18's measurement says so (carried from spec 0060)
+- [ ] Cache a project's opened secrets (carried from spec 0060): AC-18 measured a median of 7.10 ms with 50 secrets (`verify.md`), above the 5 ms line, so this is now due

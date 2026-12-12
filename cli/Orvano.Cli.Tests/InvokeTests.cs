@@ -39,8 +39,8 @@ public sealed class InvokeTests : IDisposable
         Assert.Equal("""{"method":"PUT","path":"/a/b","query":"x=1","headers":{"X-One":"1, 2"},"body":"hi","body_encoding":"utf8"}""", sent.Body);
         Assert.Null(sent.Header("Idempotency-Key"));
         Assert.Equal(TestCli.ProjectId, sent.Header("Orvano-Project"));
-        Assert.Contains($"hello answered 201 in 12 ms (cold start). Run {RunId}.", _cli.Out, StringComparison.Ordinal);
-        Assert.Contains("made it", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains($"hello answered 201 in 12 ms (cold start). Run {RunId}.", _cli.Error, StringComparison.Ordinal);
+        Assert.Equal("made it", _cli.Out.TrimEnd());
     }
 
     [Fact]
@@ -69,9 +69,27 @@ public sealed class InvokeTests : IDisposable
         var body = JsonNode.Parse(_cli.Api.To(HttpMethod.Post, "/v1/functions/hello/test_invoke")[0].Body!)!;
         Assert.Equal(("AAH/", "base64"), (body["body"]!.GetValue<string>(), body["body_encoding"]!.GetValue<string>()));
         Assert.Equal([9, 8, 7], File.ReadAllBytes(Path.Combine(_cli.Work, "out.bin")));
-        Assert.Contains("Wrote the body to out.bin.", _cli.Out, StringComparison.Ordinal);
+        Assert.Contains("Wrote the body to out.bin.", _cli.Error, StringComparison.Ordinal);
+        Assert.Equal("", _cli.Out);
         Assert.Equal(2, await _cli.RunAsync("functions", "invoke", "hello", "-d", "a", "--data-file", "in.bin"));
         Assert.Equal(6, await _cli.RunAsync("functions", "invoke", "hello", "-H", "no colon"));
+    }
+
+    [Fact]
+    public async Task Invoke_sends_a_utf8_file_as_text_and_exits_1_when_the_function_answers_400_or_more()
+    {
+        _cli.SignIn();
+        _cli.Link();
+        File.WriteAllText(Path.Combine(_cli.Work, "in.json"), "{\"name\":\"Zoë\"}");
+        _cli.Api.On(HttpMethod.Post, "/v1/functions/hello/test_invoke", 200,
+            $$"""{"run_id":"{{RunId}}","status":404,"headers":{},"body":"nope","body_encoding":"utf8","duration_ms":3,"cold_start":false}""");
+
+        Assert.Equal(1, await _cli.RunAsync("functions", "invoke", "hello", "--data-file", "in.json"));
+
+        var body = JsonNode.Parse(_cli.Api.To(HttpMethod.Post, "/v1/functions/hello/test_invoke")[0].Body!)!;
+        Assert.Equal(("{\"name\":\"Zoë\"}", "utf8"), (body["body"]!.GetValue<string>(), body["body_encoding"]!.GetValue<string>()));
+        Assert.Equal("nope", _cli.Out.TrimEnd());
+        Assert.Contains("hello answered 404 in 3 ms.", _cli.Error, StringComparison.Ordinal);
     }
 
     [Fact]
