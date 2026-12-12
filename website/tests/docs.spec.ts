@@ -372,6 +372,7 @@ test.describe("AC-6: the docs home", () => {
   // spec 0054 adds Sending email and Email topics after Account emails; spec 0056 adds Email templates and Scheduling
   // and the log after them.
   // spec 0055 adds Functions, with Runtimes and builds, after Realtime.
+  // spec 0060 adds Deployments and secrets after Runtimes and builds.
   // spec 0057 adds Webhooks, with its one page, after Realtime.
   // spec 0059 adds Local dev stack between CLI quickstart and CLI reference.
   // spec 0061 adds Approvals after MCP server.
@@ -439,6 +440,7 @@ test.describe("AC-6: the docs home", () => {
       "Resume after reconnect",
       "Realtime in the console",
       "Runtimes and builds",
+      "Deployments and secrets",
       "Webhooks",
       "CLI quickstart",
       "Local dev stack",

@@ -6,6 +6,7 @@ using Orvano.Cli.Commands.Dev;
 using Orvano.Cli.Commands.Functions;
 using Orvano.Cli.Commands.Link;
 using Orvano.Cli.Commands.Realtime;
+using Orvano.Cli.Commands.Secrets;
 using Orvano.Cli.Commands.Types;
 using Orvano.Cli.Commands.Webhooks;
 using Orvano.Cli.Core;
@@ -37,6 +38,7 @@ internal static class Cli
         root.Add(WebhookCommands.Create(host));
         root.Add(DevCommands.Create(host));
         root.Add(FunctionCommands.Create(host));
+        root.Add(SecretCommands.Create(host));
         return root;
     }
 

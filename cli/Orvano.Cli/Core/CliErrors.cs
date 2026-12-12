@@ -233,6 +233,22 @@ internal static class CliErrors
             status == "canceled" ? "Run orvano functions build again to start a new one." : "Read the log above, fix the source and run orvano functions build again.",
             ExitCodes.Failed);
 
+    /// <summary>Spec 0060, AC-14: <c>functions deploy</c> ended without an active deployment of its build.</summary>
+    public static CliException DeployNotActive(string build, string? deployment) =>
+        new("cli.deploy_not_active",
+            deployment is null ? $"Build {build} succeeded but made no deployment." : $"Build {build} made the deployment {deployment}, but a newer one is active.",
+            deployment is null
+                ? "Read the log above: the function may hold the most deployments allowed. Delete old ones with orvano functions deployments delete."
+                : $"Activate it with orvano functions deployments activate <name> {deployment} if you want it live.",
+            ExitCodes.Failed);
+
+    /// <summary>Spec 0060, AC-14: <c>functions rollback</c> found nothing to roll back to.</summary>
+    public static CliException NothingToRollBack(string function, bool noneActive) =>
+        new("cli.nothing_to_roll_back",
+            noneActive ? $"{function} has no active deployment to roll back from." : $"{function} has no deployment older than the active one.",
+            "List its deployments with orvano functions deployments list " + function + ".",
+            ExitCodes.Failed);
+
     public static CliException Interrupted() =>
         new("cli.interrupted", "Stopped.", null, ExitCodes.Interrupted);
 

@@ -98,7 +98,10 @@ export default defineConfig({
         },
         {
           label: "Functions",
-          items: [{ slug: "docs/functions/runtimes-and-builds" }],
+          items: [
+            { slug: "docs/functions/runtimes-and-builds" },
+            { slug: "docs/functions/deployments-and-secrets" },
+          ],
         },
         {
           label: "Webhooks",

@@ -269,7 +269,78 @@ internal sealed record RoomRuleDeleteResult(
 // Spec 0055: functions and builds.
 internal sealed record LatestBuildBody(string Id, string Status, DateTimeOffset CreatedAt);
 
-internal sealed record FunctionBody(string Id, string Name, string Runtime, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, LatestBuildBody? LatestBuild);
+// Spec 0060: run limits and the active deployment.
+internal sealed record ActiveDeploymentBody(string Id, string BuildId, DateTimeOffset? ActivatedAt);
+
+internal sealed record FunctionBody(string Id, string Name, string Runtime, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, LatestBuildBody? LatestBuild,
+    int TimeoutMs = 0, int MemoryMb = 0, int Concurrency = 0, ActiveDeploymentBody? ActiveDeployment = null);
+
+internal sealed record UpdateFunctionRequest(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Runtime,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TimeoutMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MemoryMb,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Concurrency);
+
+internal sealed record DeploymentBody(string Id, string Function, string BuildId, string Runtime, string BaseImage, bool Active, DateTimeOffset CreatedAt,
+    DateTimeOffset? ActivatedAt);
+
+internal sealed record DeploymentPage(IReadOnlyList<DeploymentBody> Data, string? NextCursor);
+
+internal sealed record SecretBody(string Name, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+internal sealed record SecretPage(IReadOnlyList<SecretBody> Data, string? NextCursor);
+
+/// <summary>The one CLI body that holds a secret value; it is only ever sent, never printed.</summary>
+internal sealed record SetSecretRequest(string Name, string Value)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Name = ").Append(Name).Append(", Value = [redacted]");
+        return true;
+    }
+}
+
+internal sealed record FunctionUpdateResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    FunctionBody? Function);
+
+internal sealed record DeployResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    BuildBody? Build,
+    DeploymentBody? Deployment,
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string> Skipped,
+    long SourceBytes);
+
+internal sealed record DeploymentListResult(ProjectRef Project, string Function, IReadOnlyList<DeploymentBody> Data);
+
+internal sealed record DeploymentResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    DeploymentBody? Deployment);
+
+internal sealed record DeploymentDeleteResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    string Deployment,
+    bool Deleted);
+
+internal sealed record SecretSetResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    IReadOnlyList<SecretBody> Data);
+
+internal sealed record SecretListResult(ProjectRef Project, IReadOnlyList<SecretBody> Data);
+
+internal sealed record SecretUnsetResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Name,
+    bool Deleted);
 
 internal sealed record FunctionPage(IReadOnlyList<FunctionBody> Data, string? NextCursor);
 
@@ -292,7 +363,9 @@ internal sealed record BuildBody(
     DateTimeOffset CreatedAt,
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
-    long? DurationMs);
+    long? DurationMs,
+    bool Deploy = false,
+    string? DeploymentId = null);
 
 internal sealed record BuildPage(IReadOnlyList<BuildBody> Data, string? NextCursor);
 
@@ -489,6 +562,20 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(BuildListResult))]
 [JsonSerializable(typeof(BuildLogsResult))]
 [JsonSerializable(typeof(BuildCancelResult))]
+[JsonSerializable(typeof(UpdateFunctionRequest))]
+[JsonSerializable(typeof(DeploymentBody))]
+[JsonSerializable(typeof(DeploymentPage))]
+[JsonSerializable(typeof(SecretBody))]
+[JsonSerializable(typeof(SecretPage))]
+[JsonSerializable(typeof(SetSecretRequest))]
+[JsonSerializable(typeof(FunctionUpdateResult))]
+[JsonSerializable(typeof(DeployResult))]
+[JsonSerializable(typeof(DeploymentListResult))]
+[JsonSerializable(typeof(DeploymentResult))]
+[JsonSerializable(typeof(DeploymentDeleteResult))]
+[JsonSerializable(typeof(SecretSetResult))]
+[JsonSerializable(typeof(SecretListResult))]
+[JsonSerializable(typeof(SecretUnsetResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>

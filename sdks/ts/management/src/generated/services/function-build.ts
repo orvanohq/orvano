@@ -13,6 +13,12 @@ export type FunctionBuildListParams = {
   cursor?: string;
 };
 
+/** Query parameters of `function_build.create`. */
+export type FunctionBuildCreateParams = {
+  /** true to make a deployment of the build when it succeeds, active unless a newer build's deployment is; default false. */
+  deploy?: boolean;
+};
+
 /** Query parameters of `function_build.logs`. */
 export type FunctionBuildLogsParams = {
   /** Return lines after this sequence number (0 or more, default 0): pass the last answer's next_after. */
@@ -79,7 +85,7 @@ export class FunctionBuildService {
   }
 
   /**
-   * Upload a function's folder as a zip or a gzipped tar in a multipart/form-data part named source, and queue its build on the function's runtime.
+   * Upload a function's folder as a zip or a gzipped tar in a multipart/form-data part named source, and queue its build on the function's runtime. With deploy=true, a success makes a deployment.
    *
    * Needs the role developer.
    * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.limit_reached`, `function_build.source_invalid`, `function_build.source_too_large`, `project.mismatch`, `project.not_found`, `project.required`.
@@ -87,6 +93,7 @@ export class FunctionBuildService {
   create(
     functionValue: string,
     body: BuildSourceForm,
+    params: FunctionBuildCreateParams = {},
     options: WriteOptions & { project: ProjectId },
   ): Promise<FunctionBuild> {
     return this.#transport.request<FunctionBuild>(
@@ -94,6 +101,9 @@ export class FunctionBuildService {
         operation: "function_build.create",
         method: "POST",
         path: `/v1/functions/${encodeURIComponent(functionValue)}/builds`,
+        query: {
+          deploy: params.deploy,
+        },
         form: body,
         authenticated: true,
         projectScope: "required",
@@ -134,10 +144,10 @@ export class FunctionBuildService {
   }
 
   /**
-   * Delete a finished build with its log and image.
+   * Delete a finished build with its log and image. A build with a deployment is deleted only with its deployment.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.active`, `function_build.not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.active`, `function_build.deployed`, `function_build.not_found`, `project.not_found`, `project.required`.
    */
   delete(
     functionValue: string,
@@ -230,7 +240,7 @@ export class FunctionBuildDryRun {
   }
 
   /**
-   * Upload a function's folder as a zip or a gzipped tar in a multipart/form-data part named source, and queue its build on the function's runtime.
+   * Upload a function's folder as a zip or a gzipped tar in a multipart/form-data part named source, and queue its build on the function's runtime. With deploy=true, a success makes a deployment.
    *
    * Needs the role developer.
    * Errors: `agent.approval_required`, `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.limit_reached`, `function_build.source_invalid`, `function_build.source_too_large`, `project.mismatch`, `project.not_found`, `project.required`.
@@ -238,6 +248,7 @@ export class FunctionBuildDryRun {
   create(
     functionValue: string,
     body: BuildSourceForm,
+    params: FunctionBuildCreateParams = {},
     options: CallOptions & { project: ProjectId },
   ): Promise<DryRunResult<FunctionBuild>> {
     return this.#transport.request<DryRunResult<FunctionBuild>>(
@@ -245,6 +256,9 @@ export class FunctionBuildDryRun {
         operation: "function_build.create",
         method: "POST",
         path: `/v1/functions/${encodeURIComponent(functionValue)}/builds`,
+        query: {
+          deploy: params.deploy,
+        },
         form: body,
         authenticated: true,
         projectScope: "required",
@@ -258,10 +272,10 @@ export class FunctionBuildDryRun {
   }
 
   /**
-   * Delete a finished build with its log and image.
+   * Delete a finished build with its log and image. A build with a deployment is deleted only with its deployment.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.active`, `function_build.not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `function.not_found`, `function_build.active`, `function_build.deployed`, `function_build.not_found`, `project.not_found`, `project.required`.
    */
   delete(
     functionValue: string,

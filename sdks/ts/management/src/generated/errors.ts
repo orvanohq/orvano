@@ -197,6 +197,8 @@ export type OrvanoErrorCode =
   | "function.not_found"
   /** Build still running */
   | "function_build.active"
+  /** Build has a deployment */
+  | "function_build.deployed"
   /** Build already finished */
   | "function_build.finished"
   /** Too many builds waiting */
@@ -207,6 +209,16 @@ export type OrvanoErrorCode =
   | "function_build.source_invalid"
   /** Source too large */
   | "function_build.source_too_large"
+  /** Deployment is active */
+  | "function_deployment.active"
+  /** Build not succeeded */
+  | "function_deployment.build_not_succeeded"
+  /** Build already deployed */
+  | "function_deployment.exists"
+  /** Too many deployments */
+  | "function_deployment.limit_reached"
+  /** Deployment not found */
+  | "function_deployment.not_found"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */
@@ -349,6 +361,12 @@ export type OrvanoErrorCode =
   | "route.method_not_allowed"
   /** Route not found */
   | "route.not_found"
+  /** Too many secrets */
+  | "secret.limit_reached"
+  /** Secret name reserved */
+  | "secret.name_reserved"
+  /** Secret not found */
+  | "secret.not_found"
   /** Service unavailable */
   | "service.unavailable"
   /** Instance already set up */

@@ -42,6 +42,12 @@ export type AccountResetRequest = {
 
 export type AccountSessionId = `ses_${string}`;
 
+export type ActiveFunctionDeployment = {
+  id: DeploymentId;
+  build_id: BuildId;
+  activated_at: string | null;
+};
+
 export type AgentToken = {
   id: AgentTokenId;
   project_id: ProjectId;
@@ -361,9 +367,17 @@ export type CreateBucketRequest = {
   rules?: BucketRulesChange | null;
 };
 
+export type CreateDeploymentRequest = {
+  build: string | null;
+  activate?: boolean | null;
+};
+
 export type CreateFunctionRequest = {
   name: string | null;
   runtime: string | null;
+  timeout_ms?: number | null;
+  memory_mb?: number | null;
+  concurrency?: number | null;
 };
 
 export type CreateInvitationRequest = {
@@ -454,6 +468,19 @@ export type DbTypes = {
 export type DecideApprovalRequest = {
   note?: string | null;
 };
+
+export type DeployFile = {
+  path: string | null;
+  content: string | null;
+  encoding?: string | null;
+  executable?: boolean | null;
+};
+
+export type DeployRequest = {
+  files: DeployFile[] | null;
+};
+
+export type DeploymentId = `dpl_${string}`;
 
 export type DryRunEffects = {
   events: DryRunEvent[];
@@ -584,6 +611,8 @@ export type FunctionBuild = {
   started_at: string | null;
   finished_at: string | null;
   duration_ms: number | null;
+  deploy: boolean;
+  deployment_id: DeploymentId | null;
 };
 
 export type FunctionBuildFailure = {
@@ -614,6 +643,17 @@ export type FunctionBuildStatus =
   | "failed"
   | "canceled";
 
+export type FunctionDeployment = {
+  id: DeploymentId;
+  function: string;
+  build_id: BuildId;
+  runtime: string;
+  base_image: string;
+  active: boolean;
+  created_at: string;
+  activated_at: string | null;
+};
+
 export type FunctionId = `fnc_${string}`;
 
 export type FunctionInfo = {
@@ -623,6 +663,10 @@ export type FunctionInfo = {
   created_at: string;
   updated_at: string;
   latest_build: LatestFunctionBuild | null;
+  timeout_ms: number;
+  memory_mb: number;
+  concurrency: number;
+  active_deployment: ActiveFunctionDeployment | null;
 };
 
 export type FunctionRuntime = {
@@ -1032,6 +1076,12 @@ export type SchemaStats = {
   tables: TableStats[];
 };
 
+export type SecretInfo = {
+  name: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type SecretValue = string;
 
 export type SecurityLimits = {
@@ -1097,6 +1147,11 @@ export type SessionTimes = {
   last_seen_at: string;
   idle_expires_at: string;
   expires_at: string;
+};
+
+export type SetSecretRequest = {
+  name: string | null;
+  value: string | null;
 };
 
 export type SetupStatus = {
@@ -1261,6 +1316,9 @@ export type UpdateFileRequest = {
 
 export type UpdateFunctionRequest = {
   runtime?: string | null;
+  timeout_ms?: number | null;
+  memory_mb?: number | null;
+  concurrency?: number | null;
 };
 
 export type UpdateMemberRequest = {
