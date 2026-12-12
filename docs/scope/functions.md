@@ -43,15 +43,24 @@ Spec [0060](../specs/0060-function-deployments-secrets/index.md)
 - [x] Verify it: `/check verify function deployments & secrets`
 - [x] Test it: `/test function deployments & secrets` (Beta: secrets never in a log, event, audit row, idempotency record or build; executor enforced limits; activation and delete races)
 
-### 57. HTTP triggers & direct calls · needs a decision
+### 57. HTTP triggers & direct calls · in-progress · Beta
 Call a function over HTTP or from an SDK, with the context it needs.
 **Done when:** a function answers at `/fn/<project>/<function>` and from SDK calls; it receives the request, the calling user if there is one, and a short lived server key scoped to the project; its structured logs are captured.
-**From spec 0060:** route HTTP triggers and SDK calls to `FunctionInvoker` (in the Functions module's `Invocations/`), add the context variables under `ORVANO_` in the room the env budget leaves free, map `FunctionInvokeFailure` to HTTP answers, and measure the per call secret read and open (cache a project's opened secrets for a few seconds, keyed by a version, only if it matters).
-- [ ] Design it (spec): `/architect http triggers & direct calls`
+Spec [0062](../specs/0062-http-triggers-direct-calls/index.md)
+- [x] Design it (spec): `/architect http triggers & direct calls`
+- [ ] Build it: `/develop http triggers & direct calls`
+  - [ ] Tracer bullet: wire types and the schema, `/fn` for a guest under `any` through `FunctionCalls`, the context headers and env, the run record, the executor's nonce and log follow, the Node shim markers (AC-1, AC-2, AC-5, AC-11, AC-12)
+  - [ ] Callers, rules and the function key: invoke rules and the agent rules, `ICredentialCheck` reading with the `kid` rule, the one `404`, rate limits, the `orf_` key, the `function` actor, depth (AC-1 to AC-4, AC-7, AC-8)
+  - [ ] Answers and direct calls: header allowlist and echo redaction, CORS, failures, cancel, caps and the in flight budget, `function.invoke` with dry run (AC-2, AC-6, AC-9, AC-10, AC-21)
+  - [ ] Logs and the API route: Dart and .NET markers, caps and settle, redaction and structure, the egress API route (AC-12, AC-13, AC-16)
+  - [ ] Runs, close and surfaces: runs API, trim, purge, metrics, the secret cost, the leak scan, the end to end limits suite, marks, MCP tools, contract, SDKs, CLI, docs, smoke test (AC-14, AC-15, AC-17 to AC-20, AC-22)
+- [ ] Verify it: `/check verify http triggers & direct calls`
+- [ ] Test it: `/test http triggers & direct calls` (Beta: the function key scoped to its project and expiring, the caller identity only from a verified credential, request size, time and concurrency caps, no secret or key in a log, event, audit diff, run or answer)
 
 ### 58. Event & cron triggers · needs a decision
 Run a function when something happens or on a schedule.
 **Done when:** a function runs on events from the catalog (such as `db.orders.created`) and on cron schedules; each run is recorded with its outcome.
+**From spec 0062:** run through `FunctionCalls` with triggers `event` and `cron` (the `functions.runs.trigger` check gains them), each with its own function key and depth 1, and record runs the same way.
 - [ ] Design it (spec): `/architect event & cron triggers`
 
 ### 60. GitHub App & push deploys · needs a decision
@@ -64,6 +73,7 @@ Deploy on push, through a GitHub App that belongs to this instance. Sites reuse 
 The console pages for running and watching functions.
 **Done when:** the console covers the function list, deployments, run history, logs, an invoke panel, triggers, secrets and the GitHub link.
 **From spec 0060:** the deployments list with activate and delete, the deploy upload with `deploy=true`, the limits form (timeout, memory, concurrency) and the secrets page (names only, set and unset).
+**From spec 0062:** run history and logs from `function_run.list` and `function_run.get`, the `invoke` rule editor, and an invoke panel (a member's call needs a `management` invoke, which 0062 left out).
 - [ ] Design it (spec): `/architect functions console`
 
 ## Deferred
