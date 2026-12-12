@@ -224,6 +224,7 @@ public sealed class FunctionSecretApiTests(PostgresFixture postgres) : IClassFix
         var viaMcp = "planted-mcp-" + Guid.NewGuid().ToString("N");
         var viaUpdate = "planted-update-" + Guid.NewGuid().ToString("N");
         var requestBody = "planted-body-" + Guid.NewGuid().ToString("N");
+        var viaIdempotent = "planted-idem-" + Guid.NewGuid().ToString("N");
 
         var responses = new StringBuilder();
         responses.Append((await SetAsync(client, admin, project, "API_KEY", viaApi)).GetRawText());
@@ -234,6 +235,21 @@ public sealed class FunctionSecretApiTests(PostgresFixture postgres) : IClassFix
             using var dryAnswer = await client.SendAsync(dry, Cancel);
             responses.Append(await dryAnswer.Content.ReadAsStringAsync(Cancel));
         }
+
+        // A set under an Idempotency-Key, sent twice: the second answer is the stored one, and the stored record (in
+        // the dump below) holds the request's hash and the name only, never the value.
+        var idempotencyKey = "idem-" + Guid.NewGuid().ToString("N");
+        for (var send = 0; send < 2; send++)
+        {
+            using var keyed = Secret(HttpMethod.Post, "", admin, project, new { name = "IDEM_KEY", value = viaIdempotent });
+            keyed.Headers.Add("Idempotency-Key", idempotencyKey);
+            using var keyedAnswer = await client.SendAsync(keyed, Cancel);
+            Assert.Equal(HttpStatusCode.OK, keyedAnswer.StatusCode);
+            Assert.Equal(send == 1, keyedAnswer.Headers.TryGetValues("Idempotency-Replayed", out var replayed) && replayed.Single() == "true");
+            responses.Append(await keyedAnswer.Content.ReadAsStringAsync(Cancel));
+        }
+
+        Assert.Equal(1L, await ScalarAsync<long>(postgres.SuperuserFor(owner), "SELECT count(*) FROM core.idempotency_keys WHERE key = $1", Cancel, idempotencyKey));
 
         var (_, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, ["functions.read", "functions.write"]);
         await using (var mcp = await host.McpAsync(token, Cancel))
@@ -250,6 +266,7 @@ public sealed class FunctionSecretApiTests(PostgresFixture postgres) : IClassFix
         var env = Assert.Single(executor.Invocations).Env!;
         Assert.Equal(viaUpdate, env["API_KEY"]);
         Assert.Equal(viaMcp, env["MCP_KEY"]);
+        Assert.Equal(viaIdempotent, env["IDEM_KEY"]);
         Assert.False(env.ContainsKey("DRY"));
 
         // An executor problem that quotes the request and a value is logged by its code only.
@@ -261,7 +278,7 @@ public sealed class FunctionSecretApiTests(PostgresFixture postgres) : IClassFix
         var build = Assert.Single(executor.Builds);
         var everything = string.Join('\n', responses.ToString(), host.Logs.AllText, Encoding.Latin1.GetString(build.Source), build.Spec.ToString(),
             string.Join('\n', invocations.Select(i => i.ToString())), await DumpDatabaseAsync(postgres.SuperuserFor(owner)));
-        foreach (var value in new[] { viaApi, viaMcp, viaUpdate, requestBody })
+        foreach (var value in new[] { viaApi, viaMcp, viaUpdate, viaIdempotent, requestBody })
         {
             Assert.DoesNotContain(value, everything, StringComparison.Ordinal);
             Assert.DoesNotContain(Convert.ToHexString(Encoding.UTF8.GetBytes(value)), everything, StringComparison.OrdinalIgnoreCase);
