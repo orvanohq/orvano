@@ -1,7 +1,7 @@
 # 0062. HTTP triggers and direct calls: a raw `/fn` route and a JSON invoke operation over one call path, invoke rules in the shared rule language, per call context in request headers with a short lived function key, and each call's logs captured by the executor into a run record
 
 **Date**: 2026-12-12
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

@@ -77,7 +77,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 54 | Function sandbox & executor | M5 | done |
 | 55 | Function runtimes & builds | M5 | done |
 | 56 | Function deployments & secrets | M5 | done |
-| 57 | HTTP triggers & direct calls | M5 | in-progress |
+| 57 | HTTP triggers & direct calls | M5 | done |
 | 58 | Event & cron triggers | M5 | planned |
 | 59 | Tenant logs | M5 | planned |
 | 60 | GitHub App & push deploys | M5 | planned |
