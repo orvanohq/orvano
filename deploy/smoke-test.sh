@@ -493,6 +493,23 @@ mcp_token="$(jq -r .token "$WORK/api.body")"
   || fail "/mcp without a token was not refused as mcp.agent_token_required: $(cat "$WORK/api.body")"
 pass "POST /mcp initialize, tools/list and get_project_overview with an agent token -> 200; without one -> 401 mcp.agent_token_required"
 
+# Spec 0063, AC-25: an MCP client can discover the OAuth sign in through Caddy: the challenge on /mcp names the
+# resource document, both metadata documents answer with the public URL, and a client registers.
+grep -qi '^www-authenticate: Bearer realm="orvano", resource_metadata="https://localhost/.well-known/oauth-protected-resource/mcp", scope="database.read database.write"' "$WORK/api.headers" \
+  || fail "the /mcp challenge does not name the resource document: $(grep -i '^www-authenticate' "$WORK/api.headers")"
+[[ "$(api GET /.well-known/oauth-protected-resource/mcp)" == 200 \
+  && "$(jq -r '.resource + " " + (.authorization_servers | join(","))' "$WORK/api.body")" == "https://localhost/mcp https://localhost" ]] \
+  || fail "the protected resource document is not right: $(cat "$WORK/api.body")"
+[[ "$(api GET /.well-known/oauth-authorization-server)" == 200 \
+  && "$(jq -r '.issuer + " " + .token_endpoint + " " + (.code_challenge_methods_supported | join(","))' "$WORK/api.body")" == "https://localhost https://localhost/oauth/token S256" ]] \
+  || fail "the authorization server document is not right: $(cat "$WORK/api.body")"
+[[ "$(api POST /oauth/register -H 'Content-Type: application/json' \
+  -d '{"client_name":"Smoke client","redirect_uris":["http://127.0.0.1/callback"]}')" == 201 \
+  && "$(jq -r '.client_id' "$WORK/api.body")" =~ ^oac_ \
+  && "$(jq -r '.token_endpoint_auth_method' "$WORK/api.body")" == none ]] \
+  || fail "POST /oauth/register did not register a client: $(cat "$WORK/api.body")"
+pass "the /mcp challenge names resource_metadata, both OAuth metadata documents -> 200, POST /oauth/register -> 201"
+
 # Spec 0016, AC-24: with a key holding auth.read and auth.write, create a user and start a session; read it with the
 # access token, refresh, sign out, and see the access token refused as auth.session_ended, all through Caddy.
 [[ "$(api POST /v1/api_keys "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \

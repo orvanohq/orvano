@@ -70,6 +70,8 @@ orvano db migrate up
 
 The CLI uses the token's own project, so `orvano link` and `--project` are optional. Naming another project exits `2` with `cli.project_mismatch`.
 
+An MCP client can also get a token by itself: it opens your browser, and you allow it into one project with the scopes you pick. See [MCP sign in with OAuth](/docs/start/mcp-oauth/). Such a token shows **OAuth:** and the client's name in the **Source** column, and `orvano agent-tokens list` shows `oauth:<name>` as its `source` (`person` for one issued by hand).
+
 ## Revoke a token
 
 On the **Agent tokens** list, choose **Revoke** on the token, or run `orvano agent-tokens revoke agt_...`. The agent's very next call answers `401` `agent_token.revoked`, on every Orvano process. Revoked and expired tokens stay in the list (switch on **Show revoked and expired**) for 30 days, so the audit log can still name them.
