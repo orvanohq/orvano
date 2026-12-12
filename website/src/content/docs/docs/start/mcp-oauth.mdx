@@ -1,0 +1,110 @@
+---
+title: MCP sign in with OAuth
+description: Let Claude Code, Cursor or another MCP client sign in to your Orvano project through your browser, with no agent token to copy and paste.
+---
+
+import Sample from "@/components/Sample.astro";
+
+An MCP client can sign in to Orvano by itself. You add the server's address, the client opens your browser, you sign in to the console, pick a project, scopes and a lifetime, and choose **Allow access**. The client gets an [agent token](/docs/start/agent-tokens/) for that one project and uses it on the [MCP server](/docs/start/mcp/). You never copy a token, and nothing secret sits in your editor's settings.
+
+The token it gets is an ordinary agent token. Every rule of agent tokens applies: its scopes, your live role on every call, dry run only, its one project, and the [approvals](/docs/start/approvals/) a destructive change waits for. It shows up in the **Agent tokens** list of the project's settings with its source, and you revoke it there like any other.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## Before you start
+
+- Your server answers over HTTPS at the address set in `ORVANO_PUBLIC_URL`. The client must reach Orvano at exactly that address: the sign in is built from it, never from the address a request came in on.
+- You have a console account with the **developer** or **admin** role. A viewer can open the page but may only deny.
+- The project exists. An agent works in one project; the page links to create one when there is none.
+
+## Connect your editor
+
+Add the server without a header. The client finds out how to sign in from Orvano's answer.
+
+### Claude Code
+
+```bash
+claude mcp add --transport http orvano https://orvano.example.com/mcp
+```
+
+Then run `/mcp` in Claude Code and pick `orvano` to sign in.
+
+### Cursor
+
+Add the server to `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "orvano": {
+      "url": "https://orvano.example.com/mcp"
+    }
+  }
+}
+```
+
+Cursor shows that the server needs a sign in; choose it to open your browser.
+
+### Other clients
+
+Any client that follows the MCP authorization spec works: it reads the challenge on its first call, discovers Orvano, then signs in. A client that cannot do this still works with a pasted token, as [MCP server](/docs/start/mcp/) shows.
+
+## What you see in the browser
+
+The page at `/console/authorize/` asks you to sign in first if you are not, then shows:
+
+- **Who asks.** A client that publishes its own details shows **Published by** and the host name its details come from, then its name. A client that registered itself shows **Name given by the app** with "Orvano cannot verify this name", and how long ago it registered: any program can call itself anything, so judge it by where it returns you.
+- **Where it returns you.** "Returns you to" names the address the browser goes back to. A client on your own computer (`127.0.0.1`, `localhost`) carries a warning: allow it only if you started this sign in yourself.
+- **From where.** The address the request came from, your own address, and when it started.
+- **What it may do.** The project, a name for the token, the scopes (those the client asked for are chosen, never `admin`), how long it lives (8 hours first) and dry run only.
+
+**Allow access** issues the token and sends you back to the client. **Deny** sends you back with nothing. A request waits 10 minutes for you; after that the page says it has ended, and you start again from the client.
+
+You cannot grant more than you have: the token never gets more than your own role allows, on every call, for as long as it lives. If your role drops or you leave, the token loses that access too.
+
+## How it works
+
+Orvano is the OAuth 2.1 authorization server for its own `/mcp`. A client that calls `/mcp` with no token gets `401` with a challenge that names the discovery document:
+
+```http
+WWW-Authenticate: Bearer realm="orvano", resource_metadata="https://orvano.example.com/.well-known/oauth-protected-resource/mcp", scope="database.read database.write"
+```
+
+| Route                                           | What it is                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET /.well-known/oauth-protected-resource/mcp` | The protected resource document: the resource `…/mcp` and its one issuer       |
+| `GET /.well-known/oauth-authorization-server`   | The server document: the endpoints below, `S256` only, no client secrets       |
+| `POST /oauth/register`                          | Registers a client that has no published details (dynamic client registration) |
+| `GET /oauth/authorize`                          | Starts a sign in and sends the browser to the consent page                     |
+| `POST /oauth/token`                             | Trades the code for the agent token                                            |
+
+These rules hold for every sign in:
+
+- **PKCE is required**, with `S256`. A request without `code_challenge`, or with `plain`, is refused.
+- **The return address matches exactly**, as registered. The one exception is a client on your own computer: on `http://127.0.0.1`, `http://localhost` or `http://[::1]` any port matches, the host never does (`localhost` is not `127.0.0.1`).
+- **A code works once**, for 60 seconds, only for the client it was issued to and with its verifier. A code used a second time also revokes the token the first use issued, since someone else may hold it.
+- **No refresh token.** When the token ends, the client signs in again in your browser.
+- **Client details.** A client may use an `https` URL as its `client_id`, pointing at a JSON document it publishes (a client metadata document). Orvano reads it through the same outbound guard webhooks use, at most 32 KiB, keeps it for an hour, and refuses one that names another `client_id`.
+
+This sample does each step by hand with `fetch`, so you can see what a client does for you: discovery, registration, PKCE, the browser, the token request, then a call to the MCP tools:
+
+<Sample file="typescript/mcp-oauth.ts" />
+
+## Revoke a token
+
+On the project's **Agent tokens** list, the **Source** column says **OAuth:** and the client's name for a token a client got by signing in. Choose **Revoke** and the client's very next call answers `401`; it then asks you to sign in again. Every approval, denial, issue and revoke is in the audit log.
+
+## Settings
+
+- Set `ORVANO_MCP_OAUTH_ENABLED=false` in Compose (`Ai:OAuth:Enabled`) to turn sign in off. The routes above then answer `404`, and `/mcp` keeps its plain challenge, so only pasted agent tokens work.
+- `Ai:OAuth:RequestLifetime` (10 minutes) is how long a sign in waits for you, and `Ai:OAuth:CodeLifetime` (60 seconds) how long a client has to trade its code.
+- Limits per client address keep the routes cheap: 20 registrations and 20 fetches of client details an hour, and 10 pending sign ins.
+
+## Codes
+
+| Status | Code                            | What it means                                                                                      |
+| ------ | ------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `404`  | `agent_authorization.not_found` | The sign in request ended or was already answered. Start again from your client                    |
+| `409`  | `agent_authorization.decided`   | The request was approved or denied already, perhaps by an answer lost on the way back. Start again |
+
+The OAuth routes answer with OAuth's own errors (`invalid_request`, `invalid_client`, `invalid_grant` and so on), as the standard says. An error the client should not see, such as a return address that does not match, shows on the consent page instead, and the browser is never sent to that address. Every code has its own entry on the [errors page](/docs/api/errors/).
