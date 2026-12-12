@@ -37,6 +37,8 @@
 
 > Amended 2026-12-09 by [spec 0039](../0039-read-only-sql-console/index.md): each project gets a third role, `prj_<s>_sql`, the only project login (`LOGIN`, member of nothing, `SELECT` only, a permissive `USING (true)` read policy on each table, read only by default); `ProjectSchema`'s name check accepts `_sql`, the startup repair ensures it, and the `OwnerDataSource` allow list gains `Database/ProjectSqlLogin.cs`. The raw SQL rule gains its mechanism: SQL text Orvano did not write runs only on the project's own SQL login, which can become no role. The Follow-up "Feature 35 must design the raw SQL wall" is done.
 
+> Amended 2026-12-12 by [spec 0061](../0061-approval-queue/index.md): the `apr` prefix (`ApprovalId`, an approval) is owned by the Ai module; its table is `ai.approvals`, behind the project wall.
+
 ## Summary
 
 This spec fixes the shape every later feature stores data in. Every record gets a prefixed, time ordered ID (`prj_01jf...`), each module keeps its tables in its own schema, and each project gets its own schema plus two database roles, so one project can never read another's data. The app stops using the all powerful database login for requests: it logs in as a plain second login, which is what makes row level security (the database itself filters rows per caller) a real second wall. For building, this means the ID types in `Orvano.Wire`, the first EF Core setup and startup migrator, the first module (`Projects`) with a project provisioner, a tenant transaction helper, and the outbox and audit writers.

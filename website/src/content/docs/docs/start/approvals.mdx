@@ -1,0 +1,85 @@
+---
+title: Approvals
+description: When an agent asks for a change that drops data or opens your permission rules, it waits in the console until a developer or admin approves or rejects it. An approved change runs once, as you, and never in a changed or stale form.
+---
+
+import Sample from "@/components/Sample.astro";
+
+An [agent token](/docs/start/agent-tokens/) can plan any migration, but some changes are too risky to make alone. When an agent applies one of them, Orvano does not refuse it outright any more: it keeps the plan and asks a person. You see the request on the project's **Approvals** page, read exactly what would run and why the agent wants it, and approve or reject it.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## What waits for a person
+
+An agent's migration apply waits for approval when the plan:
+
+- **drops data**: it drops a table or a column (its `confirm` list is not empty), for every agent token, `admin` or not;
+- **changes permission rules** (`set_rules`) and the token has no `admin` scope, so an agent under your rules can never open a table to itself.
+
+Everything else an agent applies runs at once, as before. A person's own apply never waits. Other changes an agent may not make alone (room rules, bucket rules, webhooks, email) are still refused with `403` `agent.approval_required`: a person makes those directly.
+
+## What the agent sees
+
+The apply answers `200` as usual, with the plan still `planned` and a `pending_approval`:
+
+```json
+{
+  "id": "mig_01jf8k2m4q0000000000000001",
+  "status": "planned",
+  "confirm": ["recipes.legacy_slug"],
+  "version": null,
+  "pending_approval": {
+    "id": "apr_01jf8k2m4q0000000000000001",
+    "status": "pending",
+    "expires_at": "2026-12-13T10:00:00Z"
+  }
+}
+```
+
+Nothing in your schema has changed. The agent may send an optional `reason` with the apply (at most 500 characters): it is what you read on the card. Applying the same plan again with the same token answers the same approval, so a retry never makes a second one.
+
+The agent then reads its approval with `GET /v1/approvals/{approval_id}`, or lists its own with `GET /v1/approvals`, until the `status` is no longer `pending`. An agent sees only the approvals its own token asked for, and never a person's name or email. This sample plans a drop, applies it with a reason and polls:
+
+<Sample file="typescript/approvals.ts" />
+
+Through [MCP](/docs/start/mcp/), `apply_migration` returns the same `pending_approval` as a normal result, and the tool `list_pending_approvals` lists the agent's approvals (`status: "all"` shows the outcomes too). With the [CLI](/docs/cli/reference/), `orvano db migrate up` stops at that file and exits `10` with `cli.approval_pending`; pass `--reason` to send a reason.
+
+## Approve or reject in the console
+
+Open the project and choose **AI** in the rail, or the amber **pending approvals** link in the top bar, which shows whenever something waits. Each request is a card with:
+
+- the agent's name, the person who issued its token, and whether it came through MCP or the API;
+- the change in words, the reason the agent gave, and the exact SQL that would run;
+- **Destructive** or **Changes rules**, what it affects, and when the request ends.
+
+**Approve change** asks you once more, naming what it drops, then runs the plan. **Reject** takes an optional note for the agent; the plan stays planned and nothing runs. Below the cards, **Recent decisions** lists what was approved, rejected, voided or expired, by whom and when.
+
+Developers and admins decide. Viewers see every request but cannot decide, and an agent can never approve anything, not even with `admin`.
+
+You can also decide through the management API: `POST /v1/approvals/{approval_id}/approve` and `POST /v1/approvals/{approval_id}/reject`, each with an optional `note`. Both take `Idempotency-Key` and `Orvano-Dry-Run`: a dry run approve checks everything and runs the plan as a dry run, changing nothing.
+
+## What approving guarantees
+
+- **It runs as you.** The migration's `applied_by` and its audit row name you, not the agent. The agent's request and your decision each have their own audit row.
+- **It runs once.** Two people approving at the same moment get one `200` and one `409`; the plan is applied once.
+- **It runs exactly what you read.** Orvano keeps a fingerprint of the plan. If the plan was discarded, applied by someone else, expired, planned on an older schema, or changed in any way, nothing runs: the approve answers `409` `approval.stale` and the request becomes **voided**, naming why.
+- **The agent must still be allowed.** At approve time the token must still be live, still hold `database.write`, and the person who issued it must still be a developer or admin here. Otherwise the request is voided too. A card whose token has ended says so and offers only Reject.
+
+A request ends at the earlier of the plan's expiry and the token's. Orvano also voids requests on its own when their plan is discarded or applied, or their token is revoked, so the page stays honest. If a statement fails while running (`db.migration_failed`), nothing changes and the request stays pending, so you can fix the data and approve again.
+
+## Limits and settings
+
+- A project holds at most 100 pending approvals (`Ai:Approvals:MaxPendingPerProject`); the next one answers `409` `approval.limit_reached`.
+- Decided and expired approvals are kept for 90 days (`Ai:Approvals:KeepDecided`), then removed by a daily trim. Their audit rows stay.
+- Deleting the project deletes its approvals.
+
+## When something is refused
+
+| Status | Code                     | What it means                                                             |
+| ------ | ------------------------ | ------------------------------------------------------------------------- |
+| `404`  | `approval.not_found`     | No approval with that ID in this project, or not one your token asked for |
+| `409`  | `approval.decided`       | It was already approved, rejected or voided; the detail says by whom      |
+| `409`  | `approval.expired`       | Nobody decided in time; the agent can plan and ask again                  |
+| `409`  | `approval.in_progress`   | Someone is deciding it right now; wait a few seconds                      |
+| `409`  | `approval.stale`         | The plan or the agent's rights changed; it was voided and nothing ran     |
+| `409`  | `approval.limit_reached` | The project has 100 pending approvals; decide some first                  |

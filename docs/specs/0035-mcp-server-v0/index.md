@@ -5,6 +5,8 @@
 
 > Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): `TableSummary` gains `Fields`, one `ColumnSummary(Name, Type, Required, Values)` per column aligned with `Columns`, system columns included with their own names as types (`id`, `owner_id`, `created_at`, `updated_at`); `Values` holds an `enum` column's values, otherwise empty.
 
+> Amended 2026-12-12 by [spec 0061](../0061-approval-queue/index.md): AC-10 and *Hint rewrites* change: `apply_migration` on a plan that needs approval returns a normal result whose `pending_approval` holds the `apr_` ID (its description names `reason`), not the tool error `agent.approval_required`. The tool `list_pending_approvals` (`approval.list`, no scope) joins, and the remaining `agent.approval_required` refusals use the new hint.
+
 ## Summary
 
 This spec puts an MCP server (the protocol coding agents such as Claude Code and Cursor use to find and call tools) inside every Orvano at `/mcp`. An agent connects with its agent token (`ora_…`, spec 0033) and gets eight tools: an overview of its project, the schema, planning and applying migrations, reading and inserting rows, planning permission rules, and generating row types. Each tool is an ordinary API operation marked `x-mcp` in the contract, and a tool call runs that operation inside the server through the very same pipeline an HTTP call takes, so scopes, the issuer's role, dry runs, idempotency, rate limits, events and audit rows all apply unchanged. Destructive changes and rule changes by a guest level agent are refused with a hint telling the agent a person must apply them, until the approval queue (feature 75) exists.
