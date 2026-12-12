@@ -1,7 +1,9 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { KeyRound, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import type { Webhook } from "@orvano/management";
 
@@ -28,6 +30,8 @@ import { SettingsSection } from "@/project-settings/settings-section";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
+import { DeliveriesView } from "./deliveries";
+import { OffBanner } from "./off-banner";
 import { RotateDialog } from "./rotate-dialog";
 import { WebhookDialog } from "./webhook-dialog";
 import {
@@ -40,15 +44,27 @@ import {
 
 const item = serviceNav.webhooks;
 
-/** `/console/project/webhooks/` (spec 0057, AC-23). The guard has already loaded the project. */
+/**
+ * `/console/project/webhooks/` (spec 0057, AC-23); with `?webhook=` one endpoint's deliveries (spec 0058, AC-18). The
+ * guard has already loaded the project.
+ */
 export function WebhooksPage() {
   const project = useGuardedProjectId();
+  const webhook = useSearchParams().get("webhook");
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
       <PageHeader title={item.title} description={item.description} />
-      <WebhooksSection project={project} />
+      {webhook ? (
+        <DeliveriesView key={webhook} project={project} webhook={webhook} />
+      ) : (
+        <WebhooksSection project={project} />
+      )}
     </div>
   );
+}
+
+function deliveriesHref(project: string, webhook: string): string {
+  return `${item.route}?${new URLSearchParams({ project, webhook }).toString()}`;
 }
 
 /**
@@ -98,7 +114,7 @@ function WebhooksSection({ project }: { project: string }) {
     <SettingsSection
       id={`${id}-title`}
       title="Endpoints"
-      description="Orvano posts each matching event of this project to these URLs, signed with the endpoint's secret. Each message is tried once."
+      description="Orvano posts each matching event of this project to these URLs, signed with the endpoint's secret. A failed message is tried again for up to 24 hours."
       actions={
         canChange && (
           <Button
@@ -122,6 +138,14 @@ function WebhooksSection({ project }: { project: string }) {
         </p>
       )}
       <ActionAlert problem={problem} />
+      {rows.map((webhook) => (
+        <OffBanner
+          key={webhook.id}
+          project={project}
+          webhook={webhook}
+          canChange={canChange}
+        />
+      ))}
       {webhooks.isPending ? (
         <MembersLoading label="Loading webhooks" />
       ) : webhooks.isError ? (
@@ -163,47 +187,65 @@ function WebhooksSection({ project }: { project: string }) {
                     <TableCell className="font-mono text-mono-small">
                       {webhook.events.join(", ")}
                     </TableCell>
-                    <TableCell>{webhook.enabled ? "On" : "Off"}</TableCell>
+                    <TableCell>
+                      {webhook.enabled
+                        ? "On"
+                        : webhook.disabled_reason === "failing"
+                          ? "Off, kept failing"
+                          : "Off"}
+                    </TableCell>
                     <TableCell>{deliveryText(webhook.last_delivery)}</TableCell>
                     <TableCell>
-                      {canChange && (
-                        <span className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Edit ${webhook.url}`}
-                            disabled={!types.data}
-                            onClick={(event) => {
-                              opener.current = event.currentTarget;
-                              setDialog({ open: true, editing: webhook });
-                            }}
-                          >
-                            <Pencil aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Rotate the secret of ${webhook.url}`}
-                            onClick={(event) => {
-                              opener.current = event.currentTarget;
-                              setRotating(webhook);
-                            }}
-                          >
-                            <KeyRound aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Delete ${webhook.url}`}
-                            onClick={(event) => {
-                              opener.current = event.currentTarget;
-                              setRemoving(webhook);
-                            }}
-                          >
-                            <Trash2 aria-hidden="true" />
-                          </Button>
-                        </span>
-                      )}
+                      <span className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Deliveries of ${webhook.url}`}
+                          asChild
+                        >
+                          <Link href={deliveriesHref(project, webhook.id)}>
+                            <ListChecks aria-hidden="true" />
+                          </Link>
+                        </Button>
+                        {canChange && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Edit ${webhook.url}`}
+                              disabled={!types.data}
+                              onClick={(event) => {
+                                opener.current = event.currentTarget;
+                                setDialog({ open: true, editing: webhook });
+                              }}
+                            >
+                              <Pencil aria-hidden="true" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Rotate the secret of ${webhook.url}`}
+                              onClick={(event) => {
+                                opener.current = event.currentTarget;
+                                setRotating(webhook);
+                              }}
+                            >
+                              <KeyRound aria-hidden="true" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Delete ${webhook.url}`}
+                              onClick={(event) => {
+                                opener.current = event.currentTarget;
+                                setRemoving(webhook);
+                              }}
+                            >
+                              <Trash2 aria-hidden="true" />
+                            </Button>
+                          </>
+                        )}
+                      </span>
                     </TableCell>
                   </TableRow>
                 ))}
