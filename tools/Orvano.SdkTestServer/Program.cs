@@ -63,7 +63,8 @@ if (exitOnStdinClose)
 }
 
 // Spec 0041: file bytes live in a fresh folder of their own, removed on stop.
-var storagePath = Path.Combine(Path.GetTempPath(), $"orvano-sdk-tests-{Guid.NewGuid():N}");
+// One temporary folder per run for what the host keeps on disk: storage files and function build sources (spec 0055).
+var dataPath = Path.Combine(Path.GetTempPath(), $"orvano-sdk-tests-{Guid.NewGuid():N}");
 
 var step = "start";
 await using var containers = new Containers();
@@ -96,7 +97,8 @@ try
     {
         ["Auth__OAuth__Google__DiscoveryUrl"] = oidc.DiscoveryUrl(OidcStub.Google),
         ["Auth__OAuth__Apple__DiscoveryUrl"] = oidc.DiscoveryUrl(OidcStub.Apple),
-        ["Storage__RootPath"] = storagePath,
+        ["Storage__RootPath"] = Path.Combine(dataPath, "storage"),
+        ["Functions__SourcePath"] = Path.Combine(dataPath, "functions"),
     });
 
     step = "wait for /readyz";
@@ -191,8 +193,8 @@ finally
     }
 
     File.Delete(file);
-    if (Directory.Exists(storagePath))
+    if (Directory.Exists(dataPath))
     {
-        Directory.Delete(storagePath, recursive: true);
+        Directory.Delete(dataPath, recursive: true);
     }
 }
