@@ -30,7 +30,7 @@ Spec [0055](../specs/0055-function-runtimes-builds/index.md)
 - [x] Verify it: `/check verify function runtimes & builds`
 - [x] Test it: `/test function runtimes & builds` (Beta: hostile build scripts, resource and time limits, build cache isolation, secrets not leaking into logs or images, runtime version pinning)
 
-### 56. Function deployments & secrets · in-progress · Beta
+### 56. Function deployments & secrets · done · Beta
 Deploy a function, keep every version, and give it its secrets and limits.
 **Done when:** a function deploys from `orvano functions deploy` or a zip upload; every deployment is kept and switching the active one is an instant rollback; project secrets reach the function as environment variables; the timeout (15 seconds by default, up to 5 minutes), memory and concurrency caps are enforced.
 Spec [0060](../specs/0060-function-deployments-secrets/index.md)
@@ -41,11 +41,12 @@ Spec [0060](../specs/0060-function-deployments-secrets/index.md)
   - [x] Invoker failures, metrics, the leak scan, the real executor limits suite and project purge (AC-10, AC-11, AC-15, AC-16)
   - [x] Surfaces and close: marks, MCP tools, contract and SDKs, the CLI, docs (AC-13, AC-14, AC-17)
 - [x] Verify it: `/check verify function deployments & secrets`
-- [ ] Test it: `/test function deployments & secrets` (Beta: secrets never in a log, event, audit row, idempotency record or build; executor enforced limits; activation and delete races)
+- [x] Test it: `/test function deployments & secrets` (Beta: secrets never in a log, event, audit row, idempotency record or build; executor enforced limits; activation and delete races)
 
 ### 57. HTTP triggers & direct calls · needs a decision
 Call a function over HTTP or from an SDK, with the context it needs.
 **Done when:** a function answers at `/fn/<project>/<function>` and from SDK calls; it receives the request, the calling user if there is one, and a short lived server key scoped to the project; its structured logs are captured.
+**From spec 0060:** route HTTP triggers and SDK calls to `FunctionInvoker` (in the Functions module's `Invocations/`), add the context variables under `ORVANO_` in the room the env budget leaves free, map `FunctionInvokeFailure` to HTTP answers, and measure the per call secret read and open (cache a project's opened secrets for a few seconds, keyed by a version, only if it matters).
 - [ ] Design it (spec): `/architect http triggers & direct calls`
 
 ### 58. Event & cron triggers · needs a decision
@@ -56,11 +57,13 @@ Run a function when something happens or on a schedule.
 ### 60. GitHub App & push deploys · needs a decision
 Deploy on push, through a GitHub App that belongs to this instance. Sites reuse it in M8.
 **Done when:** the console wizard creates a GitHub App for this instance through the app manifest flow; a repo, branch and folder can be linked to a function; a push builds and deploys it; an instance GitHub cannot reach is pointed at CLI deploys from CI instead.
+**From spec 0060:** a push uploads its build with `deploy=true`, so it deploys on success like `orvano functions deploy`.
 - [ ] Design it (spec): `/architect github app & push deploys`
 
 ### 61. Functions console · needs a decision
 The console pages for running and watching functions.
 **Done when:** the console covers the function list, deployments, run history, logs, an invoke panel, triggers, secrets and the GitHub link.
+**From spec 0060:** the deployments list with activate and delete, the deploy upload with `deploy=true`, the limits form (timeout, memory, concurrency) and the secrets page (names only, set and unset).
 - [ ] Design it (spec): `/architect functions console`
 
 ## Deferred
