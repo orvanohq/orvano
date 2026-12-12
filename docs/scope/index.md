@@ -88,7 +88,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 65 | Email templates, scheduling & log | M5 | done |
 | 66 | Config as code | M6 | planned |
 | 67 | Full CLI command set | M6 | planned |
-| 68 | Local dev stack | M6 | planned |
+| 68 | Local dev stack | M6 | in-progress |
 | 69 | C# SDK | M6 | planned |
 | 70 | Skills pack | M6 | planned |
 | 71 | Project init & templates | M6 | planned |
