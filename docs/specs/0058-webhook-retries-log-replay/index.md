@@ -1,7 +1,7 @@
 # 0058. Webhook retries, log and replay: each endpoint gets one delivery lane that retries failed messages on a 24 hour backoff, keeps every try's request and response for 7 days, replays and test sends on demand, and turns a long failing endpoint off with an email to the instance admins
 
 **Date**: 2026-12-11
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

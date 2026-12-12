@@ -83,7 +83,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 60 | GitHub App & push deploys | M5 | planned |
 | 61 | Functions console | M5 | planned |
 | 62 | Webhook endpoints & signed delivery | M5 | done |
-| 63 | Webhook retries, log & replay | M5 | planned |
+| 63 | Webhook retries, log & replay | M5 | done |
 | 64 | Email sending & topics | M5 | done |
 | 65 | Email templates, scheduling & log | M5 | done |
 | 66 | Config as code | M6 | planned |

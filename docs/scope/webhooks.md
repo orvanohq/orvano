@@ -18,7 +18,7 @@ Spec [0057](../specs/0057-webhook-endpoints-signed-delivery/index.md)
 - [x] Verify it: `/check verify webhook endpoints & signed delivery`
 - [x] Test it: `/test webhook endpoints & signed delivery`
 
-### 63. Webhook retries, log & replay · in-progress · Beta
+### 63. Webhook retries, log & replay · done · Beta
 What happens when the other side is down, and how you see and repair it. Outbound traffic to tenant URLs, so it keeps the stricter tier (SSRF on every retry and replay, secrets in the log, log size and retention).
 **Done when:** failed deliveries retry with exponential backoff for up to 24 hours; after repeated failures the webhook turns itself off and the instance admin gets an email; the delivery log keeps request, response and latency for 7 days; replay and send test event work from the API and the console.
 Spec [0058](../specs/0058-webhook-retries-log-replay/index.md)
