@@ -628,7 +628,11 @@ internal static class BuildEndpoints
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = FunctionsSql.Raw(db, transaction);
-        var (function, row, problem) = await FindAsync(connection, raw, projectId, name, build, "FOR UPDATE", cancellationToken).ConfigureAwait(false);
+
+        // The function row lock first, as every deployment change and the build job take it (spec 0060, AC-6): a
+        // deployment made from this build while we waited is then seen by the read below, never missed.
+        var (function, row, problem) = await FindAsync(connection, raw, projectId, name, build, "FOR UPDATE", cancellationToken, functionLock: "FOR UPDATE")
+            .ConfigureAwait(false);
         if (problem is not null)
         {
             return problem;
@@ -649,7 +653,12 @@ internal static class BuildEndpoints
             DELETE FROM functions.builds b WHERE b.id = $1 AND NOT EXISTS (SELECT 1 FROM functions.deployments d WHERE d.build_id = b.id)
             """, connection, raw, FunctionsSql.Uuid(row.Id.Value)))
         {
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            // Nothing deleted means a deployment holds the build after all: refuse, and touch no image, source or event.
+            if (await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
+            {
+                return FunctionsErrors.BuildDeployed.Problem($"The build {row.Id} has a deployment.",
+                    "Delete its deployment instead: that deletes its build too. An active deployment must be replaced first.");
+            }
         }
 
         await queue.EnqueueAsync(connection, raw, FunctionsJobs.DeleteImages, new DeleteImages(projectId, [row.Id]),
@@ -673,9 +682,9 @@ internal static class BuildEndpoints
 
     /// <summary>The function and its build, or the problem that answers: a build is found only through its function.</summary>
     private static async Task<(FunctionRow? Function, BuildRow? Build, ProblemResult? Problem)> FindAsync(NpgsqlConnection connection, NpgsqlTransaction raw,
-        ProjectId projectId, string name, string build, string lockClause, CancellationToken cancellationToken)
+        ProjectId projectId, string name, string build, string lockClause, CancellationToken cancellationToken, string functionLock = "")
     {
-        var function = await FunctionStore.FindAsync(connection, raw, projectId, name, cancellationToken).ConfigureAwait(false);
+        var function = await FunctionStore.FindAsync(connection, raw, projectId, name, cancellationToken, functionLock).ConfigureAwait(false);
         if (function is null)
         {
             return (null, null, FunctionEndpoints.NotFound(name));
