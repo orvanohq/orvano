@@ -444,6 +444,6 @@ Tracer Bullet: one thin thread first (issue a token, call with it, see it in the
 ## Follow-up
 
 - [x] Feature 39 (MCP server v0) tags operations `x-mcp` and reuses `AgentTokenIdentifyStage`; any new `management` tool endpoint takes `.AllowsAgents`.
-- [ ] Feature 74 (OAuth for agents) issues through `AgentToken.Issue` behind an `Orvano.Contracts` interface it adds, with the consenting person as `issued_by`.
+- [x] Feature 74 (OAuth for agents) issues through `AgentToken.Issue` with the consenting person as `issued_by`. Done inside the Ai module, with no `Orvano.Contracts` interface ([spec 0063](../0063-oauth-sign-in-for-agents/index.md)).
 - [ ] Feature 75 (approval queue) replaces `agent.approval_required` on destructive applies with a pending approval.
 - [x] `/sync`: the named outbox exceptions (agent token touch, trim, project cleanup), the `.AllowsAgents` rule and `AgentCoverageTests`, the `Ai` module in `server/AGENTS.md`, the CLI `ora_` rule in `cli/AGENTS.md`.

@@ -196,6 +196,8 @@ internal static class TypeNames
         "CreateTemplateRequest", "EmailId", "EmailListMessagesParams", "EmailSendMessage", "EmailTemplate", "EmailTemplateId",
         "EmailTemplateSummary", "EmailVariables", "TemplateListParams", "TemplateServerDryRun", "TemplateServerService",
         "UpdateTemplateRequest",
+        // Spec 0063: the OAuth client an agent token was issued to.
+        "AgentTokenOAuthClient", "OAuthClientId",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>
