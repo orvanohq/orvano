@@ -92,6 +92,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0052 Storage console](../docs/specs/0052-storage-console/index.md): the `/docs/storage/console/` page and `samples/typescript/storage-browse.ts`
 - [0053 Function sandbox and executor](../docs/specs/0053-function-sandbox-executor/index.md): the `/docs/start/function-sandbox/` page (settings, gVisor and the residual risks, no code sample: the sandbox has no public API yet)
 - [0054 Email sending and topics](../docs/specs/0054-email-sending-topics/index.md): the `/docs/email/sending/` and `/docs/email/topics/` pages in Start here, `samples/typescript/send-topic-email.ts` and `samples/dart/email_topics.dart`
+- [0056 Email templates, scheduling and log](../docs/specs/0056-email-templates-scheduling-log/index.md): the `/docs/email/templates/` and `/docs/email/scheduling/` pages, `samples/typescript/send-template-email.ts` and `schedule-email.ts`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
