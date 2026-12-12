@@ -29,7 +29,8 @@ public sealed class McpAccessTests(PostgresFixture postgres) : IClassFixture<Pos
         {
             using var response = await client.SendAsync(McpRaw.Post(bearer, scheme: scheme), Cancel);
             await ApiTestHost.ProblemAsync(response, HttpStatusCode.Unauthorized, "mcp.agent_token_required");
-            Assert.Equal("Bearer realm=\"orvano\"", response.Headers.WwwAuthenticate.ToString());
+            // Spec 0063, AC-3: with OAuth on (the default) the challenge names the resource document.
+            Assert.Equal(Challenge(error: false), response.Headers.WwwAuthenticate.ToString());
         }
 
         clock.Advance(TimeSpan.FromMinutes(6));
@@ -37,7 +38,7 @@ public sealed class McpAccessTests(PostgresFixture postgres) : IClassFixture<Pos
         {
             using var response = await client.SendAsync(McpRaw.Post(bearer), Cancel);
             await ApiTestHost.ProblemAsync(response, HttpStatusCode.Unauthorized, code);
-            Assert.StartsWith("Bearer", response.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
+            Assert.Equal(Challenge(error: true), response.Headers.WwwAuthenticate.ToString());
         }
 
         using var ok = await client.SendAsync(McpRaw.Post(live), Cancel);
@@ -94,4 +95,7 @@ public sealed class McpAccessTests(PostgresFixture postgres) : IClassFixture<Pos
             await ApiTestHost.ProblemAsync(await offClient.SendAsync(new HttpRequestMessage(method, "/mcp"), Cancel), HttpStatusCode.NotFound, "route.not_found");
         }
     }
+
+    private static string Challenge(bool error) =>
+        $"Bearer {(error ? "error=\"invalid_token\", " : "")}realm=\"orvano\", resource_metadata=\"{OrvanoAppFactory.TestPublicUrl}/.well-known/oauth-protected-resource/mcp\", scope=\"database.read database.write\"";
 }

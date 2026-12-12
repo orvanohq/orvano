@@ -150,7 +150,7 @@ Status: **locked** for v1.
 - **Rate limits:** per IP and per email on sign-in, sign-up, magic link and passcode sends. Counted in memory, settable per project on the console's Auth Security page (with the password rules and the failed sign in lock), and covering the console's own forgot password email; a server rendered app names each user's real address with a key holding only `auth.forward_client_ip` (spec 0026).
 - **Email:** auth emails need SMTP; setup asks for SMTP settings and offers a "send test email" button. Templates (verification, magic link, passcode, reset) are editable in the console.
 - **Console:** user list with search, user detail, block/unblock, delete, revoke sessions. The user page also edits labels, email, the verified state and the password, and removes a Google or Apple identity; a server key can do every one of these. A Sign in methods page turns password, magic link and passcode on and off, can close new sign ups, and holds the Google and Apple setup (spec 0027).
-- **Orvano as an OAuth server:** the same module issues console sessions and agent tokens, so MCP clients sign in through standard OAuth.
+- **Orvano as an OAuth server:** MCP clients sign in through standard OAuth. The Ai module issues their agent tokens (spec 0063); console sessions stay with Auth.
 - **Later:** teams and roles, MFA (TOTP), passkeys, phone OTP, more providers, SSO, anonymous users, sign-up hooks.
 
 ### Database
@@ -289,7 +289,7 @@ Status: **locked** for v1.
 
 - **Built into every instance:** `https://<your-server>/mcp` (Streamable HTTP, stateless), mounted inside the API so it reuses the same services and permission checks. Built with the official C# SDK (`ModelContextProtocol.AspNetCore` v2.x). A shared `mcp.orvano.dev` comes with a cloud, later.
 - **Local:** `orvano mcp` (stdio) using the CLI's stored credentials.
-- **Auth, two ways:** (1) a scoped agent token that `orvano init --agent` creates and writes into the editor's MCP config; (2) OAuth 2.1 sign-in (the Auth module acts as authorization server with dynamic client registration) for remote clients such as Claude, ChatGPT and Cursor. Both produce an agent token bound to one project with an expiry.
+- **Auth, two ways:** (1) a scoped agent token that `orvano init --agent` creates and writes into the editor's MCP config; (2) OAuth 2.1 sign-in for remote clients such as Claude, ChatGPT and Cursor: the Ai module is the authorization server for `/mcp`, client metadata documents first and dynamic registration kept for older clients, PKCE `S256`, no refresh token, consent at `/console/authorize/` (spec 0063). Both produce an agent token bound to one project with an expiry.
 - **Curated tools, not 1:1 endpoints:** about 20 task-level tools matching the v1 scope, generated from OpenAPI operations tagged `x-mcp`, with LLM-oriented descriptions kept in the contract. Spec 0035 settles how: a tool is an operation marked `.McpTool(...)`, its shape derived at runtime from the served contract, and each call runs through the `/v1` pipeline in process, so every check of the API applies. `set_table_permissions` plans a `set_rules` migration that `apply_migration` applies, and only agent tokens reach `/mcp`.
 
 | Group | Tools |
