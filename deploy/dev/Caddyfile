@@ -8,18 +8,17 @@
 :80 {
 	encode zstd gzip
 
-	# Only loopback names: a web page that points its own name at 127.0.0.1 (DNS rebinding) must not reach the inbox
-	# or the API, so any other Host answers 421.
-	@elsewhere not host localhost *.localhost 127.0.0.1 ::1 [::1]
-	respond @elsewhere "This local Orvano answers only on localhost." 421
+	# route keeps these in the order written; Caddy's own order would run respond after handle, so the 421 would never
+	# fire. Only loopback names: a web page that points its own name at 127.0.0.1 (DNS rebinding) must not reach the
+	# inbox or the API, so any other Host answers 421.
+	route {
+		@elsewhere not host localhost *.localhost 127.0.0.1 ::1 [::1]
+		respond @elsewhere "This local Orvano answers only on localhost." 421
 
-	# The Mailpit inbox (its web root is /mail).
-	redir /mail /mail/
-	handle /mail/* {
-		reverse_proxy mailpit:8025
-	}
+		# The Mailpit inbox (its web root is /mail).
+		redir /mail /mail/
+		reverse_proxy /mail/* mailpit:8025
 
-	handle {
 		reverse_proxy orvano:8080
 	}
 

@@ -73,7 +73,14 @@ public sealed partial class DevAssetTests
         Assert.Contains("@elsewhere not host localhost *.localhost 127.0.0.1 ::1 [::1]", text, StringComparison.Ordinal);
         Assert.Contains("respond @elsewhere", text, StringComparison.Ordinal);
         Assert.Contains("421", text, StringComparison.Ordinal);
-        Assert.Contains("reverse_proxy mailpit:8025", text, StringComparison.Ordinal);
+        Assert.Contains("reverse_proxy /mail/* mailpit:8025", text, StringComparison.Ordinal);
+
+        // Caddy runs respond after handle and reverse_proxy in its own order, so the refusal works only inside a route
+        // block, written before every proxy (the smoke test proves it on a real Caddy).
+        var route = text.IndexOf("route {", StringComparison.Ordinal);
+        var refusal = text.IndexOf("respond @elsewhere", StringComparison.Ordinal);
+        Assert.True(route >= 0 && route < refusal, "The 421 must sit inside a route block.");
+        Assert.True(refusal < text.IndexOf("reverse_proxy", StringComparison.Ordinal), "The 421 must come before every proxy.");
     }
 
     [Fact]

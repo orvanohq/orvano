@@ -32,6 +32,7 @@ COMPOSE_FILES=(-f compose.yaml)
 ORVANO_SERVICES=(orvano orvano-executor)
 ALL_SERVICES=(caddy orvano orvano-executor docker-socket-proxy postgres)
 MAILPIT="${PROJECT}-mailpit"
+DEV_CADDY="${PROJECT}-dev-caddy"
 
 WORK="$(mktemp -d)"
 ENV_FILE="$WORK/smoke.env"
@@ -85,7 +86,7 @@ cleanup() {
     printf '\n==> Container logs (the smoke test failed)\n' >&2
     compose logs --no-color >&2 || true
   fi
-  docker rm -f "$MAILPIT" >/dev/null 2>&1 || true
+  docker rm -f "$MAILPIT" "$DEV_CADDY" >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   [[ -f "$WORK/nokey.env" ]] && nokey down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -181,6 +182,25 @@ for file in compose.yaml Caddyfile .env.example; do
   if grep -Eq "^[[:space:]]*-[[:space:]]*[\"']?127\.0\.0\.1:" "$file"; then fail "$file publishes a port on 127.0.0.1"; fi
 done
 pass "compose.yaml, Caddyfile and .env.example hold no dev setting"
+# A real Caddy on the dev Caddyfile with no upstreams: a loopback Host reaches the proxy (502 here, nothing behind it),
+# any other Host answers 421 before any proxy, the inbox included (DNS rebinding).
+docker run -d --rm --name "$DEV_CADDY" -p 127.0.0.1::80 -v "$PWD/dev/Caddyfile:/etc/caddy/Caddyfile:ro" \
+  "$(jq -r '.services.caddy.image' "$WORK/dev.json")" >/dev/null
+dev_caddy_port="$(docker port "$DEV_CADDY" 80/tcp | head -n1)"
+dev_caddy_port="${dev_caddy_port##*:}"
+dev_status() { curl -s --max-time 5 -o /dev/null -w '%{http_code}' -H "Host: $1" "http://127.0.0.1:$dev_caddy_port$2" || true; }
+dev_caddy_up() { [[ "$(dev_status localhost /v1/setup)" == 502 ]]; }
+poll_until 30000 "the dev Caddy" dev_caddy_up
+for host in localhost 127.0.0.1 app.localhost '[::1]'; do
+  [[ "$(dev_status "$host" /v1/setup)" == 502 ]] || fail "the dev Caddy refused the loopback host $host"
+done
+for host in evil.example localhost.evil.example; do
+  for target in /v1/setup /mail/; do
+    [[ "$(dev_status "$host" "$target")" == 421 ]] || fail "the dev Caddy let $host reach $target"
+  done
+done
+docker rm -f "$DEV_CADDY" >/dev/null
+pass "the dev Caddyfile answers 421 to any Host but a loopback name, before any proxy"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-1: the stack starts with five healthy services"
