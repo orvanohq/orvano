@@ -22,12 +22,12 @@ The three runtimes and the build path that turns source into a runnable image.
 **Done when:** Node.js 22, Dart 3 and .NET 10 each have a base image, a small HTTP shim and a starter template; the worker queues a build, the executor builds and stores the image, and build logs stream live.
 Spec [0055](../specs/0055-function-runtimes-builds/index.md)
 - [x] Design it (spec): `/architect function runtimes & builds`
-- [ ] Build it: `/develop function runtimes & builds`
+- [x] Build it: `/develop function runtimes & builds`
   - [x] Tracer bullet: the runtime catalog and wire types, the Node image and template, the executor's `started` line and `base_image_id`, the `functions` schema, function and build create, the build job, logs and the build read with a fake executor (AC-1 to AC-8, AC-14, AC-16)
   - [x] Thicken the API: lists, update, delete, cancel, caps, the long poll, failure mapping, interrupted builds, cleanup, retention and project purge (AC-5, AC-7 to AC-10, AC-13)
-  - [ ] The Dart and .NET runtimes, and the security suites: hostile archives and builds, secrets, cache isolation, pinning, log scans (AC-2 to AC-4, AC-6, AC-10 to AC-12, AC-18)
+  - [x] The Dart and .NET runtimes, and the security suites: hostile archives and builds, secrets, cache isolation, pinning, log scans (AC-2 to AC-4, AC-6, AC-10 to AC-12, AC-18)
   - [x] Surfaces and close: marks, MCP tools, contract and SDKs, CLI, Compose, AppHost, release, smoke test, metrics, docs (AC-15, AC-17 to AC-19)
-- [ ] Verify it: `/check verify function runtimes & builds`
+- [x] Verify it: `/check verify function runtimes & builds`
 - [ ] Test it: `/test function runtimes & builds` (Beta: hostile build scripts, resource and time limits, build cache isolation, secrets not leaking into logs or images, runtime version pinning)
 
 ### 56. Function deployments & secrets · needs a decision
