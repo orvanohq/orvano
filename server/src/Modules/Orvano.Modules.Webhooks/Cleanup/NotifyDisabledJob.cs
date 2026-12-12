@@ -87,7 +87,7 @@ internal sealed partial class NotifyDisabledJob(
         LogNotified(logger, webhookId, sent);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Webhook {WebhookId} turned itself off; emailed {Count} admins")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Webhook {WebhookId} turned itself off; admins emailed: {Count}")]
     private static partial void LogNotified(ILogger logger, WebhookId webhookId, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Webhook {WebhookId} turned itself off; the organization has {Total} admins and only the first {Max} were emailed")]
