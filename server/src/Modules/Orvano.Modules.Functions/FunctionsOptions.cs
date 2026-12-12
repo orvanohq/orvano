@@ -22,6 +22,76 @@ internal sealed class FunctionsOptions
 
     /// <summary>Upload caps, build limits, the log cap and retention.</summary>
     public BuildOptions Builds { get; set; } = new();
+
+    /// <summary>The bounds and defaults of a function's run limits (spec 0060, AC-1).</summary>
+    public RunOptions Runs { get; set; } = new();
+
+    /// <summary>The project secret caps (spec 0060, AC-7).</summary>
+    public SecretOptions Secrets { get; set; } = new();
+
+    /// <summary>The deployment cap (spec 0060, AC-2 and AC-4).</summary>
+    public DeploymentOptions Deployments { get; set; } = new();
+}
+
+/// <summary>The <c>Functions:Runs</c> settings (spec 0060, "Configuration required").</summary>
+internal sealed class RunOptions
+{
+    /// <summary>The executor's own bounds for a run container (spec 0053): orvano's maxima never pass them (a unit test pins them).</summary>
+    public const int ExecutorMaxTimeoutMs = 300_000;
+
+    public const int ExecutorMaxMemoryMb = 2048;
+
+    public const int ExecutorMaxConcurrency = 10;
+
+    public const double ExecutorMaxCpus = 2;
+
+    /// <summary>The timeout a function gets when its create names none.</summary>
+    public const int DefaultTimeoutMs = 15_000;
+
+    /// <summary>The lowest timeout and memory a function may ask for.</summary>
+    public const int MinTimeoutMs = 1000;
+
+    public const int MinMemoryMb = 128;
+
+    /// <summary>The highest function timeout (1 second to 5 minutes).</summary>
+    public TimeSpan MaxTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>The memory a function gets when its create names none (128 to <see cref="MaxMemoryMb"/>).</summary>
+    public int DefaultMemoryMb { get; set; } = 256;
+
+    /// <summary>The highest memory per run container (128 to 2,048).</summary>
+    public int MaxMemoryMb { get; set; } = 1024;
+
+    /// <summary>The concurrency a function gets when its create names none (1 to <see cref="MaxConcurrency"/>).</summary>
+    public int DefaultConcurrency { get; set; } = 5;
+
+    /// <summary>The highest concurrency (1 to 10).</summary>
+    public int MaxConcurrency { get; set; } = 10;
+
+    /// <summary>CPU share per run container (0.1 to 2).</summary>
+    public double Cpus { get; set; } = 1;
+
+    public int MaxTimeoutMs => (int)MaxTimeout.TotalMilliseconds;
+}
+
+/// <summary>The <c>Functions:Secrets</c> settings.</summary>
+internal sealed class SecretOptions
+{
+    /// <summary>The most bytes of names and values a project's secrets may take together: the executor's 64 KiB less 16 KiB for feature 57's context.</summary>
+    public const int MaxTotalBytes = 49_152;
+
+    /// <summary>The most UTF-8 bytes of one value.</summary>
+    public const int MaxValueBytes = 32_768;
+
+    /// <summary>Secrets per project (1 to 90; the executor takes 100 variables and 10 stay for feature 57's context).</summary>
+    public int MaxPerProject { get; set; } = 50;
+}
+
+/// <summary>The <c>Functions:Deployments</c> settings.</summary>
+internal sealed class DeploymentOptions
+{
+    /// <summary>Deployments kept per function (1 to 100,000).</summary>
+    public int MaxPerFunction { get; set; } = 1000;
 }
 
 /// <summary>The <c>Functions:Runtimes</c> settings.</summary>
@@ -77,6 +147,11 @@ internal sealed class BuildOptions
     /// <summary>How long failed and canceled builds are kept (1 to 365 days).</summary>
     public TimeSpan KeepFinished { get; set; } = TimeSpan.FromDays(30);
 
+    /// <summary>The largest inline deploy body as sent, in MiB (1 to 32, spec 0060, AC-3).</summary>
+    public int MaxInlineMb { get; set; } = 5;
+
+    public long MaxInlineBytes => MaxInlineMb * MiB;
+
     public long MaxUploadBytes => MaxUploadMb * MiB;
 
     public long MaxSourceBytes => MaxSourceMb * MiB;
@@ -122,6 +197,20 @@ internal sealed class FunctionsOptionsValidator : IValidateOptions<FunctionsOpti
         Need(b.MaxLogWaitersPerProject is >= 1 and <= 1000, "Builds:MaxLogWaitersPerProject", "must be from 1 to 1000");
         Need(b.KeepSucceeded is >= 1 and <= 1000, "Builds:KeepSucceeded", "must be from 1 to 1000");
         Need(b.KeepFinished >= TimeSpan.FromDays(1) && b.KeepFinished <= TimeSpan.FromDays(365), "Builds:KeepFinished", "must be from 1 to 365 days");
+        Need(b.MaxInlineMb is >= 1 and <= 32, "Builds:MaxInlineMb", "must be from 1 to 32");
+        var r = o.Runs;
+        Need(r.MaxTimeout >= TimeSpan.FromSeconds(1) && r.MaxTimeout <= TimeSpan.FromMilliseconds(RunOptions.ExecutorMaxTimeoutMs)
+             && r.MaxTimeout.Ticks % TimeSpan.TicksPerMillisecond == 0, "Runs:MaxTimeout",
+            "must be from 1 second to 5 minutes, the executor's highest invocation timeout, in whole milliseconds");
+        Need(r.MaxMemoryMb is >= RunOptions.MinMemoryMb and <= RunOptions.ExecutorMaxMemoryMb, "Runs:MaxMemoryMb",
+            "must be from 128 to 2048, the executor's Sandbox:MaxMemoryMb default");
+        Need(r.DefaultMemoryMb >= RunOptions.MinMemoryMb && r.DefaultMemoryMb <= r.MaxMemoryMb, "Runs:DefaultMemoryMb", "must be from 128 to Functions:Runs:MaxMemoryMb");
+        Need(r.MaxConcurrency is >= 1 and <= RunOptions.ExecutorMaxConcurrency, "Runs:MaxConcurrency",
+            "must be from 1 to 10, the executor's Sandbox:MaxContainersPerProject default");
+        Need(r.DefaultConcurrency >= 1 && r.DefaultConcurrency <= r.MaxConcurrency, "Runs:DefaultConcurrency", "must be from 1 to Functions:Runs:MaxConcurrency");
+        Need(r.Cpus is >= 0.1 and <= RunOptions.ExecutorMaxCpus, "Runs:Cpus", "must be from 0.1 to 2, the executor's Sandbox:MaxCpus default");
+        Need(o.Secrets.MaxPerProject is >= 1 and <= 90, "Secrets:MaxPerProject", "must be from 1 to 90");
+        Need(o.Deployments.MaxPerFunction is >= 1 and <= 100_000, "Deployments:MaxPerFunction", "must be from 1 to 100000");
         return errors;
     }
 }

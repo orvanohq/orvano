@@ -12,7 +12,7 @@ using Orvano.Modules.Functions.Persistence;
 namespace Orvano.Modules.Functions.Persistence.Migrations
 {
     [DbContext(typeof(FunctionsDbContext))]
-    [Migration("20261211224558_InitialFunctions")]
+    [Migration("20261212154942_InitialFunctions")]
     partial class InitialFunctions
     {
         /// <inheritdoc />
@@ -87,6 +87,12 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<bool>("Deploy")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("deploy");
 
                     b.Property<long?>("ExitCode")
                         .HasColumnType("bigint")
@@ -189,10 +195,64 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_builds_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
 
-                            t.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz')");
+                            t.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline')");
 
                             t.HasCheckConstraint("ck_builds_status", "status IN ('queued', 'building', 'succeeded', 'failed', 'canceled')");
                         });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.DeploymentRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("active");
+
+                    b.Property<Guid>("BuildId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("build_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("FunctionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("function_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_deployments");
+
+                    b.HasIndex("BuildId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deployments_build_id");
+
+                    b.HasIndex("FunctionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deployments_function_id_active")
+                        .HasFilter("active");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_deployments_project_id");
+
+                    b.HasIndex("FunctionId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_deployments_function_id_created_at");
+
+                    b.ToTable("deployments", "functions");
                 });
 
             modelBuilder.Entity("Orvano.Modules.Functions.Persistence.FunctionRecord", b =>
@@ -201,9 +261,21 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("Concurrency")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(5)
+                        .HasColumnName("concurrency");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<int>("MemoryMb")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(256)
+                        .HasColumnName("memory_mb");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -219,6 +291,12 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("runtime");
 
+                    b.Property<int>("TimeoutMs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(15000)
+                        .HasColumnName("timeout_ms");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -232,9 +310,47 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
 
                     b.ToTable("functions", "functions", t =>
                         {
+                            t.HasCheckConstraint("ck_functions_concurrency", "concurrency BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_functions_memory_mb", "memory_mb BETWEEN 128 AND 2048");
+
                             t.HasCheckConstraint("ck_functions_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'");
 
                             t.HasCheckConstraint("ck_functions_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
+
+                            t.HasCheckConstraint("ck_functions_timeout_ms", "timeout_ms BETWEEN 1000 AND 300000");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.SecretRecord", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<byte[]>("Value")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("value");
+
+                    b.HasKey("ProjectId", "Name")
+                        .HasName("pk_secrets");
+
+                    b.ToTable("secrets", "functions", t =>
+                        {
+                            t.HasCheckConstraint("ck_secrets_name", "name ~ '^[A-Za-z_][A-Za-z0-9_]{0,127}$'");
                         });
                 });
 
@@ -256,6 +372,23 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_builds_functions_function_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.DeploymentRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Functions.Persistence.BuildRecord", null)
+                        .WithMany()
+                        .HasForeignKey("BuildId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployments_builds_build_id");
+
+                    b.HasOne("Orvano.Modules.Functions.Persistence.FunctionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FunctionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_deployments_functions_function_id");
                 });
 #pragma warning restore 612, 618
         }

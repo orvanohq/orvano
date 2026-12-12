@@ -4,6 +4,7 @@ using Npgsql;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
+using Orvano.Modules.Functions.Deployments;
 using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Persistence;
 using Orvano.Wire.Events;
@@ -113,6 +114,8 @@ internal sealed partial class BuildJob(
 
         run.Function = start.Function;
         var build = start.Build;
+        run.FunctionId = build.FunctionId;
+        run.Deploy = build.Deploy;
         LogPicked(logger, projectId, build.FunctionId, buildId, build.Runtime, build.Status, job.Attempt);
         if (build.Status == BuildStatus.Building)
         {
@@ -255,12 +258,20 @@ internal sealed partial class BuildJob(
 
     private sealed record Start(BuildRow Build, string Function);
 
+    /// <summary>What the deployment step does: <paramref name="Line"/> is the <c>system</c> line it adds, if any.</summary>
+    private sealed record DeploymentStep(bool Create, bool Activate, string? Line);
+
     /// <summary>One try's state and its writes.</summary>
     private sealed class Run(BuildJob owner, JobContext<RunBuild> job, OrganizationId organizationId)
     {
         public BuildLogWriter Writer { get; set; } = null!;
 
         public string Function { get; set; } = "";
+
+        /// <summary>The build's function and whether a success makes a deployment (spec 0060, AC-2), from the build row.</summary>
+        public FunctionId FunctionId { get; set; }
+
+        public bool Deploy { get; set; }
 
         private ProjectId ProjectId => job.Payload.ProjectId;
 
@@ -385,7 +396,9 @@ internal sealed partial class BuildJob(
                 Writer.AppendSystem(line);
             }
 
-            var ended = await Writer.LockedAsync(async (connection, raw, build) =>
+            var deploying = status == BuildStatus.Succeeded && Deploy;
+            var activated = false;
+            var ended = await Writer.LockedAsync(deploying ? FunctionId : null, async (connection, raw, build) =>
             {
                 if (build is null || build.Status != expected)
                 {
@@ -398,7 +411,24 @@ internal sealed partial class BuildJob(
                 }
 
                 var now = owner.Time.GetUtcNow();
-                await BuildStore.FinishAsync(connection, raw, build.Id, expected, status, reason, exitCode, imageId, baseImageId, now, cancellationToken).ConfigureAwait(false);
+                DeploymentStep? step = null;
+                if (deploying)
+                {
+                    // Spec 0060, AC-2: decided under the function's row lock; any line it writes lands before the final status.
+                    step = await DecideDeploymentAsync(connection, raw, build, cancellationToken).ConfigureAwait(false);
+                    if (step.Line is { } line)
+                    {
+                        build = await BuildLogs.AppendAsync(connection, raw, build, [new PendingLine(FunctionBuildLogSource.System, line)],
+                            owner.Options.Value.Builds.MaxLogBytes, now, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                if (!await BuildStore.FinishAsync(connection, raw, build.Id, expected, status, reason, exitCode, imageId, baseImageId, now, cancellationToken)
+                        .ConfigureAwait(false))
+                {
+                    return null;
+                }
+
                 var final = build with
                 {
                     Status = status,
@@ -408,9 +438,24 @@ internal sealed partial class BuildJob(
                     BaseImageId = baseImageId ?? build.BaseImageId,
                     FinishedAt = now,
                 };
+                DeploymentRow? deployment = null;
+                DeploymentId? previous = null;
+                if (step is { Create: true })
+                {
+                    (deployment, previous) = await DeploymentStore.InsertAsync(connection, raw, final, step.Activate, now, cancellationToken).ConfigureAwait(false);
+                    final = final with { DeploymentId = deployment.Id };
+                    activated = deployment.Active;
+                }
+
                 await BuildStore.WriteEventAsync(owner.Outbox, owner.Audit, connection, raw,
                     status == BuildStatus.Succeeded ? FunctionBuildChanged.Succeeded : FunctionBuildChanged.Failed, organizationId, final, Function, expected, now,
                     cancellationToken).ConfigureAwait(false);
+                if (deployment is not null)
+                {
+                    await DeploymentStore.WriteCreatedEventsAsync(new DeploymentWriters(owner.Outbox, owner.Audit), connection, raw, organizationId, Function, deployment,
+                        previous, now, cancellationToken).ConfigureAwait(false);
+                }
+
                 if (status == BuildStatus.Succeeded)
                 {
                     await TrimSucceededAsync(connection, raw, final, cancellationToken).ConfigureAwait(false);
@@ -423,6 +468,11 @@ internal sealed partial class BuildJob(
                 return final;
             }, cancellationToken).ConfigureAwait(false);
 
+            if (activated)
+            {
+                owner.Metrics.DeploymentActivated();
+            }
+
             if (ended is not null)
             {
                 owner.Signals.Pulse(BuildId);
@@ -432,16 +482,36 @@ internal sealed partial class BuildJob(
             }
         }
 
-        /// <summary>Deletes the function's succeeded builds past the newest <c>KeepSucceeded</c> (spec 0055, AC-13), queuing their images' removal.</summary>
+        /// <summary>
+        /// Whether the build's deployment is made and made active (spec 0060, AC-2): read under the function's row lock,
+        /// which the caller holds. Not made at the cap; made inactive when a newer build's deployment is active.
+        /// </summary>
+        private async Task<DeploymentStep> DecideDeploymentAsync(NpgsqlConnection connection, NpgsqlTransaction raw, BuildRow build, CancellationToken cancellationToken)
+        {
+            var max = owner.Options.Value.Deployments.MaxPerFunction;
+            if (await DeploymentStore.CountAsync(connection, raw, build.FunctionId, cancellationToken).ConfigureAwait(false) >= max)
+            {
+                return new DeploymentStep(false, false, "deployment not created: the function has the most deployments allowed");
+            }
+
+            var active = await DeploymentStore.FindActiveAsync(connection, raw, build.FunctionId, cancellationToken).ConfigureAwait(false);
+            return active is not null && active.IsNewerBuildThan(build.CreatedAt, build.Id)
+                ? new DeploymentStep(true, false, "deployment created, not activated: a newer deployment is active")
+                : new DeploymentStep(true, true, null);
+        }
+
+        /// <summary>Deletes the function's succeeded builds past the newest <c>KeepSucceeded</c> (spec 0055, AC-13), queuing their images' removal. A build with a deployment is never counted or deleted (spec 0060, AC-6).</summary>
         private async Task TrimSucceededAsync(NpgsqlConnection connection, NpgsqlTransaction raw, BuildRow build, CancellationToken cancellationToken)
         {
             var keep = owner.Options.Value.Builds.KeepSucceeded;
             var gone = new List<BuildId>();
             await using (var delete = FunctionsSql.Command("""
-                DELETE FROM functions.builds WHERE id IN (
-                    SELECT id FROM functions.builds WHERE function_id = $1 AND status = 'succeeded'
-                     ORDER BY created_at DESC, id DESC OFFSET $2)
-                RETURNING id
+                DELETE FROM functions.builds b WHERE b.id IN (
+                    SELECT id FROM functions.builds x WHERE x.function_id = $1 AND x.status = 'succeeded'
+                       AND NOT EXISTS (SELECT 1 FROM functions.deployments d WHERE d.build_id = x.id)
+                     ORDER BY x.created_at DESC, x.id DESC OFFSET $2)
+                  AND NOT EXISTS (SELECT 1 FROM functions.deployments d WHERE d.build_id = b.id)
+                RETURNING b.id
                 """, connection, raw, FunctionsSql.Uuid(build.FunctionId.Value), FunctionsSql.Int(keep)))
             await using (var reader = await delete.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             {

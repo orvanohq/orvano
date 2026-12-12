@@ -28,7 +28,9 @@ internal sealed record BuildRow(
     bool LogTruncated,
     DateTimeOffset CreatedAt,
     DateTimeOffset? StartedAt,
-    DateTimeOffset? FinishedAt)
+    DateTimeOffset? FinishedAt,
+    bool Deploy,
+    DeploymentId? DeploymentId)
 {
     public bool IsActive => BuildStatus.IsActive(Status);
 
@@ -37,7 +39,7 @@ internal sealed record BuildRow(
     public FunctionBuild ToWire(string functionName) => new(
         Id, functionName, Runtime, BaseImage, BaseImageId, BuildStatus.Parse(Status),
         FailureReason is { } reason ? new FunctionBuildFailure(reason, ExitCode) : null,
-        SourceBytes, SourceSha256, LogLines, LogTruncated, CreatedAt, StartedAt, FinishedAt, DurationMs);
+        SourceBytes, SourceSha256, LogLines, LogTruncated, CreatedAt, StartedAt, FinishedAt, DurationMs, Deploy, DeploymentId);
 }
 
 /// <summary>The build status words.</summary>
@@ -67,13 +69,18 @@ internal static class BuildStore
 {
     public const string Columns =
         "b.id, b.project_id, b.function_id, b.runtime, b.base_image, b.base_image_id, b.image_id, b.status, b.failure_reason, b.exit_code, " +
-        "b.source_format, b.source_bytes, b.source_sha256, b.log_lines, b.log_bytes, b.log_truncated, b.created_at, b.started_at, b.finished_at";
+        "b.source_format, b.source_bytes, b.source_sha256, b.log_lines, b.log_bytes, b.log_truncated, b.created_at, b.started_at, b.finished_at, " +
+        "b.deploy, (SELECT d.id FROM functions.deployments d WHERE d.build_id = b.id)";
+
+    /// <summary>How many columns <see cref="Columns"/> reads.</summary>
+    public const int ColumnCount = 21;
 
     public static BuildRow Read(NpgsqlDataReader r, int at = 0) => new(
         BuildId.From(r.GetGuid(at)), ProjectId.From(r.GetGuid(at + 1)), FunctionId.From(r.GetGuid(at + 2)), r.GetString(at + 3), r.GetString(at + 4),
         FunctionsSql.TextOrNull(r, at + 5), FunctionsSql.TextOrNull(r, at + 6), r.GetString(at + 7), FunctionsSql.TextOrNull(r, at + 8),
         FunctionsSql.LongOrNull(r, at + 9), r.GetString(at + 10), r.GetInt64(at + 11), r.GetString(at + 12), r.GetInt32(at + 13), r.GetInt64(at + 14),
-        r.GetBoolean(at + 15), r.GetFieldValue<DateTimeOffset>(at + 16), FunctionsSql.TimeOrNull(r, at + 17), FunctionsSql.TimeOrNull(r, at + 18));
+        r.GetBoolean(at + 15), r.GetFieldValue<DateTimeOffset>(at + 16), FunctionsSql.TimeOrNull(r, at + 17), FunctionsSql.TimeOrNull(r, at + 18),
+        r.GetBoolean(at + 19), r.IsDBNull(at + 20) ? null : Wire.Ids.DeploymentId.From(r.GetGuid(at + 20)));
 
     /// <summary>
     /// The build of the function (or of any function when <paramref name="functionId"/> is null) in the project, or null.
@@ -125,7 +132,7 @@ internal static class BuildStore
     {
         var final = !build.IsActive;
         var payload = new FunctionBuildChanged(build.Id, build.FunctionId, functionName, build.Runtime, build.BaseImage, build.Status,
-            final ? build.FailureReason : null, final ? build.ExitCode : null, final ? build.DurationMs : null);
+            final ? build.FailureReason : null, final ? build.ExitCode : null, final ? build.DurationMs : null, build.Deploy);
         await outbox.WriteAsync(connection, transaction, definition, organizationId, build.ProjectId, null, payload, now, cancellationToken).ConfigureAwait(false);
         var deleted = definition.Type == FunctionBuildChanged.DeletedType;
         await audit.WriteAsync(connection, transaction, new AuditEntry(definition.Type, "function_build", build.Id.ToString(),

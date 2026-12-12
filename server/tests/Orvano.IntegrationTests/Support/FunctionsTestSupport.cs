@@ -104,7 +104,18 @@ internal sealed class FakeExecutor : IExecutorClient
         return await Behavior(build);
     }
 
-    public Task<SandboxInvocationResult> InvokeAsync(SandboxInvocationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+    /// <summary>Every invocation request sent, in order (spec 0060).</summary>
+    public ConcurrentQueue<SandboxInvocationRequest> Invocations { get; } = new();
+
+    /// <summary>What an invocation answers; by default <c>ok</c> with status 200.</summary>
+    public Func<SandboxInvocationRequest, Task<SandboxInvocationResult>> InvokeBehavior { get; set; } = _ =>
+        Task.FromResult(new SandboxInvocationResult(SandboxOutcome.Ok, 200, null, null, 12, true, "sbx_fake"));
+
+    public Task<SandboxInvocationResult> InvokeAsync(SandboxInvocationRequest request, CancellationToken cancellationToken)
+    {
+        Invocations.Enqueue(request);
+        return InvokeBehavior(request);
+    }
 
     public Task DeleteImageAsync(string projectId, string buildId, CancellationToken cancellationToken)
     {
@@ -220,12 +231,12 @@ internal static class FunctionsTestSupport
 
     /// <summary>The function events of a project as <c>type</c>, in order.</summary>
     public static Task<List<string>> FunctionOutboxAsync(string owner, string project) =>
-        ColumnAsync(owner, "SELECT type FROM core.outbox_events WHERE project_id = $1 AND (type LIKE 'function.%' OR type LIKE 'function_build.%') ORDER BY seq",
+        ColumnAsync(owner, "SELECT type FROM core.outbox_events WHERE project_id = $1 AND (type LIKE 'function%' OR type LIKE 'secret.%') ORDER BY seq",
             Cancel, ProjectId.Parse(project, null).Value);
 
     /// <summary>The function audit rows of a project as <c>action target_type</c>, in time order.</summary>
     public static Task<List<string>> FunctionAuditAsync(string owner, string project) =>
-        ColumnAsync(owner, "SELECT action || ' ' || target_type FROM core.audit_events WHERE project_id = $1 AND (action LIKE 'function.%' OR action LIKE 'function_build.%') ORDER BY occurred_at, id",
+        ColumnAsync(owner, "SELECT action || ' ' || target_type FROM core.audit_events WHERE project_id = $1 AND (action LIKE 'function%' OR action LIKE 'secret.%') ORDER BY occurred_at, id",
             Cancel, ProjectId.Parse(project, null).Value);
 
     /// <summary>The payloads of a project's events of one type, in order.</summary>

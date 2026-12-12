@@ -75,6 +75,20 @@ public sealed class StreamedBodyMetadata(long maxRequestBodySize) : Microsoft.As
 }
 
 /// <summary>
+/// Gives a JSON endpoint its own body cap in place of <c>Api:MaxJsonBodyBytes</c> (spec 0060: the inline deploy). Stage 9
+/// still reads the whole body into memory, so the idempotency hash covers its bytes, and refuses a larger body with
+/// <paramref name="tooLarge"/> before any parsing.
+/// </summary>
+public sealed class JsonBodyLimitMetadata(long maxBytes, ErrorDefinition tooLarge)
+{
+    /// <summary>The most bytes the body may hold as sent.</summary>
+    public long MaxBytes { get; } = maxBytes;
+
+    /// <summary>The error a larger body answers.</summary>
+    public ErrorDefinition TooLarge { get; } = tooLarge;
+}
+
+/// <summary>
 /// Marks a <c>GET</c> that upgrades to a WebSocket and answers <c>101</c> (spec 0042: <c>realtime.connect</c>). The
 /// contract keeps it as <c>x-orvano-websocket: true</c>, and the SDK generator makes no method for it.
 /// </summary>
@@ -164,6 +178,19 @@ public static class EndpointConventions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRequestBodySize);
         return builder.WithMetadata(new StreamedBodyMetadata(maxRequestBodySize));
+    }
+
+    /// <summary>
+    /// The endpoint's JSON body may hold up to <paramref name="maxBytes"/> bytes instead of <c>Api:MaxJsonBodyBytes</c>;
+    /// a larger one answers <paramref name="tooLarge"/> (spec 0060).
+    /// </summary>
+    public static TBuilder WithJsonBodyLimit<TBuilder>(this TBuilder builder, long maxBytes, ErrorDefinition tooLarge)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(tooLarge);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
+        return builder.WithMetadata(new JsonBodyLimitMetadata(maxBytes, tooLarge));
     }
 
     /// <summary>The endpoint's <c>201</c> sends no <c>Location</c>, since it creates many resources (spec 0032).</summary>

@@ -2,7 +2,7 @@ using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Functions;
 
-/// <summary>The Functions module's error codes (spec 0055, "API surface").</summary>
+/// <summary>The Functions module's error codes (spec 0055, "API surface"; spec 0060).</summary>
 internal static class FunctionsErrors
 {
     private const string Docs = "/docs/functions/runtimes-and-builds/";
@@ -52,8 +52,57 @@ internal static class FunctionsErrors
         "Cancel the build first, then delete it.",
         Docs);
 
+    private const string DeployDocs = "/docs/functions/deployments-and-secrets/";
+
+    public static readonly ErrorDefinition BuildDeployed = new("function_build.deployed", 409, "Build has a deployment",
+        "The build has a deployment, so it cannot be deleted on its own (spec 0060, AC-6).",
+        "Delete its deployment instead, which deletes the build with it; an active deployment must be replaced by another first.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition DeploymentNotFound = new("function_deployment.not_found", 404, "Deployment not found",
+        "The function has no deployment with this ID. It may belong to another function, or it was deleted.",
+        "List the function's deployments. A deployment ID starts with dpl_.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition BuildNotSucceeded = new("function_deployment.build_not_succeeded", 409, "Build not succeeded",
+        "Only a succeeded build can become a deployment; this one is queued, building, failed or canceled.",
+        "Wait for the build to succeed, or deploy a build that did.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition DeploymentExists = new("function_deployment.exists", 409, "Build already deployed",
+        "The build already has a deployment; a build has at most one.",
+        "Activate that deployment instead: the hint names it.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition DeploymentLimitReached = new("function_deployment.limit_reached", 409, "Too many deployments",
+        "The function already holds the most deployments this instance allows (Functions:Deployments:MaxPerFunction).",
+        "Delete deployments you no longer need.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition DeploymentActive = new("function_deployment.active", 409, "Deployment is active",
+        "The function's calls run this deployment, so it cannot be deleted.",
+        "Activate another deployment first, then delete this one.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition SecretNotFound = new("secret.not_found", 404, "Secret not found",
+        "The project has no secret with this name. Names are case sensitive.",
+        "List the project's secrets.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition SecretNameReserved = new("secret.name_reserved", 422, "Secret name reserved",
+        "The name is one the sandbox sets itself (PORT, HOME, PATH, HTTP_PROXY, HTTPS_PROXY, NO_PROXY, ORVANO_SANDBOX and ORVANO_SANDBOX_*) or starts with ORVANO_, in any case.",
+        "Pick another name.",
+        DeployDocs);
+
+    public static readonly ErrorDefinition SecretLimitReached = new("secret.limit_reached", 409, "Too many secrets",
+        "The project already holds the most secrets this instance allows (Functions:Secrets:MaxPerProject), or its secrets' names and values together would pass 49,152 bytes. The detail says which.",
+        "Delete secrets you no longer use, or shorten values.",
+        DeployDocs);
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         FunctionNotFound, NameTaken, LimitReached, BuildNotFound, BuildLimitReached, SourceInvalid, SourceTooLarge, BuildFinished, BuildActive,
+        BuildDeployed, DeploymentNotFound, BuildNotSucceeded, DeploymentExists, DeploymentLimitReached, DeploymentActive, SecretNotFound, SecretNameReserved,
+        SecretLimitReached,
     ];
 }

@@ -12,8 +12,54 @@ namespace Orvano.Wire.Functions;
 /// <param name="CreatedAt">When it was created.</param>
 /// <param name="UpdatedAt">When its runtime last changed.</param>
 /// <param name="LatestBuild">Its newest build, or null when it has none.</param>
+/// <param name="TimeoutMs">How long one call may run, in milliseconds (spec 0060, AC-1).</param>
+/// <param name="MemoryMb">Memory per run container, in MiB.</param>
+/// <param name="Concurrency">How many run containers of its active deployment may serve calls at once.</param>
+/// <param name="ActiveDeployment">The deployment its calls run, or null when none is active.</param>
 /// <remarks>Named <c>FunctionInfo</c>, never <c>Function</c>: the SDK model would shadow the built in <c>Function</c> type of TypeScript and Dart.</remarks>
-public sealed record FunctionInfo(FunctionId Id, string Name, string Runtime, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, LatestFunctionBuild? LatestBuild);
+public sealed record FunctionInfo(
+    FunctionId Id,
+    string Name,
+    string Runtime,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    LatestFunctionBuild? LatestBuild,
+    int TimeoutMs,
+    int MemoryMb,
+    int Concurrency,
+    ActiveFunctionDeployment? ActiveDeployment);
+
+/// <summary>A function's active deployment, as its function answers it (spec 0060, AC-1).</summary>
+/// <param name="Id">The deployment.</param>
+/// <param name="BuildId">The build it runs.</param>
+/// <param name="ActivatedAt">When it last became active.</param>
+public sealed record ActiveFunctionDeployment(DeploymentId Id, BuildId BuildId, DateTimeOffset? ActivatedAt);
+
+/// <summary>A deployment (spec 0060, AC-4): a succeeded build its function may run. At most one per function is active.</summary>
+/// <param name="Id">The deployment.</param>
+/// <param name="Function">The function's name.</param>
+/// <param name="BuildId">The succeeded build it runs.</param>
+/// <param name="Runtime">The build's runtime.</param>
+/// <param name="BaseImage">The build's exact runtime image reference.</param>
+/// <param name="Active">Whether the function's calls run it.</param>
+/// <param name="CreatedAt">When it was made.</param>
+/// <param name="ActivatedAt">The last time it became active, or null when it never was.</param>
+public sealed record FunctionDeployment(
+    DeploymentId Id,
+    string Function,
+    BuildId BuildId,
+    string Runtime,
+    string BaseImage,
+    bool Active,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ActivatedAt);
+
+/// <summary>A project secret (spec 0060, AC-7): its name and times. Its value is never answered.</summary>
+/// <param name="Name">The environment variable name every function of the project gets it as.</param>
+/// <param name="CreatedAt">When it was first set.</param>
+/// <param name="UpdatedAt">When its value was last set.</param>
+/// <remarks>Named <c>SecretInfo</c>, never <c>Secret</c>, so no SDK model reads as if it held a value.</remarks>
+public sealed record SecretInfo(string Name, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>The newest build of a function, as its function answers it.</summary>
 /// <param name="Id">The build.</param>
@@ -62,6 +108,8 @@ public enum FunctionBuildStatus
 /// <param name="StartedAt">When the executor accepted it, or null.</param>
 /// <param name="FinishedAt">When it ended, or null while it runs.</param>
 /// <param name="DurationMs">From accepted to ended in milliseconds, or null unless both are known.</param>
+/// <param name="Deploy">Whether a deployment is made when it succeeds (spec 0060, AC-2).</param>
+/// <param name="DeploymentId">Its deployment, or null when it has none.</param>
 public sealed record FunctionBuild(
     BuildId Id,
     string Function,
@@ -77,7 +125,9 @@ public sealed record FunctionBuild(
     DateTimeOffset CreatedAt,
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
-    long? DurationMs);
+    long? DurationMs,
+    bool Deploy,
+    DeploymentId? DeploymentId);
 
 /// <summary>Why a build failed.</summary>
 /// <param name="Reason">One of <see cref="FunctionBuildFailures.All"/>, such as <c>exit_code</c> or <c>timeout</c>.</param>

@@ -11,10 +11,13 @@ using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.Cleanup;
+using Orvano.Modules.Functions.Deployments;
 using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Functions;
+using Orvano.Modules.Functions.Invocations;
 using Orvano.Modules.Functions.Persistence;
 using Orvano.Modules.Functions.Runtimes;
+using Orvano.Modules.Functions.Secrets;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
 
@@ -46,11 +49,14 @@ public static class FunctionsModule
         services.AddSingleton<RuntimeImages>();
         services.AddSingleton<BuildLogSignals>();
         services.AddSingleton<BuildGate>();
+        services.AddScoped<FunctionInvoker>();
         services.AddHostedService<SourcePathCheck>();
         services.AddEvents(
             FunctionChanged.Created, FunctionChanged.Updated, FunctionDeleted.Definition,
             FunctionBuildChanged.Created, FunctionBuildChanged.Started, FunctionBuildChanged.Succeeded, FunctionBuildChanged.Failed,
-            FunctionBuildChanged.Canceled, FunctionBuildChanged.Deleted);
+            FunctionBuildChanged.Canceled, FunctionBuildChanged.Deleted,
+            FunctionDeploymentChanged.Created, FunctionDeploymentChanged.Deleted, FunctionDeploymentActivated.Definition,
+            SecretChanged.Created, SecretChanged.Updated, SecretChanged.Deleted);
         services.AddErrors([.. FunctionsErrors.All]);
         services.AddEventConsumer<FunctionsProjectsConsumer>();
         services.AddJob<RunBuild, BuildJob>(FunctionsJobs.RunBuild);
@@ -72,7 +78,9 @@ public static class FunctionsModule
         var functions = v1.MapGroup("/functions").WithSurface(ApiSurface.Management).RequiresProject();
         FunctionEndpoints.Map(functions);
         BuildEndpoints.Map(functions, settings.Builds.MaxUploadBytes + BuildEndpoints.MultipartOverhead);
+        DeploymentEndpoints.Map(functions, settings.Builds.MaxInlineBytes);
         RuntimeEndpoints.Map(v1.MapGroup("/function_runtimes").WithSurface(ApiSurface.Management).RequiresProject());
+        SecretEndpoints.Map(v1.MapGroup("/secrets").WithSurface(ApiSurface.Management).RequiresProject());
         return v1;
     }
 }

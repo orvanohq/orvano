@@ -8,7 +8,8 @@ namespace Orvano.Modules.Functions.Persistence;
 
 /// <summary>
 /// The <c>functions</c> schema (spec 0055, "Data model"): <c>functions</c>, their <c>builds</c> and each build's
-/// <c>build_logs</c>, all behind the project wall. Sources wait on disk under <c>Functions:SourcePath</c> and images
+/// <c>build_logs</c>; spec 0060 adds each function's run limits, its <c>deployments</c> and the project's sealed
+/// <c>secrets</c>; all behind the project wall. Sources wait on disk under <c>Functions:SourcePath</c> and images
 /// live in the executor, never here. The handlers read and write with raw SQL in this context's transactions; the
 /// entities exist for the model and its migration.
 /// </summary>
@@ -18,11 +19,19 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
 
     public const string NameIndex = "ux_functions_project_id_name";
 
+    public const string ActiveDeploymentIndex = "ux_deployments_function_id_active";
+
+    public const string DeploymentBuildIndex = "ux_deployments_build_id";
+
     public DbSet<FunctionRecord> Functions => Set<FunctionRecord>();
 
     public DbSet<BuildRecord> Builds => Set<BuildRecord>();
 
     public DbSet<BuildLogRecord> BuildLogs => Set<BuildLogRecord>();
+
+    public DbSet<DeploymentRecord> Deployments => Set<DeploymentRecord>();
+
+    public DbSet<SecretRecord> Secrets => Set<SecretRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -36,11 +45,17 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             {
                 table.HasCheckConstraint("ck_functions_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'");
                 table.HasCheckConstraint("ck_functions_runtime", $"runtime IN ({runtimes})");
+                table.HasCheckConstraint("ck_functions_timeout_ms", "timeout_ms BETWEEN 1000 AND 300000");
+                table.HasCheckConstraint("ck_functions_memory_mb", "memory_mb BETWEEN 128 AND 2048");
+                table.HasCheckConstraint("ck_functions_concurrency", "concurrency BETWEEN 1 AND 100");
             });
             entity.HasKey(f => f.Id);
             entity.Property(f => f.Id).ValueGeneratedNever();
             entity.Property(f => f.Name).IsRequired();
             entity.Property(f => f.Runtime).IsRequired();
+            entity.Property(f => f.TimeoutMs).HasDefaultValue(15_000);
+            entity.Property(f => f.MemoryMb).HasDefaultValue(256);
+            entity.Property(f => f.Concurrency).HasDefaultValue(5);
             entity.HasIndex(f => new { f.ProjectId, f.Name }).IsUnique().HasDatabaseName(NameIndex);
         });
 
@@ -54,7 +69,7 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
                 table.HasCheckConstraint("ck_builds_exit_code", "exit_code IS NULL OR failure_reason = 'exit_code'");
                 table.HasCheckConstraint("ck_builds_image_id", "status <> 'succeeded' OR image_id IS NOT NULL");
                 table.HasCheckConstraint("ck_builds_finished_at", "(status IN ('succeeded', 'failed', 'canceled')) = (finished_at IS NOT NULL)");
-                table.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz')");
+                table.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline')");
                 table.HasCheckConstraint("ck_builds_counts", "source_bytes >= 0 AND log_lines >= 0 AND log_bytes >= 0");
             });
             entity.HasKey(b => b.Id);
@@ -67,6 +82,7 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.Property(b => b.LogLines).HasDefaultValue(0);
             entity.Property(b => b.LogBytes).HasDefaultValue(0L);
             entity.Property(b => b.LogTruncated).HasDefaultValue(false);
+            entity.Property(b => b.Deploy).HasDefaultValue(false);
             entity.HasOne<FunctionRecord>().WithMany().HasForeignKey(b => b.FunctionId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(b => b.ProjectId).HasDatabaseName("ix_builds_project_id_active").HasFilter("status IN ('queued', 'building')");
             entity.HasIndex(b => new { b.ProjectId, b.CreatedAt }).HasDatabaseName("ix_builds_project_id");
@@ -87,6 +103,29 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.HasOne<BuildRecord>().WithMany().HasForeignKey(l => l.BuildId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(l => l.ProjectId).HasDatabaseName("ix_build_logs_project_id");
         });
+
+        modelBuilder.Entity<DeploymentRecord>(entity =>
+        {
+            entity.ToTable("deployments");
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Id).ValueGeneratedNever();
+            entity.Property(d => d.Active).HasDefaultValue(false);
+            entity.HasOne<FunctionRecord>().WithMany().HasForeignKey(d => d.FunctionId).OnDelete(DeleteBehavior.Cascade);
+
+            // NO ACTION is checked at the end of the statement, so a function delete's cascades remove both rows (spec 0060).
+            entity.HasOne<BuildRecord>().WithMany().HasForeignKey(d => d.BuildId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasIndex(d => d.BuildId).IsUnique().HasDatabaseName(DeploymentBuildIndex);
+            entity.HasIndex(d => d.FunctionId).IsUnique().HasFilter("active").HasDatabaseName(ActiveDeploymentIndex);
+            entity.HasIndex(d => new { d.FunctionId, d.CreatedAt, d.Id }).IsDescending(false, true, true).HasDatabaseName("ix_deployments_function_id_created_at");
+            entity.HasIndex(d => d.ProjectId).HasDatabaseName("ix_deployments_project_id");
+        });
+
+        modelBuilder.Entity<SecretRecord>(entity =>
+        {
+            entity.ToTable("secrets", table => table.HasCheckConstraint("ck_secrets_name", "name ~ '^[A-Za-z_][A-Za-z0-9_]{0,127}$'"));
+            entity.HasKey(x => new { x.ProjectId, x.Name });
+            entity.Property(x => x.Value).IsRequired();
+        });
     }
 }
 
@@ -104,6 +143,12 @@ internal sealed class FunctionRecord
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public int TimeoutMs { get; set; }
+
+    public int MemoryMb { get; set; }
+
+    public int Concurrency { get; set; }
 }
 
 /// <summary>A <c>functions.builds</c> row.</summary>
@@ -146,6 +191,8 @@ internal sealed class BuildRecord
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }
+
+    public bool Deploy { get; set; }
 }
 
 /// <summary>A <c>functions.build_logs</c> row.</summary>
@@ -162,6 +209,38 @@ internal sealed class BuildLogRecord
     public string Text { get; set; } = "";
 
     public DateTimeOffset At { get; set; }
+}
+
+/// <summary>A <c>functions.deployments</c> row (spec 0060): a succeeded build its function may run.</summary>
+internal sealed class DeploymentRecord
+{
+    public DeploymentId Id { get; set; }
+
+    public ProjectId ProjectId { get; set; }
+
+    public FunctionId FunctionId { get; set; }
+
+    public BuildId BuildId { get; set; }
+
+    public bool Active { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? ActivatedAt { get; set; }
+}
+
+/// <summary>A <c>functions.secrets</c> row (spec 0060): a value sealed by <c>ISecretProtector</c>, never plaintext.</summary>
+internal sealed class SecretRecord
+{
+    public ProjectId ProjectId { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public byte[] Value { get; set; } = [];
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>Lets <c>dotnet ef</c> build the context without starting the host. The connection string is a placeholder.</summary>

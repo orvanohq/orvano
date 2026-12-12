@@ -8,7 +8,10 @@ namespace Orvano.Wire.Events;
 /// <param name="FunctionId">The function.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Runtime">Its runtime after the change.</param>
-public sealed record FunctionChanged(FunctionId FunctionId, string Name, string Runtime)
+/// <param name="TimeoutMs">Its timeout after the change, in milliseconds (spec 0060, AC-12).</param>
+/// <param name="MemoryMb">Its memory per run container after the change, in MiB.</param>
+/// <param name="Concurrency">Its concurrency after the change.</param>
+public sealed record FunctionChanged(FunctionId FunctionId, string Name, string Runtime, int TimeoutMs, int MemoryMb, int Concurrency)
 {
     /// <summary>The type of a new function.</summary>
     public const string CreatedType = "function.created";
@@ -20,14 +23,14 @@ public sealed record FunctionChanged(FunctionId FunctionId, string Name, string 
     public static EventDefinition<FunctionChanged> Created { get; } = new(
         CreatedType,
         "A function was created",
-        "Sent when a developer or an agent creates a function, with its name and runtime. It has no build yet.",
+        "Sent when a developer or an agent creates a function, with its name, runtime and limits. It has no build yet.",
         OrvanoJsonContext.Default.FunctionChanged);
 
     /// <summary><c>function.updated</c>, registered by the Functions module.</summary>
     public static EventDefinition<FunctionChanged> Updated { get; } = new(
         UpdatedType,
-        "A function's runtime changed",
-        "Sent when a function's runtime changes. The next build uses it; images already built keep theirs.",
+        "A function's runtime or limits changed",
+        "Sent when a function's runtime, timeout, memory or concurrency changes. The next build uses the runtime, images already built keep theirs; the next call uses the limits.",
         OrvanoJsonContext.Default.FunctionChanged);
 }
 
@@ -37,7 +40,12 @@ public sealed record FunctionChanged(FunctionId FunctionId, string Name, string 
 /// <param name="Runtime">Its runtime.</param>
 /// <param name="BuildsDeleted">How many builds were deleted with it; none of them sends its own event.</param>
 /// <param name="BuildsActive">How many of those were still queued or building, and were stopped.</param>
-public sealed record FunctionDeleted(FunctionId FunctionId, string Name, string Runtime, long BuildsDeleted, long BuildsActive)
+/// <param name="TimeoutMs">Its timeout, in milliseconds (spec 0060, AC-12).</param>
+/// <param name="MemoryMb">Its memory per run container, in MiB.</param>
+/// <param name="Concurrency">Its concurrency.</param>
+/// <param name="DeploymentsDeleted">How many deployments were deleted with it; none of them sends its own event.</param>
+public sealed record FunctionDeleted(FunctionId FunctionId, string Name, string Runtime, long BuildsDeleted, long BuildsActive, int TimeoutMs, int MemoryMb,
+    int Concurrency, long DeploymentsDeleted)
 {
     /// <summary>The event type.</summary>
     public const string Type = "function.deleted";
@@ -46,7 +54,7 @@ public sealed record FunctionDeleted(FunctionId FunctionId, string Name, string 
     public static EventDefinition<FunctionDeleted> Definition { get; } = new(
         Type,
         "A function was deleted",
-        "Sent when a function is deleted with every build, log and image it had. The builds send no events of their own; builds_deleted and builds_active count them.",
+        "Sent when a function is deleted with every deployment, build, log and image it had. The builds and deployments send no events of their own; builds_deleted, builds_active and deployments_deleted count them.",
         OrvanoJsonContext.Default.FunctionDeleted);
 }
 
@@ -60,6 +68,7 @@ public sealed record FunctionDeleted(FunctionId FunctionId, string Name, string 
 /// <param name="FailureReason">When it failed, why; else null.</param>
 /// <param name="ExitCode">When it failed with <c>exit_code</c>, the code; else null.</param>
 /// <param name="DurationMs">When it is final and was accepted, from accepted to ended in milliseconds; else null.</param>
+/// <param name="Deploy">Whether a deployment is made when it succeeds (spec 0060, AC-2).</param>
 public sealed record FunctionBuildChanged(
     BuildId BuildId,
     FunctionId FunctionId,
@@ -69,7 +78,8 @@ public sealed record FunctionBuildChanged(
     string Status,
     string? FailureReason,
     long? ExitCode,
-    long? DurationMs)
+    long? DurationMs,
+    bool Deploy)
 {
     /// <summary><c>function_build.created</c>.</summary>
     public const string CreatedType = "function_build.created";
@@ -130,4 +140,88 @@ public sealed record FunctionBuildChanged(
         "A function build was deleted",
         "Sent when a finished build is deleted with its log and source; its image is removed.",
         OrvanoJsonContext.Default.FunctionBuildChanged);
+}
+
+/// <summary>The payload of the <c>function_deployment.created</c> and <c>function_deployment.deleted</c> events (spec 0060, AC-12).</summary>
+/// <param name="DeploymentId">The deployment.</param>
+/// <param name="FunctionId">Its function.</param>
+/// <param name="Function">The function's name.</param>
+/// <param name="BuildId">The build it runs.</param>
+/// <param name="Runtime">The build's runtime.</param>
+/// <param name="Active">Whether it is the function's active deployment after the change (always false once deleted).</param>
+public sealed record FunctionDeploymentChanged(DeploymentId DeploymentId, FunctionId FunctionId, string Function, BuildId BuildId, string Runtime, bool Active)
+{
+    /// <summary><c>function_deployment.created</c>.</summary>
+    public const string CreatedType = "function_deployment.created";
+
+    /// <summary><c>function_deployment.deleted</c>.</summary>
+    public const string DeletedType = "function_deployment.deleted";
+
+    /// <summary><c>function_deployment.created</c>, registered by the Functions module.</summary>
+    public static EventDefinition<FunctionDeploymentChanged> Created { get; } = new(
+        CreatedType,
+        "A function deployment was made",
+        "Sent when a succeeded build becomes a deployment of its function, by hand or when a build started with deploy succeeds. active says whether its function's calls run it now.",
+        OrvanoJsonContext.Default.FunctionDeploymentChanged);
+
+    /// <summary><c>function_deployment.deleted</c>, registered by the Functions module.</summary>
+    public static EventDefinition<FunctionDeploymentChanged> Deleted { get; } = new(
+        DeletedType,
+        "A function deployment was deleted",
+        "Sent when an inactive deployment is deleted with its build, whose function_build.deleted follows in the same change; its image is removed.",
+        OrvanoJsonContext.Default.FunctionDeploymentChanged);
+}
+
+/// <summary>The payload of the <c>function_deployment.activated</c> event (spec 0060, AC-12).</summary>
+/// <param name="DeploymentId">The deployment now active.</param>
+/// <param name="FunctionId">Its function.</param>
+/// <param name="Function">The function's name.</param>
+/// <param name="BuildId">The build it runs.</param>
+/// <param name="PreviousDeploymentId">The deployment that was active before, or null when none was.</param>
+public sealed record FunctionDeploymentActivated(DeploymentId DeploymentId, FunctionId FunctionId, string Function, BuildId BuildId, DeploymentId? PreviousDeploymentId)
+{
+    /// <summary>The event type.</summary>
+    public const string Type = "function_deployment.activated";
+
+    /// <summary>The definition, registered by the Functions module.</summary>
+    public static EventDefinition<FunctionDeploymentActivated> Definition { get; } = new(
+        Type,
+        "A function deployment became active",
+        "Sent when a deployment becomes the one its function's calls run: a rollback, a deployment made active by hand, or a build started with deploy that succeeded. The next call runs it.",
+        OrvanoJsonContext.Default.FunctionDeploymentActivated);
+}
+
+/// <summary>The payload of the <c>secret.*</c> events (spec 0060, AC-12): the name only, never the value or anything made from it.</summary>
+/// <param name="Name">The secret's name.</param>
+public sealed record SecretChanged(string Name)
+{
+    /// <summary><c>secret.created</c>.</summary>
+    public const string CreatedType = "secret.created";
+
+    /// <summary><c>secret.updated</c>.</summary>
+    public const string UpdatedType = "secret.updated";
+
+    /// <summary><c>secret.deleted</c>.</summary>
+    public const string DeletedType = "secret.deleted";
+
+    /// <summary><c>secret.created</c>, registered by the Functions module.</summary>
+    public static EventDefinition<SecretChanged> Created { get; } = new(
+        CreatedType,
+        "A project secret was created",
+        "Sent when a project secret is set for a name the project did not have. Carries the name only; the next function call gets it as an environment variable.",
+        OrvanoJsonContext.Default.SecretChanged);
+
+    /// <summary><c>secret.updated</c>, registered by the Functions module.</summary>
+    public static EventDefinition<SecretChanged> Updated { get; } = new(
+        UpdatedType,
+        "A project secret's value changed",
+        "Sent when an existing project secret is set again. Carries the name only, never the value; the next function call gets the new value.",
+        OrvanoJsonContext.Default.SecretChanged);
+
+    /// <summary><c>secret.deleted</c>, registered by the Functions module.</summary>
+    public static EventDefinition<SecretChanged> Deleted { get; } = new(
+        DeletedType,
+        "A project secret was deleted",
+        "Sent when a project secret is deleted. The next function call no longer gets it.",
+        OrvanoJsonContext.Default.SecretChanged);
 }

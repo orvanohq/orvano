@@ -18,12 +18,20 @@ public sealed record SandboxLimits(int MemoryMb, double Cpus, int TimeoutMs, int
 /// <param name="Query">The query string without its <c>?</c>, or null.</param>
 /// <param name="Headers">Request headers; hop by hop headers are dropped by the executor.</param>
 /// <param name="BodyBase64">The body as base64, or null for none.</param>
+/// <remarks>It prints as a redacted record (spec 0060, AC-10): only its method.</remarks>
 public sealed record SandboxHttpRequest(
     string Method,
     string Path,
     string? Query,
     IReadOnlyDictionary<string, string>? Headers,
-    string? BodyBase64);
+    string? BodyBase64)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Method = ").Append(Method).Append(", [redacted]");
+        return true;
+    }
+}
 
 /// <summary>One call of a built function image (<c>POST /v1/sandbox/invocations</c>, spec 0053, AC-6).</summary>
 /// <param name="ProjectId">The project, <c>prj_</c> ID text; the image must belong to it.</param>
@@ -32,13 +40,25 @@ public sealed record SandboxHttpRequest(
 /// <param name="Limits">The container limits.</param>
 /// <param name="Env">Environment variables for the function, or null.</param>
 /// <param name="Request">The HTTP request to forward.</param>
+/// <remarks>
+/// It prints as a redacted record: <c>env</c> carries a project's secrets and <c>request</c> a caller's body and headers
+/// (spec 0060, AC-10), so a log line or exception message built from it holds neither.
+/// </remarks>
 public sealed record SandboxInvocationRequest(
     string ProjectId,
     string ImageId,
     string Key,
     SandboxLimits Limits,
     IReadOnlyDictionary<string, string>? Env,
-    SandboxHttpRequest Request);
+    SandboxHttpRequest Request)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("ProjectId = ").Append(ProjectId).Append(", ImageId = ").Append(ImageId).Append(", Key = ").Append(Key)
+            .Append(", Limits = ").Append(Limits).Append(", Env = [redacted], Request = [redacted]");
+        return true;
+    }
+}
 
 /// <summary>How an invocation ended.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SandboxOutcome>))]

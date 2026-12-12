@@ -59,6 +59,7 @@ public static class OrvanoId
         Describe<FunctionId>(),
         Describe<BuildId>(),
         Describe<ApprovalId>(),
+        Describe<DeploymentId>(),
     ];
 
     /// <summary>

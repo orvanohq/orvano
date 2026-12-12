@@ -25,13 +25,36 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     name = table.Column<string>(type: "text", nullable: false),
                     runtime = table.Column<string>(type: "text", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    timeout_ms = table.Column<int>(type: "integer", nullable: false, defaultValue: 15000),
+                    memory_mb = table.Column<int>(type: "integer", nullable: false, defaultValue: 256),
+                    concurrency = table.Column<int>(type: "integer", nullable: false, defaultValue: 5)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_functions", x => x.id);
+                    table.CheckConstraint("ck_functions_concurrency", "concurrency BETWEEN 1 AND 100");
+                    table.CheckConstraint("ck_functions_memory_mb", "memory_mb BETWEEN 128 AND 2048");
                     table.CheckConstraint("ck_functions_name", "name ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'");
                     table.CheckConstraint("ck_functions_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
+                    table.CheckConstraint("ck_functions_timeout_ms", "timeout_ms BETWEEN 1000 AND 300000");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "secrets",
+                schema: "functions",
+                columns: table => new
+                {
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: false),
+                    value = table.Column<byte[]>(type: "bytea", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_secrets", x => new { x.project_id, x.name });
+                    table.CheckConstraint("ck_secrets_name", "name ~ '^[A-Za-z_][A-Za-z0-9_]{0,127}$'");
                 });
 
             migrationBuilder.CreateTable(
@@ -57,7 +80,8 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     log_truncated = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    finished_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    finished_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    deploy = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false)
                 },
                 constraints: table =>
                 {
@@ -68,7 +92,7 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     table.CheckConstraint("ck_builds_finished_at", "(status IN ('succeeded', 'failed', 'canceled')) = (finished_at IS NOT NULL)");
                     table.CheckConstraint("ck_builds_image_id", "status <> 'succeeded' OR image_id IS NOT NULL");
                     table.CheckConstraint("ck_builds_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
-                    table.CheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz')");
+                    table.CheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline')");
                     table.CheckConstraint("ck_builds_status", "status IN ('queued', 'building', 'succeeded', 'failed', 'canceled')");
                     table.ForeignKey(
                         name: "fk_builds_functions_function_id",
@@ -106,6 +130,37 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "deployments",
+                schema: "functions",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    function_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    build_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    active = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    activated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_deployments", x => x.id);
+                    table.ForeignKey(
+                        name: "fk_deployments_builds_build_id",
+                        column: x => x.build_id,
+                        principalSchema: "functions",
+                        principalTable: "builds",
+                        principalColumn: "id");
+                    table.ForeignKey(
+                        name: "fk_deployments_functions_function_id",
+                        column: x => x.function_id,
+                        principalSchema: "functions",
+                        principalTable: "functions",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "ix_build_logs_project_id",
                 schema: "functions",
@@ -139,16 +194,47 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 columns: new[] { "status", "created_at" });
 
             migrationBuilder.CreateIndex(
+                name: "ix_deployments_function_id_created_at",
+                schema: "functions",
+                table: "deployments",
+                columns: new[] { "function_id", "created_at", "id" },
+                descending: new[] { false, true, true });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_deployments_project_id",
+                schema: "functions",
+                table: "deployments",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_deployments_build_id",
+                schema: "functions",
+                table: "deployments",
+                column: "build_id",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ux_deployments_function_id_active",
+                schema: "functions",
+                table: "deployments",
+                column: "function_id",
+                unique: true,
+                filter: "active");
+
+            migrationBuilder.CreateIndex(
                 name: "ux_functions_project_id_name",
                 schema: "functions",
                 table: "functions",
                 columns: new[] { "project_id", "name" },
                 unique: true);
 
-            // Spec 0055: all three tables sit behind the project wall; their leading project_id indexes serve it.
+            // Spec 0055 and spec 0060: every table sits behind the project wall; their leading project_id indexes (the
+            // secrets key) serve it.
             migrationBuilder.EnableProjectWall("functions", "functions");
             migrationBuilder.EnableProjectWall("functions", "builds");
             migrationBuilder.EnableProjectWall("functions", "build_logs");
+            migrationBuilder.EnableProjectWall("functions", "deployments");
+            migrationBuilder.EnableProjectWall("functions", "secrets");
         }
 
         /// <inheritdoc />
@@ -156,6 +242,14 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
         {
             migrationBuilder.DropTable(
                 name: "build_logs",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
+                name: "deployments",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
+                name: "secrets",
                 schema: "functions");
 
             migrationBuilder.DropTable(
