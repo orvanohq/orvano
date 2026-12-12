@@ -118,6 +118,137 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
                             t.HasCheckConstraint("ck_agent_tokens_secret_hint", "char_length(secret_hint) = 4");
                         });
                 });
+
+            modelBuilder.Entity("Orvano.Modules.Ai.Approvals.Approval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AgentName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("agent_name");
+
+                    b.Property<Guid>("AgentTokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_token_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<byte[]>("Digest")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("digest");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("IssuedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issued_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Preview")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("preview");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TargetDisplayId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_display_id");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("via");
+
+                    b.Property<string>("VoidReason")
+                        .HasColumnType("text")
+                        .HasColumnName("void_reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_approvals");
+
+                    b.HasIndex("ProjectId", "Id")
+                        .HasDatabaseName("ix_approvals_project_id_id");
+
+                    b.HasIndex("ProjectId", "Kind", "TargetId", "AgentTokenId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_approvals_pending_target")
+                        .HasFilter("status = 'pending'");
+
+                    b.ToTable("approvals", "ai", t =>
+                        {
+                            t.HasCheckConstraint("ck_approvals_decided", "(status = 'pending') = (decided_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_approvals_digest", "octet_length(digest) = 32");
+
+                            t.HasCheckConstraint("ck_approvals_kind", "kind IN ('migration')");
+
+                            t.HasCheckConstraint("ck_approvals_note", "note IS NULL OR char_length(note) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("ck_approvals_reason", "reason IS NULL OR char_length(reason) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("ck_approvals_status", "status IN ('pending', 'approved', 'rejected', 'voided')");
+
+                            t.HasCheckConstraint("ck_approvals_title", "char_length(title) BETWEEN 1 AND 300");
+
+                            t.HasCheckConstraint("ck_approvals_via", "via IN ('api', 'mcp')");
+
+                            t.HasCheckConstraint("ck_approvals_void_reason", "(status = 'voided') = (void_reason IS NOT NULL) AND (void_reason IS NULL OR void_reason IN ('plan_missing', 'plan_applied', 'plan_expired', 'plan_stale', 'plan_invalid', 'plan_changed', 'agent_revoked', 'agent_expired', 'issuer_inactive', 'issuer_role', 'scope_missing'))");
+                        });
+                });
 #pragma warning restore 612, 618
         }
     }

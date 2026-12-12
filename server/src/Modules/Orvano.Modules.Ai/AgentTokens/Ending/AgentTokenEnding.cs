@@ -227,8 +227,8 @@ internal sealed class AiProjectsConsumer(IJobQueue queue) : IEventConsumer
 }
 
 /// <summary>
-/// <c>ai.forget_project</c> (spec 0033, AC-19): deletes a deleted project's agent tokens in one transaction under its
-/// wall. No event. It does not hold the project: it is already gone.
+/// <c>ai.forget_project</c> (spec 0033, AC-19): deletes a deleted project's agent tokens, and from spec 0061 its
+/// approvals, in one transaction under its wall. No event. It does not hold the project: it is already gone.
 /// </summary>
 internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogger<ForgetProjectJob> logger) : IJobHandler<AiProjectRef>
 {
@@ -246,12 +246,20 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, ILogge
             deleted = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        // Spec 0061, AC-16: the project's approvals go with it.
+        int approvals;
+        await using (var delete = new NpgsqlCommand("DELETE FROM ai.approvals WHERE project_id = $1", connection, transaction))
+        {
+            delete.Parameters.Add(new NpgsqlParameter { Value = projectId.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            approvals = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        LogForgot(logger, projectId, deleted);
+        LogForgot(logger, projectId, deleted, approvals);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot project {ProjectId}: {Count} agent tokens")]
-    private static partial void LogForgot(ILogger logger, ProjectId projectId, int count);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot project {ProjectId}: {Count} agent tokens, {Approvals} approvals")]
+    private static partial void LogForgot(ILogger logger, ProjectId projectId, int count, int approvals);
 }
 
 /// <summary>

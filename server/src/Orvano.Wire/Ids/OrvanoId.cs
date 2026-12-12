@@ -58,6 +58,7 @@ public static class OrvanoId
         Describe<WebhookMessageId>(),
         Describe<FunctionId>(),
         Describe<BuildId>(),
+        Describe<ApprovalId>(),
     ];
 
     /// <summary>

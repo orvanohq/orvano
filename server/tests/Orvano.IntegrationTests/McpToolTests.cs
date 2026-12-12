@@ -42,7 +42,7 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
 
         await using var read = await host.McpAsync(reader, Cancel);
         var listed = await read.ListToolsAsync(cancellationToken: Cancel);
-        Assert.Equal(["describe_schema", "generate_types", "get_project_overview", "query_rows"], listed.Select(t => t.Name));
+        Assert.Equal(["describe_schema", "generate_types", "get_project_overview", "list_pending_approvals", "query_rows"], listed.Select(t => t.Name));
         var apply = Assert.Single((await (await host.McpAsync(writer, Cancel)).ListToolsAsync(cancellationToken: Cancel)), t => t.Name == "apply_migration");
         Assert.True(apply.ProtocolTool.Annotations!.DestructiveHint);
         Assert.False(apply.ProtocolTool.Annotations.ReadOnlyHint);
@@ -140,7 +140,7 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
 
     // covers: AC-8, AC-10
     [Fact]
-    public async Task A_destructive_plan_is_refused_to_every_agent_an_admin_token_applies_rules_and_big_reads_are_capped()
+    public async Task A_destructive_plan_waits_for_a_person_for_every_agent_an_admin_token_applies_rules_and_big_reads_are_capped()
     {
         var (host, owner, admin) = await StartAsync(postgres, Cancel);
         await using var _h = host;
@@ -152,10 +152,10 @@ public sealed class McpToolTests(PostgresFixture postgres) : IClassFixture<Postg
 
         var drop = await CallAsync(mcp, "plan_migration", new() { ["operations"] = new[] { Op("drop_column", "notes", new { column = "extra" }) } });
         var dropId = drop.Structured().GetProperty("id").GetString()!;
-        var refused = await CallAsync(mcp, "apply_migration", new() { ["migration_id"] = dropId, ["confirm"] = drop.Structured().GetProperty("confirm") });
-        Assert.Equal("agent.approval_required", CodeOf(refused));
-        Assert.Contains(dropId, refused.Text(), StringComparison.Ordinal);
-        Assert.Contains("Hint: A person must apply this plan", refused.Text(), StringComparison.Ordinal);
+        var waits = await CallAsync(mcp, "apply_migration", new() { ["migration_id"] = dropId, ["confirm"] = drop.Structured().GetProperty("confirm") });
+        Assert.False(waits.IsError, waits.Text());
+        Assert.Equal("pending", waits.Structured().GetProperty("pending_approval").GetProperty("status").GetString());
+        Assert.Equal("planned", waits.Structured().GetProperty("status").GetString());
         Assert.Equal(["extra"], await ColumnAsync(owner, "SELECT a.attname::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = 'notes' AND a.attname = 'extra' AND NOT a.attisdropped", Cancel));
 
         var rules = await CallAsync(mcp, "set_table_permissions", new() { ["table"] = "notes", ["read"] = new[] { "guests" } });

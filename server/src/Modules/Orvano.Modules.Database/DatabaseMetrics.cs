@@ -9,7 +9,7 @@ internal sealed class DatabaseMetrics
     public const string MeterName = "Orvano.Database";
 
     private readonly Counter<long> _migrations;
-    private readonly Counter<long> _agentAppliesRefused;
+    private readonly Counter<long> _agentAppliesQueued;
     private readonly Histogram<double> _duration;
     private readonly Counter<long> _rowRequests;
     private readonly Histogram<double> _rowDuration;
@@ -24,7 +24,7 @@ internal sealed class DatabaseMetrics
         ArgumentNullException.ThrowIfNull(meterFactory);
         var meter = meterFactory.Create(MeterName);
         _migrations = meter.CreateCounter<long>("orvano.db.migrations", description: "Migrations by outcome: planned, applied, failed, stale, discarded or trimmed.");
-        _agentAppliesRefused = meter.CreateCounter<long>("orvano.db.agent_applies_refused", description: "Applies an agent token may not make, by reason: destructive or rules (spec 0033).");
+        _agentAppliesQueued = meter.CreateCounter<long>("orvano.db.agent_applies_queued", description: "Agent applies that wait for a person's approval, by reason: destructive or rules (spec 0061).");
         _duration = meter.CreateHistogram<double>("orvano.db.migration.duration", unit: "s", description: "Time of one apply's statements, by outcome.");
         _rowRequests = meter.CreateCounter<long>("orvano.db.rows.requests", description: "Rows API requests by operation, access (rules or bypass) and outcome (spec 0032).");
         _rowDuration = meter.CreateHistogram<double>("orvano.db.rows.duration", unit: "s", description: "Time of one Rows API request, by operation, access and outcome.");
@@ -35,7 +35,7 @@ internal sealed class DatabaseMetrics
         _sqlDuration = meter.CreateHistogram<double>("orvano.db.sql.duration", unit: "ms", description: "Time of one SQL console query's FETCH, by outcome.");
     }
 
-    public void AgentApplyRefused(string reason) => _agentAppliesRefused.Add(1, new KeyValuePair<string, object?>("reason", reason));
+    public void AgentApplyQueued(string reason) => _agentAppliesQueued.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     public void Counted(string outcome, long count = 1) => _migrations.Add(count, new KeyValuePair<string, object?>("outcome", outcome));
 

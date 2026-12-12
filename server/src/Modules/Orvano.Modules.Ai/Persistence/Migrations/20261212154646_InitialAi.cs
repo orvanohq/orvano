@@ -46,6 +46,48 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
                     table.CheckConstraint("ck_agent_tokens_secret_hint", "char_length(secret_hint) = 4");
                 });
 
+            migrationBuilder.CreateTable(
+                name: "approvals",
+                schema: "ai",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    organization_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    kind = table.Column<string>(type: "text", nullable: false),
+                    target_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    target_display_id = table.Column<string>(type: "text", nullable: false),
+                    agent_token_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    agent_name = table.Column<string>(type: "text", nullable: false),
+                    issued_by = table.Column<Guid>(type: "uuid", nullable: false),
+                    via = table.Column<string>(type: "text", nullable: false),
+                    title = table.Column<string>(type: "text", nullable: false),
+                    reason = table.Column<string>(type: "text", nullable: true),
+                    preview = table.Column<string>(type: "jsonb", nullable: false),
+                    digest = table.Column<byte[]>(type: "bytea", nullable: false),
+                    status = table.Column<string>(type: "text", nullable: false),
+                    void_reason = table.Column<string>(type: "text", nullable: true),
+                    note = table.Column<string>(type: "text", nullable: true),
+                    decided_by = table.Column<Guid>(type: "uuid", nullable: true),
+                    decided_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_approvals", x => x.id);
+                    table.CheckConstraint("ck_approvals_decided", "(status = 'pending') = (decided_at IS NULL)");
+                    table.CheckConstraint("ck_approvals_digest", "octet_length(digest) = 32");
+                    table.CheckConstraint("ck_approvals_kind", "kind IN ('migration')");
+                    table.CheckConstraint("ck_approvals_note", "note IS NULL OR char_length(note) BETWEEN 1 AND 500");
+                    table.CheckConstraint("ck_approvals_reason", "reason IS NULL OR char_length(reason) BETWEEN 1 AND 500");
+                    table.CheckConstraint("ck_approvals_status", "status IN ('pending', 'approved', 'rejected', 'voided')");
+                    table.CheckConstraint("ck_approvals_title", "char_length(title) BETWEEN 1 AND 300");
+                    table.CheckConstraint("ck_approvals_via", "via IN ('api', 'mcp')");
+                    table.CheckConstraint("ck_approvals_void_reason", "(status = 'voided') = (void_reason IS NOT NULL) AND (void_reason IS NULL OR void_reason IN ('plan_missing', 'plan_applied', 'plan_expired', 'plan_stale', 'plan_invalid', 'plan_changed', 'agent_revoked', 'agent_expired', 'issuer_inactive', 'issuer_role', 'scope_missing'))");
+                });
+
             migrationBuilder.CreateIndex(
                 name: "ix_agent_tokens_issued_by",
                 schema: "ai",
@@ -65,6 +107,20 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
                 table: "agent_tokens",
                 column: "secret_hash",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_approvals_project_id_id",
+                schema: "ai",
+                table: "approvals",
+                columns: new[] { "project_id", "id" });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_approvals_pending_target",
+                schema: "ai",
+                table: "approvals",
+                columns: new[] { "project_id", "kind", "target_id", "agent_token_id" },
+                unique: true,
+                filter: "status = 'pending'");
 
             // Spec 0033: the trim reads tokens by when they ended. EF Core models no expression index.
             migrationBuilder.Sql("CREATE INDEX ix_agent_tokens_ended ON ai.agent_tokens ((coalesce(revoked_at, expires_at)));");
@@ -94,6 +150,10 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
                 $$;
                 """);
             migrationBuilder.Sql("REVOKE ALL ON FUNCTION ai.find_issuer_tokens(uuid) FROM PUBLIC;");
+
+            // Spec 0061: the decided list and the trim read approvals by when they ended. EF Core models no expression index.
+            migrationBuilder.Sql("CREATE INDEX ix_approvals_project_ended ON ai.approvals (project_id, (coalesce(decided_at, expires_at)), id);");
+            migrationBuilder.EnableProjectWall("ai", "approvals");
         }
 
         /// <inheritdoc />
@@ -102,8 +162,13 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
             migrationBuilder.Sql("DROP FUNCTION ai.find_issuer_tokens(uuid);");
             migrationBuilder.Sql("DROP FUNCTION ai.find_agent_token(bytea);");
             migrationBuilder.Sql("DROP INDEX ai.ix_agent_tokens_ended;");
+            migrationBuilder.Sql("DROP INDEX ai.ix_approvals_project_ended;");
             migrationBuilder.DropTable(
                 name: "agent_tokens",
+                schema: "ai");
+
+            migrationBuilder.DropTable(
+                name: "approvals",
                 schema: "ai");
         }
     }

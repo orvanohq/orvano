@@ -81,10 +81,10 @@ public static class AccessErrors
         "Resend the request with the header Orvano-Dry-Run: true, or ask the person who issued this token for one that may make changes.",
         "/docs/start/agent-tokens/");
 
-    /// <summary><c>agent.approval_required</c>: an agent tried to apply a plan a person must apply (spec 0033, AC-15).</summary>
+    /// <summary><c>agent.approval_required</c>: an agent tried an admin only change its token cannot make (spec 0033; spec 0061 moved migrations to the approval queue).</summary>
     public static readonly ErrorDefinition AgentApprovalRequired = new("agent.approval_required", 403, "A person must approve this",
-        "An agent token may plan any migration, but it may not apply a plan that drops data (`destructive: true`), nor, without the `admin` scope, a plan that changes permission rules (`set_rules`). The `detail` names the reason. Nothing ran.",
-        "A person must apply this plan from the console or with orvano db migrate up. The approval queue will let agents request it.",
+        "An agent token may not make this change: it is an admin only change (room rules, bucket rules or `public`, webhooks, email sends and topics) that the token's scopes do not cover. The `detail` names the reason. Nothing ran. A migration that drops data or changes rules no longer answers this: it waits for a person's approval instead (spec 0061).",
+        "A person must make this change in the console, or give the agent a token with the admin scope where that is enough.",
         "/docs/start/agent-tokens/");
 
     /// <summary>The access errors of spec 0033, registered by the Ai module.</summary>

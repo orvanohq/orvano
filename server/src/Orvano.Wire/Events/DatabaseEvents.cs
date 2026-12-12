@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Wire.Events;
@@ -26,7 +27,12 @@ public sealed record MigrationPlanned(MigrationId MigrationId, int BaseVersion, 
 /// <param name="MigrationId">The applied migration.</param>
 /// <param name="Version">The schema version it made.</param>
 /// <param name="Tables">The table names it touched, old and new names of a rename, sorted.</param>
-public sealed record MigrationApplied(MigrationId MigrationId, int Version, IReadOnlyList<string> Tables)
+/// <param name="ApprovalId">The approval this apply ran for (spec 0061), or <see langword="null"/> (left out) for a direct apply.</param>
+public sealed record MigrationApplied(
+    MigrationId MigrationId,
+    int Version,
+    IReadOnlyList<string> Tables,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovalId? ApprovalId = null)
 {
     /// <summary>The event type and audit action: <c>migration.applied</c>.</summary>
     public const string Type = "migration.applied";

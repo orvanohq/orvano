@@ -127,6 +127,13 @@ internal sealed class ApplyMigrationRequest
     /// when the plan drops something.
     /// </summary>
     public IReadOnlyList<string>? Confirm { get; init; }
+
+    /// <summary>
+    /// Why, in the caller's words, for the person who decides when this apply must wait for approval (spec 0061): 1 to
+    /// 500 characters after trimming, no control characters but a line feed. Kept only when an approval is made; shown
+    /// to the person as the agent's own words.
+    /// </summary>
+    public string? Reason { get; init; }
 }
 
 /// <summary>The operation types, by wire name.</summary>

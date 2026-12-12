@@ -12,6 +12,8 @@ using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Ai.AgentTokens;
 using Orvano.Modules.Ai.AgentTokens.Ending;
 using Orvano.Modules.Ai.AgentTokens.Identify;
+using Orvano.Modules.Ai.Approvals;
+using Orvano.Modules.Ai.Approvals.Lifecycle;
 using Orvano.Modules.Ai.Mcp;
 using Orvano.Modules.Ai.Overview;
 using Orvano.Modules.Ai.Persistence;
@@ -55,6 +57,16 @@ public static class AiModule
         services.AddJob<NoPayload, TrimAgentTokensJob>(AiJobs.TrimAgentTokens);
         services.AddSchedule(AiJobs.TrimAgentTokens.Kind, AiJobs.TrimCron, AiJobs.TrimAgentTokens, NoPayload.Value);
 
+        // The approval queue (spec 0061): the queue other modules ask, the decisions, the recheck and the daily trim.
+        services.AddScoped<Orvano.Contracts.IApprovalRequests, ApprovalRequests>();
+        services.AddScoped<ApprovalDecisions>();
+        services.AddScoped<AgentCap>();
+        services.AddEvents(ApprovalRequested.Definition, ApprovalDecided.Approved, ApprovalDecided.Rejected, ApprovalVoided.Definition);
+        services.AddEventConsumer<AiApprovalsConsumer>();
+        services.AddJob<RecheckApprovals, RecheckApprovalsJob>(ApprovalJobs.Recheck);
+        services.AddJob<NoPayload, TrimApprovalsJob>(ApprovalJobs.Trim);
+        services.AddSchedule(ApprovalJobs.Trim.Kind, ApprovalJobs.TrimCron, ApprovalJobs.Trim, NoPayload.Value);
+
         // The MCP server at /mcp (spec 0035): its gate stage, the tool catalog and runner, the SDK in stateless mode.
         McpServerSetup.Add(services);
         return services;
@@ -71,6 +83,7 @@ public static class AiModule
         ArgumentNullException.ThrowIfNull(root);
         AgentTokenEndpoints.Map(v1.MapGroup("/agent_tokens").WithSurface(ApiSurface.Management).RequiresProject());
         CurrentAgentTokenEndpoints.Map(v1);
+        ApprovalEndpoints.Map(v1.MapGroup("/approvals").WithSurface(ApiSurface.Management).RequiresProject());
         ProjectOverviewEndpoint.Map(v1.MapGroup("/project").WithSurface(ApiSurface.Management).RequiresProject());
         McpServerSetup.Map(root);
         return v1;

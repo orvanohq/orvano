@@ -278,7 +278,7 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(["closed", "made"], await TwinTitlesAsync(client, full));
     }
 
-    // covers: AC-15
+    // covers: AC-15 (and spec 0061, AC-1)
     [Fact]
     public async Task An_agent_plans_but_never_applies_a_drop_and_needs_admin_to_apply_rules()
     {
@@ -294,18 +294,19 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
         var applied = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{add}/apply", writer, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
         Assert.StartsWith("agt_", applied.GetProperty("applied_by").GetProperty("id").GetString(), StringComparison.Ordinal);
 
-        // Destructive: planned by the agent, refused to it, applied by a person.
+        // Destructive: planned by the agent, waits for a person instead of running, applied by a person.
         var drop = await PlanAsAgentAsync(client, writer, Op("drop_column", "notes", new { column = "body" }));
-        var refused = await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{drop}/apply", writer, json: new { confirm = new[] { "notes.body" } }), Cancel),
-            HttpStatusCode.Forbidden, "agent.approval_required");
-        Assert.Equal("A person must apply this plan from the console or with orvano db migrate up. The approval queue will let agents request it.", refused.GetProperty("hint").GetString());
+        var waits = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{drop}/apply", writer, json: new { confirm = new[] { "notes.body" } }), Cancel),
+            HttpStatusCode.OK, Cancel);
+        Assert.Equal("planned", waits.GetProperty("status").GetString());
+        Assert.Equal("pending", waits.GetProperty("pending_approval").GetProperty("status").GetString());
         Assert.Equal("planned", (await ColumnAsync(owner, "SELECT status FROM db_meta.migrations WHERE core.typeid('mig', id) = $1", Cancel, drop)).Single());
         await JsonAsync(await client.ApplyAsync(admin, project, drop, ["notes.body"]), HttpStatusCode.OK, Cancel);
 
-        // Rules: refused without admin, applied with it.
+        // Rules: waits without admin, applied with it.
         var rules = await PlanAsAgentAsync(client, writer, SetRules("notes", read: ["guests"]));
-        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{rules}/apply", writer, json: new { }), Cancel),
-            HttpStatusCode.Forbidden, "agent.approval_required");
+        var rulesWait = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{rules}/apply", writer, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.StartsWith("apr_", rulesWait.GetProperty("pending_approval").GetProperty("id").GetString(), StringComparison.Ordinal);
         await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, $"/v1/db/migrations/{rules}/apply", adminAgent, json: new { }), Cancel), HttpStatusCode.OK, Cancel);
     }
 
@@ -359,7 +360,7 @@ public sealed class AgentTokenScenarioTests(PostgresFixture postgres) : IClassFi
             .Where(e => e.Metadata.GetMetadata<AllowsAgentsMetadata>() is not null)
             .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName)
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["bucket.create", "bucket.get", "bucket.list", "bucket.update", "bucket_file.delete", "bucket_file.download", "bucket_file.get", "bucket_file.list", "bucket_file.replace", "bucket_file.sign_url", "bucket_file.update", "bucket_file.upload", "bucket_upload.append", "bucket_upload.cancel", "bucket_upload.create", "bucket_upload.get", "bucket_upload.head",
+        Assert.Equal(["approval.get", "approval.list", "bucket.create", "bucket.get", "bucket.list", "bucket.update", "bucket_file.delete", "bucket_file.download", "bucket_file.get", "bucket_file.list", "bucket_file.replace", "bucket_file.sign_url", "bucket_file.update", "bucket_file.upload", "bucket_upload.append", "bucket_upload.cancel", "bucket_upload.create", "bucket_upload.get", "bucket_upload.head",
             "function.create", "function.get", "function.list", "function.update", "function_build.cancel", "function_build.create", "function_build.get", "function_build.list", "function_build.logs", "function_runtime.list",
             "migration.apply", "migration.discard", "migration.get", "migration.list", "migration.plan", "project.get", "project.get_overview", "realtime_stats.get", "room_rule.create", "room_rule.delete", "room_rule.get", "room_rule.list", "room_rule.update",
             "schema.get", "schema.stats", "schema.types", "table.get", "table.plan_rules",

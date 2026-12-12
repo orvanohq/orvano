@@ -31,7 +31,7 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains("get_project_overview", mcp.ServerInstructions ?? "", StringComparison.Ordinal);
 
         var tools = await mcp.ListToolsAsync(cancellationToken: Cancel);
-        Assert.Equal(["apply_migration", "describe_schema", "generate_types", "get_project_overview", "insert_rows", "plan_migration", "query_rows", "set_table_permissions"],
+        Assert.Equal(["apply_migration", "describe_schema", "generate_types", "get_project_overview", "insert_rows", "list_pending_approvals", "plan_migration", "query_rows", "set_table_permissions"],
             tools.Select(t => t.Name).Order(StringComparer.Ordinal));
 
         var overview = await mcp.CallToolAsync("get_project_overview", cancellationToken: Cancel);
@@ -65,10 +65,9 @@ public sealed class McpThreadTests(PostgresFixture postgres) : IClassFixture<Pos
         }, cancellationToken: Cancel);
         Assert.False(rules.IsError, rules.Text());
         var rulesId = rules.Structured().GetProperty("id").GetString()!;
-        var refused = await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["migration_id"] = rulesId }, cancellationToken: Cancel);
-        Assert.True(refused.IsError);
-        Assert.Equal("agent.approval_required", refused.Structured().GetProperty("code").GetString());
-        Assert.Contains(rulesId, refused.Text(), StringComparison.Ordinal);
+        var waits = await mcp.CallToolAsync("apply_migration", new Dictionary<string, object?> { ["migration_id"] = rulesId }, cancellationToken: Cancel);
+        Assert.False(waits.IsError, waits.Text());
+        Assert.StartsWith("apr_", waits.Structured().GetProperty("pending_approval").GetProperty("id").GetString(), StringComparison.Ordinal);
         var confirm = rules.Structured().GetProperty("confirm").EnumerateArray().Select(c => c.GetString()!).ToArray();
         await JsonAsync(await client.ApplyAsync(admin, project, rulesId, confirm), HttpStatusCode.OK, Cancel);
 
