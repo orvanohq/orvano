@@ -30,6 +30,7 @@ The Orvano dashboard, npm package `@orvano/console` (private): a Next.js 16 stat
 | `src/styles/tokens.css` | Generated from `docs/design/design-system/tokens.json` by `scripts/tokens.mjs`; never edit by hand |
 | `src/shell/nav.ts` | Every rail destination (label, title, icon, route, description, milestone, and an optional `minRole` that hides it from lower roles); rails, drawer, stubs and titles read it |
 | `src/shell/project-id.ts` | `useProjectId()`, `projectHref()` and `projectIdPattern` (the real ID format, spec 0012) for `?project=` project addresses |
+| `src/shell/local-dev-badge.tsx` | Spec 0059: the "Local dev" badge and the Inbox link (`/mail/`, a plain link outside the base path), in the top bar and `EntryFrame`, shown only when `useLocalDev()` (`src/auth/session.ts`, its own `["local-dev"]` query on `GET /v1/setup`) says `local_dev`; tests set it with `api.localDev()` |
 | `src/shell/project-guard.tsx` | The guard in `src/app/(console)/project/layout.tsx`: reads `GET /v1/projects/{id}` and sends a malformed or missing project to `/console/` without a history entry (spec 0012) |
 | `src/components/ui/` | shadcn/ui components, adjusted to the tokens after `shadcn add` |
 | `src/app/(console)/kit/` | `/console/kit/`, every base component and state; not linked from the rails |
@@ -118,6 +119,7 @@ MCP servers: Playwright (recommended, `claude mcp add playwright npx @playwright
 - [0057 Webhook endpoints and signed delivery](../docs/specs/0057-webhook-endpoints-signed-delivery/index.md): the Webhooks page
 - [0054 Email sending and topics](../docs/specs/0054-email-sending-topics/index.md): the Email page's Send, Topics and SMTP tabs and the unsubscribe page
 - [0056 Email templates, scheduling and log](../docs/specs/0056-email-templates-scheduling-log/index.md): the Templates and Log tabs, the template editor, template and scheduled sends, Cancel and View log
+- [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): the Local dev badge
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
 

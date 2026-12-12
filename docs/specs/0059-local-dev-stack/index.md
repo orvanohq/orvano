@@ -1,7 +1,7 @@
 # 0059. Local dev stack: `orvano dev` runs the release's own Compose file plus a small dev layer on loopback, then claims the instance, signs the CLI in, points email at a built in inbox and makes a project
 
 **Date**: 2026-12-11
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -243,6 +243,13 @@ Tracer Bullet: the thinnest whole thread first (files, Compose, health, claim), 
 - [ ] Allow upgrading a dev stack's data in place once migrations are stable after v1.0 (feature 101).
 - [ ] Optional loopback port for direct Postgres access (`psql`) if people ask for it.
 - [ ] Seed a server API key and a web platform for the sample app when `orvano init` (feature 71) lands.
+
+## Amendments
+
+- 2026-12-12, during the build: the one builder of `docker` and `docker compose` argument lists is `DevDocker` (`cli/Orvano.Cli/Commands/Dev/DevDocker.cs`), not `DockerCompose`; the process seam is `CliHost.RunProcess` over `ProcessRunner`, whose `ProcessRun.KeepVariable` is the AC-2a filter.
+- 2026-12-12, during verify: the dev Caddyfile keeps the `421` refusal and both proxies in one `route` block. Caddy orders `respond` after `handle`, so a catch all `handle` let every Host through (AC-9). The smoke test now runs a real Caddy on the dev Caddyfile and checks loopback names reach the proxy and any other Host, `/mail/` included, gets `421`.
+- 2026-12-12, during verify: Compose recreates a container only when its configuration changes, so a `dev.Caddyfile` changed between two development builds of the same version takes effect after `orvano dev stop` and `up`. A released CLI changes version, which needs a reset anyway (AC-14).
+- 2026-12-12, during the build: the docs sample is `samples/typescript/local-dev-inbox.ts`: it reads `orvano dev status --json` (a stack name is its optional argument), signs a user in with an emailed code through the SDK and reads the code from Mailpit's API under `/mail/`.
 
 ## Rationale
 

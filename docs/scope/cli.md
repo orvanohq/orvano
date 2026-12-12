@@ -33,19 +33,19 @@ The remaining commands, generated from the contract and following the rules set 
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 - [ ] Build it: `/develop full cli command set`
 
-### 68. Local dev stack · in-progress · Beta
+### 68. Local dev stack · done · Beta
 `orvano dev`: a full local Orvano, the safe place for people and agents to experiment. It makes an admin with a random password and publishes a port, so it gets the stricter tier.
 **Done when:** `orvano dev` runs a full local Orvano in Docker with dev defaults: no HTTPS, a fake SMTP inbox at `/mail` and a seeded admin; a developer goes from nothing to a working local project with one command.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
-Spec [0059](../specs/0059-local-dev-stack/index.md)
+Spec [0059](../specs/0059-local-dev-stack/index.md) · code in `cli/Orvano.Cli/Commands/Dev/`, `deploy/dev/` and `console/src/shell/local-dev-badge.tsx`
 - [x] Design it (spec): `/architect local dev stack`
-- [ ] Build it: `/develop local dev stack`
-  - [ ] The thread: dev assets embedded, the process seam, `dev up` to a healthy stack and a claimed admin (AC-1 to AC-5, AC-8, AC-9, AC-12, AC-13)
-  - [ ] Seed and pinning: CLI login, SMTP, project, `--link`, resume, image tags, executor instance (AC-6, AC-7, AC-11, AC-14)
-  - [ ] `stop`, `status`, `logs`, `reset` and the CLI rules (AC-15 to AC-19)
-  - [ ] Server label, console badge, contract and SDKs, docs (AC-10, AC-20)
-- [ ] Verify it: `/check verify local dev stack`
-- [ ] Test it: `/test local dev stack`
+- [x] Build it: `/develop local dev stack`
+  - [x] The thread: dev assets embedded, the process seam, `dev up` to a healthy stack and a claimed admin (AC-1 to AC-5, AC-8, AC-9, AC-12, AC-13)
+  - [x] Seed and pinning: CLI login, SMTP, project, `--link`, resume, image tags, executor instance (AC-6, AC-7, AC-11, AC-14)
+  - [x] `stop`, `status`, `logs`, `reset` and the CLI rules (AC-15 to AC-19)
+  - [x] Server label, console badge, contract and SDKs, docs (AC-10, AC-20)
+- [x] Verify it: `/check verify local dev stack`
+- [x] Test it: `/test local dev stack`
 
 ### 71. Project init & templates · needs a decision
 `orvano init`: link a folder, start from a template, and set an agent up in one step.
