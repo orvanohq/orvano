@@ -109,10 +109,7 @@ internal static partial class AgentTokenEndpoints
             var (connection, raw) = Raw(db, transaction);
             await outbox.WriteAsync(connection, raw, AgentTokenCreated.Definition, organizationId, projectId, null,
                 new AgentTokenCreated(token.Id, projectId, token.Name, token.Scopes, token.DryRunOnly, token.ExpiresAt, token.IssuedBy), now, cancellationToken).ConfigureAwait(false);
-            await audit.WriteAsync(connection, raw, new AuditEntry(AgentTokenCreated.EventType, "agent_token", token.Id.ToString(),
-                AuditDiff.Of(null, [("name", token.Name), ("scopes", token.Scopes), ("dry_run_only", token.DryRunOnly), ("expires_at", token.ExpiresAt),
-                    ("secret_hint", token.SecretHint), ("issued_by", token.IssuedBy.ToString())]),
-                organizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+            await audit.WriteAsync(connection, raw, CreatedAudit(token, now), cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -129,6 +126,7 @@ internal static partial class AgentTokenEndpoints
         PageRequest page,
         [FromQuery(Name = "status")] string? status,
         AiDbContext db,
+        NpgsqlDataSource database,
         IAccountDirectory accounts,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -167,12 +165,14 @@ internal static partial class AgentTokenEndpoints
         }
 
         var issuers = await AgentTokenBody.IssuersAsync(accounts, rows, cancellationToken).ConfigureAwait(false);
-        return TypedResults.Ok(page.ToPage([.. rows.Select(t => AgentTokenBody.From(t, issuers.GetValueOrDefault(t.IssuedBy)?.Name, now))], t => [t.Id.ToString()]));
+        var clients = await AgentTokenOAuthClientBody.ClientsAsync(database, rows, cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(page.ToPage([.. rows.Select(t => AgentTokenBody.From(t, issuers.GetValueOrDefault(t.IssuedBy)?.Name, clients, now))], t => [t.Id.ToString()]));
     }
 
     private static async Task<Results<Ok<AgentTokenBody>, ProblemResult>> GetAsync(
         [FromRoute(Name = "agent_token_id")] AgentTokenId agentTokenId,
         AiDbContext db,
+        NpgsqlDataSource database,
         IAccountDirectory accounts,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -186,7 +186,8 @@ internal static partial class AgentTokenEndpoints
         }
 
         var issuer = await accounts.GetAsync(token.IssuedBy, cancellationToken).ConfigureAwait(false);
-        return TypedResults.Ok(AgentTokenBody.From(token, issuer?.Name, time.GetUtcNow()));
+        var clients = await AgentTokenOAuthClientBody.ClientsAsync(database, [token], cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(AgentTokenBody.From(token, issuer?.Name, clients, time.GetUtcNow()));
     }
 
     private static Task<Results<NoContent, ProblemResult>> RevokeAsync(
@@ -259,6 +260,13 @@ internal static partial class AgentTokenEndpoints
 
         return ApiResults.NoContent();
     }
+
+    /// <summary>The audit row of <c>agent_token.created</c>, for the create and the OAuth exchange (spec 0063).</summary>
+    internal static AuditEntry CreatedAudit(AgentToken token, DateTimeOffset now) =>
+        new(AgentTokenCreated.EventType, "agent_token", token.Id.ToString(),
+            AuditDiff.Of(null, [("name", token.Name), ("scopes", token.Scopes), ("dry_run_only", token.DryRunOnly), ("expires_at", token.ExpiresAt),
+                ("secret_hint", token.SecretHint), ("issued_by", token.IssuedBy.ToString()), ("oauth_client_id", token.OAuthClientId?.ToString())]),
+            token.OrganizationId, token.ProjectId, now);
 
     /// <summary>Writes <c>agent_token.revoked</c> and its audit row for a token just revoked, in the caller's transaction.</summary>
     internal static Task WriteRevokedAsync(IOutboxWriter outbox, IAuditWriter audit, NpgsqlConnection connection, NpgsqlTransaction raw,

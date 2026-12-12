@@ -121,6 +121,21 @@ public sealed class AllowsCliLoginMetadata
 }
 
 /// <summary>
+/// Marks a <c>management</c> endpoint a CLI login may never call, whatever its role (spec 0063): a consent that must be
+/// given in the console in a browser. Not an access mark: it sits beside one, and <c>AccessCoverage</c> refuses it on
+/// any other surface.
+/// </summary>
+public sealed class RefusesCliLoginMetadata
+{
+    /// <summary>The one instance.</summary>
+    public static readonly RefusesCliLoginMetadata Instance = new();
+
+    private RefusesCliLoginMetadata()
+    {
+    }
+}
+
+/// <summary>
 /// The caller's role in the organization, set by the <c>Identify</c> stage from the membership read on this very
 /// request. Absent when the caller holds no membership. Nothing caches it, so a role change applies on the next request.
 /// </summary>
@@ -158,6 +173,17 @@ public static class AccessConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(AllowsCliLoginMetadata.Instance);
+    }
+
+    /// <summary>
+    /// A CLI login may not call the endpoint even when its role allows it (spec 0063): the <c>Authorize</c> stage answers
+    /// <c>403</c> <c>auth.forbidden</c>. Goes beside the endpoint's access mark, on <c>management</c> endpoints only.
+    /// </summary>
+    public static TBuilder RefusesCliLogin<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(RefusesCliLoginMetadata.Instance);
     }
 
     /// <summary>

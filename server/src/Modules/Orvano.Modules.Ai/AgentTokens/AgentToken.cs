@@ -43,8 +43,11 @@ internal static class AgentTokenRevokeReasons
     public const string IssuerDeleted = "issuer_deleted";
     public const string IssuerRemoved = "issuer_removed";
 
+    /// <summary>The OAuth code the token came from was exchanged a second time (spec 0063, AC-16).</summary>
+    public const string OAuthCodeReused = "oauth_code_reused";
+
     public static IReadOnlyList<string> All { get; } =
-        [Person, Agent, IssuerSignedOut, IssuerPasswordChanged, IssuerPasswordReset, IssuerDeleted, IssuerRemoved];
+        [Person, Agent, IssuerSignedOut, IssuerPasswordChanged, IssuerPasswordReset, IssuerDeleted, IssuerRemoved, OAuthCodeReused];
 }
 
 /// <summary>A field the issue refused, with its code and reason.</summary>
@@ -65,8 +68,10 @@ internal sealed class AgentToken
 
     private AgentToken(
         AgentTokenId id, ProjectId projectId, OrganizationId organizationId, string name, byte[] secretHash, string secretHint, string[] scopes,
-        bool dryRunOnly, AccountId issuedBy, DateTimeOffset expiresAt, DateTimeOffset createdAt)
+        bool dryRunOnly, AccountId issuedBy, DateTimeOffset expiresAt, DateTimeOffset createdAt, OAuthClientId? oAuthClientId, DateTimeOffset authorizedAt)
     {
+        OAuthClientId = oAuthClientId;
+        AuthorizedAt = authorizedAt;
         Id = id;
         ProjectId = projectId;
         OrganizationId = organizationId;
@@ -112,17 +117,41 @@ internal sealed class AgentToken
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>The OAuth client it was issued to through a sign in (spec 0063), or <see langword="null"/> for one issued by hand.</summary>
+    public OAuthClientId? OAuthClientId { get; private set; }
+
+    /// <summary>
+    /// When its issuer allowed it (spec 0063, AC-18): <see cref="CreatedAt"/> for a token issued by hand, the approval
+    /// time for one issued through OAuth. The issuer ending job compares this, never <see cref="CreatedAt"/>.
+    /// </summary>
+    public DateTimeOffset AuthorizedAt { get; private set; }
+
     public AgentTokenStatus StatusAt(DateTimeOffset now) => AgentTokenStatuses.Of(RevokedAt, ExpiresAt, now);
+
+    /// <summary>Whether a name passes the name rule: 1 to 63 characters after trimming, no control characters.</summary>
+    public static bool IsValidName(string? name)
+    {
+        var trimmed = name?.Trim() ?? "";
+        var length = trimmed.EnumerateRunes().Count();
+        return length is > 0 and <= MaxNameLength && !trimmed.Any(char.IsControl);
+    }
 
     /// <summary>
     /// A new token, or the reasons it cannot be issued (AC-3): the name rule; 1 to 17 scopes, each from
     /// <see cref="AgentScopes.All"/>, repeats dropped and stored in list order; a lifetime from 300 seconds to
-    /// <paramref name="maxLifetime"/>, or <paramref name="defaultLifetime"/> when none is given.
+    /// <paramref name="maxLifetime"/>, or <paramref name="defaultLifetime"/> when none is given. An OAuth exchange
+    /// (spec 0063) passes the client and the approval time; a token issued by hand is authorized when it is made.
     /// </summary>
     public static (AgentToken? Token, IReadOnlyList<AgentTokenFieldError> Errors) Issue(
         ProjectId projectId, OrganizationId organizationId, string? name, IReadOnlyList<string?>? scopes, long? expiresInSeconds, bool dryRunOnly,
-        AccountId issuedBy, AgentTokenSecret secret, TimeSpan defaultLifetime, TimeSpan maxLifetime, DateTimeOffset now)
+        AccountId issuedBy, AgentTokenSecret secret, TimeSpan defaultLifetime, TimeSpan maxLifetime, DateTimeOffset now,
+        OAuthClientId? oauthClientId = null, DateTimeOffset? authorizedAt = null)
     {
+        if (authorizedAt > now)
+        {
+            throw new ArgumentOutOfRangeException(nameof(authorizedAt), authorizedAt, "A token cannot be authorized after it is issued.");
+        }
+
         ArgumentNullException.ThrowIfNull(secret);
         var errors = new List<AgentTokenFieldError>();
         var trimmed = name?.Trim() ?? "";
@@ -176,7 +205,8 @@ internal sealed class AgentToken
 
         return errors.Count > 0
             ? (null, errors)
-            : (new AgentToken(AgentTokenId.New(), projectId, organizationId, trimmed, secret.Hash, secret.Hint, ordered, dryRunOnly, issuedBy, now + lifetime, now), []);
+            : (new AgentToken(AgentTokenId.New(), projectId, organizationId, trimmed, secret.Hash, secret.Hint, ordered, dryRunOnly, issuedBy, now + lifetime, now,
+                oauthClientId, authorizedAt ?? now), []);
     }
 
     /// <summary>Revokes the token for <paramref name="reason"/>. Answers <see langword="false"/> when it was revoked already.</summary>

@@ -41,6 +41,32 @@ internal sealed record AgentTokenIssuerBody(AccountId Id, string? Name);
 /// <param name="Name">Its name.</param>
 internal sealed record AgentTokenProjectBody(ProjectId Id, string Name);
 
+/// <summary>The MCP client an agent token was issued to through an OAuth sign in (spec 0063).</summary>
+/// <param name="Id">The client's row ID; starts with <c>oac_</c>.</param>
+/// <param name="ClientId">Its OAuth <c>client_id</c>, or <see langword="null"/> when the client's row was trimmed.</param>
+/// <param name="Name">The name the client gave itself, or <see langword="null"/> when the client's row was trimmed.</param>
+internal sealed record AgentTokenOAuthClientBody(OAuthClientId Id, string? ClientId, string? Name)
+{
+    public static AgentTokenOAuthClientBody? Of(AgentToken token, IReadOnlyDictionary<OAuthClientId, OAuth.OAuthClient> clients) =>
+        token.OAuthClientId is not { } id ? null
+        : clients.TryGetValue(id, out var client) ? new AgentTokenOAuthClientBody(id, client.ClientId, client.Name)
+        : new AgentTokenOAuthClientBody(id, null, null);
+
+    /// <summary>The clients of a page of tokens, in one query.</summary>
+    public static async Task<IReadOnlyDictionary<OAuthClientId, OAuth.OAuthClient>> ClientsAsync(
+        Npgsql.NpgsqlDataSource database, IEnumerable<AgentToken> tokens, CancellationToken cancellationToken)
+    {
+        var ids = tokens.Select(t => t.OAuthClientId).OfType<OAuthClientId>().Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<OAuthClientId, OAuth.OAuthClient>();
+        }
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await OAuth.OAuthClients.GetManyAsync(connection, null, ids, cancellationToken).ConfigureAwait(false);
+    }
+}
+
 /// <summary>An agent token. Never the token itself or its hash.</summary>
 /// <param name="Id">The token; starts with <c>agt_</c>.</param>
 /// <param name="ProjectId">The one project it works in.</param>
@@ -54,11 +80,13 @@ internal sealed record AgentTokenProjectBody(ProjectId Id, string Name);
 /// <param name="RevokedAt">When it was revoked, or <see langword="null"/>.</param>
 /// <param name="RevokedReason">
 /// Why it was revoked, or <see langword="null"/>: <c>person</c>, <c>agent</c>, <c>issuer_signed_out</c>,
-/// <c>issuer_password_changed</c>, <c>issuer_password_reset</c>, <c>issuer_deleted</c> or <c>issuer_removed</c>.
+/// <c>issuer_password_changed</c>, <c>issuer_password_reset</c>, <c>issuer_deleted</c>, <c>issuer_removed</c> or
+/// <c>oauth_code_reused</c> (its OAuth code was used a second time).
 /// </param>
 /// <param name="LastUsedAt">When a call last used it, updated at most every few minutes; <see langword="null"/> for never.</param>
 /// <param name="CreatedAt">When it was issued.</param>
 /// <param name="UpdatedAt">When it last changed; a call that uses it does not change this.</param>
+/// <param name="OAuthClient">The MCP client it was issued to through an OAuth sign in, or <see langword="null"/> for a token a person issued by hand.</param>
 internal sealed record AgentTokenBody(
     AgentTokenId Id,
     ProjectId ProjectId,
@@ -73,12 +101,13 @@ internal sealed record AgentTokenBody(
     string? RevokedReason,
     DateTimeOffset? LastUsedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    [property: System.Text.Json.Serialization.JsonPropertyName("oauth_client")] AgentTokenOAuthClientBody? OAuthClient)
 {
-    public static AgentTokenBody From(AgentToken token, string? issuerName, DateTimeOffset now) =>
+    public static AgentTokenBody From(AgentToken token, string? issuerName, IReadOnlyDictionary<OAuthClientId, OAuth.OAuthClient> clients, DateTimeOffset now) =>
         new(token.Id, token.ProjectId, token.Name, token.Scopes, token.DryRunOnly, token.SecretHint, token.StatusAt(now).ToName(),
             new AgentTokenIssuerBody(token.IssuedBy, issuerName), token.ExpiresAt, token.RevokedAt, token.RevokedReason, token.LastUsedAt,
-            token.CreatedAt, token.UpdatedAt);
+            token.CreatedAt, token.UpdatedAt, AgentTokenOAuthClientBody.Of(token, clients));
 
     /// <summary>The issuers' current names for a page of tokens, in one directory call.</summary>
     public static async Task<IReadOnlyDictionary<AccountId, AccountSummary>> IssuersAsync(
@@ -104,6 +133,7 @@ internal sealed record AgentTokenBody(
 /// <param name="LastUsedAt">Always <see langword="null"/> for a new token.</param>
 /// <param name="CreatedAt">When it was issued.</param>
 /// <param name="UpdatedAt">When it last changed.</param>
+/// <param name="OAuthClient">Always <see langword="null"/>: a person issued it by hand.</param>
 /// <param name="Token">The token, <c>ora_</c> and 48 characters, to send as <c>Authorization: Bearer &lt;token&gt;</c>. Store it now: it cannot be shown again. <see langword="null"/> in a dry run.</param>
 internal sealed record NewAgentTokenBody(
     AgentTokenId Id,
@@ -120,12 +150,13 @@ internal sealed record NewAgentTokenBody(
     DateTimeOffset? LastUsedAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
+    [property: System.Text.Json.Serialization.JsonPropertyName("oauth_client")] AgentTokenOAuthClientBody? OAuthClient,
     string? Token)
 {
     public static NewAgentTokenBody From(AgentToken token, AgentTokenSecret secret, string? issuerName, bool dryRun, DateTimeOffset now) =>
         new(token.Id, token.ProjectId, token.Name, token.Scopes, token.DryRunOnly, token.SecretHint, token.StatusAt(now).ToName(),
             new AgentTokenIssuerBody(token.IssuedBy, issuerName), token.ExpiresAt, token.RevokedAt, token.RevokedReason, token.LastUsedAt,
-            token.CreatedAt, token.UpdatedAt, dryRun ? null : secret.Reveal());
+            token.CreatedAt, token.UpdatedAt, null, dryRun ? null : secret.Reveal());
 }
 
 /// <summary>The calling agent token itself, with its project.</summary>
@@ -143,6 +174,7 @@ internal sealed record NewAgentTokenBody(
 /// <param name="LastUsedAt">When a call last used it, updated at most every few minutes.</param>
 /// <param name="CreatedAt">When it was issued.</param>
 /// <param name="UpdatedAt">When it last changed.</param>
+/// <param name="OAuthClient">The MCP client it was issued to through an OAuth sign in, or <see langword="null"/> for a token a person issued by hand.</param>
 /// <param name="Project">The project it works in, by ID and name.</param>
 internal sealed record CurrentAgentTokenBody(
     AgentTokenId Id,
@@ -159,10 +191,12 @@ internal sealed record CurrentAgentTokenBody(
     DateTimeOffset? LastUsedAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
+    [property: System.Text.Json.Serialization.JsonPropertyName("oauth_client")] AgentTokenOAuthClientBody? OAuthClient,
     AgentTokenProjectBody Project)
 {
-    public static CurrentAgentTokenBody From(AgentToken token, string? issuerName, AgentTokenProjectBody project, DateTimeOffset now) =>
+    public static CurrentAgentTokenBody From(AgentToken token, string? issuerName, IReadOnlyDictionary<OAuthClientId, OAuth.OAuthClient> clients,
+        AgentTokenProjectBody project, DateTimeOffset now) =>
         new(token.Id, token.ProjectId, token.Name, token.Scopes, token.DryRunOnly, token.SecretHint, token.StatusAt(now).ToName(),
             new AgentTokenIssuerBody(token.IssuedBy, issuerName), token.ExpiresAt, token.RevokedAt, token.RevokedReason, token.LastUsedAt,
-            token.CreatedAt, token.UpdatedAt, project);
+            token.CreatedAt, token.UpdatedAt, AgentTokenOAuthClientBody.Of(token, clients), project);
 }

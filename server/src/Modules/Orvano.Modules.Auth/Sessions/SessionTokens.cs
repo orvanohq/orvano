@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http;
@@ -167,27 +166,5 @@ internal static class SessionCookie
     {
         ArgumentNullException.ThrowIfNull(request);
         return request.Cookies.TryGetValue(Name, out var value) ? value : null;
-    }
-}
-
-/// <summary>
-/// The HTTPS guard of the claim and sign in (spec 0010, AC-9): plain HTTP is refused except to a loopback host,
-/// because the browser would drop the <c>Secure</c> cookie in silence.
-/// </summary>
-internal static class HttpsGuard
-{
-    public static bool Allows(HttpRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (request.IsHttps)
-        {
-            return true;
-        }
-
-        var host = request.Host.Host;
-        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
-            || host is "127.0.0.1" or "[::1]" or "::1"
-            || (IPAddress.TryParse(host.Trim('[', ']'), out var address) && (address.Equals(IPAddress.Loopback) || address.Equals(IPAddress.IPv6Loopback)));
     }
 }

@@ -188,8 +188,10 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
             operation.Extensions[ProjectExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }
 
-        // Spec 0031: a CLI login may call every management endpoint but the console's own session ones.
-        if (metadata.OfType<Access.RequiresSessionMetadata>().Any() && !metadata.OfType<Access.AllowsCliLoginMetadata>().Any())
+        // Spec 0031: a CLI login may call every management endpoint but the console's own session ones, and from spec 0063
+        // none marked .RefusesCliLogin().
+        if ((metadata.OfType<Access.RequiresSessionMetadata>().Any() && !metadata.OfType<Access.AllowsCliLoginMetadata>().Any())
+            || metadata.OfType<Access.RefusesCliLoginMetadata>().Any())
         {
             operation.Extensions[ConsoleOnlyExtension] = new JsonNodeExtension(JsonValue.Create(true));
         }

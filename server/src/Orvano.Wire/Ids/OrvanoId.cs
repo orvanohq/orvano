@@ -60,6 +60,7 @@ public static class OrvanoId
         Describe<BuildId>(),
         Describe<ApprovalId>(),
         Describe<DeploymentId>(),
+        Describe<OAuthClientId>(),
     ];
 
     /// <summary>

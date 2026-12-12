@@ -75,6 +75,9 @@ internal readonly record struct V1Endpoint(Endpoint Endpoint, ApiSurface? Surfac
     /// <summary>A <c>.RequiresSession()</c> endpoint a CLI login may call too (spec 0031).</summary>
     public bool AllowsCliLogin => Endpoint.Metadata.GetMetadata<AllowsCliLoginMetadata>() is not null;
 
+    /// <summary>An endpoint a CLI login may never call, whatever its role (spec 0063).</summary>
+    public bool RefusesCliLogin => Endpoint.Metadata.GetMetadata<RefusesCliLoginMetadata>() is not null;
+
     /// <summary>The lowest role the endpoint allows, or <see langword="null"/> when it carries no role mark.</summary>
     public ApiRole? RequiredRole => Endpoint.Metadata.GetMetadata<RequiresRoleMetadata>()?.Role;
 
@@ -370,6 +373,12 @@ internal sealed partial class AuthorizeStage(RequestDelegate next, IOptions<Auth
         if (endpoint.RequiresSession && cli is not null && !endpoint.AllowsCliLogin)
         {
             await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "A CLI login may not call this endpoint. Use the console.").ConfigureAwait(false);
+            return;
+        }
+
+        if (endpoint.RefusesCliLogin && cli is not null)
+        {
+            await writer.WriteAsync(context, PlatformErrors.AuthForbidden, "Approve this in the console in your browser.").ConfigureAwait(false);
             return;
         }
 
