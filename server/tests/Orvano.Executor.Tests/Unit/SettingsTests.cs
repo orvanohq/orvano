@@ -12,6 +12,10 @@ public sealed class SettingsTests
     [Fact]
     public void The_defaults_with_a_token_pass() => Assert.Empty(ExecutorSettingsValidator.Check(Settings.Make()));
 
+    [Fact]
+    public void An_api_upstream_of_orvano_passes() =>
+        Assert.Empty(ExecutorSettingsValidator.Check(Settings.Make(s => s.Egress.ApiUpstream = "http://orvano:8080")));
+
     [Theory]
     [InlineData("Token", "")]
     [InlineData("Token", "short")]
@@ -35,6 +39,18 @@ public sealed class SettingsTests
     [InlineData("Egress:Ports", "80,0")]
     [InlineData("Egress:Ports", "80,http")]
     [InlineData("Egress:AllowPrivate", "10.0.0.0")]
+    [InlineData("Egress:ApiHost", "")]
+    [InlineData("Egress:ApiHost", "Orvano.Internal")]
+    [InlineData("Egress:ApiHost", "orvano.internal.")]
+    [InlineData("Egress:ApiHost", "10.0.0.1")]
+    [InlineData("Egress:ApiUpstream", "orvano:8080")]
+    [InlineData("Egress:ApiUpstream", "https://orvano:8443")]
+    [InlineData("Egress:ApiUpstream", "http://orvano:8080/api")]
+    [InlineData("Egress:ApiUpstream", "http://user:pass@orvano:8080")]
+    [InlineData("Egress:ApiUpstream", "http://orvano:8080/?a=1")]
+    [InlineData("Sandbox:LogSettleTimeout", "00:00:00.010")]
+    [InlineData("Sandbox:MaxCallLogBytes", "100")]
+    [InlineData("Sandbox:MaxLogLineBytes", "100")]
     public void A_bad_setting_is_refused_naming_it(string setting, string value)
     {
         var errors = ExecutorSettingsValidator.Check(Settings.Make(s => Set(s, setting, value)));
@@ -149,6 +165,11 @@ public sealed class SettingsTests
             case "Egress:RunHosts": s.Egress.RunHosts = value; break;
             case "Egress:Ports": s.Egress.Ports = value; break;
             case "Egress:AllowPrivate": s.Egress.AllowPrivate = value; break;
+            case "Egress:ApiHost": s.Egress.ApiHost = value; break;
+            case "Egress:ApiUpstream": s.Egress.ApiUpstream = value; break;
+            case "Sandbox:LogSettleTimeout": s.Sandbox.LogSettleTimeout = TimeSpan.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
+            case "Sandbox:MaxCallLogBytes": s.Sandbox.MaxCallLogBytes = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
+            case "Sandbox:MaxLogLineBytes": s.Sandbox.MaxLogLineBytes = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
             default: throw new ArgumentOutOfRangeException(nameof(setting));
         }
     }

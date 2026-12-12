@@ -122,6 +122,12 @@ internal sealed class EgressProxy(
             return;
         }
 
+        if (request.Host == Settings.ApiHost)
+        {
+            await ServeApiAsync(stream, client, source, request, extra, stopping);
+            return;
+        }
+
         if (!Settings.PortList.Contains(request.Port))
         {
             await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port);
@@ -170,30 +176,90 @@ internal sealed class EgressProxy(
             return;
         }
 
-        await up.WriteAsync(request.UpstreamHead(), lifetime.Token);
-        var remaining = request.ContentLength;
+        await ForwardPlainAsync(stream, client, up, request.UpstreamHead(), request.ContentLength, extra, idle, lifetime.Token);
+    }
+
+    /// <summary>
+    /// The API route (spec 0062, AC-16): a run container's plain request to <c>Egress:ApiHost</c> goes to
+    /// <c>Egress:ApiUpstream</c>, only under <c>/v1/</c>, with the forwarding headers removed. A build container, a
+    /// <c>CONNECT</c>, a port other than 80 and a route turned off are refused.
+    /// </summary>
+    private async Task ServeApiAsync(NetworkStream stream, Socket client, AddressLease source, EgressRequest request, byte[] extra, CancellationToken stopping)
+    {
+        var upstreamUri = Settings.ApiUpstreamUri;
+        if (source.Kind == SandboxKind.Build || upstreamUri is null)
+        {
+            await DenyAsync(stream, source, EgressRefusal.HostNotAllowed, request.Host, request.Port);
+            return;
+        }
+
+        if (request.IsConnect || request.Port != 80)
+        {
+            await DenyAsync(stream, source, EgressRefusal.PortNotAllowed, request.Host, request.Port);
+            return;
+        }
+
+        if (!ApiRoute.IsAllowedPath(request.PathAndQuery))
+        {
+            await DenyAsync(stream, source, EgressRefusal.PathNotAllowed, request.Host, request.Port);
+            return;
+        }
+
+        IPAddress[] targets;
+        try
+        {
+            targets = IPAddress.TryParse(upstreamUri.IdnHost, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(upstreamUri.IdnHost, stopping);
+        }
+        catch (SocketException)
+        {
+            targets = [];
+        }
+
+        // The upstream is orvano, at an address the denied ranges cover on purpose, so it is never checked against them.
+        using var upstream = targets.Length == 0 ? null : await ConnectAsync(targets, upstreamUri.Port, stopping);
+        if (upstream is null)
+        {
+            await RefuseAsync(stream, 502, null, "the destination did not answer");
+            return;
+        }
+
+        metrics.EgressAllowed();
+        logger.EgressApiRoute(source.ProjectId);
+        await using var up = new NetworkStream(upstream, ownsSocket: false);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        lifetime.CancelAfter(Settings.MaxTunnelLifetime);
+        var idle = new IdleWatch(Settings.IdleTimeout, lifetime);
+        await ForwardPlainAsync(stream, client, up, ApiRoute.UpstreamHead(request, upstreamUri), request.ContentLength, extra, idle, lifetime.Token);
+    }
+
+    /// <summary>Sends a plain request's head and its body by its one <c>Content-Length</c>, then copies the answer back.</summary>
+    private static async Task ForwardPlainAsync(
+        NetworkStream stream, Socket client, NetworkStream up, byte[] head, long contentLength, byte[] extra, IdleWatch idle, CancellationToken ct)
+    {
+        await up.WriteAsync(head, ct);
+        var remaining = contentLength;
         if (extra.Length > 0)
         {
             var take = (int)Math.Min(extra.Length, remaining);
-            await up.WriteAsync(extra.AsMemory(0, take), lifetime.Token);
+            await up.WriteAsync(extra.AsMemory(0, take), ct);
             remaining -= take;
         }
 
         var buffer = new byte[81920];
         while (remaining > 0)
         {
-            var n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), lifetime.Token);
+            var n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
             if (n == 0)
             {
                 return;
             }
 
             idle.Touch();
-            await up.WriteAsync(buffer.AsMemory(0, n), lifetime.Token);
+            await up.WriteAsync(buffer.AsMemory(0, n), ct);
             remaining -= n;
         }
 
-        await CopyAsync(up, stream, client, idle, lifetime.Token);
+        await CopyAsync(up, stream, client, idle, ct);
     }
 
     private async Task DenyAsync(Stream stream, AddressLease source, EgressRefusal refusal, string host, int port)
@@ -203,6 +269,7 @@ internal sealed class EgressProxy(
             EgressRefusal.PortNotAllowed => "port_not_allowed",
             EgressRefusal.HostNotAllowed or EgressRefusal.HostMismatch or EgressRefusal.UserInfo => "host_not_allowed",
             EgressRefusal.AddressNotAllowed => "address_not_allowed",
+            EgressRefusal.PathNotAllowed => "path_not_allowed",
             _ => null,
         };
 

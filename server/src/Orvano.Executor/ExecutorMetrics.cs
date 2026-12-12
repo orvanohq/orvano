@@ -13,6 +13,7 @@ internal sealed class ExecutorMetrics
     private readonly Counter<long> _builds;
     private readonly Counter<long> _egressAllowed;
     private readonly Counter<long> _egressDenied;
+    private readonly Counter<long> _logLinesDropped;
 
     public ExecutorMetrics(IMeterFactory meterFactory, RunPool pool)
     {
@@ -24,6 +25,8 @@ internal sealed class ExecutorMetrics
         _builds = meter.CreateCounter<long>("orvano.executor.builds", description: "Builds by result.");
         _egressAllowed = meter.CreateCounter<long>("orvano.executor.egress.allowed", description: "Egress connections the proxy opened.");
         _egressDenied = meter.CreateCounter<long>("orvano.executor.egress.denied", description: "Egress requests the proxy refused, by reason.");
+        _logLinesDropped = meter.CreateCounter<long>("orvano.executor.invocation.log_lines_dropped",
+            description: "Log lines of calls past the per call caps (spec 0062, AC-12).");
         meter.CreateObservableGauge("orvano.executor.containers", () =>
         {
             var (warm, busy) = pool.Counts();
@@ -33,6 +36,14 @@ internal sealed class ExecutorMetrics
                 new Measurement<int>(busy, new KeyValuePair<string, object?>("state", "busy")),
             };
         }, description: "Run containers by state.");
+    }
+
+    public void LogLinesDropped(int count)
+    {
+        if (count > 0)
+        {
+            _logLinesDropped.Add(count);
+        }
     }
 
     public void Invocation(string outcome, bool coldStart, double milliseconds)

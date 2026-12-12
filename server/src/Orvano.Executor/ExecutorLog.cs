@@ -13,6 +13,12 @@ internal static partial class ExecutorLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Egress allowed for project {ProjectId}: {Host}:{Port}")]
     public static partial void EgressAllowed(this ILogger logger, string projectId, string host, int port);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Egress API route for project {ProjectId}")]
+    public static partial void EgressApiRoute(this ILogger logger, string projectId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The log stream of run container {Container} ended while it runs; following again ({Reason})")]
+    public static partial void RunLogRestarted(this ILogger logger, string container, string reason);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Egress refused a malformed request from project {ProjectId}")]
     public static partial void EgressMalformed(this ILogger logger, string projectId);
 

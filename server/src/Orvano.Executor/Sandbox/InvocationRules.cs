@@ -71,6 +71,12 @@ internal static partial class InvocationRules
                 {
                     throw Invalid("request.headers holds a name that is not an HTTP token or a value with a control character");
                 }
+
+                if (name.Equals(SandboxCallMarkers.Header, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Spec 0062, AC-12: the executor alone sets the call's markers.
+                    throw Invalid($"request.headers may not hold {SandboxCallMarkers.Header}: the executor sets it");
+                }
             }
         }
 

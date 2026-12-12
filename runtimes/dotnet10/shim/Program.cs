@@ -33,10 +33,17 @@ app.Run(async context =>
         return;
     }
 
+    // Spec 0062, AC-12: the executor names each call with a nonce in this header. The shim takes it off before the handler
+    // sees the request and writes the call's markers around it on stdout and stderr; the handler never learns the nonce.
+    var sent = context.Request.Headers[CallMarkers.Header].ToString();
+    var nonce = CallMarkers.IsNonce(sent) ? sent : null;
+    context.Request.Headers.Remove(CallMarkers.Header);
+    await CallMarkers.MarkAsync(nonce, "start");
     try
     {
         var result = await handler(context) ?? throw new InvalidOperationException("Function.HandleAsync answered null.");
         await result.ExecuteAsync(context);
+        await context.Response.CompleteAsync();
     }
     catch (Exception error)
     {
@@ -51,11 +58,38 @@ app.Run(async context =>
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/json";
         await context.Response.WriteAsync("""{"error":"function_failed"}""");
+        await context.Response.CompleteAsync();
+    }
+    finally
+    {
+        await CallMarkers.MarkAsync(nonce, "end");
     }
 });
 
 await app.RunAsync();
 return 0;
+
+/// <summary>The call markers of spec 0062, AC-12, written to stdout and stderr around each call.</summary>
+internal static class CallMarkers
+{
+    public const string Header = "Orvano-Sandbox-Call";
+
+    public static bool IsNonce(string? text) => text is { Length: 32 } && text.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
+
+    public static async Task MarkAsync(string? nonce, string edge)
+    {
+        if (nonce is null)
+        {
+            return;
+        }
+
+        var line = edge == "start" ? $"\u001eorvano-call {nonce} start\n" : $"\n\u001eorvano-call {nonce} end\n";
+        await Console.Out.WriteAsync(line);
+        await Console.Out.FlushAsync();
+        await Console.Error.WriteAsync(line);
+        await Console.Error.FlushAsync();
+    }
+}
 
 /// <summary>Finds the function's handler by the rules of spec 0055, AC-3.</summary>
 internal static class Handler

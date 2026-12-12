@@ -58,19 +58,32 @@ internal sealed class RunInvoker(
         }
 
         var container = ticket.Container;
-        if (!ticket.Warm)
+
+        // Spec 0062, AC-12: the call's own markers, unknown to anything but the shim, and its capture.
+        var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        var capture = new CallLogCapture(nonce, Settings.MaxCallLogBytes, CallLogCapture.MaxLines, keepStartup: !ticket.Warm);
+        container.Logs ??= new RunLogFollower(docker, container.Name, Settings.MaxLogLineBytes, logger);
+        container.Logs.Begin(capture);
+        if (ticket.Warm)
+        {
+            container.Logs.Start();
+        }
+        else
         {
             var started = await StartAsync(container, request, image, aborted);
             if (!started)
             {
-                return Finish(request, container, SandboxOutcome.StartFailed, null, watch, coldStart: true);
+                container.Logs.Start();
+                var failed = Finish(request, container, SandboxOutcome.StartFailed, null, watch, coldStart: true);
+                return await WithLogsAsync(failed, container, capture, kill: false);
             }
         }
 
         SandboxInvocationResult result;
         try
         {
-            result = await ForwardAsync(request, container, body, !ticket.Warm, watch, aborted);
+            result = await ForwardAsync(request, container, body, nonce, !ticket.Warm, watch, aborted);
+            result = await WithLogsAsync(result, container, capture, kill: result.Outcome != SandboxOutcome.Ok);
         }
         catch (OperationCanceledException) when (aborted.IsCancellationRequested)
         {
@@ -141,6 +154,7 @@ internal sealed class RunInvoker(
             };
             await docker.CreateContainerAsync(container.Name, policy.Container(plan), aborted);
             await docker.StartAsync(container.Name, aborted);
+            container.Logs?.Start();
             if (await WaitReadyAsync(container, lease.Address, aborted))
             {
                 return true;
@@ -226,8 +240,37 @@ internal sealed class RunInvoker(
         }
     }
 
+    /// <summary>
+    /// Adds the call's log lines to <paramref name="result"/> (spec 0062, AC-12): after an <c>ok</c> answer it waits for both
+    /// end markers; after any other outcome it stops the container (<paramref name="kill"/>) and reads to the end of its
+    /// stream; either wait lasts at most <c>Sandbox:LogSettleTimeout</c>.
+    /// </summary>
+    private async Task<SandboxInvocationResult> WithLogsAsync(SandboxInvocationResult result, RunContainer container, CallLogCapture capture, bool kill)
+    {
+        if (kill)
+        {
+            try
+            {
+                await docker.KillAsync(container.Name, CancellationToken.None);
+            }
+            catch (Exception e) when (e is DockerException or DockerUnavailableException)
+            {
+                // Already stopped, or Docker is away: the wait below ends on time either way.
+            }
+        }
+
+        var settle = Task.Delay(Settings.LogSettleTimeout);
+        await (result.Outcome == SandboxOutcome.Ok
+            ? Task.WhenAny(capture.Closed, capture.Ended, settle)
+            : Task.WhenAny(capture.Ended, settle));
+        container.Logs?.End(capture);
+        var logs = capture.Result(startFailed: result.Outcome == SandboxOutcome.StartFailed);
+        metrics.LogLinesDropped(logs.Dropped);
+        return result with { Logs = logs.Lines, LogsDropped = logs.Dropped, LogsComplete = logs.Complete };
+    }
+
     private async Task<SandboxInvocationResult> ForwardAsync(
-        SandboxInvocationRequest request, RunContainer container, byte[]? body, bool coldStart, Stopwatch watch, CancellationToken aborted)
+        SandboxInvocationRequest request, RunContainer container, byte[]? body, string nonce, bool coldStart, Stopwatch watch, CancellationToken aborted)
     {
         var address = container.Lease!.Address;
         var http = request.Request;
@@ -255,6 +298,7 @@ internal sealed class RunInvoker(
 
         message.Headers.Host = "sandbox";
         message.Headers.ConnectionClose = true;
+        message.Headers.TryAddWithoutValidation(SandboxCallMarkers.Header, nonce);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(aborted);
         timeout.CancelAfter(request.Limits.TimeoutMs);
