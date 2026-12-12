@@ -80,6 +80,7 @@ internal sealed class BuildRunner(
         AddressLease? lease = null;
         string? sourcePath = null;
         var created = false;
+        var removed = false;
         try
         {
             if (await docker.InspectContainerAsync(name, size: false, aborted) is not null
@@ -120,13 +121,23 @@ internal sealed class BuildRunner(
 
             using var kill = CancellationTokenSource.CreateLinkedTokenSource(aborted);
             _running[name] = (spec.ProjectId, kill);
+            Func<Task>? finish;
             try
             {
-                await StreamAsync(context, spec, name, baseImage, limits.Timeout, watch, kill);
+                finish = await StreamAsync(context, spec, name, baseImage, limits.Timeout, watch, kill);
             }
             finally
             {
                 _running.TryRemove(name, out _);
+            }
+
+            // The build container is gone before the result line goes out, so a caller acting on the result never finds
+            // it, or anything the build left running in it (spec 0053, AC-5: the build container is always removed).
+            removed = true;
+            await containers.RemoveAsync(name, lease);
+            if (finish is not null)
+            {
+                await finish();
             }
         }
         catch (DockerUnavailableException e)
@@ -137,7 +148,7 @@ internal sealed class BuildRunner(
         }
         finally
         {
-            if (created || lease is not null)
+            if (!removed && (created || lease is not null))
             {
                 await containers.RemoveAsync(name, lease);
             }
@@ -151,7 +162,11 @@ internal sealed class BuildRunner(
         }
     }
 
-    private async Task StreamAsync(HttpContext context, SandboxBuildRequest spec, string name, ImageInspect baseImage,
+    /// <summary>
+    /// Starts the build container and streams its log, then answers how to write the result line (null when the caller
+    /// left), which <see cref="RunAsync"/> writes only after the container is removed.
+    /// </summary>
+    private async Task<Func<Task>?> StreamAsync(HttpContext context, SandboxBuildRequest spec, string name, ImageInspect baseImage,
         TimeSpan timeout, Stopwatch watch, CancellationTokenSource kill)
     {
         var response = context.Response;
@@ -166,8 +181,7 @@ internal sealed class BuildRunner(
         catch (DockerException e)
         {
             logger.BuildStartFailed(name, spec.ProjectId, e.Message);
-            await FinishAsync(writer, spec, "start_failed", null, null, null, watch);
-            return;
+            return Finish(writer, spec, "start_failed", null, null, null, watch);
         }
 
         // The caller learns the build was accepted before any log line (spec 0055, AC-16).
@@ -203,7 +217,7 @@ internal sealed class BuildRunner(
         {
             logger.BuildCancelled(name, spec.ProjectId);
             metrics.Build("cancelled");
-            return;
+            return null;
         }
 
         if (reason is null && kill.IsCancellationRequested)
@@ -219,8 +233,7 @@ internal sealed class BuildRunner(
 
         if (reason is null && exitCode != 0)
         {
-            await FinishAsync(writer, spec, "exit_code", exitCode, null, baseImage.Id, watch);
-            return;
+            return Finish(writer, spec, "exit_code", exitCode, null, baseImage.Id, watch);
         }
 
         if (reason is null && (inspect?.SizeRw ?? 0) > Settings.MaxDiskMb * 1024L * 1024)
@@ -230,8 +243,7 @@ internal sealed class BuildRunner(
 
         if (reason is not null)
         {
-            await FinishAsync(writer, spec, reason, null, null, baseImage.Id, watch);
-            return;
+            return Finish(writer, spec, reason, null, null, baseImage.Id, watch);
         }
 
         var commit = new CommitBody
@@ -244,7 +256,7 @@ internal sealed class BuildRunner(
             Labels = naming.Labels("image", spec.ProjectId),
         };
         var imageId = await docker.CommitAsync(name, naming.ImageRepo(spec.ProjectId), spec.BuildId, commit, CancellationToken.None);
-        await FinishAsync(writer, spec, null, null, imageId, baseImage.Id, watch);
+        return Finish(writer, spec, null, null, imageId, baseImage.Id, watch);
     }
 
     /// <summary>
@@ -268,20 +280,28 @@ internal sealed class BuildRunner(
         return result;
     }
 
-    private async Task FinishAsync(LineWriter writer, SandboxBuildRequest spec, string? reason, long? exitCode, string? imageId,
+    /// <summary>The result line's writer, its duration taken now, when the build ended.</summary>
+    private Func<Task> Finish(LineWriter writer, SandboxBuildRequest spec, string? reason, long? exitCode, string? imageId,
         string? baseImageId, Stopwatch watch)
+    {
+        var durationMs = watch.ElapsedMilliseconds;
+        return () => WriteResultAsync(writer, spec, reason, exitCode, imageId, baseImageId, durationMs);
+    }
+
+    private async Task WriteResultAsync(LineWriter writer, SandboxBuildRequest spec, string? reason, long? exitCode, string? imageId,
+        string? baseImageId, long durationMs)
     {
         var line = new SandboxBuildLine("result",
             Status: imageId is null ? "failed" : "succeeded",
             Reason: reason,
             ExitCode: exitCode,
             ImageId: imageId,
-            DurationMs: watch.ElapsedMilliseconds,
+            DurationMs: durationMs,
             BaseImageId: baseImageId);
         await writer.WriteAsync(line, CancellationToken.None);
         metrics.Build(imageId is null ? reason ?? "failed" : "succeeded");
         logger.BuildFinished(
-            spec.BuildId, spec.ProjectId, imageId is null ? $"failed ({reason})" : "succeeded", watch.ElapsedMilliseconds);
+            spec.BuildId, spec.ProjectId, imageId is null ? $"failed ({reason})" : "succeeded", durationMs);
     }
 
     /// <summary>
