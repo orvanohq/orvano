@@ -22,6 +22,7 @@ Your own domain on a site or function, with certificates issued for you.
 ### 84. GitHub deploys & preview URLs · needs a decision
 Deploy on push, and give every branch and pull request its own address.
 **Done when:** a linked repo deploys on push; every branch and pull request deploy gets its own preview URL, posted back to the pull request as a comment.
+**From spec 0066:** reuse the instance's GitHub App: a site link table and an `IGitHubPushTarget` in the Sites module (pushes already fan out to every target); pull request comments need the App to ask for added permissions, which existing installations must accept.
 - [ ] Design it (spec): `/architect github deploys & preview urls`
 
 ### 85. Sites console & agent tools · needs a decision
