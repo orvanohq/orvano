@@ -1,0 +1,139 @@
+---
+title: Logs
+description: Search what happened in a project, request by request: its API calls, its functions' output and each run's end, kept for a set time and never holding a secret.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Each project has its own log stream. It shows the requests made in the project, what its functions printed, and how each function run ended. Use it to answer "why did this call fail?" from the `Orvano-Request-Id` your app received.
+
+The [audit log](/docs/start/audit-log/) is a different record: it holds every **change** on the instance, for admins, kept as long as you choose. Logs hold **activity**, for every member of the project, kept for a few days.
+
+The examples use `https://orvano.example.com`. Put your own server's address in its place.
+
+## What an entry holds
+
+A request made in the project:
+
+```json
+{
+  "id": "88123",
+  "at": "2026-12-12T09:41:47.123456Z",
+  "service": "api",
+  "level": "warn",
+  "message": "GET /v1/db/{table} 404 in 4 ms (db.table_not_found)",
+  "request_id": "req_01jf8k2m4q0000000000000000",
+  "fields": null,
+  "method": "GET",
+  "route": "/v1/db/{table}",
+  "operation": "row.list",
+  "status": 404,
+  "duration_ms": 4,
+  "error_code": "db.table_not_found",
+  "actor_type": "user",
+  "actor_id": "usr_01jf8k2m4q0000000000000000",
+  "function_id": null,
+  "run_id": null,
+  "stream": null,
+  "outcome": null
+}
+```
+
+- **`service`** is `api` (a request), `functions` (a line a function printed, or a run's end) or `logs` (a notice from the log stream itself, such as entries it dropped).
+- **`id`** is the entry's place in the stream: compare it only for equality.
+- **`level`** is `debug`, `info`, `warn` or `error`. A request is `info` below 400, `warn` from 400 and `error` from 500.
+- **`route`** is the route's pattern, never the path that was sent: `/v1/db/{table}`, not `/v1/db/orders`. A request entry never holds the query string, the body or a header.
+- **`actor_type`** and **`actor_id`** say who called: a user, an API key, an agent, a member's account, or `anonymous` for a guest.
+- **`request_id`** matches the `Orvano-Request-Id` header of the answer, and the `request_id` of any audit event the request wrote.
+
+Only requests made in a project that Orvano found are logged. A request refused before that (a wrong `Orvano-Project`, a refused key or token) writes nothing, and neither do signed file links, resumable uploads without `Orvano-Project`, unsubscribe links, or searches of the log itself.
+
+A function's line carries `function_id`, `run_id` and `stream` (`stdout` or `stderr`). When the line is a JSON object with a `message`, its `level` becomes the entry's level and its other members become `fields`. Each run ends with one entry whose `outcome` is the run's outcome as the [run history](/docs/functions/calling-functions/) names it (`ok`, `timeout`, `out_of_memory`, `crashed` and the others), with the run's status and duration, and how many lines were dropped when the run printed more than its cap.
+
+## What never reaches a log
+
+Before an entry is stored, every message and field passes the same credential patterns, and each match becomes `[redacted]`:
+
+- every secret Orvano issues: API keys, agent tokens, refresh tokens, CLI tokens, email and reset links, function keys and webhook secrets
+- anything shaped like a JSON Web Token, `Bearer` and `Basic` values, cookie headers
+- `password=`, `"secret": …`, `api_key: …` style pairs, the password in a URL such as `postgres://app:…@db`, and secret query parameters such as a signed link's `signature`
+- in `fields`, the whole value of a member named like `password`, `token`, `secret`, `authorization` or `api_key`
+
+Platform internals stay out too: Orvano's own jobs, database work and other projects never appear in your stream. Still, avoid printing personal data from your functions: whatever a function prints stays searchable by every member until it ages out.
+
+## Who may read it
+
+Every member of the organization may search a project's logs: **viewers**, developers and admins, with their console session. API keys, agents and end users are refused (`403` `auth.forbidden`). Searching the logs writes nothing, not even an entry of its own.
+
+## Search
+
+`GET /v1/logs` answers 50 entries at a time, newest first, with a `next_cursor` for the next page (see [pagination](/docs/api/pagination/)). Name the project in `Orvano-Project`. Several filters must all match.
+
+| Filter       | Example                          | Matches                                                                       |
+| ------------ | -------------------------------- | ----------------------------------------------------------------------------- |
+| `since`      | `2026-12-12T09:00:00Z`           | Entries at or after this time. Default: one hour before `until`               |
+| `until`      | `2026-12-12T10:00:00Z`           | Entries at or before this time. Default: now                                  |
+| `service`    | `functions`                      | One service: `api`, `functions` or `logs`                                     |
+| `level`      | `warn`                           | That level and above: `warn` finds `warn` and `error`                         |
+| `request_id` | `req_01jf8k2m4q0000000000000000` | Every entry of one request. With it, the range may span the whole retention   |
+| `function`   | `fnc_01jf8k2m4q0000000000000000` | One function's lines and run ends                                             |
+| `q`          | `timeout`                        | Entries whose message holds this text, any case. `%` and `_` match themselves |
+| `order`      | `asc`                            | `desc` (newest first, the default) or `asc`                                   |
+
+Everything one request left, oldest first:
+
+```bash
+curl -s "https://orvano.example.com/v1/logs?request_id=req_01jf8k2m4q0000000000000000&order=asc" \
+  -H "Orvano-Project: prj_01jf8k2m4q0000000000000000" \
+  -b "__Host-orvano_session=…"
+```
+
+Every error of the last hour:
+
+```http
+GET /v1/logs?level=error HTTP/1.1
+Host: orvano.example.com
+Orvano-Project: prj_01jf8k2m4q0000000000000000
+Cookie: __Host-orvano_session=…
+```
+
+This sample walks every page of a search from the console's own address, and waits when the server asks it to:
+
+<Sample file="typescript/search-logs.ts" />
+
+## Search limits
+
+A search must stay small, so one member cannot slow the database for everyone.
+
+| Status | Code                        | What to do                                                                                    |
+| ------ | --------------------------- | --------------------------------------------------------------------------------------------- |
+| 400    | `request.validation_failed` | A filter breaks its format. `errors` names each bad parameter, all at once                    |
+| 400    | `pagination.cursor_invalid` | A cursor works only for the member, project and filters that made it. Start again             |
+| 422    | `logs.range_too_wide`       | A range may span one day (`Logs:Search:MaxRange`). Narrow it, or search by `request_id`       |
+| 422    | `logs.search_too_broad`     | The search took longer than `Logs:Search:Timeout`. Narrow the range or add a filter           |
+| 429    | `rate_limit.exceeded`       | 60 searches a minute per member and project (`Logs:Search:PerMinute`). Wait for `Retry-After` |
+| 503    | `logs.busy`                 | The server already runs its most searches at once (`Logs:Search:MaxConcurrent`). Try again    |
+
+## When entries are dropped
+
+Writing logs never slows a request or a function. Entries wait in memory and are written in batches about once a second, so a new entry shows up in search a second or two later. To keep one busy project from filling the database, each project has its share:
+
+| Setting                          | Default | Counts                                               |
+| -------------------------------- | ------- | ---------------------------------------------------- |
+| `Logs:Limits:ApiPerMinute`       | 3,000   | Request entries a minute                             |
+| `Logs:Limits:GuestPerMinute`     | 1,000   | Of those, requests from guests                       |
+| `Logs:Limits:FunctionsPerMinute` | 3,000   | Function lines and run ends a minute                 |
+| `Logs:Limits:PerDay`             | 500,000 | Entries a UTC day                                    |
+| `Logs:Limits:ProcessPerMinute`   | 60,000  | Entries a minute for the whole server, every project |
+
+The counters live in the server's memory, so they start again from zero when it restarts. Entries past a share are dropped, and so are entries the server cannot hold or write in time. For each minute that dropped something, the project gets one `logs` entry at `warn` that says how many and why, and how many requests were refused for the rate limit. Those requests are counted, not logged one by one.
+
+## Keep entries for a set time
+
+Entries are stored per UTC day. Once a day has been older than `Logs:Retention` (default 7 days, whole days from 1 to 30), the whole day is removed at once. So an entry stays at least the retention, and at most one day and an hour longer. Deleting a project removes its entries.
+
+```yaml
+# compose.yaml, the orvano service
+environment:
+  Logs__Retention: "14.00:00:00" # 14 days
+```

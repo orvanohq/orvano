@@ -7,7 +7,7 @@
 # never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
 # through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, and AC-14 of spec 0065. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
@@ -786,6 +786,7 @@ pass "a body one byte over 6 MiB -> 413 with no run, concurrency 1 -> 503 busy w
 [[ "$(api GET "/fn/$functions_project/probe/?mode=print" -H "Authorization: Bearer $probe_token")" == 200 ]] \
   || fail "the print probe did not answer 200: $(cat "$WORK/api.body")"
 print_run="$(run_of_answer)"
+print_request="$(tr -d '\r' <"$WORK/api.headers" | sed -n 's/^[Oo]rvano-[Rr]equest-[Ii]d: //p' | head -n1)"
 [[ "$(api GET "/v1/functions/probe/runs/$print_run" "${function_headers[@]}")" == 200 ]] || fail "the print run did not read: $(cat "$WORK/api.body")"
 jq -e '[.logs[].message] | any(startswith("secret [redacted] key [redacted] token [redacted]"))' "$WORK/api.body" >/dev/null \
   || fail "the run's log does not hold the three values redacted: $(cat "$WORK/api.body")"
@@ -798,6 +799,22 @@ poll_until 20000 "the function key's expiry" key_expired
 [[ "$(api GET "/v1/db/notes/$note_id" -H "Authorization: Bearer $function_key")" == 401 \
   && "$(jq -r .code "$WORK/api.body")" == auth.function_key_expired ]] || fail "the expired function key was not refused: $(cat "$WORK/api.body")"
 pass "the run's log holds the secret, the key and the user token as [redacted]; the key is refused as expired after its timeout and grace"
+
+# Spec 0065, AC-14: the call is in the project's log stream, found by its request ID: its api entry and the probe's
+# line, redacted the same way. The writer flushes about once a second, so poll.
+print_logged() {
+  [[ "$(api GET "/v1/logs?request_id=$print_request&order=asc" "${function_headers[@]}")" == 200 ]] \
+    && jq -e '[.data[] | select(.service == "api")] | length == 1' "$WORK/api.body" >/dev/null \
+    && jq -e '[.data[] | select(.stream == "stdout")] | length == 1' "$WORK/api.body" >/dev/null
+}
+poll_until 10000 "the /fn call in the log stream" print_logged
+jq -e '.data[] | select(.service == "api") | .route == "/fn/{project}/{function}/{**path}" and .status == 200 and .actor_type == "user"' \
+  "$WORK/api.body" >/dev/null || fail "the /fn call's api entry is not GET /fn/{project}/{function}/{**path} 200 by a user: $(cat "$WORK/api.body")"
+jq -e --arg run "$print_run" '.data[] | select(.stream == "stdout") | .run_id == $run and (.message | startswith("secret [redacted] key [redacted] token [redacted]"))' \
+  "$WORK/api.body" >/dev/null || fail "the probe's line is not in the stream redacted: $(cat "$WORK/api.body")"
+! grep -q -- "$secret_value" "$WORK/api.body" && ! grep -q -- "$probe_token" "$WORK/api.body" && ! grep -q 'mode=print' "$WORK/api.body" \
+  || fail "the log stream holds the secret, the user token or the query"
+pass "GET /v1/logs?request_id= finds the /fn call's api entry and the probe's line, redacted"
 
 # Spec 0064: an event trigger and a cron trigger on the probe fire through the running pipeline (relay, consumer,
 # job runner and scheduler loops), the real executor and Node, with no manual step; each try leaves a system run.
