@@ -2,6 +2,7 @@ import { test as base, type Page, type Route } from "@playwright/test";
 
 import type {
   AuthTemplate,
+  GitHubAppStatus,
   AuthTemplateList,
   ColumnModel,
   Member,
@@ -461,6 +462,17 @@ export const sampleEventTypes: WebhookEventType[] = [
   },
 ];
 
+/** `GET /v1/github/app` with no App on an instance GitHub can likely reach (spec 0066, AC-4). */
+export const noGitHubApp: GitHubAppStatus = {
+  app: null,
+  webhook_url: "https://orvano.example.com/github/webhook",
+  last_delivery_at: null,
+  public_url_check: {
+    result: "likely",
+    reason: "orvano.example.com resolves to a public address.",
+  },
+};
+
 export class ApiMock {
   readonly requests: {
     method: string;
@@ -488,6 +500,7 @@ export class ApiMock {
     ["GET /v1/signing_keys", [{ status: 200, body: page([]) }]],
     ["GET /v1/audit_events", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/smtp", [{ status: 200, body: noSmtpSettings }]],
+    ["GET /v1/github/app", [{ status: 200, body: noGitHubApp }]],
     ["GET /v1/email/auth_templates", [{ status: 200, body: sampleTemplates }]],
     ["GET /v1/email/messages", [{ status: 200, body: page([]) }]],
     ["GET /v1/email/account_messages", [{ status: 200, body: page([]) }]],

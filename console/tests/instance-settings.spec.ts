@@ -45,7 +45,7 @@ test.describe("instance settings, email", () => {
     );
     await expect(
       page.getByText(
-        "Email settings for this instance. Domains, GitHub, backups and updates come later.",
+        "Email and GitHub settings for this instance. Domains, backups and updates come later.",
       ),
     ).toBeVisible();
     await expect(section(page)).toBeVisible();

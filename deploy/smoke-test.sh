@@ -280,7 +280,7 @@ expect_console_headers() { # path, expected Cache-Control
   [[ "$(header_value X-Content-Type-Options)" == nosniff ]] || fail "$1: X-Content-Type-Options missing"
   [[ "$(header_value Referrer-Policy)" == strict-origin-when-cross-origin ]] || fail "$1: Referrer-Policy missing"
   [[ "$(header_value X-Frame-Options)" == DENY ]] || fail "$1: X-Frame-Options missing"
-  [[ "$(header_value Content-Security-Policy)" == "frame-ancestors 'none'" ]] || fail "$1: Content-Security-Policy missing"
+  [[ "$(header_value Content-Security-Policy)" == "frame-ancestors 'none'; form-action 'self' https://github.com" ]] || fail "$1: Content-Security-Policy missing"
   [[ "$(header_value Cache-Control)" == "$2" ]] || fail "$1: Cache-Control is '$(header_value Cache-Control)', expected '$2'"
 }
 
