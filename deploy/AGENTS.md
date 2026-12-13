@@ -80,5 +80,6 @@ Declined: docker-buildx and docker-cicd skills (`full-stack-skills/docker-skills
 - [0059 Local dev stack](../docs/specs/0059-local-dev-stack/index.md): `dev/`, the layer `orvano dev` adds, and the smoke test's dev layer step
 - [0060 Function deployments and secrets](../docs/specs/0060-function-deployments-secrets/index.md): the smoke test's deploy step (`deploy=true`, a secret, an inline deploy, a rollback, and no log holding the value)
 - [0062 HTTP triggers and direct calls](../docs/specs/0062-http-triggers-direct-calls/index.md): `ORVANO_EXECUTOR_API_UPSTREAM` (the executor's API route for functions, default `http://orvano:8080`); the smoke test's `/fn` call through Caddy and its probe function (caps, busy, timeout, user identity, redaction, the API route and key expiry)
+- [0065 Tenant logs](../docs/specs/0065-tenant-logs/index.md): the smoke test finds the `/fn` print call's api entry and its redacted stdout line by request ID through Caddy
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
