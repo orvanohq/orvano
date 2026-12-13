@@ -96,6 +96,8 @@ Every failure is problem+json with `Orvano-Request-Id`, and with `Orvano-Run` wh
 | `function_call.secrets_unavailable`                      | 500    | A secret could not be opened                                         |
 | `auth.function_key_invalid`, `auth.function_key_expired` | 401    | A function key that is malformed, or past its call                   |
 
+Docker does not always record an out of memory kill, so a run that stopped with exit code 137 (SIGKILL) that Orvano did not cause counts as `out_of_memory` too. A function that sends SIGKILL to itself is reported as `out_of_memory`.
+
 ## Runs and logs
 
 Every call that reached your function leaves a run: its trigger, caller, method, outcome (`ok`, `timeout`, `out_of_memory`, `crashed`, `start_failed`, `response_too_large`, `bad_answer`, `busy`, `unavailable`, `failed` or `canceled`; a [trigger](/docs/functions/triggers/#retries-and-outcomes) also records `not_deployed`, `secrets_unavailable` and `depth_exceeded`), the function's status, duration, cold start and the lines it wrote to stdout and stderr during that call. A run never holds the path, query, body or a header value, since those often carry a webhook's shared secret.
