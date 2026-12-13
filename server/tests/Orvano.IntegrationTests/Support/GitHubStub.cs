@@ -110,6 +110,9 @@ public sealed class GitHubStub : IAsyncDisposable
 
     public IReadOnlyCollection<StubToken> Tokens => [.. _tokens.Values];
 
+    /// <summary>The installation token strings the stub handed out, for the leak scans.</summary>
+    public IReadOnlyCollection<string> IssuedTokens => [.. _tokens.Keys];
+
     /// <summary>The size of the key the next conversion answers.</summary>
     public int KeyBits { get; set; } = 2048;
 
