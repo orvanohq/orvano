@@ -30,14 +30,17 @@ public sealed class McpConventionTests
             .Where(e => e.Mark is not null)
             .Select(e => $"{e.Mark!.Name} {e.Name}")
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["activate_function_deployment function_deployment.activate", "apply_migration migration.apply", "create_bucket bucket.create", "create_function function.create", "create_function_trigger function_trigger.create", "create_room_rule room_rule.create", "delete_function_trigger function_trigger.delete", "delete_room_rule room_rule.delete",
-            "deploy_function function.deploy", "describe_schema schema.get", "generate_types schema.types", "get_function_build_logs function_build.logs", "get_function_logs function_run.get", "get_project_overview project.get_overview", "get_realtime_stats realtime_stats.get",
-            "insert_rows table_row.create_many", "invoke_function function.invoke", "list_buckets bucket.list", "list_files bucket_file.list", "list_function_builds function_build.list", "list_function_deployments function_deployment.list", "list_function_runs function_run.list", "list_function_runtimes function_runtime.list", "list_function_triggers function_trigger.list",
-            "list_functions function.list", "list_pending_approvals approval.list", "list_room_rules room_rule.list", "list_secrets secret.list", "list_webhook_messages webhook_message.list", "list_webhooks webhook.list", "plan_migration migration.plan",
-            "query_rows table_row.list", "replay_webhook_message webhook_message.replay", "send_test_webhook webhook.send_test", "set_secret secret.set", "set_table_permissions table.plan_rules", "update_function_trigger function_trigger.update", "update_room_rule room_rule.update"], tools);
+        Assert.Equal(["activate_function_deployment function_deployment.activate", "apply_migration migration.apply", "configure_auth sign_in_methods.update", "create_bucket bucket.create", "create_email_template template.create", "create_function function.create",
+            "create_function_trigger function_trigger.create", "create_room_rule room_rule.create", "create_test_user user.create", "create_webhook webhook.create", "delete_function_trigger function_trigger.delete", "delete_room_rule room_rule.delete",
+            "deploy_function function.deploy", "describe_schema schema.get", "explain_error log.explain", "generate_types schema.types", "get_auth_config sign_in_methods.get", "get_function_build_logs function_build.logs",
+            "get_function_logs function_run.get", "get_logs log.list", "get_project_overview project.get_overview", "get_realtime_stats realtime_stats.get", "insert_rows table_row.create_many", "invoke_function function.invoke",
+            "list_buckets bucket.list", "list_email_templates template.list", "list_files bucket_file.list", "list_function_builds function_build.list", "list_function_deployments function_deployment.list", "list_function_runs function_run.list",
+            "list_function_runtimes function_runtime.list", "list_function_triggers function_trigger.list", "list_functions function.list", "list_pending_approvals approval.list", "list_room_rules room_rule.list", "list_secrets secret.list",
+            "list_users user.list", "list_webhook_messages webhook_message.list", "list_webhooks webhook.list", "plan_migration migration.plan", "query_rows table_row.list", "replay_webhook_message webhook_message.replay",
+            "send_test_email email_template.test", "send_test_webhook webhook.send_test", "set_secret secret.set", "set_table_permissions table.plan_rules", "update_function_trigger function_trigger.update", "update_room_rule room_rule.update"], tools);
     }
 
-    // covers: AC-4
+    // covers: AC-4 (and AC-9 of spec 0067)
     [Fact]
     public async Task A_second_mark_an_anonymous_tool_and_a_tool_outside_v1_are_reported()
     {
@@ -48,12 +51,15 @@ public sealed class McpConventionTests
                 .McpTool("probe_one", "Probe", Description).McpTool("probe_two", "Probe", Description);
             group.MapGet("/open", () => "x").AllowAnonymous().McpTool("probe_open", "Probe", Description);
             group.MapGet("/fine", () => "x").RequiresRole(ApiRole.Viewer).RequiresProject().AllowsAgents().McpTool("probe_fine", "Probe", Description);
+            group.MapPost("/withheld", () => "x").RequiresRole(ApiRole.Developer).RequiresProject().WithholdsSecretFromAgents();
         }));
 
         var violations = McpCoverage.Check(bad.Services.GetRequiredService<IEnumerable<EndpointDataSource>>());
         Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/twice carries 2 MCP marks", StringComparison.Ordinal));
         Assert.Contains(violations, v => v.StartsWith("GET /v1/planted/open is an MCP tool and anonymous", StringComparison.Ordinal));
         Assert.DoesNotContain(violations, v => v.Contains("/v1/planted/fine", StringComparison.Ordinal));
+        // Spec 0067, AC-9: the withheld secret mark only beside a secret response.
+        Assert.Contains(violations, v => v.StartsWith("POST /v1/planted/withheld withholds a secret from agents but has no secret response", StringComparison.Ordinal));
         Assert.Throws<ArgumentException>(() => new RouteGroupBuilderProbe().McpTool("Bad Name", "Probe", Description));
     }
 

@@ -117,7 +117,7 @@ internal sealed record WebhookBody(
 /// <param name="LastDelivery">Its newest message, tests included, or null when it has none.</param>
 /// <param name="DisabledReason"><c>failing</c> when it turned itself off after failing for <c>Webhooks:DisableAfter</c>, else null.</param>
 /// <param name="FailingSince">Since when its tries have failed with no success, or null while it is healthy.</param>
-/// <param name="Secret">The signing secret, <c>whsec_</c> and the base64 of 32 bytes, shown only in this answer; null in a dry run. Verify each delivery's <c>webhook-signature</c> with it.</param>
+/// <param name="Secret">The signing secret, <c>whsec_</c> and the base64 of 32 bytes, shown only in this answer; null in a dry run and to an agent caller (spec 0067). Verify each delivery's <c>webhook-signature</c> with it.</param>
 internal sealed record WebhookWithSecretBody(
     WebhookId Id,
     string Url,

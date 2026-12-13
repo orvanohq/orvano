@@ -73,6 +73,9 @@ internal sealed class TemplatesOptions
 {
     /// <summary>How many app email templates one project may have: 1 to 1,000, default 200.</summary>
     public int MaxPerProject { get; set; } = 200;
+
+    /// <summary>How many template test sends one agent token may make an hour (spec 0067, AC-7): 1 to 100, default 10.</summary>
+    public int AgentTestsPerHour { get; set; } = 10;
 }
 
 /// <summary>
@@ -117,6 +120,11 @@ internal sealed class EmailOptionsValidator(IOptions<ApiOptions> api) : IValidat
         if (options.Templates.MaxPerProject is < 1 or > 1_000)
         {
             errors.Add("The setting Email:Templates:MaxPerProject must be between 1 and 1000.");
+        }
+
+        if (options.Templates.AgentTestsPerHour is < 1 or > 100)
+        {
+            errors.Add("The setting Email:Templates:AgentTestsPerHour must be between 1 and 100.");
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

@@ -263,7 +263,7 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
         if (metadata.OfType<Conventions.McpToolMetadata>().LastOrDefault() is { } tool)
         {
             var isGet = string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase);
-            operation.Extensions[McpExtension] = new JsonNodeExtension(new JsonObject
+            var mark = new JsonObject
             {
                 ["tool"] = tool.Name,
                 ["title"] = tool.Title,
@@ -271,7 +271,14 @@ internal sealed class ContractOperationTransformer : IOpenApiOperationTransforme
                 ["read_only"] = isGet,
                 ["destructive"] = tool.Destructive,
                 ["idempotent"] = isGet,
-            });
+            };
+            if (metadata.OfType<Conventions.SecretWithheldFromAgentsMetadata>().Any())
+            {
+                // Spec 0067, AC-9: a secret response tool only when the agent's answer leaves the secret out.
+                mark["secret_withheld"] = true;
+            }
+
+            operation.Extensions[McpExtension] = new JsonNodeExtension(mark);
         }
 
         // Spec 0033: a change an agent token can reach may meet its issuer's viewer role or its dry run only flag.

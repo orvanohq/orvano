@@ -153,6 +153,25 @@ public sealed class McpUnitTests
         Assert.Contains(McpTools.Lint(twice), p => p.Contains("used twice", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void A_secret_response_operation_is_a_tool_only_when_it_withholds_the_secret_from_agents() // covers: AC-9 of spec 0067
+    {
+        var secret = Op();
+        secret["x-orvano-sdk"]!["secret_response"] = true;
+        Assert.Contains(McpTools.Lint(Doc("post", secret)), p => p.Contains("secret response", StringComparison.Ordinal));
+
+        static JsonObject Withheld()
+        {
+            var operation = Op();
+            operation["x-orvano-sdk"]!["secret_response"] = true;
+            operation["x-mcp"]!["secret_withheld"] = true;
+            return operation;
+        }
+
+        Assert.Empty(McpTools.Lint(Doc("post", Withheld())));
+        Assert.Single(McpTools.FromContract(Doc("post", Withheld())));
+    }
+
     [Theory]
     [InlineData("describe_schema", true)]
     [InlineData("abc", true)]

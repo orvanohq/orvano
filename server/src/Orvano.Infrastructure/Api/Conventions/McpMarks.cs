@@ -14,9 +14,34 @@ namespace Orvano.Infrastructure.Api.Conventions;
 /// <param name="Destructive">The operation can remove data (never on a <c>GET</c>).</param>
 public sealed record McpToolMetadata(string Name, string Title, string Description, bool Destructive);
 
+/// <summary>
+/// Marks a secret response operation that answers an agent caller with its secret left out (spec 0067, AC-8, AC-9): the
+/// handler sends <c>null</c> in its place whenever the actor is an agent, so the operation may be an MCP tool. The contract
+/// exports it as <c>x-mcp.secret_withheld</c>.
+/// </summary>
+public sealed class SecretWithheldFromAgentsMetadata
+{
+    internal static readonly SecretWithheldFromAgentsMetadata Instance = new();
+
+    private SecretWithheldFromAgentsMetadata()
+    {
+    }
+}
+
 /// <summary>The MCP mark of spec 0035.</summary>
 public static class McpConventions
 {
+    /// <summary>
+    /// Says that this secret response operation answers an agent with its secret left out (spec 0067). Only beside
+    /// <c>.WithSecretResponse()</c> (<see cref="McpCoverage"/>); the handler keeps the promise.
+    /// </summary>
+    public static TBuilder WithholdsSecretFromAgents<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(SecretWithheldFromAgentsMetadata.Instance);
+    }
+
     /// <summary>Makes this operation the MCP tool <paramref name="name"/>. <c>McpTools.Lint</c> checks the mark on the contract.</summary>
     public static TBuilder McpTool<TBuilder>(this TBuilder builder, string name, string title, string description, bool destructive = false)
         where TBuilder : IEndpointConventionBuilder
@@ -45,7 +70,8 @@ public static class McpCoverage
         foreach (var endpoint in sources.SelectMany(s => s.Endpoints).OfType<RouteEndpoint>())
         {
             var marks = endpoint.Metadata.GetOrderedMetadata<McpToolMetadata>();
-            if (marks.Count == 0)
+            var withheld = endpoint.Metadata.GetMetadata<SecretWithheldFromAgentsMetadata>() is not null;
+            if (marks.Count == 0 && !withheld)
             {
                 continue;
             }
@@ -53,6 +79,16 @@ public static class McpCoverage
             var route = "/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/');
             var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [];
             var name = $"{string.Join(",", methods)} {route}";
+            if (withheld && endpoint.Metadata.GetMetadata<SecretResponseMetadata>() is null)
+            {
+                violations.Add($"{name} withholds a secret from agents but has no secret response. Add .WithSecretResponse() or drop .WithholdsSecretFromAgents().");
+            }
+
+            if (marks.Count == 0)
+            {
+                continue;
+            }
+
             if (marks.Count > 1)
             {
                 violations.Add($"{name} carries {marks.Count} MCP marks. Keep exactly one.");

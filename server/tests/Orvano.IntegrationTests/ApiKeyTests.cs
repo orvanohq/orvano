@@ -770,11 +770,11 @@ public sealed class ApiKeyAccessTests(PostgresFixture postgres) : IClassFixture<
 public sealed class ScopeCoverageTests
 {
     [Fact]
-    public void The_scope_list_is_the_seventeen_names_in_order()
+    public void The_scope_list_is_the_eighteen_names_in_order()
     {
         Assert.Equal(
             ["auth.read", "auth.write", "auth.forward_client_ip", "database.read", "database.write", "email.read", "email.write", "functions.read", "functions.write",
-                "realtime.read", "realtime.write", "sites.read", "sites.write", "storage.read", "storage.write", "webhooks.read", "webhooks.write"],
+                "logs.read", "realtime.read", "realtime.write", "sites.read", "sites.write", "storage.read", "storage.write", "webhooks.read", "webhooks.write"],
             ApiScopes.All);
         Assert.All(ApiScopes.All.Where(s => s != ApiScopes.AuthForwardClientIp), s => Assert.Matches(new Regex("^[a-z]+\\.(read|write)$"), s));
     }

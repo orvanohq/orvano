@@ -215,7 +215,8 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
         await Refused(client, AsAgent(HttpMethod.Post, "/v1/webhooks", writer, project, new { url = Hook, events = All }), HttpStatusCode.Forbidden, "agent.approval_required");
         await Refused(client, AsAgent(HttpMethod.Patch, $"/v1/webhooks/{id}", writer, project, new { url = $"{Hook}/x" }), HttpStatusCode.Forbidden, "agent.approval_required");
         await Refused(client, AsAgent(HttpMethod.Patch, $"/v1/webhooks/{id}", writer, project, new { events = UserCreated }), HttpStatusCode.Forbidden, "agent.approval_required");
-        await Refused(client, AsAgent(HttpMethod.Post, $"/v1/webhooks/{id}/rotate_secret", writer, project, new { }), HttpStatusCode.Forbidden, "agent.approval_required");
+        // Spec 0067, AC-8: rotate answers a secret, so it has no agent mark at all.
+        await Refused(client, AsAgent(HttpMethod.Post, $"/v1/webhooks/{id}/rotate_secret", writer, project, new { }), HttpStatusCode.Forbidden, "auth.forbidden");
         var off = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Patch, $"/v1/webhooks/{id}", writer, project, new { enabled = false, description = "Paused by agent" }), Cancel), HttpStatusCode.OK, Cancel);
         Assert.False(off.GetProperty("enabled").GetBoolean());
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(AsAgent(HttpMethod.Delete, $"/v1/webhooks/{id}", writer, project), Cancel)).StatusCode);
@@ -225,7 +226,10 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
 
         var (_, trusted) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.WebhooksRead, ApiScopes.WebhooksWrite, "admin"]);
         var made = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Post, "/v1/webhooks", trusted, project, new { url = Hook, events = All }), Cancel), HttpStatusCode.Created, Cancel);
-        Assert.StartsWith("whsec_", made.GetProperty("secret").GetString(), StringComparison.Ordinal);
+        // Spec 0067, AC-8: an agent never reads the signing secret.
+        Assert.Equal(JsonValueKind.Null, made.GetProperty("secret").ValueKind);
+        await Refused(client, AsAgent(HttpMethod.Post, $"/v1/webhooks/{made.GetProperty("id").GetString()}/rotate_secret", trusted, project, new { }),
+            HttpStatusCode.Forbidden, "auth.forbidden");
     }
 
     [Fact]
@@ -240,7 +244,7 @@ public sealed class WebhookEndpointTests(PostgresFixture postgres) : IClassFixtu
 
         await using var mcp = await host.McpAsync(reader, Cancel);
         var tools = (await mcp.ListToolsAsync(cancellationToken: Cancel)).Select(t => t.Name).Where(n => n.Contains("webhook", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["list_webhook_messages", "list_webhooks", "replay_webhook_message", "send_test_webhook"], tools.Order(StringComparer.Ordinal));
+        Assert.Equal(["create_webhook", "list_webhook_messages", "list_webhooks", "replay_webhook_message", "send_test_webhook"], tools.Order(StringComparer.Ordinal));
         var listed = await mcp.CallToolAsync("list_webhooks", cancellationToken: Cancel);
         Assert.False(listed.IsError, listed.Text());
         var hook = Assert.Single(listed.Structured().GetProperty("data").EnumerateArray());

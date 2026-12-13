@@ -120,6 +120,11 @@ internal sealed class TestTemplateRequest
     public EmailVariables? Variables { get; init; }
 }
 
+/// <summary>What a template test send answers (spec 0056, AC-4; spec 0067, AC-7).</summary>
+/// <param name="To">The address it went to: the caller's own account email, or null for an agent, which never learns its issuer's address.</param>
+/// <param name="SentAt">When it went out, or null in a dry run.</param>
+internal sealed record TemplateTestBody(string? To, DateTimeOffset? SentAt);
+
 /// <summary>Names the logger of the template endpoints.</summary>
 internal sealed class AppTemplateEndpointsLog;
 
@@ -132,13 +137,27 @@ internal static partial class AppTemplateEndpoints
 {
     private static readonly ErrorDefinition[] ProjectCodes = [ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound];
 
+    private const string ListTool = """
+        List the project's app email templates by key, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor): each one's key, name, description, its own variables and updated_at, without its subject or bodies. Make one with create_email_template; check how one looks with send_test_email.
+        """;
+
+    private const string CreateTool = """
+        Create an app email template, for sends to name by its key. Inputs: key (1 to 63 of a to z, 0 to 9, _ and -, starting with a letter or digit, such as order-shipped; it never changes), name (1 to 100 characters), description (optional, at most 500), subject (1 to 200 characters on one line), text (the plain text body, 1 to 50,000 characters) and html (optional, 1 to 100,000 characters; leave it out for a text only email). Subject and bodies may use {{app_name}}, {{email}}, {{topic_name}}, {{unsubscribe_url}} and your own variables, such as {{order_id}}: lowercase letters, digits and _, starting with a letter; each value is HTML encoded in the HTML body and never read as a template. A project holds at most 200 templates. Answers the template with its variables. Try it first with dry_run: true, then send it to your issuer with send_test_email.
+        """;
+
+    private const string TestTool = """
+        Send one saved app email template now, as a test, to the console account of the person who issued this agent token (never to an address you name, and the answer's to is null so their address stays private). Inputs: key, and variables (optional, an object of your own variables' values, such as {"order_id": "1042"}; any left out get sample values). Needs SMTP set up for the project or the instance. An agent token may send 10 tests an hour; past that the answer is rate_limit.exceeded with retry_after. Answers sent_at. Try it with dry_run: true to check the template renders without sending.
+        """;
+
     public static void MapServer(RouteGroupBuilder templates)
     {
         templates.MapGet("", ListAsync).RequiresScope(ApiScopes.EmailRead)
-            .WithName("template.list").WithSummary("List the project's email templates, by key, without their bodies.").WithErrors(ProjectCodes);
+            .WithName("template.list").WithSummary("List the project's email templates, by key, without their bodies.").WithErrors(ProjectCodes)
+            .McpTool("list_email_templates", "List email templates", ListTool);
         templates.MapPost("", CreateAsync).RequiresScope(ApiScopes.EmailWrite)
             .WithName("template.create").WithSummary("Create an email template with your own variables, such as {{order_id}}, for sends to name by key.")
-            .WithErrors([.. ProjectCodes, EmailErrors.TemplateExists, EmailErrors.TemplateLimitReached]);
+            .WithErrors([.. ProjectCodes, EmailErrors.TemplateExists, EmailErrors.TemplateLimitReached])
+            .McpTool("create_email_template", "Create an email template", CreateTool);
         templates.MapGet("/{key}", GetAsync).RequiresScope(ApiScopes.EmailRead)
             .WithName("template.get").WithSummary("Get one email template by its key.").WithErrors([.. ProjectCodes, EmailErrors.TemplateNotFound]);
         templates.MapPatch("/{key}", UpdateAsync).RequiresScope(ApiScopes.EmailWrite)
@@ -164,9 +183,10 @@ internal static partial class AppTemplateEndpoints
         templates.MapDelete("/{key}", DeleteAsync).RequiresRole(ApiRole.Developer)
             .WithName("email_template.delete").WithSummary("Delete an email template. Sends already made with it still go out.")
             .WithErrors([.. ProjectCodes, EmailErrors.TemplateNotFound, AccessErrors.CsrfFailed]);
-        templates.MapPost("/{key}/test", TestAsync).RequiresRole(ApiRole.Developer)
-            .WithName("email_template.test").WithSummary("Send the saved template, with sample values, to your own account email.")
-            .WithErrors([.. ProjectCodes, EmailErrors.TemplateNotFound, EmailErrors.SmtpNotConfigured, EmailErrors.SendFailed, AccessErrors.CsrfFailed]);
+        templates.MapPost("/{key}/test", TestAsync).RequiresRole(ApiRole.Developer).AllowsAgents(ApiScopes.EmailWrite)
+            .WithName("email_template.test").WithSummary("Send the saved template, with sample values, to your own account email (an agent's goes to the person who issued it).")
+            .WithErrors([.. ProjectCodes, EmailErrors.TemplateNotFound, EmailErrors.SmtpNotConfigured, EmailErrors.SendFailed, AccessErrors.CsrfFailed])
+            .McpTool("send_test_email", "Send a test email", TestTool);
     }
 
     private static async Task<Ok<Page<EmailTemplateSummary>>> ListAsync(PageRequest page, ITenantContext tenant, NpgsqlDataSource database, CancellationToken cancellationToken)
@@ -397,7 +417,7 @@ internal static partial class AppTemplateEndpoints
         return ApiResults.NoContent();
     }
 
-    private static async Task<Results<Ok<TestEmailBody>, ProblemResult>> TestAsync(
+    private static async Task<Results<Ok<TemplateTestBody>, ProblemResult>> TestAsync(
         [FromRoute(Name = "key")] string key,
         TestTemplateRequest request,
         ITenantContext tenant,
@@ -409,6 +429,9 @@ internal static partial class AppTemplateEndpoints
         PublicUrl publicUrl,
         IDryRunContext dryRun,
         EmailMetrics metrics,
+        AgentTestGate agentTests,
+        IOptions<EmailOptions> options,
+        HttpContext http,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -420,14 +443,31 @@ internal static partial class AppTemplateEndpoints
         }
 
         var projectId = TopicEndpoints.ProjectOf(tenant);
-        // AC-4: only to the caller's own account email, as auth_template.test (spec 0017, AC-10).
-        var account = tenant.Actor is { Type: ActorType.Account, Id: { } accountId }
-            ? await accounts.GetAsync(AccountId.From(accountId), cancellationToken).ConfigureAwait(false)
-            : null;
+        // AC-4: only to the caller's own account email, as auth_template.test (spec 0017, AC-10). Spec 0067, AC-7: an
+        // agent's goes to its issuer's, which it never learns, at most Email:Templates:AgentTestsPerHour an hour.
+        var agent = tenant.Actor.Type == ActorType.Agent ? http.AgentCallerOf() : null;
+        var recipient = tenant.Actor switch
+        {
+            { Type: ActorType.Account, Id: { } accountId } => AccountId.From(accountId),
+            { Type: ActorType.Agent } when agent is not null => agent.IssuedBy,
+            _ => (AccountId?)null,
+        };
+        var account = recipient is { } id ? await accounts.GetAsync(id, cancellationToken).ConfigureAwait(false) : null;
         if (account is null)
         {
-            return PlatformErrors.AuthForbidden.Problem("A template test goes to your own account email, and this caller has no console account.");
+            return PlatformErrors.AuthForbidden.Problem(agent is null
+                ? "A template test goes to your own account email, and this caller has no console account."
+                : "A template test goes to the email of the person who issued this agent token, and their console account is gone.");
         }
+
+        if (agent is not null && agentTests.Count(agent.Id, time.GetUtcNow()) is { } wait)
+        {
+            http.Response.Headers.RetryAfter = wait.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return PlatformErrors.RateLimitExceeded.Problem(
+                $"An agent token may send {options.Value.Templates.AgentTestsPerHour} template tests an hour.", "Wait for the time Retry-After names.");
+        }
+
+        var shownTo = agent is null ? account.Email : null;
 
         var project = await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false);
         if (project is null)
@@ -458,7 +498,7 @@ internal static partial class AppTemplateEndpoints
 
         if (dryRun.Active)
         {
-            return TypedResults.Ok(new TestEmailBody(account.Email, null));
+            return TypedResults.Ok(new TemplateTestBody(shownTo, null));
         }
 
         var all = SendVariables.ForTest(values, template.Variables);
@@ -469,7 +509,9 @@ internal static partial class AppTemplateEndpoints
         var email = TemplateRenderer.Render(template.Subject, template.Html ?? "", template.Text, all);
         var message = MessageBuilder.Build(SendNames.FromName(settings, project.Name), settings.Settings.FromAddress, account.Email, email,
             MessageBuilder.FreshMessageId(settings.Settings.FromAddress), time.GetUtcNow());
-        return await SmtpSettingsEndpoints.SendAsync(reader, sender, metrics, time, settings, message, account.Email, "template_test", cancellationToken).ConfigureAwait(false);
+        var (problem, sentAt) = await SmtpSettingsEndpoints.DeliverAsync(reader, sender, metrics, time, settings, message, "template_test",
+            redactFor: agent is null ? null : account.Email, cancellationToken).ConfigureAwait(false);
+        return problem is null ? TypedResults.Ok(new TemplateTestBody(shownTo, sentAt)) : problem;
     }
 
     /// <summary>The topic name a template test shows (AC-4).</summary>
