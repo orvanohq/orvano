@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -28,7 +29,10 @@ public sealed class LogStreamTests(PostgresFixture postgres) : IClassFixture<Pos
         var key = executor.LastHeaders()["Orvano-Key"];
         await host.FlushLogsAsync();
 
-        var entries = await client.SearchLogsAsync(admin, project, $"request_id={requestId}&order=asc");
+        // The fake executor reports a 21 ms run, longer than the call really takes here, so the run end entry
+        // (started_at + duration_ms) can be a few milliseconds in the future; search past it instead of the default now.
+        var until = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(1).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+        var entries = await client.SearchLogsAsync(admin, project, $"request_id={requestId}&until={until}&order=asc");
         var api = Assert.Single(entries, e => e.Text("service") == "api");
         Assert.Equal("POST", api.Text("method"));
         Assert.Equal("/fn/{project}/{function}/{**path}", api.Text("route"));
