@@ -81,6 +81,7 @@ builder.Services.AddSingleton<DockerGate>();
 builder.Services.AddSingleton<ProjectNetworks>();
 builder.Services.AddSingleton<SandboxContainers>();
 builder.Services.AddSingleton<RunPool>();
+builder.Services.AddSingleton<ContainerDeath>();
 builder.Services.AddSingleton<RunInvoker>();
 builder.Services.AddSingleton<BuildRunner>();
 builder.Services.AddSingleton<Purger>();
