@@ -94,13 +94,14 @@ jobs:
         run: dotnet run --project tools/Orvano.SdkGen --no-build -c Release -- generate --check
       - name: Check the SDK fixture output is current
         run: dotnet run --project tools/Orvano.SdkGen --no-build -c Release -- generate --check --fixture
-      # Five integration shards of about 14 minutes each on a slow runner (Dec 2026). Raise the count here when the
-      # slowest shard nears half its timeout; the matrix follows the plan.
+      # Five integration shards of 7 to 13 minutes each (Dec 2026); the one holding ContractCaseTests, a 13 minute class,
+      # is the slowest. Raise the count here when the shards near half their timeout; the matrix follows the plan.
       - name: Plan the test shards
         id: plan
         run: python3 .github/scripts/ci-test-shards.py plan --shards 5 --timings .github/test-timings.json --out "$RUNNER_TEMP/test-plan"
-      # Every bin/Release folder, without the Windows and macOS native libraries (about 140 MB with zstd). The shards
-      # restore for obj/ themselves.
+      # Every bin/Release folder, without the Windows and macOS native libraries (about 290 MB with zstd). Packing,
+      # uploading and the shard's download take about 30 seconds, a build in each shard about 100. The shards restore
+      # for obj/ themselves.
       - name: Pack the build output
         run: |
           find server cli tools -name node_modules -prune -o -path '*/bin/Release/*' -type f -print \
@@ -150,7 +151,7 @@ jobs:
     name: .NET test shard ${{ matrix.shard }}
     needs: dotnet-build
     runs-on: ubuntu-latest
-    # An integration shard took about 14 minutes on a slow runner (Dec 2026), the shard "other" about 10.
+    # An integration shard took 7 to 15 minutes and the shard "other" 7 (Dec 2026), each plus a minute of setup.
     timeout-minutes: 40
     strategy:
       fail-fast: false
