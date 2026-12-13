@@ -1,0 +1,58 @@
+---
+title: Logs from the CLI
+description: Read your project's log stream with orvano logs, filter it by service, level, request, function, time and text, and follow new entries as they come.
+---
+
+`orvano logs` reads the project's [log stream](/docs/start/logs/): every API request, every function run with the lines it wrote, and the log searches themselves.
+
+## Read the newest entries
+
+```bash
+orvano logs
+orvano logs --limit 200
+```
+
+It reads the newest entries (100 unless you pass `--limit`, at most 200) and prints them oldest first, one per line: the time in UTC, the level, the service and the message, then the request ID.
+
+```text
+2026-12-13T09:41:07.212Z INFO api GET /v1/db/rows/{table} 200 in 14 ms req_01jf8k2m4q0000000000000000
+```
+
+With `--json` you get `project`, the entries as `data` (oldest first) and `more`, which is true when older entries were left out.
+
+## Filter
+
+```bash
+orvano logs --service functions --level warn
+orvano logs --function send-welcome --since 2h
+orvano logs --request-id req_01jf8k2m4q0000000000000000
+orvano logs --since 2026-12-13T09:00:00Z --until 2026-12-13T10:00:00Z --search "timed out"
+```
+
+| Flag                               | What it keeps                                                                            |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `--service api\|functions\|logs`   | One service                                                                              |
+| `--level debug\|info\|warn\|error` | That level and above                                                                     |
+| `--request-id <req_...>`           | One request, with every function run it caused                                           |
+| `--function <name or fnc_...>`     | One function's runs                                                                      |
+| `--since`, `--until`               | A time with an offset, or an age: a whole number with `s`, `m`, `h` or `d` (`15m`, `7d`) |
+| `--search <text>`                  | Entries whose message holds the text (1 to 200 characters)                               |
+
+## Follow
+
+```bash
+orvano logs --follow --service functions
+orvano logs -f --json | jq -r 'select(.level == "error") | .message'
+```
+
+`--follow` prints the newest entries, then asks for new ones every 2 seconds until you press Ctrl+C. Entries from several processes can arrive a little out of order, so each poll overlaps the last 15 seconds and prints only entries it has not printed yet. When the server is busy or answers `429`, it waits (as long as the server asks, at most a minute), says so on stderr, and carries on. `--follow` takes no `--until`.
+
+With `--json` it writes one entry per line (JSON Lines), the one command whose `--json` is not a single document, so you can pipe it into `jq` or a log shipper. Ctrl+C ends it with exit `130`.
+
+## Explain an error
+
+```bash
+orvano logs explain req_01jf8k2m4q0000000000000000
+```
+
+`logs explain` gathers what the server logged for one failed request and says what went wrong and what to try. It is listed with the other generated commands on the [command list](/docs/cli/commands/#logs).

@@ -71,6 +71,63 @@ public sealed class GeneratedTreeTests : IDisposable
         Assert.All(GeneratedOperations.All.Where(o => o.Agent is not null), o => Assert.EndsWith("request_delete", o.Agent!.Id, StringComparison.Ordinal));
     }
 
+    public static TheoryData<string> OperationIds() => [.. GeneratedOperations.All.Select(o => o.Id)];
+
+    [Theory]
+    [MemberData(nameof(OperationIds))]
+    public async Task Every_generated_command_sends_its_method_and_path(string id)
+    {
+        var operation = GeneratedOperations.All.Single(o => o.Id == id);
+        _cli.SignIn();
+        _cli.Link();
+        var path = operation.Path;
+        var args = new List<string>(operation.Command);
+        foreach (var argument in operation.Arguments)
+        {
+            var value = argument.Integer ? "12" : "a b/c";
+            args.Add(value);
+            path = path.Replace("{" + argument.Name + "}", Uri.EscapeDataString(value), StringComparison.Ordinal);
+        }
+
+        var query = new List<string>();
+        foreach (var field in operation.Query.Where(f => f.Required))
+        {
+            var value = field.Kind switch
+            {
+                FieldKind.Integer => "3",
+                FieldKind.Enum => field.Values[0],
+                _ => "x",
+            };
+            args.AddRange(["--" + field.Flag, value]);
+            query.Add(field.Name + "=" + Uri.EscapeDataString(value));
+        }
+
+        foreach (var field in (operation.Body ?? []).Where(f => f.Required && f.Kind == FieldKind.Secret))
+        {
+            File.WriteAllText(Path.Combine(_cli.Work, field.Flag), "secret");
+            args.AddRange(["--" + field.Flag + "-file", field.Flag]);
+        }
+
+        if (operation.Confirm)
+        {
+            args.Add("--yes");
+        }
+
+        path += query.Count > 0 ? "?" + string.Join('&', query) : "";
+        var method = new HttpMethod(operation.Method);
+        var answer = operation.Table is not null ? """{"data":[],"next_cursor":null}""" : "{}";
+        _cli.Api.On(method, path, 200, answer);
+
+        var code = await _cli.RunAsync([.. args]);
+        Assert.True(code == 0, $"orvano {string.Join(' ', args)}: {_cli.Error}");
+        var sent = Assert.Single(_cli.Api.Requests);
+        Assert.Equal(method, sent.Method);
+        Assert.Equal(path, sent.Path);
+        Assert.Equal(operation.NeedsProject ? TestCli.ProjectId : null, sent.Header("Orvano-Project"));
+        Assert.Equal(operation.IsChange && operation.IdempotencyKey, sent.Header("Idempotency-Key") is not null);
+        Assert.Equal(0, await _cli.RunAsync([.. operation.Command, "--help"]));
+    }
+
     [Theory]
     [InlineData("projects", "list")]
     [InlineData("storage", "buckets", "create")]

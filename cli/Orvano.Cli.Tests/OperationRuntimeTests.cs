@@ -162,6 +162,28 @@ public sealed class OperationRuntimeTests : IDisposable
         Assert.Equal("avatars", _cli.Api.Requests[^1].Json!["name"]!.GetValue<string>());
     }
 
+    [Fact]
+    public async Task The_docs_sample_body_is_sent_as_it_is()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Orvano.slnx")))
+        {
+            root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("No repo root above the test folder.");
+        }
+
+        _cli.SignIn();
+        _cli.Link();
+        _cli.Api.On(HttpMethod.Post, "/v1/storage/buckets", 201, """{"id":"bkt_01jf0000000000000000000000","name":"avatars"}""");
+        var sample = Path.Combine(root, "website", "samples", "cli", "bucket.json");
+
+        Assert.Equal(0, await _cli.RunAsync("storage", "buckets", "create", "--data", "@" + sample, "--max-file-size", "1048576"));
+        var body = _cli.Api.Requests[^1].Json!.AsObject();
+        Assert.Equal(["name", "max_file_size", "allowed_mime_types", "public", "rules"], body.Select(p => p.Key));
+        Assert.Equal("avatars", body["name"]!.GetValue<string>());
+        Assert.Equal(1048576, body["max_file_size"]!.GetValue<long>());
+        Assert.Equal(["read", "create", "update", "delete"], body["rules"]!.AsObject().Select(p => p.Key));
+    }
+
     // ---- AC-6: secret fields --------------------------------------------------------------------------------------
 
     [Fact]

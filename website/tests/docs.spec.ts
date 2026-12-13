@@ -377,11 +377,12 @@ test.describe("AC-6: the docs home", () => {
   // spec 0064 adds Event and cron triggers after Calling functions.
   // spec 0066 adds Deploys from GitHub after Deployments and secrets.
   // spec 0057 adds Webhooks, with its one page, after Realtime.
-  // spec 0059 adds Local dev stack between CLI quickstart and CLI reference.
+  // spec 0059 adds Local dev stack between CLI quickstart and CLI reference; spec 0070 adds Projects, keys and more, Storage
+  // from the CLI and Logs from the CLI before CLI reference, and the generated Command list after it.
   // spec 0061 adds Approvals after MCP server.
   // spec 0063 adds MCP sign in with OAuth between MCP server and Approvals.
   // spec 0065 adds Logs after Audit log.
-  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, MCP sign in with OAuth, Approvals, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Functions, then Webhooks, then CLI (quickstart, local dev stack, reference), then Concepts, then API, then SDKs", async ({
+  test("the sidebar starts with Start here, holding Overview, Install a release, Known gaps in the alpha, Check your server, Function sandbox, First run, Members and roles, Projects and platforms, API keys, Agent tokens, MCP server, MCP sign in with OAuth, Approvals, Sessions and tokens, Email and password sign in, Magic link and passcode sign in, Google and Apple sign in, Users and labels, Abuse protection, Audit log, Logs, Email, Account emails, Sending email, Email topics, Email templates and Scheduling and the log, then Database, then Storage, then Realtime, then Functions, then Webhooks, then CLI (quickstart, local dev stack, projects and keys, storage, logs, reference, command list), then Concepts, then API, then SDKs", async ({
     page,
   }) => {
     await page.goto("/docs/");
@@ -454,7 +455,11 @@ test.describe("AC-6: the docs home", () => {
       "Webhooks",
       "CLI quickstart",
       "Local dev stack",
+      "Projects, keys and more",
+      "Storage from the CLI",
+      "Logs from the CLI",
       "CLI reference",
+      "Command list",
       "IDs",
       "Project isolation",
       "Events",

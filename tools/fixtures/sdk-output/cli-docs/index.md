@@ -20,7 +20,7 @@ orvano shop gizmos create
 
 | Argument or flag | What |
 | --- | --- |
-| `--label <string>` | Required.  |
+| `--label <string>` | Required. |
 
 Calls `gizmo.create` (`POST /v1/gizmos`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Shows a secret once.
 

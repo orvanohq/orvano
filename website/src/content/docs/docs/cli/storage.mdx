@@ -1,0 +1,72 @@
+---
+title: Storage from the CLI
+description: List buckets and folders, upload and download files with resumable uploads for large ones, delete files and print signed links with the orvano storage commands.
+---
+
+`orvano storage` works with the [buckets and files](/docs/storage/buckets-files/) of the project in use: `ls`, `cp`, `rm` and `sign`. Buckets themselves are created and changed with `orvano storage buckets`, listed on the [command list](/docs/cli/commands/#storage).
+
+## Name a file
+
+A remote path is the bucket's name, a colon, then the file's name or its `fil_` ID: `avatars:2026/me.png` or `avatars:fil_01jf0000000000000000000000`. `avatars:` alone is the whole bucket, and `avatars:2026/` a folder in it. Anything else is a local path. Start a local path that holds a colon with `./` so it is not read as a bucket.
+
+A name finds the file whose name is exactly that. When two files share a name, the CLI stops with `cli.file_ambiguous` (exit `2`) and lists their IDs; use one of them. A name that matches no file is `cli.file_not_found` (exit `5`).
+
+## List
+
+```bash
+orvano storage ls
+orvano storage ls avatars:
+orvano storage ls avatars:2026/
+```
+
+With no argument it lists the buckets. With a bucket it lists one level of folders and files, 100 at a time; the notice on stderr names the `--cursor` for the next page, and `--all` reads every page. `ls` inside a bucket needs a person's CLI login; with an agent token use `orvano storage files list <bucket> --prefix 2026/`.
+
+## Upload
+
+```bash
+orvano storage cp me.png avatars:
+orvano storage cp me.png avatars:2026/me.png --metadata '{"alt": "Me at the beach"}'
+orvano storage cp ./site avatars:www/ --recursive
+```
+
+The target's path names the file; a target that ends in `/` (or is the bucket alone) keeps the local file name. The content type comes from the file's extension. `--recursive` uploads every file under a folder, up to 1,000, in name order, and skips symbolic links with a warning. If one fails, the CLI stops and lists the files it already uploaded.
+
+A file over 10 MiB goes as a [resumable upload](/docs/storage/resumable-uploads/) in 8 MiB chunks. When the connection breaks, the CLI waits, asks the server how far it got and carries on from there, up to five tries.
+
+To replace a file's bytes and keep its ID and links, name the file by its ID:
+
+```bash
+orvano storage cp me.png avatars:fil_01jf0000000000000000000000
+```
+
+## Download
+
+```bash
+orvano storage cp avatars:2026/me.png .
+orvano storage cp avatars:2026/me.png ./me-backup.png
+orvano storage cp avatars:fil_01jf0000000000000000000000 - > me.png
+```
+
+A folder target keeps the stored name's last part. The download goes to a temporary file first and replaces the target only once it is complete, so a broken download never leaves half a file. `-` writes the bytes to standard output. A stored name that is not a safe local file name, such as `..` or `CON`, is refused (`cli.input_invalid`); name the local file instead.
+
+## Delete
+
+```bash
+orvano storage rm avatars:2026/me.png avatars:2026/old.png
+orvano storage rm avatars:fil_01jf0000000000000000000000 --yes
+```
+
+`rm` finds every file first, then asks you to type `delete` once for all of them. Without a terminal pass `--yes`.
+
+## Signed links
+
+```bash
+orvano storage sign avatars:2026/me.png --expires-in 3600
+orvano storage sign avatars:2026/me.png --width 200 --height 200 --fit cover --format webp
+```
+
+`sign` prints a [signed link](/docs/storage/permissions/) anyone can open until it expires. The size, fit, format and `--quality` flags ask for an [image transform](/docs/storage/transforms/), and the link covers exactly that transform. With `--json` you also get `expires_at`.
+
+## Dry runs and JSON
+
+Every `storage` command takes `--json` and `--dry-run`. A dry run upload or delete is checked by the server and changes nothing; a dry run download writes nothing. `ls` and `sign` change nothing anyway.
