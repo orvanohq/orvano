@@ -39,7 +39,7 @@ internal static class RunLogStream
             run.DurationMs, run.LogsDropped));
     }
 
-    /// <summary>A run's <c>caller_type</c> as an actor type: <c>guest</c> is <c>anonymous</c>.</summary>
+    /// <summary>A run's <c>caller_type</c> as an actor type: <c>guest</c> is <c>anonymous</c>; a triggered run's <c>system</c> stays <c>system</c>.</summary>
     public static ActorType? ActorOf(string callerType) => callerType switch
     {
         "guest" => ActorType.Anonymous,
@@ -48,6 +48,7 @@ internal static class RunLogStream
         "agent" => ActorType.Agent,
         "function" => ActorType.Function,
         "account" => ActorType.Account,
+        "system" => ActorType.System,
         _ => null,
     };
 
