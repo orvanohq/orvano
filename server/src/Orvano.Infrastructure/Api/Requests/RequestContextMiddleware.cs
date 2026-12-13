@@ -58,9 +58,25 @@ internal sealed class RequestContextMiddleware(RequestDelegate next, IOptions<Ap
             scope["mcp_tool"] = tool.Tool;
         }
 
+        // Spec 0065, AC-1: the request's tenant log entry, written when the answer is complete, whatever happened.
+        var at = (context.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+        var started = Stopwatch.GetTimestamp();
+        var threw = false;
         using (logger.BeginScope(scope))
         {
-            await next(context).ConfigureAwait(false);
+            try
+            {
+                await next(context).ConfigureAwait(false);
+            }
+            catch
+            {
+                threw = true;
+                throw;
+            }
+            finally
+            {
+                TenantLogCapture.Write(context, requestId, at, started, threw);
+            }
         }
     }
 

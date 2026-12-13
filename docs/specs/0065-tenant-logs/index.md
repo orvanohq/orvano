@@ -1,7 +1,7 @@
 # 0065. Tenant logs: a per project log stream in its own `logs` schema, fed through a bounded in memory buffer by the API pipeline and by function runs, partitioned by day, read through one bounded search operation
 
 **Date**: 2026-12-12
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

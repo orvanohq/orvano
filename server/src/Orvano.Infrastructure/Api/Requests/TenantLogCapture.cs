@@ -1,0 +1,99 @@
+using System.Diagnostics;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Tenancy;
+using Orvano.Wire;
+using Orvano.Wire.Errors;
+using Orvano.Wire.Ids;
+
+namespace Orvano.Infrastructure.Api.Requests;
+
+/// <summary>
+/// The project a request's tenant log entry goes to (spec 0065, AC-1). Set only by the Projects stage when it resolved the
+/// project (<c>Found</c>, any caller) and by <c>/fn</c> after it found the project in its path; the capture reads nothing else.
+/// </summary>
+/// <param name="ProjectId">The project.</param>
+/// <param name="Guest">
+/// The request was served as a guest without setting the tenant context (<c>/fn</c>), so its entry names an
+/// <c>anonymous</c> caller.
+/// </param>
+public sealed record TenantLogProject(ProjectId ProjectId, bool Guest = false);
+
+/// <summary>The <c>code</c> of the problem the request was answered with, set by <c>ProblemWriter</c> (spec 0065).</summary>
+public sealed record ProblemCodeFeature(string Code);
+
+/// <summary>An <see cref="ITenantLog"/> that drops everything, for a host without the Logs module.</summary>
+internal sealed class NoTenantLog : ITenantLog
+{
+    public void Write(TenantLogEntry entry)
+    {
+    }
+
+    public void CountRateLimited(ProjectId projectId)
+    {
+    }
+}
+
+/// <summary>
+/// Builds a request's tenant log entry when its answer is complete (spec 0065, AC-1), from typed values only: the method,
+/// the endpoint's route template and operation name, the status, the duration, the problem code and the caller. Called by
+/// stage 2 in a <c>finally</c>.
+/// </summary>
+internal static class TenantLogCapture
+{
+    /// <summary>What a client that went away before the answer started is recorded as.</summary>
+    public const int ClientClosed = 499;
+
+    public static void Write(HttpContext context, RequestId requestId, DateTimeOffset at, long startedTimestamp, bool threw)
+    {
+        // The exception handler clears the endpoint before it answers; its feature keeps the one that failed.
+        var matched = context.GetEndpoint() ?? context.Features.Get<IExceptionHandlerFeature>()?.Endpoint;
+        if (context.Features.Get<TenantLogProject>() is not { } project || matched is not RouteEndpoint endpoint)
+        {
+            return;
+        }
+
+        var operation = endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+        if (operation == TenantLogEntry.SelfOperation)
+        {
+            return;
+        }
+
+        var response = context.Response;
+        var code = context.Features.Get<ProblemCodeFeature>()?.Code;
+        int status;
+        if (threw && !response.HasStarted)
+        {
+            (status, code) = (500, PlatformErrors.InternalError.Code);
+        }
+        else if (context.RequestAborted.IsCancellationRequested && !response.HasStarted)
+        {
+            status = ClientClosed;
+        }
+        else
+        {
+            status = response.StatusCode;
+        }
+
+        var log = context.RequestServices.GetService<ITenantLog>();
+        if (log is null)
+        {
+            return;
+        }
+
+        if (status == 429 && code == PlatformErrors.RateLimitExceeded.Code)
+        {
+            log.CountRateLimited(project.ProjectId);
+            return;
+        }
+
+        var tenant = context.RequestServices.GetService<TenantContextHolder>();
+        var actor = tenant is { IsSet: true } ? tenant.Actor : null;
+        var duration = (long)Stopwatch.GetElapsedTime(startedTimestamp).TotalMilliseconds;
+        log.Write(TenantLogEntry.Request(project.ProjectId, at, requestId, context.Request.Method, endpoint.RoutePattern.RawText ?? "", operation, status,
+            duration, code, actor?.Type ?? (project.Guest ? ActorType.Anonymous : null), actor?.Id));
+    }
+}

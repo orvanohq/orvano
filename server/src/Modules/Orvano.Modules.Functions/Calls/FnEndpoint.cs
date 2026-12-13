@@ -9,6 +9,7 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.RateLimiting;
+using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Modules.Functions.CallKeys;
 using Orvano.Wire;
@@ -103,6 +104,9 @@ internal static class FnEndpoint
             await WriteProblemAsync(context, writer, FunctionCalls.NotFound(name)).ConfigureAwait(false);
             return;
         }
+
+        // Spec 0065, AC-1: the call is logged in the project it found.
+        context.Features.Set(new TenantLogProject(projectId, Guest: !tenant.IsSet));
 
         var calls = services.GetRequiredService<FunctionCalls>();
         var (call, problem) = await calls.PrepareAsync(projectId, name, caller!, CallTrigger.Http, context.RequestAborted).ConfigureAwait(false);

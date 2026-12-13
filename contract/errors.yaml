@@ -1209,6 +1209,27 @@ errors:
     default_hint: "List the invitations to find the right ID."
     docs_path: "/docs/start/members-and-roles/"
     type: "https://orvano.dev/errors/invitation.not_found"
+  - code: "logs.busy"
+    status: 503
+    title: "Too many log searches are running"
+    description: "This server already runs Logs:Search:MaxConcurrent log searches."
+    default_hint: "Try again in a second."
+    docs_path: "/docs/start/logs/"
+    type: "https://orvano.dev/errors/logs.busy"
+  - code: "logs.range_too_wide"
+    status: 422
+    title: "That time range is too wide"
+    description: "A log search reads at most Logs:Search:MaxRange (24 hours by default) between since and until, unless it names a request_id."
+    default_hint: "Narrow since and until, or search by request_id."
+    docs_path: "/docs/start/logs/"
+    type: "https://orvano.dev/errors/logs.range_too_wide"
+  - code: "logs.search_too_broad"
+    status: 422
+    title: "That search took too long"
+    description: "The search ran past Logs:Search:Timeout and was stopped."
+    default_hint: "Narrow the time range, or add a filter such as service, level, function or request_id."
+    docs_path: "/docs/start/logs/"
+    type: "https://orvano.dev/errors/logs.search_too_broad"
   - code: "mcp.agent_token_required"
     status: 401
     title: "Agent token required"

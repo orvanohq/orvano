@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Orvano.Infrastructure.Redaction;
 using Orvano.Wire.Sandbox;
 
 namespace Orvano.Modules.Functions.Calls;
@@ -35,7 +36,7 @@ internal static class RunLogShaper
             writer.WriteStartArray();
             foreach (var line in lines ?? [])
             {
-                var text = CallAnswers.RedactText(line.Line, needles);
+                var text = CredentialPatterns.Redact(CallAnswers.RedactText(line.Line, needles));
                 var (level, message, fields, fieldsDropped) = Read(text, line.Stream, needles);
                 dropped += fieldsDropped;
                 var size = Encoding.UTF8.GetByteCount(message) + (fields?.Length ?? 0);
@@ -123,7 +124,7 @@ internal static class RunLogShaper
             }
 
             var level = root.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.String ? Level(l.GetString()!) : "info";
-            var message = CallAnswers.RedactText(root.GetProperty(messageName).GetString()!, needles);
+            var message = Clean(root.GetProperty(messageName).GetString()!, needles);
             var buffer = new ArrayBufferWriter<byte>();
             var any = false;
             using (var writer = new Utf8JsonWriter(buffer))
@@ -137,8 +138,8 @@ internal static class RunLogShaper
                     }
 
                     any = true;
-                    writer.WritePropertyName(CallAnswers.RedactText(property.Name, needles));
-                    WriteRedacted(writer, property.Value, needles);
+                    writer.WritePropertyName(Clean(property.Name, needles));
+                    WriteField(writer, property, needles);
                 }
 
                 writer.WriteEndObject();
@@ -164,14 +165,14 @@ internal static class RunLogShaper
         switch (element.ValueKind)
         {
             case JsonValueKind.String:
-                writer.WriteStringValue(CallAnswers.RedactText(element.GetString()!, needles));
+                writer.WriteStringValue(Clean(element.GetString()!, needles));
                 break;
             case JsonValueKind.Object:
                 writer.WriteStartObject();
                 foreach (var property in element.EnumerateObject())
                 {
-                    writer.WritePropertyName(CallAnswers.RedactText(property.Name, needles));
-                    WriteRedacted(writer, property.Value, needles);
+                    writer.WritePropertyName(Clean(property.Name, needles));
+                    WriteField(writer, property, needles);
                 }
 
                 writer.WriteEndObject();
@@ -189,6 +190,21 @@ internal static class RunLogShaper
                 element.WriteTo(writer);
                 break;
         }
+    }
+
+    // Spec 0065, AC-4: the exact values first (only this call knows them), then the shared credential patterns.
+    private static string Clean(string text, IReadOnlyList<string> needles) => CredentialPatterns.Redact(CallAnswers.RedactText(text, needles));
+
+    // A sensitive member name hides its whole value (spec 0065, AC-4).
+    private static void WriteField(Utf8JsonWriter writer, JsonProperty property, IReadOnlyList<string> needles)
+    {
+        if (CredentialPatterns.IsSensitiveName(property.Name) && property.Value.ValueKind is not JsonValueKind.Null)
+        {
+            writer.WriteStringValue(CredentialPatterns.Redacted);
+            return;
+        }
+
+        WriteRedacted(writer, property.Value, needles);
     }
 
     /// <summary>A structured line's level (AC-13).</summary>

@@ -1,8 +1,8 @@
 namespace Orvano.ArchitectureTests;
 
 /// <summary>
-/// Only the startup steps and the project provisioner may use the owner login (spec 0005, AC-6, "Allow list for
-/// OwnerDataSource"). Every other query runs as the app login, which is what makes row level security a real wall.
+/// Only the startup steps, the project provisioner and the log partitions (spec 0065) may use the owner login (spec 0005,
+/// AC-6, "Allow list for OwnerDataSource"). Every other query runs as the app login, which is what makes row level security a real wall.
 /// </summary>
 public sealed class OwnerDataSourceAllowListTests
 {
@@ -17,6 +17,7 @@ public sealed class OwnerDataSourceAllowListTests
         "server/src/Orvano.Infrastructure/Database/MigrationRunner.cs",
         "server/src/Orvano.Infrastructure/Database/ProjectSqlLogin.cs",
         "server/src/Modules/Orvano.Modules.Projects/Provisioning/ProjectProvisioner.cs",
+        "server/src/Modules/Orvano.Modules.Logs/Partitions/LogPartitions.cs",
         "server/tests/Orvano.ArchitectureTests/OwnerDataSourceAllowListTests.cs",
         "server/tests/Orvano.ArchitectureTests/ProjectSqlLoginAllowListTests.cs",
     ];
