@@ -96,7 +96,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 73 | CLI distribution | M6 | planned |
 | 74 | OAuth sign in for agents | M7 | done |
 | 75 | Approval queue | M7 | done |
-| 76 | MCP full tool set | M7 | planned |
+| 76 | MCP full tool set | M7 | in-progress |
 | 77 | MCP resources & prompts | M7 | planned |
 | 78 | Local MCP | M7 | planned |
 | 79 | AI console pages | M7 | planned |
