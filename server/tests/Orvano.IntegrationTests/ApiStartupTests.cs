@@ -116,6 +116,7 @@ public sealed class ApiStartupTests
             ["idempotency.key_reused"] = 422,
             ["idempotency.in_progress"] = 409,
             ["idempotency.response_unavailable"] = 409,
+            ["docs.page_not_found"] = 404,
             ["dry_run.invalid"] = 400,
             ["rate_limit.exceeded"] = 429,
             ["service.unavailable"] = 503,

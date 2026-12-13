@@ -11,9 +11,11 @@ using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Orvano.Wire.Api;
+using static Orvano.IntegrationTests.AgentTestSupport;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.DbTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
+using static Orvano.IntegrationTests.KeyTestSupport;
 using static Orvano.IntegrationTests.ProjectTestSupport;
 
 namespace Orvano.IntegrationTests;
@@ -152,6 +154,54 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
         {
             Assert.DoesNotContain("This token lacks", TextOf(await PromptAsync(mcp, name, arguments)), StringComparison.Ordinal);
         }
+    }
+
+    // covers: AC-9, AC-10, AC-11, AC-12
+    [Fact]
+    public async Task The_docs_endpoints_answer_a_viewer_and_any_agent_of_the_project_and_refuse_a_key()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, viewer) = await host.JoinAsync(admin, "viewer", Cancel);
+
+        var list = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/docs", viewer, project), Cancel), HttpStatusCode.OK, Cancel);
+        var slugs = list.GetProperty("data").EnumerateArray().Select(p => p.GetProperty("slug").GetString()!).ToList();
+        Assert.Equal(slugs.Order(StringComparer.Ordinal), slugs);
+        Assert.Contains("start/mcp-resources-prompts", slugs);
+        var page = await JsonAsync(await client.SendAsync(InProject(HttpMethod.Get, "/v1/docs/page?slug=start/mcp", viewer, project), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.StartsWith("# MCP server", page.GetProperty("markdown").GetString(), StringComparison.Ordinal);
+
+        // An agent needs no scope for the docs: one holding only storage.read searches them.
+        var (_, agent) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.StorageRead], name: "Docs");
+        var found = await JsonAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/docs/search?q=row%20level%20security%20permissions", agent), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal("database/permissions", found.GetProperty("results")[0].GetProperty("slug").GetString());
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/docs/page?slug=start/nope", agent), Cancel), HttpStatusCode.NotFound, "docs.page_not_found");
+        await ApiTestHost.ProblemAsync(await client.SendAsync(AsAgent(HttpMethod.Get, "/v1/docs/search?q=", agent), Cancel), HttpStatusCode.BadRequest, "request.validation_failed");
+
+        // The docs are a management read: a key of the project, even with every read scope, is refused.
+        var (_, key) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.DatabaseRead, ApiScopes.StorageRead]);
+        await ApiTestHost.ProblemAsync(await client.SendAsync(WithKey(HttpMethod.Get, "/v1/docs", key), Cancel), HttpStatusCode.Forbidden, "auth.forbidden");
+    }
+
+    // covers: AC-1
+    [Fact]
+    public async Task The_raw_initialize_answer_offers_tools_resources_and_prompts_without_subscriptions_or_change_notices()
+    {
+        var (host, _, admin) = await StartAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Store", Cancel);
+        var (_, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.DatabaseRead], name: "Raw");
+        using var response = await client.SendAsync(McpRaw.Post(token), Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync(Cancel);
+        var json = body.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("data: ", StringComparison.Ordinal))?["data: ".Length..] ?? body;
+        using var answer = JsonDocument.Parse(json);
+        // The SDK adds logging itself and leaves out a listChanged that is false; nothing subscribes and no list changes.
+        Assert.Equal("""{"logging":{},"prompts":{},"resources":{"subscribe":false},"tools":{}}""",
+            answer.RootElement.GetProperty("result").GetProperty("capabilities").GetRawText());
     }
 
     // covers: AC-2, AC-3, AC-4, AC-19, AC-20
@@ -305,11 +355,14 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, "/v1/email/project_smtp", admin, project,
             new { host = "127.0.0.1", port = 2525, security = "starttls", username = "agent", password = SmtpPassword, from_address = "app@example.com" }), Cancel),
             HttpStatusCode.OK, Cancel);
+        const string GoogleSecret = "plant-google-client-secret-0069";
+        await JsonAsync(await client.SendAsync(InProject(HttpMethod.Patch, "/v1/oauth_providers/google", admin, project,
+            new { client_id = "plant.apps.googleusercontent.com", client_secret = GoogleSecret }), Cancel), HttpStatusCode.OK, Cancel);
         var hook = await client.CreateWebhookAsync(admin, project, "https://hooks.example.com/path-secret-0069?token=query-secret-0069", ["*"]);
         var (_, key) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.StorageRead]);
         var (_, other) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: [ApiScopes.DatabaseRead], name: "Other");
         var (_, token) = await client.IssueAgentTokenAsync(admin, project, Cancel, scopes: AllScopes, name: "Scanner");
-        string[] planted = [FunctionSecret, hook.GetProperty("secret").GetString()!, SmtpPassword, key, other, token, "path-secret-0069", "query-secret-0069"];
+        string[] planted = [FunctionSecret, hook.GetProperty("secret").GetString()!, SmtpPassword, GoogleSecret, key, other, token, "path-secret-0069", "query-secret-0069"];
 
         var answers = new StringBuilder();
         await using (var mcp = await host.McpAsync(token, Cancel))
@@ -317,20 +370,18 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
             foreach (var resource in await mcp.ListResourcesAsync(cancellationToken: Cancel))
             {
                 answers.AppendLine(resource.Uri).AppendLine(resource.Description);
-                if (!resource.Uri.StartsWith("orvano://docs/", StringComparison.Ordinal) || resource.Uri == "orvano://docs/start/mcp")
-                {
-                    answers.AppendLine(await ReadAsync(mcp, resource.Uri));
-                }
+                answers.AppendLine(await ReadAsync(mcp, resource.Uri));
             }
 
-            foreach (var (name, arguments) in new (string, Dictionary<string, object?>)[]
+            foreach (var framework in new[] { "next", "flutter", "typescript", "dart" })
             {
-                ("scaffold_app", new() { ["framework"] = "typescript" }), ("add_auth", []), ("design_schema", new() { ["idea"] = "x" }),
-                ("debug_request", new() { ["request_id"] = RequestId }),
-            })
-            {
-                answers.AppendLine(TextOf(await PromptAsync(mcp, name, arguments)));
+                answers.AppendLine(TextOf(await PromptAsync(mcp, "scaffold_app", new() { ["framework"] = framework })));
+                answers.AppendLine(TextOf(await PromptAsync(mcp, "add_auth", new() { ["framework"] = framework })));
             }
+
+            answers.AppendLine(TextOf(await PromptAsync(mcp, "add_auth")));
+            answers.AppendLine(TextOf(await PromptAsync(mcp, "design_schema", new() { ["idea"] = "x" })));
+            answers.AppendLine(TextOf(await PromptAsync(mcp, "debug_request", new() { ["request_id"] = RequestId })));
 
             foreach (var query in new[] { "secret", "webhook signing secret", "smtp password", "api key" })
             {
@@ -346,7 +397,10 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
             Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
         }
 
-        Assert.DoesNotContain(token, host.Logs.AllText, StringComparison.Ordinal);
+        foreach (var secret in planted)
+        {
+            Assert.DoesNotContain(secret, host.Logs.AllText, StringComparison.Ordinal);
+        }
     }
 
     private const string FunctionSecret = "plant-function-secret-0069";
