@@ -27,12 +27,23 @@ Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non
 The `storage` commands include signing a link (`bucket_file.sign_url`, spec 0043).
 - [ ] Design it (spec): `/architect config as code`
 
-### 67. Full CLI command set
+### 67. Full CLI command set · in-progress · Beta
 The remaining commands, generated from the contract and following the rules set by the CLI core.
 **Done when:** the `functions`, `storage`, `secrets`, `webhooks`, `logs` and `context` commands work and follow the CLI rules. The `sites` commands arrive with M8.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 **From spec 0065:** `orvano logs [--follow] [--service] [--level] [--request-id] [--function] [--since]` over `log.list`; `--follow` polls with `order=asc` and an overlap of a few seconds deduplicated by `id` (entries from several processes flush out of `at` order) and backs off on `429` and `logs.busy`.
+Spec [0070](../specs/0070-full-cli-command-set/index.md) · code in `cli/Orvano.Cli/Core/Operations/`, `cli/Orvano.Cli/Commands/{Storage,Logs,Context}/`, `cli/commands.yaml` and `tools/Orvano.SdkGen/Cli/`
+- [x] Design it (spec): `/architect full cli command set`
 - [ ] Build it: `/develop full cli command set`
+  - [ ] The thread: map reader, `cli` target, runtime for `projects` (AC-1 to AC-5, AC-7, AC-13)
+  - [ ] The whole runtime: `--data`, secret files, keys, dry run, paging, confirmation, approvals, secret answers, tree (AC-5 to AC-14, AC-24)
+  - [ ] The full map, fixture and generator tests, `functions delete` for agents (AC-1, AC-3, AC-12, AC-24)
+  - [ ] `storage ls|cp|rm|sign` with tus (AC-15 to AC-19, AC-23)
+  - [ ] `logs` and `logs --follow` (AC-20, AC-21, AC-23)
+  - [ ] `context` (AC-22, AC-23)
+  - [ ] Close: `cli-docs`, pages, reference, amendments, AGENTS.md (AC-3, AC-23, AC-25)
+- [ ] Verify it: `/check verify full cli command set`
+- [ ] Test it: `/test full cli command set`
 
 ### 68. Local dev stack · done · Beta
 `orvano dev`: a full local Orvano, the safe place for people and agents to experiment. It makes an admin with a random password and publishes a port, so it gets the stricter tier.
