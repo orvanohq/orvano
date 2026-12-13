@@ -83,13 +83,13 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
                     table.PrimaryKey("pk_approvals", x => x.id);
                     table.CheckConstraint("ck_approvals_decided", "(status = 'pending') = (decided_at IS NULL)");
                     table.CheckConstraint("ck_approvals_digest", "octet_length(digest) = 32");
-                    table.CheckConstraint("ck_approvals_kind", "kind IN ('migration')");
+                    table.CheckConstraint("ck_approvals_kind", "kind IN ('migration', 'bucket_delete', 'function_delete')");
                     table.CheckConstraint("ck_approvals_note", "note IS NULL OR char_length(note) BETWEEN 1 AND 500");
                     table.CheckConstraint("ck_approvals_reason", "reason IS NULL OR char_length(reason) BETWEEN 1 AND 500");
                     table.CheckConstraint("ck_approvals_status", "status IN ('pending', 'approved', 'rejected', 'voided')");
                     table.CheckConstraint("ck_approvals_title", "char_length(title) BETWEEN 1 AND 300");
                     table.CheckConstraint("ck_approvals_via", "via IN ('api', 'mcp')");
-                    table.CheckConstraint("ck_approvals_void_reason", "(status = 'voided') = (void_reason IS NOT NULL) AND (void_reason IS NULL OR void_reason IN ('plan_missing', 'plan_applied', 'plan_expired', 'plan_stale', 'plan_invalid', 'plan_changed', 'agent_revoked', 'agent_expired', 'issuer_inactive', 'issuer_role', 'scope_missing'))");
+                    table.CheckConstraint("ck_approvals_void_reason", "(status = 'voided') = (void_reason IS NOT NULL) AND (void_reason IS NULL OR void_reason IN ('plan_missing', 'plan_applied', 'plan_expired', 'plan_stale', 'plan_invalid', 'plan_changed', 'agent_revoked', 'agent_expired', 'issuer_inactive', 'issuer_role', 'scope_missing', 'target_missing', 'target_changed'))");
                 });
 
             migrationBuilder.CreateTable(

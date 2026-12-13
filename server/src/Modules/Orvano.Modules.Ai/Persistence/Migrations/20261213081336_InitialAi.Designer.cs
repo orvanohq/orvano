@@ -13,7 +13,7 @@ using Orvano.Modules.Ai.Persistence;
 namespace Orvano.Modules.Ai.Persistence.Migrations
 {
     [DbContext(typeof(AiDbContext))]
-    [Migration("20261212202026_InitialAi")]
+    [Migration("20261213081336_InitialAi")]
     partial class InitialAi
     {
         /// <inheritdoc />
@@ -248,7 +248,7 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_approvals_digest", "octet_length(digest) = 32");
 
-                            t.HasCheckConstraint("ck_approvals_kind", "kind IN ('migration')");
+                            t.HasCheckConstraint("ck_approvals_kind", "kind IN ('migration', 'bucket_delete', 'function_delete')");
 
                             t.HasCheckConstraint("ck_approvals_note", "note IS NULL OR char_length(note) BETWEEN 1 AND 500");
 
@@ -260,7 +260,7 @@ namespace Orvano.Modules.Ai.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_approvals_via", "via IN ('api', 'mcp')");
 
-                            t.HasCheckConstraint("ck_approvals_void_reason", "(status = 'voided') = (void_reason IS NOT NULL) AND (void_reason IS NULL OR void_reason IN ('plan_missing', 'plan_applied', 'plan_expired', 'plan_stale', 'plan_invalid', 'plan_changed', 'agent_revoked', 'agent_expired', 'issuer_inactive', 'issuer_role', 'scope_missing'))");
+                            t.HasCheckConstraint("ck_approvals_void_reason", "(status = 'voided') = (void_reason IS NOT NULL) AND (void_reason IS NULL OR void_reason IN ('plan_missing', 'plan_applied', 'plan_expired', 'plan_stale', 'plan_invalid', 'plan_changed', 'agent_revoked', 'agent_expired', 'issuer_inactive', 'issuer_role', 'scope_missing', 'target_missing', 'target_changed'))");
                         });
                 });
 

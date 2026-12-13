@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Wire.Events;
@@ -58,7 +59,12 @@ public sealed record BucketRulesEvent(IReadOnlyList<string> Read, IReadOnlyList<
 /// <param name="BucketId">The deleted bucket.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="FileCount">How many files it held; none of them sends its own event.</param>
-public sealed record BucketDeleted(BucketId BucketId, string Name, long FileCount)
+/// <param name="ApprovalId">The approval this delete ran for (spec 0067), or <see langword="null"/> (left out) for a direct delete.</param>
+public sealed record BucketDeleted(
+    BucketId BucketId,
+    string Name,
+    long FileCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovalId? ApprovalId = null)
 {
     /// <summary>The event type.</summary>
     public const string Type = "bucket.deleted";

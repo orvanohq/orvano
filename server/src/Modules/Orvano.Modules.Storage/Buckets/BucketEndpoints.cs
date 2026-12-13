@@ -6,8 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Npgsql;
-using NpgsqlTypes;
 using Orvano.Contracts;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
@@ -17,10 +15,7 @@ using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
-using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Permissions;
-using Orvano.Modules.Storage.Blobs;
-using Orvano.Modules.Storage.Cleanup;
 using Orvano.Modules.Storage.Persistence;
 using Orvano.Wire;
 using Orvano.Wire.Api;
@@ -166,6 +161,61 @@ internal static class BucketEndpoints
             .WithName("bucket.delete")
             .WithSummary("Delete a bucket and every file in it. The bytes leave the disk shortly after.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, StorageErrors.BucketNotFound, AccessErrors.CsrfFailed);
+
+        buckets.MapPost("/{bucket}/request_delete", RequestDeleteAsync)
+            .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.StorageWrite)
+            .WithName("bucket.request_delete")
+            .WithSummary("As an agent, ask a person to delete a bucket and every file in it. Nothing is deleted until a member approves it in the console.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, StorageErrors.BucketNotFound, PlatformErrors.AuthForbidden,
+                ApprovalErrors.LimitReached, AccessErrors.CsrfFailed)
+            .McpTool("delete_bucket", "Ask to delete a bucket", DeleteTool, destructive: true);
+    }
+
+    private const string DeleteTool = """
+        Ask a person to delete a bucket and every file in it, for good. Nothing is deleted now: the answer is pending_approval (its id, status and expires_at), and a member approves or rejects it in the console within 24 hours. Inputs: bucket (its name) and reason (optional, at most 500 characters, shown to the person). The person sees the bucket, its file count and size; if files are added or removed before they approve, the request is voided and you ask again. Poll list_pending_approvals to see the decision. Asking twice for the same bucket answers the same approval. Try it with dry_run: true.
+        """;
+
+    private static async Task<Results<Ok<DeleteRequestAnswer>, ProblemResult>> RequestDeleteAsync(
+        [FromRoute(Name = "bucket")] string name,
+        DeleteApprovalRequest request,
+        StorageDbContext db,
+        ITenantContext tenant,
+        IApprovalRequests approvals,
+        HttpContext http,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // Spec 0067, AC-10: the body first, for any caller, as the migration apply does.
+        var (reason, reasonError) = ApprovalText.Check(request.Reason, "reason");
+        if (reasonError is not null)
+        {
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "reason", "invalid", reasonError));
+        }
+
+        if (tenant.Actor.Type != ActorType.Agent)
+        {
+            return PlatformErrors.AuthForbidden.Problem("Only an agent asks for a delete. Delete it directly.");
+        }
+
+        ApprovalRequest asked;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var (connection, raw) = StorageSql.Raw(db, transaction);
+            var bucket = await FindAsync(db, name, tracked: false, cancellationToken).ConfigureAwait(false);
+            if (bucket is null)
+            {
+                return NotFound(name);
+            }
+
+            var (files, bytes) = await BucketDeletion.CountAsync(connection, raw, bucket.Id, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            asked = BucketDeleteRequests.RequestFor(bucket, files, bytes, reason, ApprovalAgents.From(http, tenant), time.GetUtcNow());
+        }
+
+        var ticket = await approvals.RequestAsync(asked, cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(new DeleteRequestAnswer(new PendingApprovalBody(ticket.Id, ticket.Status, ticket.ExpiresAt)));
     }
 
     private static async Task<Ok<Page<Bucket>>> ListAsync(PageRequest page, StorageDbContext db, CancellationToken cancellationToken)
@@ -415,16 +465,9 @@ internal static class BucketEndpoints
     private static async Task<Results<NoContent, ProblemResult>> DeleteAsync(
         [FromRoute(Name = "bucket")] string name,
         StorageDbContext db,
-        ITenantContext tenant,
-        IOutboxWriter outbox,
-        IAuditWriter audit,
-        IJobQueue queue,
-        IDryRunContext dryRun,
-        TimeProvider time,
+        BucketDeletion deletion,
         CancellationToken cancellationToken)
     {
-        var projectId = StorageSql.ProjectOf(tenant);
-        var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = StorageSql.Raw(db, transaction);
         var bucket = await FindAsync(db, name, tracked: false, cancellationToken, forUpdate: true).ConfigureAwait(false);
@@ -433,35 +476,7 @@ internal static class BucketEndpoints
             return NotFound(name);
         }
 
-        long fileCount;
-        await using (var delete = new NpgsqlCommand("""
-            WITH gone AS (DELETE FROM storage.files WHERE bucket_id = $1 RETURNING 1)
-            SELECT count(*) FROM gone
-            """, connection, raw))
-        {
-            delete.Parameters.Add(new NpgsqlParameter { Value = bucket.Id.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
-            fileCount = (long)(await delete.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
-        }
-
-        await using (var delete = new NpgsqlCommand("DELETE FROM storage.buckets WHERE id = $1", connection, raw))
-        {
-            delete.Parameters.Add(new NpgsqlParameter { Value = bucket.Id.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        var prefix = BucketPrefix.Of(projectId, bucket.Id);
-        if (dryRun.Active)
-        {
-            dryRun.RecordFile(prefix.Path, "delete");
-        }
-
-        await queue.EnqueueAsync(connection, raw, StorageJobs.DeleteBlobs, DeleteBlobs.Bucket(projectId, bucket.Id),
-            new EnqueueOptions { DedupeKey = $"storage.delete_blobs:{bucket.Id}", OrganizationId = tenant.OrganizationId, ProjectId = projectId },
-            cancellationToken).ConfigureAwait(false);
-        await outbox.WriteAsync(connection, raw, BucketDeleted.Definition, tenant.OrganizationId, projectId, null,
-            new BucketDeleted(bucket.Id, bucket.Name, fileCount), now, cancellationToken).ConfigureAwait(false);
-        await audit.WriteAsync(connection, raw, new AuditEntry(BucketDeleted.Type, "bucket", bucket.Id.ToString(),
-            AuditDiff.Of([.. bucket.Fields(), ("file_count", fileCount)], null), tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
+        await deletion.DeleteAsync(connection, raw, bucket, null, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return ApiResults.NoContent();
     }

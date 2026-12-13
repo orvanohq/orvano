@@ -13,7 +13,6 @@ using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.DryRun;
 using Orvano.Infrastructure.Api.Errors;
-using Orvano.Infrastructure.Api.InProcess;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
@@ -336,9 +335,7 @@ internal static partial class MigrationEndpoints
         if (tenant.Actor.Type == ActorType.Agent && AgentRefusalFor(record, http.HttpContext?.CallerScopesOf()) is { } waits)
         {
             var context = http.HttpContext ?? throw new InvalidOperationException("An agent's apply ran outside a request.");
-            var caller = context.AgentCallerOf() ?? throw new InvalidOperationException("An agent actor has no agent caller.");
-            var via = context.Features.Get<InProcessOperationFeature>() is null ? "api" : "mcp";
-            var agent = new ApprovalAgent(caller.Id, tenant.Actor.Name ?? caller.Id.ToString(), caller.IssuedBy, caller.ExpiresAt, via);
+            var agent = ApprovalAgents.From(context, tenant);
             var ticket = await approvals.RequestAsync(MigrationApprovals.RequestFor(record, reason, agent), cancellationToken).ConfigureAwait(false);
             if (ticket.Created && !dryRun.Active)
             {
