@@ -342,14 +342,18 @@ internal sealed class RunInvoker(
     }
 
     /// <summary>
-    /// How a container whose connection failed died: <c>out_of_memory</c> only once Docker has recorded the kill, which
-    /// can come after the exit (<see cref="ContainerDeath"/>), else <c>crashed</c>.
+    /// How a container whose connection failed died: <c>out_of_memory</c> when it was killed for its memory
+    /// (<see cref="ContainerDeath"/>, which Docker does not always flag), else <c>crashed</c>. The executor has not killed
+    /// it yet (<see cref="WithLogsAsync"/> does, after this); a purge's force remove is a SIGKILL too, but a purge takes
+    /// the container out of the pool first (<see cref="RunPool.TakeAll"/>), so a container the pool no longer holds
+    /// ended as <c>crashed</c>.
     /// </summary>
     private async Task<SandboxOutcome> DiedHowAsync(RunContainer container)
     {
         try
         {
-            return await death.OutOfMemoryAsync(container.Name, CancellationToken.None) ? SandboxOutcome.OutOfMemory : SandboxOutcome.Crashed;
+            var outOfMemory = await death.OutOfMemoryAsync(container.Name, CancellationToken.None);
+            return outOfMemory && pool.Holds(container) ? SandboxOutcome.OutOfMemory : SandboxOutcome.Crashed;
         }
         catch (Exception e) when (e is DockerException or DockerUnavailableException)
         {

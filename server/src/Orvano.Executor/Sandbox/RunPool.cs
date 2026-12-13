@@ -173,6 +173,15 @@ internal sealed class RunPool(IOptions<ExecutorSettings> options, Naming naming,
         }
     }
 
+    /// <summary>Whether the pool still holds <paramref name="container"/>: false once a purge or a reap took it out.</summary>
+    public bool Holds(RunContainer container)
+    {
+        lock (_gate)
+        {
+            return _containers.Contains(container);
+        }
+    }
+
     /// <summary>Takes out every container matching <paramref name="match"/>, busy ones included (a purge or an image
     /// delete): the caller removes them, and a call still running on one ends as <c>crashed</c>.</summary>
     public List<RunContainer> TakeAll(Func<RunContainer, bool> match)
