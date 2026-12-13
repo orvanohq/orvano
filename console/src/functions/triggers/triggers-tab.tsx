@@ -182,7 +182,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
                   <TableCell>
                     <OnSwitch
                       on={trigger.enabled}
-                      label={`Trigger ${trigger.description ?? trigger.id} is on`}
+                      label={`On: ${triggerName(trigger)}`}
                       disabled={!canChange || switching === trigger.id}
                       onToggle={() => void toggle(trigger)}
                     />
@@ -214,7 +214,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
                           variant="secondary"
                           size="sm"
                           disabled={!types.data && !types.isError}
-                          aria-label={`Edit trigger ${trigger.description ?? trigger.id}`}
+                          aria-label={`Edit trigger: ${triggerName(trigger)}`}
                           onClick={(event) => {
                             opened(event.currentTarget);
                             setEditing(trigger);
@@ -225,7 +225,7 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
                         <Button
                           variant="ghost"
                           size="sm"
-                          aria-label={`Delete trigger ${trigger.description ?? trigger.id}`}
+                          aria-label={`Delete trigger: ${triggerName(trigger)}`}
                           onClick={(event) => {
                             opened(event.currentTarget);
                             setRemoving(trigger);
@@ -285,6 +285,16 @@ function Triggers({ project, fn, canChange }: FunctionTabProps) {
       />
     </div>
   );
+}
+
+/** A trigger's name for screen readers: its description, else what it runs on (spec 0068 verify). */
+function triggerName(trigger: FunctionTrigger): string {
+  if (trigger.description) {
+    return trigger.description;
+  }
+  return trigger.kind === "cron"
+    ? `schedule ${trigger.cron ?? ""} in ${trigger.time_zone ?? "UTC"}`
+    : `events ${(trigger.events ?? []).join(", ")}`;
 }
 
 function RunsOn({ trigger }: { trigger: FunctionTrigger }) {

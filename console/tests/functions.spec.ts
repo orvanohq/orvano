@@ -146,6 +146,35 @@ test.describe("one function (AC-3 to AC-7)", () => {
     await expect(sheet.getByText("npm \\x1b[32mok\\x1b[0m")).toBeVisible();
   });
 
+  test("a failed build says why in words, and a finished log reads the deployments again", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    api.set(`GET ${base}/builds/${buildId}`, {
+      status: 200,
+      body: build({
+        status: "failed",
+        failure: { reason: "exit_code", exit_code: 3 },
+        deployment_id: null,
+      }),
+    });
+    api.set(`GET ${base}/builds/${buildId}/logs`, {
+      status: 200,
+      body: { lines: [], next_after: 0, done: true, truncated: false },
+    });
+    await page.goto(functionPath("", "hello", `&build=${buildId}`));
+    const sheet = page.getByRole("dialog", { name: buildId });
+    await expect(
+      sheet.getByText("A build step failed, exit code 3"),
+    ).toBeVisible();
+    await expect(sheet.locator("code", { hasText: "exit_code" })).toBeVisible();
+    // A deploying build changes the active deployment only when it ends (spec 0068 verify).
+    await expect
+      .poll(() => api.sent(`GET ${base}/deployments`).length)
+      .toBeGreaterThan(1);
+  });
+
   test("Make active calls activate on that deployment", async ({
     page,
     api,
@@ -190,6 +219,35 @@ test.describe("settings and secrets (AC-11, AC-15)", () => {
     await page.getByRole("button", { name: "Save limits" }).click();
     await expect.poll(() => api.sent(`PATCH ${base}`).length).toBe(1);
     expect(api.sent(`PATCH ${base}`)[0].body).toEqual({ timeout_ms: 20_000 });
+    // The form is not remounted by the save, so its status line stays (spec 0068 verify).
+    await expect(
+      page.getByRole("status").filter({ hasText: "Limits saved" }),
+    ).toHaveText("Limits saved. The next call uses them.");
+    await expect(timeout).toHaveValue("20");
+  });
+
+  test("Delete function asks for the typed name, then lands on the list with focus on its heading", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    api.set(`DELETE ${base}`, { status: 204, body: null });
+    await page.goto(functionPath("settings/"));
+    await hydrated(page);
+    await page.getByRole("button", { name: "Delete function" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete hello?" });
+    const confirm = dialog.getByRole("button", { name: "Delete" });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole("textbox").fill("hello");
+    await confirm.click();
+    await expect.poll(() => api.sent(`DELETE ${base}`).length).toBe(1);
+    await expect(page).toHaveURL(/deleted=hello/);
+    await expect(
+      page.getByText("The function hello was deleted."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Functions" }),
+    ).toBeFocused();
   });
 
   test("a viewer reads settings without save or delete", async ({
@@ -491,8 +549,12 @@ test.describe("triggers (AC-13)", () => {
       page.getByRole("heading", { name: "Triggers (1)" }),
     ).toBeVisible();
     await expect(page.getByText("3 firings were dropped")).toBeVisible();
-    const toggle = page.getByRole("switch");
+    // Each control is named by the trigger, not its ID (spec 0068 verify).
+    const toggle = page.getByRole("switch", { name: "On: Welcome new users" });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(
+      page.getByRole("button", { name: "Edit trigger: Welcome new users" }),
+    ).toBeVisible();
     await toggle.click();
     await expect
       .poll(() => api.sent(`PATCH ${base}/triggers/${triggerId}`).length)

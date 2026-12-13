@@ -21,7 +21,12 @@ import { formatDate } from "@/storage/landing";
 import { functionKey, inProject } from "../functions";
 import { durationText, SafeText } from "../text";
 import { BuildStatus } from "./build-status";
-import { isActive, maxLogLines, useBuildLog } from "./builds";
+import {
+  isActive,
+  maxLogLines,
+  useBuildLog,
+  useRefreshOnBuildEnd,
+} from "./builds";
 
 /** `function_build.get` for the sheet's header, read again every 3 seconds while the build is active. */
 function useBuild(project: string, name: string, build: string | null) {
@@ -63,6 +68,7 @@ export function BuildSheet({
   }
   const info = useBuild(project, name, build);
   const log = useBuildLog(project, name, build);
+  useRefreshOnBuildEnd(project, name, { done: log.done });
   const notFound = log.notFound;
 
   return (
@@ -99,6 +105,27 @@ export function BuildSheet({
   );
 }
 
+/** A build failure reason in words (spec 0055, AC-7); an unknown one reads as a general failure beside its code. */
+const failureWords: Readonly<Record<string, string>> = {
+  exit_code: "A build step failed",
+  timeout: "The build ran out of time",
+  out_of_memory: "The build ran out of memory",
+  disk_limit: "The build ran out of disk space",
+  start_failed: "The build could not start",
+  source_invalid: "The source breaks a rule",
+  source_too_large: "The source is too large",
+  source_missing: "The source is gone",
+  runtime_unavailable: "The runtime is not available",
+  queue_timeout: "The build waited too long for a free builder",
+  executor_unavailable: "The sandbox could not be reached",
+  interrupted: "The build was interrupted",
+  internal: "Something went wrong in Orvano",
+};
+
+export function failureText(reason: string): string {
+  return failureWords[reason] ?? "The build failed";
+}
+
 function BuildFacts({ build }: { build: FunctionBuild }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pt-4 text-small">
@@ -110,9 +137,12 @@ function BuildFacts({ build }: { build: FunctionBuild }) {
         <>
           <dt className="text-ink-muted">Failure</dt>
           <dd className="text-ink">
-            <SafeText text={build.failure.reason} />
+            {failureText(build.failure.reason)}
             {build.failure.exit_code !== null &&
-              ` (exit code ${build.failure.exit_code})`}
+              `, exit code ${build.failure.exit_code}`}{" "}
+            <code className="font-mono text-mono-small text-ink-muted">
+              <SafeText text={build.failure.reason} />
+            </code>
           </dd>
         </>
       )}
