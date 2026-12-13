@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using Orvano.Infrastructure.Redaction;
 using Orvano.Modules.Auth.UserSessions;
 
 namespace Orvano.Modules.Auth.EmailLinks;
@@ -12,6 +13,7 @@ namespace Orvano.Modules.Auth.EmailLinks;
 /// </summary>
 internal sealed class EmailToken
 {
+    [SecretPrefix]
     public const string Prefix = "ore_";
 
     private const string Alphabet = "0123456789abcdefghjkmnpqrstvwxyz";

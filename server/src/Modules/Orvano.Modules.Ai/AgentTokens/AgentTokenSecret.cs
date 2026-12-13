@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using Orvano.Infrastructure.Redaction;
 
 namespace Orvano.Modules.Ai.AgentTokens;
 
@@ -12,6 +13,7 @@ namespace Orvano.Modules.Ai.AgentTokens;
 /// </summary>
 internal sealed class AgentTokenSecret
 {
+    [SecretPrefix]
     public const string Prefix = "ora_";
     public const int RandomBytes = 30;
     public const int BodyLength = 48;

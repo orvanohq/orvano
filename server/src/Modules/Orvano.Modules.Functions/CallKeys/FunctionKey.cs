@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
+using Orvano.Infrastructure.Redaction;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Wire.Api;
 using Orvano.Wire.Ids;
@@ -30,6 +31,7 @@ internal sealed record FunctionKey(
     DateTimeOffset ExpiresAt,
     string FunctionName)
 {
+    [SecretPrefix]
     public const string Prefix = "orf_";
 
     public const string Purpose = "functions.call_key";
