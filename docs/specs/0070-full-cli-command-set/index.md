@@ -1,7 +1,7 @@
 # 0070. Full CLI command set: a CLI target in the SDK generator that turns every management operation into a command through one command map, plus hand written `storage`, `logs` and `context`
 
 **Date**: 2026-12-13
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -75,7 +75,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | Document | Change |
 |---|---|
 | Spec 0031 | "The CLI's response types are hand written until feature 67 generates them" is settled the other way: hand written commands keep their small hand written read models (only the fields they read), and generated commands pass the server's JSON through, so no generated model types exist. Generated commands follow every rule of spec 0031. `cli.approval_pending` gains the `approval` field. New codes `cli.file_not_found` and `cli.file_ambiguous`. `--json --follow` on `logs` is JSON Lines |
-| Spec 0015 | Targets `cli` and `cli-docs`, the command map `cli/commands.yaml` and its fixture twin, a Markdown marker after the front matter |
+| Spec 0015 | Targets `cli` and `cli-docs`, the command map `cli/commands.yaml` and its fixture twin, the marker in a Markdown file as a YAML comment inside its front matter |
 | Spec 0060 | `functions delete` with an agent token asks for an approval (`function.request_delete`) instead of refusing (spec 0067 made the agent path exist) |
 | Specs 0012, 0013, 0041, 0043, 0045, 0054, 0056, 0065 | Their handover rows to feature 67 are done: `projects`, `platforms` and `keys` are generated; `storage ls\|cp\|rm\|sign` hand written over `bucket_file.*` and `bucket_upload.*`; `email send`, `email topics\|templates\|sends` generated (`--send-at`, `cancel`); `logs` hand written |
 | `docs/design/spec.md` | The CLI table: `orvano storage ls\|cp\|rm\|sign`, `orvano logs [--follow] [--service] ...`, and one line that every other management operation is a generated command listed on `/docs/cli/commands/` |

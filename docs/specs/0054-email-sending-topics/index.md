@@ -3,6 +3,8 @@
 **Date**: 2026-12-11
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): the handoff row 67 is done. `orvano email send` and `orvano email topics ...` are generated from the contract.
+
 ## Summary
 
 This spec lets an app send its own email. A backend with a server key, a function (which runs with a short lived server key) or a developer in the console sends one message to a list of the project's users or to a topic, such as `news`, that users subscribe to. App users never send: they can only list the topics they may join, subscribe and unsubscribe, from the SDKs. Every topic email gets an unsubscribe link and the one click unsubscribe headers mail providers ask for, and a user who unsubscribes stays unsubscribed until they choose to come back. A project can also save its own SMTP settings, which then send both its app emails and its auth emails. For building, this means three new tables and a widened `email.messages` in the `email` schema, two new IDs, a send that fans out in a background job, a small seam to read users' addresses from Auth, 30 operations, an Email page in the console with Send, Topics and SMTP tabs, and an unsubscribe page.

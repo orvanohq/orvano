@@ -5,6 +5,8 @@
 
 > Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): AC-5 changes: `log.list` carries `.AllowsAgents(ApiScopes.LogsRead)`, and `log.explain` (`GET /v1/logs/requests/{request_id}`, `logs.request_not_found`) joins it, both as MCP tools (`get_logs`, `explain_error`).
 
+> Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): the follow up for feature 67 is done. `orvano logs` reads `log.list` oldest first with `--service`, `--level`, `--request-id`, `--function`, `--since`, `--until`, `--search` and `--limit`; `--follow` polls `order=asc` every 2 seconds with a 15 second overlap, deduplicated by `id`, and backs off on `logs.busy`.
+
 ## Summary
 
 This spec gives every project a log stream its members can read: one entry for each API request made in the project (and each `/fn` call), one entry for each line a function printed, and one entry when a function run ends. Entries are built only from a closed set of fields the caller could already see, so Orvano's own logs, exception text, SQL and addresses never reach the stream, and a shared set of credential patterns blanks tokens, keys and passwords in function output. Writes go through a bounded in memory buffer with per project limits and one background writer, so a noisy project or a slow database drops entries (and says so) instead of slowing requests. Members read the stream through one search operation, `GET /v1/logs`, bounded by time range, page size, a statement timeout, a per caller rate and a per process concurrency cap; old days are dropped as whole table partitions.
@@ -268,7 +270,7 @@ Tracer bullet: one request entry through capture, buffer, writer and search firs
 ## Follow-up
 
 - [ ] Feature 61: the function's console page reads its logs from `log.list?function=` (handover line in its scope row)
-- [ ] Feature 67: `orvano logs [--follow] [--service]` over `log.list` with `order=asc` and an overlap window of a few seconds, deduplicated by `id` (handover line in its scope row)
+- [x] Feature 67: `orvano logs [--follow] [--service]` over `log.list` with `order=asc` and an overlap window of a few seconds, deduplicated by `id` (handover line in its scope row)
 - [ ] Feature 76: `.AllowsAgents(<scope>)` on `log.list` and the MCP tools `get_logs` and `explain_error` (by `request_id`) (handover line in its scope row)
 - [ ] Feature 87: the unified logs page over `log.list`, sites joining as a new `service` (handover line in its scope row)
 - [ ] Later: retire one copy of function output (read run logs from the stream, or keep only a pointer), once 61 shows which reads matter

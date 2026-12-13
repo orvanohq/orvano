@@ -17,6 +17,8 @@
 
 > Amended 2026-12-10 by [spec 0042](../0042-realtime-connection-events/index.md): the reader skips an operation marked `x-orvano-websocket` (today `realtime.connect`): a WebSocket upgrade has no method to generate.
 
+> Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): two more targets, `cli` (C#, owns `cli/Orvano.Cli/Generated/`) and `cli-docs` (Markdown, owns `website/src/content/docs/docs/cli/commands/`), driven by the hand written command map `cli/commands.yaml` and its fixture twin `tools/fixtures/sdk-contract/commands.yaml`. A Markdown file carries the generated marker as a YAML comment inside its front matter. A management operation with no home in the map, or with a shape the CLI runtime cannot drive, stops the run.
+
 ## Summary
 
 Orvano gets its own code generator, `tools/Orvano.SdkGen`. It reads the three contract files and writes the service classes of the TypeScript and Dart SDKs, so a method never has to be written twice and never drifts from the API. The generated code knows nothing about HTTP, sign in or retries: every method describes its call and hands it to one small interface (the seam) that the hand written cores of features 21 and 22 will implement. Console only (`management`) operations go into a private package that is never published, and one console screen moves onto it to prove the whole pipe. CI fails when the committed SDK code is not what the generator would write.

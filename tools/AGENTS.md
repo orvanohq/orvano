@@ -10,11 +10,12 @@ Repo tools that are not part of any shipped program. Today that is `Orvano.SdkGe
 |---|---|
 | `Orvano.SdkGen/Contract/` | The strict reader of `openapi.json`, `events.yaml` and `errors.yaml`; it collects every problem in one run, each with its JSON pointer |
 | `Orvano.SdkGen/Model/` | One model per target: the surface filter, what each target reaches, the name checks |
-| `Orvano.SdkGen/Targets/` | The five targets (`ts-client`, `ts-server`, `ts-management`, `dart-client`, `dart-server`) and the view objects the templates read |
-| `Orvano.SdkGen/Templates/ts/`, `Templates/dart/` | The Scriban (`.sbn`) templates, embedded in the tool |
+| `Orvano.SdkGen/Targets/` | The seven targets (`ts-client`, `ts-server`, `ts-management`, `dart-client`, `dart-server`, and from spec 0070 `cli` and `cli-docs`) and the view objects the templates read |
+| `Orvano.SdkGen/Cli/` | The CLI targets (spec 0070): `CommandMap` reads `cli/commands.yaml` strictly, `CliModelBuilder` places every management operation and refuses a shape the CLI runtime cannot drive, `CSharpCliTarget` writes `cli/Orvano.Cli/Generated/`, `MarkdownCliTarget` writes the command list page |
+| `Orvano.SdkGen/Templates/ts/`, `Templates/dart/`, `Templates/cli/` | The Scriban (`.sbn`) templates, embedded in the tool |
 | `Orvano.SdkGen/Output/` | Writes, removes or compares the owned folders |
 | `Orvano.SdkGen.Tests/` | Reader, catalog, naming, output, command and surface wall tests |
-| `fixtures/sdk-contract/` | A small fixture contract that reaches every construct the generator accepts; `--fixture` writes from it |
+| `fixtures/sdk-contract/` | A small fixture contract that reaches every construct the generator accepts, with its own `commands.yaml`; `--fixture` writes from it (the CLI targets into `fixtures/sdk-output/cli/` and `cli-docs/`) |
 | `Orvano.SdkTestServer/` | Starts Postgres 17, Mailpit (Testcontainers) and the OIDC stub, runs `Orvano.Host` on a free `127.0.0.1` port pointed at the stub, provisions it through the public API (both OAuth providers saved with their native client IDs, and the `ios` and `android` platforms `com.orvano.example`, spec 0025; and from spec 0026 a forwarding key holding only `auth.forward_client_ip`; from spec 0031 a CLI token minted through the device code flow; from spec 0032 a `notes` table with owner rules for the rows tests) and writes `.sdk-test-server.json`, `forwarding_key` and `cli_token` included |
 | `alpha-gate/src/` | `gate.ts` (`run`, `mcp`, `token`), the steps in `run.ts`, the console calls in `api.ts`, the CLI download in `cli.ts`, the sample copy in `app.ts`, the MCP client in `mcp.ts`, the redacting report in `report.ts`; `node --test` units in `alpha-gate/test/` |
 | `alpha-gate/server-up.sh`, `alpha-gate/local.sh` | `server-up.sh` runs on the server and does only what Install a release says (`--reset` removes it all); `local.sh up` builds this checkout as `0.3.0-gate.local` and runs it on `http://localhost`, `local.sh down` removes it |

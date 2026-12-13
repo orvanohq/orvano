@@ -3,6 +3,8 @@
 **Date**: 2026-12-10
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): `orvano storage cp` sends a file above 10 MiB over tus in 8 MiB chunks, resumes from `HEAD` after a dropped connection, and reads the finished file with `bucket_upload.get`.
+
 ## Summary
 
 Big files now upload in pieces over tus (an open protocol for resumable uploads: create an upload, send chunks at a stated offset, ask how far it got, carry on). If the connection drops, the client asks Orvano how many bytes arrived and sends only the rest. Every check the one request upload makes (the bucket's rules and the key's scopes, the size and type limits, the name and metadata rules, the owner rule) runs when the upload is created, again on every chunk, and again when the last byte arrives, and the finished upload becomes an ordinary file: same SHA-256, same download headers, one `storage.file.created` event with its audit row. The TypeScript, Dart and Flutter SDKs use tus on their own for files above 10 MiB and resume after a dropped connection without the app doing anything.
@@ -256,6 +258,6 @@ Meter `Orvano.Storage` adds `orvano.storage.resumable.uploads` (counter, tag `ou
 ## Follow-up
 
 - [ ] The storage console's drag and drop upload calls `bucket_file.upload` from `@orvano/management`, which already resumes (feature 48).
-- [ ] `orvano storage cp` uses the same management call (feature 67).
+- [x] `orvano storage cp` uses the same management call (feature 67).
 - [ ] The `checksum` extension and `OPTIONS` discovery, if a client needs them (no feature yet).
 - [x] S3 multipart for partial blobs (feature 45): done another way by [spec 0047](../0047-s3-compatible-storage/index.md). Unfinished parts stay in the local work folder on both backends, and the finish sends the whole file to the store.
