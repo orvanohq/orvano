@@ -174,7 +174,7 @@ public sealed class OperationRuntimeTests : IDisposable
         _cli.SignIn();
         _cli.Link();
         _cli.Api.On(HttpMethod.Post, "/v1/storage/buckets", 201, """{"id":"bkt_01jf0000000000000000000000","name":"avatars"}""");
-        var sample = Path.Combine(root, "website", "samples", "cli", "bucket.json");
+        var sample = Path.Combine(root, "website", "samples", "cli", "bodies", "bucket.json");
 
         Assert.Equal(0, await _cli.RunAsync("storage", "buckets", "create", "--data", "@" + sample, "--max-file-size", "1048576"));
         var body = _cli.Api.Requests[^1].Json!.AsObject();
