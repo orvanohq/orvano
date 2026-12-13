@@ -879,6 +879,15 @@ pass "deploy=true -> active deployment, secret set and listed without its value,
   || fail "the deleted function is still there: $(cat "$WORK/api.body")"
 pass "POST /v1/functions -> 201, upload the Node template -> 201, its log ends succeeded with a base image ID, DELETE -> 204"
 
+# Spec 0066, AC-20: with no GitHub App, the status reads through Caddy and a delivery is refused before any secret.
+[[ "$(api GET /v1/github/app -H "Cookie: __Host-orvano_session=$session")" == 200 \
+  && "$(jq -r '.app' "$WORK/api.body")" == null && -n "$(jq -r '.public_url_check.result // empty' "$WORK/api.body")" ]] \
+  || fail "the GitHub App status did not read: $(cat "$WORK/api.body")"
+[[ "$(api POST /github/webhook -H 'Content-Type: application/json' -H 'X-GitHub-Event: ping' \
+  -H 'X-GitHub-Delivery: 2f1d1c3e-8b1a-4c4e-9a52-6f0b6c1e5d11' -H "X-Hub-Signature-256: sha256=$(printf '0%.0s' {1..64})" -d '{}')" == 409 \
+  && "$(jq -r .code "$WORK/api.body")" == github.app_not_configured ]] || fail "the delivery was not refused: $(cat "$WORK/api.body")"
+pass "GET /v1/github/app -> 200 with no App, POST /github/webhook -> 409 github.app_not_configured"
+
 # Spec 0027: label the user with the server key and find it by label, then read the sign in methods as the admin,
 # all through Caddy.
 [[ "$(api PATCH "/v1/users/$user_id" -H "Authorization: Bearer $auth_key" -H 'Content-Type: application/json' -d '{"labels":["smoke"]}')" == 200 ]] \

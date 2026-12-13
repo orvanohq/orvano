@@ -130,7 +130,7 @@ orvano/
   .github/workflows/
 ```
 
-The ten module names stay as the design spec lists them: `Projects`, `Auth`, `Database`, `Storage`, `Realtime`, `Functions`, `Webhooks`, `Sites`, `Email`, `Ai`, each as `server/src/Modules/Orvano.Modules.<Name>/`.
+The ten module names stay as the design spec lists them: `Projects`, `Auth`, `Database`, `Storage`, `Realtime`, `Functions`, `Webhooks`, `Sites`, `Email`, `Ai`, each as `server/src/Modules/Orvano.Modules.<Name>/`. Later specs add modules the design spec does not list: `Logs` (spec 0065) and `GitHub` (spec 0066, schema `github`), which `ReferenceRules` treats like any other.
 
 ### Project reference rules
 
