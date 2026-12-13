@@ -39,6 +39,14 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
 
     public DbSet<TriggerFiringRecord> TriggerFirings => Set<TriggerFiringRecord>();
 
+    public DbSet<GitHubLinkRecord> GitHubLinks => Set<GitHubLinkRecord>();
+
+    /// <summary>
+    /// The one read of GitHub links across projects (spec 0066, AC-7): by repository ID and branch only, for the push
+    /// target. A security definer function the app login may run.
+    /// </summary>
+    public const string FindGitHubLinks = "find_github_links";
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -79,7 +87,13 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
                 table.HasCheckConstraint("ck_builds_exit_code", "exit_code IS NULL OR failure_reason = 'exit_code'");
                 table.HasCheckConstraint("ck_builds_image_id", "status <> 'succeeded' OR image_id IS NOT NULL");
                 table.HasCheckConstraint("ck_builds_finished_at", "(status IN ('succeeded', 'failed', 'canceled')) = (finished_at IS NOT NULL)");
-                table.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline')");
+                table.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline', 'github')");
+
+                // Spec 0066: a build from GitHub carries all four git fields, any other none of them.
+                table.HasCheckConstraint("ck_builds_git",
+                    "(source_format = 'github') = (git_repository IS NOT NULL) AND (git_repository IS NULL) = (git_branch IS NULL) " +
+                    "AND (git_repository IS NULL) = (git_commit IS NULL) AND (git_repository IS NULL) = (git_pushed_at IS NULL) " +
+                    "AND (git_commit IS NULL OR git_commit ~ '^[0-9a-f]{40}$')");
                 table.HasCheckConstraint("ck_builds_counts", "source_bytes >= 0 AND log_lines >= 0 AND log_bytes >= 0");
             });
             entity.HasKey(b => b.Id);
@@ -98,6 +112,10 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.HasIndex(b => new { b.ProjectId, b.CreatedAt }).HasDatabaseName("ix_builds_project_id");
             entity.HasIndex(b => new { b.FunctionId, b.CreatedAt, b.Id }).IsDescending(false, true, true).HasDatabaseName("ix_builds_function_id_created_at");
             entity.HasIndex(b => new { b.Status, b.CreatedAt }).HasDatabaseName("ix_builds_status_created_at");
+
+            // Spec 0066, AC-9: the order check and last_build read a function's GitHub builds newest push first.
+            entity.HasIndex(b => new { b.FunctionId, b.GitPushedAt }).IsDescending(false, true).HasDatabaseName("ix_builds_function_id_git_pushed_at")
+                .HasFilter("git_pushed_at IS NOT NULL");
         });
 
         modelBuilder.Entity<BuildLogRecord>(entity =>
@@ -204,7 +222,45 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.HasIndex(f => f.ProjectId).HasDatabaseName("ix_trigger_firings_project_id");
             entity.HasIndex(f => f.CreatedAt).HasDatabaseName("ix_trigger_firings_created_at");
         });
+
+        modelBuilder.Entity<GitHubLinkRecord>(entity =>
+        {
+            entity.ToTable("github_links", table =>
+            {
+                table.HasCheckConstraint("ck_github_links_repository_id", "repository_id > 0");
+                table.HasCheckConstraint("ck_github_links_repository", "char_length(repository) BETWEEN 3 AND 140");
+                table.HasCheckConstraint("ck_github_links_branch", "octet_length(branch) BETWEEN 1 AND 255");
+                table.HasCheckConstraint("ck_github_links_folder", "octet_length(folder) <= 1024");
+            });
+            entity.HasKey(l => l.FunctionId);
+            entity.Property(l => l.Repository).IsRequired();
+            entity.Property(l => l.Branch).IsRequired();
+            entity.Property(l => l.Folder).IsRequired();
+            entity.HasOne<FunctionRecord>().WithOne().HasForeignKey<GitHubLinkRecord>(l => l.FunctionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(l => l.ProjectId).HasDatabaseName("ix_github_links_project_id");
+            entity.HasIndex(l => new { l.RepositoryId, l.Branch }).HasDatabaseName("ix_github_links_repository_id_branch");
+        });
     }
+}
+
+/// <summary>A <c>functions.github_links</c> row (spec 0066, AC-8): where one function deploys from.</summary>
+internal sealed class GitHubLinkRecord
+{
+    public FunctionId FunctionId { get; set; }
+
+    public ProjectId ProjectId { get; set; }
+
+    public long RepositoryId { get; set; }
+
+    public string Repository { get; set; } = "";
+
+    public string Branch { get; set; } = "";
+
+    public string Folder { get; set; } = "";
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>A <c>functions.functions</c> row.</summary>
@@ -273,6 +329,14 @@ internal sealed class BuildRecord
     public DateTimeOffset? FinishedAt { get; set; }
 
     public bool Deploy { get; set; }
+
+    public string? GitRepository { get; set; }
+
+    public string? GitBranch { get; set; }
+
+    public string? GitCommit { get; set; }
+
+    public DateTimeOffset? GitPushedAt { get; set; }
 }
 
 /// <summary>A <c>functions.build_logs</c> row.</summary>

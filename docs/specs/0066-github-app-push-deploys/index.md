@@ -1,7 +1,7 @@
 # 0066. GitHub App and push deploys: one GitHub App per instance made through the manifest flow, links from a repository branch and folder to a function, and signed push webhooks that build and deploy
 
 **Date**: 2026-12-12
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

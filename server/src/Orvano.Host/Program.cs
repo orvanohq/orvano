@@ -14,6 +14,7 @@ using Orvano.Modules.Database;
 using Orvano.Modules.Email;
 using Orvano.Modules.Functions;
 using Orvano.Modules.Functions.Commands;
+using Orvano.Modules.GitHub;
 using Orvano.Modules.Logs;
 using Orvano.Modules.Projects;
 using Orvano.Modules.Realtime;
@@ -101,6 +102,9 @@ builder.Services.AddErrors(ConsoleFilesEndpoints.NotBuilt);
 
 // The executor settings and client (spec 0053).
 builder.Services.AddFunctionsModule();
+
+// The GitHub App, its webhook and the source fetch (spec 0066). After Functions, whose push target it routes to.
+builder.Services.AddGitHubModule();
 builder.Services.AddConsoleFilesOptions();
 
 if (contract.Options is not null)
@@ -135,6 +139,7 @@ v1.MapRealtimeEndpoints();
 v1.MapWebhooksEndpoints();
 v1.MapLogsEndpoints();
 v1.MapFunctionsEndpoints(app);
+v1.MapGitHubEndpoints(app);
 
 if (contract.Options is { } export)
 {

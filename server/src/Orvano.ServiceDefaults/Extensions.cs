@@ -26,8 +26,11 @@ public static class Extensions
     /// </summary>
     public static readonly HttpRequestOptionsKey<bool> UntracedRequest = new("Orvano.Untraced");
 
+    /// <summary>Request paths that record no span: their query carries a single use secret (spec 0066, AC-3).</summary>
+    public static IReadOnlyList<string> UntracedPaths { get; } = ["/github/app/callback"];
+
     public static IReadOnlyList<string> OrvanoMeters { get; } =
-        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email", "Orvano.Database", "Orvano.Permissions", "Orvano.Ai", "Orvano.Storage", "Orvano.Realtime", "Orvano.Executor", "Orvano.Functions", "Orvano.Webhooks", "Orvano.Logs"];
+        ["Orvano.Api", "Orvano.Pipeline", "Orvano.Secrets", "Orvano.Auth", "Orvano.Projects", "Orvano.Audit", "Orvano.Email", "Orvano.Database", "Orvano.Permissions", "Orvano.Ai", "Orvano.Storage", "Orvano.Realtime", "Orvano.Executor", "Orvano.Functions", "Orvano.Webhooks", "Orvano.Logs", "Orvano.GitHub"];
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -80,9 +83,11 @@ public static class Extensions
             {
                 tracing.AddSource(builder.Environment.ApplicationName)
                     .AddAspNetCoreInstrumentation(options =>
-                        // Keep health probes out of traces.
+                        // Keep health probes out of traces, and the GitHub App callback (spec 0066, AC-3), whose query holds
+                        // the manifest code and the state.
                         options.Filter = context =>
-                            !HealthPaths.Any(path => context.Request.Path.StartsWithSegments(path)))
+                            !HealthPaths.Any(path => context.Request.Path.StartsWithSegments(path))
+                            && !UntracedPaths.Any(path => context.Request.Path.StartsWithSegments(path)))
                     // Spec 0018: a request marked untraced (the breached password check's range query, whose path
                     // holds 5 characters of a password's hash) records no span.
                     .AddHttpClientInstrumentation(options =>

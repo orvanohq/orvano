@@ -247,6 +247,50 @@ public sealed class TenantLogEntry
         };
     }
 
+    /// <summary>
+    /// One push outcome for a linked function (spec 0066, AC-18): service <c>functions</c>, the function, and the fields
+    /// <c>repository</c>, <c>branch</c>, <c>commit</c>, <c>outcome</c> and <c>reason</c>; level <c>error</c> for a failed
+    /// build, <c>info</c> otherwise. Every value is a name GitHub or Orvano gave, never a token or URL.
+    /// </summary>
+    public static TenantLogEntry PushDeploy(ProjectId projectId, FunctionId functionId, DateTimeOffset at, string repository, string branch, string commit,
+        string outcome, string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(branch);
+        ArgumentNullException.ThrowIfNull(commit);
+        ArgumentNullException.ThrowIfNull(outcome);
+        var shortCommit = commit.Length > 12 ? commit[..12] : commit;
+        var message = reason is null
+            ? $"push of {shortCommit} to {branch} of {repository}: {outcome}"
+            : $"push of {shortCommit} to {branch} of {repository}: {outcome} ({reason})";
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("repository", repository);
+            json.WriteString("branch", branch);
+            json.WriteString("commit", commit);
+            json.WriteString("outcome", outcome);
+            if (reason is null)
+            {
+                json.WriteNull("reason");
+            }
+            else
+            {
+                json.WriteString("reason", reason);
+            }
+
+            json.WriteEndObject();
+        }
+
+        return new TenantLogEntry(projectId, at, TenantLogService.Functions, outcome == "failed" ? TenantLogLevel.Error : TenantLogLevel.Info, message)
+        {
+            FunctionId = functionId,
+            Outcome = Clean(outcome, 32),
+            FieldsJson = CleanFields(Encoding.UTF8.GetString(buffer.ToArray())),
+        };
+    }
+
     /// <summary>A notice of what a project lost in a window (AC-9): service <c>logs</c>, level <c>warn</c>.</summary>
     public static TenantLogEntry DropNotice(ProjectId projectId, DateTimeOffset at, TenantLogDrops drops, int apiLimit, int guestLimit, int functionsLimit,
         int dayLimit)

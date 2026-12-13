@@ -20,6 +20,21 @@ internal sealed record FireEvent(ProjectId ProjectId, Guid FiringId);
 /// <summary>The payload of <c>functions.fire_cron</c> (spec 0064, AC-9): the trigger alone; the project comes with the job.</summary>
 internal sealed record FireCron(TriggerId TriggerId);
 
+/// <summary>
+/// The payload of <c>functions.deploy_push</c> (spec 0066, AC-7, AC-9): one push for one linked function. Never a token.
+/// The project comes with the job too.
+/// </summary>
+internal sealed record DeployPush(
+    ProjectId ProjectId,
+    FunctionId FunctionId,
+    Guid DeliveryId,
+    long InstallationId,
+    long RepositoryId,
+    string Repository,
+    string Branch,
+    string Commit,
+    DateTimeOffset ReceivedAt);
+
 /// <summary>The module's job kinds (spec 0055, AC-7 and AC-13).</summary>
 internal static class FunctionsJobs
 {
@@ -74,6 +89,20 @@ internal static class FunctionsJobs
     public static readonly JobDefinition<FireEvent> FireEvent = new("functions.fire_event", FunctionsJsonContext.Default.FireEvent, FireOptions());
 
     public static readonly JobDefinition<FireCron> FireCron = new("functions.fire_cron", FunctionsJsonContext.Default.FireCron, FireOptions());
+
+    /// <summary>
+    /// <c>functions.deploy_push</c> (spec 0066, AC-9): 2 at once per process, 20 attempts, the first retry after 30 seconds,
+    /// doubling to at most 10 minutes apart, 15 minutes a try.
+    /// </summary>
+    public static readonly JobDefinition<DeployPush> DeployPush = new("functions.deploy_push", FunctionsJsonContext.Default.DeployPush, new JobOptions
+    {
+        MaxConcurrency = 2,
+        MaxAttempts = 20,
+        Timeout = TimeSpan.FromMinutes(15),
+        FirstRetryDelay = TimeSpan.FromSeconds(30),
+        BackoffFactor = 2,
+        MaxRetryDelay = TimeSpan.FromMinutes(10),
+    });
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
@@ -83,4 +112,5 @@ internal static class FunctionsJobs
 [JsonSerializable(typeof(NoPayload))]
 [JsonSerializable(typeof(FireEvent))]
 [JsonSerializable(typeof(FireCron))]
+[JsonSerializable(typeof(DeployPush))]
 internal sealed partial class FunctionsJsonContext : JsonSerializerContext;

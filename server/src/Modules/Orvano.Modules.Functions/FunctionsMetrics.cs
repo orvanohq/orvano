@@ -17,6 +17,7 @@ internal sealed class FunctionsMetrics
     private readonly Counter<long> _calls;
     private readonly Counter<long> _recordFailed;
     private readonly Counter<long> _keysRejected;
+    private readonly Counter<long> _pushDeploys;
     private readonly Counter<long> _triggerFirings;
     private readonly Histogram<double> _prepare;
 
@@ -36,9 +37,14 @@ internal sealed class FunctionsMetrics
         _triggerFirings = meter.CreateCounter<long>("orvano.functions.trigger_firings",
             description: "Trigger firings, by kind (event or cron) and result: queued, dropped, skipped, depth_exceeded, retried or called (spec 0064).");
         _keysRejected = meter.CreateCounter<long>("orvano.functions.call_keys.rejected", description: "Function keys refused, by reason (invalid or expired).");
+        _pushDeploys = meter.CreateCounter<long>("orvano.functions.push_deploys",
+            description: "Push outcomes for linked functions, by outcome: queued, skipped, superseded, link_changed, duplicate_commit, failed (spec 0066).");
         _prepare = meter.CreateHistogram<double>("orvano.functions.invocation.prepare.duration", unit: "ms",
             description: "How long reading a function, its deployment and its secrets, and opening them, took before a call.");
     }
+
+    /// <summary>A push outcome for one link (spec 0066, AC-18).</summary>
+    public void PushDeploy(string outcome) => _pushDeploys.Add(1, new TagList { { "outcome", outcome } });
 
     /// <summary>An invocation the executor answered (spec 0060, AC-16).</summary>
     public void Invoked(string outcome, long durationMs)
