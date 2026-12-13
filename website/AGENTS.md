@@ -102,6 +102,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0064 Event and cron triggers](../docs/specs/0064-event-cron-triggers/index.md): the `/docs/functions/triggers/` page and `samples/typescript/function-trigger-handler.ts`
 - [0061 Approval queue](../docs/specs/0061-approval-queue/index.md): the `/docs/start/approvals/` page and `samples/typescript/approvals.ts` (an agent polling its approval with `fetch`)
 - [0063 OAuth sign in for agents](../docs/specs/0063-oauth-sign-in-for-agents/index.md): the `/docs/start/mcp-oauth/` page and `samples/typescript/mcp-oauth.ts` (discovery, registration and PKCE by hand with `fetch`, then the MCP SDK client)
+- [0067 MCP full tool set](../docs/specs/0067-mcp-full-tool-set/index.md): the grouped tool tables on `/docs/start/mcp/`, the delete kinds on `/docs/start/approvals/` and `samples/typescript/mcp-explain-error.ts`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

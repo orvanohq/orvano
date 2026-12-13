@@ -74,20 +74,20 @@ Spec [0061](../specs/0061-approval-queue/index.md). Today only migrations reach 
 - [x] Verify it: `/check verify approval queue`
 - [x] Test it: `/test approval queue`
 
-### 76. MCP full tool set · in-progress · Beta
+### 76. MCP full tool set · done · Beta
 The rest of the roughly 20 task level tools.
 **Done when:** the tools for auth, storage, functions, webhooks, email and ops (including `explain_error` and `get_logs`) join the v0 set; all are generated from the contract with descriptions written for models; each mutating tool supports dry run. The two site tools arrive with M8.
 **From spec 0060:** `function_deployment.delete`, `function_build.delete` and `secret.delete` have no agent mark today; give agents reach to them only as new `IApprovalTarget` kinds (spec 0061), never as a direct delete. `set_secret` is an agent tool marked destructive (it replaces a value) and does not wait for approval; decide here whether it should.
 **From spec 0065:** `log.list` carries no agent mark yet; `get_logs` adds `.AllowsAgents(<scope>)` (pick the scope here) and the MCP tool over it, and `explain_error` looks a request up with `log.list?request_id=` (its `api` entry's `error_code`, then the function lines with the same `request_id`).
 Spec [0067](../specs/0067-mcp-full-tool-set/index.md). Decided: a `logs.read` scope; `explain_error` is the operation `log.explain`; agents delete buckets and functions only as the approval kinds `bucket_delete` and `function_delete`; deployment, build and secret deletes stay with people and `set_secret` does not wait; `create_webhook` withholds the secret from agents.
 - [x] Design it (spec): `/architect mcp full tool set`
-- [ ] Build it: `/develop mcp full tool set`
-  - [ ] The thread: `logs.read`, `get_logs`, `log.explain` and `explain_error` through a real MCP client (AC-1 to AC-3)
-  - [ ] Auth, email and webhooks: the marks, the sign in methods admin rule, the test send to the issuer, the withheld secret and its lint (AC-4 to AC-9)
-  - [ ] Delete kinds: `request_delete` for buckets and functions, the targets, the recheck rule (AC-10 to AC-14)
-  - [ ] Every tool and the surfaces: descriptions, the matrix and scan tests, contract and SDKs, console, docs and sample (AC-15 to AC-17)
-- [ ] Verify it: `/check verify mcp full tool set`
-- [ ] Test it: `/test mcp full tool set`
+- [x] Build it: `/develop mcp full tool set`
+  - [x] The thread: `logs.read`, `get_logs`, `log.explain` and `explain_error` through a real MCP client (AC-1 to AC-3)
+  - [x] Auth, email and webhooks: the marks, the sign in methods admin rule, the test send to the issuer, the withheld secret and its lint (AC-4 to AC-9)
+  - [x] Delete kinds: `request_delete` for buckets and functions, the targets, the recheck rule (AC-10 to AC-14)
+  - [x] Every tool and the surfaces: descriptions, the matrix and scan tests, contract and SDKs, console, docs and sample (AC-15 to AC-17)
+- [x] Verify it: `/check verify mcp full tool set`
+- [x] Test it: `/test mcp full tool set`
 
 ### 77. MCP resources & prompts · needs a decision
 Context an agent can read, and ready made prompts for common jobs.
