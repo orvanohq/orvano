@@ -372,6 +372,22 @@ public sealed class ApiStartupTests
             ["realtime.token_expired"] = 401,
             ["realtime.too_slow"] = 429,
             ["realtime.upgrade_required"] = 426,
+
+            // Spec 0066
+            ["function_github_link.not_found"] = 404,
+            ["github.app_exists"] = 409,
+            ["github.app_not_configured"] = 409,
+            ["github.branch_not_found"] = 422,
+            ["github.delivery_failed"] = 500,
+            ["github.delivery_invalid"] = 400,
+            ["github.delivery_too_large"] = 413,
+            ["github.installation_not_found"] = 404,
+            ["github.public_url_unreachable"] = 409,
+            ["github.rate_limited"] = 429,
+            ["github.repository_not_found"] = 422,
+            ["github.signature_invalid"] = 401,
+            ["github.too_many_requests"] = 429,
+            ["github.unavailable"] = 502,
         };
 
         Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal), catalog.All.Select(d => new KeyValuePair<string, int>(d.Code, d.Status)));
