@@ -71,23 +71,36 @@ Spec [0064](../specs/0064-event-cron-triggers/index.md)
 - [x] Verify it: `/check verify event & cron triggers` (the live stack steps run in the smoke test on the pull request; see verify.md)
 - [x] Test it: `/test event & cron triggers` (Beta: only the project's own events, the scoped key, loops bounded, cron validated and capped, every run recorded, no secret in a log, event or audit diff)
 
-### 60. GitHub App & push deploys · needs a decision
+### 60. GitHub App & push deploys · in-progress · Beta
 Deploy on push, through a GitHub App that belongs to this instance. Sites reuse it in M8.
 **Done when:** the console wizard creates a GitHub App for this instance through the app manifest flow; a repo, branch and folder can be linked to a function; a push builds and deploys it; an instance GitHub cannot reach is pointed at CLI deploys from CI instead.
 **From spec 0060:** a push uploads its build with `deploy=true`, so it deploys on success like `orvano functions deploy`.
-- [ ] Design it (spec): `/architect github app & push deploys`
+Spec [0066](../specs/0066-github-app-push-deploys/index.md)
+- [x] Design it (spec): `/architect github app & push deploys`
+- [ ] Build it: `/develop github app & push deploys`
+  - [ ] Tracer bullet: the GitHub module and schema, the Contracts interfaces, the Functions schema change, the GitHub stub, `GitHubClient` on the guard, manifest start and callback, link set, the signed webhook, `FunctionPushTarget` and `functions.deploy_push` with `SourcePackage`'s GitHub mode, one test from manifest to a deployed build (AC-1 to AC-3, AC-6 to AC-9, AC-11)
+  - [ ] Webhook and deploy job in full: every refusal, rate limits, stale and duplicate, path filters, order and races, failed builds by reason, retries, hostile archives, token revocation, metrics and tenant log entries (AC-6, AC-7, AC-9, AC-11, AC-18)
+  - [ ] App and links APIs in full: get, delete, installations, repositories, deliveries, the public URL check, link get and delete, deploy now, events and audit, cleanup and the trim (AC-4, AC-5, AC-8, AC-10, AC-12, AC-13, AC-17)
+  - [ ] Surfaces and close: marks, MCP tools, contract and SDKs, the CLI, the leak scan, the console section, docs and the smoke test (AC-14 to AC-16, AC-18 to AC-20)
+- [ ] Verify it: `/check verify github app & push deploys`
+- [ ] Test it: `/test github app & push deploys` (Beta: the App's private key, webhook secret and client secret sealed; the webhook signature and replay checks; installation tokens narrowed to one repository; every GitHub call through the outbound guard; no secret in a log, event, audit row, URL or build)
 
 ### 61. Functions console · needs a decision
 The console pages for running and watching functions.
 **Done when:** the console covers the function list, deployments, run history, logs, an invoke panel, triggers, secrets and the GitHub link.
 **From spec 0060:** the deployments list with activate and delete, the deploy upload with `deploy=true`, the limits form (timeout, memory, concurrency) and the secrets page (names only, set and unset).
 **From spec 0062:** run history and logs from `function_run.list` and `function_run.get`, the `invoke` rule editor, and an invoke panel (a member's call needs a `management` invoke, which 0062 left out).
+**From spec 0066:** the per function GitHub link page: pick an installation, repository, branch and folder from `github_installation.list` and `github_repository.list`, set and remove the link, deploy now, and show `last_build`.
 **From spec 0065:** a function's live log view reads the tenant stream with `log.list?function=<fnc_ id>` (service `functions`: its lines and run end entries); a run's own lines stay on `function_run.get`.
 - [ ] Design it (spec): `/architect functions console`
 
 ## Deferred
 - **Python and more runtimes**: beyond Node.js, Dart and .NET
 - **GitLab and Bitbucket deploys**: beyond GitHub
+- **GitHub Enterprise Server**: a configurable GitHub host for push deploys (from spec 0066)
+- **GitHub commit statuses**: report build results back to GitHub (from spec 0066)
+- **Rotate the GitHub webhook secret**: from the console (from spec 0066)
+- **One archive per push**: download a commit once for every link of a repository (from spec 0066)
 - **Long running jobs**: work past the 5 minute cap
 - **GPUs**: functions with graphics cards
 - **Workflows**: several steps chained with state
