@@ -1,0 +1,89 @@
+---
+title: Projects, keys and more
+description: Manage projects, platforms, API keys and every other setting from the orvano CLI with commands generated from the API, send bodies with --data, pass secrets from files, and print a project summary for an AI chat.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Every setting you can change in the console has an `orvano` command. Most of them are generated from the API contract, so a new API operation gets its command in the same release. The [command list](/docs/cli/commands/) shows each one with its arguments, flags and the API operation it calls. This page shows how they work, with projects, platforms and keys as examples.
+
+## How the commands are named
+
+A command is the area, then the verb: `orvano projects list`, `orvano platforms create`, `orvano keys roll <key_id>`, `orvano storage buckets update <bucket>`. Positional arguments are the IDs or names the API path takes. Commands that act in a project use the [linked project](/docs/cli/quickstart/#link-a-folder-to-a-project), or `--project`.
+
+```bash
+orvano projects list
+orvano projects create --name shop
+orvano projects overview
+orvano platforms list
+orvano keys list
+```
+
+Without `--json` a list prints a table with a header row, tab separated, and anything else prints one `field: value` line per field. With `--json` you get the server's answer unchanged. When a list has more pages, a notice on stderr gives the next `--cursor`; `--all` reads every page into one result, and `--limit` sets the page size (1 to 200).
+
+```bash
+orvano members list --all --json
+```
+
+## Send a body
+
+A command that changes something takes one flag per field of its body: `--name`, `--max-file-size 5242880`, `--public` or `--no-public`, and `--allowed-mime-types image/png` repeated for each value. A field that holds an object takes JSON inline, from a file with `@file.json`, or from standard input with `-`.
+
+For a bigger body, keep it in a file and pass it whole with `--data`. Flags you also pass replace those fields:
+
+<Sample file="cli/bucket.json" />
+
+```bash
+orvano storage buckets create --data @bucket.json
+orvano storage buckets create --data @bucket.json --name covers
+```
+
+`--data -` reads the body from standard input, so you can pipe it from another tool.
+
+## Secrets come from files
+
+A field that holds a secret, such as an SMTP password or an OAuth client secret, has no flag of its own and is refused in inline `--data`, so it never lands in your shell history or the process list. Pass it with its `-file` flag instead: a path, or `-` for standard input. One trailing newline is dropped.
+
+```bash
+orvano email smtp update --host smtp.example.com --port 587 --username orvano --password-file ./smtp-password
+orvano auth providers update google --client-id 1234.apps.googleusercontent.com --client-secret-file - < google-secret.txt
+```
+
+A JSON file given with `--data @file.json` may hold secret fields too; set one to `null` inline to clear it.
+
+## Keys shown once
+
+A few answers hold a secret you can see only once: `keys create` and `keys roll` (the new key), `webhooks create` and `webhooks rotate-secret` (the signing secret). In text mode the CLI warns on stderr before it prints the answer. Copy the value into your secret store straight away; the server never shows it again.
+
+```bash
+orvano keys create --name ci --scopes database.read --scopes storage.read
+orvano keys roll key_01jf0000000000000000000000 --grace-period-seconds 3600 --yes
+```
+
+With `--json` the answer is printed as it is and no warning is written, so a script can read it. An agent token never gets the value: the server answers `null` in its place.
+
+## Confirm a delete
+
+Every delete, and a few changes you cannot undo such as `keys roll` and `auth signing-keys rotate`, asks you to type the name or ID first. Without a terminal, or in CI, pass `--yes`; a missing `--yes` exits `8` with `cli.confirmation_required`. `--dry-run` asks nothing and changes nothing.
+
+```bash
+orvano platforms delete plt_01jf0000000000000000000000 --yes
+```
+
+## Deletes from an agent
+
+An [agent token](/docs/start/agent-tokens/) never deletes a bucket or a function itself. `orvano storage buckets delete <bucket>` and `orvano functions delete <name>` run with an agent token send the request to the [approval queue](/docs/start/approvals/) instead, with the reason you give in `--reason`, and exit `10` with `cli.approval_pending`. The error's `approval` field holds the approval's `id`, `status` and `expires_at`. A person approves it in the console, and then the delete runs.
+
+```bash
+orvano storage buckets delete old-uploads --reason "Replaced by the avatars bucket"
+```
+
+## A summary for your AI chat
+
+`orvano context` prints a Markdown summary of the project in use: its tables with their columns and rules, its buckets, its functions and the sign in methods that are on. Paste it into an AI chat so the model knows your schema.
+
+```bash
+orvano context > orvano-context.md
+```
+
+It holds structure and names only: no key, secret, token, webhook URL, row or user. A section your token may not read says so, and the command still succeeds. `--json` prints the same summary as JSON.

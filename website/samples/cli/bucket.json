@@ -1,0 +1,12 @@
+{
+  "name": "avatars",
+  "max_file_size": 5242880,
+  "allowed_mime_types": ["image/png", "image/jpeg", "image/webp"],
+  "public": false,
+  "rules": {
+    "read": ["owner"],
+    "create": ["users"],
+    "update": ["owner"],
+    "delete": ["owner"]
+  }
+}

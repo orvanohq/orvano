@@ -201,14 +201,15 @@ internal static partial class LogsCommand
 
     /// <summary>
     /// One entry as a text line: time, level, service and message; then method, route, status and duration for an API
-    /// request; then the request ID.
+    /// request whose message does not already start with its method and route; then the request ID.
     /// </summary>
     public static string Line(JsonObject entry)
     {
         var line = new StringBuilder();
         line.Append(Format(At(entry))).Append(' ').Append(Text(entry["level"]).ToUpperInvariant()).Append(' ').Append(Text(entry["service"])).Append(' ')
             .Append(Text(entry["message"]));
-        if (entry["method"] is JsonValue && entry["route"] is JsonValue)
+        if (entry["method"] is JsonValue && entry["route"] is JsonValue
+            && !Text(entry["message"]).StartsWith(Text(entry["method"]) + " " + Text(entry["route"]), StringComparison.Ordinal))
         {
             line.Append(' ').Append(Text(entry["method"])).Append(' ').Append(Text(entry["route"]));
             if (entry["status"] is JsonValue status)

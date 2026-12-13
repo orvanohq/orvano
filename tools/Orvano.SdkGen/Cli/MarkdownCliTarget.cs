@@ -84,7 +84,7 @@ internal static class MarkdownCliTarget
 
             if (field.Required)
             {
-                what = "Required. " + what;
+                what = what.Length > 0 ? "Required. " + what : "Required.";
             }
 
             rows.Add(new { Name = flag.Replace("|", "\\|", StringComparison.Ordinal), What = what.Length > 0 ? what : "-" });

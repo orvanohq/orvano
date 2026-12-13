@@ -32,14 +32,17 @@ public sealed class LogsTests : IDisposable
     public async Task One_page_newest_first_is_printed_oldest_first()
     {
         _cli.Api.On(HttpMethod.Get, "/v1/logs?order=desc&limit=100", 200, Page("c1",
-            Entry("log_2", "2026-12-08T12:00:02Z", extra: ""","method":"GET","route":"/v1/db/rows","status":200,"duration_ms":12"""),
+            Entry("log_2", "2026-12-08T12:00:02Z", "Called", extra: ""","method":"GET","route":"/v1/db/rows","status":200,"duration_ms":12"""),
             Entry("log_1", "2026-12-08T12:00:01.5Z", "Line\\nbreak")));
 
         var code = await _cli.RunAsync("logs");
         Assert.True(code == 0, _cli.Error);
         var lines = _cli.Out.TrimEnd().Split('\n');
         Assert.Equal("2026-12-08T12:00:01.500Z INFO api Line break req_log_1", lines[0]);
-        Assert.Equal("2026-12-08T12:00:02.000Z INFO api GET /v1/db/rows GET /v1/db/rows 200 12ms req_log_2", lines[1]);
+        Assert.Equal("2026-12-08T12:00:02.000Z INFO api Called GET /v1/db/rows 200 12ms req_log_2", lines[1]);
+
+        Assert.Equal("2026-12-08T12:00:03.000Z INFO api GET /v1/db/rows 200 in 12 ms req_log_3", LogsCommand.Line(System.Text.Json.Nodes.JsonNode.Parse(Entry("log_3", "2026-12-08T12:00:03Z", "GET /v1/db/rows 200 in 12 ms",
+            ""","method":"GET","route":"/v1/db/rows","status":200,"duration_ms":12"""))!.AsObject()));
 
         Assert.Equal(0, await _cli.RunAsync("logs", "--json"));
         Assert.Equal(["log_1", "log_2"], _cli.OutJson["data"]!.AsArray().Select(e => e!["id"]!.GetValue<string>()));

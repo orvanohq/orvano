@@ -359,7 +359,7 @@ orvano db sql
 
 | Argument or flag | What |
 | --- | --- |
-| `--sql <string>` | Required.  |
+| `--sql <string>` | Required. |
 | `--max-rows <integer>` | - |
 
 Calls `sql_query.run` (`POST /v1/db/sql`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
@@ -641,7 +641,7 @@ orvano email smtp test
 
 | Argument or flag | What |
 | --- | --- |
-| `--to <string>` | Required.  |
+| `--to <string>` | Required. |
 
 Calls `smtp_settings.test` (`POST /v1/email/smtp/test`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -675,11 +675,11 @@ orvano email templates create
 
 | Argument or flag | What |
 | --- | --- |
-| `--key <string>` | Required.  |
-| `--name <string>` | Required.  |
+| `--key <string>` | Required. |
+| `--name <string>` | Required. |
 | `--description <string>` | - |
-| `--subject <string>` | Required.  |
-| `--text <string>` | Required.  |
+| `--subject <string>` | Required. |
+| `--text <string>` | Required. |
 | `--html <string>` | - |
 
 Calls `email_template.create` (`POST /v1/email/templates`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
@@ -766,8 +766,8 @@ orvano email topics create
 
 | Argument or flag | What |
 | --- | --- |
-| `--key <string>` | Required.  |
-| `--name <string>` | Required.  |
+| `--key <string>` | Required. |
+| `--name <string>` | Required. |
 | `--description <string>` | - |
 | `--self-service`, `--no-self-service` | - |
 
@@ -901,7 +901,7 @@ orvano functions deployments create <function>
 | Argument or flag | What |
 | --- | --- |
 | `<function>` | The function. |
-| `--build <string>` | Required.  |
+| `--build <string>` | Required. |
 | `--activate`, `--no-activate` | - |
 
 Calls `function_deployment.create` (`POST /v1/functions/{function}/deployments`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
@@ -1049,8 +1049,8 @@ orvano invitations create
 
 | Argument or flag | What |
 | --- | --- |
-| `--email <string>` | Required.  |
-| `--role <string>` | Required.  |
+| `--email <string>` | Required. |
+| `--role <string>` | Required. |
 | `--send-email`, `--no-send-email` | - |
 
 Calls `invitation.create` (`POST /v1/invitations`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing. Shows a secret once.
@@ -1105,7 +1105,7 @@ orvano keys create
 
 | Argument or flag | What |
 | --- | --- |
-| `--name <string>` | Required.  |
+| `--name <string>` | Required. |
 | `--scopes <value>`, repeatable | Required. One of `auth.read`, `auth.write`, `auth.forward_client_ip`, `database.read`, `database.write`, `email.read`, `email.write`, `functions.read`, `functions.write`, `logs.read`, `realtime.read`, `realtime.write`, `sites.read`, `sites.write`, `storage.read`, `storage.write`, `webhooks.read`, `webhooks.write`. |
 | `--expires-at <string>` | - |
 
@@ -1252,9 +1252,9 @@ orvano platforms create
 
 | Argument or flag | What |
 | --- | --- |
-| `--type <string>` | Required.  |
-| `--name <string>` | Required.  |
-| `--identifier <string>` | Required.  |
+| `--type <string>` | Required. |
+| `--name <string>` | Required. |
+| `--identifier <string>` | Required. |
 
 Calls `platform.create` (`POST /v1/platforms`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1324,7 +1324,7 @@ orvano projects create
 
 | Argument or flag | What |
 | --- | --- |
-| `--name <string>` | Required.  |
+| `--name <string>` | Required. |
 
 Calls `project.create` (`POST /v1/projects`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
@@ -1456,7 +1456,7 @@ orvano storage buckets create
 
 | Argument or flag | What |
 | --- | --- |
-| `--name <string>` | Required.  |
+| `--name <string>` | Required. |
 | `--max-file-size <integer>` | - |
 | `--allowed-mime-types <value>`, repeatable | - |
 | `--public`, `--no-public` | - |
@@ -1703,8 +1703,8 @@ orvano webhooks create
 
 | Argument or flag | What |
 | --- | --- |
-| `--endpoint-url <string>` | Required.  |
-| `--events <value>`, repeatable | Required.  |
+| `--endpoint-url <string>` | Required. |
+| `--events <value>`, repeatable | Required. |
 | `--description <string>` | - |
 | `--enabled`, `--no-enabled` | - |
 
@@ -1774,7 +1774,7 @@ orvano webhooks recover <webhook_id>
 | Argument or flag | What |
 | --- | --- |
 | `<webhook_id>` | The webhook id. |
-| `--since <string>` | Required.  |
+| `--since <string>` | Required. |
 | `--until <string>` | - |
 
 Calls `webhook.recover` (`POST /v1/webhooks/{webhook_id}/recover`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
