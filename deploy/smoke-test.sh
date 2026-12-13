@@ -482,12 +482,26 @@ mcp_token="$(jq -r .token "$WORK/api.body")"
   && "$(jq -r .result.serverInfo.name "$WORK/mcp.json")" == orvano ]] \
   || fail "MCP initialize did not answer the orvano server: $(cat "$WORK/api.body")"
 [[ "$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" == 200 \
-  && "$(jq -r '[.result.tools[].name] | sort | join(",")' "$WORK/mcp.json")" == describe_schema,generate_types,get_project_overview,list_pending_approvals,query_rows ]] \
-  || fail "MCP tools/list is not the five read tools: $(cat "$WORK/api.body")"
+  && "$(jq -r '[.result.tools[].name] | sort | join(",")' "$WORK/mcp.json")" == describe_schema,generate_types,get_doc,get_project_overview,list_pending_approvals,query_rows,search_docs ]] \
+  || fail "MCP tools/list is not the seven read tools: $(cat "$WORK/api.body")"
 [[ "$(mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_project_overview","arguments":{}}}')" == 200 \
   && "$(jq -r '.result.isError' "$WORK/mcp.json")" == false \
   && "$(jq -r '.result.structuredContent.project.id' "$WORK/mcp.json")" == "$project_id" ]] \
   || fail "the MCP get_project_overview call did not answer the project: $(cat "$WORK/api.body")"
+# Spec 0069: the resources and prompts, and the docs the image built into the server.
+[[ "$(mcp '{"jsonrpc":"2.0","id":10,"method":"resources/read","params":{"uri":"orvano://events"}}')" == 200 \
+  && "$(jq -r '.result.contents[0].text | fromjson | [.events[].type] | index("db.row.created") != null' "$WORK/mcp.json")" == true ]] \
+  || fail "the MCP orvano://events read did not list db.row.created: $(cat "$WORK/api.body")"
+[[ "$(mcp '{"jsonrpc":"2.0","id":11,"method":"resources/read","params":{"uri":"orvano://docs/start/mcp"}}')" == 200 \
+  && "$(jq -r '.result.contents[0].text | startswith("# MCP server")' "$WORK/mcp.json")" == true ]] \
+  || fail "the MCP docs page read did not answer the page: $(cat "$WORK/api.body")"
+[[ "$(mcp '{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"search_docs","arguments":{"q":"row level security permissions"}}}')" == 200 \
+  && "$(jq -r '.result.structuredContent.results[0].slug' "$WORK/mcp.json")" == database/permissions ]] \
+  || fail "search_docs did not find database/permissions first: $(cat "$WORK/api.body")"
+[[ "$(mcp '{"jsonrpc":"2.0","id":13,"method":"prompts/get","params":{"name":"debug_request","arguments":{"request_id":"req_01jf0000000000000000000000"}}}')" == 200 \
+  && "$(jq -r '.result.messages[0].content.text | contains("This token lacks logs.read")' "$WORK/mcp.json")" == true ]] \
+  || fail "the MCP debug_request prompt did not name the missing scope: $(cat "$WORK/api.body")"
+pass "MCP orvano://events, a docs page, search_docs and the debug_request prompt answer through Caddy"
 
 # Spec 0067, AC-3: a logs.read agent's failed tool call is explained by explain_error through Caddy. A request reaches
 # the logs a second or two after it ends, so poll for up to 10 seconds.

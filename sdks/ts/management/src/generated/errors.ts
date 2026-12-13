@@ -171,6 +171,8 @@ export type OrvanoErrorCode =
   | "db.table_not_found"
   /** A row already holds this value */
   | "db.unique_violation"
+  /** Docs page not found */
+  | "docs.page_not_found"
   /** Invalid dry run header */
   | "dry_run.invalid"
   /** Not a user of this project */

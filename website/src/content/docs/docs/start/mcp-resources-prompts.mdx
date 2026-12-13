@@ -1,0 +1,94 @@
+---
+title: MCP resources and prompts
+description: What a coding agent can read from your Orvano project without calling a tool, the docs it can search, and the ready made prompts for common jobs.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Besides its [tools](/docs/start/mcp/), Orvano's MCP server offers resources and prompts. A resource is something the agent reads for context: your project's setup, its tables, the events it can receive, and every page of these docs. A prompt is a ready made starting point for a common job, such as building an app or finding out why a request failed, which you pick in your editor.
+
+Everything here reads as the [agent token](/docs/start/agent-tokens/), through the same checks as the API: the token's scopes, its issuer's role right now and its one project. Nothing here changes anything, and no secret value ever reaches a resource or a prompt.
+
+## The resources
+
+| Resource                  | Needs           | What it holds                                                                                                             |
+| ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `orvano://project/config` | any             | The project's setup in one JSON document: sign in methods, table names, buckets, functions, secret names, webhooks, email |
+| `orvano://schema`         | `database.read` | Every table with its columns, types, indexes and permission rules, as `describe_schema` answers                           |
+| `orvano://events`         | any             | Every event your app can receive over realtime, webhooks or function triggers, with its payload                           |
+| `orvano://docs/{slug}`    | any             | One docs page as plain Markdown, for this server's version, such as `orvano://docs/database/permissions`                  |
+
+The resource list shows `orvano://schema` only when the token holds `database.read`, then one entry per docs page.
+
+### The project config
+
+Each part of the config is its own key: `project`, `auth`, `database`, `storage`, `functions`, `secrets`, `realtime`, `webhooks`, `topics` and `templates`. A part the token may not read is left out and listed under `omitted` with the scope it needs:
+
+```json
+{
+  "format": "orvano.config/preview",
+  "project": {
+    "id": "prj_01jf0000000000000000000000",
+    "name": "Recipes",
+    "created_at": "2026-12-01T09:30:00Z"
+  },
+  "database": {
+    "version": 4,
+    "tables": ["recipes", "photos"],
+    "details": "orvano://schema"
+  },
+  "omitted": [
+    {
+      "section": "webhooks",
+      "code": "auth.scope_required",
+      "scope": "webhooks.read"
+    }
+  ]
+}
+```
+
+- `secrets` lists names only, never values.
+- A webhook's URL shows only its origin: `https://hooks.example.com/…`.
+- A list shows its first 100 entries and carries `truncated: true` when there are more.
+- When the whole document would pass 256 KiB, parts leave from the end and are listed under `omitted` with `too_large`.
+
+## Search the docs
+
+Two tools work with the docs. Every token sees them, and neither needs a scope:
+
+- `search_docs` takes `q`, a few words such as "upload a large file" or an error code, and answers up to `limit` pages (default 5, at most 10), best first. Each hit names the best matching section, a snippet and the page's `uri`.
+- `get_doc` takes a `slug`, such as `start/mcp`, and answers the whole page as Markdown.
+
+The pages are built into the server, so an agent reads the docs for exactly the version it talks to, even on a server with no internet access. The same answers are at `GET /v1/docs`, `GET /v1/docs/page?slug=` and `GET /v1/docs/search?q=` for a console member.
+
+## The prompts
+
+| Prompt          | Arguments                                                     | What it walks the agent through                                          |
+| --------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `scaffold_app`  | `framework` (`next`, `flutter`, `typescript`, `dart`), `idea` | Read the project, design and apply tables, open their rules, add the SDK |
+| `add_auth`      | `framework`, `methods` (both optional)                        | Turn on sign in methods, add sign up and sign in screens, test a user    |
+| `design_schema` | `idea`                                                        | Plan tables for an idea, apply them and set their permission rules       |
+| `debug_request` | `request_id` (a `req_` ID from an error), `notes`             | Explain a failed request from the logs, find the cause and fix it        |
+
+A prompt is fixed text with your arguments filled in. It reads nothing from your project: it names the tools and resources the agent should use, and each of those is checked when the agent calls it. When the token lacks a scope the steps need, the prompt ends with a line that says which, so the agent can ask you for a token that holds it.
+
+In Claude Code, prompts show up as slash commands, such as `/mcp__orvano__design_schema`.
+
+## Try it from code
+
+This sample reads the config, searches the docs, reads the best page and gets a prompt, with the official TypeScript MCP client:
+
+<Sample file="typescript/mcp-resources-prompts.ts" />
+
+## When a read is refused
+
+A resource read that fails answers a JSON-RPC error, never an empty result:
+
+| Code     | When                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------ |
+| `-32002` | The URI is not a resource of this server, or no docs page has that slug                          |
+| `-32600` | The API refused the read; the message holds its code, detail, hint and request ID                |
+| `-32602` | A prompt name or argument is wrong; the message names the argument and the rule, never the value |
+| `-32603` | Something went wrong on the server                                                               |
+
+`GET /v1/docs/page` answers `404` `docs.page_not_found` for a slug no page has; call `search_docs` to find the page.

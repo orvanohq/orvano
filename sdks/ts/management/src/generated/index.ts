@@ -15,6 +15,7 @@ import { BucketFileService } from "./services/bucket-file.ts";
 import { BucketUploadService } from "./services/bucket-upload.ts";
 import { BucketService } from "./services/bucket.ts";
 import { CliLoginService } from "./services/cli-login.ts";
+import { DocService } from "./services/doc.ts";
 import { EmailMessageService } from "./services/email-message.ts";
 import { EmailSendService } from "./services/email-send.ts";
 import { EmailTemplateService } from "./services/email-template.ts";
@@ -67,6 +68,7 @@ export * from "./services/bucket-file.ts";
 export * from "./services/bucket-upload.ts";
 export * from "./services/bucket.ts";
 export * from "./services/cli-login.ts";
+export * from "./services/doc.ts";
 export * from "./services/email-message.ts";
 export * from "./services/email-send.ts";
 export * from "./services/email-template.ts";
@@ -125,6 +127,7 @@ export type ManagementServices = {
   readonly sqlQuery: SqlQueryService;
   readonly table: TableService;
   readonly tableRow: TableRowService;
+  readonly doc: DocService;
   readonly accountEmail: AccountEmailService;
   readonly authTemplate: AuthTemplateService;
   readonly emailMessage: EmailMessageService;
@@ -181,6 +184,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     sqlQuery: new SqlQueryService(transport),
     table: new TableService(transport),
     tableRow: new TableRowService(transport),
+    doc: new DocService(transport),
     accountEmail: new AccountEmailService(transport),
     authTemplate: new AuthTemplateService(transport),
     emailMessage: new EmailMessageService(transport),

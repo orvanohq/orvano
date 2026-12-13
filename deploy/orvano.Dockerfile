@@ -52,6 +52,10 @@ COPY server/src/Orvano.Host/Orvano.Host.csproj server/src/Orvano.Host/
 RUN dotnet restore server/src/Orvano.Host/Orvano.Host.csproj -a $TARGETARCH
 
 COPY server/src ./server/src
+# The Ai module builds the docs pages, their samples and the function starters into the server (spec 0069).
+COPY website/src/content/docs ./website/src/content/docs
+COPY website/samples ./website/samples
+COPY runtimes ./runtimes
 # An empty VERSION leaves <Version> from Directory.Build.props in force.
 RUN dotnet publish server/src/Orvano.Host/Orvano.Host.csproj -c Release -a $TARGETARCH --no-restore -o /app -p:UseAppHost=false ${VERSION:+-p:Version=$VERSION}
 # The file storage folder (spec 0041) and the function sources folder (spec 0055), made here because the final image
