@@ -132,6 +132,60 @@ public sealed class CliIntegrationTests : IDisposable
         (code, _, _) = await RunAsync("db", "rows", "get", "notes", first, "--json");
         Assert.Equal(5, code);
 
+        // A generated command makes a bucket, storage cp sends a file above 10 MiB over tus and reads it back, sign
+        // links it, rm deletes it, and logs and context see the work (spec 0070, AC-5, AC-15 to AC-20, AC-22).
+        var bucket = $"cli{suffix}";
+        (code, output, error) = await RunAsync("storage", "buckets", "create", "--name", bucket, "--max-file-size", "52428800", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal(bucket, Json(output)["name"]!.GetValue<string>());
+        var bytes = new byte[11 * 1024 * 1024 + 5];
+        new Random(70).NextBytes(bytes);
+        await File.WriteAllBytesAsync(Path.Combine(Work, "big.bin"), bytes, TestContext.Current.CancellationToken);
+        (code, output, error) = await RunAsync("storage", "cp", "big.bin", $"{bucket}:data/", "--json");
+        Assert.True(code == 0, error);
+        var file = Json(output)["files"]![0]!;
+        Assert.Equal("data/big.bin", file["name"]!.GetValue<string>());
+        Assert.Equal(bytes.Length, file["size"]!.GetValue<long>());
+        (code, output, error) = await RunAsync("storage", "ls", $"{bucket}:data/", "--json");
+        Assert.True(code == 0, error);
+        Assert.Contains(Json(output)["data"]!.AsArray(), e => e!["name"]?.GetValue<string>() == "big.bin");
+        Directory.CreateDirectory(Path.Combine(Work, "down"));
+        (code, _, error) = await RunAsync("storage", "cp", $"{bucket}:data/big.bin", "down", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(Work, "down", "big.bin"), TestContext.Current.CancellationToken));
+        Assert.Equal(["big.bin"], Directory.GetFiles(Path.Combine(Work, "down")).Select(Path.GetFileName));
+        (code, output, error) = await RunAsync("storage", "sign", $"{bucket}:data/big.bin", "--expires-in", "60", "--json");
+        Assert.True(code == 0, error);
+        using (var http = new HttpClient())
+        {
+            var signed = await http.GetByteArrayAsync(Json(output)["url"]!.GetValue<string>(), TestContext.Current.CancellationToken);
+            Assert.Equal(bytes.Length, signed.Length);
+        }
+
+        (code, _, error) = await RunAsync("storage", "rm", $"{bucket}:data/big.bin", "--json");
+        Assert.Equal(8, code);
+        Assert.Equal("cli.confirmation_required", Json(error)["error"]!["code"]!.GetValue<string>());
+        (code, output, error) = await RunAsync("storage", "rm", $"{bucket}:data/big.bin", "--yes", "--json");
+        Assert.True(code == 0, error);
+        Assert.Equal(file["id"]!.GetValue<string>(), Json(output)["deleted"]![0]!["id"]!.GetValue<string>());
+
+        (code, output, error) = await RunAsync("logs", "--service", "api", "--since", "10m", "--search", "uploads", "--limit", "200", "--json");
+        Assert.True(code == 0, error);
+        Assert.Contains(Json(output)["data"]!.AsArray(), e => e!["method"]?.GetValue<string>() == "PATCH");
+        (code, output, error) = await RunAsync("context", "--json");
+        Assert.True(code == 0, error);
+        Assert.Contains(Json(output)["buckets"]!.AsArray(), b => b!["name"]?.GetValue<string>() == bucket);
+        Assert.DoesNotContain(token, output, StringComparison.Ordinal);
+
+        // A secret field is refused inline and nothing is sent; the generated delete needs --yes (AC-6, AC-11).
+        (code, _, error) = await RunAsync("email", "smtp", "update", "--data", """{"password":"inline"}""", "--json");
+        Assert.Equal(6, code);
+        Assert.Equal("cli.input_invalid", Json(error)["error"]!["code"]!.GetValue<string>());
+        (code, _, _) = await RunAsync("storage", "buckets", "delete", bucket, "--json");
+        Assert.Equal(8, code);
+        (code, _, error) = await RunAsync("storage", "buckets", "delete", bucket, "--yes", "--json");
+        Assert.True(code == 0, error);
+
         // logout revokes, then whoami is signed out (AC-13).
         (code, output, error) = await RunAsync("logout", "--json");
         Assert.True(code == 0, error);
