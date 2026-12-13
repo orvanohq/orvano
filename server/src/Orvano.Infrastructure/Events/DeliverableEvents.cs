@@ -1,13 +1,13 @@
 using Orvano.Wire.Events;
 
-namespace Orvano.Modules.Webhooks.Delivery;
+namespace Orvano.Infrastructure.Events;
 
 /// <summary>
-/// The event types a webhook may receive, in the order <c>webhook_event_type.list</c> answers them (spec 0057,
-/// "Deliverable events"). Only events of these types that carry a project ever become messages. Adding a type is a
-/// spec change: its payload goes through the review table first.
+/// The event types a webhook or a function's event trigger may receive, in the order <c>webhook_event_type.list</c> answers
+/// them (spec 0057, "Deliverable events"; spec 0064 shares them). Only events of these types that carry a project ever leave
+/// the server this way. Adding a type is a spec change: its payload goes through the review table first.
 /// </summary>
-internal static class DeliverableEvents
+public static class DeliverableEvents
 {
     public static IReadOnlyList<EventDefinition> All { get; } =
     [

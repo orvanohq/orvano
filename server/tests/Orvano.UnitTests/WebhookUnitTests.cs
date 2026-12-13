@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Outbound;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Webhooks.Delivery;
@@ -261,7 +262,7 @@ public sealed class WebhookUnitTests
     [InlineData(new string[0], "Give 1 to 50")]
     public void A_pattern_list_is_checked(string[] patterns, string? problem)
     {
-        var set = EventPatternSet.Parse(patterns, out var found);
+        var set = EventPatternSet.Parse(patterns, 50, "webhook", out var found);
         if (problem is null)
         {
             Assert.NotNull(set);
@@ -277,10 +278,10 @@ public sealed class WebhookUnitTests
     [Fact]
     public void More_than_fifty_patterns_or_a_null_one_are_refused()
     {
-        Assert.Null(EventPatternSet.Parse([.. Enumerable.Range(0, 51).Select(i => $"db.t{i}.created")], out var tooMany));
+        Assert.Null(EventPatternSet.Parse([.. Enumerable.Range(0, 51).Select(i => $"db.t{i}.created")], 50, "webhook", out var tooMany));
         Assert.Contains("at most 50", tooMany, StringComparison.Ordinal);
-        Assert.NotNull(EventPatternSet.Parse([.. Enumerable.Range(0, 50).Select(i => $"db.t{i}.created")], out _));
-        Assert.Null(EventPatternSet.Parse(["user.created", null], out _));
+        Assert.NotNull(EventPatternSet.Parse([.. Enumerable.Range(0, 50).Select(i => $"db.t{i}.created")], 50, "webhook", out _));
+        Assert.Null(EventPatternSet.Parse(["user.created", null], 50, "webhook", out _));
     }
 
     [Fact]

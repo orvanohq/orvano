@@ -113,9 +113,10 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     project_id = table.Column<Guid>(type: "uuid", nullable: false),
                     function_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    deployment_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    deployment_id = table.Column<Guid>(type: "uuid", nullable: true),
                     parent_run_id = table.Column<Guid>(type: "uuid", nullable: true),
                     trigger = table.Column<string>(type: "text", nullable: false),
+                    trigger_id = table.Column<Guid>(type: "uuid", nullable: true),
                     caller_type = table.Column<string>(type: "text", nullable: false),
                     caller_id = table.Column<Guid>(type: "uuid", nullable: true),
                     method = table.Column<string>(type: "text", nullable: false),
@@ -133,15 +134,55 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_runs", x => x.id);
-                    table.CheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
-                    table.CheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account')");
+                    table.CheckConstraint("ck_runs_caller_id", "(caller_type IN ('guest', 'system')) = (caller_id IS NULL)");
+                    table.CheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account', 'system')");
                     table.CheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
-                    table.CheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
-                    table.CheckConstraint("ck_runs_outcome", "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled')");
+                    table.CheckConstraint("ck_runs_deployment_id", "deployment_id IS NOT NULL OR outcome IN ('not_deployed', 'depth_exceeded')");
+                    table.CheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 11");
+                    table.CheckConstraint("ck_runs_outcome", "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled', 'not_deployed', 'secrets_unavailable', 'depth_exceeded')");
+                    table.CheckConstraint("ck_runs_refusal", "outcome NOT IN ('not_deployed', 'secrets_unavailable', 'depth_exceeded') OR trigger IN ('event', 'cron')");
                     table.CheckConstraint("ck_runs_status", "(outcome = 'ok') = (status IS NOT NULL) AND (status IS NULL OR status BETWEEN 200 AND 599)");
-                    table.CheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call')");
+                    table.CheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call', 'event', 'cron')");
+                    table.CheckConstraint("ck_runs_trigger_id", "(trigger IN ('event', 'cron')) = (trigger_id IS NOT NULL)");
                     table.ForeignKey(
                         name: "fk_runs_functions_function_id",
+                        column: x => x.function_id,
+                        principalSchema: "functions",
+                        principalTable: "functions",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "triggers",
+                schema: "functions",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    function_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    kind = table.Column<string>(type: "text", nullable: false),
+                    events = table.Column<string[]>(type: "text[]", nullable: true),
+                    cron = table.Column<string>(type: "text", nullable: true),
+                    time_zone = table.Column<string>(type: "text", nullable: true),
+                    description = table.Column<string>(type: "text", nullable: true),
+                    enabled = table.Column<bool>(type: "boolean", nullable: false),
+                    armed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    dropped_firings = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
+                    last_dropped_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_triggers", x => x.id);
+                    table.CheckConstraint("ck_triggers_cron", "(kind = 'cron') = (cron IS NOT NULL) AND (kind = 'cron') = (time_zone IS NOT NULL)");
+                    table.CheckConstraint("ck_triggers_description", "description IS NULL OR char_length(description) <= 200");
+                    table.CheckConstraint("ck_triggers_dropped", "dropped_firings >= 0");
+                    table.CheckConstraint("ck_triggers_event", "(kind = 'event') = (events IS NOT NULL) AND (events IS NULL OR cardinality(events) BETWEEN 1 AND 20)");
+                    table.CheckConstraint("ck_triggers_kind", "kind IN ('event', 'cron')");
+                    table.ForeignKey(
+                        name: "fk_triggers_functions_function_id",
                         column: x => x.function_id,
                         principalSchema: "functions",
                         principalTable: "functions",
@@ -203,6 +244,34 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         column: x => x.function_id,
                         principalSchema: "functions",
                         principalTable: "functions",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "trigger_firings",
+                schema: "functions",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    trigger_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    event_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    event_type = table.Column<string>(type: "text", nullable: false),
+                    depth = table.Column<short>(type: "smallint", nullable: false),
+                    parent_run_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    body = table.Column<string>(type: "text", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_trigger_firings", x => x.id);
+                    table.CheckConstraint("ck_trigger_firings_depth", "depth BETWEEN 1 AND 10");
+                    table.ForeignKey(
+                        name: "fk_trigger_firings_triggers_trigger_id",
+                        column: x => x.trigger_id,
+                        principalSchema: "functions",
+                        principalTable: "triggers",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -294,14 +363,55 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 table: "runs",
                 column: "started_at");
 
-            // Spec 0055, spec 0060 and spec 0062: every table sits behind the project wall; their leading project_id indexes (the
-            // secrets key) serve it.
+            migrationBuilder.CreateIndex(
+                name: "ix_runs_trigger_id_started_at",
+                schema: "functions",
+                table: "runs",
+                columns: new[] { "trigger_id", "started_at", "id" },
+                descending: new[] { false, true, true },
+                filter: "trigger_id IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_trigger_firings_created_at",
+                schema: "functions",
+                table: "trigger_firings",
+                column: "created_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_trigger_firings_project_id",
+                schema: "functions",
+                table: "trigger_firings",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_trigger_firings_trigger_id_event_id",
+                schema: "functions",
+                table: "trigger_firings",
+                columns: new[] { "trigger_id", "event_id" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_triggers_function_id_created_at",
+                schema: "functions",
+                table: "triggers",
+                columns: new[] { "function_id", "created_at", "id" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_triggers_project_id_kind",
+                schema: "functions",
+                table: "triggers",
+                columns: new[] { "project_id", "kind" });
+
+            // Spec 0055, spec 0060, spec 0062 and spec 0064: every table sits behind the project wall; their leading project_id
+            // indexes (the secrets key) serve it.
             migrationBuilder.EnableProjectWall("functions", "functions");
             migrationBuilder.EnableProjectWall("functions", "builds");
             migrationBuilder.EnableProjectWall("functions", "build_logs");
             migrationBuilder.EnableProjectWall("functions", "deployments");
             migrationBuilder.EnableProjectWall("functions", "secrets");
             migrationBuilder.EnableProjectWall("functions", "runs");
+            migrationBuilder.EnableProjectWall("functions", "triggers");
+            migrationBuilder.EnableProjectWall("functions", "trigger_firings");
         }
 
         /// <inheritdoc />
@@ -324,7 +434,15 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 schema: "functions");
 
             migrationBuilder.DropTable(
+                name: "trigger_firings",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
                 name: "builds",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
+                name: "triggers",
                 schema: "functions");
 
             migrationBuilder.DropTable(

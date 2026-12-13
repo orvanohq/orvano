@@ -7,9 +7,11 @@ using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Infrastructure.Scheduling;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Persistence;
+using Orvano.Modules.Functions.Triggers;
 using Orvano.Wire;
 using Orvano.Wire.Events;
 using Orvano.Wire.Functions;
@@ -77,10 +79,11 @@ internal sealed class FunctionsProjectsConsumer(IJobQueue queue) : IEventConsume
 }
 
 /// <summary>
-/// <c>functions.forget_project</c> (spec 0055, AC-13): deletes a deleted project's functions, builds and logs, its source
+/// <c>functions.forget_project</c> (spec 0055, AC-13): deletes a deleted project's trigger schedules (spec 0064), functions, builds and logs, its source
 /// folder, and asks the executor to remove every container, image and network of the project.
 /// </summary>
-internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SourceFiles sources, IExecutorClient executor, ILogger<ForgetProjectJob> logger)
+internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SourceFiles sources, IExecutorClient executor, IScheduler scheduler,
+    ILogger<ForgetProjectJob> logger)
     : IJobHandler<FunctionsProjectRef>
 {
     public async Task HandleAsync(JobContext<FunctionsProjectRef> job, CancellationToken cancellationToken)
@@ -92,6 +95,10 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, Source
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
             await FunctionsSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
+
+            // Spec 0064, AC-17: the cron triggers' schedules first; the triggers and firings go with their functions.
+            await TriggerSchedules.DeleteAsync(scheduler, connection, transaction,
+                await TriggerStore.CronIdsAsync(connection, transaction, projectId, null, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             await using (var delete = FunctionsSql.Command("DELETE FROM functions.functions WHERE project_id = $1", connection, transaction, FunctionsSql.Uuid(projectId.Value)))
             {
                 functions = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);

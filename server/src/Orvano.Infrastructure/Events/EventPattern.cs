@@ -1,19 +1,15 @@
 using System.Text.RegularExpressions;
-using Orvano.Modules.Webhooks.Delivery;
 using Orvano.Wire.Events;
 
-namespace Orvano.Modules.Webhooks.Endpoints;
+namespace Orvano.Infrastructure.Events;
 
 /// <summary>
-/// One event pattern of a webhook (spec 0057, AC-8): <c>*</c>, or 2 or 3 dot separated parts, each <c>*</c> or
+/// One event pattern of a webhook or an event trigger (spec 0057, AC-8; spec 0064, AC-5): <c>*</c>, or 2 or 3 dot separated parts, each <c>*</c> or
 /// <c>[a-z0-9_-]{1,63}</c>. It matches an event whose type or topic has as many parts and equals it part by part, a
 /// <c>*</c> part matching any part.
 /// </summary>
-internal sealed partial class EventPattern
+public sealed partial class EventPattern
 {
-    /// <summary>The most patterns one webhook holds.</summary>
-    public const int MaxPerWebhook = 50;
-
     private readonly string[] _parts;
 
     private EventPattern(string text)
@@ -109,8 +105,8 @@ internal sealed partial class EventPattern
     private static partial Regex Part();
 }
 
-/// <summary>The patterns of one webhook, checked together (spec 0057, AC-8).</summary>
-internal sealed class EventPatternSet
+/// <summary>The patterns of one webhook or event trigger, checked together (spec 0057, AC-8; spec 0064, AC-5).</summary>
+public sealed class EventPatternSet
 {
     private readonly EventPattern[] _patterns;
 
@@ -119,19 +115,22 @@ internal sealed class EventPatternSet
     /// <summary>The patterns as sent, in order.</summary>
     public IReadOnlyList<string> Texts => [.. _patterns.Select(p => p.Text)];
 
-    /// <summary>Parses and checks the list, or answers the problem's detail naming the first bad pattern.</summary>
-    public static EventPatternSet? Parse(IReadOnlyList<string?>? texts, out string? problem)
+    /// <summary>
+    /// Parses and checks the list of at most <paramref name="max"/> patterns, or answers the problem's detail naming the first
+    /// bad pattern; <paramref name="holder"/> names what holds them (<c>webhook</c>, <c>trigger</c>).
+    /// </summary>
+    public static EventPatternSet? Parse(IReadOnlyList<string?>? texts, int max, string holder, out string? problem)
     {
         problem = null;
         if (texts is null || texts.Count == 0)
         {
-            problem = "Give 1 to 50 event patterns, such as db.posts.* or user.created.";
+            problem = $"Give 1 to {max} event patterns, such as db.posts.* or user.created.";
             return null;
         }
 
-        if (texts.Count > EventPattern.MaxPerWebhook)
+        if (texts.Count > max)
         {
-            problem = $"A webhook holds at most {EventPattern.MaxPerWebhook} event patterns; this list has {texts.Count}.";
+            problem = $"A {holder} holds at most {max} event patterns; this list has {texts.Count}.";
             return null;
         }
 
@@ -154,7 +153,7 @@ internal sealed class EventPatternSet
 
             if (!pattern.CanMatchSomething())
             {
-                problem = $"The pattern '{pattern.Text}' matches no event a webhook receives. List the types with GET /v1/webhooks/event_types.";
+                problem = $"The pattern '{pattern.Text}' matches no event a {holder} receives. List the types with GET /v1/webhooks/event_types.";
                 return null;
             }
 

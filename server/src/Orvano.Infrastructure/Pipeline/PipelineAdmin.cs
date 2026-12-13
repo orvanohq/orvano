@@ -35,7 +35,7 @@ internal sealed class PipelineAdmin(NpgsqlDataSource database, ConsumerRegistry 
         """;
 
     private const string ReadParked = """
-        SELECT position, event_id, type, resource, organization_id, project_id, actor_type, actor_id, payload::text, occurred_at, recorded_at
+        SELECT position, event_id, type, resource, organization_id, project_id, actor_type, actor_id, payload::text, occurred_at, recorded_at, call_run_id, call_depth
         FROM core.dead_events WHERE consumer = $1 AND event_id = $2 FOR UPDATE
         """;
 

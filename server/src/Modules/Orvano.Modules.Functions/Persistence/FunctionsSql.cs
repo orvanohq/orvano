@@ -32,6 +32,10 @@ internal static class FunctionsSql
     public static Task LockBuildsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken) =>
         LockAsync(connection, transaction, $"orvano.function_builds:{projectId}", cancellationToken);
 
+    /// <summary>The per project lock trigger creates take before they count (spec 0064, AC-3).</summary>
+    public static Task LockTriggersAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken) =>
+        LockAsync(connection, transaction, $"orvano.functions.triggers:{projectId}", cancellationToken);
+
     public static NpgsqlCommand Command(string sql, NpgsqlConnection connection, NpgsqlTransaction transaction, params NpgsqlParameter[] parameters)
     {
         var command = new NpgsqlCommand(sql, connection, transaction);

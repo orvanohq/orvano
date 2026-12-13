@@ -226,3 +226,50 @@ public sealed record SecretChanged(string Name)
         "Sent when a project secret is deleted. The next function call no longer gets it.",
         OrvanoJsonContext.Default.SecretChanged);
 }
+
+/// <summary>
+/// The payload of the <c>function_trigger.*</c> events (spec 0064, AC-1, AC-2): the trigger's settings, never a body, key or
+/// secret. Not deliverable, so a trigger change never fires a trigger.
+/// </summary>
+/// <param name="TriggerId">The trigger.</param>
+/// <param name="FunctionId">Its function.</param>
+/// <param name="Function">The function's name.</param>
+/// <param name="Kind"><c>event</c> or <c>cron</c>.</param>
+/// <param name="Events">The event patterns of an event trigger, or null.</param>
+/// <param name="Cron">The cron line of a cron trigger, or null.</param>
+/// <param name="TimeZone">The time zone of a cron trigger, or null.</param>
+/// <param name="Enabled">Whether it fires after the change (false once deleted).</param>
+/// <param name="Changed">The fields an update changed; empty for a create or delete.</param>
+public sealed record FunctionTriggerChanged(TriggerId TriggerId, FunctionId FunctionId, string Function, string Kind, IReadOnlyList<string>? Events, string? Cron,
+    string? TimeZone, bool Enabled, IReadOnlyList<string> Changed)
+{
+    /// <summary><c>function_trigger.created</c>.</summary>
+    public const string CreatedType = "function_trigger.created";
+
+    /// <summary><c>function_trigger.updated</c>.</summary>
+    public const string UpdatedType = "function_trigger.updated";
+
+    /// <summary><c>function_trigger.deleted</c>.</summary>
+    public const string DeletedType = "function_trigger.deleted";
+
+    /// <summary><c>function_trigger.created</c>, registered by the Functions module.</summary>
+    public static EventDefinition<FunctionTriggerChanged> Created { get; } = new(
+        CreatedType,
+        "A function trigger was made",
+        "Sent when an event or cron trigger is added to a function. An event trigger fires only for events that happen after it.",
+        OrvanoJsonContext.Default.FunctionTriggerChanged);
+
+    /// <summary><c>function_trigger.updated</c>, registered by the Functions module.</summary>
+    public static EventDefinition<FunctionTriggerChanged> Updated { get; } = new(
+        UpdatedType,
+        "A function trigger changed",
+        "Sent when a trigger's patterns, cron line, time zone, description or on and off state change. changed names the fields.",
+        OrvanoJsonContext.Default.FunctionTriggerChanged);
+
+    /// <summary><c>function_trigger.deleted</c>, registered by the Functions module.</summary>
+    public static EventDefinition<FunctionTriggerChanged> Deleted { get; } = new(
+        DeletedType,
+        "A function trigger was deleted",
+        "Sent when a trigger is deleted by itself; its queued firings and its schedule go with it. A function's delete removes its triggers without this event.",
+        OrvanoJsonContext.Default.FunctionTriggerChanged);
+}

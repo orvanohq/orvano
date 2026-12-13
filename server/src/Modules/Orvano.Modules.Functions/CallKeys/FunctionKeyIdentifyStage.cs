@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Api;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Tenancy;
@@ -36,6 +37,9 @@ internal sealed class FunctionKeyIdentifyStage(RequestDelegate next, FunctionKey
         }
 
         tenant.Set(new Actor(ActorType.Function, key.FunctionId.Value, key.FunctionName), key.OrganizationId, key.ProjectId);
+
+        // Spec 0064, AC-11: the events this request writes carry the key's run and depth.
+        tenant.SetCallChain(new CallChain(key.RunId.Value, key.Depth));
         context.Features.Set(new CallerScopes(FunctionKey.Scopes.ToHashSet(StringComparer.Ordinal)));
         context.Features.Set(new FunctionKeyCaller(key));
         await next(context).ConfigureAwait(false);

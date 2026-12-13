@@ -1,7 +1,7 @@
 # 0064. Event and cron triggers: triggers stored per function, an event consumer that queues one firing per matching event with the body webhooks send, data schedules for cron lines, both run through spec 0062's call path with a function key, and the call depth carried on events so a chain of functions stops
 
 **Date**: 2026-12-12
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

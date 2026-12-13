@@ -24,4 +24,15 @@ public interface ITenantContext
 
     /// <summary>The request ID, when known.</summary>
     RequestId? RequestId { get; }
+
+    /// <summary>
+    /// The run and depth of the function key that made this request (spec 0064, AC-11), which the outbox writer stamps on every
+    /// event it writes; null for every other caller, job and consumer.
+    /// </summary>
+    CallChain? CallChain => null;
 }
+
+/// <summary>The run and depth of a function key's call (spec 0064, AC-11). It never leaves the server.</summary>
+/// <param name="RunId">The run the key was issued for.</param>
+/// <param name="Depth">The key's depth, 1 to 10.</param>
+public sealed record CallChain(Guid RunId, int Depth);

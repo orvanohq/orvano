@@ -16,6 +16,7 @@ using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Permissions;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Webhooks.Delivery;
@@ -157,7 +158,7 @@ internal static class WebhookEndpoints
             return urlError.Problem(urlDetail!);
         }
 
-        if (EventPatternSet.Parse(request.Events, out var patternProblem) is not { } patterns)
+        if (EventPatternSet.Parse(request.Events, WebhookPatterns.Max, "webhook", out var patternProblem) is not { } patterns)
         {
             return WebhooksErrors.EventPatternInvalid.Problem(patternProblem!);
         }
@@ -260,7 +261,7 @@ internal static class WebhookEndpoints
             {
                 errors.Add(new FieldError("body", "events", "required", "A webhook always has 1 to 50 event patterns; leave the field out to keep them."));
             }
-            else if (EventPatternSet.Parse(request.Events.Value, out var patternProblem) is not { } patterns)
+            else if (EventPatternSet.Parse(request.Events.Value, WebhookPatterns.Max, "webhook", out var patternProblem) is not { } patterns)
             {
                 return WebhooksErrors.EventPatternInvalid.Problem(patternProblem!);
             }
@@ -497,4 +498,10 @@ internal static class WebhookEndpoints
         tenant.ProjectId ?? throw new InvalidOperationException("A webhook endpoint ran with no project in the tenant context.");
 
     private static ProblemResult NotFound(WebhookId id) => WebhooksErrors.NotFound.Problem($"The project has no webhook {id}.");
+}
+
+/// <summary>The most event patterns one webhook holds (spec 0057, AC-8).</summary>
+internal static class WebhookPatterns
+{
+    public const int Max = 50;
 }

@@ -347,7 +347,7 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("cold_start");
 
-                    b.Property<Guid>("DeploymentId")
+                    b.Property<Guid?>("DeploymentId")
                         .HasColumnType("uuid")
                         .HasColumnName("deployment_id");
 
@@ -413,6 +413,10 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("trigger");
 
+                    b.Property<Guid?>("TriggerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trigger_id");
+
                     b.HasKey("Id")
                         .HasName("pk_runs");
 
@@ -427,21 +431,32 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .IsDescending(false, true, true)
                         .HasDatabaseName("ix_runs_project_id_started_at");
 
+                    b.HasIndex("TriggerId", "StartedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_runs_trigger_id_started_at")
+                        .HasFilter("trigger_id IS NOT NULL");
+
                     b.ToTable("runs", "functions", t =>
                         {
-                            t.HasCheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
+                            t.HasCheckConstraint("ck_runs_caller_id", "(caller_type IN ('guest', 'system')) = (caller_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account')");
+                            t.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account', 'system')");
 
                             t.HasCheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
 
-                            t.HasCheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
+                            t.HasCheckConstraint("ck_runs_deployment_id", "deployment_id IS NOT NULL OR outcome IN ('not_deployed', 'depth_exceeded')");
 
-                            t.HasCheckConstraint("ck_runs_outcome", "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled')");
+                            t.HasCheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 11");
+
+                            t.HasCheckConstraint("ck_runs_outcome", "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled', 'not_deployed', 'secrets_unavailable', 'depth_exceeded')");
+
+                            t.HasCheckConstraint("ck_runs_refusal", "outcome NOT IN ('not_deployed', 'secrets_unavailable', 'depth_exceeded') OR trigger IN ('event', 'cron')");
 
                             t.HasCheckConstraint("ck_runs_status", "(outcome = 'ok') = (status IS NOT NULL) AND (status IS NULL OR status BETWEEN 200 AND 599)");
 
-                            t.HasCheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call')");
+                            t.HasCheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call', 'event', 'cron')");
+
+                            t.HasCheckConstraint("ck_runs_trigger_id", "(trigger IN ('event', 'cron')) = (trigger_id IS NOT NULL)");
                         });
                 });
 
@@ -474,6 +489,149 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     b.ToTable("secrets", "functions", t =>
                         {
                             t.HasCheckConstraint("ck_secrets_name", "name ~ '^[A-Za-z_][A-Za-z0-9_]{0,127}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.TriggerFiringRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<short>("Depth")
+                        .HasColumnType("smallint")
+                        .HasColumnName("depth");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("event_type");
+
+                    b.Property<Guid?>("ParentRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_run_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("TriggerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trigger_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trigger_firings");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_trigger_firings_created_at");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_trigger_firings_project_id");
+
+                    b.HasIndex("TriggerId", "EventId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_trigger_firings_trigger_id_event_id");
+
+                    b.ToTable("trigger_firings", "functions", t =>
+                        {
+                            t.HasCheckConstraint("ck_trigger_firings_depth", "depth BETWEEN 1 AND 10");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.TriggerRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ArmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("armed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Cron")
+                        .HasColumnType("text")
+                        .HasColumnName("cron");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<long>("DroppedFirings")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("dropped_firings");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.PrimitiveCollection<string[]>("Events")
+                        .HasColumnType("text[]")
+                        .HasColumnName("events");
+
+                    b.Property<Guid>("FunctionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("function_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastDroppedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_dropped_at");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("TimeZone")
+                        .HasColumnType("text")
+                        .HasColumnName("time_zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_triggers");
+
+                    b.HasIndex("ProjectId", "Kind")
+                        .HasDatabaseName("ix_triggers_project_id_kind");
+
+                    b.HasIndex("FunctionId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_triggers_function_id_created_at");
+
+                    b.ToTable("triggers", "functions", t =>
+                        {
+                            t.HasCheckConstraint("ck_triggers_cron", "(kind = 'cron') = (cron IS NOT NULL) AND (kind = 'cron') = (time_zone IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_triggers_description", "description IS NULL OR char_length(description) <= 200");
+
+                            t.HasCheckConstraint("ck_triggers_dropped", "dropped_firings >= 0");
+
+                            t.HasCheckConstraint("ck_triggers_event", "(kind = 'event') = (events IS NOT NULL) AND (events IS NULL OR cardinality(events) BETWEEN 1 AND 20)");
+
+                            t.HasCheckConstraint("ck_triggers_kind", "kind IN ('event', 'cron')");
                         });
                 });
 
@@ -522,6 +680,26 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_runs_functions_function_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.TriggerFiringRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Functions.Persistence.TriggerRecord", null)
+                        .WithMany()
+                        .HasForeignKey("TriggerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_trigger_firings_triggers_trigger_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.TriggerRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Functions.Persistence.FunctionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FunctionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_triggers_functions_function_id");
                 });
 #pragma warning restore 612, 618
         }

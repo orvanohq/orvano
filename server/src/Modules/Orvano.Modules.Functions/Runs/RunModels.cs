@@ -5,18 +5,22 @@ using Orvano.Wire.Ids;
 
 namespace Orvano.Modules.Functions.Runs;
 
-/// <summary>One call of a function that reached the executor (spec 0062, AC-11). It holds no path, query, body, header value or key.</summary>
+/// <summary>
+/// One call of a function that reached the executor (spec 0062, AC-11), or a triggered try refused before it (spec 0064, AC-14). It
+/// holds no path, query, body, header value or key.
+/// </summary>
 /// <param name="Id">The run ID (<c>run_</c>), also sent to the function as <c>Orvano-Run</c>.</param>
 /// <param name="FunctionId">The function called.</param>
-/// <param name="DeploymentId">The deployment that ran.</param>
+/// <param name="DeploymentId">The deployment that ran, or null when a triggered try found none or passed the depth cap.</param>
 /// <param name="ParentRunId">The run whose function key made this call, or null.</param>
-/// <param name="Trigger"><c>http</c> (<c>/fn</c>) or <c>call</c> (<c>function.invoke</c>).</param>
-/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c>, <c>function</c> or <c>account</c> (a member on <c>function.test_invoke</c>).</param>
-/// <param name="CallerId">The caller's prefixed ID, or null for a guest.</param>
+/// <param name="Trigger"><c>http</c> (<c>/fn</c>), <c>call</c> (<c>function.invoke</c>), <c>event</c> or <c>cron</c> (a trigger).</param>
+/// <param name="TriggerId">The trigger that fired an <c>event</c> or <c>cron</c> run, else null.</param>
+/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c>, <c>function</c>, <c>account</c> (a member on <c>function.test_invoke</c>) or <c>system</c> (a trigger).</param>
+/// <param name="CallerId">The caller's prefixed ID, or null for a guest or a trigger.</param>
 /// <param name="Method">The HTTP method.</param>
 /// <param name="Depth">How deep in a chain of function key calls: 1 for a call from outside.</param>
 /// <param name="RequestId">The request ID of the call.</param>
-/// <param name="Outcome"><c>ok</c>, <c>timeout</c>, <c>out_of_memory</c>, <c>crashed</c>, <c>start_failed</c>, <c>response_too_large</c>, <c>bad_answer</c>, <c>busy</c>, <c>unavailable</c>, <c>failed</c> or <c>canceled</c>.</param>
+/// <param name="Outcome"><c>ok</c>, <c>timeout</c>, <c>out_of_memory</c>, <c>crashed</c>, <c>start_failed</c>, <c>response_too_large</c>, <c>bad_answer</c>, <c>busy</c>, <c>unavailable</c>, <c>failed</c>, <c>canceled</c>, or for a triggered try <c>not_deployed</c>, <c>secrets_unavailable</c> or <c>depth_exceeded</c>.</param>
 /// <param name="Status">The function's status, for <c>ok</c>.</param>
 /// <param name="DurationMs">How long the executor took, cold start included.</param>
 /// <param name="ColdStart">Whether a new container was started.</param>
@@ -24,9 +28,10 @@ namespace Orvano.Modules.Functions.Runs;
 internal sealed record FunctionRun(
     RunId Id,
     FunctionId FunctionId,
-    DeploymentId DeploymentId,
+    DeploymentId? DeploymentId,
     RunId? ParentRunId,
     string Trigger,
+    TriggerId? TriggerId,
     string CallerType,
     string? CallerId,
     string Method,
@@ -41,15 +46,16 @@ internal sealed record FunctionRun(
 /// <summary>A run with its log lines (spec 0062, AC-13, AC-14).</summary>
 /// <param name="Id">The run ID (<c>run_</c>), also sent to the function as <c>Orvano-Run</c>.</param>
 /// <param name="FunctionId">The function called.</param>
-/// <param name="DeploymentId">The deployment that ran.</param>
+/// <param name="DeploymentId">The deployment that ran, or null when a triggered try found none or passed the depth cap.</param>
 /// <param name="ParentRunId">The run whose function key made this call, or null.</param>
-/// <param name="Trigger"><c>http</c> (<c>/fn</c>) or <c>call</c> (<c>function.invoke</c>).</param>
-/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c>, <c>function</c> or <c>account</c> (a member on <c>function.test_invoke</c>).</param>
-/// <param name="CallerId">The caller's prefixed ID, or null for a guest.</param>
+/// <param name="Trigger"><c>http</c> (<c>/fn</c>), <c>call</c> (<c>function.invoke</c>), <c>event</c> or <c>cron</c> (a trigger).</param>
+/// <param name="TriggerId">The trigger that fired an <c>event</c> or <c>cron</c> run, else null.</param>
+/// <param name="CallerType"><c>guest</c>, <c>user</c>, <c>api_key</c>, <c>agent</c>, <c>function</c>, <c>account</c> (a member on <c>function.test_invoke</c>) or <c>system</c> (a trigger).</param>
+/// <param name="CallerId">The caller's prefixed ID, or null for a guest or a trigger.</param>
 /// <param name="Method">The HTTP method.</param>
 /// <param name="Depth">How deep in a chain of function key calls: 1 for a call from outside.</param>
 /// <param name="RequestId">The request ID of the call.</param>
-/// <param name="Outcome"><c>ok</c>, <c>timeout</c>, <c>out_of_memory</c>, <c>crashed</c>, <c>start_failed</c>, <c>response_too_large</c>, <c>bad_answer</c>, <c>busy</c>, <c>unavailable</c>, <c>failed</c> or <c>canceled</c>.</param>
+/// <param name="Outcome"><c>ok</c>, <c>timeout</c>, <c>out_of_memory</c>, <c>crashed</c>, <c>start_failed</c>, <c>response_too_large</c>, <c>bad_answer</c>, <c>busy</c>, <c>unavailable</c>, <c>failed</c>, <c>canceled</c>, or for a triggered try <c>not_deployed</c>, <c>secrets_unavailable</c> or <c>depth_exceeded</c>.</param>
 /// <param name="Status">The function's status, for <c>ok</c>.</param>
 /// <param name="DurationMs">How long the executor took, cold start included.</param>
 /// <param name="ColdStart">Whether a new container was started.</param>
@@ -60,9 +66,10 @@ internal sealed record FunctionRun(
 internal sealed record FunctionRunDetail(
     RunId Id,
     FunctionId FunctionId,
-    DeploymentId DeploymentId,
+    DeploymentId? DeploymentId,
     RunId? ParentRunId,
     string Trigger,
+    TriggerId? TriggerId,
     string CallerType,
     string? CallerId,
     string Method,
@@ -78,7 +85,7 @@ internal sealed record FunctionRunDetail(
     bool LogsComplete)
 {
     public static FunctionRunDetail Of(FunctionRun r, IReadOnlyList<FunctionRunLog> logs, int dropped, bool complete) =>
-        new(r.Id, r.FunctionId, r.DeploymentId, r.ParentRunId, r.Trigger, r.CallerType, r.CallerId, r.Method, r.Depth, r.RequestId, r.Outcome, r.Status,
+        new(r.Id, r.FunctionId, r.DeploymentId, r.ParentRunId, r.Trigger, r.TriggerId, r.CallerType, r.CallerId, r.Method, r.Depth, r.RequestId, r.Outcome, r.Status,
             r.DurationMs, r.ColdStart, r.StartedAt, logs, dropped, complete);
 }
 

@@ -62,6 +62,7 @@ public static class OrvanoId
         Describe<DeploymentId>(),
         Describe<OAuthClientId>(),
         Describe<RunId>(),
+        Describe<TriggerId>(),
     ];
 
     /// <summary>

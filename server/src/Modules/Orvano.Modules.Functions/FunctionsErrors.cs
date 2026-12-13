@@ -3,7 +3,7 @@ using Orvano.Wire.Errors;
 
 namespace Orvano.Modules.Functions;
 
-/// <summary>The Functions module's error codes (spec 0055, "API surface"; spec 0060).</summary>
+/// <summary>The Functions module's error codes (spec 0055, "API surface"; spec 0060; spec 0062; spec 0064).</summary>
 internal static class FunctionsErrors
 {
     private const string Docs = "/docs/functions/runtimes-and-builds/";
@@ -191,12 +191,39 @@ internal static class FunctionsErrors
 
     public static readonly ErrorDefinition FunctionKeyExpired = CredentialErrors.FunctionKeyExpired;
 
+    private const string TriggerDocs = "/docs/functions/triggers/";
+
+    public static readonly ErrorDefinition TriggerNotFound = new("function_trigger.not_found", 404, "Trigger not found",
+        "The function has no trigger with this ID. It may belong to another function, or it was deleted.",
+        "List the function's triggers. A trigger ID starts with trg_.",
+        TriggerDocs);
+
+    public static readonly ErrorDefinition TriggerLimitReached = new("function_trigger.limit_reached", 409, "Too many triggers",
+        "The function or the project already holds the most triggers this instance allows (Functions:Triggers:MaxPerFunction, MaxPerProject or MaxCronPerProject). The detail names the limit.",
+        "Delete a trigger you no longer use, or put more event patterns on one trigger.",
+        TriggerDocs);
+
+    public static readonly ErrorDefinition TriggerEventPatternInvalid = new("function_trigger.event_pattern_invalid", 422, "Event pattern not valid",
+        "An event pattern is not valid, is repeated, matches no event a trigger can receive, or there are more than 20. The detail names the first bad one.",
+        "Use an event type such as db.orders.created or user.created, a type with * for its last part such as db.orders.* or storage.file.*, or * for every event. List the event types with GET /v1/webhooks/event_types.",
+        TriggerDocs);
+
+    public static readonly ErrorDefinition TriggerCronInvalid = new("function_trigger.cron_invalid", 422, "Cron line not valid",
+        "The cron line cannot be read as 5 fields (minute, hour, day of month, month, day of week), or it never runs within the next 366 days.",
+        "Write a standard 5 field cron line, such as 0 9 * * * for every day at 09:00 or */15 * * * * for every 15 minutes.",
+        TriggerDocs);
+
+    public static readonly ErrorDefinition TriggerTimeZoneInvalid = new("function_trigger.time_zone_invalid", 422, "Time zone not valid",
+        "The time zone is not an IANA time zone this server knows.",
+        "Use an IANA name such as UTC, Europe/Berlin or America/New_York.",
+        TriggerDocs);
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         CallInvalid, UriTooLong, BodyTooLarge, HeadersTooLarge, DepthExceeded, NotDeployed, CallBusy, CallUnavailable, SecretsUnavailable,
         CallFailed, CallTimeout, CallOutOfMemory, CallCrashed, CallStartFailed, ResponseTooLarge, BadAnswer, RunNotFound, FunctionKeyInvalid, FunctionKeyExpired,
         FunctionNotFound, NameTaken, LimitReached, BuildNotFound, BuildLimitReached, SourceInvalid, SourceTooLarge, BuildFinished, BuildActive,
         BuildDeployed, DeploymentNotFound, BuildNotSucceeded, DeploymentExists, DeploymentLimitReached, DeploymentActive, SecretNotFound, SecretNameReserved,
-        SecretLimitReached,
+        SecretLimitReached, TriggerNotFound, TriggerLimitReached, TriggerEventPatternInvalid, TriggerCronInvalid, TriggerTimeZoneInvalid,
     ];
 }

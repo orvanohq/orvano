@@ -16,6 +16,7 @@ public sealed class TenantContextHolder : ITenantContext
     private int _requestSet;
     private int _projectSet;
     private int _forwarded;
+    private int _chainSet;
 
     /// <inheritdoc />
     public OrganizationId? OrganizationId { get; private set; }
@@ -32,6 +33,9 @@ public sealed class TenantContextHolder : ITenantContext
 
     /// <inheritdoc />
     public RequestId? RequestId { get; private set; }
+
+    /// <inheritdoc />
+    public CallChain? CallChain { get; private set; }
 
     /// <summary>Whether the caller has been set in this scope.</summary>
     public bool IsSet => Volatile.Read(ref _set) == 1;
@@ -118,5 +122,30 @@ public sealed class TenantContextHolder : ITenantContext
         }
 
         ProjectId = projectId;
+    }
+
+    /// <summary>
+    /// Sets the call chain of a function key (spec 0064, AC-11), once, after <see cref="Set"/> with a function actor. Only the function
+    /// key identify stage calls it. Throws otherwise.
+    /// </summary>
+    public void SetCallChain(CallChain chain)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        if (!IsSet || Actor.Type != ActorType.Function)
+        {
+            throw new InvalidOperationException("Only a function key's caller carries a call chain; set the function actor first.");
+        }
+
+        if (chain.Depth is < 1 or > 10)
+        {
+            throw new ArgumentOutOfRangeException(nameof(chain), chain.Depth, "A call chain's depth is 1 to 10.");
+        }
+
+        if (Interlocked.Exchange(ref _chainSet, 1) == 1)
+        {
+            throw new InvalidOperationException("The call chain is already set for this scope.");
+        }
+
+        CallChain = chain;
     }
 }
