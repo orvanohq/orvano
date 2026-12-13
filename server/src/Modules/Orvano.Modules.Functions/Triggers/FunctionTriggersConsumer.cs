@@ -38,6 +38,9 @@ internal sealed partial class FunctionTriggersConsumer(
         var settings = options.Value;
         var limits = settings.Triggers;
         var maxDepth = settings.Calls.MaxDepth;
+
+        // A body never larger than a call may carry, so an operator who lowers Calls:MaxBodyBytes lowers this too.
+        var maxBody = Math.Min(limits.MaxEventBodyBytes, settings.Calls.MaxBodyBytes);
         var projects = new Dictionary<ProjectId, ProjectTargets>();
         foreach (var recorded in events)
         {
@@ -91,7 +94,7 @@ internal sealed partial class FunctionTriggersConsumer(
                 continue;
             }
 
-            if (EventBodies.ServerBody(envelope, limits.MaxEventBodyBytes) is not { } built)
+            if (EventBodies.ServerBody(envelope, maxBody) is not { } built)
             {
                 continue;
             }

@@ -382,6 +382,49 @@ internal sealed record SecretUnsetResult(
     string Name,
     bool Deleted);
 
+// Spec 0064: a function's event and cron triggers.
+internal sealed record TriggerLastRunBody(string Id, string Outcome, DateTimeOffset StartedAt);
+
+internal sealed record TriggerBody(
+    string Id,
+    string Function,
+    string Kind,
+    IReadOnlyList<string>? Events,
+    string? Cron,
+    string? TimeZone,
+    string? Description,
+    bool Enabled,
+    DateTimeOffset? NextRunAt,
+    long DroppedFirings,
+    TriggerLastRunBody? LastRun,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+internal sealed record TriggerList(IReadOnlyList<TriggerBody> Data);
+
+internal sealed record CreateTriggerRequest(
+    string Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Events,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cron,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TimeZone,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Enabled);
+
+internal sealed record TriggerListResult(ProjectRef Project, string Function, IReadOnlyList<TriggerBody> Data);
+
+internal sealed record TriggerResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    TriggerBody? Trigger);
+
+internal sealed record TriggerRemoveResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    string Trigger,
+    bool Removed);
+
 internal sealed record FunctionPage(IReadOnlyList<FunctionBody> Data, string? NextCursor);
 
 internal sealed record CreateFunctionRequest(string Name, string Runtime);
@@ -623,6 +666,12 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(SecretSetResult))]
 [JsonSerializable(typeof(SecretListResult))]
 [JsonSerializable(typeof(SecretUnsetResult))]
+[JsonSerializable(typeof(TriggerBody))]
+[JsonSerializable(typeof(TriggerList))]
+[JsonSerializable(typeof(CreateTriggerRequest))]
+[JsonSerializable(typeof(TriggerListResult))]
+[JsonSerializable(typeof(TriggerResult))]
+[JsonSerializable(typeof(TriggerRemoveResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
 
 /// <summary>An answer with no body (<c>204</c>).</summary>

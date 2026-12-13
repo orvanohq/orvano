@@ -103,6 +103,7 @@ export default defineConfig({
             { slug: "docs/functions/runtimes-and-builds" },
             { slug: "docs/functions/deployments-and-secrets" },
             { slug: "docs/functions/calling-functions" },
+            { slug: "docs/functions/triggers" },
           ],
         },
         {

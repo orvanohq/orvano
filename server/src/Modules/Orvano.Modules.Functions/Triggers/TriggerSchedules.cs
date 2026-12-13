@@ -5,7 +5,7 @@ using Orvano.Wire.Ids;
 namespace Orvano.Modules.Functions.Triggers;
 
 /// <summary>
-/// A cron trigger's one data schedule in <c>core.schedules</c> (spec 0064, AC-9), written through <see cref="IScheduler"/> in the
+/// A cron trigger's one data schedule in the scheduler (spec 0064, AC-9), written through <see cref="IScheduler"/> in the
 /// caller's open transaction, so it commits or rolls back with the trigger change.
 /// </summary>
 internal static class TriggerSchedules
