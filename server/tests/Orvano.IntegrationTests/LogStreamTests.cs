@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
 using static Orvano.IntegrationTests.CallTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
+using static Orvano.IntegrationTests.KeyTestSupport;
 
 namespace Orvano.IntegrationTests;
 
@@ -83,5 +86,40 @@ public sealed class LogStreamTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal("function.not_found", entry.Text("error_code"));
         Assert.Equal("account", entry.Text("actor_type"));
         Assert.StartsWith("acc_", entry.Text("actor_id"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failed_request_logs_only_typed_fields_never_its_exception_query_header_or_body() // covers: AC-3
+    {
+        var (host, _, admin) = await StartWithProbesAsync(postgres, Cancel);
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Leaks", Cancel);
+        var (_, secret) = await client.CreateKeyAsync(admin, project, Cancel);
+
+        using var request = WithKey(HttpMethod.Post, "/v1/test/keys/throw?token=PLANTED_QUERY&mode=print", secret, project);
+        request.Headers.TryAddWithoutValidation("X-Planted", "PLANTED_HEADER");
+        request.Headers.TryAddWithoutValidation("Cookie", "orvano=PLANTED_COOKIE");
+        request.Content = new StringContent("{\"password\":\"PLANTED_BODY\"}", Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
+        using (var response = await client.SendAsync(ContractCheck.Skip(request), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        }
+
+        await host.FlushLogsAsync();
+        var entries = await client.SearchLogsAsync(admin, project);
+        var entry = Assert.Single(entries, e => e.Text("level") == "error");
+        Assert.Equal("/v1/test/keys/throw", entry.Text("route"));
+        Assert.Equal(500, entry.GetProperty("status").GetInt32());
+        Assert.Equal("error", entry.Text("level"));
+        Assert.Equal("internal.error", entry.Text("error_code"));
+        Assert.Equal("api_key", entry.Text("actor_type"));
+
+        // The key create's own entry is in the scan too: its answer held the secret.
+        var text = string.Join('\n', entries.Select(e => e.GetRawText()));
+        foreach (var planted in new[] { "PLANTED", "hunter2", "select ", "InvalidOperationException", " at ", "token=", "mode=print", secret, "ork_" })
+        {
+            Assert.DoesNotContain(planted, text, StringComparison.Ordinal);
+        }
     }
 }

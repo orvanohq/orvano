@@ -92,7 +92,15 @@ public static class KeyProbes
         keys.MapGet("/unscoped", Whoami).WithSurface(ApiSurface.Server);
         keys.MapGet("/untagged", Whoami);
         keys.MapGet("/open", () => Results.Ok(new { ok = true })).WithSurface(ApiSurface.Server).AllowAnonymous();
+
+        // Spec 0065, AC-3: an exception whose text holds what a log must never show.
+        keys.MapPost("/throw", ThrowPlanted).WithSurface(ApiSurface.Server).RequiresNoScope().RequiresProject();
     }
+
+    /// <summary>The planted text <see cref="ThrowPlanted"/> throws.</summary>
+    public const string PlantedDetail = "PLANTED_DETAIL select * from logs.entries where secret = 'hunter2'";
+
+    private static IResult ThrowPlanted() => throw new InvalidOperationException(PlantedDetail);
 
     private static IResult Whoami(ITenantContext tenant) =>
         Results.Ok(new
