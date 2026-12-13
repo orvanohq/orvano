@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Orvano.Wire.Ids;
 
@@ -112,6 +113,7 @@ public enum FunctionBuildStatus
 /// <param name="DurationMs">From accepted to ended in milliseconds, or null unless both are known.</param>
 /// <param name="Deploy">Whether a deployment is made when it succeeds (spec 0060, AC-2).</param>
 /// <param name="DeploymentId">Its deployment, or null when it has none.</param>
+/// <param name="Git">For a build from a GitHub push or deploy now (spec 0066), where its source came from; else null.</param>
 public sealed record FunctionBuild(
     BuildId Id,
     string Function,
@@ -129,7 +131,49 @@ public sealed record FunctionBuild(
     DateTimeOffset? FinishedAt,
     long? DurationMs,
     bool Deploy,
-    DeploymentId? DeploymentId);
+    DeploymentId? DeploymentId,
+    FunctionBuildGit? Git = null);
+
+/// <summary>Where a build from GitHub took its source (spec 0066, AC-13).</summary>
+/// <param name="Repository">The repository's <c>owner/name</c>.</param>
+/// <param name="Branch">The branch.</param>
+/// <param name="Commit">The commit, 40 lowercase hex characters.</param>
+/// <param name="PushedAt">When the push reached Orvano, or when deploy now ran; builds of a function are made in this order.</param>
+public sealed record FunctionBuildGit(string Repository, string Branch, string Commit, DateTimeOffset PushedAt);
+
+/// <summary>Where a function deploys from on GitHub (spec 0066, AC-8): pushes to the branch build and deploy the folder.</summary>
+/// <param name="Function">The function's name.</param>
+/// <param name="RepositoryId">GitHub's repository ID; the link follows the repository through renames by it.</param>
+/// <param name="Repository">The repository's <c>owner/name</c> as GitHub gave it when linked.</param>
+/// <param name="Branch">The branch whose pushes deploy the function.</param>
+/// <param name="Folder">The folder of the repository that holds the function, empty for the repository root.</param>
+/// <param name="CreatedAt">When the link was made.</param>
+/// <param name="UpdatedAt">When it last changed.</param>
+/// <param name="LastBuild">The function's newest build from GitHub, or null.</param>
+public sealed record FunctionGitHubLink(string Function, long RepositoryId, string Repository, string Branch, string Folder, DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt, FunctionGitHubLastBuild? LastBuild);
+
+/// <summary>A function's newest build from GitHub.</summary>
+/// <param name="Id">The build.</param>
+/// <param name="Status">Its status.</param>
+/// <param name="GitCommit">The commit it built.</param>
+/// <param name="CreatedAt">When it was made.</param>
+public sealed record FunctionGitHubLastBuild(BuildId Id, FunctionBuildStatus Status, string GitCommit, DateTimeOffset CreatedAt);
+
+/// <summary>Links a function to a GitHub repository, branch and folder (spec 0066, AC-8).</summary>
+public sealed class SetFunctionGitHubLinkRequest
+{
+    /// <summary>The repository as <c>owner/name</c>, which the GitHub App must be installed on.</summary>
+    [Required]
+    public string? Repository { get; init; }
+
+    /// <summary>The branch whose pushes deploy the function: a valid git branch name of 1 to 255 bytes.</summary>
+    [Required]
+    public string? Branch { get; init; }
+
+    /// <summary>The folder that holds the function, relative to the repository root, with no leading or trailing <c>/</c>. Empty or left out for the root.</summary>
+    public string? Folder { get; init; }
+}
 
 /// <summary>Why a build failed.</summary>
 /// <param name="Reason">One of <see cref="FunctionBuildFailures.All"/>, such as <c>exit_code</c> or <c>timeout</c>.</param>
@@ -163,6 +207,9 @@ public static class FunctionBuildFailures
     /// <summary>The stored source was gone when the build ran.</summary>
     public const string SourceMissing = "source_missing";
 
+    /// <summary>GitHub refused the source for good: the App lost the repository or the commit, or it stayed unreachable (spec 0066).</summary>
+    public const string SourceUnavailable = "source_unavailable";
+
     /// <summary>The executor does not allow the runtime image.</summary>
     public const string RuntimeUnavailable = "runtime_unavailable";
 
@@ -182,7 +229,7 @@ public static class FunctionBuildFailures
     public static IReadOnlyList<string> All { get; } =
     [
         ExitCode, Timeout, OutOfMemory, DiskLimit, StartFailed, SourceInvalid, SourceTooLarge, SourceMissing, RuntimeUnavailable,
-        QueueTimeout, ExecutorUnavailable, Interrupted, Internal,
+        QueueTimeout, ExecutorUnavailable, Interrupted, Internal, SourceUnavailable,
     ];
 }
 

@@ -73,6 +73,8 @@ public sealed record FunctionDeleted(FunctionId FunctionId, string Name, string 
 /// <param name="ExitCode">When it failed with <c>exit_code</c>, the code; else null.</param>
 /// <param name="DurationMs">When it is final and was accepted, from accepted to ended in milliseconds; else null.</param>
 /// <param name="Deploy">Whether a deployment is made when it succeeds (spec 0060, AC-2).</param>
+/// <param name="SourceFormat">Where the source came from: <c>zip</c>, <c>tar_gz</c>, <c>inline</c> or <c>github</c> (spec 0066, AC-13).</param>
+/// <param name="GitCommit">For a <c>github</c> build, the commit it builds; else null.</param>
 public sealed record FunctionBuildChanged(
     BuildId BuildId,
     FunctionId FunctionId,
@@ -83,7 +85,9 @@ public sealed record FunctionBuildChanged(
     string? FailureReason,
     long? ExitCode,
     long? DurationMs,
-    bool Deploy)
+    bool Deploy,
+    string SourceFormat,
+    string? GitCommit)
 {
     /// <summary><c>function_build.created</c>.</summary>
     public const string CreatedType = "function_build.created";

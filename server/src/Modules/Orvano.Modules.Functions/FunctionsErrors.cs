@@ -218,6 +218,11 @@ internal static class FunctionsErrors
         "Use an IANA name such as UTC, Europe/Berlin or America/New_York.",
         TriggerDocs);
 
+    public static readonly ErrorDefinition GitHubLinkNotFound = new("function_github_link.not_found", 404, "No GitHub link",
+        "The function is not linked to a GitHub repository.",
+        "Link it with PUT /v1/functions/{function}/github, or orvano functions github link.",
+        "/docs/functions/github-deploys/");
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         CallInvalid, UriTooLong, BodyTooLarge, HeadersTooLarge, DepthExceeded, NotDeployed, CallBusy, CallUnavailable, SecretsUnavailable,
@@ -225,5 +230,6 @@ internal static class FunctionsErrors
         FunctionNotFound, NameTaken, LimitReached, BuildNotFound, BuildLimitReached, SourceInvalid, SourceTooLarge, BuildFinished, BuildActive,
         BuildDeployed, DeploymentNotFound, BuildNotSucceeded, DeploymentExists, DeploymentLimitReached, DeploymentActive, SecretNotFound, SecretNameReserved,
         SecretLimitReached, TriggerNotFound, TriggerLimitReached, TriggerEventPatternInvalid, TriggerCronInvalid, TriggerTimeZoneInvalid,
+        GitHubLinkNotFound,
     ];
 }

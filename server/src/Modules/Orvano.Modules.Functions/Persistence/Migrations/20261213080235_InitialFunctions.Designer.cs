@@ -12,7 +12,7 @@ using Orvano.Modules.Functions.Persistence;
 namespace Orvano.Modules.Functions.Persistence.Migrations
 {
     [DbContext(typeof(FunctionsDbContext))]
-    [Migration("20261213024128_InitialFunctions")]
+    [Migration("20261213080235_InitialFunctions")]
     partial class InitialFunctions
     {
         /// <inheritdoc />
@@ -110,6 +110,22 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("function_id");
 
+                    b.Property<string>("GitBranch")
+                        .HasColumnType("text")
+                        .HasColumnName("git_branch");
+
+                    b.Property<string>("GitCommit")
+                        .HasColumnType("text")
+                        .HasColumnName("git_commit");
+
+                    b.Property<DateTimeOffset?>("GitPushedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("git_pushed_at");
+
+                    b.Property<string>("GitRepository")
+                        .HasColumnType("text")
+                        .HasColumnName("git_repository");
+
                     b.Property<string>("ImageId")
                         .HasColumnType("text")
                         .HasColumnName("image_id");
@@ -171,6 +187,11 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .HasDatabaseName("ix_builds_project_id_active")
                         .HasFilter("status IN ('queued', 'building')");
 
+                    b.HasIndex("FunctionId", "GitPushedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_builds_function_id_git_pushed_at")
+                        .HasFilter("git_pushed_at IS NOT NULL");
+
                     b.HasIndex("ProjectId", "CreatedAt")
                         .HasDatabaseName("ix_builds_project_id");
 
@@ -187,15 +208,17 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_builds_exit_code", "exit_code IS NULL OR failure_reason = 'exit_code'");
 
-                            t.HasCheckConstraint("ck_builds_failure_reason", "(failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal')) AND ((status = 'failed') = (failure_reason IS NOT NULL))");
+                            t.HasCheckConstraint("ck_builds_failure_reason", "(failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal', 'source_unavailable')) AND ((status = 'failed') = (failure_reason IS NOT NULL))");
 
                             t.HasCheckConstraint("ck_builds_finished_at", "(status IN ('succeeded', 'failed', 'canceled')) = (finished_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_builds_git", "(source_format = 'github') = (git_repository IS NOT NULL) AND (git_repository IS NULL) = (git_branch IS NULL) AND (git_repository IS NULL) = (git_commit IS NULL) AND (git_repository IS NULL) = (git_pushed_at IS NULL) AND (git_commit IS NULL OR git_commit ~ '^[0-9a-f]{40}$')");
 
                             t.HasCheckConstraint("ck_builds_image_id", "status <> 'succeeded' OR image_id IS NOT NULL");
 
                             t.HasCheckConstraint("ck_builds_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
 
-                            t.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline')");
+                            t.HasCheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline', 'github')");
 
                             t.HasCheckConstraint("ck_builds_status", "status IN ('queued', 'building', 'succeeded', 'failed', 'canceled')");
                         });
@@ -328,6 +351,64 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                             t.HasCheckConstraint("ck_functions_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
 
                             t.HasCheckConstraint("ck_functions_timeout_ms", "timeout_ms BETWEEN 1000 AND 300000");
+                        });
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.GitHubLinkRecord", b =>
+                {
+                    b.Property<Guid>("FunctionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("function_id");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("branch");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Folder")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("folder");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Repository")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("repository");
+
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repository_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("FunctionId")
+                        .HasName("pk_github_links");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_github_links_project_id");
+
+                    b.HasIndex("RepositoryId", "Branch")
+                        .HasDatabaseName("ix_github_links_repository_id_branch");
+
+                    b.ToTable("github_links", "functions", t =>
+                        {
+                            t.HasCheckConstraint("ck_github_links_branch", "octet_length(branch) BETWEEN 1 AND 255");
+
+                            t.HasCheckConstraint("ck_github_links_folder", "octet_length(folder) <= 1024");
+
+                            t.HasCheckConstraint("ck_github_links_repository", "char_length(repository) BETWEEN 3 AND 140");
+
+                            t.HasCheckConstraint("ck_github_links_repository_id", "repository_id > 0");
                         });
                 });
 
@@ -673,6 +754,16 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_deployments_functions_function_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Functions.Persistence.GitHubLinkRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Functions.Persistence.FunctionRecord", null)
+                        .WithOne()
+                        .HasForeignKey("Orvano.Modules.Functions.Persistence.GitHubLinkRecord", "FunctionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_github_links_functions_function_id");
                 });
 
             modelBuilder.Entity("Orvano.Modules.Functions.Persistence.RunRecord", b =>

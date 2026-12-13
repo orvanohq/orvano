@@ -19,6 +19,7 @@
     <Project Path="server/src/Modules/Orvano.Modules.Database/Orvano.Modules.Database.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Email/Orvano.Modules.Email.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Functions/Orvano.Modules.Functions.csproj" />
+    <Project Path="server/src/Modules/Orvano.Modules.GitHub/Orvano.Modules.GitHub.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Logs/Orvano.Modules.Logs.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Storage/Orvano.Modules.Storage.csproj" />

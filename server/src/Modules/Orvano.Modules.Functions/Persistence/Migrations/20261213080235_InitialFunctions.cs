@@ -83,21 +83,56 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     finished_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    deploy = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false)
+                    deploy = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                    git_repository = table.Column<string>(type: "text", nullable: true),
+                    git_branch = table.Column<string>(type: "text", nullable: true),
+                    git_commit = table.Column<string>(type: "text", nullable: true),
+                    git_pushed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_builds", x => x.id);
                     table.CheckConstraint("ck_builds_counts", "source_bytes >= 0 AND log_lines >= 0 AND log_bytes >= 0");
                     table.CheckConstraint("ck_builds_exit_code", "exit_code IS NULL OR failure_reason = 'exit_code'");
-                    table.CheckConstraint("ck_builds_failure_reason", "(failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal')) AND ((status = 'failed') = (failure_reason IS NOT NULL))");
+                    table.CheckConstraint("ck_builds_failure_reason", "(failure_reason IS NULL OR failure_reason IN ('exit_code', 'timeout', 'out_of_memory', 'disk_limit', 'start_failed', 'source_invalid', 'source_too_large', 'source_missing', 'runtime_unavailable', 'queue_timeout', 'executor_unavailable', 'interrupted', 'internal', 'source_unavailable')) AND ((status = 'failed') = (failure_reason IS NOT NULL))");
                     table.CheckConstraint("ck_builds_finished_at", "(status IN ('succeeded', 'failed', 'canceled')) = (finished_at IS NOT NULL)");
+                    table.CheckConstraint("ck_builds_git", "(source_format = 'github') = (git_repository IS NOT NULL) AND (git_repository IS NULL) = (git_branch IS NULL) AND (git_repository IS NULL) = (git_commit IS NULL) AND (git_repository IS NULL) = (git_pushed_at IS NULL) AND (git_commit IS NULL OR git_commit ~ '^[0-9a-f]{40}$')");
                     table.CheckConstraint("ck_builds_image_id", "status <> 'succeeded' OR image_id IS NOT NULL");
                     table.CheckConstraint("ck_builds_runtime", "runtime IN ('node22', 'dart3', 'dotnet10')");
-                    table.CheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline')");
+                    table.CheckConstraint("ck_builds_source_format", "source_format IN ('zip', 'tar_gz', 'inline', 'github')");
                     table.CheckConstraint("ck_builds_status", "status IN ('queued', 'building', 'succeeded', 'failed', 'canceled')");
                     table.ForeignKey(
                         name: "fk_builds_functions_function_id",
+                        column: x => x.function_id,
+                        principalSchema: "functions",
+                        principalTable: "functions",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "github_links",
+                schema: "functions",
+                columns: table => new
+                {
+                    function_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    repository_id = table.Column<long>(type: "bigint", nullable: false),
+                    repository = table.Column<string>(type: "text", nullable: false),
+                    branch = table.Column<string>(type: "text", nullable: false),
+                    folder = table.Column<string>(type: "text", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_github_links", x => x.function_id);
+                    table.CheckConstraint("ck_github_links_branch", "octet_length(branch) BETWEEN 1 AND 255");
+                    table.CheckConstraint("ck_github_links_folder", "octet_length(folder) <= 1024");
+                    table.CheckConstraint("ck_github_links_repository", "char_length(repository) BETWEEN 3 AND 140");
+                    table.CheckConstraint("ck_github_links_repository_id", "repository_id > 0");
+                    table.ForeignKey(
+                        name: "fk_github_links_functions_function_id",
                         column: x => x.function_id,
                         principalSchema: "functions",
                         principalTable: "functions",
@@ -290,6 +325,14 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 descending: new[] { false, true, true });
 
             migrationBuilder.CreateIndex(
+                name: "ix_builds_function_id_git_pushed_at",
+                schema: "functions",
+                table: "builds",
+                columns: new[] { "function_id", "git_pushed_at" },
+                descending: new[] { false, true },
+                filter: "git_pushed_at IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_builds_project_id",
                 schema: "functions",
                 table: "builds",
@@ -342,6 +385,18 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 table: "functions",
                 columns: new[] { "project_id", "name" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_github_links_project_id",
+                schema: "functions",
+                table: "github_links",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_github_links_repository_id_branch",
+                schema: "functions",
+                table: "github_links",
+                columns: new[] { "repository_id", "branch" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_runs_function_id_started_at",
@@ -402,8 +457,8 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
                 table: "triggers",
                 columns: new[] { "project_id", "kind" });
 
-            // Spec 0055, spec 0060, spec 0062 and spec 0064: every table sits behind the project wall; their leading project_id
-            // indexes (the secrets key) serve it.
+            // Spec 0055, spec 0060, spec 0062, spec 0064 and spec 0066: every table sits behind the project wall; their leading
+            // project_id indexes (the secrets key) serve it.
             migrationBuilder.EnableProjectWall("functions", "functions");
             migrationBuilder.EnableProjectWall("functions", "builds");
             migrationBuilder.EnableProjectWall("functions", "build_logs");
@@ -412,17 +467,38 @@ namespace Orvano.Modules.Functions.Persistence.Migrations
             migrationBuilder.EnableProjectWall("functions", "runs");
             migrationBuilder.EnableProjectWall("functions", "triggers");
             migrationBuilder.EnableProjectWall("functions", "trigger_firings");
+            migrationBuilder.EnableProjectWall("functions", "github_links");
+
+            // Spec 0066, AC-7: the one read of GitHub links across projects, by repository ID and branch only, for the push
+            // target. Runs as its owner, which passes the wall; only the app login may run it.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION functions.find_github_links(p_repository_id bigint, p_branch text)
+                  RETURNS TABLE (project_id uuid, function_id uuid, folder text)
+                  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  SELECT l.project_id, l.function_id, l.folder
+                  FROM functions.github_links l
+                  WHERE l.repository_id = p_repository_id AND l.branch = p_branch
+                  ORDER BY l.function_id
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION functions.find_github_links(bigint, text) FROM PUBLIC;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP FUNCTION functions.find_github_links(bigint, text);");
+
             migrationBuilder.DropTable(
                 name: "build_logs",
                 schema: "functions");
 
             migrationBuilder.DropTable(
                 name: "deployments",
+                schema: "functions");
+
+            migrationBuilder.DropTable(
+                name: "github_links",
                 schema: "functions");
 
             migrationBuilder.DropTable(

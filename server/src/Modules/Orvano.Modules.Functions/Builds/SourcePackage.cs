@@ -13,6 +13,9 @@ internal enum SourceFormat
 
     /// <summary>Files sent as JSON to the inline deploy (spec 0060, AC-3); never sniffed from an upload.</summary>
     Inline,
+
+    /// <summary>A folder of a commit's archive from GitHub (spec 0066, AC-9); never sniffed from an upload.</summary>
+    GitHub,
 }
 
 /// <summary>The checked source: its format, the stored tar's size and SHA-256, and how many entries it holds.</summary>
@@ -22,12 +25,16 @@ internal sealed record PackedSource(SourceFormat Format, long Bytes, string Sha2
     {
         SourceFormat.Zip => "zip",
         SourceFormat.TarGz => "tar_gz",
+        SourceFormat.GitHub => "github",
         _ => "inline",
     };
 }
 
 /// <summary>The caps one unpack runs under.</summary>
 internal sealed record SourceLimits(long MaxUploadBytes, long MaxSourceBytes, int MaxEntries);
+
+/// <summary>The extra caps of a GitHub archive (spec 0066, AC-9): the whole archive's inflated bytes and entries, kept or not.</summary>
+internal sealed record ArchiveLimits(long MaxInflatedBytes, int MaxArchiveEntries);
 
 /// <summary>
 /// Reads an uploaded zip or gzipped tar as a stream, checks every entry by spec 0053's source rules through the shared
@@ -90,6 +97,150 @@ internal static class SourcePackage
         }
 
         return new PackedSource(format, hashed.Written, hashed.Sha256(), builder.Count);
+    }
+
+    /// <summary>
+    /// GitHub mode (spec 0066, AC-9): reads a commit's gzipped tar from <paramref name="archive"/>, which must hold exactly
+    /// one top folder (<c>pax_global_header</c> entries are skipped), keeps only the entries under
+    /// <c>&lt;top&gt;/&lt;folder&gt;/</c> (every entry for the root) with that prefix stripped, and writes them as
+    /// <see cref="PackAsync"/> does, through the same entry checks. An entry outside the folder is counted against
+    /// <see cref="ArchiveLimits.MaxArchiveEntries"/> and skipped with no other check; every inflated byte counts against
+    /// <see cref="ArchiveLimits.MaxInflatedBytes"/>. A folder missing or holding no file is refused, naming the folder.
+    /// </summary>
+    /// <exception cref="SourceRefusedException">The archive breaks a rule.</exception>
+    /// <exception cref="SourceTooLargeException">The archive or the kept tar is over a cap.</exception>
+    public static async Task<PackedSource> PackGitHubAsync(Stream archive, Stream output, string scratchFolder, string folder, SourceLimits limits,
+        ArchiveLimits archiveLimits, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(archive);
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(limits);
+        ArgumentNullException.ThrowIfNull(archiveLimits);
+        var hashed = new HashingStream(output, limits.MaxSourceBytes);
+        Directory.CreateDirectory(scratchFolder);
+        var kept = 0;
+        await using (var builder = new TarBuilder(hashed, limits.MaxEntries, scratchFolder, stripSingleTop: false))
+        {
+            try
+            {
+                var gzip = new GZipStream(archive, CompressionMode.Decompress, leaveOpen: true);
+                await using (gzip.ConfigureAwait(false))
+                {
+                    var inflated = new CountingStream(gzip, archiveLimits.MaxInflatedBytes, SourceTooLargeException.Inflated);
+                    var reader = new TarReader(inflated, leaveOpen: true);
+                    await using (reader.ConfigureAwait(false))
+                    {
+                        string? top = null;
+                        var entries = 0;
+                        var prefix = folder.Length == 0 ? null : folder + "/";
+                        while (await reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false) is { } entry)
+                        {
+                            if (++entries > archiveLimits.MaxArchiveEntries)
+                            {
+                                throw SourceTooLargeException.TooManyEntries(archiveLimits.MaxArchiveEntries);
+                            }
+
+                            if (entry.EntryType is TarEntryType.GlobalExtendedAttributes)
+                            {
+                                continue;
+                            }
+
+                            var name = entry.Name;
+                            var slash = name.IndexOf('/', StringComparison.Ordinal);
+                            var head = slash < 0 ? name : name[..slash];
+                            if (head.Length == 0)
+                            {
+                                throw new SourceRefusedException("the archive has an entry with an absolute path");
+                            }
+
+                            top ??= head;
+                            if (!string.Equals(head, top, StringComparison.Ordinal))
+                            {
+                                throw new SourceRefusedException("the archive has more than one top folder");
+                            }
+
+                            var rest = slash < 0 ? "" : name[(slash + 1)..];
+                            if (prefix is not null)
+                            {
+                                if (!rest.StartsWith(prefix, StringComparison.Ordinal))
+                                {
+                                    // Outside the linked folder: counted above, skipped with no other check.
+                                    continue;
+                                }
+
+                                rest = rest[prefix.Length..];
+                            }
+
+                            if (rest.Length == 0 || rest == "/")
+                            {
+                                // The top folder or the linked folder itself.
+                                continue;
+                            }
+
+                            builder.CountEntry();
+                            var mode = entry.Mode;
+                            var time = Time(entry.ModificationTime);
+                            switch (entry.EntryType)
+                            {
+                                case TarEntryType.Directory:
+                                    builder.AddFolder(rest, mode, time);
+                                    break;
+                                case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
+                                    await builder.AddFileAsync(rest, mode, time, entry.DataStream ?? Stream.Null, cancellationToken).ConfigureAwait(false);
+                                    kept++;
+                                    break;
+                                case TarEntryType.SymbolicLink:
+                                    await builder.AddLinkAsync(rest, entry.LinkName, time, cancellationToken).ConfigureAwait(false);
+                                    break;
+                                case TarEntryType.HardLink:
+                                    throw new SourceRefusedException("the archive holds a hard link");
+                                case TarEntryType.SparseFile:
+                                    throw new SourceRefusedException("the archive holds a sparse file");
+                                case TarEntryType.BlockDevice or TarEntryType.CharacterDevice:
+                                    throw new SourceRefusedException("the archive holds a device");
+                                case TarEntryType.Fifo:
+                                    throw new SourceRefusedException("the archive holds a FIFO");
+                                default:
+                                    throw new SourceRefusedException($"the archive holds a {entry.EntryType} entry; only files, folders and symbolic links are allowed");
+                            }
+                        }
+                    }
+
+                    var trailing = new byte[64 * 1024];
+                    int n;
+                    while ((n = await inflated.ReadAsync(trailing, cancellationToken).ConfigureAwait(false)) > 0)
+                    {
+                        if (trailing.AsSpan(0, n).ContainsAnyExcept((byte)0))
+                        {
+                            throw new SourceRefusedException("the archive holds data after the end of the tar");
+                        }
+                    }
+                }
+
+                if (kept == 0)
+                {
+                    throw new SourceRefusedException(folder.Length == 0
+                        ? "the commit holds no file"
+                        : $"the folder {folder} is missing from the commit or holds no file");
+                }
+
+                await builder.FinishAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (SourcePathException e)
+            {
+                throw new SourceRefusedException(e.Message);
+            }
+            catch (NotSupportedException)
+            {
+                throw new SourceRefusedException("the archive holds an entry type that is not allowed, such as a sparse file");
+            }
+            catch (Exception e) when (e is InvalidDataException or FormatException or EndOfStreamException or ArgumentException)
+            {
+                throw new SourceRefusedException("the archive is not a readable gzipped tar");
+            }
+
+            return new PackedSource(SourceFormat.GitHub, hashed.Written, hashed.Sha256(), builder.Count);
+        }
     }
 
     /// <summary>The format the first bytes show, or null.</summary>
@@ -323,10 +474,12 @@ internal static class SourcePackage
         private readonly FileStream _stage;
         private readonly TarWriter _writer;
         private readonly string _scratch;
+        private readonly bool _stripSingleTop;
         private bool _rootHasFile;
 
-        public TarBuilder(HashingStream final, int maxEntries, string scratch)
+        public TarBuilder(HashingStream final, int maxEntries, string scratch, bool stripSingleTop = true)
         {
+            _stripSingleTop = stripSingleTop;
             _scratch = scratch;
             _final = final;
             _maxEntries = maxEntries;
@@ -402,7 +555,7 @@ internal static class SourcePackage
         {
             _paths.Finish();
             await _writer.DisposeAsync().ConfigureAwait(false);
-            var strip = !_rootHasFile && _topFolders.Count == 1 ? _topFolders.First() + "/" : null;
+            var strip = _stripSingleTop && !_rootHasFile && _topFolders.Count == 1 ? _topFolders.First() + "/" : null;
             _stage.Position = 0;
             await CopyAsync(strip, cancellationToken).ConfigureAwait(false);
         }
@@ -790,4 +943,12 @@ internal sealed class SourceTooLargeException(string message, bool unpacked) : E
 
     public static SourceTooLargeException Unpacked() =>
         new("Unpacked, the source is larger than Functions:Builds:MaxSourceMb.", unpacked: true);
+
+    /// <summary>A GitHub archive past <c>Functions:GitHub:MaxArchiveInflatedMb</c> once inflated (spec 0066, AC-9).</summary>
+    public static SourceTooLargeException Inflated() =>
+        new("Inflated, the commit's archive is larger than Functions:GitHub:MaxArchiveInflatedMb.", unpacked: true);
+
+    /// <summary>A GitHub archive with more entries than <c>Functions:GitHub:MaxArchiveEntries</c> (spec 0066, AC-9).</summary>
+    public static SourceTooLargeException TooManyEntries(int max) =>
+        new(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The commit's archive holds more than {max} entries (Functions:GitHub:MaxArchiveEntries)."), unpacked: true);
 }

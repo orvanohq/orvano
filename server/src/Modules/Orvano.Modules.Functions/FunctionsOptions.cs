@@ -40,6 +40,29 @@ internal sealed class FunctionsOptions
 
     /// <summary>Event and cron trigger caps and the firing queue (spec 0064, "Configuration required").</summary>
     public TriggerOptions Triggers { get; set; } = new();
+
+    /// <summary><c>Functions:GitHub</c> (spec 0066).</summary>
+    public GitHubDeployOptions GitHub { get; set; } = new();
+}
+
+/// <summary><c>Functions:GitHub</c> (spec 0066, "Configuration required"): the caps on a push deploy's archive and fan out.</summary>
+internal sealed class GitHubDeployOptions
+{
+    /// <summary>The largest downloaded archive in MiB, 1 to 1,024.</summary>
+    public int MaxArchiveMb { get; set; } = 100;
+
+    /// <summary>The whole archive's inflated bytes in MiB: at least <c>Builds:MaxSourceMb</c>, at most 8,192.</summary>
+    public int MaxArchiveInflatedMb { get; set; } = 1024;
+
+    /// <summary>Entries in the whole archive, kept or not, 1,000 to 1,000,000.</summary>
+    public int MaxArchiveEntries { get; set; } = 100_000;
+
+    /// <summary>Links one push queues, 1 to 10,000.</summary>
+    public int MaxLinksPerPush { get; set; } = 200;
+
+    public long MaxArchiveBytes => MaxArchiveMb * 1024L * 1024L;
+
+    public long MaxArchiveInflatedBytes => MaxArchiveInflatedMb * 1024L * 1024L;
 }
 
 /// <summary><c>Functions:Triggers</c> (spec 0064, "Configuration required").</summary>
@@ -314,6 +337,12 @@ internal sealed class FunctionsOptionsValidator : IValidateOptions<FunctionsOpti
         Need(h.MaxPerProject is >= 1000 and <= 1_000_000 && h.MaxPerProject >= h.MaxPerFunction, "RunHistory:MaxPerProject",
             "must be from 1000 to 1000000 and at least Functions:RunHistory:MaxPerFunction");
         Need(h.MaxLogBytes is >= 1024 and <= 1024 * 1024, "RunHistory:MaxLogBytes", "must be from 1024 to 1048576");
+        var g = o.GitHub;
+        Need(g.MaxArchiveMb is >= 1 and <= 1024, "GitHub:MaxArchiveMb", "must be from 1 to 1024");
+        Need(g.MaxArchiveInflatedMb >= o.Builds.MaxSourceMb && g.MaxArchiveInflatedMb <= 8192, "GitHub:MaxArchiveInflatedMb",
+            "must be at least Functions:Builds:MaxSourceMb and at most 8192");
+        Need(g.MaxArchiveEntries is >= 1000 and <= 1_000_000, "GitHub:MaxArchiveEntries", "must be from 1000 to 1000000");
+        Need(g.MaxLinksPerPush is >= 1 and <= 10_000, "GitHub:MaxLinksPerPush", "must be from 1 to 10000");
         var t = o.Triggers;
         Need(t.MaxPerFunction is >= 1 and <= 100, "Triggers:MaxPerFunction", "must be from 1 to 100");
         Need(t.MaxPerProject is >= 1 and <= 10_000 && t.MaxPerProject >= t.MaxPerFunction, "Triggers:MaxPerProject",

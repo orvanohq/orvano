@@ -16,6 +16,7 @@ using Orvano.Modules.Functions.Cleanup;
 using Orvano.Modules.Functions.Deployments;
 using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Functions;
+using Orvano.Modules.Functions.GitHub;
 using Orvano.Modules.Functions.Invocations;
 using Orvano.Modules.Functions.Persistence;
 using Orvano.Modules.Functions.Runs;
@@ -45,7 +46,7 @@ public static class FunctionsModule
 
         services.AddOptions<FunctionsOptions>().BindConfiguration(FunctionsOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<FunctionsOptions>, FunctionsOptionsValidator>();
-        services.AddOrvanoDbContext<FunctionsDbContext>(FunctionsDbContext.Schema);
+        services.AddOrvanoDbContext<FunctionsDbContext>(FunctionsDbContext.Schema, functions: [FunctionsDbContext.FindGitHubLinks]);
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<FunctionsMetrics>();
@@ -73,7 +74,8 @@ public static class FunctionsModule
             FunctionBuildChanged.Canceled, FunctionBuildChanged.Deleted,
             FunctionDeploymentChanged.Created, FunctionDeploymentChanged.Deleted, FunctionDeploymentActivated.Definition,
             SecretChanged.Created, SecretChanged.Updated, SecretChanged.Deleted,
-            FunctionTriggerChanged.Created, FunctionTriggerChanged.Updated, FunctionTriggerChanged.Deleted);
+            FunctionTriggerChanged.Created, FunctionTriggerChanged.Updated, FunctionTriggerChanged.Deleted,
+            FunctionGitHubLinkChanged.Created, FunctionGitHubLinkChanged.Updated, FunctionGitHubLinkChanged.Deleted);
         services.AddErrors([.. FunctionsErrors.All]);
         services.AddEventConsumer<FunctionsProjectsConsumer>();
         services.AddJob<RunBuild, BuildJob>(FunctionsJobs.RunBuild);
@@ -89,6 +91,12 @@ public static class FunctionsModule
         services.AddEventConsumer<FunctionTriggersConsumer>();
         services.AddJob<FireEvent, FireEventJob>(FunctionsJobs.FireEvent);
         services.AddJob<FireCron, FireCronJob>(FunctionsJobs.FireCron);
+
+        // Spec 0066: links, the push target and the push deploy job.
+        services.AddScoped<GitBuilds>();
+        services.AddScoped<GitHubSourceFetch>();
+        services.AddScoped<Orvano.Contracts.IGitHubPushTarget, FunctionPushTarget>();
+        services.AddJob<DeployPush, DeployPushJob>(FunctionsJobs.DeployPush);
         return services;
     }
 
@@ -111,6 +119,7 @@ public static class FunctionsModule
         // Spec 0062: runs, the direct call on the client surface, and /fn on the root, outside /v1.
         RunEndpoints.Map(functions);
         TriggerEndpoints.Map(functions);
+        GitHubLinkEndpoints.Map(functions);
         InvokeEndpoint.MapTwin(functions, (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
         InvokeEndpoint.Map(v1.MapGroup("/functions").WithSurface(ApiSurface.Client).RequiresProject(),
             (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
