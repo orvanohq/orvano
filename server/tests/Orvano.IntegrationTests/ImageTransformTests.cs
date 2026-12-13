@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Storage;
 using Orvano.Modules.Storage.Cleanup;
 using Orvano.Modules.Storage.Transforms;
 using Orvano.Wire.Ids;
@@ -179,7 +182,9 @@ public sealed class ImageTransformTests(PostgresFixture postgres) : IClassFixtur
     [Fact]
     public async Task A_second_request_is_a_cache_hit_and_the_cache_holds_only_ids_and_hashes()
     {
-        var (host, _, admin) = await UserTestSupport.StartWithUsersAsync(postgres, Cancel);
+        // The ten requests below wait in the queue while the test holds every slot, so give them the longest wait.
+        var (host, _, admin) = await UserTestSupport.StartWithUsersAsync(postgres, Cancel,
+            new Dictionary<string, string> { ["Storage:Transforms:QueueTimeout"] = "00:01:00" });
         await using var _h = host;
         using var client = host.Client();
         await WaitForCacheAsync(host);
@@ -198,11 +203,63 @@ public sealed class ImageTransformTests(PostgresFixture postgres) : IClassFixtur
         Assert.DoesNotContain("Secret", cached, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(host.StorageRoot, "cache", "tmp")));
 
-        // Ten identical requests at once make one transform.
+        // Ten identical requests at once make one transform. Every slot stays held until all ten have joined it: a
+        // transform that finished early would leave a request that missed the cache but had not joined yet to start
+        // a second one, which is the race this sharing does not cover.
+        var slots = host.Services.GetRequiredService<IOptions<StorageOptions>>().Value.Transforms.MaxConcurrent;
+        var gate = host.Services.GetRequiredService<TransformGate>();
         var made2 = Produced(host);
-        var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => client.SendAsync(Files(HttpMethod.Get, $"photos/files/{id}/content?w=31", key, project), Cancel)));
-        Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.StatusCode));
-        Assert.Equal(made2 + 1, Produced(host));
+        var hold = new TaskCompletionSource<TransformResult>();
+        var held = Enumerable.Range(0, slots).Select(i => gate.Join($"/held/{i}", credentialed: true, () => hold.Task)).ToList();
+        try
+        {
+            await WaitUntilAsync(() => Produced(host) == made2 + slots, "the held transforms never took their slots");
+            var sends = Enumerable.Range(0, 10).Select(_ => client.SendAsync(Files(HttpMethod.Get, $"photos/files/{id}/content?w=31", key, project), Cancel)).ToList();
+            await WaitUntilAsync(() => Joined(gate) == 10, "the ten requests never joined one transform");
+            hold.SetResult(new TransformResult("/nothing", false));
+            var answers = await Task.WhenAll(sends);
+            Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.StatusCode));
+            Assert.Equal(made2 + slots + 1, Produced(host));
+        }
+        finally
+        {
+            hold.TrySetResult(new TransformResult("/nothing", false));
+            held.ForEach(TransformGate.Leave);
+        }
+    }
+
+    /// <summary>The callers waiting on the transforms in flight that the test did not start itself, read under the gate's lock.</summary>
+    private static int Joined(TransformGate gate)
+    {
+        const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+        var inFlight = (Dictionary<string, TransformWork>)typeof(TransformGate).GetField("_inFlight", Private)!.GetValue(gate)!;
+        var gateLock = (Lock)typeof(TransformGate).GetField("_lock", Private)!.GetValue(gate)!;
+        var callers = 0;
+        lock (gateLock)
+        {
+            foreach (var (path, work) in inFlight)
+            {
+                if (!path.StartsWith("/held/", StringComparison.Ordinal))
+                {
+                    lock (work)
+                    {
+                        callers += work.Callers;
+                    }
+                }
+            }
+        }
+
+        return callers;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string message)
+    {
+        for (var i = 0; i < 600 && !condition(); i++)
+        {
+            await Task.Delay(50, Cancel);
+        }
+
+        Assert.True(condition(), message);
     }
 
     [Fact]

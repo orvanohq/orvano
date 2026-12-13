@@ -1,0 +1,4 @@
+{
+  "about": "Seconds per test class of Orvano.IntegrationTests (its collection's time) on a CI runner; written by .github/scripts/ci-test-shards.py check, read by its plan to balance the shards.",
+  "classes": {}
+}

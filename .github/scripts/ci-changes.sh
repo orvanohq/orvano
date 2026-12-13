@@ -64,11 +64,13 @@ while IFS= read -r path; do
     continue
   fi
 
-  # .NET build, format and test, with the contract check and the SDK checks (they compare sdks/). The job
-  # "Storage tests on S3" (spec 0047) and the job "Sandbox tests on gVisor" (spec 0053) run on the same output, so
-  # they need no name of their own.
+  # .NET build, format and test (the jobs dotnet-build, dotnet-checks, the dotnet-test shards and the check dotnet that
+  # gathers them), with the contract check and the SDK checks (they compare sdks/). The job "Storage tests on S3"
+  # (spec 0047) and the job "Sandbox tests on gVisor" (spec 0053) run on the same output, so they need no name of
+  # their own. The shard script and its class times only steer the shards.
   case "$path" in
     tools/alpha-gate/*) ;;
+    .github/scripts/ci-test-shards.py | .github/test-timings.json) dotnet=true ;;
     server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/*) dotnet=true ;;
     # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053); the CLI embeds
     # it and the dev layer, and its tests compare them and read deploy/Caddyfile and .env.example (spec 0059).
