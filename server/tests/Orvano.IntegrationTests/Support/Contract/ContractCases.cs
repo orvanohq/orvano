@@ -570,6 +570,8 @@ public static class ContractCases
             ["function.test_invoke"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/test_invoke", admin, project,
                 new { method = "POST", body = "aGk=", body_encoding = "base64" }), ct),
             ["function_run.list"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/runs?limit=5", admin, project), ct),
+            ["log.list"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => LogTestSupport.Logs(admin, project, "limit=2"), ct,
+                async () => await c.Factory.FlushLogsAsync()),
             ["function_run.get"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, run) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/runs/{run}", admin, project), ct),
             ["function_trigger.create"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/triggers", admin, project,
                 new { kind = "cron", cron = "*/15 * * * *", time_zone = "Europe/Berlin", description = "Contract" }), ct),
@@ -925,7 +927,7 @@ public static class ContractCases
 
     /// <summary>A deployed function open to nobody, a key holding <c>functions.write</c> and one run it made, then the case's call.</summary>
     private static async Task<HttpResponseMessage> RunCaseAsync(ContractCaseContext c, Func<TestSession, string, string, string, HttpRequestMessage> request,
-        CancellationToken ct)
+        CancellationToken ct, Func<Task>? settle = null)
     {
         var admin = await c.AdminAsync(ct);
         var project = await c.Client.CreateProjectIdAsync(admin, "Runs", ct);
@@ -940,6 +942,11 @@ public static class ContractCases
         var (_, key) = await c.Client.CreateKeyAsync(admin, project, ct, [Orvano.Wire.Api.ApiScopes.FunctionsWrite], name: "Caller");
         using var first = await c.Client.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/fn/{project}/hello") { Headers = { { "Authorization", "Bearer " + key } } }, ct);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        if (settle is not null)
+        {
+            await settle();
+        }
+
         return await c.Client.SendAsync(request(admin, project, key, first.Headers.GetValues("Orvano-Run").Single()), ct);
     }
 

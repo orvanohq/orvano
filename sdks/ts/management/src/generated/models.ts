@@ -932,6 +932,30 @@ export type LimitInput = {
   window_seconds: number | null;
 };
 
+export type LogEntry = {
+  id: string;
+  at: string;
+  service: string;
+  level: string;
+  message: string;
+  request_id: string | null;
+  fields: LogFields | null;
+  method: string | null;
+  route: string | null;
+  operation: string | null;
+  status: number | null;
+  duration_ms: number | null;
+  error_code: string | null;
+  actor_type: string | null;
+  actor_id: string | null;
+  function_id: string | null;
+  run_id: string | null;
+  stream: string | null;
+  outcome: string | null;
+};
+
+export type LogFields = Record<string, unknown>;
+
 export type Member = {
   id: MemberId;
   account_id: AccountId;

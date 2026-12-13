@@ -54,6 +54,7 @@ export default defineConfig({
             { slug: "docs/start/users-and-labels" },
             { slug: "docs/start/abuse-protection" },
             { slug: "docs/start/audit-log" },
+            { slug: "docs/start/logs" },
             { slug: "docs/start/email" },
             { slug: "docs/start/account-emails" },
             { slug: "docs/email/sending" },

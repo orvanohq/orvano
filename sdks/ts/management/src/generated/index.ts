@@ -26,6 +26,7 @@ import { FunctionRuntimeService } from "./services/function-runtime.ts";
 import { FunctionTriggerService } from "./services/function-trigger.ts";
 import { FunctionService } from "./services/function.ts";
 import { InvitationService } from "./services/invitation.ts";
+import { LogService } from "./services/log.ts";
 import { MemberService } from "./services/member.ts";
 import { MigrationService } from "./services/migration.ts";
 import { OauthProviderService } from "./services/oauth-provider.ts";
@@ -73,6 +74,7 @@ export * from "./services/function-runtime.ts";
 export * from "./services/function-trigger.ts";
 export * from "./services/function.ts";
 export * from "./services/invitation.ts";
+export * from "./services/log.ts";
 export * from "./services/member.ts";
 export * from "./services/migration.ts";
 export * from "./services/oauth-provider.ts";
@@ -130,6 +132,7 @@ export type ManagementServices = {
   readonly functionRun: FunctionRunService;
   readonly functionTrigger: FunctionTriggerService;
   readonly invitation: InvitationService;
+  readonly log: LogService;
   readonly member: MemberService;
   readonly oauthProvider: OauthProviderService;
   readonly platform: PlatformService;
@@ -181,6 +184,7 @@ export function createManagementServices(transport: Transport): ManagementServic
     functionRun: new FunctionRunService(transport),
     functionTrigger: new FunctionTriggerService(transport),
     invitation: new InvitationService(transport),
+    log: new LogService(transport),
     member: new MemberService(transport),
     oauthProvider: new OauthProviderService(transport),
     platform: new PlatformService(transport),

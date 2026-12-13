@@ -93,7 +93,14 @@ internal static class TenantLogCapture
         var tenant = context.RequestServices.GetService<TenantContextHolder>();
         var actor = tenant is { IsSet: true } ? tenant.Actor : null;
         var duration = (long)Stopwatch.GetElapsedTime(startedTimestamp).TotalMilliseconds;
-        log.Write(TenantLogEntry.Request(project.ProjectId, at, requestId, context.Request.Method, endpoint.RoutePattern.RawText ?? "", operation, status,
+        log.Write(TenantLogEntry.Request(project.ProjectId, at, requestId, context.Request.Method, RouteOf(endpoint), operation, status,
             duration, code, actor?.Type ?? (project.Guest ? ActorType.Anonymous : null), actor?.Id));
+    }
+
+    // A group's root route ends in "/" ("/v1/api_keys/"); the entry names it as the contract does.
+    private static string RouteOf(RouteEndpoint endpoint)
+    {
+        var route = endpoint.RoutePattern.RawText ?? "";
+        return route.Length > 1 ? route.TrimEnd('/') : route;
     }
 }

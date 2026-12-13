@@ -293,6 +293,12 @@ export type OrvanoErrorCode =
   | "invitation.invalid"
   /** Invitation not found */
   | "invitation.not_found"
+  /** Too many log searches are running */
+  | "logs.busy"
+  /** That time range is too wide */
+  | "logs.range_too_wide"
+  /** That search took too long */
+  | "logs.search_too_broad"
   /** Agent token required */
   | "mcp.agent_token_required"
   /** Tool arguments invalid */
