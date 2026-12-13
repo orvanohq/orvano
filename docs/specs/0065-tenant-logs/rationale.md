@@ -102,3 +102,17 @@ A read only pass on another model (Sonnet) checked the draft against the code an
 - Bounded buffers with load shedding for telemetry writes
 - Time range partitioning for append only log tables, retention by partition drop
 - Keyset pagination
+
+## Build notes
+
+Choices made while building, inside what the spec decided:
+
+- **The platform's own codes.** The spec text names `422` `validation.failed` and `429` `rate_limited`; the platform's codes are `400` `request.validation_failed` (`PlatformErrors.ValidationFailed`) and `429` `rate_limit.exceeded` (`PlatformErrors.RateLimitExceeded`), so `log.list` answers those, the capture collapses `rate_limit.exceeded` (AC-9), and the docs page names them.
+- **`LogEntry` lives in the Logs module**, as an internal wire record with `[FreeFormObject]` `fields`, like `FunctionRun` (spec 0062), not in `Orvano.Wire/Logs`: nothing outside `orvano` reads it, and the SDK generator takes it from the contract.
+- **The cursor.** `log.list` uses the shared `PageRequest` cursor (which already fingerprints the query, so another filter answers `pagination.cursor_invalid`) and adds a keyed hash tag key (`logs.cursor`) over the project, the caller, the resolved range and the last `at` and `seq`, which binds it to the project and the caller as AC-6 asks.
+- **Partitions from yesterday.** The startup step and the hourly job keep yesterday's partition too (yesterday through today plus two), so an entry buffered across midnight, or with a line clamped just before it, always has a partition; the writer accepts `at` in `[yesterday, today + 3)` and drops anything else as `write_failed`.
+- **The `request_id` range.** With `request_id`, a range may span `Logs:Retention` plus one day, the most a partition can hold before it is dropped, and `since` defaults to `now - Logs:Retention`.
+- **The entry ID** is the row's `seq` as text: unique in the stream and stable, never a time.
+- **Guest calls on `/fn`.** A guest call sets no tenant context, so `TenantLogProject` carries a `Guest` flag from `FnEndpoint` and the entry names `anonymous`, as the actor type table says.
+- **Group root routes** (`MapGet("")` under a group) render as `/v1/api_keys/`; the capture trims the trailing slash so `route` reads as the contract's path.
+- **A `token=` value stops at `#`**, so a URL fragment after a secret query parameter survives the pass.
