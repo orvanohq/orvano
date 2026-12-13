@@ -1,15 +1,19 @@
 using System.CommandLine;
 using Orvano.Cli.Commands.AgentTokens;
 using Orvano.Cli.Commands.Auth;
+using Orvano.Cli.Commands.Context;
 using Orvano.Cli.Commands.Db;
 using Orvano.Cli.Commands.Dev;
 using Orvano.Cli.Commands.Functions;
 using Orvano.Cli.Commands.Link;
+using Orvano.Cli.Commands.Logs;
 using Orvano.Cli.Commands.Realtime;
 using Orvano.Cli.Commands.Secrets;
+using Orvano.Cli.Commands.Storage;
 using Orvano.Cli.Commands.Types;
 using Orvano.Cli.Commands.Webhooks;
 using Orvano.Cli.Core;
+using Orvano.Cli.Core.Operations;
 
 namespace Orvano.Cli;
 
@@ -21,7 +25,7 @@ internal static class Cli
 {
     public static RootCommand Build(CliHost host)
     {
-        var root = new RootCommand("The Orvano command line: sign in, link a folder to a project, run database migrations, generate row types, manage agent tokens and run a local Orvano in Docker.");
+        var root = new RootCommand("The Orvano command line: sign in, link a folder to a project, run migrations, move files, follow logs, run a local Orvano in Docker, and reach every management operation of the API.");
         root.Add(GlobalOptions.Json);
         root.Add(GlobalOptions.DryRun);
         root.Add(GlobalOptions.NoInput);
@@ -39,12 +43,17 @@ internal static class Cli
         root.Add(DevCommands.Create(host));
         root.Add(FunctionCommands.Create(host));
         root.Add(SecretCommands.Create(host));
+        root.Add(StorageCommands.Create(host));
+        root.Add(LogsCommand.Create(host));
+        root.Add(ContextCommand.Create(host));
+        CommandTree.Add(root, host, GeneratedOperations.All, GeneratedOperations.Groups);
         return root;
     }
 
     public static async Task<int> RunAsync(string[] args, CliHost host, CancellationToken cancellationToken, bool handleCtrlC = true)
     {
-        var parse = Build(host).Parse(args);
+        // Spec 0070, AC-5: @file is a value read from a file, never a response file of more arguments.
+        var parse = Build(host).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
         if (parse.Errors.Count > 0)
         {
             new Output(host, args.Contains("--json")).Error(CliErrors.Usage(string.Join(" ", parse.Errors.Select(e => e.Message))));

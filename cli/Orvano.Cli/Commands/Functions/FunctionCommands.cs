@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using Orvano.Cli.Commands.Db;
 using Orvano.Cli.Core;
+using Orvano.Cli.Core.Operations;
 
 namespace Orvano.Cli.Commands.Functions;
 
@@ -46,8 +47,12 @@ internal static class FunctionCommands
         list.SetAction(Cli.Action(host, ListAsync));
 
         var deleteName = Name();
-        var delete = new Command("delete", "Delete a function with every build, log and image it has. A running build stops.") { deleteName };
-        delete.SetAction(Cli.Action(host, (context, parse, ct) => DeleteAsync(context, parse.GetValue(deleteName)!, ct)));
+        var deleteReason = new Option<string?>("--reason") { Description = "Why, for the person who approves it when an agent token runs this (at most 500 characters)." };
+        var delete = new Command("delete", "Delete a function with every build, log and image it has. A running build stops. An agent token asks a person to approve it.")
+        {
+            deleteName, deleteReason,
+        };
+        delete.SetAction(Cli.Action(host, (context, parse, ct) => DeleteAsync(context, parse.GetValue(deleteName)!, parse.GetValue(deleteReason), ct)));
 
         var buildName = Name();
         var buildDir = DirOption("The function's folder. Default ./<name>.");
@@ -257,17 +262,39 @@ internal static class FunctionCommands
 
     // ---- functions delete ------------------------------------------------------------------------------------------
 
-    private static async Task DeleteAsync(CliContext context, string name, CancellationToken cancellationToken)
+    private static async Task DeleteAsync(CliContext context, string name, string? reason, CancellationToken cancellationToken)
     {
-        if (context.ResolveCredential(context.ResolveInstance()).IsAgent)
+        if (reason is { Length: > OperationCommand.MaxReasonLength })
         {
-            throw CliErrors.AgentTokenNotAllowed("functions delete");
+            throw CliErrors.Usage($"--reason is {reason.Length} characters; the most is {OperationCommand.MaxReasonLength}.");
         }
 
+        var agent = context.ResolveCredential(context.ResolveInstance()).IsAgent;
         var session = await StartAsync(context, cancellationToken).ConfigureAwait(false);
         using var api = session.Api;
 
         var project = session.Project;
+        if (agent)
+        {
+            // Spec 0070, AC-12: an agent's delete waits in the approval queue (function.request_delete, spec 0067).
+            var request = new DeleteApprovalRequestBody(reason);
+            if (context.DryRun)
+            {
+                await DbCommands.InProjectAsync(project, () =>
+                    api.DryRunAsync(HttpMethod.Post, $"{FunctionPath(name)}/request_delete", request, CliJsonContext.Default.DeleteApprovalRequestBody,
+                        CliJsonContext.Default.DeleteRequestAnswerBody, DbCommands.InProject(project), cancellationToken)).ConfigureAwait(false);
+                context.Output.Result(new FunctionDeleteResult(true, project, name, false), CliJsonContext.Default.FunctionDeleteResult, output =>
+                    output.WriteLine($"Dry run: the server would ask a person to approve deleting the function {name}. Nothing was asked."));
+                return;
+            }
+
+            DeleteRequestAnswerBody? answer = null;
+            await DbCommands.InProjectAsync(project, async () =>
+                answer = await api.PostAsync($"{FunctionPath(name)}/request_delete", request, CliJsonContext.Default.DeleteApprovalRequestBody,
+                    CliJsonContext.Default.DeleteRequestAnswerBody, DbCommands.InProject(project), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+            throw CliErrors.ApprovalRequested($"Deleting the function {name}", answer!.PendingApproval);
+        }
+
         await DbCommands.InProjectAsync(project, () =>
             api.DeleteAsync(FunctionPath(name), DbCommands.InProject(project) with { DryRun = context.DryRun }, cancellationToken)).ConfigureAwait(false);
 

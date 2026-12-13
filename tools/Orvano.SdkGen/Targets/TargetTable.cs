@@ -7,6 +7,12 @@ internal enum Language
 {
     TypeScript,
     Dart,
+
+    /// <summary>The CLI's operation table (spec 0070).</summary>
+    CSharp,
+
+    /// <summary>The CLI's command list page on the docs site (spec 0070).</summary>
+    Markdown,
 }
 
 /// <summary>
@@ -36,7 +42,7 @@ internal sealed record TargetSpec(
     public override string ToString() => Id;
 }
 
-/// <summary>The five targets. The table lives in code; there is no config file.</summary>
+/// <summary>The seven targets. The table lives in code; there is no config file.</summary>
 internal static class TargetTable
 {
     private const string TsSeam = "sdks/ts/orvano/src/core/index.ts";
@@ -54,7 +60,14 @@ internal static class TargetTable
             "sdks/dart/orvano/lib/src/generated/client/", "sdks/dart/orvano/test/fixture/generated/client/", DartSeam, false),
         new("dart-server", Language.Dart, Surface.Server, "dart-client",
             "sdks/dart/orvano/lib/src/generated/server/", "sdks/dart/orvano/test/fixture/generated/server/", DartSeam, false),
+        new("cli", Language.CSharp, Surface.Management, null,
+            "cli/Orvano.Cli/Generated/", "tools/fixtures/sdk-output/cli/", "", false),
+        new("cli-docs", Language.Markdown, Surface.Management, null,
+            "website/src/content/docs/docs/cli/commands/", "tools/fixtures/sdk-output/cli-docs/", "", false),
     ];
+
+    /// <summary>Whether a target reads the command map (spec 0070).</summary>
+    public static bool UsesCommandMap(TargetSpec spec) => spec.Language is Language.CSharp or Language.Markdown;
 
     public static TargetSpec? Find(string id) => All.FirstOrDefault(t => t.Id == id);
 }

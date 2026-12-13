@@ -1,3 +1,4 @@
+using Orvano.SdkGen.Cli;
 using Orvano.SdkGen.Contract;
 using Orvano.SdkGen.Model;
 using Orvano.SdkGen.Output;
@@ -21,6 +22,9 @@ internal static class GenerateCommand
     public const string Usage = "Usage: Orvano.SdkGen generate [--check] [--fixture] [--target <id>]... [--root <dir>]";
     public const string ContractFolder = "contract";
     public const string FixtureFolder = "tools/fixtures/sdk-contract";
+
+    /// <summary>The command map of the real contract (spec 0070); the fixture's sits beside its contract.</summary>
+    public const string CommandMapPath = "cli/" + CommandMap.FileName;
 
     /// <summary>Runs the command and answers the exit code.</summary>
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
@@ -49,7 +53,10 @@ internal static class GenerateCommand
             return 2;
         }
 
-        var (sets, problems) = Produce(contractPath, folder, options.Fixture, options.Targets);
+        var mapDisplay = options.Fixture ? folder + "/" + CommandMap.FileName : CommandMapPath;
+        var mapPath = Path.Combine(options.Root, mapDisplay.Replace('/', Path.DirectorySeparatorChar));
+        var mapText = File.Exists(mapPath) ? File.ReadAllText(mapPath) : null;
+        var (sets, problems) = Produce(contractPath, folder, options.Fixture, options.Targets, mapText, mapDisplay);
         if (problems.Count > 0)
         {
             foreach (var problem in problems)
@@ -95,7 +102,7 @@ internal static class GenerateCommand
 
     /// <summary>Reads, models and renders, writing nothing. Answers the file sets of the chosen targets, or every problem.</summary>
     public static (IReadOnlyList<FileSet> Sets, IReadOnlyList<ContractProblem> Problems) Produce(
-        string contractPath, string displayFolder, bool fixture, IReadOnlyList<string> targetIds)
+        string contractPath, string displayFolder, bool fixture, IReadOnlyList<string> targetIds, string? mapText = null, string mapFile = CommandMapPath)
     {
         var read = ContractReader.Read(contractPath, displayFolder);
         if (read.Contract is null)
@@ -103,28 +110,60 @@ internal static class GenerateCommand
             return ([], read.Problems);
         }
 
-        return Produce(read.Contract, displayFolder, fixture, targetIds);
+        return Produce(read.Contract, displayFolder, fixture, targetIds, mapText, mapFile);
     }
 
     /// <summary>Models and renders a contract that was read.</summary>
     public static (IReadOnlyList<FileSet> Sets, IReadOnlyList<ContractProblem> Problems) Produce(
-        ContractSet contract, string displayFolder, bool fixture, IReadOnlyList<string> targetIds)
+        ContractSet contract, string displayFolder, bool fixture, IReadOnlyList<string> targetIds, string? mapText = null, string mapFile = CommandMapPath)
     {
         var openApiFile = displayFolder + "/" + ContractReader.OpenApiFile;
         var (models, problems) = SdkModelBuilder.Build(contract, openApiFile);
         var all = new List<ContractProblem>(problems);
         var sets = new List<FileSet>();
-        foreach (var spec in TargetTable.All.Where(t => targetIds.Count == 0 || targetIds.Contains(t.Id)))
+        var chosen = TargetTable.All.Where(t => targetIds.Count == 0 || targetIds.Contains(t.Id)).ToList();
+        CliModel? cli = null;
+        if (chosen.Any(TargetTable.UsesCommandMap))
         {
-            var (files, targetProblems) = spec.Language == Language.TypeScript
-                ? TypeScriptTarget.Render(models[spec.Id], fixture, openApiFile)
-                : DartTarget.Render(models[spec.Id], fixture, openApiFile);
-            all.AddRange(targetProblems);
-            sets.Add(files);
+            (cli, var cliProblems) = BuildCli(models["cli"], mapText, mapFile, openApiFile);
+            all.AddRange(cliProblems);
+        }
+
+        foreach (var spec in chosen)
+        {
+            switch (spec.Language)
+            {
+                case Language.TypeScript:
+                case Language.Dart:
+                    var (files, targetProblems) = spec.Language == Language.TypeScript
+                        ? TypeScriptTarget.Render(models[spec.Id], fixture, openApiFile)
+                        : DartTarget.Render(models[spec.Id], fixture, openApiFile);
+                    all.AddRange(targetProblems);
+                    sets.Add(files);
+                    break;
+                case Language.CSharp when cli is not null:
+                    sets.Add(CSharpCliTarget.Render(spec, cli, fixture));
+                    break;
+                case Language.Markdown when cli is not null:
+                    sets.Add(MarkdownCliTarget.Render(spec, cli, fixture));
+                    break;
+            }
         }
 
         var distinct = all.Distinct().ToList();
         return distinct.Count > 0 ? ([], distinct) : (sets, []);
+    }
+
+    /// <summary>Reads the command map and places every management operation of the model (spec 0070).</summary>
+    private static (CliModel? Model, IReadOnlyList<ContractProblem> Problems) BuildCli(TargetModel management, string? mapText, string mapFile, string openApiFile)
+    {
+        if (mapText is null)
+        {
+            return (null, [new ContractProblem(mapFile, "", "The command map is missing.")]);
+        }
+
+        var (map, mapProblems) = CommandMap.Read(mapText, mapFile);
+        return map is null ? (null, mapProblems) : CliModelBuilder.Build([.. management.Operations.OrderBy(o => o.Position)], management.Schemas, map, openApiFile);
     }
 
     /// <summary>Reads the arguments; null means a usage error.</summary>

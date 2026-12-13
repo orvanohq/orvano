@@ -195,7 +195,7 @@ public sealed class NamingTests
 
     private static IReadOnlyList<Output.FileSet> Produce(Contract.ContractSet contract, bool fixture)
     {
-        var (sets, problems) = GenerateCommand.Produce(contract, "contract", fixture, []);
+        var (sets, problems) = GenerateCommand.Produce(contract, "contract", fixture, [], TestContract.Map(fixture));
         Assert.Empty(problems);
         return sets;
     }

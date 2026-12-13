@@ -102,7 +102,7 @@ public sealed class CatalogTests
     public void No_target_holds_an_event_type()
     {
         var contract = ReadFixture();
-        var (sets, problems) = GenerateCommand.Produce(contract, GenerateCommand.FixtureFolder, fixture: true, []);
+        var (sets, problems) = GenerateCommand.Produce(contract, GenerateCommand.FixtureFolder, fixture: true, [], TestContract.Map(fixture: true));
 
         Assert.Empty(problems);
         var text = string.Concat(sets.SelectMany(s => s.Files.Values));

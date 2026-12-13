@@ -24,6 +24,22 @@ internal sealed class TestCli : IDisposable
     public const string OtherToken = "orl_zyxwvtsrqpnmkjhgfedcba9876543210zyxwvtsrqpnmkjhg";
     public const string ProjectId = "prj_01jf0000000000000000000000";
 
+    /// <summary>An agent token (spec 0033) and what <c>agent_token.get_current</c> answers for it.</summary>
+    public const string AgentToken = "ora_0123456789abcdefghjkmnpqrstvwxyz0123456789abcdef";
+
+    public const string AgentCurrent = $$"""
+        {"id":"agt_01jf0000000000000000000000","project":{"id":"{{ProjectId}}","name":"blog"},"name":"Claude Code","scopes":["functions.write","storage.write"],
+         "dry_run_only":false,"secret_hint":"cdef","status":"live","issued_by":{"id":"acc_01jf0000000000000000000000","name":"Ada"},
+         "expires_at":"2026-12-08T20:00:00Z","revoked_at":null,"revoked_reason":null,"last_used_at":null,"created_at":"2026-12-08T12:00:00Z","updated_at":"2026-12-08T12:00:00Z"}
+        """;
+
+    /// <summary>Signs in with the agent token and scripts <c>agent_token.get_current</c>.</summary>
+    public void SignInAgent()
+    {
+        SignIn(token: AgentToken);
+        Api.On(HttpMethod.Get, "/v1/agent_token", 200, AgentCurrent);
+    }
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), "orvano-cli-tests", Guid.NewGuid().ToString("N"));
     private int _keys;
 
@@ -85,10 +101,17 @@ internal sealed class TestCli : IDisposable
         HomeDirectory = Home,
         MachineName = "test-box",
         Time = Time,
-        Delay = (wait, _) =>
+        Delay = (wait, cancellationToken) =>
         {
             Waits.Add(wait);
             Time.Advance(wait);
+            if (StopAfterWaits is { } stop && Waits.Count >= stop)
+            {
+                // Stands in for Ctrl+C: a following command stops at its next wait.
+                _stop?.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             return Task.CompletedTask;
         },
         Handler = Api,
@@ -102,13 +125,25 @@ internal sealed class TestCli : IDisposable
         Version = "1.2.3",
         RunProcess = Docker.RunAsync,
         IsPortFree = port => !BusyPorts.Contains(port),
+        OpenStandardOutput = () => new KeepOpenStream(OutBytes),
     };
+
+    /// <summary>Stops the run (as Ctrl+C would) once the CLI has waited this many times in all.</summary>
+    public int? StopAfterWaits { get; set; }
+
+    /// <summary>Bytes the CLI wrote to standard output as bytes (<c>storage cp ... -</c>).</summary>
+    public MemoryStream OutBytes { get; } = new();
+
+    private CancellationTokenSource? _stop;
 
     public async Task<int> RunAsync(params string[] args)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var code = await Cli.RunAsync(args, Host(output, error), TestContext.Current.CancellationToken, handleCtrlC: false);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        _stop = stop;
+        var host = Host(output, error);
+        var code = await Cli.RunAsync(args, host, stop.Token, handleCtrlC: false);
         Out = output.ToString();
         Error = error.ToString();
         return code;
@@ -190,4 +225,34 @@ internal static class Answers
     public static string Page(params string[] migrations) => $$"""{"data":[{{string.Join(",", migrations)}}],"next_cursor":null}""";
 
     public static string DryRun(string result, int status = 201) => $$"""{"dry_run":true,"status":{{status}},"result":{{result}},"effects":[]}""";
+}
+
+/// <summary>A stream over a buffer that a command may dispose without losing what it wrote.</summary>
+internal sealed class KeepOpenStream(MemoryStream inner) : Stream
+{
+    public override bool CanRead => false;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => true;
+
+    public override long Length => inner.Length;
+
+    public override long Position
+    {
+        get => inner.Position;
+        set => throw new NotSupportedException();
+    }
+
+    public override void Flush()
+    {
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
 }

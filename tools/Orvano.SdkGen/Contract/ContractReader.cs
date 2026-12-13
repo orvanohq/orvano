@@ -1291,7 +1291,7 @@ internal sealed partial class ContractReader
             if (ReadPropertySchema(property, propertyPointer) is { } type)
             {
                 properties.Add(new PropertyRecord(wireName, type, required.Contains(wireName),
-                    OptionalString(_openApi, property, propertyPointer, "description")));
+                    OptionalString(_openApi, property, propertyPointer, "description"), IsSecretInput(property)));
             }
         }
 
@@ -1302,6 +1302,11 @@ internal sealed partial class ContractReader
 
         return new ObjectSchema(name, description, properties);
     }
+
+    /// <summary>A secret input (spec 0070, AC-6): <c>writeOnly: true</c> with <c>format: password</c>.</summary>
+    private static bool IsSecretInput(JsonObject schema) =>
+        schema["writeOnly"] is JsonValue writeOnly && writeOnly.TryGetValue<bool>(out var on) && on
+        && schema["format"]?.GetValueKind() == JsonValueKind.String && (string)schema["format"]! == "password";
 
     private TypeRef? ReadPropertySchema(JsonObject schema, string pointer)
     {

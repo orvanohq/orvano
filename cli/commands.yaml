@@ -1,0 +1,184 @@
+# Where each management operation of contract/openapi.json lives in the CLI (spec 0070).
+# Orvano.SdkGen reads this map: every management operation gets exactly one home, a generated command (its group
+# has a command), a hand written command (handwritten: its path) or none (none: why). A new operation with no home
+# stops `generate`. After an edit run: dotnet run --project tools/Orvano.SdkGen -- generate
+version: 1
+
+# Help lines for the command paths no group names.
+paths:
+  auth: Sign in settings of the project in use.
+  email: Email of the project in use and the instance.
+  github: The instance's GitHub App and what it can reach.
+
+groups:
+  project: { command: projects, description: "Projects of the instance." }
+  platform: { command: platforms, description: "The apps that may sign users in to the project in use." }
+  api_key: { command: keys, description: "API keys of the project in use." }
+  agent_token: { command: agent-tokens, description: "Agent tokens of the project in use." }
+  approval: { command: approvals, description: "Changes agents asked for that wait for a person." }
+  audit_events: { command: audit, description: "The audit log of the instance." }
+  member: { command: members, description: "Members of the instance." }
+  invitation: { command: invitations, description: "Invitations to join the instance." }
+
+  auth_user: { command: users, description: "Users of the project in use." }
+  oauth_provider: { command: auth providers, description: "OAuth sign in providers of the project in use." }
+  sign_in_methods: { command: auth methods, description: "Which sign in methods the project in use offers." }
+  security_settings: { command: auth security, description: "Sign in security settings of the project in use." }
+  signing_key: { command: auth signing-keys, description: "The keys that sign the project's user tokens." }
+
+  bucket: { command: storage buckets, description: "Buckets of the project in use." }
+  bucket_file: { command: storage files, description: "Files of a bucket, by ID." }
+  bucket_upload: {}
+
+  migration: { command: db migrate, description: "Keep the project's tables in step with the migration files in orvano/migrations/." }
+  schema: { command: db schema, description: "The project's tables as the server sees them." }
+  table: { command: db tables, description: "One table of the project in use." }
+  table_row: {}
+  sql_query: {}
+
+  function: { command: functions, description: "Functions of the project in use." }
+  function_build: { command: functions builds, description: "A function's builds and their logs." }
+  function_deployment: { command: functions deployments, description: "A function's deployments." }
+  function_trigger: { command: functions triggers, description: "A function's event and cron triggers." }
+  function_run: { command: functions runs, description: "A function's runs and their logs." }
+  function_github_link: {}
+  function_runtime: {}
+  github_app: { command: github app, description: "The instance's GitHub App." }
+  github_installation: { command: github installations, description: "Where the GitHub App is installed." }
+  github_repository: { command: github repositories, description: "Repositories a GitHub App installation can reach." }
+
+  webhook: { command: webhooks, description: "Webhook endpoints of the project in use." }
+  webhook_message: { command: webhooks messages, description: "A webhook's messages." }
+  webhook_event_type: {}
+
+  email_topic: { command: email topics, description: "Email topics of the project in use and their subscribers." }
+  email_template: { command: email templates, description: "Email templates of the project in use." }
+  email_send: { command: email sends, description: "Email sends to a topic." }
+  email_message: { command: email messages, description: "Emails the project in use sent." }
+  smtp_settings: { command: email smtp, description: "The instance's SMTP server." }
+  project_smtp_settings: { command: email project-smtp, description: "The SMTP server of the project in use." }
+  auth_template: { command: email auth-templates, description: "The emails the project sends for sign in." }
+  account_email: { command: email account-messages, description: "Emails the instance sent to member accounts." }
+
+  log: {}
+  room_rule: { command: realtime rules, description: "Who may join and send in presence and broadcast rooms." }
+  realtime_stats: {}
+  realtime_inspector: { command: realtime inspector, description: "Watch the project's events live, past every rule." }
+
+  secret: {}
+  account: {}
+  cli_login: {}
+  setup: {}
+  agent_authorization: {}
+
+operations:
+  project.get_overview: { command: projects overview }
+  api_key.roll: { confirm: true }
+  signing_key.rotate: { confirm: true }
+  webhook.rotate_secret: { confirm: true }
+  webhook.create: { flags: { url: endpoint-url } }
+  webhook.update: { flags: { url: endpoint-url } }
+
+  # Agent tokens: create, list and revoke are the hand written commands of spec 0033.
+  agent_token.create: { handwritten: agent-tokens create }
+  agent_token.list: { handwritten: agent-tokens list }
+  agent_token.revoke: { handwritten: agent-tokens revoke }
+
+  # Storage: the file workflows are hand written (spec 0070, AC-15 to AC-19).
+  bucket.delete: { agent_operation: bucket.request_delete }
+  bucket.request_delete: { none: "orvano storage buckets delete calls it when an agent token runs it." }
+  bucket_file.browse: { handwritten: storage ls }
+  bucket_file.upload: { handwritten: storage cp }
+  bucket_file.replace: { handwritten: storage cp }
+  bucket_file.download: { handwritten: storage cp }
+  bucket_file.delete: { handwritten: storage rm }
+  bucket_file.sign_url: { handwritten: storage sign }
+  bucket_upload.get: { handwritten: storage cp }
+
+  # Database: migrations, rows and types are the hand written commands of spec 0031 and 0032.
+  migration.list: { handwritten: db migrate status }
+  migration.plan: { handwritten: db migrate up }
+  migration.apply: { handwritten: db migrate up }
+  schema.types: { handwritten: types }
+  table_row.list: { handwritten: db rows list }
+  table_row.get: { handwritten: db rows get }
+  table_row.count: { handwritten: db rows count }
+  table_row.create: { handwritten: db rows insert }
+  table_row.create_many: { handwritten: db rows insert }
+  table_row.update: { handwritten: db rows update }
+  table_row.delete: { handwritten: db rows delete }
+  sql_query.run: { command: db sql }
+
+  # Functions: the hand written commands of spec 0055, 0060, 0062 and 0064.
+  function.list: { handwritten: functions list }
+  function.create: { handwritten: functions create }
+  function.update: { handwritten: functions update }
+  function.delete: { handwritten: functions delete }
+  function.request_delete: { none: "orvano functions delete calls it when an agent token runs it." }
+  function.deploy: { handwritten: functions deploy }
+  function.test_invoke: { handwritten: functions invoke }
+  function_build.create: { handwritten: functions build }
+  function_build.list: { handwritten: functions builds list }
+  function_build.logs: { handwritten: functions builds logs }
+  function_build.cancel: { handwritten: functions builds cancel }
+  function_deployment.list: { handwritten: functions deployments list }
+  function_deployment.activate: { handwritten: functions deployments activate }
+  function_deployment.delete: { handwritten: functions deployments delete }
+  function_run.list: { handwritten: functions runs list }
+  function_run.get: { handwritten: functions runs get }
+  function_trigger.list: { handwritten: functions triggers list }
+  function_trigger.create: { handwritten: functions triggers add }
+  function_trigger.delete: { handwritten: functions triggers remove }
+  function_github_link.get: { handwritten: functions github show }
+  function_github_link.set: { handwritten: functions github link }
+  function_github_link.delete: { handwritten: functions github unlink }
+  function_github_link.deploy: { handwritten: functions github deploy }
+  function_runtime.list: { command: functions runtimes }
+  github_app.start: { none: "The GitHub App manifest flow needs a browser; start it in the console." }
+
+  # Webhooks: the hand written commands of spec 0057 and 0058.
+  webhook.list: { handwritten: webhooks list }
+  webhook.send_test: { handwritten: webhooks test }
+  webhook_message.list: { handwritten: webhooks messages }
+  webhook_message.replay: { handwritten: webhooks replay }
+  webhook_event_type.list: { command: webhooks event-types }
+
+  # Email.
+  email_send.create: { command: email send }
+
+  # Logs (spec 0065).
+  log.list: { handwritten: logs }
+  log.explain: { command: logs explain }
+
+  # Realtime.
+  room_rule.list: { handwritten: realtime rules list }
+  room_rule.create: { handwritten: realtime rules create }
+  room_rule.update: { handwritten: realtime rules update }
+  room_rule.delete: { handwritten: realtime rules delete }
+  realtime_stats.get: { command: realtime stats }
+
+  # Secrets (spec 0060): a value comes only from a file or standard input.
+  secret.list: { handwritten: secrets list }
+  secret.set: { handwritten: secrets set }
+  secret.delete: { handwritten: secrets unset }
+
+  # Sign in and the CLI's own session (spec 0031). A CLI login may act only on its own session.
+  account.get_session: { handwritten: whoami }
+  account.delete_session: { handwritten: logout }
+  account.update: { none: "A member changes their own account in the console." }
+  account.send_password_reset: { none: "Password recovery runs in the console." }
+  account.reset_password: { none: "Password recovery runs in the console." }
+  account.create_session: { none: "The CLI signs in with orvano login, not a password." }
+  account.delete_sessions: { none: "A member ends their other sessions in the console." }
+  cli_login.start: { handwritten: login }
+  cli_login.exchange: { handwritten: login }
+  cli_login.get: { none: "A person approves a CLI login in the console." }
+  cli_login.approve: { none: "A person approves a CLI login in the console." }
+  cli_login.deny: { none: "A person denies a CLI login in the console." }
+  setup.get_status: { handwritten: login }
+  setup.claim: { handwritten: dev up }
+  agent_authorization.get: { none: "A person grants an agent access in the console at /console/authorize/." }
+  agent_authorization.approve: { none: "A person grants an agent access in the console at /console/authorize/." }
+  agent_authorization.deny: { none: "A person refuses an agent access in the console at /console/authorize/." }
+  invitation.preview: { none: "It needs the invitation link's token; the invited person opens the link." }
+  invitation.accept: { none: "It needs the invitation link's token and a browser session." }

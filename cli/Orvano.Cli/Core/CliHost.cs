@@ -51,6 +51,9 @@ internal sealed class CliHost
     public Func<ProcessRun, CancellationToken, Task<ProcessResult>> RunProcess { get; init; } = (_, _) =>
         throw new InvalidOperationException("This CLI host runs no programs.");
 
+    /// <summary>Opens stdout for bytes (spec 0070: <c>storage cp &lt;bucket&gt;:&lt;path&gt; -</c>). Tests replace it with a buffer.</summary>
+    public Func<Stream> OpenStandardOutput { get; init; } = Console.OpenStandardOutput;
+
     /// <summary>Whether nothing listens on this TCP port of <c>127.0.0.1</c> (spec 0059, AC-2).</summary>
     public Func<int, bool> IsPortFree { get; init; } = _ => true;
 

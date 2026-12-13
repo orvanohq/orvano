@@ -33,3 +33,6 @@ examples/next/orvano-types.ts
 # The Flutter sample and docs samples (spec 0025): dart format and Flutter's own project files, not Prettier.
 examples/flutter/
 website/samples/flutter/
+
+# Written by Orvano.SdkGen (spec 0070): the generated CLI command list.
+website/src/content/docs/docs/cli/commands/

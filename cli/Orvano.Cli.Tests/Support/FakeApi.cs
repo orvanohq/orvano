@@ -47,7 +47,8 @@ internal sealed class FakeApi : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
+        var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
+            .ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
         headers["User-Agent"] = request.Headers.UserAgent.ToString();
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         var sent = new Sent(request.Method, request.RequestUri!.PathAndQuery, headers, body);
@@ -81,7 +82,24 @@ internal sealed class FakeApi : HttpMessageHandler
         return response;
     }
 
-    public static HttpResponseMessage Empty(int status) => new((HttpStatusCode)status);
+    public static HttpResponseMessage Empty(int status, params (string Name, string Value)[] headers)
+    {
+        var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent([]) };
+        foreach (var (name, value) in headers)
+        {
+            response.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        return response;
+    }
+
+    /// <summary>A body of bytes, such as a file download.</summary>
+    public static HttpResponseMessage Bytes(byte[] bytes, string type = "application/octet-stream")
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+        response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
+        return response;
+    }
 
     public static HttpResponseMessage Problem(int status, string code, string detail = "Something is wrong.", string? hint = "Do the right thing.", int? retryAfter = null, string? errors = null)
     {
