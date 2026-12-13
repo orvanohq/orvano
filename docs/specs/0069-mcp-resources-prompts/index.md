@@ -1,7 +1,7 @@
 # 0069. MCP resources and prompts: four resources read through the `/v1` pipeline, four prompts, the docs built into the server, and `search_docs`
 
 **Date**: 2026-12-13
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -20,7 +20,7 @@ The MCP server (spec 0035, spec 0067) offers 53 tools and nothing else: an agent
 
 *The server's capabilities*
 
-- **AC-1**: `initialize` answers exactly the capabilities `tools` (`listChanged: false`, as today), `resources` (`subscribe: false`, `listChanged: false`) and `prompts` (`listChanged: false`), set explicitly in `McpServerSetup` and pinned by a test on the raw `initialize` answer. The server instructions (still at most 1,000 characters) gain one sentence: "Read orvano://project/config and orvano://schema for context, and call search_docs for how to questions." Every `resources/*` and `prompts/*` request passes the same `/mcp` gate as `tools/*` (spec 0035: method, origin, size, `Bearer ora_…`, the in process token check), so a server key, a CLI login, a user token or no credential answers HTTP `401` `mcp.agent_token_required`, and a refused token answers the token check's own HTTP problem (such as `401` `agent_token.issuer_inactive`), never a JSON-RPC answer.
+- **AC-1**: `initialize` answers exactly the capabilities `tools` (`listChanged: false`, as today), `resources` (`subscribe: false`, `listChanged: false`) and `prompts` (`listChanged: false`), set explicitly in `McpServerSetup` and pinned by a test on the raw `initialize` answer. On the wire the SDK leaves out a `listChanged` that is false and adds its own `logging`, so the pinned answer is `{"logging":{},"prompts":{},"resources":{"subscribe":false},"tools":{}}` (amended during verify). The server instructions (still at most 1,000 characters) gain one sentence: "Read orvano://project/config and orvano://schema for context, and call search_docs for how to questions." Every `resources/*` and `prompts/*` request passes the same `/mcp` gate as `tools/*` (spec 0035: method, origin, size, `Bearer ora_…`, the in process token check), so a server key, a CLI login, a user token or no credential answers HTTP `401` `mcp.agent_token_required`, and a refused token answers the token check's own HTTP problem (such as `401` `agent_token.issuer_inactive`), never a JSON-RPC answer.
 
 *Resources*
 
