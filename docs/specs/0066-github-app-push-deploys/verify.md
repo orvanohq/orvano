@@ -27,6 +27,7 @@ In every step, `M` means `curl -s "$url<path>" -H "Authorization: Bearer $cli_to
 
 - The manifest flow's every refusal, the cookie and the conversion failures: `GitHubAppTests` → AC-2, AC-3
 - Every webhook refusal, the size and rate limits, stale pushes, tags, deletions, fan out cap, renamed repositories: `GitHubWebhookTests` → AC-6, AC-7
+- A GitHub call to a private address with `AllowLocal` off is refused by the guard: `GitHubAppTests` → AC-11
 - Push order, supersede, duplicate commit, link changed, archive failures by reason, retries, the build cap, narrowed tokens: `GitHubDeployJobTests` → AC-9, AC-11
 - A push that builds and deploys (`deploy=true`) with the executor: `GitHubPushDeployTests` → AC-9
 - Hostile archives (links, escapes, too many entries, inflation): `SourcePackageTests` and `GitHubSourceTests` → AC-9

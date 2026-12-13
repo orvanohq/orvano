@@ -83,7 +83,7 @@ Spec [0066](../specs/0066-github-app-push-deploys/index.md)
   - [x] App and links APIs in full: get, delete, installations, repositories, deliveries, the public URL check, link get and delete, deploy now, events and audit, cleanup and the trim (AC-4, AC-5, AC-8, AC-10, AC-12, AC-13, AC-17)
   - [x] Surfaces and close: marks, MCP tools, contract and SDKs, the CLI, the leak scan, the console section, docs and the smoke test (AC-14 to AC-16, AC-18 to AC-20)
 - [x] Verify it: `/check verify github app & push deploys`
-- [ ] Test it: `/test github app & push deploys` (Beta: the App's private key, webhook secret and client secret sealed; the webhook signature and replay checks; installation tokens narrowed to one repository; every GitHub call through the outbound guard; no secret in a log, event, audit row, URL or build)
+- [x] Test it: `/test github app & push deploys` (Beta: the App's private key, webhook secret and client secret sealed; the webhook signature and replay checks; installation tokens narrowed to one repository; every GitHub call through the outbound guard; no secret in a log, event, audit row, URL or build)
 
 ### 61. Functions console · needs a decision
 The console pages for running and watching functions.
