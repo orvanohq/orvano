@@ -390,13 +390,14 @@ Status: **locked** for v1. `orvano` is a single native binary built with .NET 10
 | `orvano types --lang dart\|ts [--out <file>]` | Generate typed models (stdout by default; `cs` comes later, spec 0036) |
 | `orvano functions create\|deploy\|invoke\|logs` | Function lifecycle |
 | `orvano sites deploy\|list\|promote\|rollback` | Hosting |
-| `orvano storage ls\|cp\|rm` | Files |
+| `orvano storage ls\|cp\|rm\|sign` | Files: list, copy both ways (tus above 10 MiB), delete, signed links (spec 0070) |
 | `orvano secrets set\|list\|unset` | Project secrets |
 | `orvano webhooks list\|replay` | Webhooks |
-| `orvano logs [--follow] [--service]` | Tail logs |
+| `orvano logs [--follow] [--service] [--level] [--request-id] [--function] [--since] [--search]` | Read and follow the project's log stream (spec 0070) |
 | `orvano mcp` | Start the local stdio MCP server |
 | `orvano skills install\|update` | Manage AI skills in the repo |
-| `orvano context` | Print a compact project summary for AI chats |
+| `orvano context` | Print a compact project summary for AI chats (spec 0070) |
+| Every other management operation | A command generated from the contract through `cli/commands.yaml` (`orvano projects`, `platforms`, `keys`, `email ...`, `storage buckets` and more), listed on `/docs/cli/commands/` (spec 0070) |
 | `orvano server init\|upgrade\|backup\|restore\|status` | Instance admin on the self-hosted server |
 
 Rules for every command: `--json` output for scripts and agents; `--dry-run` on every mutation; non-interactive when `CI=true` or stdin is not a TTY; exit codes documented; errors print the API's `hint`. Commands that call the API are generated from the contract; workflow commands (`init`, `dev`, `plan`, `apply`, `deploy`) are hand-written. The exit codes and the CLI's own `cli.` error codes are on `/docs/cli/reference/`; `login`, `logout`, `whoami`, `link` and `db migrate` are hand written too (spec 0031).

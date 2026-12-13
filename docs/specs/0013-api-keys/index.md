@@ -19,6 +19,8 @@
 
 > Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): `ApiScopes` gains an 18th scope, `logs.read`, read by `log.list` and `log.explain` for agent tokens; `scopes` holds 1 to 18 values, and no key endpoint requires it yet.
 
+> Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): the handoff row 67 is done. `orvano keys list|get|create|update|roll|revoke` are generated from the contract; `create` and `roll` print the secret once with a warning on stderr, and `roll` asks for confirmation.
+
 ## Summary
 
 This spec gives a project server keys: long random secrets (`ork_…`) that a backend sends as a bearer token (a secret in the `Authorization` header) to call Orvano without a person signed in. A key is shown once, stored only as a hash, bound to one project, limited to an explicit list of scopes (named permissions such as `database.read`), and can expire, be revoked, or be rolled (replaced by a new key while the old one keeps working for a grace period). Keys skip permission rules, so the scope list is the only limit on them; that is why every `client` and `server` endpoint must name the one scope it needs, and a test fails the build when one does not. For building, this means one table, one narrow database function, one new pipeline stage, three new steps in the existing `Authorize` stage, seven endpoints and an API keys section on the console Settings page.

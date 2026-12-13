@@ -3,6 +3,8 @@
 **Date**: 2026-12-10
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0070](../0070-full-cli-command-set/index.md): `orvano storage sign <bucket>:<path>` signs a link over `bucket_file.sign_url`, with `--expires-in` and the transform flags as query parameters.
+
 ## Summary
 
 This spec decides who may read and write files. Each bucket gets the same four rule lists a table has (who may `read`, `create`, `update` and `delete`, with `any`, `guests`, `users`, `owner`, `user:<id>` and `label:<label>`), checked by the same evaluator the database's row level security (RLS, the database filtering rows per caller) is proven equal to, so a user signed in to your app can upload, list and download exactly the files the rules allow and no others. For links you can put in an `<img>` tag or an email, a reader of a file can ask for a signed URL (a link with an expiry time and a keyed signature, so it cannot be changed or reused for another file), and a bucket marked public serves every file at a plain URL with no signature. For building, this means four rule columns on `storage.buckets`, rules on the bucket create and update endpoints, one access decision used by every file action, one new signing endpoint per route set, one anonymous URL endpoint with its own rate limit tier, and real rules flowing to the realtime `storage.{bucket}` channel.
@@ -222,6 +224,6 @@ Meter `Orvano.Storage` adds `orvano.storage.urls.signed` (counter) and `orvano.s
 ## Follow-up
 
 - [ ] The storage console's rules editor and previews through `bucket_file.sign_url` (feature 48).
-- [ ] `orvano storage` commands, including signing a link (feature 67).
+- [x] `orvano storage` commands, including signing a link (feature 67).
 - [ ] Signing many files in one call, for galleries (no feature yet; raise with 48 if the console needs it).
 - [ ] `HEAD` on `file.serve` for CDNs and link previews: the API conventions allow only `GET`, `POST`, `PATCH` and `DELETE` today (no feature yet).
