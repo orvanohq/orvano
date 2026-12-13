@@ -240,7 +240,7 @@ public sealed class ConsoleFilesTests : IDisposable
         Assert.Equal("nosniff", Header(response, "X-Content-Type-Options"));
         Assert.Equal("strict-origin-when-cross-origin", Header(response, "Referrer-Policy"));
         Assert.Equal("DENY", Header(response, "X-Frame-Options"));
-        Assert.Equal("frame-ancestors 'none'", Header(response, "Content-Security-Policy"));
+        Assert.Equal("frame-ancestors 'none'; form-action 'self' https://github.com", Header(response, "Content-Security-Policy"));
     }
 
     // Outside /console the API's own security headers apply (spec 0006, AC-19), not the console's.

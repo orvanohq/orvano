@@ -39,9 +39,10 @@ internal static partial class ConsoleFilesEndpoints
             LogConsoleNotBuilt(app.Logger, root);
         }
 
+        var policy = ContentSecurityPolicy(app.Configuration["GitHub:WebUrl"]);
         app.Map(PathPrefix, branch =>
         {
-            branch.Use(AddHeadersAsync);
+            branch.Use((context, next) => AddHeadersAsync(context, next, policy));
             branch.Use((context, next) => HandleCasesBeforeFilesAsync(context, next, files));
             // The slash redirect happens above, with a relative Location: the framework's own writes an absolute
             // http:// address, which behind Caddy would send the browser through plain HTTP first.
@@ -60,8 +61,22 @@ internal static partial class ConsoleFilesEndpoints
         return app;
     }
 
+    /// <summary>
+    /// The console's policy: no framing, and forms may post only to the console's origin and to GitHub's web origin,
+    /// where the GitHub App wizard posts its manifest (spec 0066, AC-16). A bad <c>GitHub:WebUrl</c> stops startup in
+    /// the GitHub module's options check, so this falls back to github.com only for that failed start.
+    /// </summary>
+    internal static string ContentSecurityPolicy(string? gitHubWebUrl)
+    {
+        var web = Uri.TryCreate(string.IsNullOrWhiteSpace(gitHubWebUrl) ? "https://github.com" : gitHubWebUrl, UriKind.Absolute, out var parsed)
+            && parsed.Scheme is "https" or "http"
+            ? parsed.GetLeftPart(UriPartial.Authority)
+            : "https://github.com";
+        return $"frame-ancestors 'none'; form-action 'self' {web}";
+    }
+
     // Registered first, so redirects and errors carry the headers too.
-    private static Task AddHeadersAsync(HttpContext context, Func<Task> next)
+    private static Task AddHeadersAsync(HttpContext context, Func<Task> next, string policy)
     {
         var response = context.Response;
         response.OnStarting(() =>
@@ -70,7 +85,7 @@ internal static partial class ConsoleFilesEndpoints
             headers.XContentTypeOptions = "nosniff";
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
             headers.XFrameOptions = "DENY";
-            headers.ContentSecurityPolicy = "frame-ancestors 'none'";
+            headers.ContentSecurityPolicy = policy;
 
             // Static files and the 503 set their own; everything else (redirects, 404, 405) is no-cache.
             if (string.IsNullOrEmpty(headers.CacheControl))

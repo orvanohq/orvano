@@ -299,6 +299,20 @@ public sealed class GitHubAppTests(PostgresFixture postgres, GitHubStubFixture g
         Assert.Equal("github.public_url_unreachable", (await JsonAsync(refused, HttpStatusCode.Conflict, Cancel)).GetProperty("code").GetString());
     }
 
+    // covers: AC-16
+    [Fact]
+    public async Task The_console_may_post_its_forms_to_the_configured_github_only()
+    {
+        var stub = Stub;
+        var (host, _, _) = await StartWithGitHubAsync(postgres, stub);
+        await using var _h = host;
+        using var client = host.Client();
+
+        using var page = await client.GetAsync("/console/settings/", Cancel);
+        Assert.Equal($"frame-ancestors 'none'; form-action 'self' {new Uri(stub.BaseUrl).GetLeftPart(UriPartial.Authority)}",
+            string.Join(", ", page.Headers.GetValues("Content-Security-Policy")));
+    }
+
     // covers: AC-4
     [Fact]
     public async Task A_developer_reads_the_status_but_may_not_start_or_remove()
