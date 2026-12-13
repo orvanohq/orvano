@@ -85,7 +85,7 @@ Spec [0066](../specs/0066-github-app-push-deploys/index.md)
 - [x] Verify it: `/check verify github app & push deploys`
 - [x] Test it: `/test github app & push deploys` (Beta: the App's private key, webhook secret and client secret sealed; the webhook signature and replay checks; installation tokens narrowed to one repository; every GitHub call through the outbound guard; no secret in a log, event, audit row, URL or build)
 
-### 61. Functions console · in-progress
+### 61. Functions console · done
 The console pages for running and watching functions.
 **Done when:** the console covers the function list, deployments, run history, logs, an invoke panel, triggers, secrets and the GitHub link.
 **From spec 0060:** the deployments list with activate and delete, the deploy upload with `deploy=true`, the limits form (timeout, memory, concurrency) and the secrets page (names only, set and unset).
@@ -100,8 +100,8 @@ Spec [0068](../specs/0068-functions-console/index.md)
   - [x] Runs, invoke and live logs: the run list and sheet, the invoke panel, the follow loop (AC-8 to AC-10, AC-12, AC-18)
   - [x] Triggers and GitHub link (AC-13, AC-14)
   - [x] Close: roles, accessibility, docs page and sample (AC-19 to AC-22)
-- [ ] Verify it: `/check verify functions console`
-- [ ] Test it: `/test functions console` (Alpha)
+- [x] Verify it: `/check verify functions console`
+- [x] Test it: `/test functions console` (Alpha)
 
 ## Deferred
 - **Python and more runtimes**: beyond Node.js, Dart and .NET
