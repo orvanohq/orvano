@@ -26,7 +26,7 @@ pnpm --filter @orvano/example-next test:e2e      # the Next.js sample against th
 cd sdks/dart/orvano_flutter && flutter analyze --fatal-infos && flutter test   # the Flutter package (Flutter 3.44 or newer)
 dotnet publish cli/Orvano.Cli -c Release -r <rid> # native CLI binary
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # regenerate contract/ (add --check to compare only)
-dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs from contract/ (add --check to compare only)
+dotnet run --project tools/Orvano.SdkGen -- generate   # then regenerate the SDKs and the CLI commands from contract/ (add --check to compare only)
 tools/alpha-gate/local.sh up                      # the private alpha gate against this checkout (spec 0040, needs Docker); tools/alpha-gate/README.md has the live run
 dotnet run --project tools/Orvano.SdkTestServer   # a real Orvano for the SDK integration tests (needs Docker); then `dart test -P integration`, `pnpm --filter orvano test:integration` or the CLI's `Integration` test class
 ```

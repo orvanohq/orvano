@@ -86,7 +86,7 @@ dotnet run --project server/src/Orvano.AppHost   # or: aspire start --apphost se
 dotnet test --solution Orvano.slnx               # run from the repo root
 dotnet tool restore                              # dotnet-ef, pinned in .config/dotnet-tools.json
 dotnet run --project server/src/Orvano.Host --no-launch-profile -- contract export   # from the repo root: regenerate contract/ (add --check to compare only)
-dotnet run --project tools/Orvano.SdkGen -- generate   # after every contract export: regenerate the SDKs (tools/AGENTS.md)
+dotnet run --project tools/Orvano.SdkGen -- generate   # after every contract export: regenerate the SDKs and the CLI commands (tools/AGENTS.md); a new management operation needs a home in cli/commands.yaml first (spec 0070)
 # Until v1.0 a schema change regenerates that schema's one baseline: delete Initial<Schema> and its snapshot first
 dotnet ef migrations add Initial<Module> --project server/src/Modules/Orvano.Modules.<Module> --output-dir Persistence/Migrations
 dotnet ef migrations add InitialCore --project server/src/Orvano.Infrastructure --context CoreDbContext --output-dir Core/Migrations --namespace Orvano.Infrastructure.Core.Migrations   # core; then make the class internal like the others
