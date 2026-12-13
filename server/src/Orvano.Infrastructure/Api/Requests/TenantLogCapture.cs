@@ -57,7 +57,7 @@ internal static class TenantLogCapture
         }
 
         var operation = endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
-        if (operation == TenantLogEntry.SelfOperation)
+        if (TenantLogEntry.ReadsStream(operation))
         {
             return;
         }

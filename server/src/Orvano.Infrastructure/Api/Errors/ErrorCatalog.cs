@@ -50,6 +50,9 @@ public sealed class ErrorCatalog
     /// <summary>Every registered definition, ordered by code.</summary>
     public IReadOnlyList<ErrorDefinition> All { get; }
 
+    /// <summary>The definition registered under <paramref name="code"/>, or null (spec 0067, <c>log.explain</c>).</summary>
+    public ErrorDefinition? Find(string? code) => code is not null && _byCode.TryGetValue(code, out var found) ? found : null;
+
     /// <summary>Whether this exact definition is registered under its code.</summary>
     public bool IsRegistered(ErrorDefinition definition) =>
         definition is not null && _byCode.TryGetValue(definition.Code, out var found) && found == definition;

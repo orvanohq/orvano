@@ -19,6 +19,9 @@ internal interface ILogSearchProbe
 /// <summary>What one search reads.</summary>
 internal sealed record LogSearch(ProjectId Project, LogFilters Filters, DateTimeOffset Since, DateTimeOffset Until, LogPlace? After, int Limit);
 
+/// <summary>One request's entries: its <c>api</c> entry or null, its function entries, and whether more were left out.</summary>
+internal sealed record RequestEntries(LogEntry? Request, IReadOnlyList<LogEntry> Functions, bool FunctionsTruncated);
+
 /// <summary>One stored entry and its place.</summary>
 internal sealed record LogRow(LogEntry Entry, long AtMicros, long Seq);
 
@@ -85,13 +88,52 @@ internal sealed class LogQuery(NpgsqlDataSource database, IOptions<LogsOptions> 
 
         sql.Append(" ORDER BY at ").Append(direction).Append(", seq ").Append(direction).Append(" LIMIT ").Append(Next(LogsSql.Integer(search.Limit + 1)));
 
+        var sqlText = sql.ToString();
+        return await RunAsync(search.Project, async (connection, transaction) =>
+        {
+            await using var command = new NpgsqlCommand(sqlText, connection, transaction);
+            command.Parameters.AddRange(parameters.ToArray());
+            return await ReadAllAsync(command, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The entries of one request (spec 0067, AC-3), by the request ID index: its newest <c>api</c> entry, and its
+    /// <c>functions</c> entries oldest first, at most <paramref name="maxFunctions"/>, between <paramref name="since"/>
+    /// and <paramref name="until"/>. Same transaction, wall and timeout as a list.
+    /// </summary>
+    public Task<RequestEntries> ExplainAsync(ProjectId project, RequestId requestId, DateTimeOffset since, DateTimeOffset until, int maxFunctions,
+        CancellationToken cancellationToken)
+    {
+        const string Where = "project_id = $1 AND request_id = $2 AND at >= $3 AND at <= $4";
+        return RunAsync(project, async (connection, transaction) =>
+        {
+            NpgsqlParameter[] Parameters() =>
+                [LogsSql.Uuid(project.Value), LogsSql.Uuid(requestId.Value), LogsSql.Time(since), LogsSql.Time(until)];
+
+            await using var api = new NpgsqlCommand(
+                $"SELECT {Columns} FROM logs.entries WHERE {Where} AND service = 'api' ORDER BY at DESC, seq DESC LIMIT 1", connection, transaction);
+            api.Parameters.AddRange(Parameters());
+            var request = (await ReadAllAsync(api, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+
+            await using var functions = new NpgsqlCommand(
+                $"SELECT {Columns} FROM logs.entries WHERE {Where} AND service = 'functions' ORDER BY at ASC, seq ASC LIMIT $5", connection, transaction);
+            functions.Parameters.AddRange(Parameters());
+            functions.Parameters.Add(LogsSql.Integer(maxFunctions + 1));
+            var lines = await ReadAllAsync(functions, cancellationToken).ConfigureAwait(false);
+            return new RequestEntries(request?.Entry, [.. lines.Take(maxFunctions).Select(r => r.Entry)], lines.Count > maxFunctions);
+        }, cancellationToken);
+    }
+
+    private async Task<T> RunAsync<T>(ProjectId project, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> read, CancellationToken cancellationToken)
+    {
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await LogsSql.ExecuteAsync(connection, transaction, "SET TRANSACTION READ ONLY", cancellationToken).ConfigureAwait(false);
         var timeout = (int)options.Value.Search.Timeout.TotalMilliseconds;
         await LogsSql.ExecuteAsync(connection, transaction, $"SET LOCAL statement_timeout = {timeout.ToString(CultureInfo.InvariantCulture)}", cancellationToken)
             .ConfigureAwait(false);
-        await LogsSql.UseProjectAsync(connection, transaction, search.Project, cancellationToken).ConfigureAwait(false);
+        await LogsSql.UseProjectAsync(connection, transaction, project, cancellationToken).ConfigureAwait(false);
         try
         {
             foreach (var probe in probes)
@@ -99,21 +141,24 @@ internal sealed class LogQuery(NpgsqlDataSource database, IOptions<LogsOptions> 
                 await probe.BeforeQueryAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
             }
 
-            await using var command = new NpgsqlCommand(sql.ToString(), connection, transaction);
-            command.Parameters.AddRange(parameters.ToArray());
-            var rows = new List<LogRow>();
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                rows.Add(Read(reader));
-            }
-
-            return rows;
+            return await read(connection, transaction).ConfigureAwait(false);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.QueryCanceled)
         {
             throw new TimeoutException("The log search ran past Logs:Search:Timeout.", exception);
         }
+    }
+
+    private static async Task<List<LogRow>> ReadAllAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
+        var rows = new List<LogRow>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(Read(reader));
+        }
+
+        return rows;
     }
 
     private static LogRow Read(NpgsqlDataReader reader)

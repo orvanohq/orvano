@@ -21,7 +21,7 @@ internal sealed class LogsMetrics
         _dropped = Meter.CreateCounter<long>("orvano.logs.entries.dropped",
             description: "Tenant log entries dropped, by service and reason (api_limit, guest_limit, functions_limit, day_limit, process_limit, buffer_full, write_failed).");
         _flush = Meter.CreateHistogram<double>("orvano.logs.flush.duration", unit: "s", description: "Time of one flush of the tenant log buffer.");
-        _searches = Meter.CreateCounter<long>("orvano.logs.searches", description: "Tenant log searches, by outcome (ok, too_wide, too_broad, rate_limited, busy).");
+        _searches = Meter.CreateCounter<long>("orvano.logs.searches", description: "Tenant log searches, by operation (list, explain) and outcome (ok, too_wide, too_broad, not_found, rate_limited, busy).");
     }
 
     /// <summary>The meter, for the buffer's depth gauge.</summary>
@@ -34,7 +34,8 @@ internal sealed class LogsMetrics
 
     public void Flushed(TimeSpan duration) => _flush.Record(duration.TotalSeconds);
 
-    public void Searched(string outcome) => _searches.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+    public void Searched(string outcome, string operation = "list") =>
+        _searches.Add(1, new KeyValuePair<string, object?>("operation", operation), new KeyValuePair<string, object?>("outcome", outcome));
 
     public static string ServiceName(TenantLogService service) => service switch
     {

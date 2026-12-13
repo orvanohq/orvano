@@ -13,7 +13,7 @@ internal sealed class CreateAgentTokenRequest
     public required string Name { get; init; }
 
     /// <summary>
-    /// 1 to 17 scopes: any of the sixteen API scopes but <c>auth.forward_client_ip</c>, and <c>admin</c>, which lets the
+    /// 1 to 18 scopes: any of the API scopes but <c>auth.forward_client_ip</c>, and <c>admin</c>, which lets the
     /// agent's database calls skip every table permission rule. Repeats are dropped; the token stores them in list order.
     /// Never changes.
     /// </summary>

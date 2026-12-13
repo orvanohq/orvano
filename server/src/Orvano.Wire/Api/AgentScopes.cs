@@ -1,7 +1,7 @@
 namespace Orvano.Wire.Api;
 
 /// <summary>
-/// The scopes an agent token may hold (spec 0033, "Tokens and formats"): the sixteen <see cref="ApiScopes"/> that do
+/// The scopes an agent token may hold (spec 0033, "Tokens and formats"): the seventeen <see cref="ApiScopes"/> that do
 /// work, in their list order, then <c>admin</c>. <c>auth.forward_client_ip</c> is not among them: an agent never
 /// forwards an end user's address. <c>admin</c> grants no endpoint; it only lets the agent's tenant SQL skip the
 /// project's permission rules (spec 0030).

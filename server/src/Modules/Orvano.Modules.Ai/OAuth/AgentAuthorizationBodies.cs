@@ -53,7 +53,7 @@ internal sealed class ApproveAgentAuthorizationRequest
     [Required(AllowEmptyStrings = true)]
     public required string Name { get; init; }
 
-    /// <summary>1 to 17 scopes, as for an agent token: any API scope but <c>auth.forward_client_ip</c>, and <c>admin</c>. Repeats are dropped.</summary>
+    /// <summary>1 to 18 scopes, as for an agent token: any API scope but <c>auth.forward_client_ip</c>, and <c>admin</c>. Repeats are dropped.</summary>
     [Required]
     [AgentScopeList]
     public required IReadOnlyList<string> Scopes { get; init; }
