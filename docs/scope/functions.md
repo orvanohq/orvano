@@ -82,6 +82,7 @@ The console pages for running and watching functions.
 **Done when:** the console covers the function list, deployments, run history, logs, an invoke panel, triggers, secrets and the GitHub link.
 **From spec 0060:** the deployments list with activate and delete, the deploy upload with `deploy=true`, the limits form (timeout, memory, concurrency) and the secrets page (names only, set and unset).
 **From spec 0062:** run history and logs from `function_run.list` and `function_run.get`, the `invoke` rule editor, and an invoke panel (a member's call needs a `management` invoke, which 0062 left out).
+**From spec 0065:** a function's live log view reads the tenant stream with `log.list?function=<fnc_ id>` (service `functions`: its lines and run end entries); a run's own lines stay on `function_run.get`.
 - [ ] Design it (spec): `/architect functions console`
 
 ## Deferred

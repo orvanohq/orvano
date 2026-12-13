@@ -27,6 +27,7 @@ The first page of a project: how it is doing and how to connect to it.
 ### 87. Unified logs page · needs a decision
 One place to search every log a project produces.
 **Done when:** one page searches logs across API, functions and sites, and filters by request id.
+**From spec 0065:** build the page over `log.list` (filters `since`, `until`, `service`, `level`, `request_id`, `function`, `q`; cursor paging both ways; `logs.range_too_wide`, `logs.search_too_broad`, `429` and `logs.busy` shown as hints); sites join the stream as a new `service`.
 - [ ] Design it (spec): `/architect unified logs page`
 
 ### 88. Command palette · needs a decision

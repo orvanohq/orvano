@@ -79,7 +79,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 56 | Function deployments & secrets | M5 | done |
 | 57 | HTTP triggers & direct calls | M5 | done |
 | 58 | Event & cron triggers | M5 | done |
-| 59 | Tenant logs | M5 | planned |
+| 59 | Tenant logs | M5 | in-progress |
 | 60 | GitHub App & push deploys | M5 | planned |
 | 61 | Functions console | M5 | planned |
 | 62 | Webhook endpoints & signed delivery | M5 | done |
