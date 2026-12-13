@@ -10,6 +10,7 @@ The console's Functions page becomes a working area. You see your project's func
 ## Requirements
 
 **User stories**:
+
 - As a developer, I want to see every function of my project with whether it is live and who may call it, so that I know what my backend runs.
 - As a developer, I want to upload my function's folder as a zip and watch the build log until it is live, so that I can ship and see at once why a build failed.
 - As a developer, I want to roll back to an earlier deployment in one click, so that a bad release is undone in seconds.
@@ -20,6 +21,7 @@ The console's Functions page becomes a working area. You see your project's func
 - As a viewer, I want to read all of it without being able to change anything.
 
 **Acceptance criteria**:
+
 - **AC-1** (area and list): the Functions rail destination (`nav.ts` `functions`, its stub replaced) opens `/console/project/functions/`, a `FunctionsFrame` like `StorageFrame`: a Functions panel (each function by name, the current one marked, a **New function** button for developers and up, and a **Secrets** link at the bottom) and the page. With no `?function=` the page shows the function table (from `function.list`, every page through `next_cursor` with **Load more**): name (a link), runtime name (from `function_runtime.list`, the ID when unknown), state in words and an icon, who may call (AC-11's summary) and updated time. State is `Live` (an `active_deployment`), `Building` (no active deployment and `latest_build.status` `queued` or `building`), `Last build failed` (`failed` with no active deployment), or `Not deployed`; a live function whose newest build is active also shows a `Building` tag beside `Live`; never shown by colour alone. The panel and the table read one infinite query (`function.list`, 50 a page), so **Load more** in either loads the next page for both. An empty project shows an empty state that names the three ways to deploy (zip, CLI `orvano functions deploy`, GitHub). Load and failure states follow the Storage area's.
 - **AC-2** (create): **New function** opens a dialog with name (`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`, checked as typed) and runtime (a select from `function_runtime.list`, first entry by default); limits and `invoke` keep the server defaults. Create calls `function.create`; `409` `function.name_taken` shows on the name field, `function.limit_reached` as a form error with its hint. On success the dialog closes, the list refetches and the page opens the new function's Deployments tab.
 - **AC-3** (function tabs): `?function=<name>` opens the function. Its header shows the name, the runtime, the state of AC-1, and the HTTP address `<console origin>/fn/<project id>/<name>` with a copy button (the console, `/v1` and `/fn` share the instance host, `docs/design/spec.md` "Routing"; a custom domain for functions comes with M8). Tabs, from `functionTabs` in `nav.ts`: **Deployments** (the landing route with `?function=`), **Runs** (`runs/`), **Logs** (`logs/`), **Triggers** (`triggers/`), **Invoke** (`invoke/`), **GitHub** (`github/`), **Settings** (`settings/`), each keeping `?project=` and `?function=`. The build sheet (AC-6) belongs to the Deployments tab and the run sheet (AC-9) to the Runs tab; a link to a build or run from another tab (Logs, Triggers, GitHub, Invoke) goes to that tab with `?build=` or `?run=`. A sheet opened from the address returns focus to the function heading on close. A name the API answers `404` `function.not_found` shows a not found state with a link back to the list; any other failure shows the load failed state with Try again.
@@ -41,7 +43,7 @@ The console's Functions page becomes a working area. You see your project's func
 - **AC-19** (roles and states): viewers read every tab and the Secrets page; developers and admins change. Controls follow `hasRole(useRole(), "developer")`; the server checks every call anyway. Every tab has loading, empty and failed states; every change reports in a status line or on its field. The one failure rule: a validation problem naming a known field shows on that field; any other problem shows its `detail` and `hint` beside the control or in the dialog, and a `409` or `422` also refetches what it changed.
 - **AC-20** (accessibility): every page and sheet meets WCAG AA in both themes: keyboard reachable, visible focus, labelled controls, tables with headers, state in words beside any colour, dialogs and sheets with a title and description, focus returned on close (AGENTS.md conventions). The log views are not live regions but focusable, labelled regions; streams and levels show as words; a status line announces only state changes (following, paused, waiting, stopped, done). Tabs are links with `aria-current="page"`, as in the Storage area.
 - **AC-21** (tests): Playwright tests on the API mock cover every AC above, with axe scans of the list, each tab, each sheet and dialog, and the Secrets page, in both themes for the list and one tab. `tests/fixtures.ts` answers `GET /v1/functions` (empty), `GET /v1/function_runtimes` (`sampleRuntimes`) and `GET /v1/secrets` (empty) by default; `tests/functions.ts` holds the helpers.
-- **AC-22** (docs): the docs site gains `/docs/functions/console/` (the area, deploying a zip and the build log, deployments and rollback, runs, live logs and the follow rule, the invoke panel, triggers, the GitHub link, settings, secrets, and who may do what) with a compiled TypeScript sample `website/samples/typescript/follow-function-logs.ts` that follows a function's logs with the management SDK by the AC-18 rule, and the page in the sidebar and its pinned list in `website/tests/docs.spec.ts`.
+- **AC-22** (docs): the docs site gains `/docs/functions/console/` (the area, deploying a zip and the build log, deployments and rollback, runs, live logs and the follow rule, the invoke panel, triggers, the GitHub link, settings, secrets, and who may do what) with a compiled TypeScript sample `website/samples/typescript/follow-function-logs.ts` that follows a function's logs by the AC-18 rule through the `orvano` package's transport (`@orvano/management` is console only and never published, so a reader could not install it), and the page in the sidebar and its pinned list in `website/tests/docs.spec.ts`.
 
 ## Decision
 
@@ -63,43 +65,44 @@ See [rationale.md](rationale.md).
 
 **API surface** (all existing, all `management`, every call with `{ project }`):
 
-| Operation | Used by | Role |
-|---|---|---|
-| `function.list`, `function.get`, `function_runtime.list` | AC-1, AC-3 | viewer |
-| `function.create` | AC-2 | developer |
-| `function.update`, `function.delete` | AC-11 | developer |
-| `function_build.create` (`deploy`, long calls), `.list`, `.get`, `.logs`, `.cancel`, `.delete` | AC-4 to AC-6 | create, cancel, delete developer; reads viewer |
-| `function_deployment.list`, `.create`, `.activate`, `.delete` | AC-5, AC-7 | changes developer |
-| `function_run.list` (`outcome`), `function_run.get` | AC-8, AC-9 | viewer |
-| `log.list` (`function`, `level`, `q`, `order`, `since`, `limit`, `cursor`) | AC-10, AC-18 | viewer |
-| `function.test_invoke` (long calls) | AC-12 | developer |
-| `function_trigger.list`, `.create`, `.update`, `.delete`, `webhook_event_type.list` | AC-13 | changes developer |
-| `github_app.get`, `github_installation.list`, `github_repository.list`, `function_github_link.get`, `.set`, `.delete`, `.deploy` | AC-14 | changes developer |
-| `secret.list`, `secret.set`, `secret.delete` | AC-15 | changes developer |
+| Operation                                                                                                                        | Used by      | Role                                           |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------- |
+| `function.list`, `function.get`, `function_runtime.list`                                                                         | AC-1, AC-3   | viewer                                         |
+| `function.create`                                                                                                                | AC-2         | developer                                      |
+| `function.update`, `function.delete`                                                                                             | AC-11        | developer                                      |
+| `function_build.create` (`deploy`, long calls), `.list`, `.get`, `.logs`, `.cancel`, `.delete`                                   | AC-4 to AC-6 | create, cancel, delete developer; reads viewer |
+| `function_deployment.list`, `.create`, `.activate`, `.delete`                                                                    | AC-5, AC-7   | changes developer                              |
+| `function_run.list` (`outcome`), `function_run.get`                                                                              | AC-8, AC-9   | viewer                                         |
+| `log.list` (`function`, `level`, `q`, `order`, `since`, `limit`, `cursor`)                                                       | AC-10, AC-18 | viewer                                         |
+| `function.test_invoke` (long calls)                                                                                              | AC-12        | developer                                      |
+| `function_trigger.list`, `.create`, `.update`, `.delete`, `webhook_event_type.list`                                              | AC-13        | changes developer                              |
+| `github_app.get`, `github_installation.list`, `github_repository.list`, `function_github_link.get`, `.set`, `.delete`, `.deploy` | AC-14        | changes developer                              |
+| `secret.list`, `secret.set`, `secret.delete`                                                                                     | AC-15        | changes developer                              |
 
 **Value sourcing**:
 
-| Action | Value | Source |
-|---|---|---|
-| Function address | `?function=` | the function's `name` (paths take the name, which never changes, spec 0055 AC-5) |
-| Logs filter | `fnc_` ID | `FunctionInfo.id` from `function.get` |
-| HTTP address | origin, project, name | `window.location.origin` (the console is served by the instance host), `useProjectId()`, `name` |
-| State in words | Live, Building, Last build failed, Not deployed | `active_deployment`, `latest_build.status` (AC-1) |
-| Runtime name | name | `function_runtime.list` by `id`, the ID when missing |
-| Timeout field | seconds | `timeout_ms / 1000`; sent as `Math.round(seconds * 1000)` |
-| Limits bounds | 1 to 300 s, 128 to 1,024 MB, 1 to 10 | spec 0060 AC-1 outer bounds; an operator's lower maximum comes back as the server's `400` on the field |
-| Outcome filter values | outcome list | spec 0062 AC-11 and spec 0064 (AC-8) |
-| Build source text | repository, branch, commit | `FunctionBuild.git`, `Upload` when null |
-| Trigger count | `n triggers` | the list's length; the limit is the server's `409` (spec 0064 AC-3) |
-| Time zones | list | `Intl.supportedValuesOf("timeZone")`, `UTC` added first |
-| Branch default | branch | `GitHubRepository.default_branch` |
-| Reason phrase | text | a fixed table of HTTP status texts in `src/functions/text.tsx` |
-| Log poll window | the server's hour, `mark` minus 6 minutes, 3 pages, 3 or 6 seconds | decided here (AC-18): runs up to 5 minutes, `log.list`'s 60 a minute limit, no browser clock |
-| Log order | `at`, then `id` as a number | `LogEntry.at`, `LogEntry.id` (the stream's `seq`, spec 0065) |
-| Secret replace warning | listed names | the loaded `secret.list` pages |
-| GitHub Change preselect | installation, repository | the owner part of `FunctionGitHubLink.repository` matched to `GitHubInstallation.account`, then `GitHubRepository.full_name` |
+| Action                  | Value                                                              | Source                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Function address        | `?function=`                                                       | the function's `name` (paths take the name, which never changes, spec 0055 AC-5)                                             |
+| Logs filter             | `fnc_` ID                                                          | `FunctionInfo.id` from `function.get`                                                                                        |
+| HTTP address            | origin, project, name                                              | `window.location.origin` (the console is served by the instance host), `useProjectId()`, `name`                              |
+| State in words          | Live, Building, Last build failed, Not deployed                    | `active_deployment`, `latest_build.status` (AC-1)                                                                            |
+| Runtime name            | name                                                               | `function_runtime.list` by `id`, the ID when missing                                                                         |
+| Timeout field           | seconds                                                            | `timeout_ms / 1000`; sent as `Math.round(seconds * 1000)`                                                                    |
+| Limits bounds           | 1 to 300 s, 128 to 1,024 MB, 1 to 10                               | spec 0060 AC-1 outer bounds; an operator's lower maximum comes back as the server's `400` on the field                       |
+| Outcome filter values   | outcome list                                                       | spec 0062 AC-11 and spec 0064 (AC-8)                                                                                         |
+| Build source text       | repository, branch, commit                                         | `FunctionBuild.git`, `Upload` when null                                                                                      |
+| Trigger count           | `n triggers`                                                       | the list's length; the limit is the server's `409` (spec 0064 AC-3)                                                          |
+| Time zones              | list                                                               | `Intl.supportedValuesOf("timeZone")`, `UTC` added first                                                                      |
+| Branch default          | branch                                                             | `GitHubRepository.default_branch`                                                                                            |
+| Reason phrase           | text                                                               | a fixed table of HTTP status texts in `src/functions/text.tsx`                                                               |
+| Log poll window         | the server's hour, `mark` minus 6 minutes, 3 pages, 3 or 6 seconds | decided here (AC-18): runs up to 5 minutes, `log.list`'s 60 a minute limit, no browser clock                                 |
+| Log order               | `at`, then `id` as a number                                        | `LogEntry.at`, `LogEntry.id` (the stream's `seq`, spec 0065)                                                                 |
+| Secret replace warning  | listed names                                                       | the loaded `secret.list` pages                                                                                               |
+| GitHub Change preselect | installation, repository                                           | the owner part of `FunctionGitHubLink.repository` matched to `GitHubInstallation.account`, then `GitHubRepository.full_name` |
 
 **Key invariants**:
+
 - No secret value, invoke form or invoke answer is ever written to the query cache past the dialog or tab that holds it, the address or browser storage.
 - No function or build text is ever rendered as HTML; control characters are always escaped (AC-16).
 - The live log view never shows an entry twice and never polls while the tab is hidden or paused.
@@ -110,6 +113,7 @@ See [rationale.md](rationale.md).
 **Configuration required**: none.
 
 **Critical test scenarios**:
+
 - Happy path: create a function, deploy a zip with deploy on, follow the build log to `succeeded`, see `Live`, verifies AC-2, AC-4 to AC-6.
 - Rollback: make an older deployment active, the list and header update, verifies AC-7.
 - Live logs: entries arrive in order, a late entry lands by time, a repeated entry shows once, pause stops polling, hidden tab stops polling, `429` waits, verifies AC-10, AC-18.
@@ -133,20 +137,22 @@ Tracer Bullet: one thin path from the list to a live deployment first, then each
 ## Consequences
 
 **Positive**:
+
 - Every function capability of M5 is usable from the console, by people, with no terminal.
 - No server change: no contract, SDK or pinned list churn, and no new attack surface on `orvano`.
 
 **Negative / tradeoffs**:
+
 - Logs follow by polling (20 searches a minute per open Logs tab against the 60 a minute limit, fewer when busy); two open tabs plus a CLI follow can reach the limit and wait. A function writing more than about 600 entries in 6 minutes outruns the follow rule; the view says so and the CLI or a search reads the rest.
 - A proxy in front of the instance may cut a long test call before 10 minutes; the docs say so.
 - A zip upload has no progress percentage (the SDK transport uses `fetch`).
 - Repositories are read live from GitHub, so the picker needs GitHub up and counts against its rate limit (spec 0066).
 
 **Neutral**:
+
 - Secrets are project wide (spec 0060), so they sit beside the function list, not inside one function.
 
 ## Follow-up
 
 - Feature 87 (unified logs page) can reuse the follow loop in `src/functions/logs/follow.ts`; move it to a shared folder then.
 - A branch picker would need a `github_branch.list` operation (spec 0066 has none); until then the branch is typed.
-

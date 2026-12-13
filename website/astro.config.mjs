@@ -106,6 +106,7 @@ export default defineConfig({
             { slug: "docs/functions/github-deploys" },
             { slug: "docs/functions/calling-functions" },
             { slug: "docs/functions/triggers" },
+            { slug: "docs/functions/console" },
           ],
         },
         {

@@ -375,6 +375,7 @@ test.describe("AC-6: the docs home", () => {
   // spec 0060 adds Deployments and secrets after Runtimes and builds.
   // spec 0062 adds Calling functions after Deployments and secrets.
   // spec 0064 adds Event and cron triggers after Calling functions.
+  // spec 0068 adds Functions in the console after Event and cron triggers.
   // spec 0066 adds Deploys from GitHub after Deployments and secrets.
   // spec 0057 adds Webhooks, with its one page, after Realtime.
   // spec 0059 adds Local dev stack between CLI quickstart and CLI reference; spec 0070 adds Projects, keys and more, Storage
@@ -452,6 +453,7 @@ test.describe("AC-6: the docs home", () => {
       "Deploys from GitHub",
       "Calling functions",
       "Event and cron triggers",
+      "Functions in the console",
       "Webhooks",
       "CLI quickstart",
       "Local dev stack",

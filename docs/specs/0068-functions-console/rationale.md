@@ -15,10 +15,12 @@ The workspace is `console/` (Next.js static export, spec 0003); the feature is A
 A `FunctionsFrame` with a panel of functions and tabs per function, every page on the existing operations; a second transport for the two long calls; a live log view that polls a sliding six minute window newest first and merges by ID.
 
 **Pros**:
+
 - No server, contract, SDK, event or error change; no pinned list churn while two other features change those lists.
 - Same layout and code shapes as Storage and Database, so a person already knows the frame and a contributor already knows the code.
 
 **Cons**:
+
 - Polling costs a search every 3 seconds per open Logs tab.
 - No upload progress percentage.
 
@@ -27,9 +29,11 @@ A `FunctionsFrame` with a panel of functions and tabs per function, every page o
 A `log.follow` operation that holds a request open and pushes new entries for a function.
 
 **Pros**:
+
 - Fewer searches; entries arrive within a second.
 
 **Cons**:
+
 - A new long lived `management` surface, a contract change and SDK churn in a console feature; spec 0065 chose "no streaming protocol in the contract" on purpose.
 - Late entries (a run's lines at its end) still need the same merge by time.
 
@@ -38,9 +42,11 @@ A `log.follow` operation that holds a request open and pushes new entries for a 
 Every section of a function on one scrolling page.
 
 **Pros**:
+
 - One route; nothing to navigate.
 
 **Cons**:
+
 - The live log, the build log follow and the run list all poll; on one page they all run at once and spend the rate limits together.
 - A long page is harder to use by keyboard and screen reader than a tab strip.
 

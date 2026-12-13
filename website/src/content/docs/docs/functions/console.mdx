@@ -1,0 +1,84 @@
+---
+title: Functions in the console
+description: Create functions, deploy a zip and watch its build, roll back, read runs and follow logs live, call a function, and manage its triggers, GitHub link, settings and the project's secrets from the console.
+---
+
+import Sample from "@/components/Sample.astro";
+
+The project's **Functions** page in the console is where you work on the project's [functions](/docs/functions/runtimes-and-builds/). Every member of the project can read everything here: functions, builds and their logs, deployments, runs, live logs, triggers, the GitHub link, settings and secret names. Developers and admins also create, deploy, call, change and delete. The console calls the same API as the CLI, so the server checks every action again.
+
+## The function list
+
+The **Functions** panel on the left lists every function by name. With no function open, the page shows a table: each function's runtime, its state (**Live**, **Building**, **Last build failed** or **Not deployed**), who may call it and when it last changed.
+
+**New function** asks for a name (1 to 63 lowercase letters, digits and `-`, starting and ending with a letter or digit; it never changes) and a [runtime](/docs/functions/runtimes-and-builds/#the-runtimes). A new function has no deployment and an empty rule, so only servers and the console may call it until you change **Who may call** in its settings.
+
+Open a function to see its header: the name, the runtime, the state and its HTTP address `https://<your host>/fn/<project id>/<name>` with a copy button. Below it are the tabs: **Deployments**, **Runs**, **Logs**, **Triggers**, **Invoke**, **GitHub** and **Settings**. Each tab keeps its state in the page address, so you can share a link to a run or a build log.
+
+## Deploy a zip and watch the build
+
+**Deploy** on the Deployments tab takes one `.zip`, `.tar.gz` or `.tgz` of the function's folder (the same rules as an [upload](/docs/functions/runtimes-and-builds/#uploading-a-source)) and a choice, **Make it live when the build succeeds**, on by default. The upload runs on a longer timeout than other calls, so a large archive on a slow line still arrives.
+
+The build's log sheet opens at once and follows the log live until the build ends. Lines show exactly as written: a terminal colour code or another control character shows as `\x1b` and the like, never as colour. The view follows the end unless you scroll up; **Jump to end** brings it back. It keeps the last 10,000 lines.
+
+The **Builds** list shows each build's status in words, where its source came from (`Upload`, or `GitHub` with the repository, branch and commit), its size, created time, duration and whether it deploys. A running build has **Cancel**; a succeeded one without a deployment has **Deploy**; a finished one has **Delete**.
+
+## Deployments and rollback
+
+The **Deployments** list shows every deployment, the active one marked **Active**. **Make active** on an older deployment rolls back at once: calls go to it from the next one. **Delete** removes a deployment that is not active. See [deployments](/docs/functions/deployments-and-secrets/).
+
+## Runs
+
+The **Runs** tab lists the function's runs of the last 7 days, newest first: when each started, its outcome in words (**Succeeded**, **Timed out**, **Out of memory**, **Crashed** and so on), the status the function answered, the duration with **cold start** when a container had to start, the trigger, the caller and the method. The **Outcome** filter narrows the list; **Refresh** reads it again.
+
+Open a run to see its sheet: every field, its parent run (a link, when another function called it), the request ID with a copy button, and its logs. A line's structured fields sit behind a **Fields** button. When the run wrote more than Orvano keeps, or ended before every line was read, the sheet says so.
+
+## Live logs
+
+The **Logs** tab follows the function's [logs](/docs/start/logs/) live: its output, its run ends, and the requests that reached it. It starts with the newest entries of the last hour, oldest at the top, then reads again every 3 seconds while the browser tab is visible. Each entry shows its time, level and service, its message, and when present a link to its run and its request ID.
+
+- **Level** shows that level and above; **Search messages** keeps entries whose message holds your text. Both live in the page address, and changing either starts the view again.
+- **Pause** stops reading; **Resume** catches up. **Clear** empties the view and keeps following; a cleared entry never comes back.
+- The view keeps the newest 1,000 entries and says when it dropped older ones.
+
+The console never trusts your computer's clock: each read asks for the newest entries and lets the server's clock set the window. A run's lines reach the log when it ends, with times up to 5 minutes earlier, so each read also looks back past the newest entry it has seen and places a late entry by its time. A search the server finds too broad stops following and shows the server's hint with **Try again**.
+
+You can follow the same way from a script:
+
+<Sample file="typescript/follow-function-logs.ts" />
+
+## Call a function
+
+The **Invoke** tab (developers and admins) sends a test call to the active deployment as you and records a run. Pick the method, path, query, headers and body (**Body is base64** for binary). The form checks the [call limits](/docs/functions/calling-functions/) before sending, and **Cancel** stops a long call. Orvano removes `Authorization`, `Cookie`, every `Orvano-*` header and the proxy headers before the function sees the request.
+
+The answer shows the status with its reason, the duration, the run (a link to its sheet), the headers and the body. A text body shows as text, pretty printed when it is JSON, and never as a web page; a binary body shows its size. **Download body** saves it as `body.bin`. A failed call shows the problem's code, detail and hint. Nothing you type here is kept: leave the tab and the form and the answer are gone.
+
+## Triggers
+
+The **Triggers** tab lists the function's [event and cron triggers](/docs/functions/triggers/) with what each runs on, its description, an **On** switch, the next and last run, and a warning when firings were dropped. **Add trigger** picks the kind (it never changes later), then the events (the same picker as webhooks, plus your own patterns) or the cron line and time zone, a description and whether it starts on. **Edit** changes all of it but the kind.
+
+## GitHub link
+
+The **GitHub** tab links the function to a branch and folder of a repository, so a push deploys it ([deploys from GitHub](/docs/functions/github-deploys/)). With no GitHub App on the instance, it says so; an admin creates one in **Instance settings**. Otherwise pick the GitHub account, the repository (search the list, **Load more** for the rest), the branch (its default branch to start) and the folder. A linked function shows its repository, branch, folder and last build with **Deploy now**, **Change** and **Remove link**.
+
+## Settings
+
+The **Settings** tab saves each part on its own and sends only what changed:
+
+| Part         | What it holds                                                                                                               |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Runtime      | The runtime the next build uses                                                                                             |
+| Limits       | Timeout (1 to 300 seconds), memory (128 to 1,024 MB) and concurrency (1 to 10); your instance may set lower maximums        |
+| Who may call | Anyone, signed out visitors, signed in users, labels and single users, at most 50. Empty means only servers and the console |
+| Delete       | Type the function's name to delete it with every build, deployment, run, trigger and link                                   |
+
+## Secrets
+
+**Secrets** in the Functions panel opens the project's [secrets](/docs/functions/deployments-and-secrets/#secrets): every function of the project gets each one as an environment variable from its next call. The page shows names and dates only; a value is sealed when you save it and never shown again. Developers and admins **Add secret**, **Change value** (which replaces the old value) and **Delete**. Names are letters, digits and `_`, not starting with a digit; `PORT`, `HOME`, `PATH`, the proxy names and anything starting with `ORVANO_` are kept for the sandbox.
+
+## Who may do what
+
+| Action                                                                                             | Role             |
+| -------------------------------------------------------------------------------------------------- | ---------------- |
+| Read functions, builds, logs, runs, triggers, links and secret names                               | Viewer and up    |
+| Create, deploy, roll back, call, change triggers, link GitHub, change settings and secrets, delete | Developer and up |
