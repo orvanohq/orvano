@@ -5,7 +5,8 @@ using Orvano.Modules.Functions.Executor;
 namespace Orvano.IntegrationTests;
 
 /// <summary>Every operation of the committed contract has a contract case that passes (spec 0007, AC-14).</summary>
-public sealed class ContractCaseTests(PostgresFixture postgres, OidcStubFixture oidc) : IClassFixture<PostgresFixture>, IClassFixture<OidcStubFixture>
+public sealed class ContractCaseTests(PostgresFixture postgres, OidcStubFixture oidc, GitHubStubFixture github)
+    : IClassFixture<PostgresFixture>, IClassFixture<OidcStubFixture>, IClassFixture<GitHubStubFixture>
 {
     public static TheoryData<string> Operations => [.. ContractCases.CommittedOperationIds()];
 
@@ -17,11 +18,15 @@ public sealed class ContractCaseTests(PostgresFixture postgres, OidcStubFixture 
     {
         Assert.True(ContractCases.All.TryGetValue(operationId, out var call), $"No contract case for '{operationId}'. Add one to ContractCases.");
         // Spec 0060: a fake executor, so a deployment case can run its build job to success.
-        await using var host = await new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: AuthTestSupport.Settings(OAuthTestSupport.Settings(oidc.Stub)),
+        // Spec 0066: only the GitHub operations get the stub's settings, which need a loopback public URL.
+        var more = operationId.StartsWith("github_", StringComparison.Ordinal) || operationId.StartsWith("function_github_", StringComparison.Ordinal)
+            ? GitHubStub.Settings(github.Stub)
+            : null;
+        await using var host = await new OrvanoAppFactory(await postgres.CreateDatabaseAsync(), settings: AuthTestSupport.Settings(OAuthTestSupport.Settings(oidc.Stub, more)),
             configureServices: services => services.Replace(ServiceDescriptor.Singleton<IExecutorClient>(new FakeExecutor()))).StartAsync(Cancel);
         using var client = host.Client();
 
-        using var response = await call(new ContractCaseContext(host, client, oidc.Stub), Cancel);
+        using var response = await call(new ContractCaseContext(host, client, oidc.Stub, github.Stub), Cancel);
 
         // realtime.connect answers 101, the WebSocket upgrade (spec 0042).
         Assert.True(response.IsSuccessStatusCode || response.StatusCode == System.Net.HttpStatusCode.SwitchingProtocols, $"{operationId} answered {(int)response.StatusCode}.");

@@ -719,11 +719,19 @@ export type FunctionBuild = {
   duration_ms: number | null;
   deploy: boolean;
   deployment_id: DeploymentId | null;
+  git: FunctionBuildGit | null;
 };
 
 export type FunctionBuildFailure = {
   reason: string;
   exit_code: number | null;
+};
+
+export type FunctionBuildGit = {
+  repository: string;
+  branch: string;
+  commit: string;
+  pushed_at: string;
 };
 
 export type FunctionBuildLogLine = {
@@ -777,6 +785,24 @@ export type FunctionDeployment = {
   active: boolean;
   created_at: string;
   activated_at: string | null;
+};
+
+export type FunctionGitHubLastBuild = {
+  id: BuildId;
+  status: FunctionBuildStatus | (string & {});
+  git_commit: string;
+  created_at: string;
+};
+
+export type FunctionGitHubLink = {
+  function: string;
+  repository_id: number;
+  repository: string;
+  branch: string;
+  folder: string;
+  created_at: string;
+  updated_at: string;
+  last_build: FunctionGitHubLastBuild | null;
 };
 
 export type FunctionHeaders = Record<string, unknown>;
@@ -882,6 +908,65 @@ export type FunctionTriggerLastRun = {
 
 export type FunctionTriggerList = {
   data: FunctionTrigger[];
+};
+
+export type GitHubAppInfo = {
+  app_id: number;
+  slug: string;
+  name: string;
+  owner: string;
+  owner_type: string;
+  html_url: string;
+  install_url: string;
+  settings_url: string;
+  created_at: string;
+};
+
+export type GitHubAppStatus = {
+  app: GitHubAppInfo | null;
+  webhook_url: string;
+  last_delivery_at: string | null;
+  public_url_check: GitHubPublicUrlCheck;
+};
+
+export type GitHubDeliveries = {
+  data: GitHubDelivery[];
+  reachable: boolean | null;
+  last_delivery_at: string | null;
+};
+
+export type GitHubDelivery = {
+  delivered_at: string;
+  event: string;
+  status_code: number;
+  status: string;
+};
+
+export type GitHubInstallation = {
+  id: number;
+  account: string;
+  account_type: string;
+  repository_selection: string;
+  html_url: string;
+};
+
+export type GitHubManifest = {
+  action_url: string | null;
+  manifest: string | null;
+  expires_at: string | null;
+};
+
+export type GitHubPublicUrlCheck = {
+  result: string;
+  reason: string;
+};
+
+export type GitHubRepository = {
+  id: number;
+  full_name: string;
+  default_branch: string;
+  private: boolean;
+  html_url: string;
 };
 
 export type IndexModel = {
@@ -1392,6 +1477,12 @@ export type SessionTimes = {
   expires_at: string;
 };
 
+export type SetFunctionGitHubLinkRequest = {
+  repository: string | null;
+  branch: string | null;
+  folder?: string | null;
+};
+
 export type SetSecretRequest = {
   name: string | null;
   value: string | null;
@@ -1452,6 +1543,12 @@ export type SmtpSettings = {
   from_address: string | null;
   from_name: string | null;
   updated_at: string | null;
+};
+
+export type StartManifestRequest = {
+  owner: string | null;
+  organization?: string | null;
+  name?: string | null;
 };
 
 export type StorageEntry = {

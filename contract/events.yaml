@@ -1139,6 +1139,12 @@ events:
             - "null"
         deploy:
           type: "boolean"
+        source_format:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "build_id"
         - "function_id"
@@ -1150,6 +1156,8 @@ events:
         - "exit_code"
         - "duration_ms"
         - "deploy"
+        - "source_format"
+        - "git_commit"
       additionalProperties: false
   - type: "function_build.created"
     summary: "A function build was queued"
@@ -1186,6 +1194,12 @@ events:
             - "null"
         deploy:
           type: "boolean"
+        source_format:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "build_id"
         - "function_id"
@@ -1197,6 +1211,8 @@ events:
         - "exit_code"
         - "duration_ms"
         - "deploy"
+        - "source_format"
+        - "git_commit"
       additionalProperties: false
   - type: "function_build.deleted"
     summary: "A function build was deleted"
@@ -1233,6 +1249,12 @@ events:
             - "null"
         deploy:
           type: "boolean"
+        source_format:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "build_id"
         - "function_id"
@@ -1244,6 +1266,8 @@ events:
         - "exit_code"
         - "duration_ms"
         - "deploy"
+        - "source_format"
+        - "git_commit"
       additionalProperties: false
   - type: "function_build.failed"
     summary: "A function build failed"
@@ -1280,6 +1304,12 @@ events:
             - "null"
         deploy:
           type: "boolean"
+        source_format:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "build_id"
         - "function_id"
@@ -1291,6 +1321,8 @@ events:
         - "exit_code"
         - "duration_ms"
         - "deploy"
+        - "source_format"
+        - "git_commit"
       additionalProperties: false
   - type: "function_build.started"
     summary: "A function build started"
@@ -1327,6 +1359,12 @@ events:
             - "null"
         deploy:
           type: "boolean"
+        source_format:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "build_id"
         - "function_id"
@@ -1338,6 +1376,8 @@ events:
         - "exit_code"
         - "duration_ms"
         - "deploy"
+        - "source_format"
+        - "git_commit"
       additionalProperties: false
   - type: "function_build.succeeded"
     summary: "A function build succeeded"
@@ -1374,6 +1414,12 @@ events:
             - "null"
         deploy:
           type: "boolean"
+        source_format:
+          type: "string"
+        git_commit:
+          type:
+            - "string"
+            - "null"
       required:
         - "build_id"
         - "function_id"
@@ -1385,6 +1431,8 @@ events:
         - "exit_code"
         - "duration_ms"
         - "deploy"
+        - "source_format"
+        - "git_commit"
       additionalProperties: false
   - type: "function_deployment.activated"
     summary: "A function deployment became active"
@@ -1475,6 +1523,90 @@ events:
         - "build_id"
         - "runtime"
         - "active"
+      additionalProperties: false
+  - type: "function_github_link.created"
+    summary: "A function was linked to GitHub"
+    description: "Sent when a function is linked to a repository, a branch and a folder, so pushes to that branch build and deploy it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        repository_id:
+          type: "integer"
+        repository:
+          type: "string"
+        branch:
+          type: "string"
+        folder:
+          type: "string"
+      required:
+        - "function_id"
+        - "function"
+        - "repository_id"
+        - "repository"
+        - "branch"
+        - "folder"
+      additionalProperties: false
+  - type: "function_github_link.deleted"
+    summary: "A function's GitHub link was removed"
+    description: "Sent when a function's GitHub link is removed by itself; pushes no longer deploy it. Deleting the function removes its link without this event."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        repository_id:
+          type: "integer"
+        repository:
+          type: "string"
+        branch:
+          type: "string"
+        folder:
+          type: "string"
+      required:
+        - "function_id"
+        - "function"
+        - "repository_id"
+        - "repository"
+        - "branch"
+        - "folder"
+      additionalProperties: false
+  - type: "function_github_link.updated"
+    summary: "A function's GitHub link changed"
+    description: "Sent when a function's linked repository, branch or folder changes."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        repository_id:
+          type: "integer"
+        repository:
+          type: "string"
+        branch:
+          type: "string"
+        folder:
+          type: "string"
+      required:
+        - "function_id"
+        - "function"
+        - "repository_id"
+        - "repository"
+        - "branch"
+        - "folder"
       additionalProperties: false
   - type: "function_trigger.created"
     summary: "A function trigger was made"
@@ -1619,6 +1751,48 @@ events:
         - "time_zone"
         - "enabled"
         - "changed"
+      additionalProperties: false
+  - type: "github_app.created"
+    summary: "The GitHub App was set up"
+    description: "Sent when an admin finishes the GitHub App manifest flow and the instance stores its new App. The App's keys and secrets are never in the payload."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        app_id:
+          type: "integer"
+        slug:
+          type: "string"
+        owner:
+          type: "string"
+        owner_type:
+          type: "string"
+      required:
+        - "app_id"
+        - "slug"
+        - "owner"
+        - "owner_type"
+      additionalProperties: false
+  - type: "github_app.deleted"
+    summary: "The GitHub App was removed"
+    description: "Sent when an admin removes the instance's GitHub App and its sealed keys. Function links stay; the App on GitHub is deleted there."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        app_id:
+          type: "integer"
+        slug:
+          type: "string"
+        owner:
+          type: "string"
+        owner_type:
+          type: "string"
+      required:
+        - "app_id"
+        - "slug"
+        - "owner"
+        - "owner_type"
       additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"

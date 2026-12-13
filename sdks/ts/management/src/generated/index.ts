@@ -21,10 +21,14 @@ import { EmailTemplateService } from "./services/email-template.ts";
 import { EmailTopicService } from "./services/email-topic.ts";
 import { FunctionBuildService } from "./services/function-build.ts";
 import { FunctionDeploymentService } from "./services/function-deployment.ts";
+import { FunctionGithubLinkService } from "./services/function-github-link.ts";
 import { FunctionRunService } from "./services/function-run.ts";
 import { FunctionRuntimeService } from "./services/function-runtime.ts";
 import { FunctionTriggerService } from "./services/function-trigger.ts";
 import { FunctionService } from "./services/function.ts";
+import { GithubAppService } from "./services/github-app.ts";
+import { GithubInstallationService } from "./services/github-installation.ts";
+import { GithubRepositoryService } from "./services/github-repository.ts";
 import { InvitationService } from "./services/invitation.ts";
 import { LogService } from "./services/log.ts";
 import { MemberService } from "./services/member.ts";
@@ -69,10 +73,14 @@ export * from "./services/email-template.ts";
 export * from "./services/email-topic.ts";
 export * from "./services/function-build.ts";
 export * from "./services/function-deployment.ts";
+export * from "./services/function-github-link.ts";
 export * from "./services/function-run.ts";
 export * from "./services/function-runtime.ts";
 export * from "./services/function-trigger.ts";
 export * from "./services/function.ts";
+export * from "./services/github-app.ts";
+export * from "./services/github-installation.ts";
+export * from "./services/github-repository.ts";
 export * from "./services/invitation.ts";
 export * from "./services/log.ts";
 export * from "./services/member.ts";
@@ -129,8 +137,12 @@ export type ManagementServices = {
   readonly function: FunctionService;
   readonly functionBuild: FunctionBuildService;
   readonly functionDeployment: FunctionDeploymentService;
+  readonly functionGithubLink: FunctionGithubLinkService;
   readonly functionRun: FunctionRunService;
   readonly functionTrigger: FunctionTriggerService;
+  readonly githubApp: GithubAppService;
+  readonly githubInstallation: GithubInstallationService;
+  readonly githubRepository: GithubRepositoryService;
   readonly invitation: InvitationService;
   readonly log: LogService;
   readonly member: MemberService;
@@ -181,8 +193,12 @@ export function createManagementServices(transport: Transport): ManagementServic
     function: new FunctionService(transport),
     functionBuild: new FunctionBuildService(transport),
     functionDeployment: new FunctionDeploymentService(transport),
+    functionGithubLink: new FunctionGithubLinkService(transport),
     functionRun: new FunctionRunService(transport),
     functionTrigger: new FunctionTriggerService(transport),
+    githubApp: new GithubAppService(transport),
+    githubInstallation: new GithubInstallationService(transport),
+    githubRepository: new GithubRepositoryService(transport),
     invitation: new InvitationService(transport),
     log: new LogService(transport),
     member: new MemberService(transport),
