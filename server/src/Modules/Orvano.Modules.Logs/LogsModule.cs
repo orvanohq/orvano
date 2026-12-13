@@ -55,12 +55,13 @@ public static class LogsModule
         return services;
     }
 
-    /// <summary>Maps <c>GET /v1/logs</c>, tagged <c>management</c>, in the project the <c>Orvano-Project</c> header names.</summary>
+    /// <summary>Maps <c>GET /v1/logs</c> and <c>GET /v1/logs/requests/{request_id}</c>, tagged <c>management</c>, in the project the <c>Orvano-Project</c> header names.</summary>
     public static RouteGroupBuilder MapLogsEndpoints(this RouteGroupBuilder v1)
     {
         ArgumentNullException.ThrowIfNull(v1);
         var logs = v1.MapGroup("/logs").WithSurface(ApiSurface.Management).RequiresProject();
         LogEndpoints.Map(logs);
+        ExplainEndpoint.Map(logs);
         return v1;
     }
 }

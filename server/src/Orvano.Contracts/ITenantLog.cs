@@ -80,8 +80,14 @@ public sealed class TenantLogEntry
     /// <summary>The longest <see cref="FieldsJson"/> kept, in UTF-8 bytes; past it the fields are dropped.</summary>
     public const int MaxFieldsBytes = 4 * 1024;
 
-    /// <summary>The one operation that writes no entry of its own, so a follow loop does not feed itself.</summary>
+    /// <summary>The log search, which writes no entry of its own, so a follow loop does not feed itself.</summary>
     public const string SelfOperation = "log.list";
+
+    /// <summary>The request explanation (spec 0067), which writes no entry of its own either.</summary>
+    public const string ExplainOperation = "log.explain";
+
+    /// <summary>Whether <paramref name="operation"/> reads the stream and so writes no entry of its own.</summary>
+    public static bool ReadsStream(string? operation) => operation is SelfOperation or ExplainOperation;
 
     private TenantLogEntry(ProjectId projectId, DateTimeOffset at, TenantLogService service, TenantLogLevel level, string message)
     {

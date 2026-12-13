@@ -22,5 +22,10 @@ internal static class LogsErrors
         "Try again in a second.",
         Docs);
 
-    public static readonly IReadOnlyList<ErrorDefinition> All = [RangeTooWide, SearchTooBroad, Busy];
+    public static readonly ErrorDefinition RequestNotFound = new("logs.request_not_found", 404, "Request not found in the logs",
+        "The project's log stream holds no entry with that request ID within Logs:Retention (spec 0067, log.explain).",
+        "Check the request ID (it starts with req_). Logs keep requests for the retention period, and a request refused before it reached a project is not logged.",
+        Docs);
+
+    public static readonly IReadOnlyList<ErrorDefinition> All = [RangeTooWide, SearchTooBroad, Busy, RequestNotFound];
 }

@@ -1,8 +1,8 @@
 namespace Orvano.Wire.Api;
 
 /// <summary>
-/// The seventeen scopes an API key may hold (spec 0013, "The scope list"): <c>read</c> and <c>write</c> for each service,
-/// and <see cref="AuthForwardClientIp"/> (spec 0026). A scope is its exact text, and <c>write</c> does not include
+/// The eighteen scopes an API key may hold (spec 0013, "The scope list"): <c>read</c> and <c>write</c> for each service,
+/// <see cref="AuthForwardClientIp"/> (spec 0026) and <see cref="LogsRead"/> (spec 0067). A scope is its exact text, and <c>write</c> does not include
 /// <c>read</c>. Every <c>client</c> and <c>server</c> endpoint names the one scope it needs.
 /// </summary>
 public static class ApiScopes
@@ -37,6 +37,9 @@ public static class ApiScopes
     /// <summary>Call a function.</summary>
     public const string FunctionsWrite = "functions.write";
 
+    /// <summary>Read the project's log stream: its requests and its functions' output (spec 0067). Opens no endpoint to a key today.</summary>
+    public const string LogsRead = "logs.read";
+
     /// <summary>Subscribe to channels.</summary>
     public const string RealtimeRead = "realtime.read";
 
@@ -65,7 +68,7 @@ public static class ApiScopes
     public static IReadOnlyList<string> All { get; } =
     [
         AuthRead, AuthWrite, AuthForwardClientIp, DatabaseRead, DatabaseWrite, EmailRead, EmailWrite, FunctionsRead, FunctionsWrite,
-        RealtimeRead, RealtimeWrite, SitesRead, SitesWrite, StorageRead, StorageWrite, WebhooksRead, WebhooksWrite,
+        LogsRead, RealtimeRead, RealtimeWrite, SitesRead, SitesWrite, StorageRead, StorageWrite, WebhooksRead, WebhooksWrite,
     ];
 
     /// <summary>Whether <paramref name="scope"/> is one of <see cref="All"/>, compared exactly.</summary>

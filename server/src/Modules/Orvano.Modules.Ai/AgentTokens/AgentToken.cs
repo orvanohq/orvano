@@ -137,7 +137,7 @@ internal sealed class AgentToken
     }
 
     /// <summary>
-    /// A new token, or the reasons it cannot be issued (AC-3): the name rule; 1 to 17 scopes, each from
+    /// A new token, or the reasons it cannot be issued (AC-3): the name rule; 1 to 18 scopes, each from
     /// <see cref="AgentScopes.All"/>, repeats dropped and stored in list order; a lifetime from 300 seconds to
     /// <paramref name="maxLifetime"/>, or <paramref name="defaultLifetime"/> when none is given. An OAuth exchange
     /// (spec 0063) passes the client and the approval time; a token issued by hand is authorized when it is made.
