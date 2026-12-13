@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Orvano.Infrastructure.Outbound;
 using static Orvano.IntegrationTests.AuthTestSupport;
 using static Orvano.IntegrationTests.GitHubTestSupport;
 using static Orvano.IntegrationTests.TenancyTestHelpers;
@@ -297,6 +300,45 @@ public sealed class GitHubAppTests(PostgresFixture postgres, GitHubStubFixture g
         Assert.Equal(result, status.GetProperty("public_url_check").GetProperty("result").GetString());
         var refused = await client.SendAsync(Request(HttpMethod.Post, "/v1/github/app/manifest", admin, new { owner = "user" }), Cancel);
         Assert.Equal("github.public_url_unreachable", (await JsonAsync(refused, HttpStatusCode.Conflict, Cancel)).GetProperty("code").GetString());
+    }
+
+    // covers: AC-11
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("10.1.2.3")]
+    [InlineData("169.254.169.254")]
+    public async Task Without_allow_local_a_github_call_to_a_private_address_is_refused_by_the_guard(string address)
+    {
+        // GitHub's API host resolves to a private address: the guard refuses the connect, so the conversion fails and
+        // nothing reaches the stub, which listens on 127.0.0.1.
+        var stub = Stub;
+        stub.Code = "code" + Guid.NewGuid().ToString("N");
+        var settings = new Dictionary<string, string>
+        {
+            ["Api:PublicUrl"] = "https://orvano.example.com",
+            ["GitHub:AllowLocal"] = "false",
+            ["GitHub:ApiUrl"] = $"https://api.github.test:{new Uri(stub.BaseUrl).Port}",
+            ["GitHub:WebUrl"] = "https://github.test",
+            ["GitHub:CodeloadHost"] = "codeload.github.test",
+        };
+        var (host, _, admin) = await ProjectTestSupport.StartAsync(postgres, Cancel, settings,
+            services => services.Replace(ServiceDescriptor.Singleton<IOutboundDns>(new FixedDns(IPAddress.Parse(address)))));
+        await using var _h = host;
+        using var client = host.Client();
+
+        var (_, state, nonce) = await StartManifestAsync(client, admin);
+        using var response = await client.SendAsync(Callback(state, stub.Code, nonce), Cancel);
+
+        Assert.Equal("exchange_failed", ErrorOf(response));
+        Assert.Empty(stub.Calls);
+        Assert.Contains(host.Logs.Entries, e => e.Message.Contains("refused by the outbound guard", StringComparison.Ordinal));
+        var status = await JsonAsync(await client.SendAsync(Request(HttpMethod.Get, "/v1/github/app", admin), Cancel), HttpStatusCode.OK, Cancel);
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("app").ValueKind);
+    }
+
+    private sealed class FixedDns(IPAddress answer) : IOutboundDns
+    {
+        public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) => Task.FromResult(new[] { answer });
     }
 
     // covers: AC-16
