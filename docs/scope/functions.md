@@ -71,7 +71,7 @@ Spec [0064](../specs/0064-event-cron-triggers/index.md)
 - [x] Verify it: `/check verify event & cron triggers` (the live stack steps run in the smoke test on the pull request; see verify.md)
 - [x] Test it: `/test event & cron triggers` (Beta: only the project's own events, the scoped key, loops bounded, cron validated and capped, every run recorded, no secret in a log, event or audit diff)
 
-### 60. GitHub App & push deploys · in-progress · Beta
+### 60. GitHub App & push deploys · done · Beta
 Deploy on push, through a GitHub App that belongs to this instance. Sites reuse it in M8.
 **Done when:** the console wizard creates a GitHub App for this instance through the app manifest flow; a repo, branch and folder can be linked to a function; a push builds and deploys it; an instance GitHub cannot reach is pointed at CLI deploys from CI instead.
 **From spec 0060:** a push uploads its build with `deploy=true`, so it deploys on success like `orvano functions deploy`.
@@ -101,6 +101,7 @@ The console pages for running and watching functions.
 - **GitHub commit statuses**: report build results back to GitHub (from spec 0066)
 - **Rotate the GitHub webhook secret**: from the console (from spec 0066)
 - **One archive per push**: download a commit once for every link of a repository (from spec 0066)
+- **A public GitHub App**: for repositories spread across GitHub accounts (from spec 0066)
 - **Long running jobs**: work past the 5 minute cap
 - **GPUs**: functions with graphics cards
 - **Workflows**: several steps chained with state

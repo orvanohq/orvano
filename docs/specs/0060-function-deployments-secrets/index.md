@@ -247,7 +247,7 @@ Tracer bullet: one deploy and one invocation with a secret through every layer f
 
 - [ ] Feature 57: route HTTP triggers and SDK calls to `FunctionInvoker`, add the context variables under `ORVANO_` (the 10 variables and the bytes left free here), and map `FunctionInvokeFailure` to HTTP answers
 - [ ] Feature 61: the console's deployments list, activate and delete, the deploy upload with `deploy=true`, the limits form and the secrets page
-- [ ] Feature 60: a push build with `deploy=true`
+- [x] Feature 60: a push build with `deploy=true` (spec 0066)
 - [ ] Take a function offline without deleting it (a deactivate action), with the executor removing that deployment's warm containers at once
 - [ ] A per deployment limits override, if rollbacks that need their old limits turn out common
 - [ ] Measure the invoker's per call read and open; cache a project's opened secrets for a few seconds keyed by a version only if it matters

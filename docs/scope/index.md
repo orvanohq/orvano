@@ -80,7 +80,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 57 | HTTP triggers & direct calls | M5 | done |
 | 58 | Event & cron triggers | M5 | done |
 | 59 | Tenant logs | M5 | done |
-| 60 | GitHub App & push deploys | M5 | planned |
+| 60 | GitHub App & push deploys | M5 | done |
 | 61 | Functions console | M5 | planned |
 | 62 | Webhook endpoints & signed delivery | M5 | done |
 | 63 | Webhook retries, log & replay | M5 | done |
