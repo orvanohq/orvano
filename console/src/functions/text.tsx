@@ -5,7 +5,7 @@ import { Fragment, type ReactNode } from "react";
  * but tab and line feed, `DEL` and each C1 control character shown as `\xNN`, so terminal colour codes stay visible and
  * can never reorder or hide what is around them.
  */
- 
+
 const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 
 /** `\xNN` for one control character. */
