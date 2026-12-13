@@ -201,6 +201,117 @@ test.describe("one function (AC-3 to AC-7)", () => {
     );
     expect(deploymentId).not.toBe(older);
   });
+
+  test("AC-5: a running build has Cancel, a finished one without a deployment has Deploy and Delete", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    const running = "bld_01jf8k2m4q0000000000000002";
+    const spare = "bld_01jf8k2m4q0000000000000003";
+    api.set(`GET ${base}/builds`, {
+      status: 200,
+      body: listPage([
+        build({
+          id: running,
+          status: "building",
+          finished_at: null,
+          duration_ms: null,
+          deployment_id: null,
+        }),
+        build({ id: spare, deploy: false, deployment_id: null }),
+        build(),
+      ]),
+    });
+    api.set(`POST ${base}/builds/${running}/cancel`, {
+      status: 200,
+      body: build({ id: running, status: "canceled", deployment_id: null }),
+    });
+    api.set(`POST ${base}/deployments`, {
+      status: 201,
+      body: deployment({ id: "dpl_01jf8k2m4q0000000000000009" }),
+    });
+    api.set(`DELETE ${base}/builds/${spare}`, { status: 204, body: null });
+    await page.goto(functionPath());
+    await hydrated(page);
+
+    // Only the build that still runs can be canceled; the deployed one has neither Deploy nor Delete.
+    await expect(
+      page.getByRole("button", { name: `Cancel build ${spare}` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Deploy build ${buildId}` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Delete build ${buildId}` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Delete build ${running}` }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: `Cancel build ${running}` }).click();
+    await expect(
+      page.getByRole("status").getByText(`Build ${running} was canceled.`),
+    ).toBeVisible();
+    expect(api.sent(`POST ${base}/builds/${running}/cancel`)).toHaveLength(1);
+
+    await page.getByRole("button", { name: `Deploy build ${spare}` }).click();
+    const confirmDeploy = page.getByRole("dialog", {
+      name: "Deploy this build?",
+    });
+    await confirmDeploy.getByRole("button", { name: "Deploy build" }).click();
+    await expect(
+      page.getByRole("status").getByText(`Build ${spare} is now live.`),
+    ).toBeVisible();
+    expect(api.sent(`POST ${base}/deployments`)[0].body).toEqual({
+      build: spare,
+      activate: true,
+    });
+
+    await page.getByRole("button", { name: `Delete build ${spare}` }).click();
+    await page
+      .getByRole("dialog", { name: "Delete this build?" })
+      .getByRole("button", { name: "Delete build" })
+      .click();
+    await expect(
+      page.getByRole("status").getByText(`Build ${spare} was deleted.`),
+    ).toBeVisible();
+    expect(api.sent(`DELETE ${base}/builds/${spare}`)).toHaveLength(1);
+  });
+
+  test("AC-19: a 409 shows its detail and hint and reads the lists again", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    const older = "dpl_01jf8k2m4q0000000000000002";
+    api.set(`GET ${base}/deployments`, {
+      status: 200,
+      body: listPage([deployment(), deployment({ id: older, active: false })]),
+    });
+    api.set(
+      `POST ${base}/deployments/${older}/activate`,
+      problem(
+        409,
+        "function_deployment.gone",
+        "The deployment changed meanwhile.",
+        { hint: "Look at the list again." },
+      ),
+    );
+    await page.goto(functionPath());
+    await hydrated(page);
+    const reads = api.sent(`GET ${base}/deployments`).length;
+    await page
+      .getByRole("button", { name: `Make deployment ${older} active` })
+      .click();
+    const alert = page
+      .getByRole("alert")
+      .filter({ hasText: "The deployment changed meanwhile." });
+    await expect(alert).toContainText("Look at the list again.");
+    await expect
+      .poll(() => api.sent(`GET ${base}/deployments`).length)
+      .toBeGreaterThan(reads);
+  });
 });
 
 test.describe("settings and secrets (AC-11, AC-15)", () => {
@@ -506,6 +617,61 @@ test.describe("live logs (AC-10, AC-18)", () => {
     await page.goto(functionPath("logs/", "hello", "&level=warn"));
     await expect.poll(() => api.sent("GET /v1/logs").length).toBeGreaterThan(0);
     expect(api.sent("GET /v1/logs")[0].search).toContain("level=warn");
+  });
+
+  test("AC-10: Pause stops the reads, Resume reads at once, Clear empties the list", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    api.set("GET /v1/logs", {
+      status: 200,
+      body: listPage([logEntry({ message: "before the pause" })]),
+    });
+    await page.goto(functionPath("logs/"));
+    const log = page.getByRole("list", { name: "Function log" });
+    await expect(log.getByText("before the pause")).toBeVisible();
+
+    await page.getByRole("button", { name: "Pause" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Paused" }),
+    ).toBeVisible();
+    const paused = api.sent("GET /v1/logs").length;
+    await page.waitForTimeout(4_000);
+    expect(api.sent("GET /v1/logs").length).toBe(paused);
+
+    await page.getByRole("button", { name: "Resume" }).click();
+    await expect
+      .poll(() => api.sent("GET /v1/logs").length, { timeout: 2_000 })
+      .toBeGreaterThan(paused);
+
+    await page.getByRole("button", { name: "Clear" }).click();
+    await expect(log.getByText("before the pause")).toHaveCount(0);
+  });
+
+  test("AC-10: a hidden browser tab makes no reads and reads once on return", async ({
+    page,
+    api,
+  }) => {
+    answerFunction(api);
+    await page.goto(functionPath("logs/"));
+    await expect.poll(() => api.sent("GET /v1/logs").length).toBeGreaterThan(0);
+    const setHidden = (hidden: boolean) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => (value ? "hidden" : "visible"),
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+    await setHidden(true);
+    const hidden = api.sent("GET /v1/logs").length;
+    await page.waitForTimeout(4_000);
+    expect(api.sent("GET /v1/logs").length).toBe(hidden);
+    await setHidden(false);
+    await expect
+      .poll(() => api.sent("GET /v1/logs").length, { timeout: 2_000 })
+      .toBeGreaterThan(hidden);
   });
 
   test("a too broad search stops following and offers Try again", async ({
