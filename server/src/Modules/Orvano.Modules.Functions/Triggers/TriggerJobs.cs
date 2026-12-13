@@ -25,7 +25,7 @@ internal sealed record TriggerTry(string Outcome, bool Retry);
 /// <c>system</c> caller, and a refusal run when the try stops before the executor. It logs IDs and outcomes only.
 /// </summary>
 internal sealed partial class TriggerCalls(FunctionCalls calls, NpgsqlDataSource database, IOptions<FunctionsOptions> options, TimeProvider time,
-    ILogger<TriggerCalls> logger)
+    ITenantLog tenantLog, ILogger<TriggerCalls> logger)
 {
     public const string TriggerIdHeader = "Orvano-Trigger-Id";
     public const string EventIdHeader = "Orvano-Event-Id";
@@ -85,6 +85,9 @@ internal sealed partial class TriggerCalls(FunctionCalls calls, NpgsqlDataSource
         {
             // CancellationToken.None, as spec 0062's call path: a refusal still leaves its run.
             await RunStore.InsertAsync(database, run, CancellationToken.None).ConfigureAwait(false);
+
+            // Spec 0065, AC-2: a refused try's run end reaches the tenant log stream once its row is stored.
+            RunLogStream.Write(tenantLog, run);
         }
         catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException)
         {

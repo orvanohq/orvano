@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Events;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Functions.Calls;
@@ -25,6 +26,7 @@ internal sealed partial class FunctionTriggersConsumer(
     IOptions<FunctionsOptions> options,
     FunctionsMetrics metrics,
     TimeProvider time,
+    ITenantLog tenantLog,
     ILogger<FunctionTriggersConsumer> logger) : IEventConsumer
 {
     public string Name => "function_triggers";
@@ -84,9 +86,13 @@ internal sealed partial class FunctionTriggersConsumer(
             {
                 foreach (var target in matching)
                 {
-                    await RunStore.InsertAsync(context.Connection, context.Transaction,
-                        RunStore.Refusal(projectId, target.Row.FunctionId, null, parent, CallTrigger.Event, target.Row.Id, Math.Min(depth, maxDepth + 1),
-                            "depth_exceeded", now), cancellationToken).ConfigureAwait(false);
+                    var refused = RunStore.Refusal(projectId, target.Row.FunctionId, null, parent, CallTrigger.Event, target.Row.Id, Math.Min(depth, maxDepth + 1),
+                        "depth_exceeded", now);
+                    await RunStore.InsertAsync(context.Connection, context.Transaction, refused, cancellationToken).ConfigureAwait(false);
+
+                    // Spec 0065, AC-2. The consumer's transaction commits after this batch; were it to roll back, the events come
+                    // again and the refusal is recorded (and logged) again under a new run ID, so the stream may hold a stray run end.
+                    RunLogStream.Write(tenantLog, refused);
                     metrics.TriggerFiring("event", "depth_exceeded");
                     LogDepthExceeded(logger, projectId, target.Row.FunctionId, target.Row.Id, envelope.Id, parent, depth);
                 }

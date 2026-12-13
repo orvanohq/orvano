@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Orvano.Wire.Api;
 using static Orvano.IntegrationTests.CallTestSupport;
 using static Orvano.IntegrationTests.FunctionsTestSupport;
 using static Orvano.IntegrationTests.KeyTestSupport;
@@ -11,6 +12,8 @@ namespace Orvano.IntegrationTests;
 /// <summary>The tenant log stream end to end (spec 0065): capture, buffer, writer and search.</summary>
 public sealed class LogStreamTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
+    private static readonly string[] UserCreated = ["user.created"];
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -64,6 +67,43 @@ public sealed class LogStreamTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.DoesNotContain("orders/42", all, StringComparison.Ordinal);
         Assert.DoesNotContain("secret=abc", all, StringComparison.Ordinal);
         Assert.DoesNotContain("body text", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Triggered_runs_reach_the_stream_as_system_and_a_refused_try_writes_its_run_end() // covers: AC-2
+    {
+        var (host, _, admin) = await StartWithFunctionsAsync(postgres, new FakeExecutor { InvokeBehavior = Echo() });
+        await using var _h = host;
+        using var client = host.Client();
+        var project = await client.CreateProjectIdAsync(admin, "Logs", Cancel);
+        var hello = await client.DeployedAsync(host, admin, project, ["any"]);
+        var idle = (await client.CreateFunctionAsync(admin, project, "idle")).GetProperty("id").GetString()!;
+        await host.ArmTriggersAsync();
+        await client.CreateTriggerAsync(admin, project, new { kind = "event", events = UserCreated });
+        await client.CreateTriggerAsync(admin, project, new { kind = "event", events = UserCreated }, "idle");
+        var (_, key) = await client.CreateKeyAsync(admin, project, Cancel, [ApiScopes.AuthWrite]);
+        using (var created = await client.SendAsync(WithKey(HttpMethod.Post, "/v1/users", key, project, new { email = "fires@example.com" }), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+
+        await host.FireTriggersAsync();
+        await host.FlushLogsAsync();
+
+        var until = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(1).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+        var ends = (await client.SearchLogsAsync(admin, project, $"service=functions&until={until}")).Where(e => e.Text("outcome") is not null).ToList();
+        Assert.All(ends, e =>
+        {
+            Assert.Equal("system", e.Text("actor_type"));
+            Assert.Null(e.Text("actor_id"));
+        });
+
+        var ran = Assert.Single(ends, e => e.Text("function_id") == hello);
+        Assert.Equal("ok", ran.Text("outcome"));
+        var refused = Assert.Single(ends, e => e.Text("function_id") == idle);
+        Assert.Equal("not_deployed", refused.Text("outcome"));
+        Assert.Equal("error", refused.Text("level"));
+        Assert.Matches("^run run_[0-9a-z]+ not_deployed after 0 ms$", refused.Text("message")!);
     }
 
     [Fact]
