@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { OrvanoApiError } from "orvano";
 
@@ -8,7 +8,7 @@ import type { FunctionBuild, FunctionBuildLogLine } from "@orvano/management";
 
 import { longCalls, management } from "@/lib/api/transport";
 
-import { functionKey, inProject } from "../functions";
+import { functionKey, functionsKey, inProject } from "../functions";
 
 /** The cache key of a function's builds. */
 export function buildsKey(project: string, name: string) {
@@ -46,6 +46,38 @@ export function useBuildsQuery(project: string, name: string) {
         ? 3_000
         : false,
   });
+}
+
+/**
+ * Reads the function, its builds, its deployments and the function list again when a build ends: when `done` turns
+ * true (the log sheet), or when a build seen queued or building is no longer (the builds list). A deploying build
+ * changes the active deployment only when it ends, after the upload's own refresh (spec 0068 verify).
+ */
+export function useRefreshOnBuildEnd(
+  project: string,
+  name: string,
+  watch: { builds?: readonly FunctionBuild[]; done?: boolean },
+) {
+  const client = useQueryClient();
+  const running = useRef<ReadonlySet<FunctionBuild["id"]>>(new Set());
+  const wasDone = useRef(watch.done ?? false);
+  const { builds, done } = watch;
+  useEffect(() => {
+    let ended = false;
+    if (builds) {
+      const now = new Set(builds.filter(isActive).map((b) => b.id));
+      ended = [...running.current].some((id) => !now.has(id));
+      running.current = now;
+    }
+    if (done !== undefined) {
+      ended ||= done && !wasDone.current;
+      wasDone.current = done;
+    }
+    if (ended) {
+      void client.invalidateQueries({ queryKey: functionKey(project, name) });
+      void client.invalidateQueries({ queryKey: functionsKey(project) });
+    }
+  }, [builds, done, client, project, name]);
 }
 
 /** `function_deployment.list`, 20 a page (AC-7). */

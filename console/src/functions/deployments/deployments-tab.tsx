@@ -44,6 +44,7 @@ import {
   isActive,
   useBuildsQuery,
   useDeploymentsQuery,
+  useRefreshOnBuildEnd,
 } from "./builds";
 import { DeployDialog } from "./deploy-dialog";
 
@@ -403,6 +404,7 @@ function BuildsSection({
 }) {
   const query = useBuildsQuery(project, name);
   const list = loaded(query.data?.pages);
+  useRefreshOnBuildEnd(project, name, { builds: list });
 
   return (
     <section aria-labelledby="builds-heading" className="flex flex-col gap-3">

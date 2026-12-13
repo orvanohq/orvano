@@ -3,7 +3,7 @@
 import { Plus, SquareFunction } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/empty-state";
@@ -41,12 +41,25 @@ export function FunctionsLanding() {
   const canChange = hasRole(useRole(), "developer");
   const list = loaded(functions.data?.pages);
   const deleted = useSearchParams().get("deleted");
+  const heading = useRef<HTMLHeadingElement>(null);
+  // After a delete the settings page is gone: focus lands here, not on the page body (WCAG 2.4.3, spec 0068 verify).
+  useEffect(() => {
+    if (deleted) {
+      heading.current?.focus();
+    }
+  }, [deleted]);
 
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="text-h1 font-medium text-ink">Functions</h1>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="text-h1 font-medium text-ink outline-none"
+          >
+            Functions
+          </h1>
           <p className="text-body text-ink-muted">
             Your project&apos;s server code, built and run in sandboxed
             containers.

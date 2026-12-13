@@ -71,12 +71,10 @@ export function SettingsTab() {
     <FunctionPage readOnlyNote="You can read this function's settings. Developers and admins change them.">
       {(props) => (
         <div className="flex max-w-3xl flex-col gap-8">
-          <RuntimeForm key={`runtime-${props.fn.runtime}`} {...props} />
-          <LimitsForm
-            key={`limits-${props.fn.timeout_ms}-${props.fn.memory_mb}-${props.fn.concurrency}`}
-            {...props}
-          />
-          <InvokeForm key={`invoke-${props.fn.invoke.join(",")}`} {...props} />
+          {/* Not keyed by the saved values: a remount after a save would drop the status line and the focus. */}
+          <RuntimeForm {...props} />
+          <LimitsForm {...props} />
+          <InvokeForm {...props} />
           {props.canChange && <DeleteFunction {...props} />}
         </div>
       )}
@@ -134,7 +132,9 @@ function RuntimeForm({ project, fn, canChange }: FunctionTabProps) {
     setError(null);
     setStatus("");
     try {
-      saved(await updateFunction(project, fn.name, { runtime }));
+      const next = await updateFunction(project, fn.name, { runtime });
+      saved(next);
+      setRuntime(next.runtime);
       setStatus("Runtime saved. The next build uses it.");
     } catch (failure) {
       setError(failure);
@@ -219,7 +219,9 @@ function LimitsForm({ project, fn, canChange }: FunctionTabProps) {
       return;
     }
     try {
-      saved(await updateFunction(project, fn.name, body));
+      const next = await updateFunction(project, fn.name, body);
+      saved(next);
+      form.reset(limitValues(next));
       setStatus("Limits saved. The next call uses them.");
     } catch (error) {
       setMessage(applyProblem(form, error, limitFields));
@@ -331,8 +333,10 @@ function InvokeForm({ project, fn, canChange }: FunctionTabProps) {
     setFieldError(undefined);
     setBusy(true);
     try {
-      saved(await updateFunction(project, fn.name, { invoke: draft }));
-      setStatus(`Saved. Who may call: ${invokeSummary(draft)}.`);
+      const next = await updateFunction(project, fn.name, { invoke: draft });
+      saved(next);
+      setDraft([...next.invoke]);
+      setStatus(`Saved. Who may call: ${invokeSummary(next.invoke)}.`);
     } catch (failure) {
       if (
         failure instanceof OrvanoApiError &&
