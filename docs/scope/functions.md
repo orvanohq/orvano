@@ -57,11 +57,19 @@ Spec [0062](../specs/0062-http-triggers-direct-calls/index.md)
 - [x] Verify it: `/check verify http triggers & direct calls`
 - [x] Test it: `/test http triggers & direct calls` (Beta: the function key scoped to its project and expiring, the caller identity only from a verified credential, request size, time and concurrency caps, no secret or key in a log, event, audit diff, run or answer)
 
-### 58. Event & cron triggers · needs a decision
+### 58. Event & cron triggers · in-progress · Beta
 Run a function when something happens or on a schedule.
 **Done when:** a function runs on events from the catalog (such as `db.orders.created`) and on cron schedules; each run is recorded with its outcome.
 **From spec 0062:** run through `FunctionCalls` with triggers `event` and `cron` (the `functions.runs.trigger` check gains them), each with its own function key and depth 1, and record runs the same way.
-- [ ] Design it (spec): `/architect event & cron triggers`
+Spec [0064](../specs/0064-event-cron-triggers/index.md)
+- [x] Design it (spec): `/architect event & cron triggers`
+- [ ] Build it: `/develop event & cron triggers`
+  - [ ] Tracer bullet: wire and schema, the shared webhook pattern types, an event trigger, the consumer, firings and `functions.fire_event` through `FunctionCalls` as `system` (AC-1, AC-5, AC-7, AC-8, AC-10, AC-14)
+  - [ ] Triggers API in full and cron: CRUD, validation, limits, the agent rule, events and audit, data schedules, `functions.fire_cron`, cleanup on every delete path (AC-2 to AC-6, AC-9, AC-17, AC-18)
+  - [ ] Fire rules and chains: fire time checks, refusal runs, retries, job limits, backlogs, the core chain stamp, self events, depth in the consumer (AC-11 to AC-16)
+  - [ ] Close: metrics, the leak scan, marks, MCP tools, contract and SDKs, CLI, docs (AC-19 to AC-22)
+- [ ] Verify it: `/check verify event & cron triggers`
+- [ ] Test it: `/test event & cron triggers` (Beta: only the project's own events, the scoped key, loops bounded, cron validated and capped, every run recorded, no secret in a log, event or audit diff)
 
 ### 60. GitHub App & push deploys · needs a decision
 Deploy on push, through a GitHub App that belongs to this instance. Sites reuse it in M8.
