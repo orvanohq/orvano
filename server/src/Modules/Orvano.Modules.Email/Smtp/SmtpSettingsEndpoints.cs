@@ -243,6 +243,25 @@ internal static partial class SmtpSettingsEndpoints
         string kind,
         CancellationToken cancellationToken)
     {
+        var (problem, sentAt) = await DeliverAsync(reader, sender, metrics, time, settings, message, kind, redactFor: null, cancellationToken).ConfigureAwait(false);
+        return problem is null ? TypedResults.Ok(new TestEmailBody(to, sentAt)) : problem;
+    }
+
+    /// <summary>
+    /// Sends one test message now: the problem when it failed, else when it went out. With <paramref name="redactFor"/>,
+    /// the SMTP text of a failure has that address replaced (spec 0067, AC-7: an agent learns no person's email).
+    /// </summary>
+    public static async Task<(ProblemResult? Problem, DateTimeOffset SentAt)> DeliverAsync(
+        SmtpSettingsReader reader,
+        SmtpSender sender,
+        EmailMetrics metrics,
+        TimeProvider time,
+        EffectiveSettings settings,
+        MimeKit.MimeMessage message,
+        string kind,
+        string? redactFor,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(sender);
         ArgumentNullException.ThrowIfNull(metrics);
@@ -250,17 +269,21 @@ internal static partial class SmtpSettingsEndpoints
         var endpoint = await reader.OpenAsync(settings, cancellationToken).ConfigureAwait(false);
         if (endpoint is null)
         {
-            return EmailErrors.SendFailed.Problem(PasswordUnreadable, settings.Project is null
+            return (EmailErrors.SendFailed.Problem(PasswordUnreadable, settings.Project is null
                 ? "An admin saves the SMTP password again in Instance settings, Email."
-                : "An admin saves the project's SMTP password again on the project's Email page, SMTP tab.");
+                : "An admin saves the project's SMTP password again on the project's Email page, SMTP tab."), default);
         }
 
         var started = Stopwatch.GetTimestamp();
         var failure = await sender.SendAsync(endpoint, message, cancellationToken).ConfigureAwait(false);
         metrics.Sent(kind, failure is null ? "sent" : "failed", Stopwatch.GetElapsedTime(started));
-        return failure is null
-            ? TypedResults.Ok(new TestEmailBody(to, time.GetUtcNow()))
-            : EmailErrors.SendFailed.Problem(failure.Text);
+        if (failure is null)
+        {
+            return (null, time.GetUtcNow());
+        }
+
+        var text = redactFor is null ? failure.Text : RecipientRedaction.Apply(failure.Text, redactFor);
+        return (EmailErrors.SendFailed.Problem(text), default);
     }
 
     public static ProblemResult NotConfigured() =>

@@ -41,6 +41,10 @@ internal static class WebhookEndpoints
         List the project's webhook endpoints, newest first, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor). Each has its URL, event patterns, whether it is on, and its newest delivery. Secrets are never listed.
         """;
 
+    private const string CreateTool = """
+        Create a webhook: Orvano POSTs each of the project's events matching its patterns to the url, signed in the Standard Webhooks format. Inputs: url (https, a public address; at most 2,048 characters), events (1 to 20 patterns such as db.todos.* or storage.avatars.created, or * for every event; list_webhooks shows existing ones), description (optional, at most 200 characters) and enabled (default true). Needs the admin scope, since it sends the project's rows to an address outside Orvano; without it the answer is agent.approval_required and a person must create it. The answer's secret is always null for an agent: the signing secret is made and used, and a person reads a new one by rotating it in the console. Check deliveries with list_webhook_messages and send_test_webhook. Try it first with dry_run: true.
+        """;
+
     private static readonly ErrorDefinition[] ProjectCodes = [ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound];
 
     public static void Map(RouteGroupBuilder webhooks)
@@ -57,10 +61,12 @@ internal static class WebhookEndpoints
             .RequiresRole(ApiRole.Developer)
             .AllowsAgents(ApiScopes.WebhooksWrite)
             .WithSecretResponse()
+            .WithholdsSecretFromAgents()
             .WithName("webhook.create")
-            .WithSummary("Create a webhook: an HTTPS URL that receives the project's events matching its patterns, signed. The answer holds the signing secret, shown this once.")
+            .WithSummary("Create a webhook: an HTTPS URL that receives the project's events matching its patterns, signed. The answer holds the signing secret, shown this once (null to an agent).")
             .WithErrors([.. ProjectCodes, WebhooksErrors.LimitReached, WebhooksErrors.UrlInvalid, WebhooksErrors.UrlNotAllowed, WebhooksErrors.EventPatternInvalid,
-                AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed]);
+                AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed])
+            .McpTool("create_webhook", "Create a webhook", CreateTool);
 
         webhooks.MapGet("/event_types", EventTypesAsync)
             .RequiresRole(ApiRole.Viewer)
@@ -91,13 +97,13 @@ internal static class WebhookEndpoints
             .WithSummary("Delete a webhook and its messages. Pending messages are never sent.")
             .WithErrors([.. ProjectCodes, WebhooksErrors.NotFound, AccessErrors.CsrfFailed]);
 
+        // Spec 0067, AC-8: no agent mark, so no agent ever reads a signing secret.
         webhooks.MapPost("/{webhook_id}/rotate_secret", RotateAsync)
             .RequiresRole(ApiRole.Developer)
-            .AllowsAgents(ApiScopes.WebhooksWrite)
             .WithSecretResponse()
             .WithName("webhook.rotate_secret")
             .WithSummary("Give a webhook a new signing secret. The old one keeps signing beside it for the grace period. The answer holds the new secret, shown this once.")
-            .WithErrors([.. ProjectCodes, WebhooksErrors.NotFound, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed]);
+            .WithErrors([.. ProjectCodes, WebhooksErrors.NotFound, AccessErrors.CsrfFailed]);
     }
 
     private static async Task<Ok<Page<WebhookBody>>> ListAsync(
@@ -197,7 +203,9 @@ internal static class WebhookEndpoints
         await audit.WriteAsync(connection, transaction, new AuditEntry(WebhookCreated.Type, "webhook", id.ToString(),
             AuditDiff.Of(null, webhook.AuditFields()), tenant.OrganizationId, projectId, now), cancellationToken).ConfigureAwait(false);
         await committer.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
-        return ApiResults.Created($"/v1/webhooks/{id}", WebhookWithSecretBody.From(webhook, null, now, dryRun.Active ? null : secret.Reveal()));
+        // Spec 0067, AC-8: an agent never reads the signing secret, over HTTP or MCP alike.
+        var shown = dryRun.Active || tenant.Actor.Type == ActorType.Agent ? null : secret.Reveal();
+        return ApiResults.Created($"/v1/webhooks/{id}", WebhookWithSecretBody.From(webhook, null, now, shown));
     }
 
     private static async Task<Results<Ok<WebhookBody>, ProblemResult>> GetAsync(
@@ -402,7 +410,6 @@ internal static class WebhookEndpoints
         [FromRoute(Name = "webhook_id")] WebhookId webhookId,
         RotateWebhookSecretRequest request,
         ITenantContext tenant,
-        HttpContext http,
         NpgsqlDataSource database,
         ISecretProtector secrets,
         IOutboxWriter outbox,
@@ -414,11 +421,6 @@ internal static class WebhookEndpoints
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (AgentRefusal(tenant, http, "A new webhook secret can sign deliveries the receiver trusts") is { } refusal)
-        {
-            return refusal;
-        }
-
         var max = options.Value.MaxRotationGrace;
         var grace = request.GraceSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : options.Value.RotationGrace;
         if (grace > max)

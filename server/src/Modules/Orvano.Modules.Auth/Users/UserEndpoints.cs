@@ -28,6 +28,10 @@ namespace Orvano.Modules.Auth.Users;
 /// </summary>
 internal static partial class UserEndpoints
 {
+    private const string CreateTool = """
+        Create a real end user of the project, for testing the app: email (optional, 3 to 254 characters, unique in the project ignoring case) and labels (optional, at most 20, each 1 to 36 lowercase letters, digits, _ and -). The user has no password and no session; the app signs them in through its own sign in methods (get_auth_config shows which are on), such as a magic link or passcode sent to that email. Label it test so it is easy to find and remove. Labels can be principals in table and bucket rules (label:staff), so a label gives the user what those rules give it. Answers the user: its id (usr_...), email, email_verified, labels and created_at. Try it first with dry_run: true; list users with list_users.
+        """;
+
     public static void Map(RouteGroupBuilder users)
     {
         Admin.UserAdminEndpoints.MapServer(users);
@@ -36,7 +40,8 @@ internal static partial class UserEndpoints
             .RequiresScope(ApiScopes.AuthWrite)
             .WithName("user.create")
             .WithSummary("Create an end user of the project, with an optional email. Users from sign in methods are created by those methods.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AuthErrors.UserEmailTaken)
+            .McpTool("create_test_user", "Create a test user", CreateTool);
 
         users.MapGet("/{user_id}", GetAsync)
             .RequiresScope(ApiScopes.AuthRead)

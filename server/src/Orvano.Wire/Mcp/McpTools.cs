@@ -188,9 +188,10 @@ public static partial class McpTools
         }
 
         var sdk = operation["x-orvano-sdk"] as JsonObject;
-        if (sdk is not null && sdk["secret_response"] is JsonValue s && s.TryGetValue(out bool secret) && secret)
+        var withheld = mark["secret_withheld"] is JsonValue w && w.TryGetValue(out bool isWithheld) && isWithheld;
+        if (sdk is not null && sdk["secret_response"] is JsonValue s && s.TryGetValue(out bool secret) && secret && !withheld)
         {
-            problems.Add($"{where}: an operation with a secret response cannot be a tool.");
+            problems.Add($"{where}: an operation with a secret response cannot be a tool unless it withholds the secret from agents (secret_withheld).");
         }
 
         var properties = new JsonObject();

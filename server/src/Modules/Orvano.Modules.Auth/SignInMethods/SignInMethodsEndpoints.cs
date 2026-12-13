@@ -14,8 +14,11 @@ using Orvano.Infrastructure.Api.Idempotency;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Permissions;
 using Orvano.Modules.Auth.SigningKeys;
 using Orvano.Modules.Auth.Users;
+using Orvano.Wire;
+using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
 using Orvano.Wire.Ids;
@@ -59,19 +62,31 @@ internal sealed class SignInMethodsEndpointsLog;
 /// </summary>
 internal static partial class SignInMethodsEndpoints
 {
+    private const string GetTool = """
+        Read how the app's users may sign in: password (email and password sign up, sign in and reset), magic_link (a link sent by email), passcode (a six digit code sent by email), each true or false, sign_up (whether a sign in may create a new user) and updated_at. Google and Apple sign in are set up by a person in the console and are not shown here. Change the switches with configure_auth.
+        """;
+
+    private const string UpdateTool = """
+        Turn the app's email sign in methods on or off: password, magic_link, passcode and sign_up, each true or false; send only the switches to change, and sessions already started keep working. Needs the admin scope, since it decides who may sign in and sign up; without it the answer is agent.approval_required and a person must change them in the console. Email methods need SMTP set up to send their emails. Read the current switches with get_auth_config first, and try it with dry_run: true.
+        """;
+
     public static void Map(RouteGroupBuilder methods)
     {
         methods.MapGet("", GetAsync)
             .RequiresRole(ApiRole.Viewer)
+            .AllowsAgents(ApiScopes.AuthRead)
             .WithName("sign_in_methods.get")
             .WithSummary("Get which email sign in methods are on and whether new sign ups are open in the project. Google and Apple keep their own switch on their provider.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound)
+            .McpTool("get_auth_config", "Read sign in methods", GetTool);
 
         methods.MapPatch("", UpdateAsync)
             .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.AuthWrite)
             .WithName("sign_in_methods.update")
             .WithSummary("Turn email and password, magic link or passcode sign in on or off, or open or close new sign ups. Only the switches sent change; sessions already started keep working.")
-            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AccessErrors.CsrfFailed);
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, AccessErrors.AgentApprovalRequired, AccessErrors.CsrfFailed)
+            .McpTool("configure_auth", "Change sign in methods", UpdateTool, destructive: true);
     }
 
     private static async Task<Ok<SignInMethodsBody>> GetAsync(ITenantContext tenant, SignInMethodsCache cache, CancellationToken cancellationToken)
@@ -94,9 +109,19 @@ internal static partial class SignInMethodsEndpoints
         SignInMethodsCache cache,
         TimeProvider time,
         ILogger<SignInMethodsEndpointsLog> logger,
+        HttpContext http,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        // Spec 0067, AC-5: who may sign in is a rules change, so an agent sends a switch only with admin, before anything else.
+        var sendsSwitch = request.Password.HasValue || request.MagicLink.HasValue || request.Passcode.HasValue || request.SignUp.HasValue;
+        if (sendsSwitch && tenant.Actor.Type == ActorType.Agent && http.CallerScopesOf()?.Contains(PermissionScopes.Admin) != true)
+        {
+            return AccessErrors.AgentApprovalRequired.Problem(
+                "Sign in methods decide who may sign in and sign up, and this agent token does not hold the admin scope. A person must make this change.");
+        }
+
         var errors = new List<FieldError>();
         Refuse(request.Password, SignInMethodNames.Password, errors);
         Refuse(request.MagicLink, SignInMethodNames.MagicLink, errors);

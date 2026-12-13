@@ -44,6 +44,7 @@ public static class EmailModule
         services.AddSingleton<EmailMetrics>();
         services.TryAddSingleton(new SmtpCertificateTrust());
         services.AddSingleton<SmtpSender>();
+        services.AddSingleton<AppTemplates.AgentTestGate>();
         services.AddScoped<SmtpSettingsReader>();
         services.AddScoped<IAuthEmails, AuthEmails.AuthEmails>();
         services.AddJob<SendAuthEmailPayload, SendAuthEmailJob>(EmailJobs.SendAuth);
