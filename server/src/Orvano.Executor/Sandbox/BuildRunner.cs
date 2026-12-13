@@ -26,6 +26,7 @@ internal sealed class BuildRunner(
     ProjectNetworks networks,
     SandboxPolicy policy,
     SandboxContainers containers,
+    ContainerDeath death,
     Naming naming,
     IOptions<ExecutorSettings> options,
     ExecutorMetrics metrics,
@@ -226,7 +227,9 @@ internal sealed class BuildRunner(
         }
 
         var inspect = await docker.InspectContainerAsync(name, size: true, CancellationToken.None);
-        if (reason is null && inspect?.State?.OOMKilled == true)
+        // Docker may record the out of memory kill after the exit (ContainerDeath), so a SIGKILL exit waits for it.
+        if (reason is null && (inspect?.State?.OOMKilled == true
+            || (exitCode == ContainerDeath.KilledExitCode && await death.OutOfMemoryAsync(name, CancellationToken.None))))
         {
             reason = "out_of_memory";
         }

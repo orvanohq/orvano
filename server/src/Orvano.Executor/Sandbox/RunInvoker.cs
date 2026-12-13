@@ -23,6 +23,7 @@ internal sealed class RunInvoker(
     ProjectNetworks networks,
     SandboxPolicy policy,
     SandboxContainers containers,
+    ContainerDeath death,
     Naming naming,
     IHttpClientFactory httpClients,
     IOptions<ExecutorSettings> options,
@@ -340,33 +341,21 @@ internal sealed class RunInvoker(
         }
     }
 
+    /// <summary>
+    /// How a container whose connection failed died: <c>out_of_memory</c> only once Docker has recorded the kill, which
+    /// can come after the exit (<see cref="ContainerDeath"/>), else <c>crashed</c>.
+    /// </summary>
     private async Task<SandboxOutcome> DiedHowAsync(RunContainer container)
     {
         try
         {
-            // Give Docker a moment to record the kill.
-            for (var i = 0; i < 10; i++)
-            {
-                var inspect = await docker.InspectContainerAsync(container.Name, size: false, CancellationToken.None);
-                if (inspect?.State is { OOMKilled: true })
-                {
-                    return SandboxOutcome.OutOfMemory;
-                }
-
-                if (inspect?.State is not { Running: true })
-                {
-                    return SandboxOutcome.Crashed;
-                }
-
-                await Task.Delay(100);
-            }
+            return await death.OutOfMemoryAsync(container.Name, CancellationToken.None) ? SandboxOutcome.OutOfMemory : SandboxOutcome.Crashed;
         }
         catch (Exception e) when (e is DockerException or DockerUnavailableException)
         {
             // The outcome stays crashed.
+            return SandboxOutcome.Crashed;
         }
-
-        return SandboxOutcome.Crashed;
     }
 
     private SandboxInvocationResult Finish(
