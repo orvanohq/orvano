@@ -44,6 +44,21 @@ public sealed class TriggerRulesTests
         Assert.Equal("function_trigger.event_pattern_invalid", TriggerRules.Events([]).Problem!.Definition.Code);
     }
 
+    // covers: AC-16
+    [Fact]
+    public void Each_fire_job_runs_two_at_once_and_outlasts_the_longest_call_by_a_minute()
+    {
+        foreach (var options in new[] { FunctionsJobs.FireEvent.Options, FunctionsJobs.FireCron.Options })
+        {
+            Assert.Equal(2, options.MaxConcurrency);
+            Assert.Equal(TimeSpan.FromMinutes(6), options.Timeout);
+            Assert.True(options.MaxAttempts > 20, "room for Functions:Triggers:MaxAttempts at its largest");
+        }
+
+        Assert.Equal(TimeSpan.FromMilliseconds(RunOptions.ExecutorMaxTimeoutMs) + TimeSpan.FromMinutes(1), FunctionsJobs.FireEvent.Options.Timeout);
+    }
+
+    // covers: AC-15
     [Fact]
     public void A_busy_try_waits_5_then_20_then_80_seconds()
     {
