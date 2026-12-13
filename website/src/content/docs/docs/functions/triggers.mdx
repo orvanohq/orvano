@@ -1,0 +1,103 @@
+---
+title: Event and cron triggers
+description: Run a function when something happens in your project or on a schedule, with the event's body, at least once, and a run record for every try.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A trigger calls a deployed function for you. There are two kinds:
+
+- **Event triggers** call it when an event happens in the project: a user signs up, a file is uploaded, a migration is applied. They use the same event types and patterns as [webhooks](/docs/webhooks/).
+- **Cron triggers** call it on a schedule, such as every night at 3 in Berlin.
+
+A function holds up to 10 triggers. Add them from the console, the CLI or the API (developer and up):
+
+```bash
+orvano functions triggers add welcome --event user.created
+orvano functions triggers add report --cron "0 3 * * *" --time-zone Europe/Berlin --description "Nightly report"
+orvano functions triggers list welcome
+orvano functions triggers remove welcome trg_01jf...
+```
+
+```http
+POST /v1/functions/welcome/triggers
+Orvano-Project: prj_01jf...
+Content-Type: application/json
+
+{ "kind": "event", "events": ["user.created", "db.orders.*"] }
+```
+
+`PATCH /v1/functions/{function}/triggers/{trigger}` changes `events` (event triggers), `cron` and `time_zone` (cron triggers), `description` and `enabled`; a trigger's `kind` never changes. Every change writes a `function_trigger.created`, `updated` or `deleted` event and its audit row. Turning a trigger off keeps it; deleting it also drops its queued calls and its schedule.
+
+## Event triggers
+
+`events` holds 1 to 20 patterns, each matching an event's type or its topic, exactly as for [webhooks](/docs/webhooks/): `user.created`, `db.orders.*` for every row event of the `orders` table, or `storage.avatars.created` for new files in the `avatars` bucket. `GET /v1/webhooks/event_types` lists them. A pattern that matches nothing answers `422` `function_trigger.event_pattern_invalid`.
+
+A trigger fires only for events that happen after it was made, after it was turned back on, or after its `events` last changed, so widening a trigger never replays older events. Only events of its own project ever reach it.
+
+Your function gets `POST /` with the event's body as JSON, the very bytes a webhook of the same event gets (with `truncated: true` when the event is larger than 256 KiB), and these headers besides the [usual ones](/docs/functions/calling-functions/#what-your-function-receives):
+
+| Header              | Value                                  |
+| ------------------- | -------------------------------------- |
+| `Orvano-Trigger`    | `event`                                |
+| `Orvano-Trigger-Id` | The trigger (`trg_…`)                  |
+| `Orvano-Event-Id`   | The event (`evt_…`), same every try    |
+| `Orvano-Event-Type` | The event type, such as `user.created` |
+| `Orvano-Caller`     | `system`, with no `Orvano-Caller-Id`   |
+
+## Cron triggers
+
+`cron` is a five field cron line (minute, hour, day of month, month, day of week), such as `*/15 * * * *` or `0 9 * * 1`, read in `time_zone`, an IANA name such as `Europe/Berlin` (default `UTC`). A line that does not parse, or never runs in the next 366 days, answers `422` `function_trigger.cron_invalid`; an unknown zone answers `function_trigger.time_zone_invalid`. A trigger runs at most once a minute, and `next_run_at` on the trigger says when it runs next.
+
+Your function gets `POST /` with `Orvano-Trigger: cron`, `Orvano-Trigger-Id` and this body:
+
+```json
+{
+  "trigger_id": "trg_01jf...",
+  "cron": "0 3 * * *",
+  "time_zone": "Europe/Berlin",
+  "fired_at": "2026-12-13T02:00:00.012Z"
+}
+```
+
+A cron trigger never overlaps itself: while one call is queued or running, the next due time is skipped and leaves no run. After downtime it runs once, not once per missed time.
+
+## Writing a triggered function
+
+A triggered call runs with the project's function key, like a server key: it passes no `invoke` rule (a member set the trigger up) and reads and writes your tables past their rules. Calls arrive **at least once**: a call lost to a restart, or a retry after a busy executor, can call your function twice with the same `Orvano-Event-Id`. Record the IDs you handled and skip the ones you have seen. And log with care: the event body holds rows and user emails, and anything your function logs lands in its run's logs, which viewers and agents with `functions.read` can read. Orvano redacts secrets, keys and tokens there, nothing else.
+
+Here is a handler that skips repeats:
+
+<Sample file="typescript/function-trigger-handler.ts" />
+
+## Retries and outcomes
+
+Every try leaves a [run](/docs/functions/calling-functions/#runs-and-logs) with `trigger` `event` or `cron`, the `trigger_id`, caller `system`, a new run ID and a new request ID. A try is repeated only when the executor was `busy` or `unavailable`: after 5, 20 and 80 seconds, 4 tries in all. Your function's own failures (`timeout`, `crashed`, a `5xx` answer) are never tried again. Three outcomes are written for a try that stopped before your code:
+
+| Outcome               | Meaning                                           |
+| --------------------- | ------------------------------------------------- |
+| `not_deployed`        | The function has no active deployment             |
+| `secrets_unavailable` | Its secrets could not be opened                   |
+| `depth_exceeded`      | The chain of functions went past 5 levels (below) |
+
+`last_run` on each trigger shows its newest run, and `orvano functions runs list <name> --outcome depth_exceeded` finds the rest.
+
+## Chains, self events and the backlog
+
+A function's own writes never fire its own triggers. When function A writes an event that fires B, B runs one level deeper than A, with A's run as its `parent_run_id`; past 5 levels (`Functions:Calls:MaxDepth`) the trigger records a `depth_exceeded` run and calls nothing, so two functions that fire each other stop.
+
+A trigger holds at most 1,000 queued calls and a project 10,000. An event past either limit is dropped and counted in the trigger's `dropped_firings`, so a burst of writes cannot fill the job queue. A project holds at most 100 triggers and 20 cron triggers (`function_trigger.limit_reached`, `409`).
+
+## Agents
+
+An agent token with `functions.read` lists triggers (MCP `list_function_triggers`). With `functions.write` it may turn a trigger on or off, change its description and delete it (`update_function_trigger`, `delete_function_trigger`). Adding a trigger, or pointing one at new events or times, needs the `admin` scope (`403` `agent.approval_required` otherwise): a trigger runs your code with a key that passes table rules, and it could hand the function rows the agent may not read.
+
+## Errors
+
+| Code                                     | Status | Meaning                                            |
+| ---------------------------------------- | ------ | -------------------------------------------------- |
+| `function_trigger.not_found`             | 404    | No such trigger on this function                   |
+| `function_trigger.limit_reached`         | 409    | A function, project or cron limit is full          |
+| `function_trigger.event_pattern_invalid` | 422    | A pattern is bad, repeated or matches nothing      |
+| `function_trigger.cron_invalid`          | 422    | The cron line does not parse or never runs         |
+| `function_trigger.time_zone_invalid`     | 422    | The time zone is not an IANA name the server knows |

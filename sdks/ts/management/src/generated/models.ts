@@ -481,6 +481,15 @@ export type CreateTopicRequest = {
   self_service?: boolean | null;
 };
 
+export type CreateTriggerRequest = {
+  kind: string | null;
+  events?: string[] | null;
+  cron?: string | null;
+  time_zone?: string | null;
+  description?: string | null;
+  enabled?: boolean | null;
+};
+
 export type CreateWebhookRequest = {
   url: string;
   events: string[];
@@ -759,9 +768,10 @@ export type FunctionInfo = {
 export type FunctionRun = {
   id: RunId;
   function_id: FunctionId;
-  deployment_id: DeploymentId;
+  deployment_id: DeploymentId | null;
   parent_run_id: RunId | null;
   trigger: string;
+  trigger_id: TriggerId | null;
   caller_type: string;
   caller_id: string | null;
   method: string;
@@ -777,9 +787,10 @@ export type FunctionRun = {
 export type FunctionRunDetail = {
   id: RunId;
   function_id: FunctionId;
-  deployment_id: DeploymentId;
+  deployment_id: DeploymentId | null;
   parent_run_id: RunId | null;
   trigger: string;
+  trigger_id: TriggerId | null;
   caller_type: string;
   caller_id: string | null;
   method: string;
@@ -813,6 +824,32 @@ export type FunctionRuntime = {
 
 export type FunctionRuntimeList = {
   items: FunctionRuntime[];
+};
+
+export type FunctionTrigger = {
+  id: TriggerId;
+  function: string;
+  kind: string;
+  events: string[] | null;
+  cron: string | null;
+  time_zone: string | null;
+  description: string | null;
+  enabled: boolean;
+  next_run_at: string | null;
+  dropped_firings: number;
+  last_run: FunctionTriggerLastRun | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FunctionTriggerLastRun = {
+  id: RunId;
+  outcome: string;
+  started_at: string;
+};
+
+export type FunctionTriggerList = {
+  data: FunctionTrigger[];
 };
 
 export type IndexModel = {
@@ -1426,6 +1463,8 @@ export type TopicSubscriber = {
   updated_at: string;
 };
 
+export type TriggerId = `trg_${string}`;
+
 export type UpdateAccountRequest = {
   name?: string;
   new_password?: SecretValue;
@@ -1537,6 +1576,15 @@ export type UpdateTopicRequest = {
   name?: string | null;
   description?: string | null;
   self_service?: boolean | null;
+};
+
+export type UpdateTriggerRequest = {
+  kind?: string | null;
+  events?: string[] | null;
+  cron?: string | null;
+  time_zone?: string | null;
+  description?: string | null;
+  enabled?: boolean | null;
 };
 
 export type UpdateUserRequest = {

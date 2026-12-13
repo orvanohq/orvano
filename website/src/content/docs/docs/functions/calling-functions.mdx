@@ -33,18 +33,18 @@ Because a running function holds a key that passes table rules, an agent token w
 
 Your function gets the method, the path after its name (`/` when none, percent encoding kept), the query and the body exactly as sent, and the caller's headers except these, which Orvano removes: every `Orvano-*` header (so nobody can forge the ones below), `Cookie`, the `Authorization` Orvano read, and the hop by hop and proxy headers (`Host`, `Forwarded`, `X-Forwarded-*`, `X-Real-Ip` and the like). Then it adds:
 
-| Header               | Value                                                                         |
-| -------------------- | ----------------------------------------------------------------------------- |
-| `Orvano-Run`         | The run ID (`run_…`)                                                          |
-| `Orvano-Request-Id`  | The request ID                                                                |
-| `Orvano-Trigger`     | `http` on `/fn`, `call` on `function.invoke`                                  |
-| `Orvano-Caller`      | `guest`, `user`, `api_key`, `function`, `agent` or `account`                  |
-| `Orvano-Caller-Id`   | The caller's ID; absent for a guest                                           |
-| `Orvano-User-Id`     | The user's ID, only when a real user token was sent                           |
-| `Orvano-User-Labels` | The user's labels, comma separated                                            |
-| `Orvano-User-Token`  | The user's own access token, so you can call the API as that user under rules |
-| `Orvano-Client-Ip`   | The caller's address as Orvano resolved it                                    |
-| `Orvano-Key`         | The call's function key (below)                                               |
+| Header               | Value                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `Orvano-Run`         | The run ID (`run_…`)                                                                                        |
+| `Orvano-Request-Id`  | The request ID                                                                                              |
+| `Orvano-Trigger`     | `http` on `/fn`, `call` on `function.invoke`, `event` or `cron` from a [trigger](/docs/functions/triggers/) |
+| `Orvano-Caller`      | `guest`, `user`, `api_key`, `function`, `agent`, `account`, or `system` for a trigger                       |
+| `Orvano-Caller-Id`   | The caller's ID; absent for a guest                                                                         |
+| `Orvano-User-Id`     | The user's ID, only when a real user token was sent                                                         |
+| `Orvano-User-Labels` | The user's labels, comma separated                                                                          |
+| `Orvano-User-Token`  | The user's own access token, so you can call the API as that user under rules                               |
+| `Orvano-Client-Ip`   | The caller's address as Orvano resolved it                                                                  |
+| `Orvano-Key`         | The call's function key (below)                                                                             |
 
 Its environment holds your [secrets](/docs/functions/deployments-and-secrets/#secrets) and `ORVANO_API_URL`, `ORVANO_PROJECT_ID`, `ORVANO_FUNCTION`, `ORVANO_FUNCTION_ID` and `ORVANO_DEPLOYMENT_ID`.
 
@@ -98,7 +98,7 @@ Every failure is problem+json with `Orvano-Request-Id`, and with `Orvano-Run` wh
 
 ## Runs and logs
 
-Every call that reached your function leaves a run: its trigger, caller, method, outcome (`ok`, `timeout`, `out_of_memory`, `crashed`, `start_failed`, `response_too_large`, `bad_answer`, `busy`, `unavailable`, `failed` or `canceled`), the function's status, duration, cold start and the lines it wrote to stdout and stderr during that call. A run never holds the path, query, body or a header value, since those often carry a webhook's shared secret.
+Every call that reached your function leaves a run: its trigger, caller, method, outcome (`ok`, `timeout`, `out_of_memory`, `crashed`, `start_failed`, `response_too_large`, `bad_answer`, `busy`, `unavailable`, `failed` or `canceled`; a [trigger](/docs/functions/triggers/#retries-and-outcomes) also records `not_deployed`, `secrets_unavailable` and `depth_exceeded`), the function's status, duration, cold start and the lines it wrote to stdout and stderr during that call. A run never holds the path, query, body or a header value, since those often carry a webhook's shared secret.
 
 ```bash
 orvano functions runs list hello --outcome timeout

@@ -261,6 +261,16 @@ export type OrvanoErrorCode =
   | "function_deployment.not_found"
   /** Run not found */
   | "function_run.not_found"
+  /** Cron line not valid */
+  | "function_trigger.cron_invalid"
+  /** Event pattern not valid */
+  | "function_trigger.event_pattern_invalid"
+  /** Too many triggers */
+  | "function_trigger.limit_reached"
+  /** Trigger not found */
+  | "function_trigger.not_found"
+  /** Time zone not valid */
+  | "function_trigger.time_zone_invalid"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

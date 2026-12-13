@@ -323,8 +323,8 @@ internal sealed class FunctionsOptionsValidator : IValidateOptions<FunctionsOpti
         Need(t.MaxPendingPerTrigger is >= 1 and <= 100_000, "Triggers:MaxPendingPerTrigger", "must be from 1 to 100000");
         Need(t.MaxPendingPerProject is >= 1 and <= 1_000_000 && t.MaxPendingPerProject >= t.MaxPendingPerTrigger, "Triggers:MaxPendingPerProject",
             "must be from 1 to 1000000 and at least Functions:Triggers:MaxPendingPerTrigger");
-        Need(t.MaxEventBodyBytes >= 4096 && t.MaxEventBodyBytes <= c.MaxBodyBytes, "Triggers:MaxEventBodyBytes",
-            "must be from 4096 to Functions:Calls:MaxBodyBytes");
+        Need(t.MaxEventBodyBytes is >= 4096 and <= CallOptions.ExecutorMaxBodyBytes, "Triggers:MaxEventBodyBytes",
+            $"must be from 4096 to {CallOptions.ExecutorMaxBodyBytes}");
         Need(t.MaxAttempts is >= 1 and <= 20, "Triggers:MaxAttempts", "must be from 1 to 20");
         Need(t.FiringRetention >= TimeSpan.FromHours(1) && t.FiringRetention <= TimeSpan.FromDays(7), "Triggers:FiringRetention", "must be from 1 hour to 7 days");
         return errors;

@@ -571,6 +571,13 @@ public static class ContractCases
                 new { method = "POST", body = "aGk=", body_encoding = "base64" }), ct),
             ["function_run.list"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/runs?limit=5", admin, project), ct),
             ["function_run.get"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, run) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/runs/{run}", admin, project), ct),
+            ["function_trigger.create"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/triggers", admin, project,
+                new { kind = "cron", cron = "*/15 * * * *", time_zone = "Europe/Berlin", description = "Contract" }), ct),
+            ["function_trigger.list"] = async (c, ct) => await TriggerCaseAsync(c, (admin, project, _) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/triggers", admin, project), ct),
+            ["function_trigger.get"] = async (c, ct) => await TriggerCaseAsync(c, (admin, project, trigger) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/triggers/{trigger}", admin, project), ct),
+            ["function_trigger.update"] = async (c, ct) => await TriggerCaseAsync(c, (admin, project, trigger) => FunctionsTestSupport.Fn(HttpMethod.Patch, $"/hello/triggers/{trigger}", admin, project,
+                new { events = new[] { "user.*", "storage.file.created" }, enabled = false }), ct),
+            ["function_trigger.delete"] = async (c, ct) => await TriggerCaseAsync(c, (admin, project, trigger) => FunctionsTestSupport.Fn(HttpMethod.Delete, $"/hello/triggers/{trigger}", admin, project), ct),
             ["secret.set"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "STRIPE_KEY", value = "sk_test_contract" }), ct),
             ["secret.list"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/secrets?limit=5", admin, project), ct),
             ["secret.delete"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/secrets/STRIPE_KEY", admin, project), ct),
@@ -937,6 +944,20 @@ public static class ContractCases
     }
 
     /// <summary>A project with the secret <c>STRIPE_KEY</c>, then the case's call as the admin.</summary>
+    private static readonly string[] TriggerEvents = ["user.created"];
+
+    /// <summary>A function <c>hello</c> with one event trigger on <c>user.created</c>, then the case's call with the trigger ID (spec 0064).</summary>
+    private static async Task<HttpResponseMessage> TriggerCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Triggers", ct);
+        await c.Client.CreateFunctionAsync(admin, project);
+        using var created = await c.Client.SendAsync(FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/triggers", admin, project,
+            new { kind = "event", events = TriggerEvents }), ct);
+        var trigger = (await AuthTestSupport.JsonAsync(created, HttpStatusCode.Created, ct)).GetProperty("id").GetString()!;
+        return await c.Client.SendAsync(request(admin, project, trigger), ct);
+    }
+
     private static async Task<HttpResponseMessage> SecretCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct)
     {
         var admin = await c.AdminAsync(ct);

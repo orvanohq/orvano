@@ -1472,6 +1472,150 @@ events:
         - "runtime"
         - "active"
       additionalProperties: false
+  - type: "function_trigger.created"
+    summary: "A function trigger was made"
+    description: "Sent when an event or cron trigger is added to a function. An event trigger fires only for events that happen after it."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        trigger_id:
+          type: "string"
+          pattern: "^trg_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        kind:
+          type: "string"
+        events:
+          type:
+            - "array"
+            - "null"
+          items:
+            type: "string"
+        cron:
+          type:
+            - "string"
+            - "null"
+        time_zone:
+          type:
+            - "string"
+            - "null"
+        enabled:
+          type: "boolean"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "trigger_id"
+        - "function_id"
+        - "function"
+        - "kind"
+        - "events"
+        - "cron"
+        - "time_zone"
+        - "enabled"
+        - "changed"
+      additionalProperties: false
+  - type: "function_trigger.deleted"
+    summary: "A function trigger was deleted"
+    description: "Sent when a trigger is deleted by itself; its queued firings and its schedule go with it. A function's delete removes its triggers without this event."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        trigger_id:
+          type: "string"
+          pattern: "^trg_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        kind:
+          type: "string"
+        events:
+          type:
+            - "array"
+            - "null"
+          items:
+            type: "string"
+        cron:
+          type:
+            - "string"
+            - "null"
+        time_zone:
+          type:
+            - "string"
+            - "null"
+        enabled:
+          type: "boolean"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "trigger_id"
+        - "function_id"
+        - "function"
+        - "kind"
+        - "events"
+        - "cron"
+        - "time_zone"
+        - "enabled"
+        - "changed"
+      additionalProperties: false
+  - type: "function_trigger.updated"
+    summary: "A function trigger changed"
+    description: "Sent when a trigger's patterns, cron line, time zone, description or on and off state change. changed names the fields."
+    resource: null
+    payload:
+      type: "object"
+      properties:
+        trigger_id:
+          type: "string"
+          pattern: "^trg_[0-9a-hjkmnp-tv-z]{26}$"
+        function_id:
+          type: "string"
+          pattern: "^fnc_[0-9a-hjkmnp-tv-z]{26}$"
+        function:
+          type: "string"
+        kind:
+          type: "string"
+        events:
+          type:
+            - "array"
+            - "null"
+          items:
+            type: "string"
+        cron:
+          type:
+            - "string"
+            - "null"
+        time_zone:
+          type:
+            - "string"
+            - "null"
+        enabled:
+          type: "boolean"
+        changed:
+          type: "array"
+          items:
+            type: "string"
+      required:
+        - "trigger_id"
+        - "function_id"
+        - "function"
+        - "kind"
+        - "events"
+        - "cron"
+        - "time_zone"
+        - "enabled"
+        - "changed"
+      additionalProperties: false
   - type: "instance.claimed"
     summary: "The instance was claimed"
     description: "Sent once in the life of an instance, when the first person enters the setup token and becomes its admin. The organization is created right after it."

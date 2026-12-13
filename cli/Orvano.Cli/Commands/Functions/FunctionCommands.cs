@@ -9,7 +9,7 @@ namespace Orvano.Cli.Commands.Functions;
 /// <summary>
 /// <c>orvano functions create|list|delete|build</c> and <c>orvano functions builds list|logs|cancel</c> (spec 0055,
 /// AC-15), and <c>update</c>, <c>deploy</c>, <c>deployments list|activate|delete</c> and <c>rollback</c> (spec 0060,
-/// AC-14), and <c>invoke</c> and <c>runs list|get</c> (spec 0062, in <see cref="FunctionCallCommands"/>): the functions of the project in use, their builds, build logs, deployments and runs. The server decides who may do
+/// AC-14), and <c>invoke</c> and <c>runs list|get</c> (spec 0062, in <see cref="FunctionCallCommands"/>), and <c>triggers list|add|remove</c> (spec 0064, in <see cref="TriggerCommands"/>): the functions of the project in use, their builds, build logs, deployments and runs. The server decides who may do
 /// what; an agent token runs every command but the two deletes.
 /// </summary>
 internal static class FunctionCommands
@@ -118,7 +118,7 @@ internal static class FunctionCommands
 
         return new Command("functions", "Functions of the project in use: create, build, deploy and delete them.")
         {
-            create, list, update, delete, build, deploy, builds, deployments, rollback, FunctionCallCommands.Invoke(host), FunctionCallCommands.Runs(host),
+            create, list, update, delete, build, deploy, builds, deployments, rollback, FunctionCallCommands.Invoke(host), FunctionCallCommands.Runs(host), TriggerCommands.Create(host),
         };
     }
 

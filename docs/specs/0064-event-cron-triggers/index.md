@@ -195,7 +195,7 @@ Event payload `function_trigger.created|updated|deleted`: `project_id`, `functio
 | `MaxCronPerProject` | `20` | Cron triggers per project, 1 to 1,000, at most `MaxPerProject` |
 | `MaxPendingPerTrigger` | `1000` | Queued firings per trigger, 1 to 100,000 |
 | `MaxPendingPerProject` | `10000` | Queued firings per project, 1 to 1,000,000, at least `MaxPendingPerTrigger` |
-| `MaxEventBodyBytes` | `262144` | The event body a firing sends, 4 KiB to `Calls:MaxBodyBytes` |
+| `MaxEventBodyBytes` | `262144` | The event body a firing sends, 4 KiB to 6 MiB (the executor's cap); the consumer also caps it at `Calls:MaxBodyBytes`, so lowering that setting never stops startup |
 | `MaxAttempts` | `4` | Tries for `busy` and `unavailable`, 1 to 20 |
 | `FiringRetention` | `1.00:00:00` | Age past which the trim deletes a firing, 1 hour to 7 days |
 
