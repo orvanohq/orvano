@@ -76,7 +76,15 @@ internal sealed record NullableType(TypeRef Inner) : TypeRef;
 internal abstract record SchemaRecord(string Name, string? Description);
 
 /// <summary>One property of an object schema, under its wire name.</summary>
-internal sealed record PropertyRecord(string WireName, TypeRef Type, bool Required, string? Description);
+/// <param name="WireName">The name on the wire.</param>
+/// <param name="Type">The property's type.</param>
+/// <param name="Required">Whether the schema lists it as required.</param>
+/// <param name="Description">The contract's description.</param>
+/// <param name="Secret">
+/// Whether the contract marks it a secret input (<c>writeOnly</c> with <c>format: password</c>): the CLI takes it only from
+/// a file or standard input (spec 0070, AC-6).
+/// </param>
+internal sealed record PropertyRecord(string WireName, TypeRef Type, bool Required, string? Description, bool Secret = false);
 
 /// <summary><c>type: object</c> with its properties in contract order.</summary>
 internal sealed record ObjectSchema(string Name, string? Description, IReadOnlyList<PropertyRecord> Properties)

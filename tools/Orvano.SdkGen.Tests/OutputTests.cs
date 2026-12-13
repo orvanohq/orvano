@@ -13,7 +13,7 @@ public sealed partial class OutputTests
 
     private static Dictionary<string, string> Produce(ContractSet contract, bool fixture)
     {
-        var (sets, problems) = GenerateCommand.Produce(contract, "contract", fixture, []);
+        var (sets, problems) = GenerateCommand.Produce(contract, "contract", fixture, [], Map(fixture));
         Assert.Empty(problems);
         return sets.SelectMany(s => s.Files).ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
     }

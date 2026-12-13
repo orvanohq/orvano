@@ -8,3 +8,9 @@ sdks/ts/*/src/generated/** text eol=lf
 sdks/ts/*/test/fixture/generated/** text eol=lf
 sdks/dart/orvano/lib/src/generated/** text eol=lf
 sdks/dart/orvano/test/fixture/generated/** text eol=lf
+
+# The CLI targets' map and output (spec 0070): the command map, the generated commands and their docs page.
+cli/commands.yaml text eol=lf
+cli/Orvano.Cli/Generated/** text eol=lf
+tools/fixtures/sdk-output/** text eol=lf
+website/src/content/docs/docs/cli/commands/** text eol=lf

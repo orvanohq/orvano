@@ -1,0 +1,11 @@
+# The fixture command map (spec 0070): places the fixture contract's management operations.
+version: 1
+
+paths:
+  shop: Things of the shop.
+
+groups:
+  gizmo: { command: shop gizmos, description: Gizmos of the project in use. }
+
+operations:
+  gizmo.get_sprocket: { command: shop gizmos sprocket }

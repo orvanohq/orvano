@@ -1,0 +1,51 @@
+{{ MarkdownHeader }}
+title: Command list
+description: Every orvano command generated from the API contract, with its arguments, flags and the API operation it calls.
+---
+
+Each command on this page is generated from the API contract, so it exists for every management operation the moment the server has it. Every command follows the [CLI rules](/docs/cli/reference/): `--json` prints the server's answer, `--dry-run` checks a change without making it, and the exit codes are fixed. Positional arguments take IDs, or whatever the operation's path takes, such as a bucket name.
+
+A command that sends a body also takes `--data`: inline JSON, `@file.json`, or `-` for standard input. Flags replace the fields `--data` gives. A boolean flag is `--name` for true and `--no-name` for false.
+
+{{~ for top in Tops ~}}
+
+## {{ top.Name }}
+{{~ for c in top.Commands ~}}
+
+### orvano {{ c.Path }}
+
+{{ c.Summary }}
+
+```bash
+{{ c.Usage }}
+```
+{{~ if c.Rows.size > 0 ~}}
+
+| Argument or flag | What |
+| --- | --- |
+{{~ for r in c.Rows ~}}
+| {{ r.Name }} | {{ r.What }} |
+{{~ end ~}}
+{{~ end ~}}
+
+Calls {{ c.Calls }}. {{ c.Notes }}
+{{~ end ~}}
+{{~ end ~}}
+
+## Hand written commands
+
+These operations are called by commands written by hand, documented on their own pages.
+
+| Command | Operations |
+| --- | --- |
+{{~ for h in Handwritten ~}}
+| `orvano {{ h.Path }}` | {{ h.Operations }} |
+{{~ end ~}}
+
+## Operations with no command
+
+| Operation | Why |
+| --- | --- |
+{{~ for n in None ~}}
+| `{{ n.Id }}` | {{ n.Reason }} |
+{{~ end ~}}

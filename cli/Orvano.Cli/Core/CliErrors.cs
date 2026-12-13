@@ -82,6 +82,9 @@ internal sealed class CliException(
     /// <summary>Spec 0061: the files applied before the stop and the file that waits for approval, for <c>--json</c>.</summary>
     public (IReadOnlyList<AppliedFile> Applied, PendingFileApproval Pending)? Approval { get; init; }
 
+    /// <summary>Spec 0070, AC-12: the approval an agent's delete waits for, for <c>--json</c>.</summary>
+    public PendingApproval? PendingApproval { get; init; }
+
     /// <summary>Whether this is a problem the API answered with, rather than one of the CLI's own.</summary>
     public bool FromApi => Status is not null;
 
@@ -161,6 +164,31 @@ internal static class CliErrors
         {
             Approval = (applied, pending),
         };
+
+    /// <summary>Spec 0070, AC-11: a generated change that asks for confirmation, when nobody can answer or the answer did not match.</summary>
+    public static CliException NotConfirmed(string what, bool asked) =>
+        new("cli.confirmation_required",
+            asked ? $"The text you typed does not match, so nothing was changed." : $"{what} needs your confirmation.",
+            asked ? "Run the command again and type the value it asks for, or pass --yes." : "Pass --yes to confirm.",
+            ExitCodes.ConfirmationRequired);
+
+    /// <summary>Spec 0070, AC-12: an agent token's delete waits for a person's approval.</summary>
+    public static CliException ApprovalRequested(string what, PendingApproval approval) =>
+        new("cli.approval_pending",
+            $"{what} waits for a person's approval ({approval.Id}).",
+            "A person approves or rejects it in the console under Approvals.",
+            ExitCodes.ApprovalPending)
+        {
+            PendingApproval = approval,
+        };
+
+    /// <summary>Spec 0070, AC-15: no file of the bucket has this name.</summary>
+    public static CliException FileNotFound(string bucket, string name) =>
+        new("cli.file_not_found", $"No file in {bucket} is named {name}.", $"List the bucket with orvano storage ls {bucket}:, or name the file by its ID: {bucket}:<fil_id>.", ExitCodes.NotFound);
+
+    /// <summary>Spec 0070, AC-15: more than one file of the bucket has this name.</summary>
+    public static CliException FileAmbiguous(string bucket, string name, IEnumerable<string> ids) =>
+        new("cli.file_ambiguous", $"More than one file in {bucket} is named {name}: {string.Join(", ", ids)}.", $"Name the file by its ID: {bucket}:<fil_id>.", ExitCodes.Usage);
 
     public static CliException ConfigInvalid(string path, string detail) =>
         new("cli.config_invalid", $"{path} cannot be read: {detail}", "Fix the file, or delete it and run orvano login again.", ExitCodes.Failed);

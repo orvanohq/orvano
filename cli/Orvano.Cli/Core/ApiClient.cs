@@ -35,6 +35,12 @@ internal sealed record CallOptions
     public Action<HttpResponseHeaders>? OnHeaders { get; init; }
 }
 
+/// <summary>A raw answer (spec 0070): the status, the headers (names without case), the body text, and the problem when the call failed.</summary>
+internal sealed record RawAnswer(int Status, IReadOnlyDictionary<string, string> Headers, string Text, CliException? Problem)
+{
+    public string? Header(string name) => Headers.TryGetValue(name, out var value) ? value : null;
+}
+
 /// <summary>
 /// Thrown when a call could not be sent at all because the connection was refused: nothing reached the server, so
 /// the device flow's poll loop may try again (AC-18).
@@ -121,7 +127,79 @@ internal sealed class ApiClient : IDisposable
         }
     }
 
-    private async Task<T> SendAsync<TRequest, T>(
+    /// <summary>
+    /// Sends any method with an optional body built again for each attempt, and answers the status, the headers and
+    /// the body text (spec 0070: the generated commands and the tus upload). A problem answer throws as usual, unless
+    /// <paramref name="problems"/> is set: then it is answered too, with <see cref="RawAnswer.Problem"/> set and its
+    /// headers kept (the tus offset of a <c>409</c>).
+    /// </summary>
+    public Task<RawAnswer> RawAsync(HttpMethod method, string path, Func<HttpContent>? content, CallOptions options, CancellationToken cancellationToken,
+        bool problems = false) =>
+        SendCoreAsync(method, path, content, options,
+            (answer, text) => new RawAnswer((int)answer.StatusCode, Headers(answer), text, null),
+            problems ? (answer, problem) => new RawAnswer((int)answer.StatusCode, Headers(answer), "", problem) : null,
+            cancellationToken);
+
+    /// <summary>
+    /// Downloads a body that is not JSON (spec 0070, <c>storage cp</c>): <paramref name="consume"/> reads the stream,
+    /// which fails after <paramref name="idle"/> with no bytes. Sends <c>Accept: */*</c> and is never retried once the
+    /// body started.
+    /// </summary>
+    public async Task DownloadAsync(string path, CallOptions options, TimeSpan idle, Func<Stream, CancellationToken, Task> consume, CancellationToken cancellationToken)
+    {
+        using var message = Message(HttpMethod.Get, path, options, null);
+        message.Headers.Accept.Clear();
+        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*"));
+        HttpResponseMessage answer;
+        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            timeout.CancelAfter(options.Timeout);
+            try
+            {
+                answer = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw CliErrors.Timeout(BaseUrl);
+            }
+            catch (HttpRequestException)
+            {
+                throw CliErrors.Network(BaseUrl);
+            }
+        }
+
+        using (answer)
+        {
+            if (!answer.IsSuccessStatusCode)
+            {
+                using var read = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                read.CancelAfter(options.Timeout);
+                throw Problem(answer, await ReadAsync(answer, read.Token, cancellationToken).ConfigureAwait(false));
+            }
+
+            using var watch = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            await using var body = await answer.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using var guarded = new IdleStream(body, idle, watch);
+            try
+            {
+                await consume(guarded, watch.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw CliErrors.Timeout(BaseUrl, "The download stopped sending bytes. Try again.");
+            }
+            catch (HttpRequestException)
+            {
+                throw CliErrors.Network(BaseUrl, "The download broke off. Try again.");
+            }
+            catch (IOException e) when (e.InnerException is HttpRequestException)
+            {
+                throw CliErrors.Network(BaseUrl, "The download broke off. Try again.");
+            }
+        }
+    }
+
+    private Task<T> SendAsync<TRequest, T>(
         HttpMethod method,
         string path,
         TRequest? body,
@@ -131,46 +209,61 @@ internal sealed class ApiClient : IDisposable
         CancellationToken cancellationToken,
         Func<HttpContent>? content = null)
     {
-        var change = method != HttpMethod.Get;
+        content ??= body is not null && request is not null ? () => JsonContent.Create(body, request) : null;
+        return SendCoreAsync(method, path, content, options, (answer, text) => Decode(answer, text, response), null, cancellationToken);
+    }
+
+    private HttpRequestMessage Message(HttpMethod method, string path, CallOptions options, string? key)
+    {
+        var message = new HttpRequestMessage(method, path.TrimStart('/'));
+        message.Headers.TryAddWithoutValidation("User-Agent", _host.UserAgent);
+        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (options.Authenticated && _token is not null)
+        {
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        }
+
+        if (options.Project is not null)
+        {
+            message.Headers.TryAddWithoutValidation("Orvano-Project", options.Project);
+        }
+
+        if (key is not null)
+        {
+            message.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+        }
+
+        if (options.DryRun)
+        {
+            message.Headers.TryAddWithoutValidation("Orvano-Dry-Run", "true");
+        }
+
+        foreach (var (name, value) in options.Headers)
+        {
+            message.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        return message;
+    }
+
+    private async Task<T> SendCoreAsync<T>(
+        HttpMethod method,
+        string path,
+        Func<HttpContent>? content,
+        CallOptions options,
+        Func<HttpResponseMessage, string, T> success,
+        Func<HttpResponseMessage, CliException, T>? failure,
+        CancellationToken cancellationToken)
+    {
+        var change = method != HttpMethod.Get && method != HttpMethod.Head;
         var key = change && options.Idempotent ? _host.NewIdempotencyKey() : null;
         var attempts = options.Retry ? 1 + Backoff.Length : 1;
         for (var attempt = 0; ; attempt++)
         {
-            using var message = new HttpRequestMessage(method, path.TrimStart('/'));
-            message.Headers.TryAddWithoutValidation("User-Agent", _host.UserAgent);
-            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            if (options.Authenticated && _token is not null)
-            {
-                message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
-            }
-
-            if (options.Project is not null)
-            {
-                message.Headers.TryAddWithoutValidation("Orvano-Project", options.Project);
-            }
-
-            if (key is not null)
-            {
-                message.Headers.TryAddWithoutValidation("Idempotency-Key", key);
-            }
-
-            if (options.DryRun)
-            {
-                message.Headers.TryAddWithoutValidation("Orvano-Dry-Run", "true");
-            }
-
-            foreach (var (name, value) in options.Headers)
-            {
-                message.Headers.TryAddWithoutValidation(name, value);
-            }
-
+            using var message = Message(method, path, options, key);
             if (content is not null)
             {
                 message.Content = content();
-            }
-            else if (body is not null && request is not null)
-            {
-                message.Content = JsonContent.Create(body, request);
             }
 
             var last = attempt + 1 >= attempts;
@@ -204,7 +297,7 @@ internal sealed class ApiClient : IDisposable
                 if (answer.IsSuccessStatusCode)
                 {
                     options.OnHeaders?.Invoke(answer.Headers);
-                    return Decode(answer, text, response);
+                    return success(answer, text);
                 }
 
                 var problem = Problem(answer, text);
@@ -215,7 +308,7 @@ internal sealed class ApiClient : IDisposable
                     continue;
                 }
 
-                throw problem;
+                return failure is not null ? failure(answer, problem) : throw problem;
             }
         }
     }
@@ -298,6 +391,18 @@ internal sealed class ApiClient : IDisposable
         && int.TryParse(values.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
             ? seconds
             : null;
+
+    /// <summary>The answer's headers and content headers, names compared without case.</summary>
+    private static Dictionary<string, string> Headers(HttpResponseMessage answer)
+    {
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, values) in answer.Headers.Concat(answer.Content.Headers))
+        {
+            headers[name] = string.Join(", ", values);
+        }
+
+        return headers;
+    }
 
     private static string? RequestId(HttpResponseMessage answer) =>
         answer.Headers.TryGetValues("Orvano-Request-Id", out var values) ? values.FirstOrDefault() : null;

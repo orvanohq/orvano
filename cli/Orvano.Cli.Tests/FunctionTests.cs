@@ -131,7 +131,7 @@ public sealed class FunctionTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_deletes_and_an_agent_token_is_refused_before_any_call()
+    public async Task Delete_deletes_and_an_agent_token_asks_for_an_approval()
     {
         _cli.SignIn();
         _cli.Link();
@@ -144,11 +144,20 @@ public sealed class FunctionTests : IDisposable
         Assert.Equal(0, await _cli.RunAsync("functions", "delete", "hello"));
         Assert.Contains("Deleted the function hello.", _cli.Out, StringComparison.Ordinal);
 
-        var before = _cli.Api.Requests.Count;
-        _cli.SignIn(token: AgentToken);
-        Assert.Equal(4, await _cli.RunAsync("functions", "delete", "hello", "--json"));
-        Assert.Equal("cli.agent_token_not_allowed", _cli.ErrorJson["error"]!["code"]!.GetValue<string>());
-        Assert.Equal(before, _cli.Api.Requests.Count);
+        // Spec 0070, AC-12: an agent token's delete waits for a person (function.request_delete), exit 10.
+        _cli.SignInAgent();
+        _cli.Api.On(HttpMethod.Post, "/v1/functions/hello/request_delete",
+            _ => Json(200, """{"pending_approval":{"id":"apr_01jf0000000000000000000000","status":"pending","expires_at":"2026-12-09T12:00:00Z"}}"""));
+        Assert.Equal(10, await _cli.RunAsync("functions", "delete", "hello", "--reason", "Replaced by hello2", "--json"));
+        var error = _cli.ErrorJson["error"]!;
+        Assert.Equal("cli.approval_pending", error["code"]!.GetValue<string>());
+        Assert.Equal("apr_01jf0000000000000000000000", error["approval"]!["id"]!.GetValue<string>());
+        var asked = _cli.Api.To(HttpMethod.Post, "/v1/functions/hello/request_delete").Single();
+        Assert.Equal("Replaced by hello2", asked.Json!["reason"]!.GetValue<string>());
+        Assert.NotNull(asked.Header("Idempotency-Key"));
+        Assert.Empty(_cli.Api.To(HttpMethod.Delete, "/v1/functions/hello").Skip(2));
+
+        Assert.Equal(2, await _cli.RunAsync("functions", "delete", "hello", "--reason", new string('x', 501)));
     }
 
     // ---- build --------------------------------------------------------------------------------------------------

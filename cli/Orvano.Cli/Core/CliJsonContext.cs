@@ -56,6 +56,12 @@ internal sealed record MigrationBody(
 internal sealed record PendingApproval(string Id, string Status, DateTimeOffset ExpiresAt);
 
 /// <summary>Spec 0061, AC-20: the file whose apply waits for approval, in the <c>cli.approval_pending</c> error.</summary>
+/// <summary>Spec 0067: the body of a <c>request_delete</c>.</summary>
+internal sealed record DeleteApprovalRequestBody(string? Reason);
+
+/// <summary>Spec 0067: what a <c>request_delete</c> answers.</summary>
+internal sealed record DeleteRequestAnswerBody(PendingApproval PendingApproval);
+
 internal sealed record PendingFileApproval(string File, string MigrationId, PendingApproval PendingApproval);
 
 internal sealed record MigrationPage(IReadOnlyList<MigrationBody> Data, string? NextCursor);
@@ -108,7 +114,8 @@ internal sealed record ErrorBody(
     string? RequestId,
     string? DocsUrl,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AppliedFile>? Applied = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingFileApproval? Pending = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingFileApproval? Pending = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingApproval? Approval = null);
 
 internal sealed record ErrorOutput(ErrorBody Error, int ExitCode);
 
@@ -682,6 +689,8 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(FunctionResult))]
 [JsonSerializable(typeof(FunctionListResult))]
 [JsonSerializable(typeof(FunctionDeleteResult))]
+[JsonSerializable(typeof(DeleteApprovalRequestBody))]
+[JsonSerializable(typeof(DeleteRequestAnswerBody))]
 [JsonSerializable(typeof(BuildResult))]
 [JsonSerializable(typeof(BuildListResult))]
 [JsonSerializable(typeof(BuildLogsResult))]

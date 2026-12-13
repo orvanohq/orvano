@@ -1,4 +1,6 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Orvano.Cli.Core;
@@ -19,6 +21,27 @@ internal sealed class Output(CliHost host, bool json)
         if (Json)
         {
             host.Out.WriteLine(JsonSerializer.Serialize(value, typeInfo));
+        }
+        else
+        {
+            text(host.Out);
+        }
+
+        host.Out.Flush();
+    }
+
+    /// <summary>
+    /// JSON the CLI builds itself from the server's answers (spec 0070): written with relaxed escaping, so names and
+    /// messages stay readable.
+    /// </summary>
+    public static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The command's result as a JSON tree (spec 0070): the tree on stdout, or the text <paramref name="text"/> writes there.</summary>
+    public void Result(JsonNode value, Action<TextWriter> text)
+    {
+        if (Json)
+        {
+            host.Out.WriteLine(value.ToJsonString(Relaxed));
         }
         else
         {
@@ -58,7 +81,7 @@ internal sealed class Output(CliHost host, bool json)
         if (Json)
         {
             var body = new ErrorBody(error.Code, error.Title, error.Status, error.Detail, error.Hint, error.Errors, error.RequestId, error.DocsUrl,
-                error.Approval?.Applied, error.Approval?.Pending);
+                error.Approval?.Applied, error.Approval?.Pending, error.PendingApproval);
             host.Error.WriteLine(JsonSerializer.Serialize(new ErrorOutput(body, error.ExitCode), CliJsonContext.Default.ErrorOutput));
         }
         else

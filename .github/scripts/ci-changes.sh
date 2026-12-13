@@ -71,7 +71,7 @@ while IFS= read -r path; do
   case "$path" in
     tools/alpha-gate/*) ;;
     .github/scripts/ci-test-shards.py | .github/test-timings.json) dotnet=true ;;
-    server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/*) dotnet=true ;;
+    server/* | cli/* | tools/* | contract/* | sdks/* | website/samples/cli/* | website/src/content/docs/docs/cli/commands/*) dotnet=true ;;
     # The executor tests start the socket proxy with the flags deploy/compose.yaml gives it (spec 0053); the CLI embeds
     # it and the dev layer, and its tests compare them and read deploy/Caddyfile and .env.example (spec 0059).
     deploy/compose.yaml | deploy/dev/* | deploy/Caddyfile | deploy/.env.example) dotnet=true ;;
