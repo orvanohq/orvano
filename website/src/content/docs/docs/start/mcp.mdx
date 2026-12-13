@@ -62,6 +62,8 @@ Do not commit a file that holds the token. If one leaks, revoke the token and is
 
 ## The tools
 
+The server also offers resources (your project's setup, its tables, its events and these docs) and ready made prompts: see [MCP resources and prompts](/docs/start/mcp-resources-prompts/).
+
 The agent sees only the tools its token's scopes allow. `admin` alone adds none: a token needs each service's scope itself. Each tool below needs the scope beside it, and every change also needs its issuer to be a developer or admin right now.
 
 ### Project
@@ -70,6 +72,8 @@ The agent sees only the tools its token's scopes allow. `admin` alone adds none:
 | ------------------------ | ----- | --------------------------------------------------------------------------------- |
 | `get_project_overview`   | any   | The project, who the agent is, what it may do, the tables in short and next steps |
 | `list_pending_approvals` | any   | The approvals this token asked for (`status: "all"` shows the outcomes too)       |
+| `search_docs`            | any   | Searches these docs and answers the best pages with a snippet                     |
+| `get_doc`                | any   | Reads one docs page as Markdown                                                   |
 
 ### Database
 

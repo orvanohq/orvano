@@ -46,6 +46,7 @@ export default defineConfig({
             { slug: "docs/start/agent-tokens" },
             { slug: "docs/start/mcp" },
             { slug: "docs/start/mcp-oauth" },
+            { slug: "docs/start/mcp-resources-prompts" },
             { slug: "docs/start/approvals" },
             { slug: "docs/start/sessions" },
             { slug: "docs/start/password-sign-in" },

@@ -78,6 +78,8 @@ while IFS= read -r path; do
     # The runtime images (spec 0055): the unit tests read the Dockerfiles, the executor tests build each image and its
     # starter, and the CLI embeds the starters.
     runtimes/* | deploy/orvano-runtime-*.Dockerfile) dotnet=true ;;
+    # The Ai module builds the docs pages and their samples into the server for its MCP resources and search (spec 0069).
+    website/src/content/docs/* | website/samples/*) dotnet=true ;;
   esac
   if dotnet_root "$path"; then dotnet=true; fi
 
@@ -127,6 +129,7 @@ while IFS= read -r path; do
   # compares the served contract with contract/.
   case "$path" in
     server/src/* | console/* | sdks/ts/* | examples/next/package.json | tools/alpha-gate/package.json | deploy/* | contract/* | .dockerignore | runtimes/*) images=true ;;
+    website/src/content/docs/* | website/samples/*) images=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
   # The release scripts and the publish dry runs (spec 0029, AC-16): the scripts, what they stamp or bundle, and

@@ -565,6 +565,48 @@ export type DeployRequest = {
 
 export type DeploymentId = `dpl_${string}`;
 
+export type DocPage = {
+  slug: string;
+  title: string;
+  description: string;
+  uri: string;
+  url: string;
+  markdown: string;
+};
+
+export type DocPageList = {
+  data: DocPageSummary[];
+};
+
+export type DocPageSummary = {
+  slug: string;
+  title: string;
+  description: string;
+  uri: string;
+  url: string;
+};
+
+export type DocSearchHit = {
+  slug: string;
+  title: string;
+  description: string;
+  uri: string;
+  url: string;
+  section: DocSearchSection;
+  snippet: string;
+  score: number;
+};
+
+export type DocSearchResult = {
+  query: string;
+  results: DocSearchHit[];
+};
+
+export type DocSearchSection = {
+  heading: string | null;
+  anchor: string | null;
+};
+
 export type DryRunEffects = {
   events: DryRunEvent[];
   sql: string[];
