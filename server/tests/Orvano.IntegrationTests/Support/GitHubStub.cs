@@ -110,6 +110,28 @@ public sealed class GitHubStub : IAsyncDisposable
 
     public IReadOnlyCollection<StubToken> Tokens => [.. _tokens.Values];
 
+    /// <summary>The size of the key the next conversion answers.</summary>
+    public int KeyBits { get; set; } = 2048;
+
+    /// <summary>What <c>GET /app/hook/deliveries</c> answers: objects with GitHub's delivery fields.</summary>
+    public ConcurrentQueue<object> HookDeliveries { get; } = new();
+
+    /// <summary>Back to a stub with no App, repository, call or fault, for the next test of a class.</summary>
+    public void Reset()
+    {
+        Code = null;
+        Fault = GitHubStubFault.None;
+        OwnerLogin = "octo";
+        OwnerType = "User";
+        KeyBits = 2048;
+        Installations.Clear();
+        Repositories.Clear();
+        Calls.Clear();
+        Headers.Clear();
+        HookDeliveries.Clear();
+        _tokens.Clear();
+    }
+
     /// <summary>Every header the stub received, for the leak checks.</summary>
     public ConcurrentQueue<string> Headers { get; } = new();
 
@@ -145,7 +167,7 @@ public sealed class GitHubStub : IAsyncDisposable
         app.MapPost("/app/installations/{id:long}/access_tokens", (HttpContext c, long id) => stub!.IssueTokenAsync(c, id));
         app.MapDelete("/installation/token", (HttpContext c) => stub!.Revoke(c));
         app.MapGet("/installation/repositories", (HttpContext c) => stub!.ListRepositories(c));
-        app.MapGet("/app/hook/deliveries", (HttpContext c) => stub!.WithJwt(c, "GET app/hook/deliveries", () => Results.Json(Array.Empty<object>())));
+        app.MapGet("/app/hook/deliveries", (HttpContext c) => stub!.WithJwt(c, "GET app/hook/deliveries", () => Results.Json(stub.HookDeliveries.ToArray())));
         app.MapGet("/repos/{owner}/{name}/installation", (HttpContext c, string owner, string name) => stub!.RepositoryInstallation(c, owner, name));
         app.MapGet("/repos/{owner}/{name}", (HttpContext c, string owner, string name) => stub!.Repository(c, owner, name));
         app.MapGet("/repos/{owner}/{name}/commits/{**branch}", (HttpContext c, string owner, string name, string branch) => stub!.Head(c, owner, name, branch));
@@ -271,7 +293,7 @@ public sealed class GitHubStub : IAsyncDisposable
 
         Code = null;
         _key?.Dispose();
-        _key = RSA.Create(2048);
+        _key = RSA.Create(KeyBits);
         return Results.Json(new
         {
             id = AppId,
