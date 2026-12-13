@@ -506,6 +506,10 @@ public static class ContractCases
             ["table.plan_rules"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/db/tables/posts/rules", admin, project,
                 new { read = new[] { "guests" }, create = new[] { "users" }, description = "Open posts" }), ct),
             ["project.get_overview"] = async (c, ct) => await DbCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/project/overview", admin, project), ct),
+            // Spec 0069: the docs built into the server.
+            ["doc.list"] = async (c, ct) => await DocCaseAsync(c, "/v1/docs", ct),
+            ["doc.get"] = async (c, ct) => await DocCaseAsync(c, "/v1/docs/page?slug=start/mcp", ct),
+            ["doc.search"] = async (c, ct) => await DocCaseAsync(c, "/v1/docs/search?q=row%20level%20security&limit=3", ct),
             // Spec 0039: the read only SQL console.
             ["realtime.connect"] = RealtimeCaseAsync,
             ["room_rule.list"] = async (c, ct) => await RoomRuleCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/realtime/room_rules", admin, project), ct),
@@ -793,6 +797,13 @@ public static class ContractCases
         DbCaseAsync(c, (admin, project, _) => request(admin, project), ct);
 
     /// <summary>A project with <c>posts</c> applied and a second migration planned, then the case's call.</summary>
+    private static async Task<HttpResponseMessage> DocCaseAsync(ContractCaseContext c, string path, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Docs", ct);
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, path, admin, project), ct);
+    }
+
     private static async Task<HttpResponseMessage> DbCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)
     {
         var admin = await c.AdminAsync(ct);

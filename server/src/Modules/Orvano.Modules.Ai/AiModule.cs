@@ -77,6 +77,10 @@ public static class AiModule
         services.AddJob<NoPayload, OAuthTrimJob>(OAuthJobs.Trim);
         services.AddSchedule(OAuthJobs.Trim.Kind, OAuthJobs.TrimCron, OAuthJobs.Trim, NoPayload.Value);
 
+        // The docs built into the server (spec 0069): converted once, warmed at startup, searched in memory.
+        services.AddSingleton<Docs.DocsPack>();
+        services.AddHostedService<Docs.DocsWarmup>();
+
         // The MCP server at /mcp (spec 0035): its gate stage, the tool catalog and runner, the SDK in stateless mode.
         McpServerSetup.Add(services);
         return services;
@@ -95,6 +99,7 @@ public static class AiModule
         CurrentAgentTokenEndpoints.Map(v1);
         ApprovalEndpoints.Map(v1.MapGroup("/approvals").WithSurface(ApiSurface.Management).RequiresProject());
         ProjectOverviewEndpoint.Map(v1.MapGroup("/project").WithSurface(ApiSurface.Management).RequiresProject());
+        Docs.DocsEndpoints.Map(v1.MapGroup("/docs").WithSurface(ApiSurface.Management).RequiresProject());
         AgentAuthorizationEndpoints.Map(v1.MapGroup("/agent_authorization").WithSurface(ApiSurface.Management));
         McpServerSetup.Map(root);
         OAuthEndpoints.Map(root);
