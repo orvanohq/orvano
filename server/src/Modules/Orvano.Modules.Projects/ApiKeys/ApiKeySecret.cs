@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using Orvano.Infrastructure.Redaction;
 
 namespace Orvano.Modules.Projects.ApiKeys;
 
@@ -12,6 +13,7 @@ namespace Orvano.Modules.Projects.ApiKeys;
 /// </summary>
 internal sealed class ApiKeySecret
 {
+    [SecretPrefix]
     public const string Prefix = "ork_";
     public const int RandomBytes = 30;
     public const int BodyLength = 48;

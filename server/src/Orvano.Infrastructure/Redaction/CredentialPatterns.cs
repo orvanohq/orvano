@@ -50,7 +50,7 @@ public static class CredentialPatterns
         (new Regex(@"(\b(set-)?cookie\s*:\s*)[^\r\n]+", Folded), "$1" + Redacted),
 
         // password=..., "secret": "...", api_key: ...
-        (new Regex(@"(\b(password|passwd|secret|token|api_key|apikey|access_token|refresh_token|id_token|client_secret|private_key)""?\s*[=:]\s*""?)[^\s""',;&]+", Folded),
+        (new Regex(@"(\b(password|passwd|secret|token|api_key|apikey|access_token|refresh_token|id_token|client_secret|private_key)""?\s*[=:]\s*""?)[^\s""',;&#]+", Folded),
             "$1" + Redacted),
 
         // The password in a URL's user info.

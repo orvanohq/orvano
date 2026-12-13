@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
+using Orvano.Infrastructure.Redaction;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Auth.UserSessions;
 
@@ -168,6 +169,7 @@ internal static class CliLoginCodes
 /// </summary>
 internal sealed class CliToken
 {
+    [SecretPrefix]
     public const string Prefix = "orl_";
 
     private const string Alphabet = "0123456789abcdefghjkmnpqrstvwxyz";

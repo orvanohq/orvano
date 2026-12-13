@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using Orvano.Infrastructure.Redaction;
 
 namespace Orvano.Modules.Auth.UserSessions;
 
@@ -11,6 +12,7 @@ namespace Orvano.Modules.Auth.UserSessions;
 /// </summary>
 internal sealed class RefreshToken
 {
+    [SecretPrefix]
     public const string Prefix = "orr_";
     public const int RandomBytes = 30;
     public const int Length = 52;

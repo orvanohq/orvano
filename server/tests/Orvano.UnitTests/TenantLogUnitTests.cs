@@ -1,0 +1,299 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.Paging;
+using Orvano.Infrastructure.Redaction;
+using Orvano.Infrastructure.Secrets;
+using Orvano.Modules.Ai.AgentTokens;
+using Orvano.Modules.Auth.AccountReset;
+using Orvano.Modules.Auth.CliLogins;
+using Orvano.Modules.Auth.EmailLinks;
+using Orvano.Modules.Auth.UserSessions;
+using Orvano.Modules.Functions.CallKeys;
+using Orvano.Modules.Logs;
+using Orvano.Modules.Logs.Search;
+using Orvano.Modules.Logs.Writing;
+using Orvano.Modules.Projects.ApiKeys;
+using Orvano.Modules.Realtime.Resume;
+using Orvano.Modules.Webhooks.Endpoints;
+using Orvano.Wire;
+using Orvano.Wire.Ids;
+
+namespace Orvano.UnitTests;
+
+/// <summary>The pure parts of spec 0065: the credential patterns, the entry builders, the limits, the cursor and the filters.</summary>
+public sealed class TenantLogUnitTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 12, 12, 0, 30, TimeSpan.Zero);
+
+    // Prefix constants in secret like types that are not secrets: opaque cursors.
+    private static readonly string[] NotSecret = ["ins_", "rsm_"];
+
+    private sealed class Hmac(byte[] key) : IKeyedHash
+    {
+        public byte[] Compute(string purpose, ReadOnlySpan<byte> data) =>
+            HMACSHA256.HashData(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(purpose)), data);
+    }
+
+    private static readonly Hmac Hash = new(RandomNumberGenerator.GetBytes(32));
+
+    [Fact]
+    public void Every_marked_secret_prefix_is_covered_and_every_unmarked_one_is_known() // covers: AC-4
+    {
+        Assembly[] assemblies =
+        [
+            typeof(ApiKeySecret).Assembly, typeof(AgentTokenSecret).Assembly, typeof(RefreshToken).Assembly, typeof(WebhookSecret).Assembly,
+            typeof(FunctionKey).Assembly, typeof(ResumeCursor).Assembly,
+        ];
+        var marked = new List<string>();
+        foreach (var type in assemblies.SelectMany(a => a.GetTypes()))
+        {
+            if (!(type.Name.EndsWith("Secret", StringComparison.Ordinal) || type.Name.EndsWith("Token", StringComparison.Ordinal)
+                || type.Name.EndsWith("Key", StringComparison.Ordinal) || type.Name.EndsWith("Codes", StringComparison.Ordinal)
+                || type.Name.EndsWith("Cursor", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).Where(f => f.Name == "Prefix" && f.IsLiteral))
+            {
+                var prefix = (string)field.GetRawConstantValue()!;
+                if (field.GetCustomAttribute<SecretPrefixAttribute>() is null)
+                {
+                    Assert.True(NotSecret.Contains(prefix), $"{type.Name}.Prefix ({prefix}) is neither marked [SecretPrefix] nor on the list of non secret prefixes.");
+                    continue;
+                }
+
+                marked.Add(prefix);
+                Assert.Contains(prefix, CredentialPatterns.Prefixes);
+                var sample = prefix + new string('a', 24) + "0123456789ABCDEFGHJKMNPQ";
+                Assert.Equal("x [redacted] y", CredentialPatterns.Redact($"x {sample} y"));
+            }
+        }
+
+        Assert.Equal(CredentialPatterns.Prefixes.Order(StringComparer.Ordinal), marked.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_real_credential_from_each_issuer_is_blanked_whole() // covers: AC-4
+    {
+        var key = new FunctionKey(OrganizationId.New(), ProjectId.New(), FunctionId.New(), RunId.New(), 1, Now.AddMinutes(1), "hello").Issue(Hash);
+        string[] secrets =
+        [
+            ApiKeySecret.Generate().Reveal(), AgentTokenSecret.Generate().Reveal(), RefreshToken.Generate().Reveal(), ResetToken.Generate().Reveal(),
+            EmailToken.Generate().Reveal(), CliToken.Generate().Reveal(), WebhookSecret.New().Reveal(), key,
+        ];
+        foreach (var secret in secrets)
+        {
+            Assert.Equal("key: [redacted]!", CredentialPatterns.Redact($"key: {secret}!"));
+            Assert.Equal("got [redacted] here", CredentialPatterns.Redact($"got {secret} here"));
+            Assert.Equal("\"[redacted]\"", CredentialPatterns.Redact($"\"{secret}\""));
+        }
+    }
+
+    [Theory]
+    [InlineData("token eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c3IifQ.c2ln end", "token [redacted] end")]
+    [InlineData("Authorization: Bearer abc.def", "Authorization: Bearer [redacted]")]
+    [InlineData("authorization: basic dXNlcjpwYXNz", "authorization: basic [redacted]")]
+    [InlineData("Cookie: a=b; c=d", "Cookie: [redacted]")]
+    [InlineData("set-cookie: session=1", "set-cookie: [redacted]")]
+    [InlineData("password=hunter2 next", "password=[redacted] next")]
+    [InlineData("{\"secret\": \"s3\"}", "{\"secret\": \"[redacted]\"}")]
+    [InlineData("API_KEY: x1", "API_KEY: [redacted]")]
+    [InlineData("postgres://app:pw@db:5432/x", "postgres://app:[redacted]@db:5432/x")]
+    [InlineData("GET https://h/f?expires=1&signature=abc&x=1", "GET https://h/f?expires=1&signature=[redacted]&x=1")]
+    [InlineData("https://h/cb?token=t1#frag", "https://h/cb?token=[redacted]#frag")]
+    [InlineData("nothing secret here", "nothing secret here")]
+    public void The_patterns_blank_the_credential_and_keep_the_rest(string text, string expected) => // covers: AC-4
+        Assert.Equal(expected, CredentialPatterns.Redact(text));
+
+    [Fact]
+    public void Sensitive_field_names_hide_their_whole_value_and_other_strings_pass_the_patterns() // covers: AC-4
+    {
+        var json = """{"Api-Key":"abc","password":{"nested":1},"user":"u1","note":"Bearer xyz","list":["ork_0123456789abcdefghjkmnpq"],"n":3}""";
+        using var redacted = JsonDocument.Parse(CredentialPatterns.RedactJson(json)!);
+        var root = redacted.RootElement;
+        Assert.Equal("[redacted]", root.GetProperty("Api-Key").GetString());
+        Assert.Equal("[redacted]", root.GetProperty("password").GetString());
+        Assert.Equal("u1", root.GetProperty("user").GetString());
+        Assert.Equal("Bearer [redacted]", root.GetProperty("note").GetString());
+        Assert.Equal("[redacted]", root.GetProperty("list")[0].GetString());
+        Assert.Equal(3, root.GetProperty("n").GetInt32());
+        Assert.Null(CredentialPatterns.RedactJson("[1]"));
+    }
+
+    [Fact]
+    public void The_whole_set_runs_over_a_pathological_8_KiB_line_in_linear_time() // covers: AC-4
+    {
+        string[] lines =
+        [
+            string.Concat(Enumerable.Repeat("password=", 8 * 1024 / 9)),
+            "ork_" + new string('a', 8 * 1024),
+            string.Concat(Enumerable.Repeat("eyJ.", 8 * 1024 / 4)),
+            string.Concat(Enumerable.Repeat("?key=&", 8 * 1024 / 6)),
+            "Bearer " + new string(' ', 8 * 1024),
+            "://" + string.Concat(Enumerable.Repeat("a:", 8 * 1024 / 2)),
+        ];
+        foreach (var line in lines)
+        {
+            CredentialPatterns.Redact(line);
+        }
+
+        foreach (var line in lines)
+        {
+            var watch = Stopwatch.StartNew();
+            CredentialPatterns.Redact(line);
+            Assert.True(watch.ElapsedMilliseconds < 50, $"A pathological line took {watch.ElapsedMilliseconds} ms.");
+        }
+    }
+
+    [Theory]
+    [InlineData(200, null, "info", "GET /v1/things/{id} 200 in 12 ms")]
+    [InlineData(404, "thing.not_found", "warn", "GET /v1/things/{id} 404 in 12 ms (thing.not_found)")]
+    [InlineData(503, "service.unavailable", "error", "GET /v1/things/{id} 503 in 12 ms (service.unavailable)")]
+    public void A_request_entry_is_built_from_its_typed_fields_only(int status, string? code, string level, string message) // covers: AC-1, AC-3
+    {
+        var entry = TenantLogEntry.Request(ProjectId.New(), Now, RequestId.New(), "GET", "/v1/things/{id}", "thing.get", status, 12, code, ActorType.Anonymous, Guid.NewGuid());
+        Assert.Equal(message, entry.Message);
+        Assert.Equal(level, LogsMetrics.LevelName(entry.Level));
+        Assert.Null(entry.ActorId);
+        Assert.Null(entry.FieldsJson);
+    }
+
+    [Fact]
+    public void Text_is_cleaned_of_nul_and_lone_surrogates_and_cut_on_a_code_point() // covers: AC-8
+    {
+        var projectId = ProjectId.New();
+        var line = TenantLogEntry.FunctionLine(projectId, FunctionId.New(), RunId.New(), null, null, null, Now, "stdout", TenantLogLevel.Info,
+            "a\0b\uD800c", null);
+        Assert.Equal("ab\uFFFDc", line.Message);
+
+        var emoji = string.Concat(Enumerable.Repeat("😀", 3000));
+        var cut = TenantLogEntry.FunctionLine(projectId, FunctionId.New(), RunId.New(), null, null, null, Now, "stdout", TenantLogLevel.Info, emoji, null);
+        Assert.True(Encoding.UTF8.GetByteCount(cut.Message) <= TenantLogEntry.MaxMessageBytes);
+        Assert.EndsWith("😀…", cut.Message, StringComparison.Ordinal);
+
+        using var big = JsonDocument.Parse($$"""{"a":"{{new string('x', 5000)}}"}""");
+        Assert.Null(TenantLogEntry.FunctionLine(projectId, FunctionId.New(), RunId.New(), null, null, null, Now, "stdout", TenantLogLevel.Info, "m", big.RootElement).FieldsJson);
+        using var nul = JsonDocument.Parse("""{"a":"x\u0000y","b":"\ud800"}""");
+        var fields = TenantLogEntry.FunctionLine(projectId, FunctionId.New(), RunId.New(), null, null, null, Now, "stdout", TenantLogLevel.Info, "m", nul.RootElement).FieldsJson!;
+        Assert.DoesNotContain("\\u0000", fields, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\ud800", fields, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_run_end_names_its_outcome_and_the_dropped_lines() // covers: AC-2
+    {
+        var runId = RunId.New();
+        var ok = TenantLogEntry.RunEnded(ProjectId.New(), FunctionId.New(), runId, null, null, null, Now, "ok", 201, 30, 0);
+        Assert.Equal($"run {runId} ok with status 201", ok.Message);
+        Assert.Equal(TenantLogLevel.Info, ok.Level);
+        var timeout = TenantLogEntry.RunEnded(ProjectId.New(), FunctionId.New(), runId, null, null, null, Now, "timeout", null, 5000, 7);
+        Assert.Equal($"run {runId} timeout after 5000 ms (7 lines dropped)", timeout.Message);
+        Assert.Equal(TenantLogLevel.Error, timeout.Level);
+        Assert.Null(timeout.Status);
+    }
+
+    [Fact]
+    public void Each_share_drops_past_its_limit_with_its_reason_and_one_notice_names_the_minute() // covers: AC-9
+    {
+        var limits = new ProjectLogLimits(Options.Create(new LogsOptions { Limits = new LogLimitsOptions { ApiPerMinute = 3, GuestPerMinute = 1, FunctionsPerMinute = 2, PerDay = 100 } }));
+        var projectId = ProjectId.New();
+        TenantLogEntry Api(ActorType? actor) => TenantLogEntry.Request(projectId, Now, RequestId.New(), "GET", "/r", "r.get", 200, 1, null, actor, Guid.NewGuid());
+        TenantLogEntry Line() => TenantLogEntry.FunctionLine(projectId, FunctionId.New(), RunId.New(), null, null, null, Now, "stdout", TenantLogLevel.Info, "m", null);
+
+        Assert.Null(limits.Admit(Api(null), Now));
+        Assert.Equal(DropReasons.GuestLimit, limits.Admit(Api(ActorType.Anonymous), Now));
+        Assert.Null(limits.Admit(Api(ActorType.ApiKey), Now));
+        Assert.Null(limits.Admit(Api(ActorType.Account), Now));
+        Assert.Equal(DropReasons.ApiLimit, limits.Admit(Api(ActorType.Account), Now));
+        Assert.Null(limits.Admit(Line(), Now));
+        Assert.Null(limits.Admit(Line(), Now));
+        Assert.Equal(DropReasons.FunctionsLimit, limits.Admit(Line(), Now));
+        limits.CountRateLimited(projectId, Now);
+
+        Assert.Empty(limits.CollectNotices(Now));
+        var (notice, drops) = Assert.Single(limits.CollectNotices(Now.AddMinutes(1)));
+        Assert.Equal(TenantLogService.Logs, notice.Service);
+        Assert.Equal(TenantLogLevel.Warn, notice.Level);
+        Assert.Equal(new TenantLogDrops(1, 1, 1, 0, 0, 0, 1), drops);
+        Assert.Contains("1 api entries over this project's limit of 3 a minute", notice.Message, StringComparison.Ordinal);
+        Assert.Contains("1 requests were refused with rate_limit.exceeded", notice.Message, StringComparison.Ordinal);
+        Assert.Empty(limits.CollectNotices(Now.AddMinutes(2)));
+
+        // A new minute has fresh shares; the notice itself is never limited.
+        Assert.Null(limits.Admit(Api(ActorType.Account), Now.AddMinutes(1)));
+        Assert.Null(limits.Admit(notice, Now.AddMinutes(1)));
+    }
+
+    [Fact]
+    public void The_day_and_process_caps_drop_and_idle_projects_are_forgotten() // covers: AC-9
+    {
+        var limits = new ProjectLogLimits(Options.Create(new LogsOptions { Limits = new LogLimitsOptions { PerDay = 2, ProcessPerMinute = 3 } }));
+        var (a, b) = (ProjectId.New(), ProjectId.New());
+        TenantLogEntry Api(ProjectId project) => TenantLogEntry.Request(project, Now, RequestId.New(), "GET", "/r", "r.get", 200, 1, null, ActorType.Account, Guid.NewGuid());
+
+        Assert.Null(limits.Admit(Api(a), Now));
+        Assert.Null(limits.Admit(Api(a), Now));
+        Assert.Equal(DropReasons.DayLimit, limits.Admit(Api(a), Now));
+        Assert.Null(limits.Admit(Api(b), Now));
+        Assert.Equal(DropReasons.ProcessLimit, limits.Admit(Api(b), Now));
+        Assert.Equal(2, limits.CollectNotices(Now.AddMinutes(1)).Count);
+
+        // Past the daily limit, a second notice waits an hour.
+        Assert.Equal(DropReasons.DayLimit, limits.Admit(Api(a), Now.AddMinutes(1)));
+        Assert.Empty(limits.CollectNotices(Now.AddMinutes(2)));
+        Assert.Single(limits.CollectNotices(Now.AddMinutes(62)));
+        limits.CollectNotices(Now.AddMinutes(90));
+        Assert.Equal(0, limits.TrackedProjects);
+    }
+
+    [Fact]
+    public void A_cursor_reads_back_for_its_project_and_caller_only() // covers: AC-6
+    {
+        var project = ProjectId.New();
+        var actor = new Actor(ActorType.Account, Guid.NewGuid(), null);
+        var place = new LogPlace(LogCursor.Micros(Now), 42, LogCursor.Micros(Now.AddHours(-1)), LogCursor.Micros(Now));
+        var first = Page("");
+        var next = first.ToPage([1, 2], _ => LogCursor.Keys(Hash, project, actor, place)).NextCursor!;
+        Assert.NotNull(next);
+        first = Page("");
+
+        Assert.Equal(place, LogCursor.Read(Hash, project, actor, Page(next)));
+        Assert.Null(LogCursor.Read(Hash, project, actor, first));
+        Assert.Throws<ApiException>(() => LogCursor.Read(Hash, ProjectId.New(), actor, Page(next)));
+        Assert.Throws<ApiException>(() => LogCursor.Read(Hash, project, actor with { Id = Guid.NewGuid() }, Page(next)));
+        Assert.Throws<ApiException>(() => LogCursor.Read(new Hmac(RandomNumberGenerator.GetBytes(32)), project, actor, Page(next)));
+        Assert.Throws<ApiException>(() => Page(next, "level=warn"));
+
+        static PageRequest Page(string cursor, string filters = "")
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Path = "/v1/logs";
+            var query = string.Join('&', new[] { "limit=1", filters, cursor.Length > 0 ? "cursor=" + cursor : "" }.Where(p => p.Length > 0));
+            context.Request.QueryString = new QueryString("?" + query);
+            return PageRequest.BindAsync(context, null!).AsTask().GetAwaiter().GetResult()!;
+        }
+    }
+
+    [Fact]
+    public void Filters_escape_like_text_and_answer_every_bad_value() // covers: AC-6
+    {
+        Assert.Equal(@"%50\% off \_ c:\\x%", LogFilters.LikePattern(@"50% off _ c:\x"));
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?level=warn&order=asc");
+        var filters = LogFilters.Parse(context.Request.Query);
+        Assert.Equal(["warn", "error"], filters.LevelSet!);
+        Assert.True(filters.Ascending);
+
+        context.Request.QueryString = new QueryString("?service=db&level=loud&request_id=nope&function=req_x&since=yesterday&q=");
+        var error = Assert.Throws<ApiException>(() => LogFilters.Parse(context.Request.Query));
+        Assert.Equal(6, error.Errors!.Count);
+    }
+}

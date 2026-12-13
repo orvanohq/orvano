@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Orvano.Infrastructure.Redaction;
 using Orvano.Infrastructure.Secrets;
 
 namespace Orvano.Modules.Webhooks.Endpoints;
@@ -10,6 +11,7 @@ namespace Orvano.Modules.Webhooks.Endpoints;
 internal static class WebhookSecret
 {
     /// <summary>The text every secret starts with.</summary>
+    [SecretPrefix]
     public const string Prefix = "whsec_";
 
     /// <summary>The <c>ISecretProtector</c> purpose; the context is the webhook's ID.</summary>
