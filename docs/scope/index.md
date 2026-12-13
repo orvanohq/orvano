@@ -81,7 +81,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 58 | Event & cron triggers | M5 | done |
 | 59 | Tenant logs | M5 | done |
 | 60 | GitHub App & push deploys | M5 | done |
-| 61 | Functions console | M5 | in-progress |
+| 61 | Functions console | M5 | done |
 | 62 | Webhook endpoints & signed delivery | M5 | done |
 | 63 | Webhook retries, log & replay | M5 | done |
 | 64 | Email sending & topics | M5 | done |
@@ -134,7 +134,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [Database](database.md): features 30 to 35, 37 · 7 of 7 done
 - [Storage](storage.md): features 42 to 48 · 7 of 7 done
 - [Realtime](realtime.md): features 49 to 53 · 5 of 5 done
-- [Functions](functions.md): features 54 to 58, 60, 61 · 4 of 7 done
+- [Functions](functions.md): features 54 to 58, 60, 61 · 7 of 7 done
 - [Webhooks](webhooks.md): features 62, 63 · 1 of 2 done
 - [Sites](sites.md): features 81 to 85 · 0 of 5 done
 - [Email](email.md): features 19, 64, 65, 102 · 4 of 4 done
