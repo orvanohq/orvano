@@ -36,25 +36,36 @@ export const transportOptions: TransportOptions = {
   },
 };
 
-const base = createTransport(transportOptions);
-
 /**
  * The console's `Transport`: the SDK transport, plus the signed out and access changed handlers on every failed
  * call before its error is rethrown.
  */
-const transport: Transport = {
-  async request<T>(call: ApiCall, options?: WriteOptions): Promise<T> {
-    try {
-      return await base.request<T>(call, options);
-    } catch (error) {
-      noticeFailure(error);
-      throw error;
-    }
-  },
-};
+function wrap(base: Transport): Transport {
+  return {
+    async request<T>(call: ApiCall, options?: WriteOptions): Promise<T> {
+      try {
+        return await base.request<T>(call, options);
+      } catch (error) {
+        noticeFailure(error);
+        throw error;
+      }
+    },
+  };
+}
+
+const transport = wrap(createTransport(transportOptions));
 
 /** The management services on the console transport. Every console call goes through them. */
 export const management = createManagementServices(transport);
+
+/**
+ * The management services on a second transport that waits up to 10 minutes (spec 0068, AC-17), for the two calls
+ * that may run past the default 30 seconds: a function zip upload (`function_build.create`) and a member's test call
+ * (`function.test_invoke`, up to a function's 5 minute timeout). Every other call uses `management`.
+ */
+export const longCalls = createManagementServices(
+  wrap(createTransport({ ...transportOptions, timeout: 600_000 })),
+);
 
 /**
  * The anonymous unsubscribe link operations (spec 0054, AC-19), the one `client` group the console calls: the

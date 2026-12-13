@@ -160,13 +160,8 @@ export function RuleFieldsets({
 
 /** One action: a fieldset with its four checkboxes, its labels and its users. */
 function ActionFieldset({
-  id,
   action,
-  list,
-  error,
-  disabled,
-  keywordText,
-  onChange,
+  ...rest
 }: {
   id: string;
   action: RuleAction;
@@ -176,7 +171,32 @@ function ActionFieldset({
   keywordText: KeywordText;
   onChange: (list: string[]) => void;
 }) {
-  const label = actionLabels[action];
+  return <PrincipalFieldset label={actionLabels[action]} {...rest} />;
+}
+
+/**
+ * One list of principals as a fieldset: a checkbox per keyword, then its labels and its users. The rule tabs show one
+ * per action; a function's invoke rule (spec 0068, AC-11) shows one with no `owner`.
+ */
+export function PrincipalFieldset({
+  id,
+  label,
+  list,
+  error,
+  disabled,
+  keywords = keywordPrincipals,
+  keywordText = defaultKeywordText,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  list: string[];
+  error?: string;
+  disabled: boolean;
+  keywords?: readonly KeywordPrincipal[];
+  keywordText?: KeywordText;
+  onChange: (list: string[]) => void;
+}) {
   const toggle = (principal: KeywordPrincipal, on: boolean) =>
     onChange(on ? [...list, principal] : list.filter((p) => p !== principal));
 
@@ -191,7 +211,7 @@ function ActionFieldset({
         {label}
       </legend>
       <div className="clear-both flex flex-col gap-2">
-        {keywordPrincipals.map((principal) => {
+        {keywords.map((principal) => {
           const boxId = `${id}-${principal}`;
           return (
             <div key={principal} className="flex items-center gap-2">

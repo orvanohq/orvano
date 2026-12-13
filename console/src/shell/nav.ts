@@ -136,7 +136,8 @@ export const serviceNav = {
     title: "Functions",
     icon: SquareFunction,
     route: "/project/functions/",
-    description: "Deployments, runs, triggers and secrets.",
+    description:
+      "Deploy, run, watch and call your functions, with their triggers, GitHub link and secrets.",
     milestone: "M5",
   },
   sites: {
@@ -350,11 +351,64 @@ export const emailTemplatePage = {
   route: "/project/email/template/",
 } as const satisfies SubNavItem;
 
+/**
+ * The tabs of one function (spec 0068, AC-3): Deployments on the landing route with `?function=`, then Runs, Logs,
+ * Triggers, Invoke, GitHub and Settings, which also take `?function=`. The landing is the rail item itself.
+ */
+export const functionsNav = {
+  deployments: {
+    label: "Deployments",
+    title: serviceNav.functions.title,
+    route: serviceNav.functions.route,
+  },
+  runs: {
+    label: "Runs",
+    title: "Function runs",
+    route: "/project/functions/runs/",
+  },
+  logs: {
+    label: "Logs",
+    title: "Function logs",
+    route: "/project/functions/logs/",
+  },
+  triggers: {
+    label: "Triggers",
+    title: "Function triggers",
+    route: "/project/functions/triggers/",
+  },
+  invoke: {
+    label: "Invoke",
+    title: "Invoke a function",
+    route: "/project/functions/invoke/",
+  },
+  github: {
+    label: "GitHub",
+    title: "Function GitHub link",
+    route: "/project/functions/github/",
+  },
+  settings: {
+    label: "Settings",
+    title: "Function settings",
+    route: "/project/functions/settings/",
+  },
+} as const satisfies Record<string, SubNavItem>;
+
+/** The tabs of one function, in order (spec 0068, AC-3). */
+export const functionTabs: readonly SubNavItem[] = Object.values(functionsNav);
+
+/** The project's function secrets (spec 0068, AC-15): under Functions, linked from the Functions panel, not a tab. */
+export const functionSecretsPage = {
+  label: "Secrets",
+  title: "Function secrets",
+  route: "/project/functions/secrets/",
+} as const satisfies SubNavItem;
+
 /** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
 const subNav: Record<string, readonly SubNavItem[]> = {
   [serviceNav.auth.route]: [...authNavItems, authUserPage],
   [serviceNav.database.route]: Object.values(databaseNav),
   [serviceNav.storage.route]: storageTabs,
+  [serviceNav.functions.route]: [...functionTabs, functionSecretsPage],
   [serviceNav.email.route]: [...emailTabs, emailTemplatePage],
 };
 
