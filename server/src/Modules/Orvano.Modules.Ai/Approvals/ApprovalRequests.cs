@@ -75,7 +75,7 @@ internal sealed partial class ApprovalRequests(
 
         if (!dryRun.Active)
         {
-            metrics.ApprovalRequested();
+            metrics.ApprovalRequested(approval.Kind);
             LogRequested(logger, approval.Id, approval.Kind, request.TargetDisplayId, agent.TokenId, projectId);
         }
 

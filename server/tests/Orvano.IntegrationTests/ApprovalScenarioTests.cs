@@ -289,21 +289,21 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
 
         var drop = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "body" }));
         var approved = await WaitAsync(client, agent, drop, ["notes.body"]);
-        Assert.Equal(["orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive"], measured.ToArray());
+        Assert.Equal(["orvano.ai.approvals.requested 1 kind=migration", "orvano.db.agent_applies_queued 1 reason=destructive"], measured.ToArray());
 
         // Asking again for the same plan returns the same approval and counts nothing more.
         Assert.Equal(approved, await WaitAsync(client, agent, drop, ["notes.body"]));
         Assert.Equal(2, measured.Count);
 
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{approved}/approve", admin, project, new { }), Cancel), HttpStatusCode.OK, Cancel);
-        Assert.Equal("orvano.ai.approvals.decided 1 decision=approved", measured.Last());
+        Assert.Equal("orvano.ai.approvals.decided 1 kind=migration decision=approved", measured.Last());
 
         // The approve moved the schema on, so the agent plans again on the new version.
         extra = await PlanAsAgentAsync(client, agent, Op("drop_column", "notes", new { column = "extra" }));
         var rejected = await WaitAsync(client, agent, extra, ["notes.extra"]);
         await JsonAsync(await client.SendAsync(InProject(HttpMethod.Post, $"/v1/approvals/{rejected}/reject", admin, project, new { note = "No." }), Cancel),
             HttpStatusCode.OK, Cancel);
-        Assert.Equal("orvano.ai.approvals.decided 1 decision=rejected", measured.Last());
+        Assert.Equal("orvano.ai.approvals.decided 1 kind=migration decision=rejected", measured.Last());
 
         // A new approval after the reject counts again; a dry run decision on it counts nothing.
         var voided = await WaitAsync(client, agent, extra, ["notes.extra"]);
@@ -322,10 +322,10 @@ public sealed class ApprovalScenarioTests(PostgresFixture postgres) : IClassFixt
             HttpStatusCode.Conflict, "approval.stale");
         Assert.Equal(
         [
-            "orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive", "orvano.ai.approvals.decided 1 decision=approved",
-            "orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive", "orvano.ai.approvals.decided 1 decision=rejected",
-            "orvano.ai.approvals.requested 1", "orvano.db.agent_applies_queued 1 reason=destructive",
-            "orvano.ai.approvals.decided 1 decision=voided", "orvano.ai.approvals.voided 1 reason=plan_applied",
+            "orvano.ai.approvals.requested 1 kind=migration", "orvano.db.agent_applies_queued 1 reason=destructive", "orvano.ai.approvals.decided 1 kind=migration decision=approved",
+            "orvano.ai.approvals.requested 1 kind=migration", "orvano.db.agent_applies_queued 1 reason=destructive", "orvano.ai.approvals.decided 1 kind=migration decision=rejected",
+            "orvano.ai.approvals.requested 1 kind=migration", "orvano.db.agent_applies_queued 1 reason=destructive",
+            "orvano.ai.approvals.decided 1 kind=migration decision=voided", "orvano.ai.approvals.voided 1 kind=migration reason=plan_applied",
         ], measured.ToArray());
     }
 

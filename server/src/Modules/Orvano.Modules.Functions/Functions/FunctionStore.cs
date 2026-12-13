@@ -70,6 +70,17 @@ internal static class FunctionStore
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
     }
 
+    /// <summary>The function by ID in the project, locking only its row for update (spec 0067), or null.</summary>
+    public static async Task<FunctionRow?> FindByIdAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, FunctionId id,
+        CancellationToken cancellationToken, string lockClause = "FOR UPDATE")
+    {
+        var locking = lockClause.Length == 0 ? "" : $"{lockClause} OF f";
+        await using var command = FunctionsSql.Command($"{Select} WHERE f.project_id = $1 AND f.id = $2 {locking}", connection, transaction,
+            FunctionsSql.Uuid(projectId.Value), FunctionsSql.Uuid(id.Value));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
+    }
+
     /// <summary>One page of the project's functions by name then ID, after the given name.</summary>
     public static async Task<List<FunctionRow>> ListAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, string? afterName,
         Guid? afterId, int limit, CancellationToken cancellationToken)

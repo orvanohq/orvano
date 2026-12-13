@@ -31,9 +31,9 @@ internal sealed class AiMetrics
         _toolDuration = meter.CreateHistogram<double>("orvano.ai.mcp.tool_duration", unit: "ms", description: "How long MCP tool calls take, by tool.");
         _created = meter.CreateCounter<long>("orvano.ai.agent_tokens.created", description: "Agent tokens issued.");
         _revoked = meter.CreateCounter<long>("orvano.ai.agent_tokens.revoked", description: "Agent tokens revoked, by reason.");
-        _approvalsRequested = meter.CreateCounter<long>("orvano.ai.approvals.requested", description: "Approvals agents asked for (spec 0061).");
-        _approvalsDecided = meter.CreateCounter<long>("orvano.ai.approvals.decided", description: "Approvals decided, by decision: approved, rejected or voided.");
-        _approvalsVoided = meter.CreateCounter<long>("orvano.ai.approvals.voided", description: "Approvals voided, by reason.");
+        _approvalsRequested = meter.CreateCounter<long>("orvano.ai.approvals.requested", description: "Approvals agents asked for, by kind (spec 0061, 0067).");
+        _approvalsDecided = meter.CreateCounter<long>("orvano.ai.approvals.decided", description: "Approvals decided, by kind and decision: approved, rejected or voided.");
+        _approvalsVoided = meter.CreateCounter<long>("orvano.ai.approvals.voided", description: "Approvals voided, by kind and reason.");
         _oauthRegistrations = meter.CreateCounter<long>("orvano.ai.oauth.registrations", description: "OAuth client registrations, by outcome: created, invalid or limited (spec 0063).");
         _oauthFetches = meter.CreateCounter<long>("orvano.ai.oauth.metadata_fetches", description: "Client metadata document reads, by outcome: fetched, cached or failed.");
         _oauthAuthorizations = meter.CreateCounter<long>("orvano.ai.oauth.authorizations", description: "OAuth sign ins, by outcome: started, refused, approved or denied.");
@@ -59,15 +59,19 @@ internal sealed class AiMetrics
         _toolDuration.Record(elapsed.TotalMilliseconds, toolTag);
     }
 
-    public void ApprovalRequested() => _approvalsRequested.Add(1);
+    public void ApprovalRequested(string kind) => _approvalsRequested.Add(1, Kind(kind));
 
-    public void ApprovalDecided(string decision) => _approvalsDecided.Add(1, new KeyValuePair<string, object?>("decision", decision));
+    public void ApprovalDecided(string kind, string decision) =>
+        _approvalsDecided.Add(1, Kind(kind), new KeyValuePair<string, object?>("decision", decision));
 
-    public void ApprovalVoided(string reason)
+    public void ApprovalVoided(string kind, string reason)
     {
-        _approvalsDecided.Add(1, new KeyValuePair<string, object?>("decision", "voided"));
-        _approvalsVoided.Add(1, new KeyValuePair<string, object?>("reason", reason));
+        _approvalsDecided.Add(1, Kind(kind), new KeyValuePair<string, object?>("decision", "voided"));
+        _approvalsVoided.Add(1, Kind(kind), new KeyValuePair<string, object?>("reason", reason));
     }
+
+    // Spec 0067: the approval kind, migration, bucket_delete or function_delete.
+    private static KeyValuePair<string, object?> Kind(string kind) => new("kind", kind);
 
     public void OAuthRegistration(string outcome) => _oauthRegistrations.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Orvano.Modules.Database.Schema;
+using Orvano.Wire.Api;
 using Orvano.Wire.Audit;
 using Orvano.Wire.Ids;
 
@@ -111,9 +112,3 @@ internal sealed record MigrationBody(
         return new AuditActor(type, prefixed, actor.Name);
     }
 }
-
-/// <summary>The approval an agent's apply waits on (spec 0061).</summary>
-/// <param name="Id">The approval; starts with <c>apr_</c>. Poll it with <c>approval.get</c>, or list yours with <c>approval.list</c>.</param>
-/// <param name="Status">Always <c>pending</c> in an apply's answer.</param>
-/// <param name="ExpiresAt">Until when a person can approve it: the earlier of the plan's and the agent token's expiry.</param>
-internal sealed record PendingApprovalBody(ApprovalId Id, string Status, DateTimeOffset ExpiresAt);

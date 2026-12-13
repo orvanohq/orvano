@@ -187,9 +187,92 @@ public static class ApprovalVoidReasons
     /// <summary><c>scope_missing</c>.</summary>
     public const string ScopeMissing = "scope_missing";
 
+    /// <summary><c>target_missing</c> (spec 0067): the delete's target was deleted by someone else.</summary>
+    public const string TargetMissing = "target_missing";
+
+    /// <summary><c>target_changed</c> (spec 0067): the delete's target is no longer what the person was shown.</summary>
+    public const string TargetChanged = "target_changed";
+
     /// <summary>Every reason.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [PlanMissing, PlanApplied, PlanExpired, PlanStale, PlanInvalid, PlanChanged, AgentRevoked, AgentExpired, IssuerInactive, IssuerRole, ScopeMissing];
+        [PlanMissing, PlanApplied, PlanExpired, PlanStale, PlanInvalid, PlanChanged, AgentRevoked, AgentExpired, IssuerInactive, IssuerRole, ScopeMissing,
+            TargetMissing, TargetChanged];
+}
+
+/// <summary>The kinds of target an approval can hold (spec 0061; spec 0067 adds the deletes); a new kind is added here and in the table's check.</summary>
+public static class ApprovalKinds
+{
+    /// <summary><c>migration</c>: a planned schema migration.</summary>
+    public const string Migration = "migration";
+
+    /// <summary><c>bucket_delete</c>: deleting a bucket and its files.</summary>
+    public const string BucketDelete = "bucket_delete";
+
+    /// <summary><c>function_delete</c>: deleting a function with its builds, deployments and triggers.</summary>
+    public const string FunctionDelete = "function_delete";
+
+    /// <summary>Every kind.</summary>
+    public static IReadOnlyList<string> All { get; } = [Migration, BucketDelete, FunctionDelete];
+
+    /// <summary>Whether the kind is a delete, whose target's own delete event settles it (spec 0067, AC-13).</summary>
+    public static bool IsDelete(string kind) => kind is BucketDelete or FunctionDelete;
+}
+
+/// <summary>How long a target waits for a person (spec 0067).</summary>
+public static class ApprovalLifetimes
+{
+    /// <summary>A delete request waits 24 hours, or less when the agent token ends sooner.</summary>
+    public static TimeSpan Delete { get; } = TimeSpan.FromHours(24);
+}
+
+/// <summary>The digest of a delete request (spec 0067, AC-11).</summary>
+public static class ApprovalDigests
+{
+    /// <summary>
+    /// The SHA-256 of the UTF-8 JSON array <c>["orvano.&lt;kind&gt;.v1", ...parts]</c>: the parts are what the person was
+    /// shown, so a target whose parts changed no longer matches.
+    /// </summary>
+    /// <param name="kind">The approval kind.</param>
+    /// <param name="parts">The target's parts: strings, numbers or <see langword="null"/>.</param>
+    public static byte[] OfDelete(string kind, params object?[] parts)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(kind);
+        ArgumentNullException.ThrowIfNull(parts);
+        using var buffer = new System.IO.MemoryStream();
+        using (var json = new System.Text.Json.Utf8JsonWriter(buffer))
+        {
+            json.WriteStartArray();
+            json.WriteStringValue($"orvano.{kind}.v1");
+            foreach (var part in parts)
+            {
+                switch (part)
+                {
+                    case null:
+                        json.WriteNullValue();
+                        break;
+                    case string text:
+                        json.WriteStringValue(text);
+                        break;
+                    case long number:
+                        json.WriteNumberValue(number);
+                        break;
+                    case int number:
+                        json.WriteNumberValue(number);
+                        break;
+                    default:
+                        throw new ArgumentException($"A digest part is a string, a whole number or null, not {part.GetType().Name}.", nameof(parts));
+                }
+            }
+
+            json.WriteEndArray();
+        }
+
+        return System.Security.Cryptography.SHA256.HashData(buffer.ToArray());
+    }
+
+    /// <summary>Whether two digests are equal, in fixed time.</summary>
+    public static bool Matches(byte[] digest, byte[] expected) =>
+        digest.Length == expected.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(digest, expected);
 }
 
 /// <summary>The rule for an agent's reason and a person's note (spec 0061, AC-2 and AC-7).</summary>

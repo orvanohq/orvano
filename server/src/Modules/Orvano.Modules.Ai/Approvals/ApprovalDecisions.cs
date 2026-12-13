@@ -142,11 +142,11 @@ internal sealed partial class ApprovalDecisions(
         {
             if (approval.Status == ApprovalStatuses.Voided)
             {
-                metrics.ApprovalVoided(approval.VoidReason!);
+                metrics.ApprovalVoided(approval.Kind, approval.VoidReason!);
             }
             else
             {
-                metrics.ApprovalDecided(approval.Status);
+                metrics.ApprovalDecided(approval.Kind, approval.Status);
             }
 
             LogDecided(logger, approval.Id, approval.Kind, approval.TargetDisplayId, approval.Status, approval.VoidReason ?? "none");

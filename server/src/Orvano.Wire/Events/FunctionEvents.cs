@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Orvano.Wire.Ids;
 
 namespace Orvano.Wire.Events;
@@ -45,8 +46,10 @@ public sealed record FunctionChanged(FunctionId FunctionId, string Name, string 
 /// <param name="MemoryMb">Its memory per run container, in MiB.</param>
 /// <param name="Concurrency">Its concurrency.</param>
 /// <param name="DeploymentsDeleted">How many deployments were deleted with it; none of them sends its own event.</param>
+/// <param name="ApprovalId">The approval this delete ran for (spec 0067), or <see langword="null"/> (left out) for a direct delete.</param>
 public sealed record FunctionDeleted(FunctionId FunctionId, string Name, string Runtime, long BuildsDeleted, long BuildsActive, int TimeoutMs, int MemoryMb,
-    int Concurrency, long DeploymentsDeleted)
+    int Concurrency, long DeploymentsDeleted,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ApprovalId? ApprovalId = null)
 {
     /// <summary>The event type.</summary>
     public const string Type = "function.deleted";

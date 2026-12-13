@@ -61,7 +61,8 @@ internal static class ApprovalEndpoints
             .WithName("approval.approve")
             .WithSummary("Approve a pending approval: its change runs now, once, as you, after the agent's token, issuer and scope are checked again. A change that went stale or changed is voided and never runs.")
             .WithErrors(ApprovalErrors.NotFound, ApprovalErrors.Decided, ApprovalErrors.Expired, ApprovalErrors.Stale, ApprovalErrors.InProgress,
-                ApprovalRunErrors.MigrationFailed, ApprovalRunErrors.ApplyInProgress, ProjectErrors.ProjectNotFound, AccessErrors.CsrfFailed);
+                ApprovalRunErrors.MigrationFailed, ApprovalRunErrors.ApplyInProgress, ApprovalRunErrors.BucketNotFound, ApprovalRunErrors.FunctionNotFound,
+                ProjectErrors.ProjectNotFound, AccessErrors.CsrfFailed);
 
         approvals.MapPost("/{approval_id}/reject", RejectAsync)
             .RequiresRole(ApiRole.Developer)
@@ -226,4 +227,16 @@ internal static class ApprovalRunErrors
     public static readonly ErrorDefinition ApplyInProgress = new("db.apply_in_progress", 409, "Another change holds the schema",
         "Another migration or a project delete holds the project's schema. The approval stays pending.",
         "Wait for the Retry-After seconds, then approve again.", "/docs/start/approvals/");
+
+    /// <summary>The Storage module's <c>storage.bucket_not_found</c>, as the contract names it: a bucket delete's target is gone (spec 0067).</summary>
+    public static readonly ErrorDefinition BucketNotFound = new("storage.bucket_not_found", 404, "Bucket not found",
+        "The project has no bucket with this name, or its rules let you do nothing with its files. A bucket with no rules is open only to server keys, project members and agents with admin.",
+        "List the project's buckets. A bucket name is lowercase letters, digits, _ and -.",
+        "/docs/storage/buckets-files/");
+
+    /// <summary>The Functions module's <c>function.not_found</c>, as the contract names it: a function delete's target is gone (spec 0067).</summary>
+    public static readonly ErrorDefinition FunctionNotFound = new("function.not_found", 404, "Function not found",
+        "The project has no function with this name, or, on a call, the function's invoke rule does not let this caller call it (spec 0062): the two answer alike.",
+        "List the project's functions. A function name is lowercase letters, digits and hyphens. To call a function, open its invoke rule or call with a server key holding functions.write.",
+        "/docs/functions/runtimes-and-builds/");
 }

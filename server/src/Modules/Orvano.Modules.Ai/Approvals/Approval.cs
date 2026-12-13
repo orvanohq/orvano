@@ -15,14 +15,6 @@ internal static class ApprovalStatuses
     public static IReadOnlyList<string> Stored { get; } = [Pending, Approved, Rejected, Voided];
 }
 
-/// <summary>The kinds of target an approval can hold; a new kind (feature 76) is added here and in the table's check.</summary>
-internal static class ApprovalKinds
-{
-    public const string Migration = "migration";
-
-    public static IReadOnlyList<string> All { get; } = [Migration];
-}
-
 /// <summary>
 /// An agent's request that a person approve a change (spec 0061). Created pending; one decision moves it to approved,
 /// rejected or voided, and nothing moves it again. A pending one past <see cref="ExpiresAt"/> reads as expired.

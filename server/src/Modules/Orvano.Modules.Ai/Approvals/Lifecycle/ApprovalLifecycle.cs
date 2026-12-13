@@ -22,7 +22,10 @@ namespace Orvano.Modules.Ai.Approvals.Lifecycle;
 /// <param name="ApprovalId">The approval a <c>migration.applied</c> ran for, or <see langword="null"/>.</param>
 /// <param name="DecidedBy">That event's actor, when it was a person.</param>
 /// <param name="DecidedAt">That event's time.</param>
-internal sealed record RecheckApprovals(ProjectId ProjectId, ApprovalId? ApprovalId, AccountId? DecidedBy, DateTimeOffset? DecidedAt);
+/// <param name="TargetKind">The approval kind of a deleted target (spec 0067, AC-13), or <see langword="null"/>; jobs queued before it read null.</param>
+/// <param name="TargetId">The deleted target's ID, with <paramref name="TargetKind"/>.</param>
+internal sealed record RecheckApprovals(ProjectId ProjectId, ApprovalId? ApprovalId, AccountId? DecidedBy, DateTimeOffset? DecidedAt,
+    string? TargetKind = null, Guid? TargetId = null);
 
 /// <summary>The JSON metadata of the approval jobs' payloads.</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
@@ -53,7 +56,7 @@ internal sealed class AiApprovalsConsumer(IJobQueue queue) : IEventConsumer
     public string Name => "ai_approvals";
 
     public IReadOnlyCollection<EventDefinition>? Types { get; } =
-        [MigrationApplied.Definition, MigrationDiscarded.Definition, AgentTokenRevoked.Definition];
+        [MigrationApplied.Definition, MigrationDiscarded.Definition, AgentTokenRevoked.Definition, BucketDeleted.Definition, FunctionDeleted.Definition];
 
     public async Task HandleAsync(IReadOnlyList<RecordedEvent> events, EventConsumerContext context, CancellationToken cancellationToken)
     {
@@ -68,16 +71,28 @@ internal sealed class AiApprovalsConsumer(IJobQueue queue) : IEventConsumer
             }
 
             ApprovalId? approvalId = null;
-            AccountId? decidedBy = null;
-            if (envelope.Type == MigrationApplied.Type
-                && envelope.Payload.Deserialize(OrvanoJsonContext.Default.MigrationApplied) is { ApprovalId: { } ran })
+            string? targetKind = null;
+            Guid? targetId = null;
+            switch (envelope.Type)
             {
-                approvalId = ran;
-                decidedBy = envelope.Actor is { Type: ActorType.Account, Id: { } person } && AccountId.TryParse(person, null, out var account) ? account : null;
+                case MigrationApplied.Type:
+                    approvalId = envelope.Payload.Deserialize(OrvanoJsonContext.Default.MigrationApplied)?.ApprovalId;
+                    break;
+                case BucketDeleted.Type when envelope.Payload.Deserialize(OrvanoJsonContext.Default.BucketDeleted) is { } bucket:
+                    // Spec 0067, AC-13: a target's own delete event settles every pending approval of it.
+                    (approvalId, targetKind, targetId) = (bucket.ApprovalId, ApprovalKinds.BucketDelete, bucket.BucketId.Value);
+                    break;
+                case FunctionDeleted.Type when envelope.Payload.Deserialize(OrvanoJsonContext.Default.FunctionDeleted) is { } function:
+                    (approvalId, targetKind, targetId) = (function.ApprovalId, ApprovalKinds.FunctionDelete, function.FunctionId.Value);
+                    break;
+                default:
+                    break;
             }
 
+            AccountId? decidedBy = approvalId is not null
+                && envelope.Actor is { Type: ActorType.Account, Id: { } person } && AccountId.TryParse(person, null, out var account) ? account : null;
             await queue.EnqueueAsync(context.Connection, context.Transaction, ApprovalJobs.Recheck,
-                new RecheckApprovals(projectId, approvalId, decidedBy, approvalId is null ? null : envelope.OccurredAt),
+                new RecheckApprovals(projectId, approvalId, decidedBy, approvalId is null ? null : envelope.OccurredAt, targetKind, targetId),
                 new EnqueueOptions { DedupeKey = $"ai.recheck_approvals:{envelope.Id}", OrganizationId = envelope.OrganizationId, ProjectId = projectId },
                 cancellationToken).ConfigureAwait(false);
         }
@@ -145,6 +160,14 @@ internal sealed partial class RecheckApprovalsJob(
                 continue;
             }
 
+            // Spec 0067, AC-13: the target was deleted by its own event; every other pending approval of it can never run.
+            if (payload.TargetKind is { } deletedKind && approval.Kind == deletedKind && approval.TargetId == payload.TargetId)
+            {
+                approval.Void(null, ApprovalVoidReasons.TargetMissing, now);
+                decisions.Add(approval);
+                continue;
+            }
+
             // The target first: one that already ran under this approval heals it, whatever the agent's cap says now.
             var check = await target.CheckAsync(approval.ProjectId, approval.TargetId, approval.Digest, approval.Id, cancellationToken).ConfigureAwait(false);
             if (check is { Ran: true, RanBy: { } ranBy })
@@ -177,11 +200,11 @@ internal sealed partial class RecheckApprovalsJob(
         {
             if (decision.Status == ApprovalStatuses.Voided)
             {
-                metrics.ApprovalVoided(decision.VoidReason!);
+                metrics.ApprovalVoided(decision.Kind, decision.VoidReason!);
             }
             else
             {
-                metrics.ApprovalDecided(decision.Status);
+                metrics.ApprovalDecided(decision.Kind, decision.Status);
             }
 
             LogRechecked(logger, decision.Id, decision.Status, decision.VoidReason ?? "none");

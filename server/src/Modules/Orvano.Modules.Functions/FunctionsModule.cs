@@ -64,6 +64,8 @@ public static class FunctionsModule
         // Spec 0062: the call path both surfaces share.
         services.AddSingleton<CallBudget>();
         services.AddScoped<FunctionCalls>();
+        services.AddScoped<Functions.FunctionDeletion>();
+        services.AddScoped<Contracts.IApprovalTarget, Functions.FunctionDeleteApprovalTarget>();
         services.AddHostedService<SourcePathCheck>();
         services.AddEvents(
             FunctionChanged.Created, FunctionChanged.Updated, FunctionDeleted.Definition,

@@ -16,11 +16,8 @@ using Orvano.Infrastructure.Api.Paging;
 using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
-using Orvano.Infrastructure.Jobs;
-using Orvano.Infrastructure.Scheduling;
-using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.Persistence;
-using Orvano.Modules.Functions.Triggers;
+using Orvano.Wire;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
@@ -147,6 +144,62 @@ internal static class FunctionEndpoints
             .WithName("function.delete")
             .WithSummary("Delete a function with every deployment, build, log and image it has. A running build stops.")
             .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, AccessErrors.CsrfFailed);
+
+        functions.MapPost("/{function}/request_delete", RequestDeleteAsync)
+            .RequiresRole(ApiRole.Developer)
+            .AllowsAgents(ApiScopes.FunctionsWrite)
+            .WithName("function.request_delete")
+            .WithSummary("As an agent, ask a person to delete a function with every deployment, build, trigger and run. Nothing is deleted until a member approves it in the console.")
+            .WithErrors(ProjectErrors.ProjectRequired, ProjectErrors.ProjectNotFound, FunctionsErrors.FunctionNotFound, PlatformErrors.AuthForbidden,
+                ApprovalErrors.LimitReached, AccessErrors.CsrfFailed)
+            .McpTool("delete_function", "Ask to delete a function", DeleteTool, destructive: true);
+    }
+
+    private const string DeleteTool = """
+        Ask a person to delete a function with every deployment, build, image, trigger and run record it has, for good. Nothing is deleted now: the answer is pending_approval (its id, status and expires_at), and a member approves or rejects it in the console within 24 hours. Inputs: function (its name) and reason (optional, at most 500 characters, shown to the person). The person sees whether it is live and its counts; if it goes live, changes its active deployment or gains or loses a trigger before they approve, the request is voided and you ask again. Poll list_pending_approvals to see the decision. Asking twice for the same function answers the same approval. Try it with dry_run: true.
+        """;
+
+    private static async Task<Results<Ok<DeleteRequestAnswer>, ProblemResult>> RequestDeleteAsync(
+        [FromRoute(Name = "function")] string name,
+        DeleteApprovalRequest request,
+        FunctionsDbContext db,
+        ITenantContext tenant,
+        IApprovalRequests approvals,
+        HttpContext http,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // Spec 0067, AC-10: the body first, for any caller, as the migration apply does.
+        var (reason, reasonError) = ApprovalText.Check(request.Reason, "reason");
+        if (reasonError is not null)
+        {
+            return PlatformErrors.ValidationFailed.Problem(new FieldError("body", "reason", "invalid", reasonError));
+        }
+
+        if (tenant.Actor.Type != ActorType.Agent)
+        {
+            return PlatformErrors.AuthForbidden.Problem("Only an agent asks for a delete. Delete it directly.");
+        }
+
+        var projectId = FunctionsSql.ProjectOf(tenant);
+        ApprovalRequest asked;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var (connection, raw) = FunctionsSql.Raw(db, transaction);
+            var function = await FunctionStore.FindAsync(connection, raw, projectId, name, cancellationToken).ConfigureAwait(false);
+            if (function is null)
+            {
+                return NotFound(name);
+            }
+
+            var counts = await FunctionDeletion.CountAsync(connection, raw, function.Id, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            asked = FunctionDeletion.RequestFor(function, counts, reason, ApprovalAgents.From(http, tenant), time.GetUtcNow());
+        }
+
+        var ticket = await approvals.RequestAsync(asked, cancellationToken).ConfigureAwait(false);
+        return TypedResults.Ok(new DeleteRequestAnswer(new PendingApprovalBody(ticket.Id, ticket.Status, ticket.ExpiresAt)));
     }
 
     public static ProblemResult NotFound(string name) =>
@@ -359,86 +412,25 @@ internal static class FunctionEndpoints
         [FromRoute(Name = "function")] string name,
         FunctionsDbContext db,
         ITenantContext tenant,
-        IOutboxWriter outbox,
-        IAuditWriter audit,
-        IJobQueue queue,
-        IDryRunContext dryRun,
-        SourceFiles sources,
-        BuildLogSignals signals,
-        IScheduler scheduler,
-        TimeProvider time,
+        FunctionDeletion deletion,
         CancellationToken cancellationToken)
     {
         var projectId = FunctionsSql.ProjectOf(tenant);
-        var now = time.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var (connection, raw) = FunctionsSql.Raw(db, transaction);
-        var function = await FunctionStore.FindAsync(connection, raw, projectId, name, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
-        if (function is null)
+        IReadOnlyList<BuildId> builds;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
-            return NotFound(name);
-        }
-
-        // The builds are locked before they go, so a job's batch either lands first or finds its build gone.
-        var builds = new List<(BuildId Id, bool Active)>();
-        await using (var read = FunctionsSql.Command("SELECT id, status FROM functions.builds WHERE function_id = $1 ORDER BY id FOR UPDATE", connection, raw,
-            FunctionsSql.Uuid(function.Id.Value)))
-        await using (var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
-        {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            var (connection, raw) = FunctionsSql.Raw(db, transaction);
+            var function = await FunctionStore.FindAsync(connection, raw, projectId, name, cancellationToken, "FOR UPDATE").ConfigureAwait(false);
+            if (function is null)
             {
-                builds.Add((BuildId.From(reader.GetGuid(0)), BuildStatus.IsActive(reader.GetString(1))));
+                return NotFound(name);
             }
+
+            builds = await deletion.DeleteAsync(connection, raw, function, null, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        long deployments;
-        await using (var count = FunctionsSql.Command("SELECT count(*) FROM functions.deployments WHERE function_id = $1", connection, raw,
-            FunctionsSql.Uuid(function.Id.Value)))
-        {
-            deployments = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
-        }
-
-        // Spec 0064, AC-9, AC-17: the triggers and their firings go by the cascade, their schedules here.
-        await TriggerSchedules.DeleteAsync(scheduler, connection, raw,
-            await TriggerStore.CronIdsAsync(connection, raw, projectId, function.Id, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-        await using (var delete = FunctionsSql.Command("DELETE FROM functions.functions WHERE id = $1", connection, raw, FunctionsSql.Uuid(function.Id.Value)))
-        {
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (builds.Count > 0)
-        {
-            await queue.EnqueueAsync(connection, raw, FunctionsJobs.DeleteImages, new DeleteImages(projectId, [.. builds.Select(b => b.Id)]),
-                new EnqueueOptions { OrganizationId = tenant.OrganizationId, ProjectId = projectId, RunAt = now + FunctionsJobs.ImageRemovalDelay },
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        var active = builds.Count(b => b.Active);
-        await outbox.WriteAsync(connection, raw, FunctionDeleted.Definition, tenant.OrganizationId, projectId, null,
-            new FunctionDeleted(function.Id, function.Name, function.Runtime, builds.Count, active, function.Limits.TimeoutMs, function.Limits.MemoryMb,
-                function.Limits.Concurrency, deployments), now, cancellationToken).ConfigureAwait(false);
-        await audit.WriteAsync(connection, raw, new AuditEntry(FunctionDeleted.Type, "function", function.Id.ToString(),
-            AuditDiff.Of([.. function.Fields(), ("builds_deleted", (long)builds.Count), ("builds_active", (long)active), ("deployments_deleted", deployments)], null),
-            tenant.OrganizationId, projectId, now),
-            cancellationToken).ConfigureAwait(false);
-        if (dryRun.Active)
-        {
-            foreach (var build in builds)
-            {
-                dryRun.RecordFile(sources.PathOf(projectId, build.Id), "delete");
-            }
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        if (!dryRun.Active)
-        {
-            foreach (var build in builds)
-            {
-                sources.Delete(projectId, build.Id);
-                signals.Pulse(build.Id);
-            }
-        }
-
+        deletion.AfterCommit(builds);
         return ApiResults.NoContent();
     }
 

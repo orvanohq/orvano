@@ -59,6 +59,8 @@ public static class StorageModule
         services.AddScoped<FileEndpoints.Changes>();
         services.AddSingleton<IBucketReadRules, Access.BucketReadRules>();
         services.AddScoped<IFileReferences, References.FileReferences>();
+        services.AddScoped<Buckets.BucketDeletion>();
+        services.AddScoped<IApprovalTarget, Buckets.BucketDeleteApprovalTarget>();
         services.AddEvents(
             BucketCreated.Definition, BucketUpdated.Definition, BucketDeleted.Definition,
             StoredFileCreated.Definition, StoredFileUpdated.Definition, StoredFileDeleted.Definition);
