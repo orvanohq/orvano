@@ -77,12 +77,12 @@ Deploy on push, through a GitHub App that belongs to this instance. Sites reuse 
 **From spec 0060:** a push uploads its build with `deploy=true`, so it deploys on success like `orvano functions deploy`.
 Spec [0066](../specs/0066-github-app-push-deploys/index.md)
 - [x] Design it (spec): `/architect github app & push deploys`
-- [ ] Build it: `/develop github app & push deploys`
-  - [ ] Tracer bullet: the GitHub module and schema, the Contracts interfaces, the Functions schema change, the GitHub stub, `GitHubClient` on the guard, manifest start and callback, link set, the signed webhook, `FunctionPushTarget` and `functions.deploy_push` with `SourcePackage`'s GitHub mode, one test from manifest to a deployed build (AC-1 to AC-3, AC-6 to AC-9, AC-11)
-  - [ ] Webhook and deploy job in full: every refusal, rate limits, stale and duplicate, path filters, order and races, failed builds by reason, retries, hostile archives, token revocation, metrics and tenant log entries (AC-6, AC-7, AC-9, AC-11, AC-18)
-  - [ ] App and links APIs in full: get, delete, installations, repositories, deliveries, the public URL check, link get and delete, deploy now, events and audit, cleanup and the trim (AC-4, AC-5, AC-8, AC-10, AC-12, AC-13, AC-17)
-  - [ ] Surfaces and close: marks, MCP tools, contract and SDKs, the CLI, the leak scan, the console section, docs and the smoke test (AC-14 to AC-16, AC-18 to AC-20)
-- [ ] Verify it: `/check verify github app & push deploys`
+- [x] Build it: `/develop github app & push deploys`
+  - [x] Tracer bullet: the GitHub module and schema, the Contracts interfaces, the Functions schema change, the GitHub stub, `GitHubClient` on the guard, manifest start and callback, link set, the signed webhook, `FunctionPushTarget` and `functions.deploy_push` with `SourcePackage`'s GitHub mode, one test from manifest to a deployed build (AC-1 to AC-3, AC-6 to AC-9, AC-11)
+  - [x] Webhook and deploy job in full: every refusal, rate limits, stale and duplicate, path filters, order and races, failed builds by reason, retries, hostile archives, token revocation, metrics and tenant log entries (AC-6, AC-7, AC-9, AC-11, AC-18)
+  - [x] App and links APIs in full: get, delete, installations, repositories, deliveries, the public URL check, link get and delete, deploy now, events and audit, cleanup and the trim (AC-4, AC-5, AC-8, AC-10, AC-12, AC-13, AC-17)
+  - [x] Surfaces and close: marks, MCP tools, contract and SDKs, the CLI, the leak scan, the console section, docs and the smoke test (AC-14 to AC-16, AC-18 to AC-20)
+- [x] Verify it: `/check verify github app & push deploys`
 - [ ] Test it: `/test github app & push deploys` (Beta: the App's private key, webhook secret and client secret sealed; the webhook signature and replay checks; installation tokens narrowed to one repository; every GitHub call through the outbound guard; no secret in a log, event, audit row, URL or build)
 
 ### 61. Functions console · needs a decision
