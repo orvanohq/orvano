@@ -3,6 +3,8 @@
 **Date**: 2026-12-11
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): `email_template.test` admits agents with `email.write`: the email goes to the issuer's account address, the answer is `TemplateTestBody` with `to` null for an agent (and the address redacted from an SMTP refusal), at most `Email:Templates:AgentTestsPerHour` an hour.
+
 ## Summary
 
 This spec finishes the app email of spec 0054. A project can keep reusable email templates, each with its own `{{variables}}`, preview them live in the console and send a test to yourself. A send can use a template (or inline content) with values for those variables, and can go out now or at a time up to 30 days ahead, until which it can be canceled. Because a scheduled send acts later for whoever made it, it goes out only if, at its time, the key that made it is not revoked and the member who made it may still send. The console gains Templates and Log tabs and a richer Send tab, and a backend can read how each recipient of a send fared. For building, this means one new table and six new `email.sends` columns, one new ID, a small read only seam to Projects, 14 new operations and changes to five, and the console pages.

@@ -63,7 +63,7 @@ Platform internals stay out too: Orvano's own jobs, database work and other proj
 
 ## Who may read it
 
-Every member of the organization may search a project's logs: **viewers**, developers and admins, with their console session. API keys, agents and end users are refused (`403` `auth.forbidden`). Searching the logs writes nothing, not even an entry of its own.
+Every member of the organization may search a project's logs: **viewers**, developers and admins, with their console session. An [agent token](/docs/start/agent-tokens/) holding the `logs.read` scope may read them too, through the API or the MCP tools `get_logs` and `explain_error`; an agent's issuer only needs to be a viewer. API keys and end users are refused (`logs.read` opens nothing for a key today). Searching the logs writes nothing, not even an entry of its own.
 
 ## Search
 
@@ -100,6 +100,12 @@ Cookie: __Host-orvano_session=…
 This sample walks every page of a search from the console's own address, and waits when the server asks it to:
 
 <Sample file="typescript/search-logs.ts" />
+
+## Explain one request
+
+`GET /v1/logs/requests/{request_id}` explains one call by the request ID its problem answered (`req_…`). It answers a one sentence `summary`, the logged `request` (method, route, operation, status, duration, error code, who called), the error catalog's entry for its code in `error` (title, description, hint and docs link, or `null` when it did not fail), and the log lines of any function the call ran, oldest first, at most 100. The call's own `detail` is never logged, so the hint is the code's general one.
+
+A request reaches the logs a second or two after it ends. Until then, and for a request ID of another project, the answer is `404` `logs.request_not_found`: wait a few seconds and ask again. Through MCP, an agent does the same with `explain_error`; see [MCP](/docs/start/mcp/#try-it-from-code).
 
 ## Search limits
 

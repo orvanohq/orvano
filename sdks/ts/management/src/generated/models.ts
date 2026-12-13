@@ -192,6 +192,7 @@ export type ApproveAgentAuthorizationRequest = {
     | "email.write"
     | "functions.read"
     | "functions.write"
+    | "logs.read"
     | "realtime.read"
     | "realtime.write"
     | "sites.read"
@@ -383,6 +384,7 @@ export type CreateAgentTokenRequest = {
     | "email.write"
     | "functions.read"
     | "functions.write"
+    | "logs.read"
     | "realtime.read"
     | "realtime.write"
     | "sites.read"
@@ -409,6 +411,7 @@ export type CreateApiKeyRequest = {
     | "email.write"
     | "functions.read"
     | "functions.write"
+    | "logs.read"
     | "realtime.read"
     | "realtime.write"
     | "sites.read"
@@ -541,6 +544,14 @@ export type DecideApprovalRequest = {
   note?: string | null;
 };
 
+export type DeleteApprovalRequest = {
+  reason?: string | null;
+};
+
+export type DeleteRequestAnswer = {
+  pending_approval: PendingApproval;
+};
+
 export type DeployFile = {
   path: string | null;
   content: string | null;
@@ -662,6 +673,27 @@ export type EmailTopicId = `tpc_${string}`;
 export type EmailVariables = Record<string, unknown>;
 
 export type EventId = `evt_${string}`;
+
+export type ExplainedError = {
+  code: string;
+  status: number;
+  title: string;
+  description: string;
+  hint: string;
+  docs_url: string;
+};
+
+export type ExplainedRequest = {
+  at: string;
+  method: string | null;
+  route: string | null;
+  operation: string | null;
+  status: number | null;
+  duration_ms: number | null;
+  error_code: string | null;
+  actor_type: string | null;
+  actor_id: string | null;
+};
 
 export type FileId = `fil_${string}`;
 
@@ -1230,6 +1262,15 @@ export type ReplaceFileForm = {
   file: Blob;
 };
 
+export type RequestExplanation = {
+  request_id: string;
+  summary: string;
+  request: ExplainedRequest | null;
+  error: ExplainedError | null;
+  functions: LogEntry[];
+  functions_truncated: boolean;
+};
+
 export type RequestId = `req_${string}`;
 
 export type ResumableUpload = {
@@ -1462,6 +1503,11 @@ export type TableRulesChange = {
 export type TableStats = {
   name: string;
   row_estimate: number;
+};
+
+export type TemplateTest = {
+  to: string | null;
+  sent_at: string | null;
 };
 
 export type TemplateVariable = {

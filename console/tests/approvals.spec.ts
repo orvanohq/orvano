@@ -252,6 +252,54 @@ test.describe("approvals page (spec 0061, AC-18)", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   });
 
+  test("a delete kind shows its preview as plain lines and approves like a migration (spec 0067)", async ({
+    page,
+    api,
+  }) => {
+    const bucket = approval({
+      id: "apr_01jf8k2m4q0000000000000005",
+      kind: "bucket_delete",
+      target_id: "bkt_01jf8k2m4q0000000000000001",
+      title: "Delete bucket photos",
+      reason: "Old test data.",
+      preview: {
+        lines: [
+          "Delete bucket photos (bkt_01jf8k2m4q0000000000000001)",
+          "Its 2 files (3 kB) are removed for good.",
+        ],
+        destructive: true,
+        changes_rules: false,
+        affects: ["bucket photos"],
+        warnings: ["Links to its files stop working."],
+      },
+    });
+    answerLists(api, [bucket]);
+    api.set(
+      `POST /v1/approvals/${bucket.id}/approve`,
+      ok({ ...bucket, status: "approved" }),
+    );
+    await page.goto(approvalsPath);
+    await hydrated(page);
+
+    const shown = card(page, bucket.title);
+    const runs = shown.getByRole("list", { name: "What it runs" });
+    await expect(runs.getByRole("listitem")).toHaveText(bucket.preview.lines);
+    await expect(shown.locator("pre")).toHaveCount(0);
+    await axe(page);
+
+    answerLists(api, []);
+    await shown.getByRole("button", { name: "Approve change" }).click();
+    const dialog = page.getByRole("dialog", { name: "Apply this change now?" });
+    await expect(dialog).toContainText("bucket photos");
+    await dialog.getByRole("button", { name: "Approve and apply" }).click();
+    await expect
+      .poll(() => api.sent(`POST /v1/approvals/${bucket.id}/approve`).length)
+      .toBe(1);
+    await expect(
+      page.getByRole("status").filter({ hasText: "Approved." }),
+    ).toHaveText(`Approved. ${bucket.title} ran.`);
+  });
+
   test("reject sends the note the person writes, and checks it first", async ({
     page,
     api,

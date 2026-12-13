@@ -141,7 +141,7 @@ public sealed class ApprovalUnitTests
     [Fact]
     public void Every_void_reason_is_a_distinct_snake_case_word()
     {
-        Assert.Equal(11, ApprovalVoidReasons.All.Count);
+        Assert.Equal(13, ApprovalVoidReasons.All.Count);
         Assert.Equal(ApprovalVoidReasons.All.Count, ApprovalVoidReasons.All.Distinct(StringComparer.Ordinal).Count());
         Assert.All(ApprovalVoidReasons.All, reason => Assert.Matches("^[a-z]+(_[a-z]+)*$", reason));
     }

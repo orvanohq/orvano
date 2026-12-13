@@ -23,7 +23,7 @@ Content-Type: application/json
 { "url": "https://api.example.com/orvano", "events": ["db.posts.*", "user.created"], "description": "Posts and sign ups" }
 ```
 
-The answer is `201` with the webhook and its `secret` (`whsec_` and 32 random bytes in base64). No later read shows it again. `GET /v1/webhooks` lists them, `PATCH /v1/webhooks/{webhook_id}` changes the URL, events, description or `enabled`, and `DELETE` removes one with its messages. A project holds at most 20 webhooks by default.
+The answer is `201` with the webhook and its `secret` (`whsec_` and 32 random bytes in base64). No later read shows it again. An agent token never sees it: its create (also the MCP tool `create_webhook`) answers `secret: null`, deliveries are signed as usual, and a person rotates the secret to read one. An agent cannot rotate a secret. `GET /v1/webhooks` lists them, `PATCH /v1/webhooks/{webhook_id}` changes the URL, events, description or `enabled`, and `DELETE` removes one with its messages. A project holds at most 20 webhooks by default.
 
 From the CLI, `orvano webhooks list` shows them with each one's last delivery, `orvano webhooks messages <webhook_id>` lists an endpoint's newest messages (`--status failed` to filter), `orvano webhooks replay <webhook_id> <message_id>` sends one again and `orvano webhooks test <webhook_id>` sends a test event.
 

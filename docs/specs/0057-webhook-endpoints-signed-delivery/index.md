@@ -3,6 +3,8 @@
 **Date**: 2026-12-11
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): AC-18 changes: an agent's `webhook.create` answers `secret: null` (deliveries are still signed), `webhook.rotate_secret` has no agent mark, and `create_webhook` is an MCP tool beside `list_webhooks`.
+
 ## Summary
 
 A project can now register webhook endpoints: an HTTPS URL plus a list of event patterns such as `db.posts.*`. When an event of that project matches, Orvano stores one message for that endpoint (its ID is the `webhook-id` a receiver uses as an idempotency key) and a background job posts it, signed with HMAC SHA256 in the Standard Webhooks format. Every outbound request goes through one guard that resolves the host itself, refuses any private, loopback, link local or metadata address in any encoding, connects only to the address it checked, and never follows a redirect. The body is the same event object realtime sends a server key, never a second shape, and only the project's own events reach its endpoints. Endpoints, their patterns and secret rotation are managed from the API (members, agents with care, MCP), the CLI list and a new console page; retries, the delivery log, replay, test sends and auto disable are feature 63, which extends the message row this spec creates.

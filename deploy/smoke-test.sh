@@ -488,6 +488,29 @@ mcp_token="$(jq -r .token "$WORK/api.body")"
   && "$(jq -r '.result.isError' "$WORK/mcp.json")" == false \
   && "$(jq -r '.result.structuredContent.project.id' "$WORK/mcp.json")" == "$project_id" ]] \
   || fail "the MCP get_project_overview call did not answer the project: $(cat "$WORK/api.body")"
+
+# Spec 0067, AC-3: a logs.read agent's failed tool call is explained by explain_error through Caddy. A request reaches
+# the logs a second or two after it ends, so poll for up to 10 seconds.
+[[ "$(api POST /v1/agent_tokens "${session_headers[@]}" -H "Orvano-Project: $project_id" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke logs","scopes":["database.read","logs.read"],"expires_in_seconds":3600}')" == 201 ]] \
+  || fail "the logs agent token create did not answer 201: $(cat "$WORK/api.body")"
+mcp_token="$(jq -r .token "$WORK/api.body")"
+[[ "$(mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"query_rows","arguments":{"table":"no_such_table"}}}')" == 200 \
+  && "$(jq -r '.result.isError' "$WORK/mcp.json")" == true ]] \
+  || fail "the MCP query_rows call on a missing table was not refused: $(cat "$WORK/api.body")"
+failed_request="$(jq -r '.result.content[0].text' "$WORK/mcp.json" | sed -n 's/^Request ID: \(req_[0-9a-z]*\)$/\1/p')"
+[[ -n "$failed_request" ]] || fail "the refused MCP call named no request ID: $(cat "$WORK/mcp.json")"
+explained=""
+for _ in $(seq 1 10); do
+  if [[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"explain_error\",\"arguments\":{\"request_id\":\"$failed_request\"}}}")" == 200 \
+    && "$(jq -r '.result.isError' "$WORK/mcp.json")" == false ]]; then
+    explained="$(jq -r '.result.structuredContent.error.code' "$WORK/mcp.json")"
+    break
+  fi
+  sleep 1
+done
+[[ "$explained" == db.table_not_found ]] || fail "explain_error did not explain the failed call within 10 seconds: $(cat "$WORK/mcp.json")"
+pass "a logs.read agent's failed MCP call -> explain_error answers db.table_not_found"
 [[ "$(api POST /mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{}')" == 401 \
   && "$(jq -r .code "$WORK/api.body")" == mcp.agent_token_required ]] \
   || fail "/mcp without a token was not refused as mcp.agent_token_required: $(cat "$WORK/api.body")"

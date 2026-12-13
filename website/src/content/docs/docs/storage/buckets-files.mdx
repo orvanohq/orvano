@@ -15,7 +15,7 @@ What Orvano knows about a file (its name, size, type, SHA-256 fingerprint, owner
 
 - A **server API key** with `storage.read` (list, get, download) and `storage.write` (upload, update, replace, delete).
 - A **member** in the console: viewers read, developers change. Only developers and admins manage buckets.
-- An **agent token** with the same storage scopes. An agent can create and change buckets, but never delete one, and without the `admin` scope it may not set a bucket's rules or `public`.
+- An **agent token** with the same storage scopes. An agent can create and change buckets, and without the `admin` scope it may not set a bucket's rules or `public`. It never deletes a bucket itself: `POST /v1/storage/buckets/{bucket}/request_delete` (the MCP tool `delete_bucket`) asks a person on the [Approvals](/docs/start/approvals/) page.
 - Your app's **users and guests**, as far as the bucket's rules allow. A new bucket's rules are empty, so it is closed to them (`404` `storage.bucket_not_found`) until you open it. See [File permissions and links](/docs/storage/permissions/) for the rules, the owner rule, public buckets and signed links.
 
 ## Buckets

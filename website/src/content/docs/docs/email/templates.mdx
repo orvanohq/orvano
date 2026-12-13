@@ -56,3 +56,5 @@ Inline content follows the same rules: a `subject`, `text` or `html` you write i
 ## Test a template
 
 `POST /v1/email/templates/{key}/test` (the console's **Send test to me**) sends the saved template at once to your own console address, through the project's SMTP settings. A variable with no value shows as `[name]`, and the topic variables get a sample topic and a sample link. Nothing is recorded in the log.
+
+An [agent token](/docs/start/agent-tokens/) with `email.write` may send a test too (the MCP tool `send_test_email`): it goes to the email of the person who issued the token, and the answer's `to` is `null`, so the agent never learns that address. An agent sends at most 10 tests an hour (`Email:Templates:AgentTestsPerHour`); the next one answers `429` with `Retry-After`. With `email.read` an agent lists templates (`list_email_templates`), and with `email.write` creates them (`create_email_template`).

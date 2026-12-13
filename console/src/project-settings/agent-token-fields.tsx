@@ -87,7 +87,10 @@ export function AgentScopeFieldset({
             <span className="text-small text-ink">{group.service}</span>
             {(["read", "write"] as const).map((kind) => {
               // Every service scope is an agent scope too.
-              const scope = group[kind] as AgentScope;
+              const scope = group[kind] as AgentScope | undefined;
+              if (!scope) {
+                return <span key={kind} aria-hidden="true" />;
+              }
               const box = `${id}-${scope}`;
               return (
                 <span key={scope} className="flex items-center gap-2">

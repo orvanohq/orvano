@@ -9,6 +9,7 @@ import { hasRole, useRole } from "@/auth/roles";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { databaseKey } from "@/database/schema";
+import { bucketsKey } from "@/storage/buckets";
 import {
   ActionAlert,
   problemOf,
@@ -46,18 +47,22 @@ export function ApprovalsPage() {
   >({});
   const [announcement, setAnnouncement] = useState("");
 
-  const refresh = async (approved: boolean) => {
+  // An approve ran the change: read again what it changed (spec 0067: a bucket delete refreshes the buckets).
+  const changedBy = (kind: string) =>
+    kind === "bucket_delete" ? bucketsKey(project) : databaseKey(project);
+
+  const refresh = async (approvedKind: string | null) => {
     await Promise.all([
       client.invalidateQueries({ queryKey: approvalsKey(project) }),
       client.invalidateQueries({ queryKey: approvalsCountKey(project) }),
-      ...(approved
-        ? [client.invalidateQueries({ queryKey: databaseKey(project) })]
-        : []),
+      ...(approvedKind === null || approvedKind === "function_delete"
+        ? []
+        : [client.invalidateQueries({ queryKey: changedBy(approvedKind) })]),
     ]);
   };
 
   const decide = async (
-    approval: { id: string; title: string },
+    approval: { id: string; title: string; kind: string },
     run: () => Promise<unknown>,
     done: string,
     approving: boolean,
@@ -71,7 +76,7 @@ export function ApprovalsPage() {
     try {
       await run();
       setAnnouncement(done);
-      await refresh(approving);
+      await refresh(approving ? approval.kind : null);
     } catch (error) {
       setProblems((current) => ({
         ...current,
@@ -79,7 +84,7 @@ export function ApprovalsPage() {
       }));
       // A 409 means the approval moved on (decided, voided, expired or busy): read the lists again.
       if (error instanceof OrvanoApiError && error.status === 409) {
-        await refresh(false);
+        await refresh(null);
       }
     }
   };

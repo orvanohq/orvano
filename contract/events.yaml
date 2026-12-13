@@ -645,6 +645,8 @@ events:
           type: "string"
         file_count:
           type: "integer"
+        approval_id:
+          default: null
       required:
         - "bucket_id"
         - "name"
@@ -1056,6 +1058,8 @@ events:
           type: "integer"
         deployments_deleted:
           type: "integer"
+        approval_id:
+          default: null
       required:
         - "function_id"
         - "name"

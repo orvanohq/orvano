@@ -289,6 +289,9 @@ export function ApiKeyDialog({
                             </span>
                             {(["read", "write"] as const).map((kind) => {
                               const scope = group[kind];
+                              if (!scope) {
+                                return <span key={kind} aria-hidden="true" />;
+                              }
                               const box = `${id}-${scope}`;
                               return (
                                 <span

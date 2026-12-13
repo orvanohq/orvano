@@ -131,7 +131,7 @@ function Missing({ back, children }: { back: ReactNode; children: ReactNode }) {
 }
 
 type TestResult =
-  | { kind: "sent"; to: string }
+  | { kind: "sent"; to: string | null }
   | { kind: "failed"; title: string; detail: string; hint: ReactNode };
 
 const serverFields = {
@@ -467,7 +467,7 @@ function Editor({
               </div>
               <p role="status" className="text-small text-ink empty:sr-only">
                 {result?.kind === "sent"
-                  ? `Sent. The mail server accepted the test email to ${result.to}.`
+                  ? `Sent. The mail server accepted the test email${result.to ? ` to ${result.to}` : ""}.`
                   : ""}
               </p>
               <div role="alert" className="empty:sr-only">

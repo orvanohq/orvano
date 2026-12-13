@@ -16,7 +16,14 @@ An agent's migration apply waits for approval when the plan:
 - **drops data**: it drops a table or a column (its `confirm` list is not empty), for every agent token, `admin` or not;
 - **changes permission rules** (`set_rules`) and the token has no `admin` scope, so an agent under your rules can never open a table to itself.
 
-Everything else an agent applies runs at once, as before. A person's own apply never waits. Other changes an agent may not make alone (room rules, bucket rules, webhooks, email) are still refused with `403` `agent.approval_required`: a person makes those directly.
+Everything else an agent applies runs at once, as before. A person's own apply never waits.
+
+An agent also never deletes a bucket or a function itself. It asks instead, with `POST /v1/storage/buckets/{bucket}/request_delete` or `POST /v1/functions/{function}/request_delete` (the MCP tools `delete_bucket` and `delete_function`), and the delete waits here like a migration:
+
+- **Delete bucket**: the bucket, all its files and their bytes. The card says how many files and how much space, whether the bucket is public, and that links to its files stop working.
+- **Delete function**: the function with its deployments, builds, triggers and run history. The card says when it is live, so calls to it start answering `404`, and when its triggers stop firing.
+
+These requests end after 24 hours. Only an agent asks; a person deletes directly with `DELETE`. Other changes an agent may not make alone (room rules, bucket rules, sign in methods without `admin`, a secret, deployment or build delete) are refused with `403`: a person makes those directly.
 
 ## What the agent sees
 
@@ -62,8 +69,9 @@ You can also decide through the management API: `POST /v1/approvals/{approval_id
 
 - **It runs as you.** The migration's `applied_by` and its audit row name you, not the agent. The agent's request and your decision each have their own audit row.
 - **It runs once.** Two people approving at the same moment get one `200` and one `409`; the plan is applied once.
-- **It runs exactly what you read.** Orvano keeps a fingerprint of the plan. If the plan was discarded, applied by someone else, expired, planned on an older schema, or changed in any way, nothing runs: the approve answers `409` `approval.stale` and the request becomes **voided**, naming why.
-- **The agent must still be allowed.** At approve time the token must still be live, still hold `database.write`, and the person who issued it must still be a developer or admin here. Otherwise the request is voided too. A card whose token has ended says so and offers only Reject.
+- **It runs exactly what you read.** For a delete, Orvano keeps a fingerprint of the bucket's files, or of the function's live deployment and triggers. If they changed since the agent asked, nothing is deleted: the approve answers `409` `approval.stale` and the request is voided `target_changed`. If someone already deleted it, the approve answers `404` and Orvano voids the request `target_missing` a moment later.
+- **It runs exactly what you read.** For a migration, Orvano keeps a fingerprint of the plan. If the plan was discarded, applied by someone else, expired, planned on an older schema, or changed in any way, nothing runs: the approve answers `409` `approval.stale` and the request becomes **voided**, naming why.
+- **The agent must still be allowed.** At approve time the token must still be live, still hold the scope it asked with (`database.write`, `storage.write` or `functions.write`), and the person who issued it must still be a developer or admin here. Otherwise the request is voided too. A card whose token has ended says so and offers only Reject.
 
 A request ends at the earlier of the plan's expiry and the token's. Orvano also voids requests on its own when their plan is discarded or applied, or their token is revoked, so the page stays honest. If a statement fails while running (`db.migration_failed`), nothing changes and the request stays pending, so you can fix the data and approve again.
 

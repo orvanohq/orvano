@@ -3,6 +3,8 @@
 **Date**: 2026-12-12
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): the follow up for feature 76 is decided: deployment, build and secret deletes stay with people (no approval kind), and `set_secret` runs directly for an agent with `functions.write`.
+
 ## Summary
 
 This spec turns a finished build into something a function runs. A deployment is a record that says "this succeeded build is code this function may run"; each function has at most one active deployment, every deployment is kept with its image, and switching the active one (a rollback) is a single row change that the next call follows at once. Project secrets (named values such as `STRIPE_KEY`) are stored sealed with the project's data key (spec 0009) and given to the function as environment variables at every call, so a changed secret reaches the next call and a rollback never brings an old secret back. Each function carries its own timeout (15 seconds by default, up to 5 minutes), memory and concurrency, which the executor from spec 0053 enforces. Calling a function from outside stays with feature 57: this feature builds the internal invoker that 57 will route to, and proves it against the real executor.

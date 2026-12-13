@@ -80,10 +80,13 @@ public sealed class McpUnitTests
     public void The_committed_contract_gives_the_pinned_tools_with_closed_inlined_input_schemas()
     {
         var tools = McpTools.FromContract(Committed());
-        Assert.Equal(["activate_function_deployment", "apply_migration", "create_bucket", "create_function", "create_function_trigger", "create_room_rule", "delete_function_trigger", "delete_room_rule", "deploy_function", "describe_schema",
-            "generate_types", "get_function_build_logs", "get_function_logs", "get_project_overview", "get_realtime_stats", "insert_rows", "invoke_function", "list_buckets",
-            "list_files", "list_function_builds", "list_function_deployments", "list_function_runs", "list_function_runtimes", "list_function_triggers", "list_functions", "list_pending_approvals", "list_room_rules", "list_secrets", "list_webhook_messages", "list_webhooks", "plan_migration",
-            "query_rows", "replay_webhook_message", "send_test_webhook", "set_secret", "set_table_permissions", "update_function_trigger", "update_room_rule"],
+        Assert.Equal(["activate_function_deployment", "apply_migration", "configure_auth", "create_bucket", "create_email_template", "create_function", "create_function_trigger", "create_room_rule",
+            "create_test_user", "create_webhook", "delete_bucket", "delete_function", "delete_function_trigger", "delete_room_rule", "deploy_function", "describe_schema",
+            "explain_error", "generate_types", "get_auth_config", "get_function_build_logs", "get_function_logs", "get_logs", "get_project_overview", "get_realtime_stats",
+            "insert_rows", "invoke_function", "list_buckets", "list_email_templates", "list_files", "list_function_builds", "list_function_deployments", "list_function_runs",
+            "list_function_runtimes", "list_function_triggers", "list_functions", "list_pending_approvals", "list_room_rules", "list_secrets", "list_users", "list_webhook_messages",
+            "list_webhooks", "plan_migration", "query_rows", "replay_webhook_message", "send_test_email", "send_test_webhook", "set_secret", "set_table_permissions",
+            "update_function_trigger", "update_room_rule"],
             tools.Select(t => t.Name));
         foreach (var tool in tools)
         {

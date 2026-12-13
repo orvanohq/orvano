@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport } from "orvano";
 
-import type { FunctionId, LogEntry, ProjectId, RequestId } from "../models.ts";
+import type { FunctionId, LogEntry, ProjectId, RequestExplanation, RequestId } from "../models.ts";
 
 /** Query parameters of `log.list`. */
 export type LogListParams = {
@@ -45,7 +45,7 @@ export class LogService {
    * Search the project's log stream: its requests, its functions' output and run ends, newest first, within a bounded time range.
    *
    * Needs the role viewer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `logs.busy`, `logs.range_too_wide`, `logs.search_too_broad`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `logs.busy`, `logs.range_too_wide`, `logs.search_too_broad`, `project.mismatch`.
    */
   list(
     params: LogListParams = {},
@@ -85,5 +85,31 @@ export class LogService {
     options: CallOptions & { project: ProjectId },
   ): AsyncIterable<LogEntry> {
     return walkPages((cursor) => this.list({ ...params, cursor }, options));
+  }
+
+  /**
+   * Explain one request of the project: its logged call, the error catalog's entry for its code and its function lines.
+   *
+   * Needs the role viewer.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `logs.busy`, `logs.request_not_found`, `logs.search_too_broad`, `project.mismatch`.
+   */
+  explain(
+    requestId: RequestId,
+    options: CallOptions & { project: ProjectId },
+  ): Promise<RequestExplanation> {
+    return this.#transport.request<RequestExplanation>(
+      {
+        operation: "log.explain",
+        method: "GET",
+        path: `/v1/logs/requests/${encodeURIComponent(requestId)}`,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
   }
 }

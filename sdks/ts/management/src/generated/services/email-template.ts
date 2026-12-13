@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { CreateTemplateRequest, DryRunResult, EmailTemplate, EmailTemplateSummary, ProjectId, TestEmail, TestTemplateRequest, UpdateTemplateRequest } from "../models.ts";
+import type { CreateTemplateRequest, DryRunResult, EmailTemplate, EmailTemplateSummary, ProjectId, TemplateTest, TestTemplateRequest, UpdateTemplateRequest } from "../models.ts";
 
 /** Query parameters of `email_template.list`. */
 export type EmailTemplateListParams = {
@@ -174,17 +174,17 @@ export class EmailTemplateService {
   }
 
   /**
-   * Send the saved template, with sample values, to your own account email.
+   * Send the saved template, with sample values, to your own account email (an agent's goes to the person who issued it).
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `email.template_not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `email.template_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   test(
     key: string,
     body: TestTemplateRequest = {},
     options: WriteOptions & { project: ProjectId },
-  ): Promise<TestEmail> {
-    return this.#transport.request<TestEmail>(
+  ): Promise<TemplateTest> {
+    return this.#transport.request<TemplateTest>(
       {
         operation: "email_template.test",
         method: "POST",
@@ -292,17 +292,17 @@ export class EmailTemplateDryRun {
   }
 
   /**
-   * Send the saved template, with sample values, to your own account email.
+   * Send the saved template, with sample values, to your own account email (an agent's goes to the person who issued it).
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `email.template_not_found`, `project.not_found`, `project.required`.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `email.send_failed`, `email.smtp_not_configured`, `email.template_not_found`, `project.mismatch`, `project.not_found`, `project.required`.
    */
   test(
     key: string,
     body: TestTemplateRequest = {},
     options: CallOptions & { project: ProjectId },
-  ): Promise<DryRunResult<TestEmail>> {
-    return this.#transport.request<DryRunResult<TestEmail>>(
+  ): Promise<DryRunResult<TemplateTest>> {
+    return this.#transport.request<DryRunResult<TemplateTest>>(
       {
         operation: "email_template.test",
         method: "POST",

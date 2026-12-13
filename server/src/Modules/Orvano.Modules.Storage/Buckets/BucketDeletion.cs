@@ -80,5 +80,5 @@ internal sealed class BucketDeletion(ITenantContext tenant, IOutboxWriter outbox
 
     /// <summary>The bucket by ID in the open transaction's project, locked for update, or <see langword="null"/>.</summary>
     public static Task<BucketRecord?> FindByIdAsync(StorageDbContext db, BucketId id, CancellationToken cancellationToken) =>
-        db.Buckets.FromSql($"SELECT * FROM storage.buckets WHERE id = {id.Value} FOR UPDATE").AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        db.Buckets.FromSql($"SELECT * FROM storage.buckets WHERE id = {id.Value} FOR UPDATE").AsNoTracking().SingleOrDefaultAsync(cancellationToken);
 }

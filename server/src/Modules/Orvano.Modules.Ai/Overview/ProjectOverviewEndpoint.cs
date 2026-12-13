@@ -133,6 +133,7 @@ internal static class OverviewHints
     public const string Guest = "You read and write rows under each table's permission rules, as a guest. A table with no rules is closed to you; a person applies rule changes, or plan them with set_table_permissions.";
     public const string DryRunOnly = "This token is dry run only: pass dry_run: true to every tool that changes something.";
     public const string CannotWrite = "This token cannot change tables or rows.";
+    public const string ExplainErrors = "When a call fails, call explain_error with its request ID.";
 
     public static IReadOnlyList<string> For(OverviewDatabase? database, AgentCaller? agent, IReadOnlyList<string>? scopes)
     {
@@ -160,6 +161,11 @@ internal static class OverviewHints
         if (agent is not null && scopes?.Contains(ApiScopes.DatabaseWrite) != true)
         {
             steps.Add(CannotWrite);
+        }
+
+        if (agent is not null && scopes?.Contains(ApiScopes.LogsRead) == true)
+        {
+            steps.Add(ExplainErrors);
         }
 
         return steps;
