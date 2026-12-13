@@ -12,6 +12,7 @@ namespace Orvano.Infrastructure.Database;
 /// <param name="ReadOnlyTables">Tables the app login may only select from (spec 0008).</param>
 /// <param name="Functions">Functions of the schema, by name, the app login may run (spec 0008).</param>
 /// <param name="AppendOnlyTables">Tables the app login may insert into and read, never change (spec 0014).</param>
+/// <param name="DeleteTables">Tables the app login may read, insert into and delete from, never update (spec 0065).</param>
 internal sealed record DatabaseSchemaRegistration(
     string Schema,
     Type ContextType,
@@ -20,7 +21,8 @@ internal sealed record DatabaseSchemaRegistration(
     Func<IServiceProvider, CancellationToken, Task>? StartupTask,
     IReadOnlyList<string> ReadOnlyTables,
     IReadOnlyList<string> Functions,
-    IReadOnlyList<string> AppendOnlyTables);
+    IReadOnlyList<string> AppendOnlyTables,
+    IReadOnlyList<string> DeleteTables);
 
 /// <summary>Every registered schema, in registration order. <c>core</c> is always first.</summary>
 internal sealed class DatabaseSchemaRegistry

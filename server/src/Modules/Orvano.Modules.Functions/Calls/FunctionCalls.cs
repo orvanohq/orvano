@@ -4,6 +4,7 @@ using System.Net;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Orvano.Contracts;
 using Orvano.Infrastructure.Secrets;
 using Orvano.Modules.Functions.CallKeys;
 using Orvano.Modules.Functions.Functions;
@@ -48,6 +49,7 @@ internal sealed partial class FunctionCalls(
     IOptions<FunctionsOptions> options,
     FunctionsMetrics metrics,
     TimeProvider time,
+    ITenantLog tenantLog,
     ILogger<FunctionCalls> logger)
 {
     /// <summary>The <c>404</c> every closed, missing or unknown project function answers alike (AC-3).</summary>
@@ -217,9 +219,13 @@ internal sealed partial class FunctionCalls(
         try
         {
             // CancellationToken.None: a caller who went away still leaves the run (AC-11).
-            await RunStore.InsertAsync(database, new RunToRecord(runId, call.ProjectId, target.FunctionId, target.DeploymentId, call.Caller.ParentRunId,
+            var run = new RunToRecord(runId, call.ProjectId, target.FunctionId, target.DeploymentId, call.Caller.ParentRunId,
                 call.Trigger, call.TriggerId, call.Caller.Type, call.Caller.Id, method, call.Caller.Depth, requestId, outcome, status, Math.Max(0, durationMs), coldStart,
-                startedAt, logs, dropped, complete), CancellationToken.None).ConfigureAwait(false);
+                startedAt, logs, dropped, complete);
+            await RunStore.InsertAsync(database, run, CancellationToken.None).ConfigureAwait(false);
+
+            // Spec 0065, AC-2: the run's lines and its end reach the tenant log stream once the row is stored.
+            RunLogStream.Write(tenantLog, run);
             return true;
         }
         catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or TimeoutException)

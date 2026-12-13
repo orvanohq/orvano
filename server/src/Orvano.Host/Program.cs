@@ -14,6 +14,7 @@ using Orvano.Modules.Database;
 using Orvano.Modules.Email;
 using Orvano.Modules.Functions;
 using Orvano.Modules.Functions.Commands;
+using Orvano.Modules.Logs;
 using Orvano.Modules.Projects;
 using Orvano.Modules.Realtime;
 using Orvano.Modules.Storage;
@@ -84,6 +85,9 @@ builder.Services.AddStorageModule();
 
 // Webhook endpoints and signed delivery (spec 0057). After Projects, whose directory it reads.
 builder.Services.AddWebhooksModule();
+
+// The tenant log stream (spec 0065): replaces the API's no op ITenantLog with its buffer and writer.
+builder.Services.AddLogsModule();
 // Realtime (spec 0042). Last: it reads the credential checks and the schema overview the modules above register.
 builder.Services.AddRealtimeModule();
 
@@ -129,6 +133,7 @@ v1.MapAiEndpoints(app);
 v1.MapStorageEndpoints();
 v1.MapRealtimeEndpoints();
 v1.MapWebhooksEndpoints();
+v1.MapLogsEndpoints();
 v1.MapFunctionsEndpoints(app);
 
 if (contract.Options is { } export)

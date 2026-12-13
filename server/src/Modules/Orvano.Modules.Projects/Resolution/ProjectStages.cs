@@ -6,6 +6,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Errors;
+using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Database;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire.Api;
@@ -59,7 +60,15 @@ internal sealed partial class ProjectIdentifyStage(RequestDelegate next, NpgsqlD
             return;
         }
 
-        context.Features.Set(await ResolveAsync(context, tenant).ConfigureAwait(false));
+        var resolution = await ResolveAsync(context, tenant).ConfigureAwait(false);
+        context.Features.Set(resolution);
+
+        // Spec 0065, AC-1: only a resolved project gets the request's tenant log entry.
+        if (resolution is ProjectResolution.Found found)
+        {
+            context.Features.Set(new TenantLogProject(found.ProjectId));
+        }
+
         await next(context).ConfigureAwait(false);
     }
 

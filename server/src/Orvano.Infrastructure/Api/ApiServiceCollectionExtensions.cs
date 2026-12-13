@@ -71,6 +71,7 @@ public static class ApiServiceCollectionExtensions
         services.AddErrors([.. PlatformErrors.All]);
         services.AddSingleton(provider => new ErrorCatalog(provider.GetServices<ErrorRegistration>()));
         services.AddSingleton<ProblemWriter>();
+        services.TryAddSingleton<ITenantLog, NoTenantLog>();
 
         // AddProblemDetails stays: UseExceptionHandler without a path needs IProblemDetailsService. Its writer is never reached.
         services.AddProblemDetails();

@@ -13,6 +13,7 @@ internal static class DatabaseGrants
     public const string InsertOnly = "INSERT";
     public const string AppendOnly = "SELECT, INSERT";
     public const string ReadOnly = "SELECT";
+    public const string NoUpdate = "SELECT, INSERT, DELETE";
 
     public static async Task HardenAsync(NpgsqlConnection connection, DatabaseLogins logins, CancellationToken cancellationToken)
     {
@@ -46,6 +47,7 @@ internal static class DatabaseGrants
                 var rights = registration.InsertOnlyTables.Contains(table) ? InsertOnly
                     : registration.AppendOnlyTables.Contains(table) ? AppendOnly
                     : registration.ReadOnlyTables.Contains(table) ? ReadOnly
+                    : registration.DeleteTables.Contains(table) ? NoUpdate
                     : FullRights;
                 await ExecuteAsync(connection, transaction, $"REVOKE ALL ON TABLE {target} FROM {app}", cancellationToken).ConfigureAwait(false);
                 await ExecuteAsync(connection, transaction, $"GRANT {rights} ON TABLE {target} TO {app}", cancellationToken).ConfigureAwait(false);
@@ -63,7 +65,13 @@ internal static class DatabaseGrants
     private static async Task<List<string>> TablesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string schema, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = $1 AND tablename <> $2 ORDER BY tablename", connection, transaction);
+            // Spec 0065: a partition gets no grant; the app login reaches it only through its parent.
+            """
+            SELECT t.tablename FROM pg_catalog.pg_tables t
+              JOIN pg_catalog.pg_class c ON c.relname = t.tablename AND c.relnamespace = t.schemaname::regnamespace
+             WHERE t.schemaname = $1 AND t.tablename <> $2 AND NOT c.relispartition
+             ORDER BY t.tablename
+            """, connection, transaction);
         command.Parameters.Add(new NpgsqlParameter { Value = schema, NpgsqlDbType = NpgsqlDbType.Text });
         command.Parameters.Add(new NpgsqlParameter { Value = OrvanoDbContextOptions.HistoryTable, NpgsqlDbType = NpgsqlDbType.Text });
 

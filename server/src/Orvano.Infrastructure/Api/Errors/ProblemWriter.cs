@@ -66,6 +66,7 @@ public sealed partial class ProblemWriter(ErrorCatalog catalog, IOptions<ApiOpti
             errors is { Count: > 0 } ? errors : null);
 
         response.StatusCode = definition.Status;
+        httpContext.Features.Set(new ProblemCodeFeature(definition.Code));
         response.ContentType = ContentType;
         response.ContentLength = null;
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())
