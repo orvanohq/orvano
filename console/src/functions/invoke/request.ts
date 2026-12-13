@@ -43,9 +43,9 @@ export type InvokeErrors = {
 };
 
 const token = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
- 
+
 const badValue = /[\r\n\u0000]/;
- 
+
 const badPath = /[\u0000- \u007f#\\]/;
 const base64Text = /^[A-Za-z0-9+/]*={0,2}$/;
 
