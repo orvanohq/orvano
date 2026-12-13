@@ -290,22 +290,22 @@ Status: **locked** for v1.
 - **Built into every instance:** `https://<your-server>/mcp` (Streamable HTTP, stateless), mounted inside the API so it reuses the same services and permission checks. Built with the official C# SDK (`ModelContextProtocol.AspNetCore` v2.x). A shared `mcp.orvano.dev` comes with a cloud, later.
 - **Local:** `orvano mcp` (stdio) using the CLI's stored credentials.
 - **Auth, two ways:** (1) a scoped agent token that `orvano init --agent` creates and writes into the editor's MCP config; (2) OAuth 2.1 sign-in for remote clients such as Claude, ChatGPT and Cursor: the Ai module is the authorization server for `/mcp`, client metadata documents first and dynamic registration kept for older clients, PKCE `S256`, no refresh token, consent at `/console/authorize/` (spec 0063). Both produce an agent token bound to one project with an expiry.
-- **Curated tools, not 1:1 endpoints:** about 20 task-level tools matching the v1 scope, generated from OpenAPI operations tagged `x-mcp`, with LLM-oriented descriptions kept in the contract. Spec 0035 settles how: a tool is an operation marked `.McpTool(...)`, its shape derived at runtime from the served contract, and each call runs through the `/v1` pipeline in process, so every check of the API applies. `set_table_permissions` plans a `set_rules` migration that `apply_migration` applies, and only agent tokens reach `/mcp`.
+- **Curated tools, not 1:1 endpoints:** about 20 task-level tools matching the v1 scope (50 as shipped by spec 0067; a token sees only its scopes' tools), generated from OpenAPI operations tagged `x-mcp`, with LLM-oriented descriptions kept in the contract. Spec 0035 settles how: a tool is an operation marked `.McpTool(...)`, its shape derived at runtime from the served contract, and each call runs through the `/v1` pipeline in process, so every check of the API applies. `set_table_permissions` plans a `set_rules` migration that `apply_migration` applies, and only agent tokens reach `/mcp`.
 
 | Group | Tools |
 | --- | --- |
-| Discover | `get_project_overview`, `search_docs`, `get_skill` |
+| Discover | `get_project_overview`, `search_docs`, `get_skill` (`search_docs` and `get_skill` come with feature 77 and the skills pack) |
 | Database | `describe_schema`, `plan_migration`, `apply_migration`, `query_rows`, `insert_rows`, `set_table_permissions`, `generate_types` |
-| Auth | `configure_auth`, `create_test_user`, `list_users` |
-| Storage | `create_bucket`, `list_files` |
-| Functions | `deploy_function`, `invoke_function`, `get_function_logs` |
-| Sites | `deploy_site`, `get_deployment_status` |
-| Webhooks and email | `create_webhook`, `replay_delivery`, `send_test_email` |
+| Auth | `get_auth_config`, `configure_auth`, `create_test_user`, `list_users` |
+| Storage | `list_buckets`, `create_bucket`, `list_files`, `delete_bucket` (asks a person) |
+| Functions | `deploy_function`, `invoke_function`, `get_function_logs`, `delete_function` (asks a person), plus the build, deployment, trigger and secret tools |
+| Sites | `deploy_site`, `get_deployment_status` (with M8) |
+| Webhooks and email | `create_webhook`, `replay_webhook_message`, `list_email_templates`, `create_email_template`, `send_test_email` |
 | Ops | `get_logs`, `explain_error` (takes a request id, returns cause and fix), `list_pending_approvals` |
 
 - **Resources:** `orvano://project/config` (the current `orvano.json`), `orvano://schema`, `orvano://docs/{slug}`, `orvano://events`.
 - **Prompts:** `scaffold_app`, `add_auth`, `design_schema`, `debug_request`.
-- **Safety model:** agent tokens are scoped to one project and expire (default 8h). Every mutating tool supports dry run. Destructive changes (drop column or table, delete bucket, delete function or site, rotate keys) go to an **approval queue**: the agent gets a `pending_approval` result with a plan id, the human approves or rejects in the dashboard or through the management API, and the agent can poll `list_pending_approvals` (spec 0061; the MCP client's confirm prompt is a follow up, and v1 queues only migrations: the other kinds join as agents gain a path to them). Every agent action is tagged in the audit log.
+- **Safety model:** agent tokens are scoped to one project and expire (default 8h). Every mutating tool supports dry run. Destructive changes (drop column or table, delete bucket, delete function or site, rotate keys) go to an **approval queue**: the agent gets a `pending_approval` result with a plan id, the human approves or rejects in the dashboard or through the management API, and the agent can poll `list_pending_approvals` (spec 0061; the MCP client's confirm prompt is a follow up; v1 queues migrations and, since spec 0067, bucket and function deletes; site deletes join with M8, and key rotation, secret, deployment and build deletes stay with people). Every agent action is tagged in the audit log.
 
 ### 2. Orvano skills
 

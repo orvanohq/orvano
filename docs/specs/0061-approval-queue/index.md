@@ -3,6 +3,8 @@
 **Date**: 2026-12-12
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): the queue gains the kinds `bucket_delete` and `function_delete` (`ApprovalKinds` moves to `Orvano.Contracts`), the void reasons `target_missing` and `target_changed` (thirteen in all), and `bucket.deleted` and `function.deleted` on the `ai_approvals` consumer; the approval meters gain a `kind` tag.
+
 ## Summary
 
 Today an agent that tries to apply a migration that drops data (or, without the `admin` scope, changes permission rules) is simply refused with `agent.approval_required`. This spec turns that refusal into a request a person decides. The apply answers normally with the plan still unapplied and a `pending_approval` holding an approval ID (`apr_…`); the approval stores a snapshot of exactly what would run and a fingerprint (digest) of the plan. A developer or admin sees it on the console's new Approvals page (and a count in the top bar), and approves or rejects it. Approving runs that very plan once, as the approving person, and only while the agent's token is still live and its issuer still a developer; a plan that went stale, changed, or whose agent lost its rights never runs. Every request and decision is an event with an audit row. Building it means one new table and four endpoints in the `Ai` module, a small seam in `Orvano.Contracts` that the Database module plugs migrations into, an MCP tool, a console page and badge, a CLI exit code and a docs page.

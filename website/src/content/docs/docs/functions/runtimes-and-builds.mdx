@@ -158,6 +158,6 @@ A failed build's `failure.reason` is one of these:
 
 ## Who may do what
 
-Viewers read functions, builds and logs. Developers and admins create, build, cancel and delete. An [agent token](/docs/start/agent-tokens/) with `functions.read` reads, and with `functions.write` creates functions, changes their runtime, builds and cancels, but never deletes. The MCP server offers `list_function_runtimes`, `list_functions`, `create_function`, `list_function_builds` and `get_function_build_logs`.
+Viewers read functions, builds and logs. Developers and admins create, build, cancel and delete. An [agent token](/docs/start/agent-tokens/) with `functions.read` reads, and with `functions.write` creates functions, changes their runtime, builds and cancels, but never deletes: `POST /v1/functions/{function}/request_delete` (the MCP tool `delete_function`) asks a person on the [Approvals](/docs/start/approvals/) page, and build, deployment and secret deletes stay with people. The MCP server offers `list_function_runtimes`, `list_functions`, `create_function`, `list_function_builds`, `get_function_build_logs` and `delete_function`.
 
 Every change writes an event and an audit row: `function.created`, `function.updated`, `function.deleted`, and `function_build.created`, `started`, `succeeded`, `failed`, `canceled` and `deleted`. No event, audit row or Orvano log line holds a log line, your source or the built image's ID.

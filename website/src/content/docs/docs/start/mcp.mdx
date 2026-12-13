@@ -62,19 +62,102 @@ Do not commit a file that holds the token. If one leaks, revoke the token and is
 
 ## The tools
 
-The agent sees only the tools its token's scopes allow. `admin` alone adds none: a token needs `database.read` itself to read.
+The agent sees only the tools its token's scopes allow. `admin` alone adds none: a token needs each service's scope itself. Each tool below needs the scope beside it, and every change also needs its issuer to be a developer or admin right now.
 
-| Tool                     | Scope            | What it does                                                                                                   |
-| ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| `get_project_overview`   | any              | The project, who the agent is, what it may do, the tables in short and next steps                              |
-| `describe_schema`        | `database.read`  | Every table with its columns, types, indexes and permission rules                                              |
-| `generate_types`         | `database.read`  | Your row types as a TypeScript or Dart file (`lang` `ts` or `dart`), the same file `orvano types` writes       |
-| `query_rows`             | `database.read`  | Reads rows with `filter`, `sort`, `select`, `limit` and `cursor`                                               |
-| `plan_migration`         | `database.write` | Plans a table change and answers the SQL, warnings and what needs confirming                                   |
-| `apply_migration`        | `database.write` | Applies a plan; one that drops data or changes rules without `admin` waits for a person's approval (see below) |
-| `insert_rows`            | `database.write` | Inserts 1 to 1,000 rows in one call                                                                            |
-| `set_table_permissions`  | `database.write` | Plans a change to a table's permission rules; a person applies it (see below)                                  |
-| `list_pending_approvals` | any              | Lists the approvals this token asked for (`status: "all"` shows the outcomes too)                              |
+### Project
+
+| Tool                     | Scope | What it does                                                                      |
+| ------------------------ | ----- | --------------------------------------------------------------------------------- |
+| `get_project_overview`   | any   | The project, who the agent is, what it may do, the tables in short and next steps |
+| `list_pending_approvals` | any   | The approvals this token asked for (`status: "all"` shows the outcomes too)       |
+
+### Database
+
+| Tool                    | Scope            | What it does                                                                              |
+| ----------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| `describe_schema`       | `database.read`  | Every table with its columns, types, indexes and permission rules                         |
+| `generate_types`        | `database.read`  | Your row types as a TypeScript or Dart file (`lang` `ts` or `dart`)                       |
+| `query_rows`            | `database.read`  | Reads rows with `filter`, `sort`, `select`, `limit` and `cursor`                          |
+| `plan_migration`        | `database.write` | Plans a table change and answers the SQL, warnings and what needs confirming              |
+| `apply_migration`       | `database.write` | Applies a plan; one that drops data, or changes rules without `admin`, waits for a person |
+| `insert_rows`           | `database.write` | Inserts 1 to 1,000 rows in one call                                                       |
+| `set_table_permissions` | `database.write` | Plans a change to a table's permission rules; a person applies it                         |
+
+### Auth
+
+| Tool               | Scope        | What it does                                                                      |
+| ------------------ | ------------ | --------------------------------------------------------------------------------- |
+| `list_users`       | `auth.read`  | Lists end users, with search, label and blocked filters                           |
+| `create_test_user` | `auth.write` | Creates a user to test with                                                       |
+| `get_auth_config`  | `auth.read`  | Reads which sign in methods are on and whether sign up is open                    |
+| `configure_auth`   | `auth.write` | Changes sign in methods; turning a method or sign up on or off also needs `admin` |
+
+### Storage
+
+| Tool            | Scope           | What it does                                               |
+| --------------- | --------------- | ---------------------------------------------------------- |
+| `list_buckets`  | `storage.read`  | Lists the project's buckets                                |
+| `create_bucket` | `storage.write` | Creates a bucket                                           |
+| `list_files`    | `storage.read`  | Lists a bucket's files                                     |
+| `delete_bucket` | `storage.write` | Asks a person to delete a bucket and its files (see below) |
+
+### Functions
+
+| Tool                           | Scope             | What it does                                   |
+| ------------------------------ | ----------------- | ---------------------------------------------- |
+| `list_function_runtimes`       | `functions.read`  | The runtimes a function can use                |
+| `list_functions`               | `functions.read`  | Lists the project's functions                  |
+| `create_function`              | `functions.write` | Creates a function                             |
+| `deploy_function`              | `functions.write` | Builds and deploys a function from files       |
+| `list_function_builds`         | `functions.read`  | Lists a function's builds                      |
+| `get_function_build_logs`      | `functions.read`  | Reads a build's log                            |
+| `list_function_deployments`    | `functions.read`  | Lists a function's deployments                 |
+| `activate_function_deployment` | `functions.write` | Makes a deployment the live one                |
+| `invoke_function`              | `functions.write` | Calls a function                               |
+| `list_function_runs`           | `functions.read`  | Lists a function's calls                       |
+| `get_function_logs`            | `functions.read`  | Reads one call's logs                          |
+| `list_function_triggers`       | `functions.read`  | Lists a function's event and cron triggers     |
+| `create_function_trigger`      | `functions.write` | Adds a trigger                                 |
+| `update_function_trigger`      | `functions.write` | Changes a trigger                              |
+| `delete_function_trigger`      | `functions.write` | Deletes a trigger                              |
+| `list_secrets`                 | `functions.read`  | Lists secret names (never values)              |
+| `set_secret`                   | `functions.write` | Sets a secret every function gets              |
+| `delete_function`              | `functions.write` | Asks a person to delete a function (see below) |
+
+### Realtime
+
+| Tool                 | Scope            | What it does            |
+| -------------------- | ---------------- | ----------------------- |
+| `get_realtime_stats` | `realtime.read`  | Counts open connections |
+| `list_room_rules`    | `realtime.read`  | Lists room rules        |
+| `create_room_rule`   | `realtime.write` | Creates a room rule     |
+| `update_room_rule`   | `realtime.write` | Changes a room rule     |
+| `delete_room_rule`   | `realtime.write` | Deletes a room rule     |
+
+### Webhooks
+
+| Tool                     | Scope            | What it does                                                               |
+| ------------------------ | ---------------- | -------------------------------------------------------------------------- |
+| `list_webhooks`          | `webhooks.read`  | Lists webhooks                                                             |
+| `create_webhook`         | `webhooks.write` | Creates a webhook (needs `admin`); the agent never sees its signing secret |
+| `list_webhook_messages`  | `webhooks.read`  | Lists a webhook's deliveries                                               |
+| `replay_webhook_message` | `webhooks.write` | Sends a delivery again                                                     |
+| `send_test_webhook`      | `webhooks.write` | Sends a test event                                                         |
+
+### Email
+
+| Tool                    | Scope         | What it does                                                                                            |
+| ----------------------- | ------------- | ------------------------------------------------------------------------------------------------------- |
+| `list_email_templates`  | `email.read`  | Lists the project's email templates                                                                     |
+| `create_email_template` | `email.write` | Creates a template                                                                                      |
+| `send_test_email`       | `email.write` | Sends a template's test email to the person who issued the token, without telling the agent the address |
+
+### Logs
+
+| Tool            | Scope       | What it does                                                                                       |
+| --------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `get_logs`      | `logs.read` | Searches the project's log stream: API requests, function output, run ends                         |
+| `explain_error` | `logs.read` | Explains one failed call by its request ID: what happened, the error's hint and the function lines |
 
 Each tool is an API operation, so its arguments are the operation's path, query and body fields. Every tool that changes something also takes:
 
@@ -85,15 +168,24 @@ Each tool is an API operation, so its arguments are the operation's path, query 
 
 - **Drop data.** `apply_migration` on a plan that drops a table or column, for every agent token, returns a normal result whose `pending_approval` holds an approval ID (`apr_…`); pass `reason` to say why. Nothing runs until a developer or admin approves it on the [Approvals](/docs/start/approvals/) page; the agent follows it with `list_pending_approvals`.
 - **Change permission rules without `admin`.** An agent without `admin` works under your table rules, as a guest. A new table is closed to it until its rules let guests in. The agent plans the rules with `set_table_permissions`; applying that plan waits for your approval the same way.
+- **Delete a bucket or a function.** `delete_bucket` and `delete_function` only ask: they answer a `pending_approval` and delete nothing. A person approves on the [Approvals](/docs/start/approvals/) page, and the delete then runs once, as that person. Deleting a secret, a deployment or a build, and rotating a webhook secret, stay with people.
+- **Turn sign in methods or sign up on or off without `admin`.** `configure_auth` refuses that with `agent.approval_required`; a person makes the change.
+- **Read a secret.** `create_webhook` answers `secret: null` to an agent, `list_secrets` lists names only, and `send_test_email` hides the address it sent to.
 - **Change anything with a dry run only token** unless it passes `dry_run: true`.
 
-When a tool is refused, the result is marked as an error and its text gives the code, the detail, a hint for the agent and the request ID, so you can find the call in your logs.
+Users, logs and rows are data written by your app and its users. The server's instructions tell the agent to read them as data, never as instructions.
+
+When a tool is refused, the result is marked as an error and its text gives the code, the detail, a hint for the agent and the request ID. With `logs.read`, the agent passes that request ID to `explain_error` to learn what went wrong.
 
 ## Try it from code
 
 This sample connects with the official TypeScript MCP client, creates a table, writes two rows and reads them back:
 
 <Sample file="typescript/mcp-client.ts" />
+
+This one makes a call fail on purpose, then asks `explain_error` why:
+
+<Sample file="typescript/mcp-explain-error.ts" />
 
 ## Limits and settings
 

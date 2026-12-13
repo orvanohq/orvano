@@ -24,6 +24,7 @@ export const agentScopes = [
   "email.write",
   "functions.read",
   "functions.write",
+  "logs.read",
   "realtime.read",
   "realtime.write",
   "sites.read",

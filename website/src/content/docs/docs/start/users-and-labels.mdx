@@ -44,6 +44,10 @@ The same operations sit behind these endpoints, which take `Orvano-Project` like
 
 `PATCH` changes only the fields you send. A body that changes nothing writes nothing.
 
+## From an agent
+
+An [agent token](/docs/start/agent-tokens/) lists users with `auth.read` (the MCP tool `list_users`) and creates them with `auth.write` (`create_test_user`), handy for test accounts. It reads the sign in methods with `auth.read` (`get_auth_config`) and changes them with `auth.write` (`configure_auth`); turning a method or sign up on or off also needs the `admin` scope, since it decides who may sign in. Users' names and emails are data written by your users, and the tools tell the agent so.
+
 ## Labels
 
 A label is a short tag you give a user, such as `pro`, `beta` or `admin`. It is 1 to 36 characters: lowercase letters, digits, `_` and `-`, starting with a letter or digit. A user holds at most 20. Sending `labels` replaces the whole set; send `[]` to clear it. Orvano keeps them sorted, without duplicates, and refuses an uppercase label rather than changing it for you.

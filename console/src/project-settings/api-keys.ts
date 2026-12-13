@@ -7,7 +7,7 @@ import type { ApiKey, ApiKeyId, ProjectId } from "@orvano/management";
 import { management } from "@/lib/api/transport";
 
 /**
- * The seventeen scopes (spec 0013, "The scope list", and spec 0026's `auth.forward_client_ip`), in list order. A mirror of `ApiScopes` on the server; a
+ * The eighteen scopes (spec 0013, "The scope list", spec 0026's `auth.forward_client_ip` and spec 0067's `logs.read`), in list order. A mirror of `ApiScopes` on the server; a
  * Playwright test checks it against the `scopes` enum in `contract/openapi.json`.
  */
 export const apiScopes = [
@@ -20,6 +20,7 @@ export const apiScopes = [
   "email.write",
   "functions.read",
   "functions.write",
+  "logs.read",
   "realtime.read",
   "realtime.write",
   "sites.read",
@@ -41,16 +42,17 @@ export const forwardScope = "auth.forward_client_ip" satisfies ApiScope;
 /** Every scope a working key may hold: all but `forwardScope`. */
 export const workScopes = apiScopes.filter((s) => s !== forwardScope);
 
-/** The services, each with its read and write scope, for the create dialog. */
+/** The services, each with its read and write scope (Logs has no write), for the create dialog. */
 export const scopeGroups: {
   service: string;
   read: ApiScope;
-  write: ApiScope;
+  write?: ApiScope;
 }[] = [
   { service: "Auth", read: "auth.read", write: "auth.write" },
   { service: "Database", read: "database.read", write: "database.write" },
   { service: "Email", read: "email.read", write: "email.write" },
   { service: "Functions", read: "functions.read", write: "functions.write" },
+  { service: "Logs", read: "logs.read" },
   { service: "Realtime", read: "realtime.read", write: "realtime.write" },
   { service: "Sites", read: "sites.read", write: "sites.write" },
   { service: "Storage", read: "storage.read", write: "storage.write" },

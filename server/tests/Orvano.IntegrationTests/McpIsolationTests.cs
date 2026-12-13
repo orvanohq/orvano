@@ -95,9 +95,9 @@ public sealed class McpIsolationTests(PostgresFixture postgres) : IClassFixture<
         Assert.DoesNotContain(calls, c => c.Contains("nope_tool", StringComparison.Ordinal));
 
         var toolSpans = activities.Where(a => a.OperationName == "orvano.mcp.tool_call").ToList();
-        var applySpan = Assert.Single(toolSpans, a => (string?)a.GetTagItem("orvano.mcp.tool") == "apply_migration");
-        Assert.NotEqual(default, applySpan.ParentSpanId);
-        Assert.Contains(activities, a => a.SpanId == applySpan.ParentSpanId);
+        // The listener hears every host in the process, so other tests' apply spans may be here too: one of them is ours.
+        var applySpans = toolSpans.Where(a => (string?)a.GetTagItem("orvano.mcp.tool") == "apply_migration").ToList();
+        Assert.Contains(applySpans, span => span.ParentSpanId != default && activities.Any(a => a.SpanId == span.ParentSpanId));
 
         var lines = host.Logs.Entries.Where(e => e.Category.Contains("McpToolRunner", StringComparison.Ordinal)).Select(e => e.Message).ToList();
         Assert.Contains(lines, l => l.StartsWith("MCP tool query_rows answered refused (status 404, code db.table_not_found, inner request req_", StringComparison.Ordinal));

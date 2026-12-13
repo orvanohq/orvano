@@ -51,9 +51,6 @@ abstract final class OrvanoErrorCodes {
   /// Link not valid
   static const String authEmailTokenInvalid = 'auth.email_token_invalid';
 
-  /// Not allowed
-  static const String authForbidden = 'auth.forbidden';
-
   /// Function key expired
   static const String authFunctionKeyExpired = 'auth.function_key_expired';
 

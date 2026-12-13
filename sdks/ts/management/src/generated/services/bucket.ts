@@ -3,7 +3,7 @@
 import { walkPages } from "orvano";
 import type { CallOptions, Page, Transport, WriteOptions } from "orvano";
 
-import type { Bucket, CreateBucketRequest, DryRunResult, ProjectId, UpdateBucketRequest } from "../models.ts";
+import type { Bucket, CreateBucketRequest, DeleteApprovalRequest, DeleteRequestAnswer, DryRunResult, ProjectId, UpdateBucketRequest } from "../models.ts";
 
 /** Query parameters of `bucket.list`. */
 export type BucketListParams = {
@@ -172,6 +172,34 @@ export class BucketService {
       options,
     );
   }
+
+  /**
+   * As an agent, ask a person to delete a bucket and every file in it. Nothing is deleted until a member approves it in the console.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.forbidden`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`.
+   */
+  requestDelete(
+    bucket: string,
+    body: DeleteApprovalRequest = {},
+    options: WriteOptions & { project: ProjectId },
+  ): Promise<DeleteRequestAnswer> {
+    return this.#transport.request<DeleteRequestAnswer>(
+      {
+        operation: "bucket.request_delete",
+        method: "POST",
+        path: `/v1/storage/buckets/${encodeURIComponent(bucket)}/request_delete`,
+        body,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: true,
+        dryRun: false,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
 }
 
 /** Dry runs of the `bucket` changes: nothing is changed, each answers a `DryRunResult`. */
@@ -252,6 +280,34 @@ export class BucketDryRun {
         operation: "bucket.delete",
         method: "DELETE",
         path: `/v1/storage/buckets/${encodeURIComponent(bucket)}`,
+        authenticated: true,
+        projectScope: "required",
+        project: options.project,
+        idempotent: false,
+        dryRun: true,
+        secretResponse: false,
+      },
+      options,
+    );
+  }
+
+  /**
+   * As an agent, ask a person to delete a bucket and every file in it. Nothing is deleted until a member approves it in the console.
+   *
+   * Needs the role developer.
+   * Errors: `agent_token.dry_run_only`, `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.limit_reached`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.forbidden`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.scope_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `project.mismatch`, `project.not_found`, `project.required`, `storage.bucket_not_found`.
+   */
+  requestDelete(
+    bucket: string,
+    body: DeleteApprovalRequest = {},
+    options: CallOptions & { project: ProjectId },
+  ): Promise<DryRunResult<DeleteRequestAnswer>> {
+    return this.#transport.request<DryRunResult<DeleteRequestAnswer>>(
+      {
+        operation: "bucket.request_delete",
+        method: "POST",
+        path: `/v1/storage/buckets/${encodeURIComponent(bucket)}/request_delete`,
+        body,
         authenticated: true,
         projectScope: "required",
         project: options.project,

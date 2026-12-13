@@ -31,7 +31,7 @@ A create retried with the same `Idempotency-Key` answers `409` `idempotency.resp
 
 ## Scopes
 
-Each service has a `read` and a `write` scope. **`write` does not include `read`**: a backend that reads and writes rows needs both `database.read` and `database.write`.
+Each service has a `read` and a `write` scope (logs have only `logs.read`). **`write` does not include `read`**: a backend that reads and writes rows needs both `database.read` and `database.write`.
 
 | Scope                               | What a key may do with it                                           |
 | ----------------------------------- | ------------------------------------------------------------------- |
@@ -39,6 +39,7 @@ Each service has a `read` and a `write` scope. **`write` does not include `read`
 | `database.read`, `database.write`   | Read rows; insert, change and delete rows, run server transactions  |
 | `email.read`, `email.write`         | Read the delivery log and topics; send email, change subscriptions  |
 | `functions.read`, `functions.write` | Read functions, runs and logs; call a function                      |
+| `logs.read`                         | Read the project's logs (agent tokens only today)                   |
 | `realtime.read`, `realtime.write`   | Subscribe to channels; broadcast and set presence                   |
 | `sites.read`, `sites.write`         | Read sites and deployments; deploy and promote                      |
 | `storage.read`, `storage.write`     | List and download files, make signed links; upload and delete files |

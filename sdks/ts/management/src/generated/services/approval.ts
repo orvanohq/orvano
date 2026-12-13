@@ -121,7 +121,7 @@ export class ApprovalService {
    * Approve a pending approval: its change runs now, once, as you, after the agent's token, issuer and scope are checked again. A change that went stale or changed is voided and never runs.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.decided`, `approval.expired`, `approval.in_progress`, `approval.not_found`, `approval.stale`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.migration_failed`, `project.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.decided`, `approval.expired`, `approval.in_progress`, `approval.not_found`, `approval.stale`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.migration_failed`, `function.not_found`, `project.not_found`, `storage.bucket_not_found`.
    */
   approve(
     approvalId: ApprovalId,
@@ -186,7 +186,7 @@ export class ApprovalDryRun {
    * Approve a pending approval: its change runs now, once, as you, after the agent's token, issuer and scope are checked again. A change that went stale or changed is voided and never runs.
    *
    * Needs the role developer.
-   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.decided`, `approval.expired`, `approval.in_progress`, `approval.not_found`, `approval.stale`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.migration_failed`, `project.not_found`.
+   * Errors: `agent_token.expired`, `agent_token.invalid`, `agent_token.issuer_inactive`, `agent_token.lookups_limited`, `agent_token.revoked`, `api_key.expired`, `api_key.invalid`, `api_key.lookups_limited`, `api_key.revoked`, `approval.decided`, `approval.expired`, `approval.in_progress`, `approval.not_found`, `approval.stale`, `auth.cli_token_invalid`, `auth.csrf_failed`, `auth.function_key_expired`, `auth.function_key_invalid`, `auth.role_required`, `auth.session_ended`, `auth.token_expired`, `auth.token_invalid`, `auth.token_lookups_limited`, `db.apply_in_progress`, `db.migration_failed`, `function.not_found`, `project.not_found`, `storage.bucket_not_found`.
    */
   approve(
     approvalId: ApprovalId,

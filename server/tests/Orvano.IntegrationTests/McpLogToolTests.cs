@@ -37,6 +37,9 @@ public sealed partial class McpLogToolTests(PostgresFixture postgres) : IClassFi
         var tools = (await mcp.ListToolsAsync(cancellationToken: Cancel)).Select(t => t.Name).ToList();
         Assert.Contains("get_logs", tools);
         Assert.Contains("explain_error", tools);
+        Assert.Contains("explain_error", mcp.ServerInstructions ?? "", StringComparison.Ordinal);
+        var overview = await mcp.CallToolAsync("get_project_overview", cancellationToken: Cancel);
+        Assert.Contains("When a call fails, call explain_error with its request ID.", overview.Structured().GetProperty("next_steps").EnumerateArray().Select(s => s.GetString()));
 
         // The agent's call fails; its result names the inner request.
         var failed = await mcp.CallToolAsync("query_rows", new Dictionary<string, object?> { ["table"] = "missing" }, cancellationToken: Cancel);
@@ -111,6 +114,8 @@ public sealed partial class McpLogToolTests(PostgresFixture postgres) : IClassFi
             var tools = (await mcp.ListToolsAsync(cancellationToken: Cancel)).Select(t => t.Name).ToList();
             Assert.DoesNotContain("get_logs", tools);
             Assert.DoesNotContain("explain_error", tools);
+            var overview = await mcp.CallToolAsync("get_project_overview", cancellationToken: Cancel);
+            Assert.DoesNotContain("When a call fails, call explain_error with its request ID.", overview.Structured().GetProperty("next_steps").EnumerateArray().Select(s => s.GetString()));
             var refused = await mcp.CallToolAsync("get_logs", cancellationToken: Cancel);
             Assert.True(refused.IsError);
         }

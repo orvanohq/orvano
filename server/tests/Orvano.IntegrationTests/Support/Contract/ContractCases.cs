@@ -572,6 +572,9 @@ public static class ContractCases
             ["function_run.list"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/runs?limit=5", admin, project), ct),
             ["log.list"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, _) => LogTestSupport.Logs(admin, project, "limit=2"), ct,
                 async () => await c.Factory.FlushLogsAsync()),
+            ["log.explain"] = async (c, ct) => await ExplainCaseAsync(c, ct),
+            ["bucket.request_delete"] = async (c, ct) => await DeleteRequestCaseAsync(c, Orvano.Wire.Api.ApiScopes.StorageWrite, "/v1/storage/buckets/photos/request_delete", ct),
+            ["function.request_delete"] = async (c, ct) => await DeleteRequestCaseAsync(c, Orvano.Wire.Api.ApiScopes.FunctionsWrite, "/v1/functions/hello/request_delete", ct),
             ["function_run.get"] = async (c, ct) => await RunCaseAsync(c, (admin, project, _, run) => FunctionsTestSupport.Fn(HttpMethod.Get, $"/hello/runs/{run}", admin, project), ct),
             ["function_trigger.create"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/triggers", admin, project,
                 new { kind = "cron", cron = "*/15 * * * *", time_zone = "Europe/Berlin", description = "Contract" }), ct),
@@ -1155,6 +1158,28 @@ public static class ContractCases
     }
 
     private static readonly string[] DroppedTitle = ["posts.title"];
+
+    // A project's failed call, flushed to the log, then explained (spec 0067).
+    private static async Task<HttpResponseMessage> ExplainCaseAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Logs", ct);
+        using var failed = await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, "/v1/db/tables/missing/rows", admin, project), ct);
+        var requestId = failed.Headers.GetValues(Orvano.Wire.Api.ApiHeaders.RequestId).Single();
+        await c.Factory.FlushLogsAsync();
+        return await c.Client.SendAsync(ProjectTestSupport.InProject(HttpMethod.Get, $"/v1/logs/requests/{requestId}", admin, project), ct);
+    }
+
+    // A project with a bucket photos and a function hello, then an agent asks to delete one of them (spec 0067).
+    private static async Task<HttpResponseMessage> DeleteRequestCaseAsync(ContractCaseContext c, string scope, string path, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "Deletes", ct);
+        await c.Client.CreateBucketAsync(admin, project, new { name = "photos" });
+        await c.Client.CreateFunctionAsync(admin, project);
+        var (_, token) = await c.Client.IssueAgentTokenAsync(admin, project, ct, scopes: [scope]);
+        return await c.Client.SendAsync(AgentTestSupport.AsAgent(HttpMethod.Post, path, token, json: new { reason = "No longer used." }), ct);
+    }
 
     // A project whose agent's drop waits on a pending approval (spec 0061).
     private static async Task<HttpResponseMessage> ApprovalCaseAsync(ContractCaseContext c, Func<TestSession, string, string, HttpRequestMessage> request, CancellationToken ct)

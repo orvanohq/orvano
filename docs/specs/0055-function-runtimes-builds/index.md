@@ -3,6 +3,8 @@
 **Date**: 2026-12-11
 **Status**: Accepted
 
+> Amended 2026-12-13 by [spec 0067](../0067-mcp-full-tool-set/index.md): `function.deleted` gains an optional `approval_id`, set when a person's approval of an agent's `function.request_delete` ran it; an agent asks with `function.request_delete` and never deletes a function itself.
+
 ## Summary
 
 This spec adds the three function runtimes (Node.js 22, Dart 3 and .NET 10) and the path that turns uploaded source into a runnable image. Each runtime is a small Orvano image (`orvano-runtime-node22`, `-dart3`, `-dotnet10`) on an official upstream image pinned by digest, holding a tiny HTTP shim (the program that listens on the sandbox port and calls your handler) and a build script; each has a starter template with no third party dependency. You create a function, upload a zip or gzipped tar of its folder, and a background job hands it to the executor from spec 0053, which builds and stores the image; the log lines land in Postgres as they arrive and anyone can follow them live by long polling (asking again and waiting up to 25 seconds for new lines). Deployments, secrets and calling a function stay with features 56 and 57: a build here makes an image and records it, nothing serves traffic yet.

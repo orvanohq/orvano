@@ -41,8 +41,6 @@ export type OrvanoErrorCode =
   | "auth.email_not_configured"
   /** Link not valid */
   | "auth.email_token_invalid"
-  /** Not allowed */
-  | "auth.forbidden"
   /** Function key expired */
   | "auth.function_key_expired"
   /** Function key not valid */

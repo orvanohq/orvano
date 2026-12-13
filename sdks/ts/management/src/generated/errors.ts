@@ -297,6 +297,8 @@ export type OrvanoErrorCode =
   | "logs.busy"
   /** That time range is too wide */
   | "logs.range_too_wide"
+  /** Request not found in the logs */
+  | "logs.request_not_found"
   /** That search took too long */
   | "logs.search_too_broad"
   /** Agent token required */

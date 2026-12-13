@@ -96,13 +96,24 @@ export function ApprovalCard({
             </p>
           </div>
         )}
-        <pre
-          aria-label="What it runs"
-          tabIndex={0}
-          className="overflow-x-auto rounded-md bg-surface-subtle p-3 font-mono text-mono-small text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          {approval.preview.lines.join("\n")}
-        </pre>
+        {approval.kind === "migration" ? (
+          <pre
+            aria-label="What it runs"
+            tabIndex={0}
+            className="overflow-x-auto rounded-md bg-surface-subtle p-3 font-mono text-mono-small text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            {approval.preview.lines.join("\n")}
+          </pre>
+        ) : (
+          <ul
+            aria-label="What it runs"
+            className="flex flex-col gap-1 text-body text-ink"
+          >
+            {approval.preview.lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        )}
         {approval.preview.warnings.length > 0 && (
           <ul className="list-disc pl-5 text-small text-ink-muted">
             {approval.preview.warnings.map((warning) => (

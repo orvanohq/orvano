@@ -136,6 +136,7 @@ public sealed class ApiStartupTests
             ["invitation.not_found"] = 404,
             ["logs.busy"] = 503,
             ["logs.range_too_wide"] = 422,
+            ["logs.request_not_found"] = 404,
             ["logs.search_too_broad"] = 422,
             ["mcp.agent_token_required"] = 401,
             ["mcp.argument_invalid"] = 400,
