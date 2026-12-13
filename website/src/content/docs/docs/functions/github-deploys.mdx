@@ -1,0 +1,127 @@
+---
+title: Deploys from GitHub
+description: Create a GitHub App for your instance, link a function to a repository, branch and folder, and every push builds and deploys it. Or deploy from CI when GitHub cannot reach your server.
+---
+
+import Sample from "@/components/Sample.astro";
+
+Link a function to a folder of a GitHub repository and a branch, and every push to that branch builds the folder and deploys it, exactly as an upload with `deploy=true` does ([deployments](/docs/functions/deployments-and-secrets/)). Your instance talks to GitHub through its own GitHub App, which you create once in the console. If GitHub cannot reach your server, [deploy from CI](#deploy-from-ci) instead.
+
+## Create the App
+
+Open **Instance settings** in the console (admins only) and find **GitHub**:
+
+1. Choose who owns the App: your personal GitHub account or an organization (type its login). Give it a name if you like; GitHub needs a name no other App uses, and the default is `Orvano` and your server's host.
+2. Select **Create GitHub App**. Your browser posts the App's manifest to GitHub, where you confirm it.
+3. GitHub sends you back to the console with the App made. Orvano stores its private key, webhook secret and client secret sealed with your instance's master key; none of them is ever shown, logged or sent anywhere but GitHub.
+
+The App asks for the least it needs: **Contents: read** and **Metadata: read**, and the **push** event. It is private to its owner.
+
+Then select **Install on GitHub** and pick the repositories the App may read. Your instance has one App; to start over, remove it in the console (and delete it on GitHub too, from the link the console shows). Links survive a removal: a new App installed on the same repositories serves them again.
+
+`GET /v1/github/app` shows the App, the webhook address and the [reachability check](#when-github-cannot-reach-your-server); `GET /v1/github/installations` and `GET /v1/github/installations/{id}/repositories` list where it is installed.
+
+## Link a function
+
+A developer links a function to a repository, a branch and a folder (default the repository's root):
+
+```bash
+orvano functions github link hello --repo acme/api --branch main --folder functions/hello
+orvano functions github show hello
+orvano functions github unlink hello
+```
+
+```http
+POST /v1/functions/hello/github
+Orvano-Project: prj_01jf...
+Content-Type: application/json
+
+{ "repository": "acme/api", "branch": "main", "folder": "functions/hello" }
+```
+
+Orvano asks GitHub whether the App is installed on the repository and remembers it by GitHub's repository ID, so a rename or a transfer keeps working. Not installed answers `422` `github.repository_not_found`. Setting the same values again changes nothing. Each change writes a `function_github_link.created`, `updated` or `deleted` event with its audit row. An agent token needs `functions.write` and `admin` to link, since a link changes what runs, and may never unlink.
+
+## What a push does
+
+GitHub sends each push to `<your public URL>/github/webhook`. Orvano checks its signature against the App's webhook secret, takes each delivery once, and answers quickly; the build runs in a job afterwards. For every function linked to the pushed branch it queues a deploy, unless the push changed nothing under the link's folder (then the function's logs say `skipped`). A forced push, or one GitHub sends without the list of changed files, always builds.
+
+The job then:
+
+- checks the link still names this repository and branch (else `link_changed`);
+- checks that the branch's head is still this commit and that no newer push already built (else `superseded`), so pushes deploy in the order GitHub sent them and an old push that arrives late never rolls you back;
+- skips a commit it already built (`duplicate_commit`);
+- downloads the commit's archive with a token GitHub issues for this one repository, read only, revoked right after;
+- keeps only the link's folder and builds it like any upload, with `deploy` true.
+
+What it fetches is the folder of that commit: no submodules, and Git LFS files arrive as their small pointer files. Tags, branch deletions and pushes older than three days are ignored. The build shows its `git` repository, branch, commit and push time, and `orvano functions github show` names the newest one.
+
+### When a push fails
+
+A download GitHub refuses for good (the App was removed from the repository), an archive over `Functions:GitHub:MaxArchiveMb` or one that breaks a [source rule](/docs/functions/runtimes-and-builds/#uploading-a-source) makes a `failed` build at once, with its reason (`source_unavailable`, `source_too_large`, `source_invalid`) and one log line that says why. A GitHub outage, a timeout or its rate limit retries for up to a few hours, then fails `source_unavailable`. A project already running its most builds retries too, then fails `queue_timeout`. Every outcome, `skipped` and `superseded` included, lands in the function's [logs](/docs/start/logs/).
+
+## Deploy now
+
+`orvano functions github deploy hello` (or `POST /v1/functions/hello/github/deploy`) builds the branch's newest commit right away and follows the build like `functions deploy`. A branch that is gone answers `422` `github.branch_not_found`; a repository now under another ID `422` `github.repository_not_found`. A dry run resolves the head and answers the build it would make, downloading nothing. The sample below links a function and deploys it now:
+
+<Sample file="typescript/github-link.ts" />
+
+## Security
+
+- The App reads code and nothing else. Its private key, webhook secret and client secret are sealed at rest and never leave the server.
+- Any developer of any project may link a function to any repository the App can read. Install the App only on repositories your whole team may deploy from.
+- Anyone who can push to a linked branch can change what that function runs. Protect the branch on GitHub as you would your production deploy.
+- The build gets no secret and no environment of Orvano's; [secrets](/docs/functions/deployments-and-secrets/#secrets) reach only the function's calls.
+- Every call to GitHub goes through the same outbound checks as webhooks: no private address, no redirect but the archive's own to GitHub's download host, which carries no token.
+
+## When GitHub cannot reach your server
+
+Pushes only work when GitHub can reach your public URL (`ORVANO_PUBLIC_URL`). The console checks it: `localhost`, a private address or a `.internal` name is `unreachable` and the console will not create the App; a name that resolves to a private address is `unlikely`. After the App exists, **Check deliveries** shows GitHub's recent attempts, and when every one failed, GitHub cannot reach you.
+
+## Deploy from CI
+
+When GitHub cannot reach your server, let GitHub Actions push to Orvano instead. Make an [agent token](/docs/start/agent-tokens/) holding `functions.read`, `functions.write` and `admin` for the project (a deploy changes what runs, so an agent needs `admin`), save it as the repository secret `ORVANO_TOKEN`, and add a workflow:
+
+```yaml
+name: Deploy hello
+on:
+  push:
+    branches: [main]
+    paths: ["functions/hello/**"]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Orvano CLI
+        env:
+          VERSION: 0.3.0-alpha.1
+        run: |
+          curl -fsSLO "https://github.com/orvanohq/orvano/releases/download/v$VERSION/orvano-cli-$VERSION-linux-x64.tar.gz"
+          tar -xzf "orvano-cli-$VERSION-linux-x64.tar.gz"
+          mv "orvano-cli-$VERSION-linux-x64/orvano" .
+      - name: Deploy
+        env:
+          ORVANO_URL: https://orvano.example.com
+          ORVANO_PROJECT: prj_01jf...
+          ORVANO_TOKEN: ${{ secrets.ORVANO_TOKEN }}
+        run: ./orvano functions deploy hello --dir functions/hello
+```
+
+The runner needs to reach your server, so this suits a server on a private network that a self hosted runner can see.
+
+## Settings
+
+The defaults suit GitHub.com; most self hosters change nothing beyond `ORVANO_PUBLIC_URL`.
+
+| Setting                                 | Default      | What it does                                              |
+| --------------------------------------- | ------------ | --------------------------------------------------------- |
+| `GitHub:MaxWebhookKb`                   | `5120`       | Largest delivery body                                     |
+| `GitHub:WebhookRateLimit`               | `600`        | Deliveries a minute per address                           |
+| `GitHub:MaxPushAge`                     | `3.00:00:00` | Older pushes are ignored                                  |
+| `GitHub:DeliveryRetention`              | `7.00:00:00` | How long delivery IDs are kept, so a redelivery acts once |
+| `Functions:GitHub:MaxArchiveMb`         | `100`        | Largest archive downloaded                                |
+| `Functions:GitHub:MaxArchiveInflatedMb` | `1024`       | Bytes the whole archive may unpack to                     |
+| `Functions:GitHub:MaxArchiveEntries`    | `100000`     | Entries in the whole archive, inside the folder or not    |
+| `Functions:GitHub:MaxLinksPerPush`      | `200`        | Functions one push may deploy                             |
+
+GitHub Enterprise Server is not supported yet.
