@@ -187,6 +187,14 @@ namespace Orvano.Infrastructure.Core.Migrations
                         .HasColumnType("text")
                         .HasColumnName("actor_type");
 
+                    b.Property<short?>("CallDepth")
+                        .HasColumnType("smallint")
+                        .HasColumnName("call_depth");
+
+                    b.Property<Guid?>("CallRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_run_id");
+
                     b.Property<int>("Attempts")
                         .HasColumnType("integer")
                         .HasColumnName("attempts");
@@ -243,6 +251,8 @@ namespace Orvano.Infrastructure.Core.Migrations
                     b.ToTable("dead_events", "core", t =>
                         {
                             t.HasCheckConstraint("ck_dead_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_dead_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
                         });
                 });
 
@@ -321,6 +331,14 @@ namespace Orvano.Infrastructure.Core.Migrations
                         .HasColumnType("text")
                         .HasColumnName("actor_type");
 
+                    b.Property<short?>("CallDepth")
+                        .HasColumnType("smallint")
+                        .HasColumnName("call_depth");
+
+                    b.Property<Guid?>("CallRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_run_id");
+
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
@@ -365,6 +383,8 @@ namespace Orvano.Infrastructure.Core.Migrations
                     b.ToTable("events", "core", t =>
                         {
                             t.HasCheckConstraint("ck_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
                         });
                 });
 
@@ -558,6 +578,14 @@ namespace Orvano.Infrastructure.Core.Migrations
                         .HasColumnType("text")
                         .HasColumnName("actor_type");
 
+                    b.Property<short?>("CallDepth")
+                        .HasColumnType("smallint")
+                        .HasColumnName("call_depth");
+
+                    b.Property<Guid?>("CallRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_run_id");
+
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
@@ -601,6 +629,8 @@ namespace Orvano.Infrastructure.Core.Migrations
                     b.ToTable("outbox_events", "core", t =>
                         {
                             t.HasCheckConstraint("ck_outbox_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_outbox_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
 
                             t.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
                         });

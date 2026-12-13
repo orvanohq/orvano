@@ -17,8 +17,10 @@ using Orvano.Infrastructure.Api.Requests;
 using Orvano.Infrastructure.Audit;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
+using Orvano.Infrastructure.Scheduling;
 using Orvano.Modules.Functions.Builds;
 using Orvano.Modules.Functions.Persistence;
+using Orvano.Modules.Functions.Triggers;
 using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Events;
@@ -363,6 +365,7 @@ internal static class FunctionEndpoints
         IDryRunContext dryRun,
         SourceFiles sources,
         BuildLogSignals signals,
+        IScheduler scheduler,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -395,6 +398,9 @@ internal static class FunctionEndpoints
             deployments = (long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
         }
 
+        // Spec 0064, AC-9, AC-17: the triggers and their firings go by the cascade, their schedules here.
+        await TriggerSchedules.DeleteAsync(scheduler, connection, raw,
+            await TriggerStore.CronIdsAsync(connection, raw, projectId, function.Id, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         await using (var delete = FunctionsSql.Command("DELETE FROM functions.functions WHERE id = $1", connection, raw, FunctionsSql.Uuid(function.Id.Value)))
         {
             await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);

@@ -34,6 +34,9 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
 
     private const string ActorCheck = "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL";
 
+    // Spec 0064, AC-11: the run and depth of the function key that wrote an event, set together and only for a function actor.
+    private const string CallCheck = "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))";
+
     public DbSet<OutboxEventRecord> OutboxEvents => Set<OutboxEventRecord>();
 
     public DbSet<AuditEventRecord> AuditEvents => Set<AuditEventRecord>();
@@ -49,6 +52,7 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
             entity.ToTable("outbox_events", table =>
             {
                 table.HasCheckConstraint("ck_outbox_events_actor", ActorCheck);
+                table.HasCheckConstraint("ck_outbox_events_call", CallCheck);
                 table.HasCheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
             });
             entity.HasKey(e => e.Id);
@@ -71,7 +75,11 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
 
         modelBuilder.Entity<EventRecord>(entity =>
         {
-            entity.ToTable("events", table => table.HasCheckConstraint("ck_events_actor", ActorCheck));
+            entity.ToTable("events", table =>
+            {
+                table.HasCheckConstraint("ck_events_actor", ActorCheck);
+                table.HasCheckConstraint("ck_events_call", CallCheck);
+            });
             entity.HasKey(e => e.Position);
             entity.Property(e => e.Position).ValueGeneratedNever();
             entity.HasIndex(e => e.Id).IsUnique().HasDatabaseName("ux_events_id");
@@ -89,7 +97,11 @@ internal sealed class CoreDbContext(DbContextOptions<CoreDbContext> options) : O
 
         modelBuilder.Entity<DeadEventRecord>(entity =>
         {
-            entity.ToTable("dead_events", table => table.HasCheckConstraint("ck_dead_events_actor", ActorCheck));
+            entity.ToTable("dead_events", table =>
+            {
+                table.HasCheckConstraint("ck_dead_events_actor", ActorCheck);
+                table.HasCheckConstraint("ck_dead_events_call", CallCheck);
+            });
             entity.HasKey(e => new { e.Consumer, e.EventId });
             entity.Property(e => e.Type).IsRequired();
             entity.Property(e => e.ActorType).IsRequired();
@@ -223,6 +235,12 @@ internal sealed class OutboxEventRecord
     public string Payload { get; set; } = "{}";
 
     public DateTimeOffset OccurredAt { get; set; }
+
+    /// <summary>The run of the function key that wrote the event (spec 0064, AC-11), or null.</summary>
+    public Guid? CallRunId { get; set; }
+
+    /// <summary>That key's depth (spec 0064, AC-11), or null.</summary>
+    public short? CallDepth { get; set; }
 }
 
 /// <summary>A row of <c>core.audit_events</c>.</summary>
@@ -336,6 +354,12 @@ internal sealed class EventRecord
     public DateTimeOffset OccurredAt { get; set; }
 
     public DateTimeOffset RecordedAt { get; set; }
+
+    /// <summary>The run of the function key that wrote the event (spec 0064, AC-11), or null.</summary>
+    public Guid? CallRunId { get; set; }
+
+    /// <summary>That key's depth (spec 0064, AC-11), or null.</summary>
+    public short? CallDepth { get; set; }
 }
 
 /// <summary>A row of <c>core.event_cursors</c>: one consumer's bookmark (spec 0008).</summary>
@@ -388,6 +412,12 @@ internal sealed class DeadEventRecord
     public int Attempts { get; set; }
 
     public DateTimeOffset FailedAt { get; set; }
+
+    /// <summary>The run of the function key that wrote the event (spec 0064, AC-11), or null.</summary>
+    public Guid? CallRunId { get; set; }
+
+    /// <summary>That key's depth (spec 0064, AC-11), or null.</summary>
+    public short? CallDepth { get; set; }
 }
 
 /// <summary>A row of <c>core.schedules</c> (spec 0008).</summary>

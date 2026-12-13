@@ -31,7 +31,11 @@ internal sealed record CallAnswer(RunId Run, int Status, Dictionary<string, stri
 internal sealed record CallCanceled(RunId Run) : CallOutcome;
 
 /// <summary>A call that passed its rule, its deployment and its depth check (AC-2, AC-3, AC-8).</summary>
-internal sealed record PreparedCall(ProjectId ProjectId, FoundFunction Function, InvocationTarget Target, CallCaller Caller, CallTrigger Trigger, TimeSpan FindTook);
+internal sealed record PreparedCall(ProjectId ProjectId, FoundFunction Function, InvocationTarget Target, CallCaller Caller, CallTrigger Trigger, TimeSpan FindTook)
+{
+    /// <summary>The trigger a triggered call fires for (spec 0064, AC-14), recorded on its run; null for <c>/fn</c> and invoke.</summary>
+    public TriggerId? TriggerId { get; init; }
+}
 
 /// <summary>
 /// The one call path both surfaces run (spec 0062): <c>/fn</c> and <c>function.invoke</c>. Scoped. It logs IDs, outcomes and
@@ -73,12 +77,44 @@ internal sealed partial class FunctionCalls(
         var max = options.Value.Calls.MaxDepth;
         if (caller.Depth > max)
         {
-            LogDepthExceeded(logger, projectId, found.FunctionId, caller.Key?.RunId, caller.Depth);
+            LogDepthExceeded(logger, projectId, found.FunctionId, caller.ParentRunId, caller.Depth);
             metrics.Called(CallTriggers.Name(trigger), "depth_exceeded");
             return (null, new CallProblem(FunctionsErrors.DepthExceeded, $"This call would be {caller.Depth} deep; functions may call each other at most {max} deep.", null));
         }
 
         return (new PreparedCall(projectId, found, target, caller, trigger, watch.Elapsed), null);
+    }
+
+    /// <summary>
+    /// Finds a triggered call's function by ID and checks its deployment and the depth (spec 0064, AC-10): a trigger is a member's
+    /// standing decision, so no invoke rule is matched. Opens no secret. The problem's error tells the caller which refusal it was.
+    /// </summary>
+    public async Task<(PreparedCall? Call, CallProblem? Problem, FoundFunction? Function)> PrepareTriggeredAsync(ProjectId projectId, FunctionId functionId,
+        TriggerId triggerId, CallCaller caller, CallTrigger trigger, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        var watch = Stopwatch.StartNew();
+        var found = await invoker.FindByIdAsync(projectId, functionId, cancellationToken).ConfigureAwait(false);
+        if (found is null)
+        {
+            return (null, NotFound("?"), null);
+        }
+
+        if (caller.Depth > options.Value.Calls.MaxDepth)
+        {
+            LogDepthExceeded(logger, projectId, found.FunctionId, caller.ParentRunId, caller.Depth);
+            metrics.Called(CallTriggers.Name(trigger), "depth_exceeded");
+            return (null, new CallProblem(FunctionsErrors.DepthExceeded, "The call would pass the depth cap.", null), found);
+        }
+
+        if (found.Target is not { } target)
+        {
+            invoker.NotDeployed(projectId, found.FunctionId);
+            metrics.Called(CallTriggers.Name(trigger), "not_deployed");
+            return (null, new CallProblem(FunctionsErrors.NotDeployed, $"The function '{found.Name}' has no active deployment.", null), found);
+        }
+
+        return (new PreparedCall(projectId, found, target, caller, trigger, watch.Elapsed) { TriggerId = triggerId }, null, found);
     }
 
     /// <summary>Opens the secrets, issues the key, runs the call, records the run and shapes the answer.</summary>
@@ -181,8 +217,8 @@ internal sealed partial class FunctionCalls(
         try
         {
             // CancellationToken.None: a caller who went away still leaves the run (AC-11).
-            await RunStore.InsertAsync(database, new RunToRecord(runId, call.ProjectId, target.FunctionId, target.DeploymentId, call.Caller.Key?.RunId,
-                call.Trigger, call.Caller.Type, call.Caller.Id, method, call.Caller.Depth, requestId, outcome, status, Math.Max(0, durationMs), coldStart,
+            await RunStore.InsertAsync(database, new RunToRecord(runId, call.ProjectId, target.FunctionId, target.DeploymentId, call.Caller.ParentRunId,
+                call.Trigger, call.TriggerId, call.Caller.Type, call.Caller.Id, method, call.Caller.Depth, requestId, outcome, status, Math.Max(0, durationMs), coldStart,
                 startedAt, logs, dropped, complete), CancellationToken.None).ConfigureAwait(false);
             return true;
         }

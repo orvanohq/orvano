@@ -37,6 +37,37 @@ internal sealed class FunctionsOptions
 
     /// <summary>How long and how many run records are kept (spec 0062, AC-15).</summary>
     public RunHistoryOptions RunHistory { get; set; } = new();
+
+    /// <summary>Event and cron trigger caps and the firing queue (spec 0064, "Configuration required").</summary>
+    public TriggerOptions Triggers { get; set; } = new();
+}
+
+/// <summary><c>Functions:Triggers</c> (spec 0064, "Configuration required").</summary>
+internal sealed class TriggerOptions
+{
+    /// <summary>Triggers per function.</summary>
+    public int MaxPerFunction { get; set; } = 10;
+
+    /// <summary>Triggers per project.</summary>
+    public int MaxPerProject { get; set; } = 100;
+
+    /// <summary>Cron triggers per project.</summary>
+    public int MaxCronPerProject { get; set; } = 20;
+
+    /// <summary>Queued event firings per trigger (AC-12).</summary>
+    public int MaxPendingPerTrigger { get; set; } = 1000;
+
+    /// <summary>Queued event firings per project (AC-12).</summary>
+    public int MaxPendingPerProject { get; set; } = 10_000;
+
+    /// <summary>The event body a firing sends, cut to the short form past it (AC-8).</summary>
+    public int MaxEventBodyBytes { get; set; } = 256 * 1024;
+
+    /// <summary>Tries for a firing whose outcome is <c>busy</c> or <c>unavailable</c> (AC-15).</summary>
+    public int MaxAttempts { get; set; } = 4;
+
+    /// <summary>The age past which the trim deletes a firing, whose job died (AC-17).</summary>
+    public TimeSpan FiringRetention { get; set; } = TimeSpan.FromDays(1);
 }
 
 /// <summary><c>Functions:Calls</c> (spec 0062, "Configuration required").</summary>
@@ -283,6 +314,19 @@ internal sealed class FunctionsOptionsValidator : IValidateOptions<FunctionsOpti
         Need(h.MaxPerProject is >= 1000 and <= 1_000_000 && h.MaxPerProject >= h.MaxPerFunction, "RunHistory:MaxPerProject",
             "must be from 1000 to 1000000 and at least Functions:RunHistory:MaxPerFunction");
         Need(h.MaxLogBytes is >= 1024 and <= 1024 * 1024, "RunHistory:MaxLogBytes", "must be from 1024 to 1048576");
+        var t = o.Triggers;
+        Need(t.MaxPerFunction is >= 1 and <= 100, "Triggers:MaxPerFunction", "must be from 1 to 100");
+        Need(t.MaxPerProject is >= 1 and <= 10_000 && t.MaxPerProject >= t.MaxPerFunction, "Triggers:MaxPerProject",
+            "must be from 1 to 10000 and at least Functions:Triggers:MaxPerFunction");
+        Need(t.MaxCronPerProject is >= 1 and <= 1000 && t.MaxCronPerProject <= t.MaxPerProject, "Triggers:MaxCronPerProject",
+            "must be from 1 to 1000 and at most Functions:Triggers:MaxPerProject");
+        Need(t.MaxPendingPerTrigger is >= 1 and <= 100_000, "Triggers:MaxPendingPerTrigger", "must be from 1 to 100000");
+        Need(t.MaxPendingPerProject is >= 1 and <= 1_000_000 && t.MaxPendingPerProject >= t.MaxPendingPerTrigger, "Triggers:MaxPendingPerProject",
+            "must be from 1 to 1000000 and at least Functions:Triggers:MaxPendingPerTrigger");
+        Need(t.MaxEventBodyBytes >= 4096 && t.MaxEventBodyBytes <= c.MaxBodyBytes, "Triggers:MaxEventBodyBytes",
+            "must be from 4096 to Functions:Calls:MaxBodyBytes");
+        Need(t.MaxAttempts is >= 1 and <= 20, "Triggers:MaxAttempts", "must be from 1 to 20");
+        Need(t.FiringRetention >= TimeSpan.FromHours(1) && t.FiringRetention <= TimeSpan.FromDays(7), "Triggers:FiringRetention", "must be from 1 hour to 7 days");
         return errors;
     }
 }

@@ -35,6 +35,10 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
 
     public DbSet<RunRecord> Runs => Set<RunRecord>();
 
+    public DbSet<TriggerRecord> Triggers => Set<TriggerRecord>();
+
+    public DbSet<TriggerFiringRecord> TriggerFirings => Set<TriggerFiringRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -138,12 +142,16 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
         {
             entity.ToTable("runs", table =>
             {
-                table.HasCheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call')");
-                table.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account')");
-                table.HasCheckConstraint("ck_runs_caller_id", "(caller_type = 'guest') = (caller_id IS NULL)");
-                table.HasCheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 10");
+                table.HasCheckConstraint("ck_runs_trigger", "trigger IN ('http', 'call', 'event', 'cron')");
+                table.HasCheckConstraint("ck_runs_trigger_id", "(trigger IN ('event', 'cron')) = (trigger_id IS NOT NULL)");
+                table.HasCheckConstraint("ck_runs_caller_type", "caller_type IN ('guest', 'user', 'api_key', 'agent', 'function', 'account', 'system')");
+                table.HasCheckConstraint("ck_runs_caller_id", "(caller_type IN ('guest', 'system')) = (caller_id IS NULL)");
+                table.HasCheckConstraint("ck_runs_depth", "depth BETWEEN 1 AND 11");
                 table.HasCheckConstraint("ck_runs_outcome",
-                    "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled')");
+                    "outcome IN ('ok', 'timeout', 'out_of_memory', 'crashed', 'start_failed', 'response_too_large', 'bad_answer', 'busy', 'unavailable', 'failed', 'canceled', 'not_deployed', 'secrets_unavailable', 'depth_exceeded')");
+                // Spec 0064, AC-14: only a triggered try records a refusal, and only not_deployed and depth_exceeded lack a deployment.
+                table.HasCheckConstraint("ck_runs_refusal", "outcome NOT IN ('not_deployed', 'secrets_unavailable', 'depth_exceeded') OR trigger IN ('event', 'cron')");
+                table.HasCheckConstraint("ck_runs_deployment_id", "deployment_id IS NOT NULL OR outcome IN ('not_deployed', 'depth_exceeded')");
                 table.HasCheckConstraint("ck_runs_status", "(outcome = 'ok') = (status IS NOT NULL) AND (status IS NULL OR status BETWEEN 200 AND 599)");
                 table.HasCheckConstraint("ck_runs_counts", "duration_ms >= 0 AND logs_dropped >= 0");
             });
@@ -159,6 +167,42 @@ internal sealed class FunctionsDbContext(DbContextOptions<FunctionsDbContext> op
             entity.HasIndex(r => new { r.FunctionId, r.StartedAt, r.Id }).IsDescending(false, true, true).HasDatabaseName("ix_runs_function_id_started_at");
             entity.HasIndex(r => r.StartedAt).HasDatabaseName("ix_runs_started_at");
             entity.HasIndex(r => new { r.ProjectId, r.StartedAt, r.Id }).IsDescending(false, true, true).HasDatabaseName("ix_runs_project_id_started_at");
+            entity.HasIndex(r => new { r.TriggerId, r.StartedAt, r.Id }).IsDescending(false, true, true).HasFilter("trigger_id IS NOT NULL")
+                .HasDatabaseName("ix_runs_trigger_id_started_at");
+        });
+
+        // Spec 0064: a function's event and cron triggers, and the firings an event trigger queues.
+        modelBuilder.Entity<TriggerRecord>(entity =>
+        {
+            entity.ToTable("triggers", table =>
+            {
+                table.HasCheckConstraint("ck_triggers_kind", "kind IN ('event', 'cron')");
+                table.HasCheckConstraint("ck_triggers_event",
+                    "(kind = 'event') = (events IS NOT NULL) AND (events IS NULL OR cardinality(events) BETWEEN 1 AND 20)");
+                table.HasCheckConstraint("ck_triggers_cron", "(kind = 'cron') = (cron IS NOT NULL) AND (kind = 'cron') = (time_zone IS NOT NULL)");
+                table.HasCheckConstraint("ck_triggers_description", "description IS NULL OR char_length(description) <= 200");
+                table.HasCheckConstraint("ck_triggers_dropped", "dropped_firings >= 0");
+            });
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Id).ValueGeneratedNever();
+            entity.Property(t => t.Kind).IsRequired();
+            entity.Property(t => t.DroppedFirings).HasDefaultValue(0L);
+            entity.HasOne<FunctionRecord>().WithMany().HasForeignKey(t => t.FunctionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(t => new { t.FunctionId, t.CreatedAt, t.Id }).HasDatabaseName("ix_triggers_function_id_created_at");
+            entity.HasIndex(t => new { t.ProjectId, t.Kind }).HasDatabaseName("ix_triggers_project_id_kind");
+        });
+
+        modelBuilder.Entity<TriggerFiringRecord>(entity =>
+        {
+            entity.ToTable("trigger_firings", table => table.HasCheckConstraint("ck_trigger_firings_depth", "depth BETWEEN 1 AND 10"));
+            entity.HasKey(f => f.Id);
+            entity.Property(f => f.Id).ValueGeneratedNever();
+            entity.Property(f => f.EventType).IsRequired();
+            entity.Property(f => f.Body).IsRequired();
+            entity.HasOne<TriggerRecord>().WithMany().HasForeignKey(f => f.TriggerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(f => new { f.TriggerId, f.EventId }).IsUnique().HasDatabaseName("ux_trigger_firings_trigger_id_event_id");
+            entity.HasIndex(f => f.ProjectId).HasDatabaseName("ix_trigger_firings_project_id");
+            entity.HasIndex(f => f.CreatedAt).HasDatabaseName("ix_trigger_firings_created_at");
         });
     }
 }
@@ -288,11 +332,13 @@ internal sealed class RunRecord
 
     public FunctionId FunctionId { get; set; }
 
-    public DeploymentId DeploymentId { get; set; }
+    public DeploymentId? DeploymentId { get; set; }
 
     public RunId? ParentRunId { get; set; }
 
     public string Trigger { get; set; } = "";
+
+    public TriggerId? TriggerId { get; set; }
 
     public string CallerType { get; set; } = "";
 
@@ -319,6 +365,60 @@ internal sealed class RunRecord
     public int LogsDropped { get; set; }
 
     public bool LogsComplete { get; set; }
+}
+
+/// <summary>A <c>functions.triggers</c> row (spec 0064).</summary>
+internal sealed class TriggerRecord
+{
+    public TriggerId Id { get; set; }
+
+    public ProjectId ProjectId { get; set; }
+
+    public FunctionId FunctionId { get; set; }
+
+    public string Kind { get; set; } = "";
+
+    public string[]? Events { get; set; }
+
+    public string? Cron { get; set; }
+
+    public string? TimeZone { get; set; }
+
+    public string? Description { get; set; }
+
+    public bool Enabled { get; set; }
+
+    public DateTimeOffset ArmedAt { get; set; }
+
+    public long DroppedFirings { get; set; }
+
+    public DateTimeOffset? LastDroppedAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A <c>functions.trigger_firings</c> row (spec 0064, AC-7): one queued event firing and the body it sends.</summary>
+internal sealed class TriggerFiringRecord
+{
+    public Guid Id { get; set; }
+
+    public ProjectId ProjectId { get; set; }
+
+    public TriggerId TriggerId { get; set; }
+
+    public Guid EventId { get; set; }
+
+    public string EventType { get; set; } = "";
+
+    public short Depth { get; set; }
+
+    public RunId? ParentRunId { get; set; }
+
+    public string Body { get; set; } = "";
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 internal sealed class FunctionsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<FunctionsDbContext>

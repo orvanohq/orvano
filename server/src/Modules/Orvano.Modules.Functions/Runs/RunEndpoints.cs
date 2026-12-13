@@ -23,10 +23,13 @@ internal static class RunEndpoints
 {
     /// <summary>The outcomes a run may end with (AC-11).</summary>
     public static readonly string[] Outcomes =
-        ["ok", "timeout", "out_of_memory", "crashed", "start_failed", "response_too_large", "bad_answer", "busy", "unavailable", "failed", "canceled"];
+        [
+            "ok", "timeout", "out_of_memory", "crashed", "start_failed", "response_too_large", "bad_answer", "busy", "unavailable", "failed", "canceled",
+            "not_deployed", "secrets_unavailable", "depth_exceeded",
+        ];
 
     private const string ListTool = """
-        List a function's runs, newest first, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor). Each run is one call that reached the executor: its run_id, trigger (http or call), caller_type, method, outcome (ok, timeout, out_of_memory, crashed, start_failed, response_too_large, bad_answer, busy, unavailable, failed or canceled), the function's status for ok, duration_ms, cold_start and started_at. Filter with outcome. Read one run's log lines with get_function_logs.
+        List a function's runs, newest first, one page at a time (limit 1 to 200, default 50; pass next_cursor as cursor). Each run is one call that reached the executor, or a trigger's try refused before it: its run_id, trigger (http, call, event or cron) and trigger_id, caller_type, method, outcome (ok, timeout, out_of_memory, crashed, start_failed, response_too_large, bad_answer, busy, unavailable, failed or canceled, or for a trigger's try not_deployed, secrets_unavailable or depth_exceeded), the function's status for ok, duration_ms, cold_start and started_at. Filter with outcome. Read one run's log lines with get_function_logs.
         """;
 
     private const string LogsTool = """

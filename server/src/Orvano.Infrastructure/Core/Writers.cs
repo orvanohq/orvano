@@ -118,14 +118,14 @@ internal static class WriterGuard
 internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, IdempotencyClaim claim, EventCatalog events, CommitSignals signals) : IOutboxWriter
 {
     private const string Sql = """
-        INSERT INTO core.outbox_events (id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        INSERT INTO core.outbox_events (id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, call_run_id, call_depth)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         """;
 
     // The rows of one statement keep the items' order, so the relay keeps it too.
     private const string ManySql = """
-        INSERT INTO core.outbox_events (id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at)
-        SELECT e.id, $2, e.resource, $4, $5, $6, $7, e.payload, $9
+        INSERT INTO core.outbox_events (id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, call_run_id, call_depth)
+        SELECT e.id, $2, e.resource, $4, $5, $6, $7, e.payload, $9, $10, $11
         FROM unnest($1::uuid[], $3::text[], $8::jsonb[]) WITH ORDINALITY AS e(id, resource, payload, n)
         ORDER BY e.n
         """;
@@ -171,6 +171,9 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
         var (actorType, actorId) = anonymous ? (ActorType.Anonymous.ToName(), (Guid?)null) : (tenant.Actor.Type.ToName(), tenant.Actor.Id);
         var json = items.Select(item => JsonSerializer.Serialize(item.Payload, definition.TypeInfo)).ToList();
 
+        // Spec 0064, AC-11: a function key's events carry its run and depth, so a trigger they fire runs one deeper.
+        var chain = !anonymous && tenant.Actor.Type == ActorType.Function ? tenant.CallChain : null;
+
         if (dryRun.Active)
         {
             await using var mark = new NpgsqlCommand(MarkDryRun, connection, transaction);
@@ -206,6 +209,8 @@ internal sealed class OutboxWriter(ITenantContext tenant, DryRunContext dryRun, 
                 command.Parameters.Add(WriterGuard.Time(occurredAt));
             }
 
+            command.Parameters.Add(WriterGuard.Uuid(chain?.RunId));
+            command.Parameters.Add(new NpgsqlParameter { Value = chain is null ? DBNull.Value : (short)chain.Depth, NpgsqlDbType = NpgsqlDbType.Smallint });
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 

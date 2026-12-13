@@ -17,6 +17,7 @@ internal sealed class FunctionsMetrics
     private readonly Counter<long> _calls;
     private readonly Counter<long> _recordFailed;
     private readonly Counter<long> _keysRejected;
+    private readonly Counter<long> _triggerFirings;
     private readonly Histogram<double> _prepare;
 
     public FunctionsMetrics(IMeterFactory meterFactory)
@@ -32,6 +33,8 @@ internal sealed class FunctionsMetrics
         _activated = meter.CreateCounter<long>("orvano.functions.deployments.activated", description: "Deployments that became active.");
         _calls = meter.CreateCounter<long>("orvano.functions.calls", description: "Calls through /fn and function.invoke, by trigger and outcome (spec 0062).");
         _recordFailed = meter.CreateCounter<long>("orvano.functions.runs.record_failed", description: "Run records that could not be written.");
+        _triggerFirings = meter.CreateCounter<long>("orvano.functions.trigger_firings",
+            description: "Trigger firings, by kind (event or cron) and result: queued, dropped, skipped, depth_exceeded, retried or called (spec 0064).");
         _keysRejected = meter.CreateCounter<long>("orvano.functions.call_keys.rejected", description: "Function keys refused, by reason (invalid or expired).");
         _prepare = meter.CreateHistogram<double>("orvano.functions.invocation.prepare.duration", unit: "ms",
             description: "How long reading a function, its deployment and its secrets, and opening them, took before a call.");
@@ -53,6 +56,9 @@ internal sealed class FunctionsMetrics
     public void Called(string trigger, string outcome) => _calls.Add(1, new TagList { { "trigger", trigger }, { "outcome", outcome } });
 
     public void RunRecordFailed() => _recordFailed.Add(1);
+
+    /// <summary>A trigger firing's step (spec 0064, AC-20).</summary>
+    public void TriggerFiring(string kind, string result) => _triggerFirings.Add(1, new TagList { { "kind", kind }, { "result", result } });
 
     public void KeyRejected(string reason) => _keysRejected.Add(1, new TagList { { "reason", reason } });
 

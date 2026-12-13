@@ -11,7 +11,14 @@ namespace Orvano.Infrastructure.Events;
 /// <param name="Position">Its place in the log: rises by 1 with no gaps.</param>
 /// <param name="RecordedAt">When the relay moved it into the log.</param>
 /// <param name="Event">The envelope as it is delivered.</param>
-public sealed record RecordedEvent(long Position, DateTimeOffset RecordedAt, EventEnvelope Event);
+public sealed record RecordedEvent(long Position, DateTimeOffset RecordedAt, EventEnvelope Event)
+{
+    /// <summary>The run of the function key that wrote the event (spec 0064, AC-11), or null. It never leaves the server.</summary>
+    public Guid? CallRunId { get; init; }
+
+    /// <summary>That key's depth (spec 0064, AC-11), or null. It never leaves the server.</summary>
+    public int? CallDepth { get; init; }
+}
 
 /// <summary>Reads the ordered event log. Each call uses its own connection.</summary>
 public interface IEventLog
@@ -122,7 +129,7 @@ internal sealed class EventLog(NpgsqlDataSource database, IPipelineSignals signa
 /// <summary>The one row mapping of <c>core.events</c>, shared by the log reader, the consumers and the admin.</summary>
 internal static class EventRows
 {
-    public const string Columns = "position, id, type, resource, organization_id, project_id, actor_type, actor_id, payload::text, occurred_at, recorded_at";
+    public const string Columns = "position, id, type, resource, organization_id, project_id, actor_type, actor_id, payload::text, occurred_at, recorded_at, call_run_id, call_depth";
 
     public static async Task<long> HeadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
@@ -151,7 +158,7 @@ internal static class EventRows
         return events;
     }
 
-    /// <summary>Maps the eleven <see cref="Columns"/> starting at <paramref name="first"/>.</summary>
+    /// <summary>Maps the thirteen <see cref="Columns"/> starting at <paramref name="first"/>.</summary>
     public static RecordedEvent Map(NpgsqlDataReader reader, int first)
     {
         using var payload = JsonDocument.Parse(reader.GetString(first + 8));
@@ -164,6 +171,10 @@ internal static class EventRows
             EventActor.From(ActorTypeNames.FromName(reader.GetString(first + 6)), reader.IsDBNull(first + 7) ? null : reader.GetGuid(first + 7)),
             reader.GetFieldValue<DateTimeOffset>(first + 9),
             payload.RootElement.Clone());
-        return new RecordedEvent(reader.GetInt64(first), reader.GetFieldValue<DateTimeOffset>(first + 10), envelope);
+        return new RecordedEvent(reader.GetInt64(first), reader.GetFieldValue<DateTimeOffset>(first + 10), envelope)
+        {
+            CallRunId = reader.IsDBNull(first + 11) ? null : reader.GetGuid(first + 11),
+            CallDepth = reader.IsDBNull(first + 12) ? null : reader.GetInt16(first + 12),
+        };
     }
 }

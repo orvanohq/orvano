@@ -70,7 +70,21 @@ internal sealed partial class FunctionInvoker(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var (connection, raw) = FunctionsSql.Raw(db, transaction);
         await FunctionsSql.UseProjectAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
-        var found = await ReadTargetAsync(connection, raw, projectId, functionName, cancellationToken).ConfigureAwait(false);
+        var found = await ReadTargetAsync(connection, raw, projectId, functionName, null, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return found;
+    }
+
+    /// <summary>
+    /// The function by ID with its call target (spec 0064: a trigger fires its function by ID), read like <see cref="FindAsync"/>;
+    /// null when the project has no such function.
+    /// </summary>
+    public async Task<FoundFunction?> FindByIdAsync(ProjectId projectId, FunctionId functionId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var (connection, raw) = FunctionsSql.Raw(db, transaction);
+        await FunctionsSql.UseProjectAsync(connection, raw, projectId, cancellationToken).ConfigureAwait(false);
+        var found = await ReadTargetAsync(connection, raw, projectId, null, functionId, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return found;
     }
@@ -155,15 +169,16 @@ internal sealed partial class FunctionInvoker(
     public void NotDeployed(ProjectId projectId, FunctionId functionId) => LogNotDeployed(logger, projectId, functionId);
 
     private static async Task<FoundFunction?> ReadTargetAsync(Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction raw,
-        ProjectId projectId, string functionName, CancellationToken cancellationToken)
+        ProjectId projectId, string? functionName, FunctionId? byId, CancellationToken cancellationToken)
     {
         await using var command = FunctionsSql.Command("""
-            SELECT f.id, f.timeout_ms, f.memory_mb, f.concurrency, d.id, d.build_id, b.image_id, f.invoke_rules
+            SELECT f.id, f.timeout_ms, f.memory_mb, f.concurrency, d.id, d.build_id, b.image_id, f.invoke_rules, f.name
               FROM functions.functions f
               LEFT JOIN functions.deployments d ON d.function_id = f.id AND d.active
               LEFT JOIN functions.builds b ON b.id = d.build_id
-             WHERE f.project_id = $1 AND f.name = $2
-            """, connection, raw, FunctionsSql.Uuid(projectId.Value), FunctionsSql.Text(functionName));
+             WHERE f.project_id = $1 AND (f.name = $2 OR f.id = $3)
+            """, connection, raw, FunctionsSql.Uuid(projectId.Value), FunctionsSql.Text(functionName),
+            new Npgsql.NpgsqlParameter { Value = byId is { } id ? id.Value : DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -172,6 +187,7 @@ internal sealed partial class FunctionInvoker(
 
         var functionId = FunctionId.From(reader.GetGuid(0));
         var rules = reader.GetFieldValue<string[]>(7);
+        functionName = reader.GetString(8);
         if (reader.IsDBNull(4) || reader.IsDBNull(6))
         {
             return new FoundFunction(functionId, functionName, rules, null);

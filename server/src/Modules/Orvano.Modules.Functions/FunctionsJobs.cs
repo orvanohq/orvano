@@ -14,6 +14,12 @@ internal sealed record DeleteImages(ProjectId ProjectId, IReadOnlyList<BuildId> 
 /// <summary>The payload of <c>functions.forget_project</c>.</summary>
 internal sealed record FunctionsProjectRef(ProjectId ProjectId);
 
+/// <summary>The payload of <c>functions.fire_event</c> (spec 0064, AC-7): one firing row, IDs only (AC-19).</summary>
+internal sealed record FireEvent(ProjectId ProjectId, Guid FiringId);
+
+/// <summary>The payload of <c>functions.fire_cron</c> (spec 0064, AC-9): the trigger alone; the project comes with the job.</summary>
+internal sealed record FireCron(TriggerId TriggerId);
+
 /// <summary>The module's job kinds (spec 0055, AC-7 and AC-13).</summary>
 internal static class FunctionsJobs
 {
@@ -50,6 +56,24 @@ internal static class FunctionsJobs
     public const string TrimRunsCron = "*/10 * * * *";
 
     public static readonly JobDefinition<NoPayload> TrimRuns = new("functions.trim_runs", FunctionsJsonContext.Default.NoPayload, new JobOptions());
+
+    /// <summary>
+    /// The fire jobs' options (spec 0064, AC-15, AC-16): 2 at once per process each, a timeout of the executor's longest call plus a
+    /// minute, and room for <c>Functions:Triggers:MaxAttempts</c> (at most 20) plus tries after a database failure.
+    /// </summary>
+    private static JobOptions FireOptions() => new()
+    {
+        MaxConcurrency = 2,
+        MaxAttempts = 25,
+        Timeout = TimeSpan.FromMilliseconds(RunOptions.ExecutorMaxTimeoutMs) + TimeSpan.FromMinutes(1),
+        FirstRetryDelay = TimeSpan.FromSeconds(5),
+        BackoffFactor = 4,
+        MaxRetryDelay = TimeSpan.FromMinutes(5),
+    };
+
+    public static readonly JobDefinition<FireEvent> FireEvent = new("functions.fire_event", FunctionsJsonContext.Default.FireEvent, FireOptions());
+
+    public static readonly JobDefinition<FireCron> FireCron = new("functions.fire_cron", FunctionsJsonContext.Default.FireCron, FireOptions());
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
@@ -57,4 +81,6 @@ internal static class FunctionsJobs
 [JsonSerializable(typeof(DeleteImages))]
 [JsonSerializable(typeof(FunctionsProjectRef))]
 [JsonSerializable(typeof(NoPayload))]
+[JsonSerializable(typeof(FireEvent))]
+[JsonSerializable(typeof(FireCron))]
 internal sealed partial class FunctionsJsonContext : JsonSerializerContext;

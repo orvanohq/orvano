@@ -87,8 +87,8 @@ internal sealed partial class EventConsumerService(
         """;
 
     private const string Park = """
-        INSERT INTO core.dead_events (consumer, event_id, position, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, recorded_at, error, attempts, failed_at)
-        SELECT $1, id, position, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, recorded_at, $3, $4, $5
+        INSERT INTO core.dead_events (consumer, event_id, position, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, recorded_at, error, attempts, failed_at, call_run_id, call_depth)
+        SELECT $1, id, position, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, recorded_at, $3, $4, $5, call_run_id, call_depth
         FROM core.events WHERE position = $2
         ON CONFLICT (consumer, event_id) DO UPDATE SET error = EXCLUDED.error, attempts = EXCLUDED.attempts, failed_at = EXCLUDED.failed_at
         """;

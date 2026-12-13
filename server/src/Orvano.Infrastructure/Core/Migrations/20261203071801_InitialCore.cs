@@ -109,12 +109,15 @@ namespace Orvano.Infrastructure.Core.Migrations
                     recorded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     error = table.Column<string>(type: "text", nullable: false),
                     attempts = table.Column<int>(type: "integer", nullable: false),
-                    failed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    failed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    call_run_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    call_depth = table.Column<short>(type: "smallint", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_dead_events", x => new { x.consumer, x.event_id });
                     table.CheckConstraint("ck_dead_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_dead_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
                 });
 
             migrationBuilder.CreateTable(
@@ -164,12 +167,15 @@ namespace Orvano.Infrastructure.Core.Migrations
                     actor_id = table.Column<Guid>(type: "uuid", nullable: true),
                     payload = table.Column<string>(type: "jsonb", nullable: false),
                     occurred_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    recorded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    recorded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    call_run_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    call_depth = table.Column<short>(type: "smallint", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_events", x => x.position);
                     table.CheckConstraint("ck_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
                 });
 
             migrationBuilder.CreateTable(
@@ -241,12 +247,15 @@ namespace Orvano.Infrastructure.Core.Migrations
                     actor_type = table.Column<string>(type: "text", nullable: false),
                     actor_id = table.Column<Guid>(type: "uuid", nullable: true),
                     payload = table.Column<string>(type: "jsonb", nullable: false),
-                    occurred_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    occurred_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    call_run_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    call_depth = table.Column<short>(type: "smallint", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_outbox_events", x => x.id);
                     table.CheckConstraint("ck_outbox_events_actor", "actor_type IN ('system', 'anonymous') OR actor_id IS NOT NULL");
+                    table.CheckConstraint("ck_outbox_events_call", "(call_run_id IS NULL) = (call_depth IS NULL) AND (call_depth IS NULL OR (actor_type = 'function' AND call_depth BETWEEN 1 AND 10))");
                     table.CheckConstraint("ck_outbox_events_resource", "resource IS NULL OR resource ~ '^[a-z0-9_-]{1,63}$'");
                 });
 
@@ -442,10 +451,10 @@ namespace Orvano.Infrastructure.Core.Migrations
                     SELECT seq FROM core.outbox_events ORDER BY seq LIMIT p_limit
                   ), moved AS (
                     DELETE FROM core.outbox_events o USING picked p WHERE o.seq = p.seq
-                    RETURNING o.seq, o.id, o.type, o.resource, o.organization_id, o.project_id, o.actor_type, o.actor_id, o.payload, o.occurred_at
+                    RETURNING o.seq, o.id, o.type, o.resource, o.organization_id, o.project_id, o.actor_type, o.actor_id, o.payload, o.occurred_at, o.call_run_id, o.call_depth
                   ), inserted AS (
-                    INSERT INTO core.events (position, id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, recorded_at)
-                    SELECT v_base + row_number() OVER (ORDER BY seq), id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, p_now
+                    INSERT INTO core.events (position, id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, recorded_at, call_run_id, call_depth)
+                    SELECT v_base + row_number() OVER (ORDER BY seq), id, type, resource, organization_id, project_id, actor_type, actor_id, payload, occurred_at, p_now, call_run_id, call_depth
                     FROM moved
                     RETURNING 1
                   )

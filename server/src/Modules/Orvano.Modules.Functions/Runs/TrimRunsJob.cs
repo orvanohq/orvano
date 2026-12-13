@@ -5,13 +5,14 @@ using Orvano.Contracts;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Infrastructure.Pipeline;
 using Orvano.Modules.Functions.Persistence;
+using Orvano.Modules.Functions.Triggers;
 
 namespace Orvano.Modules.Functions.Runs;
 
 /// <summary>
 /// <c>functions.trim_runs</c>, every 10 minutes (spec 0062, AC-15): per project, deletes runs past
 /// <c>Functions:RunHistory:Retention</c>, past <c>MaxPerFunction</c> for their function and past <c>MaxPerProject</c>, in
-/// batches of at most 5,000 rows. A named exception to the outbox rule: no event, no audit row.
+/// batches of at most 5,000 rows, and trigger firings past <c>Functions:Triggers:FiringRetention</c> (spec 0064). A named exception to the outbox rule: no event, no audit row.
 /// </summary>
 internal sealed partial class TrimRunsJob(
     NpgsqlDataSource database,
@@ -28,6 +29,7 @@ internal sealed partial class TrimRunsJob(
         foreach (var project in await projects.ListAsync(cancellationToken).ConfigureAwait(false))
         {
             var before = time.GetUtcNow() - settings.Retention;
+            var firingsBefore = time.GetUtcNow() - options.Value.Triggers.FiringRetention;
             var total = 0;
             while (true)
             {
@@ -43,6 +45,9 @@ internal sealed partial class TrimRunsJob(
                     await FunctionsSql.UseProjectAsync(connection, transaction, project.Id, cancellationToken).ConfigureAwait(false);
                     deleted = await RunStore.TrimBatchAsync(connection, transaction, project.Id, before, settings.MaxPerFunction, settings.MaxPerProject, Batch,
                         cancellationToken).ConfigureAwait(false);
+
+                    // Spec 0064, AC-17: a firing past FiringRetention belongs to a job that died.
+                    deleted += await TriggerStore.TrimFiringsAsync(connection, transaction, project.Id, firingsBefore, Batch, cancellationToken).ConfigureAwait(false);
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 }
 

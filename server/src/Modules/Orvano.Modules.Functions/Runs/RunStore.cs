@@ -12,9 +12,10 @@ internal sealed record RunToRecord(
     RunId Id,
     ProjectId ProjectId,
     FunctionId FunctionId,
-    DeploymentId DeploymentId,
+    DeploymentId? DeploymentId,
     RunId? ParentRunId,
     CallTrigger Trigger,
+    TriggerId? TriggerId,
     string CallerType,
     Guid? CallerId,
     string Method,
@@ -36,7 +37,7 @@ internal sealed record RunToRecord(
 internal static class RunStore
 {
     private const string Columns =
-        "r.id, r.function_id, r.deployment_id, r.parent_run_id, r.trigger, r.caller_type, r.caller_id, r.method, r.depth, r.request_id, r.outcome, r.status, r.duration_ms, r.cold_start, r.started_at";
+        "r.id, r.function_id, r.deployment_id, r.parent_run_id, r.trigger, r.caller_type, r.caller_id, r.method, r.depth, r.request_id, r.outcome, r.status, r.duration_ms, r.cold_start, r.started_at, r.trigger_id";
 
     /// <summary>Writes one run in its own short transaction on <paramref name="database"/>.</summary>
     public static async Task InsertAsync(NpgsqlDataSource database, RunToRecord run, CancellationToken cancellationToken)
@@ -45,24 +46,40 @@ internal static class RunStore
         ArgumentNullException.ThrowIfNull(run);
         await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await InsertAsync(connection, transaction, run, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The run of a triggered try refused before the executor (spec 0064, AC-14): <c>not_deployed</c>, <c>secrets_unavailable</c> or
+    /// <c>depth_exceeded</c>, caller <c>system</c>, method <c>POST</c>, no duration, no logs.
+    /// </summary>
+    public static RunToRecord Refusal(ProjectId projectId, FunctionId functionId, DeploymentId? deploymentId, RunId? parentRunId, CallTrigger trigger,
+        TriggerId triggerId, int depth, string outcome, DateTimeOffset now) =>
+        new(RunId.New(), projectId, functionId, deploymentId, parentRunId, trigger, triggerId, "system", null, "POST", depth, RequestId.New(), outcome, null, 0, false,
+            now, "[]", 0, true);
+
+    /// <summary>Writes one run in the caller's open transaction (the trigger consumer's refusals).</summary>
+    public static async Task InsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, RunToRecord run, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(run);
         await FunctionsSql.UseProjectAsync(connection, transaction, run.ProjectId, cancellationToken).ConfigureAwait(false);
         await using (var insert = FunctionsSql.Command("""
             INSERT INTO functions.runs (id, project_id, function_id, deployment_id, parent_run_id, trigger, caller_type, caller_id, method, depth, request_id,
-                                        outcome, status, duration_ms, cold_start, started_at, logs, logs_dropped, logs_complete)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                                        outcome, status, duration_ms, cold_start, started_at, logs, logs_dropped, logs_complete, trigger_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
             """, connection, transaction,
-            FunctionsSql.Uuid(run.Id.Value), FunctionsSql.Uuid(run.ProjectId.Value), FunctionsSql.Uuid(run.FunctionId.Value), FunctionsSql.Uuid(run.DeploymentId.Value),
+            FunctionsSql.Uuid(run.Id.Value), FunctionsSql.Uuid(run.ProjectId.Value), FunctionsSql.Uuid(run.FunctionId.Value), NullableUuid(run.DeploymentId?.Value),
             NullableUuid(run.ParentRunId?.Value), FunctionsSql.Text(CallTriggers.Name(run.Trigger)), FunctionsSql.Text(run.CallerType), NullableUuid(run.CallerId),
             FunctionsSql.Text(run.Method), new NpgsqlParameter { Value = (short)run.Depth, NpgsqlDbType = NpgsqlDbType.Smallint },
             FunctionsSql.Uuid(run.RequestId.Value), FunctionsSql.Text(run.Outcome),
             new NpgsqlParameter { Value = run.Status is { } s ? s : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer },
             FunctionsSql.Long(run.DurationMs), FunctionsSql.Bool(run.ColdStart), FunctionsSql.Time(run.StartedAt),
-            new NpgsqlParameter { Value = run.LogsJson, NpgsqlDbType = NpgsqlDbType.Jsonb }, FunctionsSql.Int(run.LogsDropped), FunctionsSql.Bool(run.LogsComplete)))
+            new NpgsqlParameter { Value = run.LogsJson, NpgsqlDbType = NpgsqlDbType.Jsonb }, FunctionsSql.Int(run.LogsDropped), FunctionsSql.Bool(run.LogsComplete),
+            NullableUuid(run.TriggerId?.Value)))
         {
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>One page of a function's runs, newest first by start then ID, after the given keys.</summary>
@@ -100,7 +117,7 @@ internal static class RunStore
         }
 
         var run = Read(reader);
-        return FunctionRunDetail.Of(run, Logs(reader.GetString(15)), reader.GetInt32(16), reader.GetBoolean(17));
+        return FunctionRunDetail.Of(run, Logs(reader.GetString(16)), reader.GetInt32(17), reader.GetBoolean(18));
     }
 
     /// <summary>
@@ -125,8 +142,8 @@ internal static class RunStore
     }
 
     private static FunctionRun Read(NpgsqlDataReader r) => new(
-        RunId.From(r.GetGuid(0)), FunctionId.From(r.GetGuid(1)), DeploymentId.From(r.GetGuid(2)), r.IsDBNull(3) ? null : RunId.From(r.GetGuid(3)),
-        r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : CallHeaders.CallerIdText(r.GetString(5), r.GetGuid(6)), r.GetString(7), r.GetInt16(8),
+        RunId.From(r.GetGuid(0)), FunctionId.From(r.GetGuid(1)), r.IsDBNull(2) ? null : DeploymentId.From(r.GetGuid(2)), r.IsDBNull(3) ? null : RunId.From(r.GetGuid(3)),
+        r.GetString(4), r.IsDBNull(15) ? null : TriggerId.From(r.GetGuid(15)), r.GetString(5), r.IsDBNull(6) ? null : CallHeaders.CallerIdText(r.GetString(5), r.GetGuid(6)), r.GetString(7), r.GetInt16(8),
         RequestId.From(r.GetGuid(9)), r.GetString(10), r.IsDBNull(11) ? null : r.GetInt32(11), r.GetInt64(12), r.GetBoolean(13), r.GetFieldValue<DateTimeOffset>(14));
 
     private static List<FunctionRunLog> Logs(string json)

@@ -21,6 +21,7 @@ using Orvano.Modules.Functions.Persistence;
 using Orvano.Modules.Functions.Runs;
 using Orvano.Modules.Functions.Runtimes;
 using Orvano.Modules.Functions.Secrets;
+using Orvano.Modules.Functions.Triggers;
 using Orvano.Wire.Api;
 using Orvano.Wire.Events;
 
@@ -69,7 +70,8 @@ public static class FunctionsModule
             FunctionBuildChanged.Created, FunctionBuildChanged.Started, FunctionBuildChanged.Succeeded, FunctionBuildChanged.Failed,
             FunctionBuildChanged.Canceled, FunctionBuildChanged.Deleted,
             FunctionDeploymentChanged.Created, FunctionDeploymentChanged.Deleted, FunctionDeploymentActivated.Definition,
-            SecretChanged.Created, SecretChanged.Updated, SecretChanged.Deleted);
+            SecretChanged.Created, SecretChanged.Updated, SecretChanged.Deleted,
+            FunctionTriggerChanged.Created, FunctionTriggerChanged.Updated, FunctionTriggerChanged.Deleted);
         services.AddErrors([.. FunctionsErrors.All]);
         services.AddEventConsumer<FunctionsProjectsConsumer>();
         services.AddJob<RunBuild, BuildJob>(FunctionsJobs.RunBuild);
@@ -79,6 +81,12 @@ public static class FunctionsModule
         services.AddSchedule(FunctionsJobs.Trim.Kind, FunctionsJobs.TrimCron, FunctionsJobs.Trim, NoPayload.Value);
         services.AddJob<NoPayload, TrimRunsJob>(FunctionsJobs.TrimRuns);
         services.AddSchedule(FunctionsJobs.TrimRuns.Kind, FunctionsJobs.TrimRunsCron, FunctionsJobs.TrimRuns, NoPayload.Value);
+
+        // Spec 0064: event and cron triggers.
+        services.AddScoped<TriggerCalls>();
+        services.AddEventConsumer<FunctionTriggersConsumer>();
+        services.AddJob<FireEvent, FireEventJob>(FunctionsJobs.FireEvent);
+        services.AddJob<FireCron, FireCronJob>(FunctionsJobs.FireCron);
         return services;
     }
 
@@ -100,6 +108,7 @@ public static class FunctionsModule
 
         // Spec 0062: runs, the direct call on the client surface, and /fn on the root, outside /v1.
         RunEndpoints.Map(functions);
+        TriggerEndpoints.Map(functions);
         InvokeEndpoint.MapTwin(functions, (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
         InvokeEndpoint.Map(v1.MapGroup("/functions").WithSurface(ApiSurface.Client).RequiresProject(),
             (settings.Calls.MaxBodyBytes * 4 / 3) + (64 * 1024));
