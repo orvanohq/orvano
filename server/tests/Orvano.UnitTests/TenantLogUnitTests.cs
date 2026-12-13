@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -252,6 +253,66 @@ public sealed class TenantLogUnitTests
         Assert.Single(limits.CollectNotices(Now.AddMinutes(62)));
         limits.CollectNotices(Now.AddMinutes(90));
         Assert.Equal(0, limits.TrackedProjects);
+    }
+
+    private sealed class Clock(DateTimeOffset start) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = start;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class Meters : IMeterFactory
+    {
+        private readonly List<Meter> _meters = [];
+
+        public Meter Create(MeterOptions options)
+        {
+            var meter = new Meter(options);
+            _meters.Add(meter);
+            return meter;
+        }
+
+        public void Dispose()
+        {
+            foreach (var meter in _meters)
+            {
+                meter.Dispose();
+            }
+        }
+    }
+
+    [Fact]
+    public void A_full_buffer_drops_without_waiting_or_throwing_and_the_project_hears_of_it_next_minute() // covers: AC-8, AC-9
+    {
+        var options = Options.Create(new LogsOptions { Buffer = new LogBufferOptions { Capacity = 2 } });
+        var clock = new Clock(Now);
+        using var meters = new Meters();
+        var buffer = new TenantLogBuffer(options, new ProjectLogLimits(options), new LogsMetrics(meters), clock);
+        var projectId = ProjectId.New();
+        TenantLogEntry Api() => TenantLogEntry.Request(projectId, Now, RequestId.New(), "GET", "/r", "r.get", 200, 1, null, ActorType.Account, Guid.NewGuid());
+
+        var watch = Stopwatch.StartNew();
+        for (var i = 0; i < 5; i++)
+        {
+            buffer.Write(Api());
+        }
+
+        buffer.Write(null!);
+        Assert.True(watch.ElapsedMilliseconds < 1000, "Writing to a full buffer waited.");
+        Assert.Equal(2, buffer.Depth);
+
+        // The notice waits while the buffer is full, and goes in once there is room.
+        clock.Now = Now.AddMinutes(1);
+        buffer.OfferNotices();
+        Assert.Equal(2, buffer.Depth);
+        Assert.True(buffer.Reader.TryRead(out _));
+        buffer.OfferNotices();
+        Assert.Equal(2, buffer.Depth);
+        Assert.True(buffer.Reader.TryRead(out _));
+        Assert.True(buffer.Reader.TryRead(out var notice));
+        Assert.Equal(TenantLogService.Logs, notice!.Service);
+        Assert.Contains("3 entries while this server's log buffer was full", notice.Message, StringComparison.Ordinal);
     }
 
     [Fact]
