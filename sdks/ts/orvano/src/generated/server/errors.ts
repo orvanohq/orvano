@@ -187,6 +187,16 @@ export type OrvanoErrorCode =
   | "function_call.unavailable"
   /** Path or query too long */
   | "function_call.uri_too_long"
+  /** The delivery could not be handled */
+  | "github.delivery_failed"
+  /** That is not a GitHub delivery */
+  | "github.delivery_invalid"
+  /** That delivery is too large */
+  | "github.delivery_too_large"
+  /** The signature does not check out */
+  | "github.signature_invalid"
+  /** Too many requests from this address */
+  | "github.too_many_requests"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

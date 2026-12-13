@@ -9,7 +9,7 @@ namespace Orvano.Cli.Commands.Functions;
 /// <summary>
 /// <c>orvano functions create|list|delete|build</c> and <c>orvano functions builds list|logs|cancel</c> (spec 0055,
 /// AC-15), and <c>update</c>, <c>deploy</c>, <c>deployments list|activate|delete</c> and <c>rollback</c> (spec 0060,
-/// AC-14), and <c>invoke</c> and <c>runs list|get</c> (spec 0062, in <see cref="FunctionCallCommands"/>), and <c>triggers list|add|remove</c> (spec 0064, in <see cref="TriggerCommands"/>): the functions of the project in use, their builds, build logs, deployments and runs. The server decides who may do
+/// AC-14), and <c>invoke</c> and <c>runs list|get</c> (spec 0062, in <see cref="FunctionCallCommands"/>), and <c>triggers list|add|remove</c> (spec 0064, in <see cref="TriggerCommands"/>), and <c>github show|link|unlink|deploy</c> (spec 0066, in <see cref="GitHubCommands"/>): the functions of the project in use, their builds, build logs, deployments and runs. The server decides who may do
 /// what; an agent token runs every command but the two deletes.
 /// </summary>
 internal static class FunctionCommands
@@ -17,7 +17,7 @@ internal static class FunctionCommands
     private const string Path = "/v1/functions";
 
     /// <summary>An upload may take a while on a slow link; the server answers as soon as the source is stored.</summary>
-    private static readonly TimeSpan UploadTimeout = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan UploadTimeout = TimeSpan.FromMinutes(10);
 
     /// <summary>A log read waits up to 25 seconds on the server, so it gets more than the default 30.</summary>
     private static readonly TimeSpan LogTimeout = TimeSpan.FromSeconds(60);
@@ -118,7 +118,7 @@ internal static class FunctionCommands
 
         return new Command("functions", "Functions of the project in use: create, build, deploy and delete them.")
         {
-            create, list, update, delete, build, deploy, builds, deployments, rollback, FunctionCallCommands.Invoke(host), FunctionCallCommands.Runs(host), TriggerCommands.Create(host),
+            create, list, update, delete, build, deploy, builds, deployments, rollback, FunctionCallCommands.Invoke(host), FunctionCallCommands.Runs(host), TriggerCommands.Create(host), GitHubCommands.Create(host),
         };
     }
 
@@ -141,7 +141,7 @@ internal static class FunctionCommands
         }
     }
 
-    private static string FunctionPath(string name) => $"{Path}/{Uri.EscapeDataString(name)}";
+    internal static string FunctionPath(string name) => $"{Path}/{Uri.EscapeDataString(name)}";
 
     private static string BuildPath(string name, string build) => $"{FunctionPath(name)}/builds/{Uri.EscapeDataString(build)}";
 
@@ -344,7 +344,7 @@ internal static class FunctionCommands
     }
 
     /// <summary>Follows a queued build's log to its end and answers the build as it ended.</summary>
-    private static async Task<BuildBody> FollowBuildAsync(CliContext context, ApiClient api, ProjectRef project, string name, BuildBody? build,
+    internal static async Task<BuildBody> FollowBuildAsync(CliContext context, ApiClient api, ProjectRef project, string name, BuildBody? build,
         CancellationToken cancellationToken)
     {
         if (build is null)
@@ -488,7 +488,7 @@ internal static class FunctionCommands
 
     // ---- functions deployments -------------------------------------------------------------------------------------
 
-    private static string DeploymentsPath(string name) => $"{FunctionPath(name)}/deployments";
+    internal static string DeploymentsPath(string name) => $"{FunctionPath(name)}/deployments";
 
     private static async Task<List<DeploymentBody>> AllDeploymentsAsync(ApiClient api, ProjectRef project, string name, CancellationToken cancellationToken)
     {

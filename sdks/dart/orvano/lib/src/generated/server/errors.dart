@@ -276,6 +276,21 @@ abstract final class OrvanoErrorCodes {
   /// Path or query too long
   static const String functionCallUriTooLong = 'function_call.uri_too_long';
 
+  /// The delivery could not be handled
+  static const String githubDeliveryFailed = 'github.delivery_failed';
+
+  /// That is not a GitHub delivery
+  static const String githubDeliveryInvalid = 'github.delivery_invalid';
+
+  /// That delivery is too large
+  static const String githubDeliveryTooLarge = 'github.delivery_too_large';
+
+  /// The signature does not check out
+  static const String githubSignatureInvalid = 'github.signature_invalid';
+
+  /// Too many requests from this address
+  static const String githubTooManyRequests = 'github.too_many_requests';
+
   /// Invalid ID
   static const String idInvalid = 'id.invalid';
 

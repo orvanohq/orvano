@@ -12,8 +12,12 @@ namespace Orvano.IntegrationTests;
 /// <param name="Factory">The host.</param>
 /// <param name="Client">A checking client that keeps no cookies.</param>
 /// <param name="Oidc">The OIDC stub both providers point at (spec 0022), when the host was started with it.</param>
-public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Client, OidcStub.OidcStub? Oidc = null)
+/// <param name="GitHub">The GitHub stub (spec 0066), when the host was started with it.</param>
+public sealed record ContractCaseContext(OrvanoAppFactory Factory, HttpClient Client, OidcStub.OidcStub? Oidc = null, GitHubStub? GitHub = null)
 {
+    /// <summary>The GitHub stub, which the GitHub cases need.</summary>
+    public GitHubStub GitHubStub => GitHub ?? throw new InvalidOperationException("Start the host with the GitHub stub for the GitHub cases.");
+
     /// <summary>The stub, which the OAuth cases need.</summary>
     public OidcStub.OidcStub Stub => Oidc ?? throw new InvalidOperationException("Start the host with the OIDC stub for the OAuth cases.");
 
@@ -583,6 +587,18 @@ public static class ContractCases
             ["function_trigger.update"] = async (c, ct) => await TriggerCaseAsync(c, (admin, project, trigger) => FunctionsTestSupport.Fn(HttpMethod.Patch, $"/hello/triggers/{trigger}", admin, project,
                 new { events = new[] { "user.*", "storage.file.created" }, enabled = false }), ct),
             ["function_trigger.delete"] = async (c, ct) => await TriggerCaseAsync(c, (admin, project, trigger) => FunctionsTestSupport.Fn(HttpMethod.Delete, $"/hello/triggers/{trigger}", admin, project), ct),
+            // Spec 0066: the GitHub App and push deploys, against the loopback GitHub stub.
+            ["github_app.get"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Get, "/v1/github/app", await c.AdminAsync(ct)), ct),
+            ["github_app.start"] = async (c, ct) => await c.Client.SendAsync(Request(HttpMethod.Post, "/v1/github/app/manifest", await c.AdminAsync(ct), new { owner = "user" }), ct),
+            ["github_app.delete"] = async (c, ct) => await GitHubAppCaseAsync(c, admin => Request(HttpMethod.Delete, "/v1/github/app", admin), ct),
+            ["github_app.deliveries"] = async (c, ct) => await GitHubAppCaseAsync(c, admin => Request(HttpMethod.Get, "/v1/github/app/deliveries", admin), ct),
+            ["github_installation.list"] = async (c, ct) => await GitHubAppCaseAsync(c, admin => Request(HttpMethod.Get, "/v1/github/installations", admin), ct),
+            ["github_repository.list"] = async (c, ct) => await GitHubAppCaseAsync(c, admin => Request(HttpMethod.Get, $"/v1/github/installations/{GitHubInstallation}/repositories", admin), ct),
+            ["function_github_link.set"] = async (c, ct) => await GitHubLinkCaseAsync(c, (admin, project) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/github", admin, project,
+                new { repository = GitHubRepository, branch = "main", folder = "functions/hello" }), ct, linked: false),
+            ["function_github_link.get"] = async (c, ct) => await GitHubLinkCaseAsync(c, (admin, project) => FunctionsTestSupport.Fn(HttpMethod.Get, "/hello/github", admin, project), ct),
+            ["function_github_link.delete"] = async (c, ct) => await GitHubLinkCaseAsync(c, (admin, project) => FunctionsTestSupport.Fn(HttpMethod.Delete, "/hello/github", admin, project), ct),
+            ["function_github_link.deploy"] = async (c, ct) => await GitHubLinkCaseAsync(c, (admin, project) => FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/github/deploy", admin, project), ct),
             ["secret.set"] = async (c, ct) => await FunctionCaseAsync(c, (admin, project, _) => ProjectTestSupport.InProject(HttpMethod.Post, "/v1/secrets", admin, project, new { name = "STRIPE_KEY", value = "sk_test_contract" }), ct),
             ["secret.list"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Get, "/v1/secrets?limit=5", admin, project), ct),
             ["secret.delete"] = async (c, ct) => await SecretCaseAsync(c, (admin, project) => ProjectTestSupport.InProject(HttpMethod.Delete, "/v1/secrets/STRIPE_KEY", admin, project), ct),
@@ -966,6 +982,40 @@ public static class ContractCases
             new { kind = "event", events = TriggerEvents }), ct);
         var trigger = (await AuthTestSupport.JsonAsync(created, HttpStatusCode.Created, ct)).GetProperty("id").GetString()!;
         return await c.Client.SendAsync(request(admin, project, trigger), ct);
+    }
+
+    private const long GitHubInstallation = 7_701;
+    private const string GitHubRepository = "acme/contract";
+
+    /// <summary>The instance's GitHub App, made through the manifest flow against the stub, and the stub's repository.</summary>
+    private static async Task<TestSession> GitHubAppAsync(ContractCaseContext c, CancellationToken ct)
+    {
+        var admin = await c.AdminAsync(ct);
+        await GitHubTestSupport.CreateAppAsync(c.Client, admin, c.GitHubStub);
+        var commit = GitHubStub.NewCommit();
+        c.GitHubStub.AddRepository(GitHubRepository, 77_001, GitHubInstallation, "main", commit,
+            GitHubStub.Archive(GitHubRepository, commit, ("functions/hello/package.json", """{"name":"hello"}"""), ("functions/hello/index.js", "export default () => 'hi';")));
+        return admin;
+    }
+
+    private static async Task<HttpResponseMessage> GitHubAppCaseAsync(ContractCaseContext c, Func<TestSession, HttpRequestMessage> request, CancellationToken ct) =>
+        await c.Client.SendAsync(request(await GitHubAppAsync(c, ct)), ct);
+
+    /// <summary>An App, a function <c>hello</c> and, unless <paramref name="linked"/> is false, its link to the stub's repository.</summary>
+    private static async Task<HttpResponseMessage> GitHubLinkCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct,
+        bool linked = true)
+    {
+        var admin = await GitHubAppAsync(c, ct);
+        var project = await c.Client.CreateProjectIdAsync(admin, "GitHub", ct);
+        await c.Client.CreateFunctionAsync(admin, project);
+        if (linked)
+        {
+            using var link = await c.Client.SendAsync(FunctionsTestSupport.Fn(HttpMethod.Post, "/hello/github", admin, project,
+                new { repository = GitHubRepository, branch = "main", folder = "functions/hello" }), ct);
+            Assert.Equal(HttpStatusCode.OK, link.StatusCode);
+        }
+
+        return await c.Client.SendAsync(request(admin, project), ct);
     }
 
     private static async Task<HttpResponseMessage> SecretCaseAsync(ContractCaseContext c, Func<TestSession, string, HttpRequestMessage> request, CancellationToken ct)

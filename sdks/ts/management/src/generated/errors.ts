@@ -259,6 +259,8 @@ export type OrvanoErrorCode =
   | "function_deployment.limit_reached"
   /** Deployment not found */
   | "function_deployment.not_found"
+  /** No GitHub link */
+  | "function_github_link.not_found"
   /** Run not found */
   | "function_run.not_found"
   /** Cron line not valid */
@@ -271,6 +273,32 @@ export type OrvanoErrorCode =
   | "function_trigger.not_found"
   /** Time zone not valid */
   | "function_trigger.time_zone_invalid"
+  /** A GitHub App is already set up */
+  | "github.app_exists"
+  /** No GitHub App is set up */
+  | "github.app_not_configured"
+  /** No such branch */
+  | "github.branch_not_found"
+  /** The delivery could not be handled */
+  | "github.delivery_failed"
+  /** That is not a GitHub delivery */
+  | "github.delivery_invalid"
+  /** That delivery is too large */
+  | "github.delivery_too_large"
+  /** No such installation */
+  | "github.installation_not_found"
+  /** GitHub cannot reach this instance */
+  | "github.public_url_unreachable"
+  /** GitHub's rate limit was reached */
+  | "github.rate_limited"
+  /** The App cannot read that repository */
+  | "github.repository_not_found"
+  /** The signature does not check out */
+  | "github.signature_invalid"
+  /** Too many requests from this address */
+  | "github.too_many_requests"
+  /** GitHub did not answer as expected */
+  | "github.unavailable"
   /** Invalid ID */
   | "id.invalid"
   /** Wrong kind of ID */

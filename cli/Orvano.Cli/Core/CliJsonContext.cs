@@ -425,6 +425,43 @@ internal sealed record TriggerRemoveResult(
     string Trigger,
     bool Removed);
 
+// Spec 0066: where a function deploys from on GitHub.
+internal sealed record GitHubLastBuildBody(string Id, string Status, string? GitCommit, DateTimeOffset CreatedAt);
+
+internal sealed record GitHubLinkBody(
+    string Function,
+    long RepositoryId,
+    string Repository,
+    string Branch,
+    string Folder,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    GitHubLastBuildBody? LastBuild);
+
+internal sealed record SetGitHubLinkRequest(
+    string Repository,
+    string Branch,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder);
+
+internal sealed record GitHubLinkResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    GitHubLinkBody? Link);
+
+internal sealed record GitHubUnlinkResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    bool Unlinked);
+
+internal sealed record GitHubDeployResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DryRun,
+    ProjectRef Project,
+    string Function,
+    BuildBody? Build,
+    DeploymentBody? Deployment);
+
 internal sealed record FunctionPage(IReadOnlyList<FunctionBody> Data, string? NextCursor);
 
 internal sealed record CreateFunctionRequest(string Name, string Runtime);
@@ -448,7 +485,11 @@ internal sealed record BuildBody(
     DateTimeOffset? FinishedAt,
     long? DurationMs,
     bool Deploy = false,
-    string? DeploymentId = null);
+    string? DeploymentId = null,
+    BuildGitBody? Git = null);
+
+// Spec 0066: where a build from GitHub took its source.
+internal sealed record BuildGitBody(string Repository, string Branch, string Commit, DateTimeOffset PushedAt);
 
 internal sealed record BuildPage(IReadOnlyList<BuildBody> Data, string? NextCursor);
 
@@ -666,6 +707,11 @@ internal sealed record RowCountResult(long Count);
 [JsonSerializable(typeof(SecretSetResult))]
 [JsonSerializable(typeof(SecretListResult))]
 [JsonSerializable(typeof(SecretUnsetResult))]
+[JsonSerializable(typeof(GitHubLinkBody))]
+[JsonSerializable(typeof(SetGitHubLinkRequest))]
+[JsonSerializable(typeof(GitHubLinkResult))]
+[JsonSerializable(typeof(GitHubUnlinkResult))]
+[JsonSerializable(typeof(GitHubDeployResult))]
 [JsonSerializable(typeof(TriggerBody))]
 [JsonSerializable(typeof(TriggerList))]
 [JsonSerializable(typeof(CreateTriggerRequest))]

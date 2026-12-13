@@ -5,7 +5,8 @@ namespace Orvano.ArchitectureTests;
 /// <summary>
 /// The one webhook sender (spec 0057, "Outbound guard"): in the Webhooks module only <c>Delivery/WebhookSender.cs</c> may
 /// make an <c>HttpClient</c> or a message handler, or ask <c>IHttpClientFactory</c> for one, so every webhook request
-/// goes through <c>GuardedConnector</c> with no proxy, redirect or resilience handler.
+/// goes through <c>GuardedConnector</c> with no proxy, redirect or resilience handler. Spec 0066 adds the GitHub module,
+/// where only <c>Client/GitHubClient.cs</c> may, so every call to GitHub takes the same guard.
 /// </summary>
 public sealed partial class OutboundGuardAllowListTests
 {
@@ -13,7 +14,34 @@ public sealed partial class OutboundGuardAllowListTests
 
     private const string Sender = Webhooks + "Delivery/WebhookSender.cs";
 
+    private const string GitHub = "server/src/Modules/Orvano.Modules.GitHub/";
+
+    private const string GitHubSender = GitHub + "Client/GitHubClient.cs";
+
     private static readonly string[] SkippedFolders = ["bin", "obj"];
+
+    [Fact]
+    public void Only_the_client_makes_an_http_client_in_the_github_module()
+    {
+        var root = RepoProjects.FindRepoRoot();
+        var offenders = SourceFiles(Path.Combine(root, GitHub))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(path => path != GitHubSender && MakesClient(File.ReadAllText(Path.Combine(root, path))))
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            $"Only {GitHubSender} may make an HttpClient or handler in the GitHub module (spec 0066). Found in:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
+    }
+
+    [Fact]
+    public void The_github_client_connects_through_the_guard_with_redirects_and_the_proxy_off()
+    {
+        var source = File.ReadAllText(Path.Combine(RepoProjects.FindRepoRoot(), GitHubSender));
+        Assert.Contains("ConnectCallback = connector.ConnectAsync", source, StringComparison.Ordinal);
+        Assert.Contains("UseProxy = false", source, StringComparison.Ordinal);
+        Assert.Contains("ActivityHeadersPropagator = null", source, StringComparison.Ordinal);
+        Assert.Contains("AllowAutoRedirect = false", source, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Only_the_sender_makes_an_http_client_in_the_webhooks_module()
