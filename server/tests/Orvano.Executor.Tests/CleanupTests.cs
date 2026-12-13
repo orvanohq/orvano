@@ -75,6 +75,22 @@ public sealed class CleanupTests(SandboxEnvironment sandbox)
     }
 
     [Fact]
+    public async Task A_call_running_when_its_project_is_purged_ends_as_crashed_not_out_of_memory()
+    {
+        // The purge's force remove kills the function with SIGKILL, the same exit (137) an out of memory kill Docker did
+        // not flag ends with (ContainerDeath); the purge takes the container out of the pool first, so it reads crashed.
+        var project = ProjectId.New().ToString();
+        var image = await sandbox.BuildProbeAsync(project, "purged");
+        var call = sandbox.Client().InvokeAsync(sandbox.Invocation("/sleep?ms=20000", projectId: project, imageId: image, key: NewKey(),
+            limits: new SandboxLimits(128, 0.5, 30000, 4)), Cancel);
+        await WaitBusyAsync(project);
+
+        await sandbox.Client().ForgetProjectAsync(project, Cancel);
+
+        Assert.Equal(SandboxOutcome.Crashed, (await call).Outcome);
+    }
+
+    [Fact]
     public async Task A_purge_leaves_other_projects_running()
     {
         var gone = ProjectId.New().ToString();
@@ -103,6 +119,26 @@ public sealed class CleanupTests(SandboxEnvironment sandbox)
         await DockerCli.OutputAsync("run", "-d", "--name", name, "--network", network, "--label", "orvano.sandbox=run",
             "--label", $"orvano.instance={instance}", SandboxEnvironment.BaseImage, "sleep", "600");
         return name;
+    }
+
+    /// <summary>Waits until the project's run container answers its call (the probe's own start line is past).</summary>
+    private static async Task WaitBusyAsync(string project)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            var running = await DockerCli.ListAsync("container", $"label=orvano.project={project}", "status=running");
+            if (running.Count > 0)
+            {
+                // The call reaches the function a moment after the container starts; the sleep lasts 20 seconds.
+                await Task.Delay(1500, Cancel);
+                return;
+            }
+
+            await Task.Delay(100, Cancel);
+        }
+
+        throw new TimeoutException($"no running container for {project}");
     }
 
     private static async Task<bool> ExistsAsync(string kind, string name) =>

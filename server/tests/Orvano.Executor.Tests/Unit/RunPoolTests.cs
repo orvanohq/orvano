@@ -123,6 +123,18 @@ public sealed class RunPoolTests
         Assert.Equal((0, 0), pool.Counts());
     }
 
+    [Fact]
+    public void A_busy_container_is_held_until_a_purge_takes_it_so_its_sigkill_is_not_read_as_out_of_memory()
+    {
+        var pool = Pool();
+        var busy = pool.Acquire(A, "img", "k", 128, 5).Container;
+        Assert.True(pool.Holds(busy));
+
+        pool.TakeAll(c => c.ProjectId == A);
+
+        Assert.False(pool.Holds(busy));
+    }
+
     private static RunContainer Idle(RunPool pool, string project, string key, int memory = 128)
     {
         var container = pool.Acquire(project, "img", key, memory, 5).Container;

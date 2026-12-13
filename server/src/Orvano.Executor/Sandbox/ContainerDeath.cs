@@ -4,31 +4,41 @@ namespace Orvano.Executor.Sandbox;
 
 /// <summary>
 /// Whether a container that died was killed for its memory (spec 0053, AC-5 <c>out_of_memory</c> and AC-6
-/// <c>out_of_memory</c>, "the container died with <c>OOMKilled</c>"). Docker records the exit and the kernel's out of
-/// memory kill as two separate events, and the kill can arrive after the exit: moby sets <c>OOMKilled</c> only from its
-/// own OOM event, which containerd may send after the exit event. So a container that is still running, or that stopped
-/// on SIGKILL (exit 137, how the kernel's out of memory killer ends a process) without the flag yet, is read again until
-/// the flag appears, it stops another way, or <see cref="Settle"/> passes. Any other exit code answers at once.
+/// <c>out_of_memory</c>). Docker's <c>OOMKilled</c> flag cannot be relied on alone: moby sets it only from containerd's
+/// OOM event, and containerd can miss the cgroup's <c>oom_kill</c> entirely when the container exits at once, as a
+/// sandbox does when the kernel kills its process (PID 1 is <c>docker-init</c>, which exits with the child). On the
+/// GitHub runner (Docker 29.4, kernel 7.0, cgroup v2) the kernel's memory cgroup killed the function, the container
+/// stopped with exit 137 and <c>OOMKilled</c> stayed false for good, with no <c>oom</c> event at all, in about one call
+/// in forty. So a stop on SIGKILL (exit 137, how the out of memory killer ends a process) counts as out of memory too.
+/// Inside a sandbox only the kernel and the executor send SIGKILL (a function can only kill itself), so the caller asks
+/// only about a container the executor did not kill (<see cref="RunInvoker"/>, <see cref="BuildRunner"/>).
 /// </summary>
 internal sealed class ContainerDeath(DockerClient docker, TimeProvider time)
 {
     /// <summary>The exit code of a process ended by SIGKILL (128 + 9).</summary>
     public const long KilledExitCode = 137;
 
-    /// <summary>How long to wait for Docker to record the out of memory kill.</summary>
+    /// <summary>How long to wait for Docker to show a container whose connection broke as stopped.</summary>
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(5);
 
     /// <summary>How often to read the container again while waiting.</summary>
     public static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(50);
 
+    /// <summary>Whether a stopped container's state says it was killed for its memory.</summary>
+    public static bool KilledForMemory(bool oomKilled, long exitCode) => oomKilled || exitCode == KilledExitCode;
+
     /// <summary>
-    /// Answers whether the named container was killed for its memory. A container that is gone answers false; a Docker
-    /// error is thrown to the caller.
+    /// Answers whether the named container, which the executor did not kill, was killed for its memory. A container
+    /// that is gone, or still running after <see cref="Settle"/>, answers false; a Docker error is thrown to the caller.
     /// </summary>
     public Task<bool> OutOfMemoryAsync(string name, CancellationToken ct) =>
         OutOfMemoryAsync(async c => (await docker.InspectContainerAsync(name, size: false, c))?.State, time, Settle, Poll, ct);
 
-    /// <summary>The decision itself, over any way of reading the container's state (unit tested on its own).</summary>
+    /// <summary>
+    /// The decision itself, over any way of reading the container's state (unit tested on its own). Docker can show a
+    /// container as running for up to two seconds after its process died (moby waits for its streams before it marks the
+    /// container stopped), so a running container is read again until it stops or <paramref name="settle"/> passes.
+    /// </summary>
     public static async Task<bool> OutOfMemoryAsync(
         Func<CancellationToken, Task<ContainerState?>> inspect, TimeProvider time, TimeSpan settle, TimeSpan poll, CancellationToken ct)
     {
@@ -41,14 +51,9 @@ internal sealed class ContainerDeath(DockerClient docker, TimeProvider time)
                 return false;
             }
 
-            if (state.OOMKilled)
+            if (state.OOMKilled || !state.Running)
             {
-                return true;
-            }
-
-            if (!state.Running && state.ExitCode != KilledExitCode)
-            {
-                return false;
+                return KilledForMemory(state.OOMKilled, state.ExitCode);
             }
 
             if (time.GetElapsedTime(started) >= settle)

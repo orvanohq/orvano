@@ -4,9 +4,9 @@ using Orvano.Executor.Sandbox;
 namespace Orvano.Executor.Tests.Unit;
 
 /// <summary>
-/// The out of memory decision (spec 0053, AC-5 and AC-6) against each order Docker can report a death in. Docker 29
-/// records the exit and the kernel's out of memory kill as two events, and the kill can come second (moby sets
-/// <c>OOMKilled</c> only from its own OOM event), which once made a killed run read as <c>crashed</c>.
+/// The out of memory decision (spec 0053, AC-5 and AC-6) against each way Docker can report a death. On the GitHub
+/// runner the kernel's memory cgroup killed the function, yet Docker reported exit 137 with <c>OOMKilled</c> false and
+/// never sent its <c>oom</c> event (about one call in forty), which made a killed run read as <c>crashed</c>.
 /// </summary>
 public sealed class ContainerDeathTests
 {
@@ -20,12 +20,13 @@ public sealed class ContainerDeathTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task An_out_of_memory_kill_recorded_after_the_exit_is_out_of_memory()
+    public async Task A_sigkill_that_Docker_never_flags_is_out_of_memory_at_once()
     {
-        var docker = new Script(Running, KilledUnflagged, KilledUnflagged, KilledUnflagged, KilledFlagged);
+        // What the runner showed: running, then exited 137 with no flag, and the flag never came.
+        var docker = new Script(Running, KilledUnflagged);
 
         Assert.True(await DecideAsync(docker));
-        Assert.Equal(5, docker.Reads);
+        Assert.Equal(2, docker.Reads);
     }
 
     [Fact]
@@ -43,12 +44,22 @@ public sealed class ContainerDeathTests
         var docker = new Script(Running, Running with { OOMKilled = true });
 
         Assert.True(await DecideAsync(docker));
+        Assert.Equal(2, docker.Reads);
+    }
+
+    [Fact]
+    public async Task The_flag_counts_whatever_the_exit_code()
+    {
+        var docker = new Script(new ContainerState("exited", false, true, 1, 0));
+
+        Assert.True(await DecideAsync(docker));
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(3)]
+    [InlineData(134)]
     [InlineData(143)]
     public async Task Any_exit_but_sigkill_is_not_out_of_memory_and_is_not_waited_on(long exitCode)
     {
@@ -59,22 +70,22 @@ public sealed class ContainerDeathTests
     }
 
     [Fact]
-    public async Task A_sigkill_that_Docker_never_flags_is_not_out_of_memory_after_the_settle_time()
+    public async Task A_container_Docker_still_shows_running_is_read_until_it_stops()
     {
-        var docker = new Script(KilledUnflagged);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var docker = new Script(Running, Running, Running, KilledUnflagged);
 
-        Assert.False(await DecideAsync(docker));
-        Assert.True(watch.Elapsed >= Settle, $"gave up after {watch.Elapsed}");
-        Assert.True(docker.Reads > 1);
+        Assert.True(await DecideAsync(docker));
+        Assert.Equal(4, docker.Reads);
     }
 
     [Fact]
     public async Task A_container_still_running_after_the_settle_time_is_not_out_of_memory()
     {
         var docker = new Script(Running);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
 
         Assert.False(await DecideAsync(docker));
+        Assert.True(watch.Elapsed >= Settle, $"gave up after {watch.Elapsed}");
         Assert.True(docker.Reads > 1);
     }
 
@@ -86,6 +97,16 @@ public sealed class ContainerDeathTests
         Assert.False(await DecideAsync(docker));
         Assert.Equal(1, docker.Reads);
     }
+
+    [Theory]
+    [InlineData(false, 137, true)]
+    [InlineData(true, 137, true)]
+    [InlineData(true, 0, true)]
+    [InlineData(false, 0, false)]
+    [InlineData(false, 1, false)]
+    [InlineData(false, 143, false)]
+    public void A_stopped_build_is_judged_by_the_same_rule(bool oomKilled, long exitCode, bool expected) =>
+        Assert.Equal(expected, ContainerDeath.KilledForMemory(oomKilled, exitCode));
 
     [Fact]
     public void The_production_wait_covers_Dockers_own_exit_handling()
