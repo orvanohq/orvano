@@ -158,8 +158,16 @@ Spec [0030](../specs/0030-permission-engine-rls/index.md) · code in `server/src
 
 ## M5 (Phase 2: Core services)
 
-### 59. Tenant logs · needs a decision
+### 59. Tenant logs · in-progress · Beta
 A log stream project members can read, kept apart from platform internals. Functions are its first heavy user; the console page and the agent tools build on it later.
 **Done when:** API requests and function output land in a tenant facing log stream; logs can be searched by project, service and request id through the API; platform internals never leak into it.
 **From spec 0062:** function output is already captured per call into `functions.runs.logs` (`{at, stream, level, message, fields}`, secrets, keys and user tokens redacted, at most 64 KiB a run), with the run's `request_id` for the join to API request logs; decide whether runs move into the stream or the stream reads them, and keep the redaction.
-- [ ] Design it (spec): `/architect tenant logs`
+Spec [0065](../specs/0065-tenant-logs/index.md) · code in `server/src/Modules/Orvano.Modules.Logs/`, `server/src/Orvano.Infrastructure/Api/Requests/`, `server/src/Orvano.Infrastructure/Redaction/`
+- [x] Design it (spec): `/architect tenant logs`
+- [ ] Build it: `/develop tenant logs`
+  - [ ] The thread: the `logs` schema and partitions, request capture, buffer, writer and a first search (AC-1, AC-5, AC-8, AC-10, AC-12)
+  - [ ] Function entries and `CredentialPatterns` in both copies (AC-2, AC-4)
+  - [ ] Search in full and its bounds; limits, notices and the meter (AC-6, AC-7, AC-9, AC-13)
+  - [ ] Retention, forget, the leak scan and roles; contract, SDKs, docs, smoke (AC-3, AC-10, AC-11, AC-14)
+- [ ] Verify it: `/check verify tenant logs`
+- [ ] Test it: `/test tenant logs`

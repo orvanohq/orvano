@@ -31,6 +31,7 @@ The `storage` commands include signing a link (`bucket_file.sign_url`, spec 0043
 The remaining commands, generated from the contract and following the rules set by the CLI core.
 **Done when:** the `functions`, `storage`, `secrets`, `webhooks`, `logs` and `context` commands work and follow the CLI rules. The `sites` commands arrive with M8.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
+**From spec 0065:** `orvano logs [--follow] [--service] [--level] [--request-id] [--function] [--since]` over `log.list`; `--follow` polls with `order=asc` and an overlap of a few seconds deduplicated by `id` (entries from several processes flush out of `at` order) and backs off on `429` and `logs.busy`.
 - [ ] Build it: `/develop full cli command set`
 
 ### 68. Local dev stack · done · Beta
