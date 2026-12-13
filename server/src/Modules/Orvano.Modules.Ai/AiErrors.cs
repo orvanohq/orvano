@@ -18,10 +18,16 @@ internal static class AiErrors
         "Revoke tokens you no longer use. A project holds at most 100 live agent tokens unless the instance allows more.",
         Docs);
 
+    // Spec 0069: a slug of the right shape that no docs page has.
+    public static readonly ErrorDefinition DocsPageNotFound = new("docs.page_not_found", 404, "Docs page not found",
+        "No docs page built into this server has this slug. Slugs follow the docs site's paths, such as start/mcp.",
+        "Call search_docs (GET /v1/docs/search) to find the page.",
+        "/docs/start/mcp-resources-prompts/");
+
     /// <summary>
     /// Every code the module registers: its own, the agent refusals, the agent access codes, the MCP codes (spec 0035)
     /// and the approval codes (spec 0061).
     /// </summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
-        [AgentTokenNotFound, AgentTokenLimitReached, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors, .. Orvano.Wire.Mcp.McpErrors.All, .. ApprovalErrors.All, .. OAuth.OAuthErrors.All];
+        [AgentTokenNotFound, AgentTokenLimitReached, DocsPageNotFound, .. CredentialErrors.AgentRefusals, .. AccessErrors.AgentErrors, .. Orvano.Wire.Mcp.McpErrors.All, .. ApprovalErrors.All, .. OAuth.OAuthErrors.All];
 }

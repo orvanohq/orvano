@@ -768,6 +768,13 @@ errors:
     default_hint: "Send another value, or update the row that holds it."
     docs_path: "/docs/database/rows/"
     type: "https://orvano.dev/errors/db.unique_violation"
+  - code: "docs.page_not_found"
+    status: 404
+    title: "Docs page not found"
+    description: "No docs page built into this server has this slug. Slugs follow the docs site's paths, such as start/mcp."
+    default_hint: "Call search_docs (GET /v1/docs/search) to find the page."
+    docs_path: "/docs/start/mcp-resources-prompts/"
+    type: "https://orvano.dev/errors/docs.page_not_found"
   - code: "dry_run.invalid"
     status: 400
     title: "Invalid dry run header"

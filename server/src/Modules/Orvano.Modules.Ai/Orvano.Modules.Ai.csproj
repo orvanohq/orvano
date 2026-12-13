@@ -18,6 +18,18 @@
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
 
+  <!-- Spec 0069: the docs pages, samples and starter templates, built in so a server answers docs for its own version.
+       The logical names keep each file's path under its root; DocsFiles reads them back. -->
+  <PropertyGroup>
+    <OrvanoRepoRoot>$(MSBuildThisFileDirectory)..\..\..\..\</OrvanoRepoRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(OrvanoRepoRoot)website\src\content\docs\docs\**\*.mdx" LogicalName="docs/pages/%(RecursiveDir)%(Filename)%(Extension)" Link="DocsPack\pages\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(OrvanoRepoRoot)website\samples\**\*" Exclude="$(OrvanoRepoRoot)website\samples\**\node_modules\**;$(OrvanoRepoRoot)website\samples\**\.dart_tool\**" LogicalName="docs/samples/%(RecursiveDir)%(Filename)%(Extension)" Link="DocsPack\samples\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(OrvanoRepoRoot)runtimes\*\template\**\*" Exclude="$(OrvanoRepoRoot)runtimes\*\template\**\node_modules\**;$(OrvanoRepoRoot)runtimes\*\template\**\bin\**;$(OrvanoRepoRoot)runtimes\*\template\**\obj\**;$(OrvanoRepoRoot)runtimes\*\template\**\.dart_tool\**" LogicalName="docs/runtimes/%(RecursiveDir)%(Filename)%(Extension)" Link="DocsPack\runtimes\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Orvano.UnitTests" />
     <InternalsVisibleTo Include="Orvano.IntegrationTests" />
