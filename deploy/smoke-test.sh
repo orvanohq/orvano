@@ -808,8 +808,10 @@ print_logged() {
     && jq -e '[.data[] | select(.stream == "stdout")] | length == 1' "$WORK/api.body" >/dev/null
 }
 poll_until 10000 "the /fn call in the log stream" print_logged
-jq -e '.data[] | select(.service == "api") | .route == "/fn/{project}/{function}/{**path}" and .status == 200 and .actor_type == "user"' \
-  "$WORK/api.body" >/dev/null || fail "the /fn call's api entry is not GET /fn/{project}/{function}/{**path} 200 by a user: $(cat "$WORK/api.body")"
+# The call ends in a trailing slash with no path after the function, so it matches /fn/{project}/{function}: the entry
+# holds the template the request matched, never the path as sent (the catch-all is covered by LogStreamTests).
+jq -e '.data[] | select(.service == "api") | .route == "/fn/{project}/{function}" and .status == 200 and .actor_type == "user"' \
+  "$WORK/api.body" >/dev/null || fail "the /fn call's api entry is not GET /fn/{project}/{function} 200 by a user: $(cat "$WORK/api.body")"
 jq -e --arg run "$print_run" '.data[] | select(.stream == "stdout") | .run_id == $run and (.message | startswith("secret [redacted] key [redacted] token [redacted]"))' \
   "$WORK/api.body" >/dev/null || fail "the probe's line is not in the stream redacted: $(cat "$WORK/api.body")"
 ! grep -q -- "$secret_value" "$WORK/api.body" && ! grep -q -- "$probe_token" "$WORK/api.body" && ! grep -q 'mode=print' "$WORK/api.body" \
