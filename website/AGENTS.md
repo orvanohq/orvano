@@ -106,6 +106,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0063 OAuth sign in for agents](../docs/specs/0063-oauth-sign-in-for-agents/index.md): the `/docs/start/mcp-oauth/` page and `samples/typescript/mcp-oauth.ts` (discovery, registration and PKCE by hand with `fetch`, then the MCP SDK client)
 - [0070 Full CLI command set](../docs/specs/0070-full-cli-command-set/index.md): the CLI pages `/docs/cli/projects-and-keys/`, `/docs/cli/storage/`, `/docs/cli/logs/`, the generated `/docs/cli/commands/` and `samples/cli/bodies/bucket.json`
 - [0067 MCP full tool set](../docs/specs/0067-mcp-full-tool-set/index.md): the grouped tool tables on `/docs/start/mcp/`, the delete kinds on `/docs/start/approvals/` and `samples/typescript/mcp-explain-error.ts`
+- [0069 MCP resources and prompts](../docs/specs/0069-mcp-resources-prompts/index.md): the `/docs/start/mcp-resources-prompts/` page and `samples/typescript/mcp-resources-prompts.ts`; the server embeds every page and sample (the Ai module's docs pack), so a page may use no component but `<Sample>` and `<Starter>`, and a tag never spans lines (`DocsPackTests`)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

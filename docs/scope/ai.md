@@ -89,19 +89,19 @@ Spec [0067](../specs/0067-mcp-full-tool-set/index.md). Decided: a `logs.read` sc
 - [x] Verify it: `/check verify mcp full tool set`
 - [x] Test it: `/test mcp full tool set`
 
-### 77. MCP resources & prompts · in-progress · Beta
+### 77. MCP resources & prompts · done · Beta
 Context an agent can read, and ready made prompts for common jobs.
 **Done when:** the resources `orvano://project/config`, `orvano://schema`, `orvano://docs/{slug}` and `orvano://events`, and the prompts `scaffold_app`, `add_auth`, `design_schema` and `debug_request`, work in a real MCP client; `search_docs` returns useful pages.
 Spec [0069](../specs/0069-mcp-resources-prompts/index.md). Decided: resources read only through in process `/v1` requests and pass a value only scrub; prompts are fixed text and read nothing; `orvano://project/config` is a preview snapshot until feature 66; `orvano://events` is the deliverable event catalog; the docs are the website's `.mdx` built into the server and searched with BM25; `search_docs` and `get_doc` are tools over `doc.search` and `doc.get`.
 - [x] Design it (spec): `/architect mcp resources & prompts`
-- [ ] Build it: `/develop mcp resources & prompts`
-  - [ ] The thread: docs pack, `doc.list`, `doc.get`, the resources capability and `orvano://docs/{slug}` through a real MCP client (AC-1, AC-2, AC-6 to AC-10)
-  - [ ] Search: `doc.search`, `search_docs`, `get_doc` and the golden set (AC-11, AC-12)
-  - [ ] The other resources: schema, events and project config, the scrub (AC-3 to AC-5, AC-23)
-  - [ ] Prompts: the catalog, argument rules, texts and scope line (AC-13 to AC-19)
-  - [ ] Safety and surfaces: logs, metrics, the scope and issuer matrix, the secret scan, contract and SDKs, docs page, Dockerfile, CI, smoke test (AC-20 to AC-25)
-- [ ] Verify it: `/check verify mcp resources & prompts`
-- [ ] Test it: `/test mcp resources & prompts`
+- [x] Build it: `/develop mcp resources & prompts`
+  - [x] The thread: docs pack, `doc.list`, `doc.get`, the resources capability and `orvano://docs/{slug}` through a real MCP client (AC-1, AC-2, AC-6 to AC-10)
+  - [x] Search: `doc.search`, `search_docs`, `get_doc` and the golden set (AC-11, AC-12)
+  - [x] The other resources: schema, events and project config, the scrub (AC-3 to AC-5, AC-23)
+  - [x] Prompts: the catalog, argument rules, texts and scope line (AC-13 to AC-19)
+  - [x] Safety and surfaces: logs, metrics, the scope and issuer matrix, the secret scan, contract and SDKs, docs page, Dockerfile, CI, smoke test (AC-20 to AC-25)
+- [x] Verify it: `/check verify mcp resources & prompts`
+- [x] Test it: `/test mcp resources & prompts`
 
 ### 78. Local MCP
 The same tools over stdio, for editors that run a local server.
