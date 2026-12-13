@@ -798,6 +798,35 @@ poll_until 20000 "the function key's expiry" key_expired
 [[ "$(api GET "/v1/db/notes/$note_id" -H "Authorization: Bearer $function_key")" == 401 \
   && "$(jq -r .code "$WORK/api.body")" == auth.function_key_expired ]] || fail "the expired function key was not refused: $(cat "$WORK/api.body")"
 pass "the run's log holds the secret, the key and the user token as [redacted]; the key is refused as expired after its timeout and grace"
+
+# Spec 0064: an event trigger and a cron trigger on the probe fire through the running pipeline (relay, consumer,
+# job runner and scheduler loops), the real executor and Node, with no manual step; each try leaves a system run.
+[[ "$(api POST /v1/functions/probe/triggers "${function_headers[@]}" -H 'Content-Type: application/json' \
+  -d '{"kind":"event","events":["db.notes.created"]}')" == 201 ]] || fail "the event trigger create did not answer 201: $(cat "$WORK/api.body")"
+event_trigger="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST /v1/functions/probe/triggers "${function_headers[@]}" -H 'Content-Type: application/json' \
+  -d '{"kind":"cron","cron":"* * * * *"}')" == 201 && "$(jq -r .next_run_at "$WORK/api.body")" != null ]] \
+  || fail "the cron trigger create did not answer 201 with next_run_at: $(cat "$WORK/api.body")"
+cron_trigger="$(jq -r .id "$WORK/api.body")"
+[[ "$(api POST /v1/db/notes -H "Authorization: Bearer $probe_key" -H 'Content-Type: application/json' -d '{"title":"fires the trigger"}')" == 201 ]] \
+  || fail "the triggering note insert did not answer 201: $(cat "$WORK/api.body")"
+triggered_run() { # trigger id; succeeds once a system run of that trigger ended ok
+  api GET /v1/functions/probe/runs "${function_headers[@]}" >/dev/null || return 1
+  jq -e --arg t "$1" 'any(.data[]; .trigger_id == $t and .caller_type == "system" and .outcome == "ok")' "$WORK/api.body" >/dev/null
+}
+poll_until 30000 "the event trigger's run" triggered_run "$event_trigger"
+jq -e --arg t "$event_trigger" '[.data[] | select(.trigger_id == $t)] | .[0] | .trigger == "event" and .depth == 1 and .caller_id == null' "$WORK/api.body" >/dev/null \
+  || fail "the event trigger's run is not an event run at depth 1 with no caller: $(cat "$WORK/api.body")"
+# A cron trigger on every minute runs within the next 60 seconds plus the scheduler's tick.
+poll_until 90000 "the cron trigger's run" triggered_run "$cron_trigger"
+jq -e --arg t "$cron_trigger" '[.data[] | select(.trigger_id == $t)] | .[0].trigger == "cron"' "$WORK/api.body" >/dev/null \
+  || fail "the cron trigger's run is not a cron run: $(cat "$WORK/api.body")"
+[[ "$(api GET "/v1/functions/probe/triggers/$event_trigger" "${function_headers[@]}")" == 200 && "$(jq -r .last_run.outcome "$WORK/api.body")" == ok ]] \
+  || fail "the event trigger's last_run is not ok: $(cat "$WORK/api.body")"
+[[ "$(api DELETE "/v1/functions/probe/triggers/$cron_trigger" "${function_headers[@]}")" == 204 \
+  && "$(api DELETE "/v1/functions/probe/triggers/$event_trigger" "${function_headers[@]}")" == 204 ]] \
+  || fail "the trigger deletes did not answer 204: $(cat "$WORK/api.body")"
+pass "an event trigger on db.notes.created and a cron trigger on every minute each ran the probe as system, with no manual step"
 [[ "$(api DELETE /v1/functions/probe "${function_headers[@]}")" == 204 ]] || fail "the probe delete did not answer 204: $(cat "$WORK/api.body")"
 [[ "$(api DELETE /v1/secrets/SMOKE_KEY "${function_headers[@]}")" == 204 ]] || fail "the secret unset did not answer 204: $(cat "$WORK/api.body")"
 compose logs --no-color orvano orvano-executor >"$WORK/functions.log" 2>&1 || fail "the logs did not read"
