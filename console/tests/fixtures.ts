@@ -2,6 +2,7 @@ import { test as base, type Page, type Route } from "@playwright/test";
 
 import type {
   AuthTemplate,
+  FunctionRuntime,
   GitHubAppStatus,
   AuthTemplateList,
   ColumnModel,
@@ -463,6 +464,24 @@ export const sampleEventTypes: WebhookEventType[] = [
 ];
 
 /** `GET /v1/github/app` with no App on an instance GitHub can likely reach (spec 0066, AC-4). */
+/** `GET /v1/function_runtimes` (spec 0055): two runtimes. */
+export const sampleRuntimes: FunctionRuntime[] = [
+  {
+    id: "node22",
+    name: "Node.js 22",
+    language: "javascript",
+    version: "22",
+    image: "orvano/runtime-node:22",
+  },
+  {
+    id: "python3.13",
+    name: "Python 3.13",
+    language: "python",
+    version: "3.13",
+    image: "orvano/runtime-python:3.13",
+  },
+];
+
 export const noGitHubApp: GitHubAppStatus = {
   app: null,
   webhook_url: "https://orvano.example.com/github/webhook",
@@ -517,6 +536,12 @@ export class ApiMock {
     ["GET /v1/storage/buckets", [{ status: 200, body: page([]) }]],
     ["GET /v1/realtime/stats", [{ status: 200, body: zeroStats }]],
     ["GET /v1/webhooks", [{ status: 200, body: page([]) }]],
+    ["GET /v1/functions", [{ status: 200, body: page([]) }]],
+    [
+      "GET /v1/function_runtimes",
+      [{ status: 200, body: { items: sampleRuntimes } }],
+    ],
+    ["GET /v1/secrets", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals", [{ status: 200, body: page([]) }]],
     ["GET /v1/approvals/count", [{ status: 200, body: { pending: 0 } }]],
     [

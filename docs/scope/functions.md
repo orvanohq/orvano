@@ -94,12 +94,12 @@ The console pages for running and watching functions.
 **From spec 0065:** a function's live log view reads the tenant stream with `log.list?function=<fnc_ id>` (service `functions`: its lines and run end entries); a run's own lines stay on `function_run.get`.
 Spec [0068](../specs/0068-functions-console/index.md)
 - [x] Design it (spec): `/architect functions console`
-- [ ] Build it: `/develop functions console`
-  - [ ] Tracer bullet: the area, list, New function, function tabs, long calls, Deploy zip, builds, build log sheet and deployments (AC-1 to AC-7, AC-16, AC-17)
-  - [ ] Settings and secrets: runtime, limits, the invoke rule, delete, the Secrets page (AC-11, AC-15)
-  - [ ] Runs, invoke and live logs: the run list and sheet, the invoke panel, the follow loop (AC-8 to AC-10, AC-12, AC-18)
-  - [ ] Triggers and GitHub link (AC-13, AC-14)
-  - [ ] Close: roles, accessibility, docs page and sample (AC-19 to AC-22)
+- [x] Build it: `/develop functions console`
+  - [x] Tracer bullet: the area, list, New function, function tabs, long calls, Deploy zip, builds, build log sheet and deployments (AC-1 to AC-7, AC-16, AC-17)
+  - [x] Settings and secrets: runtime, limits, the invoke rule, delete, the Secrets page (AC-11, AC-15)
+  - [x] Runs, invoke and live logs: the run list and sheet, the invoke panel, the follow loop (AC-8 to AC-10, AC-12, AC-18)
+  - [x] Triggers and GitHub link (AC-13, AC-14)
+  - [x] Close: roles, accessibility, docs page and sample (AC-19 to AC-22)
 - [ ] Verify it: `/check verify functions console`
 - [ ] Test it: `/test functions console` (Alpha)
 

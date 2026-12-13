@@ -23,7 +23,7 @@ import {
 
 const pages = [
   ["projects", path("/")],
-  ["a project stub", projectPath("/project/functions/")],
+  ["a project stub", projectPath("/project/sites/")],
   ["auth users", projectPath("/project/auth/")],
   [
     "one user",
