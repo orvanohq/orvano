@@ -23,12 +23,19 @@ internal sealed class AiMetrics
     private readonly Counter<long> _toolCalls;
     private readonly Histogram<double> _toolDuration;
 
+    private readonly Counter<long> _resourceReads;
+    private readonly Histogram<double> _resourceDuration;
+    private readonly Counter<long> _promptGets;
+
     public AiMetrics(IMeterFactory meterFactory)
     {
         ArgumentNullException.ThrowIfNull(meterFactory);
         var meter = meterFactory.Create(MeterName);
         _toolCalls = meter.CreateCounter<long>("orvano.ai.mcp.tool_calls", description: "MCP tool calls, by tool and outcome: ok, refused or error (spec 0035).");
         _toolDuration = meter.CreateHistogram<double>("orvano.ai.mcp.tool_duration", unit: "ms", description: "How long MCP tool calls take, by tool.");
+        _resourceReads = meter.CreateCounter<long>("orvano.ai.mcp.resource_reads", description: "MCP resource reads, by resource (config, schema, events, doc or unknown) and outcome: ok, refused or error (spec 0069).");
+        _resourceDuration = meter.CreateHistogram<double>("orvano.ai.mcp.resource_duration", unit: "ms", description: "How long MCP resource reads take, by resource.");
+        _promptGets = meter.CreateCounter<long>("orvano.ai.mcp.prompt_gets", description: "MCP prompt gets, by prompt (or unknown) and outcome: ok, refused or error (spec 0069).");
         _created = meter.CreateCounter<long>("orvano.ai.agent_tokens.created", description: "Agent tokens issued.");
         _revoked = meter.CreateCounter<long>("orvano.ai.agent_tokens.revoked", description: "Agent tokens revoked, by reason.");
         _approvalsRequested = meter.CreateCounter<long>("orvano.ai.approvals.requested", description: "Approvals agents asked for, by kind (spec 0061, 0067).");
@@ -58,6 +65,18 @@ internal sealed class AiMetrics
         _toolCalls.Add(1, toolTag, new KeyValuePair<string, object?>("outcome", outcome));
         _toolDuration.Record(elapsed.TotalMilliseconds, toolTag);
     }
+
+    /// <summary>One resource read: <paramref name="resource"/> is a resource kind or <c>unknown</c>, never a URI.</summary>
+    public void ResourceRead(string resource, string outcome, TimeSpan elapsed)
+    {
+        var resourceTag = new KeyValuePair<string, object?>("resource", resource);
+        _resourceReads.Add(1, resourceTag, new KeyValuePair<string, object?>("outcome", outcome));
+        _resourceDuration.Record(elapsed.TotalMilliseconds, resourceTag);
+    }
+
+    /// <summary>One prompt get: <paramref name="prompt"/> is a prompt name or <c>unknown</c>, never a raw client string.</summary>
+    public void PromptGot(string prompt, string outcome) =>
+        _promptGets.Add(1, new KeyValuePair<string, object?>("prompt", prompt), new KeyValuePair<string, object?>("outcome", outcome));
 
     public void ApprovalRequested(string kind) => _approvalsRequested.Add(1, Kind(kind));
 
