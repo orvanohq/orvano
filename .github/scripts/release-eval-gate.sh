@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The skills eval gate (spec 0081, AC-19): a tag releases only when the newest completed skills-eval.yml run on its
 # commit, dispatched on main, succeeded and its results artifact says every skill in skills/ passed, from a full CI
-# run of that exact commit.
+# run of that exact commit. From spec 0086 (AC-13) every gate scenario at the commit (the agent build gate) must also
+# have passed its rule, recounted here from its attempts.
 #
 #   release-eval-gate.sh check    fails the job with the reason (a tag push)
 #   release-eval-gate.sh report   prints the same verdict as a notice and never fails (a dry run)
@@ -20,7 +21,7 @@ skills_at() { # sha
 # Prints the verdict's reason and returns 1 when the gate refuses, or prints the pass line and returns 0.
 verdict() {
   local sha="${RELEASE_SHA:?RELEASE_SHA is required}" repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
-  local work runs run run_id attempt conclusion url artifacts artifact_id skills problems
+  local work runs run run_id attempt conclusion url artifacts artifact_id skills gates problems passes
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "RELEASE_SHA is not a full commit: $sha"; return 1; }
   work="$(mktemp -d)"
   # shellcheck disable=SC2064 # expand now: the trap must remove this call's folder
@@ -62,7 +63,8 @@ verdict() {
   fi
 
   skills="$(skills_at "$sha" | jq -R . | jq -s .)"
-  problems="$(jq -r --arg sha "$sha" --argjson skills "$skills" '
+  gates="$(gates_at "$sha" | jq -s .)" || { echo "A scenario.json at $sha is not readable JSON."; return 1; }
+  problems="$(jq -r --arg sha "$sha" --argjson skills "$skills" --argjson gates "$gates" '
     def first_failed: [.attempts[-1].steps[]? | select(.status == "failed")][0];
     if .format != 1 then "results.json has format \(.format), not 1."
     elif .commit != $sha then "results.json is for commit \(.commit), not \($sha)."
@@ -76,13 +78,43 @@ verdict() {
            elif $sc.status != "passed" then
              "- \($s): \($sc.status)" + (($sc | first_failed) as $f | if $f == null then "" else ", first failed step \($f.name): \($f.detail)" end)
            else empty end]
-      | if length == 0 then "" else "Not every skill passed:\n" + join("\n") end
+      + [$gates[] as $g
+         | ([$r.scenarios[]? | select(.name == $g.name and .skill == null)][0]) as $sc
+         | if $sc == null then "- \($g.name): no result"
+           else
+             ([$sc.attempts[]? | select(.status == "passed") | .n] | unique | length) as $passed
+             | if ($sc.gate.runs // null) != $g.runs or ($sc.gate.passes_required // null) != $g.passes then
+                 "- \($g.name): ran with gate \($sc.gate.runs // "none") runs and \($sc.gate.passes_required // "none") needed, the commit says \($g.runs) and \($g.passes)"
+               elif $sc.status != "passed" or $passed < $g.passes then
+                 "- \($g.name): \($sc.status), \($passed) of \($g.runs) runs passed (\($g.passes) needed)"
+                 + ([$sc.attempts[]? | select(.status != "passed")][-1] as $miss
+                    | if $miss == null then ""
+                      else ", run \($miss.n) \($miss.reason // $miss.status)"
+                        + ([$miss.steps[]? | select(.status == "failed")][0] as $f
+                           | if $f == null then "" else ": \($f.name): \($f.detail)" end)
+                      end)
+               else empty end
+           end]
+      | if length == 0 then "" else "Not every skill and gate scenario passed:\n" + join("\n") end
     end' "$work/results.json")"
   if [[ -n "$problems" ]]; then
     printf '%s\n(%s)\n' "$problems" "$url"
     return 1
   fi
-  echo "Every skill passed the skills eval on $sha ($url, attempt $attempt)."
+  passes="$(jq -r --argjson gates "$gates" '. as $r | [$gates[] as $g | ([$r.scenarios[]? | select(.name == $g.name and .skill == null)][0]) as $sc
+    | "\($g.name) passed \([$sc.attempts[]? | select(.status == "passed") | .n] | unique | length) of \($g.runs) runs"] | join(", ")' "$work/results.json")"
+  echo "Every skill passed the skills eval on $sha ($url, attempt $attempt)${passes:+; $passes}."
+}
+
+# The gate scenarios at the commit, one JSON object a line: {name, runs, passes} (spec 0086, AC-13).
+gates_at() { # sha
+  local path name
+  git ls-tree -r --name-only "$1" -- tools/skills-eval/scenarios |
+    sed -n 's|^tools/skills-eval/scenarios/\([^/]*\)/scenario\.json$|\1|p' | sort -u |
+    while read -r name; do
+      path="tools/skills-eval/scenarios/$name/scenario.json"
+      git show "$1:$path" | jq -c --arg name "$name" 'select(.gate != null) | {name: $name, runs: .gate.runs, passes: .gate.passes}'
+    done
 }
 
 main() {

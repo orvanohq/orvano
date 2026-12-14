@@ -1,5 +1,6 @@
 # The skills eval (spec 0081): Claude Code builds a small app per skill in skills/ against a real Orvano, and scripted
-# checks decide. Run it by hand on main before a release (RELEASING.md); release.yml refuses a tag unless the newest
+# checks decide. From spec 0086 it also runs the agent build gate: the reference app, built three times from a prompt
+# that names no skill, must pass at least twice. Run it by hand on main before a release (RELEASING.md); release.yml refuses a tag unless the newest
 # run on its commit passed every skill. It never runs on a pull request, a push or a schedule: it costs money, and
 # the model key lives only in the skills-eval environment, which only main may use.
 # The repo only allows actions pinned to a full commit SHA; the version is in the comment.
@@ -24,7 +25,8 @@ jobs:
   eval:
     name: Skills eval
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    # The eval starts no attempt after 270 minutes; the last one ends within its caps, build and check.
+    timeout-minutes: 345
     environment: skills-eval
     env:
       DOTNET_NOLOGO: true
@@ -93,7 +95,7 @@ jobs:
         run: |
           code=0
           node tools/skills-eval/src/eval.ts run --server .sdk-test-server.json --cli "$RUNNER_TEMP/orvano-cli/orvano" \
-            --out "$RUNNER_TEMP/skills-eval" --max-minutes 210 ${ONLY:+--only "$ONLY"} || code=$?
+            --out "$RUNNER_TEMP/skills-eval" --run-budget 20 --max-minutes 270 ${ONLY:+--only "$ONLY"} || code=$?
           if [[ "$code" == 3 ]]; then exit 0; fi
           exit "$code"
       - name: Add the summary to the job summary
