@@ -137,3 +137,8 @@ export function data(answer: Answer): Record<string, unknown>[] {
   const list = obj(answer.body).data;
   return Array.isArray(list) ? list.map(obj) : [];
 }
+
+/** A value as a string when it is one, else empty. */
+export function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}

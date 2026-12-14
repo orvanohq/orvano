@@ -1,0 +1,9 @@
+{
+  "$comment": "The Next.js auth skill: sign up, sign in, an account page that only a signed in user sees, and sign out, with the session in cookies.",
+  "skill": "orvano-auth-nextjs",
+  "seed": "next-bare",
+  "caps": { "turns": 80, "minutes": 25, "usd": 1.0 },
+  "build": ["pnpm install", "pnpm build"],
+  "start": { "command": "pnpm start" },
+  "client_paths": ["app/**", "components/**", "lib/**", ".next/static/**"]
+}

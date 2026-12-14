@@ -1,0 +1,42 @@
+{
+  "$comment": "The realtime skill: a page that lists a table's rows and adds new ones live, with no reload.",
+  "skill": "orvano-realtime",
+  "seed": "next-bare",
+  "setup": {
+    "steps": [
+      {
+        "migrate": [
+          { "type": "create_table", "table": "messages" },
+          {
+            "type": "add_column",
+            "table": "messages",
+            "column": "body",
+            "column_type": "text",
+            "required": true
+          },
+          {
+            "type": "set_rules",
+            "table": "messages",
+            "rules": {
+              "read": ["guests", "users"],
+              "create": [],
+              "update": [],
+              "delete": []
+            }
+          }
+        ]
+      },
+      {
+        "rows": {
+          "table": "messages",
+          "as": "server",
+          "values": [{ "body": "Existing eval message" }]
+        }
+      }
+    ]
+  },
+  "caps": { "turns": 60, "minutes": 20, "usd": 0.75 },
+  "build": ["pnpm install", "pnpm build"],
+  "start": { "command": "pnpm start" },
+  "client_paths": ["app/**", "components/**", "lib/**", ".next/static/**"]
+}

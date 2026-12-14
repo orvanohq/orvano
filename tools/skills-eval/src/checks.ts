@@ -55,6 +55,15 @@ export interface CheckContext {
 
 export type CheckFunction = (t: CheckContext) => Promise<void>;
 
+/** A setup user by name; a scenario that names a user it did not set up is a bug in that scenario. */
+export function userOf(t: CheckContext, name: string): CheckUser {
+  const user = t.users[name];
+  if (user === undefined) {
+    throw new Error(`the scenario's setup has no user ${name}`);
+  }
+  return user;
+}
+
 export const appPort = 3000;
 
 export interface CheckSetup {
