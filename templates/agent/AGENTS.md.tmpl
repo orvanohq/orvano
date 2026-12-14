@@ -1,0 +1,26 @@
+## Orvano
+
+This app's backend is [Orvano](https://orvano.dev), a self hosted backend: auth, a Postgres database with row rules, storage, realtime, functions and email behind one API.
+
+### Where the backend's setup lives
+
+- `orvano.json`: the project's setup as code (auth, buckets, functions, webhooks and more). Secrets appear only as `env:` references.
+- `orvano/migrations/`: the database schema, one JSON migration per change, applied in order.
+- `.orvano/link.json`: which instance and project this folder uses. It stays out of Git; run `orvano link` to change it.
+
+### Changing the backend
+
+1. Edit `orvano.json`, or add a migration with `orvano db migrate new <name>`.
+2. Run `orvano plan` to see what would change, then `orvano apply`.
+3. After a schema change, regenerate the types: `orvano types --lang ts` or `orvano types --lang dart`.
+
+### The MCP server
+
+The `orvano` server in your editor's MCP settings reaches this project with your own role. A change that deletes data or changes table rules waits until a person approves it in the console.
+
+### Rules
+
+- Never put an API key, a token or server only code in client code. The app ships only the instance URL and the project ID.
+- Set each table's rules before you ship it, so only the right users read and write its rows.
+- Never paste a token or a key into a file, a commit or a chat.
+- Read the docs before guessing an API: https://orvano.dev/llms.txt. The skills in your agent's skills folder (such as `.claude/skills/` or `.agents/skills/`) cover the common tasks.

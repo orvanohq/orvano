@@ -1,0 +1,5 @@
+{
+  "description": "A Flutter app that signs users up and in with Orvano.",
+  "sdk": "orvano_flutter",
+  "next_steps": ["flutter create --platforms=android,ios .", "flutter run"]
+}

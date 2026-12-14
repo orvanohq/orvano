@@ -35,6 +35,14 @@
     <EmbeddedResource Include="..\..\runtimes\dotnet10\template\**\*" Exclude="..\..\runtimes\dotnet10\template\**\bin\**;..\..\runtimes\dotnet10\template\**\obj\**" LogicalName="templates/dotnet10/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- The project templates orvano init writes (spec 0079, AC-8), from templates/<name>/ and templates/agent/. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\templates\next\**\*" Exclude="..\..\templates\**\.DS_Store;..\..\templates\next\**\node_modules\**;..\..\templates\next\**\.next\**;..\..\templates\next\**\*.tsbuildinfo;..\..\templates\next\next-env.d.ts" LogicalName="project-templates/next/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\templates\flutter\**\*" Exclude="..\..\templates\**\.DS_Store;..\..\templates\flutter\**\.dart_tool\**;..\..\templates\flutter\**\build\**;..\..\templates\flutter\pubspec.lock" LogicalName="project-templates/flutter/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\templates\dart\**\*" Exclude="..\..\templates\**\.DS_Store;..\..\templates\dart\**\.dart_tool\**;..\..\templates\dart\**\build\**;..\..\templates\dart\pubspec.lock" LogicalName="project-templates/dart/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\templates\agent\**\*" Exclude="..\..\templates\**\.DS_Store" LogicalName="project-templates/agent/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Orvano.Cli.Tests" />
   </ItemGroup>

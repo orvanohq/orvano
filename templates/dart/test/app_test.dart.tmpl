@@ -1,0 +1,18 @@
+import 'package:{{dart_package}}/app.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('reads sign-up and sign-in with an email', () {
+    final command = parse(['sign-up', 'ada@example.com'])!;
+    expect(command.action, 'sign-up');
+    expect(command.email, 'ada@example.com');
+    expect(parse(['sign-in', 'ada@example.com'])!.action, 'sign-in');
+  });
+
+  test('refuses anything else', () {
+    expect(parse([]), isNull);
+    expect(parse(['delete', 'ada@example.com']), isNull);
+    expect(parse(['sign-up', 'not-an-email']), isNull);
+    expect(parse(['sign-up', 'a@example.com', 'extra']), isNull);
+  });
+}

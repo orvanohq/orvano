@@ -71,6 +71,17 @@ internal sealed class CliContext
 
     public ProjectRoot Root => _root ??= ProjectRoot.Find(Host.WorkingDirectory);
 
+    /// <summary>
+    /// Sets the project root for this run instead of searching upwards (spec 0079, AC-2: <c>init</c> works in the folder it
+    /// is given). Call it before anything reads <see cref="Root"/> or <see cref="Link"/>.
+    /// </summary>
+    public void UseRoot(ProjectRoot root)
+    {
+        _root = root;
+        _link = null;
+        _linkRead = false;
+    }
+
     public LinkFile? Link
     {
         get

@@ -1,0 +1,5 @@
+{
+  "description": "A Next.js app that signs users up and in with Orvano in Server Actions.",
+  "sdk": "orvano",
+  "next_steps": ["npm install", "npm run dev", "Open http://localhost:3000 and sign up."]
+}
