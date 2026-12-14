@@ -82,7 +82,7 @@ public sealed class McpUnitTests
         var tools = McpTools.FromContract(Committed());
         Assert.Equal(["activate_function_deployment", "apply_migration", "configure_auth", "create_bucket", "create_email_template", "create_function", "create_function_trigger", "create_room_rule",
             "create_test_user", "create_webhook", "delete_bucket", "delete_function", "delete_function_trigger", "delete_room_rule", "deploy_function", "deploy_function_github", "describe_schema",
-            "explain_error", "generate_types", "get_auth_config", "get_doc", "get_function_build_logs", "get_function_github_link", "get_function_logs", "get_logs", "get_project_overview", "get_realtime_stats",
+            "explain_error", "generate_types", "get_auth_config", "get_doc", "get_function_build_logs", "get_function_github_link", "get_function_logs", "get_logs", "get_project_overview", "get_realtime_stats", "get_skill",
             "insert_rows", "invoke_function", "link_function_github", "list_buckets", "list_email_templates", "list_files", "list_function_builds", "list_function_deployments", "list_function_runs",
             "list_function_runtimes", "list_function_triggers", "list_functions", "list_pending_approvals", "list_room_rules", "list_secrets", "list_users", "list_webhook_messages",
             "list_webhooks", "plan_migration", "query_rows", "replay_webhook_message", "search_docs", "send_test_email", "send_test_webhook", "set_secret", "set_table_permissions",

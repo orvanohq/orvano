@@ -81,6 +81,9 @@ public static class AiModule
         services.AddSingleton<Docs.DocsPack>();
         services.AddHostedService<Docs.DocsWarmup>();
 
+        // The skills built into the server (spec 0078), read once from the embedded pack.
+        services.AddSingleton<Skills.SkillCatalog>();
+
         // The MCP server at /mcp (spec 0035): its gate stage, the tool catalog and runner, the SDK in stateless mode.
         McpServerSetup.Add(services);
         return services;
@@ -100,6 +103,7 @@ public static class AiModule
         ApprovalEndpoints.Map(v1.MapGroup("/approvals").WithSurface(ApiSurface.Management).RequiresProject());
         ProjectOverviewEndpoint.Map(v1.MapGroup("/project").WithSurface(ApiSurface.Management).RequiresProject());
         Docs.DocsEndpoints.Map(v1.MapGroup("/docs").WithSurface(ApiSurface.Management).RequiresProject());
+        Skills.SkillEndpoints.Map(v1.MapGroup("/skills").WithSurface(ApiSurface.Management).RequiresProject());
         AgentAuthorizationEndpoints.Map(v1.MapGroup("/agent_authorization").WithSurface(ApiSurface.Management));
         McpSetupEndpoint.Map(v1);
         McpServerSetup.Map(root);

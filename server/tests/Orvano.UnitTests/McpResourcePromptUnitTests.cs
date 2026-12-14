@@ -231,7 +231,7 @@ public sealed class McpResourcePromptUnitTests
         Assert.True(McpPrompts.Check(McpPrompts.ScaffoldApp, new Dictionary<string, string> { ["framework"] = "flutter", ["idea"] = " " }, out var values, out _));
         Assert.False(values.ContainsKey("idea"));
         var text = McpPrompts.Render(McpPrompts.ScaffoldApp, values, ["database.read", "database.write", "storage.write"]);
-        Assert.StartsWith("Build a Flutter app on this Orvano project.\n\nWork in this order:\n1. Read the resource orvano://project/config", text, StringComparison.Ordinal);
+        Assert.StartsWith("Build a Flutter app on this Orvano project.\n\nWork in this order:\n1. Read the skill orvano-quickstart with get_skill, and the skill for each part you build.\n2. Read the resource orvano://project/config", text, StringComparison.Ordinal);
         Assert.Contains("call get_doc with the slug sdks/flutter", text, StringComparison.Ordinal);
         Assert.DoesNotContain("This token lacks", text, StringComparison.Ordinal);
 

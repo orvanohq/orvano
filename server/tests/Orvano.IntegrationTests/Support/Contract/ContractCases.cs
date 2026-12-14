@@ -512,6 +512,9 @@ public static class ContractCases
             // Spec 0069: the docs built into the server.
             ["doc.list"] = async (c, ct) => await DocCaseAsync(c, "/v1/docs", ct),
             ["doc.get"] = async (c, ct) => await DocCaseAsync(c, "/v1/docs/page?slug=start/mcp", ct),
+            // Spec 0078: the skills built into the server.
+            ["skill.list"] = async (c, ct) => await DocCaseAsync(c, "/v1/skills", ct),
+            ["skill.get"] = async (c, ct) => await DocCaseAsync(c, "/v1/skills/orvano-quickstart", ct),
             ["doc.search"] = async (c, ct) => await DocCaseAsync(c, "/v1/docs/search?q=row%20level%20security&limit=3", ct),
             // Spec 0039: the read only SQL console.
             ["realtime.connect"] = RealtimeCaseAsync,

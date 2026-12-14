@@ -1634,6 +1634,32 @@ orvano sites update <site>
 
 Calls `site.update` (`PATCH /v1/sites/{site}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
+## skills
+
+### orvano skills get
+
+Read one Orvano skill as Markdown: when to use it, the SDK calls, common mistakes and a checklist.
+
+```bash
+orvano skills get <name>
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `<name>` | The skill's name, such as orvano-quickstart or orvano-realtime. |
+
+Calls `skill.get` (`GET /v1/skills/{name}`).
+
+### orvano skills list
+
+List the Orvano skills built into this server: each skill's name, description and resource URI.
+
+```bash
+orvano skills list
+```
+
+Calls `skill.list` (`GET /v1/skills`).
+
 ## storage
 
 ### orvano storage buckets create

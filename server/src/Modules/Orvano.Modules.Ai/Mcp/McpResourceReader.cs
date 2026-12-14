@@ -10,6 +10,7 @@ using Orvano.Infrastructure.Api.InProcess;
 using Orvano.Infrastructure.Events;
 using Orvano.Wire.Api;
 using Orvano.Wire.Mcp;
+using Orvano.Wire.Skills;
 
 namespace Orvano.Modules.Ai.Mcp;
 
@@ -27,7 +28,10 @@ internal sealed partial class McpResourceReader(
 {
     private static readonly HashSet<string> Deliverable = new(DeliverableEvents.All.Select(d => d.Type), StringComparer.Ordinal);
 
-    /// <summary><c>resources/list</c>: the fixed entries the token may read, then one entry per docs page (AC-2).</summary>
+    /// <summary>
+    /// <c>resources/list</c>: the fixed entries the token may read, then one entry per docs page (AC-2), then one per
+    /// skill (spec 0078, AC-21).
+    /// </summary>
     public async Task<ListResourcesResult> ListAsync(HttpContext outer, McpCallerState caller)
     {
         var resources = McpResources.Fixed([.. caller.Scopes]).Select(ToResource).ToList();
@@ -41,10 +45,19 @@ internal sealed partial class McpResourceReader(
             }
         }
 
+        var skills = await GetAsync(outer, "skill.list", "/v1/skills", "", "resource:list", timeout.Token).ConfigureAwait(false);
+        if (skills.Status == StatusCodes.Status200OK && !skills.Truncated && JsonNode.Parse(skills.Body) is JsonObject skillList)
+        {
+            foreach (var skill in Objects(skillList["data"]))
+            {
+                resources.Add(ToResource(McpResources.Skill(Text(skill, "name"), Text(skill, "description"))));
+            }
+        }
+
         return new ListResourcesResult { Resources = resources };
     }
 
-    /// <summary><c>resources/templates/list</c>: the docs page template (AC-2).</summary>
+    /// <summary><c>resources/templates/list</c>: the docs page template (AC-2) and the skill template (spec 0078, AC-21).</summary>
     public static ListResourceTemplatesResult Templates() => new()
     {
         ResourceTemplates =
@@ -55,6 +68,14 @@ internal sealed partial class McpResourceReader(
                 Name = "docs",
                 Title = McpResources.DocsTemplateTitle,
                 Description = McpResources.DocsTemplateDescription,
+                MimeType = McpResources.Markdown,
+            },
+            new ResourceTemplate
+            {
+                UriTemplate = McpResources.SkillsTemplate,
+                Name = "skills",
+                Title = McpResources.SkillsTemplateTitle,
+                Description = McpResources.SkillsTemplateDescription,
                 MimeType = McpResources.Markdown,
             },
         ],
@@ -81,9 +102,10 @@ internal sealed partial class McpResourceReader(
                 McpResourceKind.Schema => await SchemaAsync(outer, requestIds, timeout.Token).ConfigureAwait(false),
                 McpResourceKind.Events => await EventsAsync(outer, requestIds, timeout.Token).ConfigureAwait(false),
                 McpResourceKind.Config => await ConfigAsync(outer, caller, requestIds, timeout.Token).ConfigureAwait(false),
+                McpResourceKind.Skill => await SkillAsync(outer, parsed.Slug!, requestIds, timeout.Token).ConfigureAwait(false),
                 _ => await DocAsync(outer, parsed.Slug!, requestIds, timeout.Token).ConfigureAwait(false),
             };
-            if (parsed.Kind == McpResourceKind.Doc)
+            if (parsed.Kind is McpResourceKind.Doc or McpResourceKind.Skill)
             {
                 slug = parsed.Slug;
             }
@@ -129,6 +151,25 @@ internal sealed partial class McpResourceReader(
         McpRefusals.ThrowUnlessOk(answer);
         var catalog = JsonNode.Parse(answer.Body) as JsonObject ?? throw new InvalidOperationException("The event catalog is not a JSON object.");
         return (McpResources.EventsUri, McpResources.Json, Json(McpEvents.Build(catalog, Deliverable)));
+    }
+
+    private async Task<(string Uri, string MimeType, string Text)> SkillAsync(HttpContext outer, string name, List<string> ids, CancellationToken cancellationToken)
+    {
+        if (!SkillNames.IsValid(name))
+        {
+            throw new McpProtocolException(McpResources.MissingSkillMessage(name), McpErrorCode.ResourceNotFound);
+        }
+
+        var answer = await GetAsync(outer, "skill.get", "/v1/skills/" + name, "", "resource:skill", cancellationToken, capped: false).ConfigureAwait(false);
+        Track(ids, answer);
+        if (answer.Status == StatusCodes.Status404NotFound && McpRefusals.CodeOf(answer) == AiErrors.SkillNotFound.Code)
+        {
+            throw new McpProtocolException(McpResources.MissingSkillMessage(name), McpErrorCode.ResourceNotFound);
+        }
+
+        McpRefusals.ThrowUnlessOk(answer);
+        var skill = JsonNode.Parse(answer.Body) as JsonObject ?? throw new InvalidOperationException("A skill is not a JSON object.");
+        return (McpResources.SkillsPrefix + name, McpResources.Markdown, Text(skill, "markdown"));
     }
 
     private async Task<(string Uri, string MimeType, string Text)> DocAsync(HttpContext outer, string slug, List<string> ids, CancellationToken cancellationToken)
@@ -264,6 +305,7 @@ internal sealed partial class McpResourceReader(
         McpResourceKind.Config => "config",
         McpResourceKind.Schema => "schema",
         McpResourceKind.Events => "events",
+        McpResourceKind.Skill => "skill",
         _ => "doc",
     };
 

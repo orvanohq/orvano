@@ -81,11 +81,12 @@ public sealed class McpResourcePromptTests(PostgresFixture postgres) : IClassFix
         // AC-2: the fixed resources, then one entry per docs page, and the docs template.
         var resources = await mcp.ListResourcesAsync(cancellationToken: Cancel);
         Assert.Equal(["orvano://project/config", "orvano://schema", "orvano://events"], resources.Take(3).Select(r => r.Uri));
-        var pages = resources.Skip(3).ToList();
+        // Spec 0078, AC-21: the skills follow the docs pages.
+        var pages = resources.Skip(3).Where(r => !r.Uri.StartsWith("orvano://skills/", StringComparison.Ordinal)).ToList();
         Assert.Contains(pages, r => r.Uri == "orvano://docs/start/mcp" && r.MimeType == "text/markdown" && !string.IsNullOrEmpty(r.Description));
         Assert.All(pages, r => Assert.StartsWith("orvano://docs/", r.Uri, StringComparison.Ordinal));
-        var template = Assert.Single(await mcp.ListResourceTemplatesAsync(cancellationToken: Cancel));
-        Assert.Equal("orvano://docs/{slug}", template.UriTemplate);
+        Assert.Equal(11, resources.Skip(3 + pages.Count).Count(r => r.Uri.StartsWith("orvano://skills/orvano-", StringComparison.Ordinal)));
+        Assert.Equal(["orvano://docs/{slug}", "orvano://skills/{name}"], (await mcp.ListResourceTemplatesAsync(cancellationToken: Cancel)).Select(t => t.UriTemplate));
 
         // AC-4, spec 0075 AC-27: the config in orvano.json's format, secrets by name only and the webhook by origin.
         using (var config = JsonDocument.Parse(await ReadAsync(mcp, "orvano://project/config")))

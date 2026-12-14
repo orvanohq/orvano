@@ -18,6 +18,9 @@ public enum McpResourceKind
 
     /// <summary><c>orvano://docs/&lt;slug&gt;</c>.</summary>
     Doc,
+
+    /// <summary><c>orvano://skills/&lt;name&gt;</c> (spec 0078).</summary>
+    Skill,
 }
 
 /// <summary>One entry of <c>resources/list</c>.</summary>
@@ -33,7 +36,7 @@ public sealed record McpResourceEntry(string Uri, string Name, string Title, str
 /// break the slug grammar; the reader answers that as a missing page).
 /// </summary>
 /// <param name="Kind">What the URI names.</param>
-/// <param name="Slug">The docs slug, or null.</param>
+/// <param name="Slug">The docs slug or the skill name (spec 0078), or null.</param>
 public readonly record struct McpResourceUri(McpResourceKind Kind, string? Slug)
 {
     /// <summary>
@@ -68,18 +71,21 @@ public readonly record struct McpResourceUri(McpResourceKind Kind, string? Slug)
                 return true;
         }
 
-        if (!text.StartsWith(McpResources.DocsPrefix, StringComparison.Ordinal))
+        var (kind, prefix) = text.StartsWith(McpResources.DocsPrefix, StringComparison.Ordinal) ? (McpResourceKind.Doc, McpResources.DocsPrefix)
+            : text.StartsWith(McpResources.SkillsPrefix, StringComparison.Ordinal) ? (McpResourceKind.Skill, McpResources.SkillsPrefix)
+            : (McpResourceKind.Config, null);
+        if (prefix is null)
         {
             return false;
         }
 
-        var rest = text[McpResources.DocsPrefix.Length..];
+        var rest = text[prefix.Length..];
         if (rest.Length == 0 || !TryDecode(rest, out var slug) || slug.Length == 0)
         {
             return false;
         }
 
-        parsed = new McpResourceUri(McpResourceKind.Doc, slug);
+        parsed = new McpResourceUri(kind, slug);
         return true;
     }
 
@@ -155,6 +161,19 @@ public static partial class McpResources
     /// <summary>The docs page template.</summary>
     public const string DocsTemplate = "orvano://docs/{slug}";
 
+    /// <summary>The prefix of a skill (spec 0078).</summary>
+    public const string SkillsPrefix = Skills.SkillNames.UriPrefix;
+
+    /// <summary>The skill template (spec 0078, AC-21).</summary>
+    public const string SkillsTemplate = "orvano://skills/{name}";
+
+    /// <summary>The skill template's title.</summary>
+    public const string SkillsTemplateTitle = "Orvano skill";
+
+    /// <summary>The skill template's description.</summary>
+    public const string SkillsTemplateDescription =
+        "One Orvano skill as Markdown: when to use it, the SDK calls, common mistakes and a checklist. The names are in get_skill's description.";
+
     /// <summary>The longest URI a read takes.</summary>
     public const int MaxUriLength = 512;
 
@@ -204,6 +223,14 @@ public static partial class McpResources
     /// <summary>The entry of the docs page with <paramref name="slug"/>.</summary>
     public static McpResourceEntry Doc(string slug, string title, string description) =>
         new(DocsPrefix + slug, slug, title, description, Markdown);
+
+    /// <summary>The entry of the skill <paramref name="name"/> (spec 0078, AC-21).</summary>
+    public static McpResourceEntry Skill(string name, string description) =>
+        new(SkillsPrefix + name, name, "Orvano skill " + name, description, Markdown);
+
+    /// <summary>The message of a skill that does not exist (AC-21); the name is shown only when it follows the grammar.</summary>
+    public static string MissingSkillMessage(string? name) =>
+        $"No skill {(Skills.SkillNames.IsValid(name) ? name : "with that name")}. Call get_skill's description or resources/list for the names.";
 
     /// <summary>Whether <paramref name="slug"/> follows the slug grammar and length.</summary>
     public static bool IsSlug(string? slug) => slug is { Length: > 0 and <= MaxSlugLength } && Slug().IsMatch(slug);

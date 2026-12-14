@@ -70,6 +70,7 @@ groups:
   realtime_inspector: { command: realtime inspector, description: "Watch the project's events live, past every rule." }
 
   doc: { command: docs, description: "Read the Orvano docs." }
+  skill: { command: skills, description: "Orvano skills: read them from the server, or install them for your coding agent." }
 
   secret: {}
   account: {}

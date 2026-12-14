@@ -1655,6 +1655,25 @@ export type SiteEnvVars = Record<string, unknown>;
 
 export type SiteId = `sit_${string}`;
 
+export type Skill = {
+  name: string;
+  description: string;
+  uri: string;
+  version: string;
+  markdown: string;
+};
+
+export type SkillList = {
+  version: string;
+  data: SkillSummary[];
+};
+
+export type SkillSummary = {
+  name: string;
+  description: string;
+  uri: string;
+};
+
 export type SmtpSettings = {
   configured: boolean;
   host: string | null;
