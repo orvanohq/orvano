@@ -1,7 +1,7 @@
 # 0077. CLI distribution
 
 **Date**: 2026-12-13
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -64,6 +64,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 |---|---|
 | `cli/npm/package.json` | New: `@orvano/cli` at `0.0.0`, `private: true` (AC-4) |
 | `cli/npm/bin/orvano.js` | New: the launcher (AC-1, AC-2), CommonJS, no dependency |
+| `.gitignore` | `!cli/npm/bin/` after the .NET `bin/` rule, so the launcher is tracked |
 | `cli/npm/lib/platform.js` | New: the platform table and binary lookup the launcher and tests share |
 | `cli/npm/README.md` | New: the npm page (AC-16) |
 | `cli/npm/test/*.test.js` | New: `node --test` tests (AC-15), left out of the package by `files` |
