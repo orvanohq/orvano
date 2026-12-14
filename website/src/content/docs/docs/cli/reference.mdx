@@ -251,7 +251,7 @@ A dry run's result also carries `"dry_run": true`. During `login` the code promp
 | `cli.migrations_not_in_files` | 7    | Run `orvano db pull` to add them to your files, then plan again                                      |
 | `cli.file_exists`             | 7    | Pass `--force` to replace `orvano.json`, or the files `orvano init` lists                            |
 | `cli.unsafe_path`             | 6    | Remove the link the message names, or pick another folder: `orvano init` never writes through a link |
-| `cli.write_failed`            | 1    | Check that you can write the path the message names, then run the same `orvano init` again           |
+| `cli.write_failed`            | 1    | Check that you can write the path the message names, then run the same command again                 |
 | `cli.config_ambiguous`        | 7    | Remove one of the two project entries the file cannot tell apart                                     |
 | `cli.person_required`         | 10   | Ask a person to run `orvano apply` for the changes left                                              |
 | `cli.config_invalid`          | 1    | Fix `credentials.json`, or delete it and sign in again                                               |

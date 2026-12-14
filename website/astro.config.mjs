@@ -48,6 +48,7 @@ export default defineConfig({
             { slug: "docs/start/mcp-oauth" },
             { slug: "docs/start/mcp-resources-prompts" },
             { slug: "docs/start/local-mcp" },
+            { slug: "docs/start/skills" },
             { slug: "docs/start/approvals" },
             { slug: "docs/start/ai-console" },
             { slug: "docs/start/sessions" },

@@ -1,0 +1,91 @@
+---
+title: Skills for coding agents
+description: Install Orvano's eleven agent skills into Claude Code, Codex, Cursor, Copilot, Gemini CLI or Windsurf with orvano skills install, keep them current with update, or read them over MCP with get_skill.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A skill is a short Markdown file that teaches a coding agent one job on Orvano: when to use it, the exact SDK calls, the mistakes agents make most, and a checklist to run before it says it is done. Orvano ships eleven, in the [Agent Skills](https://agentskills.io) format that Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Windsurf and other agents read.
+
+Each skill matches one Orvano release. The calls it shows come from the same samples these docs compile, so a skill never shows a call your server does not have.
+
+## The skills
+
+| Skill                    | Use it when                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `orvano-quickstart`      | You start an app on Orvano, or work in a project for the first time. Read it first: it says which skill to read next. |
+| `orvano-auth-nextjs`     | You add sign up, sign in and sessions to a Next.js App Router app.                                                    |
+| `orvano-auth-flutter`    | You add sign in and the user's session to a Flutter app on iOS or Android.                                            |
+| `orvano-schema-design`   | You create or change tables, columns, indexes or relations.                                                           |
+| `orvano-permissions`     | You decide who may read or write rows and files, or join and send in realtime rooms.                                  |
+| `orvano-storage-uploads` | An app uploads, lists, downloads, links to or resizes files.                                                          |
+| `orvano-realtime`        | An app shows changes live, who is online, or short signals.                                                           |
+| `orvano-functions`       | An app needs server code: an HTTP endpoint, a webhook receiver, work on an event or a schedule.                       |
+| `orvano-deploy-site`     | You put a static front end online on your Orvano server.                                                              |
+| `orvano-email`           | An app emails its users, or lets them choose which email they get.                                                    |
+| `orvano-debugging`       | A call, tool or command is refused, a list comes back empty, or a function misbehaves.                                |
+
+## Install them in your project
+
+Run this in your project folder:
+
+```bash
+orvano skills install
+```
+
+It needs no sign in and makes no network call: the skills are built into the `orvano` binary, so you get the ones that match your CLI's release. It writes each skill to `<folder>/<name>/SKILL.md` in the right folder for each agent it finds:
+
+| `--agent`  | Agent                                                 | Folder                                       | Found when your project has                                  |
+| ---------- | ----------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------ |
+| `claude`   | Claude Code                                           | `.claude/skills/`                            | `.claude/` or `CLAUDE.md`                                    |
+| `codex`    | OpenAI Codex                                          | `.agents/skills/`                            | `.codex/`                                                    |
+| `cursor`   | Cursor                                                | `.cursor/skills/`                            | `.cursor/` or `.cursorrules`                                 |
+| `copilot`  | GitHub Copilot                                        | `.github/skills/`                            | `.github/copilot-instructions.md` or `.github/instructions/` |
+| `gemini`   | Gemini CLI                                            | `.gemini/skills/`                            | `.gemini/` or `GEMINI.md`                                    |
+| `windsurf` | Windsurf                                              | `.windsurf/skills/`                          | `.windsurf/` or `.windsurfrules`                             |
+| `agents`   | Any agent that reads `AGENTS.md` or `.agents/skills/` | `.agents/skills/` and a block in `AGENTS.md` | `AGENTS.md` or `.agents/`                                    |
+
+Copilot and Gemini CLI also read `.agents/skills/`, and Copilot reads `.claude/skills/`, so when one of those folders is written anyway their own folder is skipped and each skill is written once. When no agent is found, the skills go to `.agents/skills/` with the `AGENTS.md` block, which most agents read.
+
+The `AGENTS.md` block lists each skill with one line and tells the agent to read the skill before it works on that part. It sits between `<!-- orvano-skills:start -->` and `<!-- orvano-skills:end -->` lines; the rest of your `AGENTS.md` is never touched.
+
+The flags:
+
+- `--agent <id>` picks the agents yourself, instead of the ones found. Repeat it for more than one: `--agent claude --agent cursor`.
+- `--dir <folder>` installs into another folder. Without it, the project root is the folder `orvano link` linked, else the nearest folder with `.git`, else the folder you are in.
+- `--force` replaces skills you edited (see below).
+- `--dry-run` prints what would change and writes nothing.
+- `--json` prints one JSON document with every file and what happened to it.
+
+## Keep them current
+
+After you update the CLI, run:
+
+```bash
+orvano skills update
+```
+
+It updates only the skills it installed before, in the folders it finds them, and the `AGENTS.md` block. A skill the new release no longer ships is removed.
+
+Each installed skill carries the release it came from and a digest in its front matter (`metadata.orvano-version` and `metadata.orvano-digest`). That is how `update` knows a skill is still the one it wrote:
+
+- A skill you did not touch is updated to the new text.
+- A skill you edited is kept, with a line that says so. Your edit wins until you run with `--force`, which replaces it.
+- A file Orvano did not write, under a name it uses, is kept too, unless you add `--force`.
+- An `AGENTS.md` block you edited is kept the same way.
+
+If you want a skill of your own, give it a name that does not start with `orvano-`, and nothing here touches it.
+
+## Read them over MCP
+
+An agent connected to your project's [MCP server](/docs/start/mcp/) can read any skill without installing anything. The `get_skill` tool takes a skill's `name` and answers its Markdown, with the server's version. The same text is the resource `orvano://skills/<name>`, listed by `resources/list`. Any agent token of the project may read them; they need no scope.
+
+The server's instructions already tell an agent to start with `orvano-quickstart`, and the `scaffold_app` prompt's first step reads it. Over MCP the skills match your server's release, which is what you want when the CLI on your machine is older or newer.
+
+<Sample file="typescript/mcp-get-skill.ts" />
+
+From the command line, `orvano skills list` and `orvano skills get <name>` read the same answers from your server.
+
+## The public repository
+
+The skills are also published at [github.com/orvanohq/skills](https://github.com/orvanohq/skills), one tag per release (`v0.3.0`), for agents and tools that install skills from a repository. It is a copy: the skills are written in the Orvano repository, and the copy takes no pull requests.
