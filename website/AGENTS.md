@@ -2,13 +2,17 @@
 
 ## Overview
 
-The Orvano documentation, npm package `@orvano/website` (private), built with Astro 7 and Starlight. Static output with machine readable `llms.txt` (later docs features). Every page lives under `/docs/` (`/` redirects there), themed from the design tokens, with code samples compiled in CI (feature 6, spec 0004). IBM Plex Sans and Mono come from Fontsource; Playwright and axe test the built site.
+The Orvano documentation, npm package `@orvano/website` (private), built with Astro 7 and Starlight. Static output with machine readable `llms.txt`, `llms-full.txt`, `llms-small.txt`, one file per sidebar group and every page also served as Markdown at `/<page id>.md` (spec 0085). Every page lives under `/docs/` (`/` redirects there), themed from the design tokens, with code samples compiled in CI (feature 6, spec 0004). IBM Plex Sans and Mono come from Fontsource; Playwright and axe test the built site.
 
 ## Key files
 
 | File | Owns |
 |---|---|
-| `astro.config.mjs` | Starlight setup: `site`, the root redirect, title, social links, site title component, fonts and CSS, sidebar |
+| `astro.config.mjs` | Starlight setup: `site`, the root redirect, title, social links, site title component, fonts and CSS, the llms plugin and route middleware |
+| `sidebar.mjs` | The sidebar, the one list of groups and pages: Starlight, the llms sets and the `llms.txt` index all read it (spec 0085) |
+| `llms.config.mjs` | The `starlight-llms-txt` options: the `llms.txt` preamble and index from the sidebar and each page's front matter, one set per group, the pages `llms-small.txt` leaves out; a sidebar slug with no page or a page with no title fails the build |
+| `src/pages/[...slug].md.ts` | Serves every page at `/<id>.md` through the plugin's own `entryToSimpleMarkdown`, so each page is a verbatim slice of `llms-full.txt` |
+| `src/routeData.ts` | Route middleware that adds each docs page's `<link rel="alternate" type="text/markdown">` |
 | `ec.config.mjs` | Expressive Code options: code block themes, borders and backgrounds from the tokens |
 | `src/content/docs/docs/` | The pages, in Markdown or MDX, served under `/docs/` |
 | `src/content.config.ts` | The docs content collection, and the `errors` collection read from `../contract/errors.yaml` |
@@ -23,7 +27,7 @@ The Orvano documentation, npm package `@orvano/website` (private), built with As
 | `src/content/docs/docs/cli/commands/index.md` | The CLI command list, written by `Orvano.SdkGen` (target `cli-docs`, spec 0070) from the contract and `cli/commands.yaml`; never edit, excluded from Prettier, refreshed by `generate` |
 | `src/pages/schema/orvano.json.ts` | Serves `../contract/orvano.schema.json` at `/schema/orvano.json`, the `$schema` every `orvano.json` names (spec 0075); run the contract export first |
 | `scripts/check-colours.mjs` | Fails `lint` on any raw colour in `src/` outside `tokens.css` |
-| `scripts/check-samples.mjs` | Fails `lint` on code fences outside the inline allow list, direct `<Code>`, and samples no page shows |
+| `scripts/check-samples.mjs` | Fails `lint` on code fences outside the inline allow list, direct `<Code>`, samples no page shows, `json` or `yaml` blocks that do not parse, and `http` request lines to `/v1/` that match no operation in `../contract/openapi.json` (spec 0085) |
 | `tests/` | Playwright and axe tests against the built site |
 
 ## Commands
@@ -45,7 +49,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - Code a reader might copy goes in a file under `samples/` and onto the page with `<Sample file="typescript/name.ts">`, never a `ts` fence or a direct `<Code>`. Only bash, sh, json, jsonc, yaml, toml, dotenv, http, text, diff and xml (the iOS and Android setup snippets, spec 0025) may be written inline; a new language goes into `check-samples.mjs` on purpose.
 - `Sample.astro` picks a sample's language by its file ending (`.ts`, `.tsx`, `.dart`, `.cs`, `.csproj`, `.json`); a new sample language adds its ending there. `check-samples.mjs` treats the setup files (`tsconfig.json`, `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `.gitignore`) and dot folders (`.dart_tool/`) as no samples, skips `.csproj` files, `csharp/Program.cs` and the `bin/` and `obj/` folders, and lets the generated types files `typescript/orvano-types.ts`, `dart/orvano_types.dart` and `csharp/OrvanoTypes.cs` (written by `orvano types`, imported by samples, excluded from Prettier, ESLint and `dart format`) go unshown (spec 0036).
 - The error code list on `docs/api/errors.mdx` is generated from `contract/errors.yaml` by `<ErrorList />`; never add a code by hand. A Playwright test fails when a code in the file has no anchor on the page (spec 0007).
-- Every page sits under `src/content/docs/docs/` and gets a sidebar entry in `astro.config.mjs`. Example addresses use `https://orvano.example.com`.
+- Every page sits under `src/content/docs/docs/` and gets a sidebar entry in `sidebar.mjs`, which also places it in `llms.txt` and its group's set. Example addresses use `https://orvano.example.com`.
 - Colours only through the token names (`var(--brand)`, `var(--surface-subtle)`); `lint` rejects hex values and colour functions with literals.
 
 ## Gotchas
@@ -57,6 +61,9 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - The build reads `../contract/errors.yaml`, so after a server change to an error code, run the contract export before building the docs.
 - Locally, Playwright reuses whatever already answers on port 3200; stop a stray `astro preview` first, or the tests run against an old build.
 - `astro preview` detaches and may reuse a preview already running for the project instead of starting yours; to test your own build while port 3200 is taken, point a temporary Playwright config at another port. Stop yours with `pnpm exec astro preview stop`, and never one another session started.
+
+- `starlight-llms-txt` is pinned to one exact version and carries a pnpm patch (`../patches/`, empty code lines), because the `.md` route imports a source file the package does not export. A bump reads the plugin's changelog, carries the patch forward or drops it, and runs `tests/llms.spec.ts`, which checks every page against `llms-full.txt` and every sample byte for byte.
+- A `<Sample>` or `<Starter>` stands on its own line at the top level of a page, never in a list item or aside, so its fence reaches the Markdown unindented (spec 0085, AC-9).
 
 ## Agent skills
 
@@ -116,6 +123,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0076 Static sites and deployments](../docs/specs/0076-static-sites-deployments/index.md): the Sites sidebar group, the `/docs/sites/static-sites/` page, `samples/typescript/deploy-site.ts` (it calls the API with `fetch`, since `@orvano/management` is never published) and the wildcard DNS lines of `/docs/start/install-a-release/`
 - [0079 Project init and templates](../docs/specs/0079-project-init-templates/index.md): the `/docs/cli/init/` page ("Start a project") and `samples/cli/init/mcp.json`, which `AgentFilesTests` compares with what `init` writes
 - [0078 Skills pack](../docs/specs/0078-skills-pack/index.md): the `/docs/start/skills/` page and `samples/typescript/mcp-get-skill.ts`; every TypeScript sample a skill shows must equal a file here (`SkillPackTests`)
+- [0085 Machine readable docs](../docs/specs/0085-machine-readable-docs/index.md): `llms.txt` and its siblings, the `.md` pages, the inline checks and the `/docs/start/docs-for-agents/` page with `samples/typescript/read-docs-as-markdown.ts`
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
