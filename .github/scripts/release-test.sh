@@ -47,7 +47,9 @@ dry_run=false
 prerelease=true
 image_tags=0.3.0-alpha.1
 npm_dist_tag=next
-make_latest=false" "$out"
+make_latest=false
+cli_channels=true
+cli_npm_dist_tag=latest" "$out"
 
 out="$(resolve push v0.3.0 $'v0.2.0\nv0.3.0-alpha.1\nnot-a-tag\nv0.2.9')"
 expect_eq "highest stable" "version=0.3.0
@@ -56,7 +58,9 @@ dry_run=false
 prerelease=false
 image_tags=0.3.0 0.3 0 latest
 npm_dist_tag=latest
-make_latest=true" "$out"
+make_latest=true
+cli_channels=true
+cli_npm_dist_tag=latest" "$out"
 
 out="$(resolve push v0.2.5 $'v0.3.0\nv0.2.5\nv0.10.0-alpha.1')"
 expect_eq "older stable" "image_tags=0.2.5
@@ -86,6 +90,34 @@ if resolve workflow_dispatch v0.3.0 '' >/dev/null; then bad "dispatch with v sho
 if RELEASE_EVENT=push RELEASE_RAW=v0.3.0 RELEASE_TAGS='' RELEASE_SHA=abc "$version_sh" resolve >/dev/null 2>&1; then
   bad "a short SHA should fail"
 else ok; fi
+
+# --- The CLI channel rule (spec 0077, AC-8) ---
+cli_rule() { grep -E '^cli_(channels|npm_dist_tag)=' <<<"$1" | tr '\n' ' '; }
+expect_eq "prerelease before any stable" "cli_channels=true cli_npm_dist_tag=latest " \
+  "$(cli_rule "$(resolve push v0.3.0-alpha.2 $'v0.3.0-alpha.1\nv0.2.0-rc.1\nnot-a-tag')")"
+expect_eq "prerelease after a stable" "cli_channels=false cli_npm_dist_tag=next " \
+  "$(cli_rule "$(resolve push v0.4.0-alpha.1 $'v0.3.0\nv0.3.0-alpha.1')")"
+expect_eq "rerun of an older prerelease" "cli_channels=false cli_npm_dist_tag=next " \
+  "$(cli_rule "$(resolve push v0.3.0-alpha.2 $'v0.3.0-alpha.1\nv0.3.0-alpha.2\nv0.3.0-alpha.10')")"
+expect_eq "highest prerelease by SemVer" "cli_channels=true cli_npm_dist_tag=latest " \
+  "$(cli_rule "$(resolve push v0.3.0-alpha.10 $'v0.3.0-alpha.9\nv0.3.0-alpha.10\nv0.2.9-rc.1')")"
+expect_eq "highest stable" "cli_channels=true cli_npm_dist_tag=latest " "$(cli_rule "$(resolve push v0.3.1 $'v0.3.0')")"
+expect_eq "older stable" "cli_channels=false cli_npm_dist_tag=backport " "$(cli_rule "$(resolve push v0.2.5 $'v0.3.0')")"
+expect_eq "first stable" "cli_channels=true cli_npm_dist_tag=latest " \
+  "$(cli_rule "$(resolve push v0.3.0 $'v0.3.0-alpha.9')")"
+expect_eq "pull request dry run" "cli_channels=true cli_npm_dist_tag=latest " "$(cli_rule "$(resolve pull_request '' '')")"
+
+# SemVer precedence (spec 0077): each version is below the next.
+ordered=(0.9.0 0.10.0-alpha 0.10.0-alpha.1 0.10.0-alpha.2 0.10.0-alpha.10 0.10.0-alpha.beta 0.10.0-beta
+  0.10.0-beta.11 0.10.0-rc.1 0.10.0 0.10.1 1.0.0-0A 1.0.0-a 1.0.0)
+for ((i = 0; i + 1 < ${#ordered[@]}; i++)); do
+  a="${ordered[i]}" b="${ordered[i + 1]}"
+  expect_eq "compare $a $b" "-1" "$("$version_sh" compare "$a" "$b" 2>&1)"
+  expect_eq "compare $b $a" "1" "$("$version_sh" compare "$b" "$a" 2>&1)"
+done
+expect_eq "compare equal" "0" "$("$version_sh" compare 0.3.0-alpha.1 0.3.0-alpha.1)"
+if "$version_sh" compare 0.3.0 'v0.3.0' >/dev/null 2>&1; then bad "compare with an invalid version should fail"; else ok; fi
+if "$version_sh" compare 0.3.0 >/dev/null 2>&1; then bad "compare with one version should fail"; else ok; fi
 
 # --- The gate (AC-2) ---
 gate() { # on_main, green runs

@@ -4,6 +4,7 @@
 #   release-version.sh validate <version>   Exits 0 when <version> (no "v") is a release version, else prints why.
 #   release-version.sh resolve              Prints the release values as name=value lines for $GITHUB_OUTPUT.
 #   release-version.sh gate                 Checks the tagged commit is on main and main's CI passed on it.
+#   release-version.sh compare <a> <b>      Prints -1, 0 or 1: how <a> orders against <b> by SemVer precedence.
 #
 # resolve reads RELEASE_EVENT (push, workflow_dispatch or pull_request), RELEASE_RAW (the tag name, or the
 # version input), RELEASE_RUN_NUMBER and RELEASE_SHA from the environment, never from its arguments, and the
@@ -37,6 +38,42 @@ compare_stable() {
   echo 0
 }
 
+# Compares two release versions by SemVer precedence (spec 0077). Prints -1, 0 or 1. A prerelease is below its
+# release; prerelease identifiers compare numerically when both are numbers, a number is below a word, and words
+# compare in ASCII order; a longer list of equal identifiers is higher.
+compare_versions() {
+  local a="$1" b="$2" c ap="" bp="" i x y LC_ALL=C
+  c="$(compare_stable "${a%%-*}" "${b%%-*}")"
+  if [[ "$c" != 0 ]]; then echo "$c"; return; fi
+  [[ "$a" == *-* ]] && ap="${a#*-}"
+  [[ "$b" == *-* ]] && bp="${b#*-}"
+  if [[ -z "$ap" && -z "$bp" ]]; then echo 0; return; fi
+  if [[ -z "$ap" ]]; then echo 1; return; fi
+  if [[ -z "$bp" ]]; then echo -1; return; fi
+  local -a xs ys
+  IFS=. read -r -a xs <<<"$ap"
+  IFS=. read -r -a ys <<<"$bp"
+  for ((i = 0; ; i++)); do
+    if ((i >= ${#xs[@]} && i >= ${#ys[@]})); then echo 0; return; fi
+    if ((i >= ${#xs[@]})); then echo -1; return; fi
+    if ((i >= ${#ys[@]})); then echo 1; return; fi
+    x="${xs[i]}" y="${ys[i]}"
+    if [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ ]]; then
+      # Leading zeros are invalid, so a longer number is larger; equal lengths compare as strings.
+      if ((${#x} != ${#y})); then
+        if ((${#x} < ${#y})); then echo -1; else echo 1; fi
+        return
+      fi
+    elif [[ "$x" =~ ^[0-9]+$ ]]; then echo -1; return
+    elif [[ "$y" =~ ^[0-9]+$ ]]; then echo 1; return
+    fi
+    if [[ "$x" != "$y" ]]; then
+      if [[ "$x" < "$y" ]]; then echo -1; else echo 1; fi
+      return
+    fi
+  done
+}
+
 # The repo's tags, one per line.
 list_tags() {
   if [[ -n "${RELEASE_TAGS+set}" ]]; then
@@ -46,24 +83,36 @@ list_tags() {
   fi
 }
 
-# Prints image_tags, npm_dist_tag and make_latest for a version, counting the version itself as a tag.
+# Prints image_tags, npm_dist_tag, make_latest, cli_channels and cli_npm_dist_tag for a version, counting the version
+# itself as a tag. The CLI channels (spec 0077) follow the highest prerelease while no stable tag exists, then only the
+# highest stable version, so a rerun of an older tag never moves them back.
 tag_rules() {
-  local version="$1" highest="$1" tag v
-  if is_prerelease "$version"; then
-    printf 'image_tags=%s\nnpm_dist_tag=next\nmake_latest=false\n' "$version"
-    return
-  fi
+  local version="$1" highest="$1" tag v any_stable=false higher_any=false
   while IFS= read -r tag; do
     v="${tag#v}"
-    if [[ "$tag" != v* ]] || ! is_version "$v" || is_prerelease "$v"; then continue; fi
-    if [[ "$(compare_stable "$v" "$highest")" == 1 ]]; then highest="$v"; fi
+    if [[ "$tag" != v* ]] || ! is_version "$v"; then continue; fi
+    if [[ "$(compare_versions "$v" "$version")" == 1 ]]; then higher_any=true; fi
+    if is_prerelease "$v"; then continue; fi
+    any_stable=true
+    if ! is_prerelease "$version" && [[ "$(compare_stable "$v" "$highest")" == 1 ]]; then highest="$v"; fi
   done < <(list_tags)
+  if is_prerelease "$version"; then
+    printf 'image_tags=%s\nnpm_dist_tag=next\nmake_latest=false\n' "$version"
+    if [[ "$any_stable" == true || "$higher_any" == true ]]; then
+      printf 'cli_channels=false\ncli_npm_dist_tag=next\n'
+    else
+      printf 'cli_channels=true\ncli_npm_dist_tag=latest\n'
+    fi
+    return
+  fi
   if [[ "$highest" == "$version" ]]; then
     local major minor
     IFS=. read -r major minor _ <<<"$version"
     printf 'image_tags=%s %s.%s %s latest\nnpm_dist_tag=latest\nmake_latest=true\n' "$version" "$major" "$minor" "$major"
+    printf 'cli_channels=true\ncli_npm_dist_tag=latest\n'
   else
     printf 'image_tags=%s\nnpm_dist_tag=backport\nmake_latest=false\n' "$version"
+    printf 'cli_channels=false\ncli_npm_dist_tag=backport\n'
   fi
 }
 
@@ -127,6 +176,12 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
       ;;
     resolve) resolve ;;
     gate) gate ;;
-    *) fail "usage: release-version.sh validate <version> | resolve | gate" ;;
+    compare)
+      [[ $# -eq 3 ]] || fail "usage: release-version.sh compare <a> <b>"
+      is_version "$2" || fail "$2 is not a release version"
+      is_version "$3" || fail "$3 is not a release version"
+      compare_versions "$2" "$3"
+      ;;
+    *) fail "usage: release-version.sh validate <version> | resolve | gate | compare <a> <b>" ;;
   esac
 fi
