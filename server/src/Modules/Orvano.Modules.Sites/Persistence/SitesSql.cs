@@ -49,6 +49,13 @@ internal static class SitesSql
 
     public static NpgsqlParameter Time(DateTimeOffset value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
 
+    public static NpgsqlParameter TimeOrNull(DateTimeOffset? value) =>
+        new() { Value = value is { } v ? v : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz };
+
+    /// <summary>The per project lock domain adds take before they count (spec 0083, AC-2).</summary>
+    public static Task LockDomainsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ProjectId projectId, CancellationToken cancellationToken) =>
+        LockAsync(connection, transaction, $"orvano.sites.domains:{projectId}", cancellationToken);
+
     public static NpgsqlParameter Long(long value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Bigint };
 
     public static NpgsqlParameter Int(int value) => new() { Value = value, NpgsqlDbType = NpgsqlDbType.Integer };

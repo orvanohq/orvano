@@ -341,6 +341,12 @@ public sealed class OrvanoAppFactory(
             builder.UseSetting("Sites:BaseUrl", TestSitesBaseUrl);
         }
 
+        // Spec 0083: test domains end in .test, a special use name.
+        if (!given.ContainsKey("Sites:Domains:AllowLocalNames"))
+        {
+            builder.UseSetting("Sites:Domains:AllowLocalNames", "true");
+        }
+
         // Spec 0047: test hosts reuse databases with fresh folders and buckets, so the startup sample check is off
         // unless a test turns it on. With ORVANO_TEST_STORAGE=s3 a host that names no backend uses the test S3 server.
         if (!given.ContainsKey("Storage:AllowMissingFiles"))

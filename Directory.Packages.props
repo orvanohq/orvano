@@ -38,6 +38,10 @@
     <!-- SMTP for the auth emails, with MimeKit for the messages (spec 0017). MIT. -->
     <PackageVersion Include="MailKit" Version="5.0.0" />
   </ItemGroup>
+  <ItemGroup Label="Domains">
+    <!-- The one DNS client of custom domain ownership checks (spec 0083, AC-7): TXT queries to chosen resolvers. Apache-2.0. -->
+    <PackageVersion Include="DnsClient" Version="1.8.0" />
+  </ItemGroup>
   <ItemGroup Label="Storage">
     <!-- The S3 compatible blob store (spec 0047), also used by the integration tests to read the test store. Apache-2.0. -->
     <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />

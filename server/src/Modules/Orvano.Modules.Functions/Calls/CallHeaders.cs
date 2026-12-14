@@ -28,13 +28,16 @@ internal static class CallHeaders
         "x-real-ip",
     };
 
-    /// <summary>Whether a caller header is removed before the call; <paramref name="consumedAuthorization"/> when a check owned the bearer.</summary>
-    public static bool IsRemoved(string name, bool consumedAuthorization, ISet<string> connectionNamed)
+    /// <summary>
+    /// Whether a caller header is removed before the call; <paramref name="consumedAuthorization"/> when a check owned the
+    /// bearer; <paramref name="keepCookie"/> on the function's custom domain, where its own cookies reach it (spec 0083, AC-10).
+    /// </summary>
+    public static bool IsRemoved(string name, bool consumedAuthorization, ISet<string> connectionNamed, bool keepCookie = false)
     {
         ArgumentNullException.ThrowIfNull(name);
         var lower = name.ToLowerInvariant().Replace('_', '-');
         return lower.StartsWith("orvano-", StringComparison.Ordinal)
-            || Removed.Contains(lower)
+            || (Removed.Contains(lower) && !(keepCookie && lower == "cookie"))
             || lower.StartsWith("proxy-", StringComparison.Ordinal)
             || lower.StartsWith("x-forwarded-", StringComparison.Ordinal)
             || (consumedAuthorization && lower == "authorization")
@@ -46,7 +49,7 @@ internal static class CallHeaders
     /// caps (AC-2). <paramref name="validate"/> checks names and values (the direct call; Kestrel checks <c>/fn</c>'s).
     /// </summary>
     public static (Dictionary<string, string>? Headers, ProblemResult? Problem) Forwarded(IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> headers,
-        bool consumedAuthorization, int maxCount, int maxBytes, bool validate)
+        bool consumedAuthorization, int maxCount, int maxBytes, bool validate, bool keepCookie = false)
     {
         ArgumentNullException.ThrowIfNull(headers);
         var all = headers.ToList();
@@ -72,7 +75,7 @@ internal static class CallHeaders
                 return (null, FunctionsErrors.CallInvalid.Problem("A header name is not an HTTP token."));
             }
 
-            if (IsRemoved(name, consumedAuthorization, connectionNamed))
+            if (IsRemoved(name, consumedAuthorization, connectionNamed, keepCookie))
             {
                 continue;
             }
@@ -86,7 +89,9 @@ internal static class CallHeaders
 
                 count++;
                 bytes += name.Length + value.Length;
-                kept[name] = kept.TryGetValue(name, out var before) ? before + ", " + value : value;
+                // Cookie headers join with "; " (RFC 9110 section 5.3 excepts them from the comma rule).
+                var separator = string.Equals(name, "Cookie", StringComparison.OrdinalIgnoreCase) ? "; " : ", ";
+                kept[name] = kept.TryGetValue(name, out var before) ? before + separator + value : value;
             }
         }
 

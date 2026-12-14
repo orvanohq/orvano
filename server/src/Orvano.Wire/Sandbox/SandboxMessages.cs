@@ -92,7 +92,7 @@ public enum SandboxOutcome
 /// <summary>The answer to an invocation.</summary>
 /// <param name="Outcome">How it ended.</param>
 /// <param name="Status">The function's HTTP status when <see cref="Outcome"/> is <c>ok</c>, else null.</param>
-/// <param name="Headers">The function's response headers when it answered, else null.</param>
+/// <param name="Headers">The function's response headers when it answered, else null: repeated values joined with <c>, </c>, except <c>Set-Cookie</c>'s, one per line (spec 0083).</param>
 /// <param name="BodyBase64">The function's body as base64 when it answered, else null.</param>
 /// <param name="DurationMs">How long the call took, cold start included.</param>
 /// <param name="ColdStart">Whether a new container was started for this call.</param>

@@ -311,6 +311,7 @@ internal static class SiteEndpoints
         IDryRunContext dryRun,
         SiteFiles files,
         RouteCache routes,
+        Domains.DomainDetach detach,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -323,6 +324,10 @@ internal static class SiteEndpoints
         {
             return NotFound(name);
         }
+
+        // Spec 0083, AC-12: the site's domains are detached first, each with its event, by the deleting caller.
+        var domains = await Domains.DomainStore.OfSiteAsync(connection, raw, projectId, site.Id, cancellationToken).ConfigureAwait(false);
+        await detach.DetachAsync(connection, raw, domains, tenant.OrganizationId, cancellationToken).ConfigureAwait(false);
 
         long deployments;
         await using (var count = SitesSql.Command("SELECT count(*) FROM sites.deployments WHERE site_id = $1", connection, raw, SitesSql.Uuid(site.Id.Value)))
@@ -352,6 +357,10 @@ internal static class SiteEndpoints
         if (!dryRun.Active)
         {
             routes.Forget(site.Name);
+            if (domains.Count > 0)
+            {
+                await detach.AfterCommitAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return ApiResults.NoContent();

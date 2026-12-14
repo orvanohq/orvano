@@ -53,6 +53,12 @@ internal sealed partial class ForgetProjectJob(NpgsqlDataSource database, SiteFi
         {
             await SitesSql.UseProjectAsync(connection, transaction, projectId, cancellationToken).ConfigureAwait(false);
 
+            // Spec 0083, AC-12: the domains go first, since their foreign keys to sites are NO ACTION.
+            await using (var domains = SitesSql.Command("DELETE FROM sites.domains WHERE project_id = $1", connection, transaction, SitesSql.Uuid(projectId.Value)))
+            {
+                await domains.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             // Deployments, their files and the blobs go with their sites.
             await using (var delete = SitesSql.Command("DELETE FROM sites.sites WHERE project_id = $1", connection, transaction, SitesSql.Uuid(projectId.Value)))
             {
@@ -108,7 +114,7 @@ internal sealed partial class DeleteFilesJob(SiteFiles files, SiteFileLock fileL
 /// sites and projects that no longer exist, older than a day; and <c>tmp/</c> files older than a day.
 /// </summary>
 internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles files, SiteFileLock fileLock, IProjectDirectory projects, TimeProvider time,
-    ILogger<SweepJob> logger) : IJobHandler<NoPayload>
+    Domains.DomainRoutes domainRoutes, IFunctionDirectory functionDirectory, IJobQueue queue, ILogger<SweepJob> logger) : IJobHandler<NoPayload>
 {
     public static readonly TimeSpan MinAge = TimeSpan.FromDays(1);
 
@@ -184,6 +190,42 @@ internal sealed partial class SweepJob(NpgsqlDataSource database, SiteFiles file
         }
 
         LogSwept(logger, blobs, folders, temps);
+        await DetachDanglingAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Spec 0083, AC-12: a domain whose function is gone (a delete that raced an attach) is detached by the same
+    /// <c>sites.detach_function</c> job the <c>function.deleted</c> consumer queues.
+    /// </summary>
+    private async Task DetachDanglingAsync(CancellationToken cancellationToken)
+    {
+        var targets = await domainRoutes.FunctionTargetsAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var (projectId, functions) in targets)
+        {
+            var project = await projects.FindAsync(projectId, cancellationToken).ConfigureAwait(false);
+            if (project is null)
+            {
+                continue;
+            }
+
+            var names = await functionDirectory.NamesAsync(projectId, functions, cancellationToken).ConfigureAwait(false);
+            var gone = functions.Where(f => !names.ContainsKey(f)).ToList();
+            if (gone.Count == 0)
+            {
+                continue;
+            }
+
+            await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var functionId in gone)
+            {
+                await queue.EnqueueAsync(connection, transaction, Domains.DomainJobs.DetachFunction, new Domains.DetachFunction(projectId, functionId),
+                    new EnqueueOptions { DedupeKey = $"sites.detach_function:{functionId}", OrganizationId = project.OrganizationId, ProjectId = projectId },
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task<HashSet<Guid>> SiteIdsAsync(ProjectId projectId, CancellationToken cancellationToken)

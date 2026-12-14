@@ -5,8 +5,8 @@ using Orvano.Infrastructure.Database;
 namespace Orvano.Modules.Sites.Persistence;
 
 /// <summary>
-/// The <c>sites</c> schema (spec 0076, "Data model"): <c>sites</c>, <c>deployments</c>, <c>deployment_files</c> and
-/// <c>blobs</c>, every table behind the project wall. The module reads and writes them with plain Npgsql
+/// The <c>sites</c> schema (spec 0076, "Data model"): <c>sites</c>, <c>deployments</c>, <c>deployment_files</c>,
+/// <c>blobs</c> and, from spec 0083, <c>domains</c>, every table behind the project wall. The module reads and writes them with plain Npgsql
 /// (<see cref="SitesSql"/>); this context describes the tables for the one baseline migration, whose hand written part
 /// adds the wall, the pointers' composite foreign keys and <c>sites.find_route</c>.
 /// </summary>
@@ -20,6 +20,24 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
     /// <summary>The route lookup function the host branch runs (AC-10), granted to the app login.</summary>
     public const string FindRoute = "find_route";
 
+    /// <summary>The custom domain host set's read (spec 0083, AC-8), granted to the app login.</summary>
+    public const string DomainRoutes = "domain_routes";
+
+    /// <summary>The check job's due rows across projects (spec 0083, AC-6), granted to the app login.</summary>
+    public const string DueDomains = "due_domains";
+
+    /// <summary>The verified holder of a name across projects (spec 0083, AC-5), granted to the app login.</summary>
+    public const string HolderOf = "holder_of";
+
+    /// <summary>Makes a pending domain due now across projects (spec 0083, AC-6), granted to the app login.</summary>
+    public const string MakeDue = "make_due";
+
+    /// <summary>A name once per project (spec 0083, AC-2).</summary>
+    public const string DomainIndex = "ux_domains_project_domain";
+
+    /// <summary>At most one verified holder of a name on the instance (spec 0083, AC-2).</summary>
+    public const string VerifiedIndex = "ux_domains_verified";
+
     public DbSet<SiteRecord> Sites => Set<SiteRecord>();
 
     public DbSet<DeploymentRecord> Deployments => Set<DeploymentRecord>();
@@ -27,6 +45,8 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
     public DbSet<DeploymentFileRecord> DeploymentFiles => Set<DeploymentFileRecord>();
 
     public DbSet<BlobRecord> Blobs => Set<BlobRecord>();
+
+    public DbSet<DomainRecord> Domains => Set<DomainRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -90,7 +110,66 @@ internal sealed class SitesDbContext(DbContextOptions<SitesDbContext> options) :
             entity.HasOne<SiteRecord>().WithMany().HasForeignKey(b => b.SiteId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(b => b.ProjectId).HasDatabaseName("ix_blobs_project_id");
         });
+
+        modelBuilder.Entity<DomainRecord>(entity =>
+        {
+            entity.ToTable("domains", table =>
+            {
+                table.HasCheckConstraint("ck_domains_domain", "length(domain) BETWEEN 3 AND 253 AND domain ~ '^[a-z0-9.-]+$'");
+                table.HasCheckConstraint("ck_domains_status", "status IN ('pending', 'verified')");
+                table.HasCheckConstraint("ck_domains_token", "length(verification_token) = 32");
+                table.HasCheckConstraint("ck_domains_target", "(deployment_id IS NULL OR site_id IS NOT NULL) AND (site_id IS NULL OR function_id IS NULL)");
+                table.HasCheckConstraint("ck_domains_check_result",
+                    "check_result IS NULL OR check_result IN ('verified', 'record_missing', 'dns_error', 'held_elsewhere')");
+            });
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Id).ValueGeneratedNever();
+            entity.Property(d => d.Domain).IsRequired();
+            entity.Property(d => d.Status).IsRequired();
+            entity.Property(d => d.VerificationToken).IsRequired();
+            entity.HasOne<SiteRecord>().WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasIndex(d => new { d.ProjectId, d.Domain }).IsUnique().HasDatabaseName(DomainIndex);
+            entity.HasIndex(d => d.Domain).IsUnique().HasFilter("status = 'verified'").HasDatabaseName(VerifiedIndex);
+            entity.HasIndex(d => new { d.Status, d.NextCheckAt }).HasDatabaseName("ix_domains_status_next_check_at");
+            entity.HasIndex(d => d.SiteId).HasDatabaseName("ix_domains_site_id");
+        });
     }
+}
+
+/// <summary>A <c>sites.domains</c> row (spec 0083): a custom domain of a project, its proof and its target.</summary>
+internal sealed class DomainRecord
+{
+    public Guid Id { get; set; }
+
+    public Guid ProjectId { get; set; }
+
+    public string Domain { get; set; } = "";
+
+    public string Status { get; set; } = "";
+
+    public string VerificationToken { get; set; } = "";
+
+    public Guid? SiteId { get; set; }
+
+    public Guid? DeploymentId { get; set; }
+
+    public Guid? FunctionId { get; set; }
+
+    public DateTimeOffset PendingSince { get; set; }
+
+    public DateTimeOffset? VerifiedAt { get; set; }
+
+    public DateTimeOffset? CheckedAt { get; set; }
+
+    public DateTimeOffset? FailingSince { get; set; }
+
+    public DateTimeOffset? NextCheckAt { get; set; }
+
+    public string? CheckResult { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>A <c>sites.sites</c> row.</summary>

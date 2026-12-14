@@ -93,6 +93,44 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "domains",
+                schema: "sites",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    project_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    domain = table.Column<string>(type: "text", nullable: false),
+                    status = table.Column<string>(type: "text", nullable: false),
+                    verification_token = table.Column<string>(type: "text", nullable: false),
+                    site_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    deployment_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    function_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    pending_since = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    verified_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    checked_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    failing_since = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    next_check_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    check_result = table.Column<string>(type: "text", nullable: true),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_domains", x => x.id);
+                    table.CheckConstraint("ck_domains_check_result", "check_result IS NULL OR check_result IN ('verified', 'record_missing', 'dns_error', 'held_elsewhere')");
+                    table.CheckConstraint("ck_domains_domain", "length(domain) BETWEEN 3 AND 253 AND domain ~ '^[a-z0-9.-]+$'");
+                    table.CheckConstraint("ck_domains_status", "status IN ('pending', 'verified')");
+                    table.CheckConstraint("ck_domains_target", "(deployment_id IS NULL OR site_id IS NOT NULL) AND (site_id IS NULL OR function_id IS NULL)");
+                    table.CheckConstraint("ck_domains_token", "length(verification_token) = 32");
+                    table.ForeignKey(
+                        name: "fk_domains_sites_site_id",
+                        column: x => x.site_id,
+                        principalSchema: "sites",
+                        principalTable: "sites",
+                        principalColumn: "id");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "deployment_files",
                 schema: "sites",
                 columns: table => new
@@ -150,6 +188,33 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "ix_domains_site_id",
+                schema: "sites",
+                table: "domains",
+                column: "site_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_domains_status_next_check_at",
+                schema: "sites",
+                table: "domains",
+                columns: new[] { "status", "next_check_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_domains_project_domain",
+                schema: "sites",
+                table: "domains",
+                columns: new[] { "project_id", "domain" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ux_domains_verified",
+                schema: "sites",
+                table: "domains",
+                column: "domain",
+                unique: true,
+                filter: "status = 'verified'");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_sites_project_id",
                 schema: "sites",
                 table: "sites",
@@ -167,6 +232,7 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
             migrationBuilder.EnableProjectWall("sites", "deployments");
             migrationBuilder.EnableProjectWall("sites", "deployment_files");
             migrationBuilder.EnableProjectWall("sites", "blobs");
+            migrationBuilder.EnableProjectWall("sites", "domains");
 
             // Spec 0076, AC-8: a pointer names one of the site's own deployments, never another site's.
             migrationBuilder.Sql("""
@@ -190,11 +256,73 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                 $$;
                 """);
             migrationBuilder.Sql("REVOKE ALL ON FUNCTION sites.find_route(text, uuid) FROM PUBLIC;");
+
+            // Spec 0083, AC-2 and AC-12: a pinned deployment is one of the domain's own site's deployments. NO ACTION, like the
+            // site key: every path that deletes a site detaches its domains first, so a forgotten path fails loudly.
+            migrationBuilder.Sql("""
+                ALTER TABLE sites.domains
+                  ADD CONSTRAINT fk_domains_site_deployment FOREIGN KEY (site_id, deployment_id) REFERENCES sites.deployments (site_id, id);
+                """);
+
+            // Spec 0083, AC-8: the custom domain host set, read by every process every few seconds. Every row with its site's
+            // name, never the verification token; verified rows first, so a capped read keeps the ones that route.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION sites.domain_routes(p_limit integer)
+                  RETURNS TABLE (domain text, project_id uuid, id uuid, status text, site_name text, deployment_id uuid, function_id uuid)
+                  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  SELECT d.domain, d.project_id, d.id, d.status, s.name, d.deployment_id, d.function_id
+                  FROM sites.domains d
+                  LEFT JOIN sites.sites s ON s.id = d.site_id
+                  ORDER BY d.status = 'verified' DESC, d.domain, d.id
+                  LIMIT p_limit
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION sites.domain_routes(integer) FROM PUBLIC;");
+
+            // Spec 0083, AC-6: the rows the check job takes, across projects: verified rows first, then pending, each oldest due first.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION sites.due_domains(p_limit integer)
+                  RETURNS TABLE (id uuid, project_id uuid)
+                  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  (SELECT d.id, d.project_id FROM sites.domains d
+                    WHERE d.status = 'verified' AND d.next_check_at <= now() ORDER BY d.next_check_at, d.id LIMIT p_limit)
+                  UNION ALL
+                  (SELECT d.id, d.project_id FROM sites.domains d
+                    WHERE d.status = 'pending' AND d.next_check_at <= now() ORDER BY d.next_check_at, d.id LIMIT p_limit)
+                  LIMIT p_limit
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION sites.due_domains(integer) FROM PUBLIC;");
+
+            // Spec 0083, AC-5: the one verified holder of a name, across projects; never its token.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION sites.holder_of(p_domain text)
+                  RETURNS TABLE (id uuid, project_id uuid)
+                  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  SELECT d.id, d.project_id FROM sites.domains d WHERE d.domain = p_domain AND d.status = 'verified'
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION sites.holder_of(text) FROM PUBLIC;");
+
+            // Spec 0083, AC-6: a released name's claimant is checked at the next run, in its own project.
+            migrationBuilder.Sql("""
+                CREATE FUNCTION sites.make_due(p_domain_id uuid)
+                  RETURNS void
+                  LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $$
+                  UPDATE sites.domains SET next_check_at = now() WHERE id = p_domain_id AND status = 'pending'
+                $$;
+                """);
+            migrationBuilder.Sql("REVOKE ALL ON FUNCTION sites.make_due(uuid) FROM PUBLIC;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP FUNCTION sites.make_due(uuid);");
+            migrationBuilder.Sql("DROP FUNCTION sites.holder_of(text);");
+            migrationBuilder.Sql("DROP FUNCTION sites.due_domains(integer);");
+            migrationBuilder.Sql("DROP FUNCTION sites.domain_routes(integer);");
+            migrationBuilder.Sql("ALTER TABLE sites.domains DROP CONSTRAINT fk_domains_site_deployment;");
             migrationBuilder.Sql("DROP FUNCTION sites.find_route(text, uuid);");
             migrationBuilder.Sql("ALTER TABLE sites.sites DROP CONSTRAINT fk_sites_production_deployment, DROP CONSTRAINT fk_sites_previous_production_deployment;");
 
@@ -204,6 +332,10 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "deployment_files",
+                schema: "sites");
+
+            migrationBuilder.DropTable(
+                name: "domains",
                 schema: "sites");
 
             migrationBuilder.DropTable(

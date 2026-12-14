@@ -162,6 +162,107 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.DomainRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CheckResult")
+                        .HasColumnType("text")
+                        .HasColumnName("check_result");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DeploymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deployment_id");
+
+                    b.Property<string>("Domain")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("domain");
+
+                    b.Property<DateTimeOffset?>("FailingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failing_since");
+
+                    b.Property<Guid?>("FunctionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("function_id");
+
+                    b.Property<DateTimeOffset?>("NextCheckAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_check_at");
+
+                    b.Property<DateTimeOffset>("PendingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pending_since");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid?>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VerificationToken")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("verification_token");
+
+                    b.Property<DateTimeOffset?>("VerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verified_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_domains");
+
+                    b.HasIndex("Domain")
+                        .IsUnique()
+                        .HasDatabaseName("ux_domains_verified")
+                        .HasFilter("status = 'verified'");
+
+                    b.HasIndex("SiteId")
+                        .HasDatabaseName("ix_domains_site_id");
+
+                    b.HasIndex("ProjectId", "Domain")
+                        .IsUnique()
+                        .HasDatabaseName("ux_domains_project_domain");
+
+                    b.HasIndex("Status", "NextCheckAt")
+                        .HasDatabaseName("ix_domains_status_next_check_at");
+
+                    b.ToTable("domains", "sites", t =>
+                        {
+                            t.HasCheckConstraint("ck_domains_check_result", "check_result IS NULL OR check_result IN ('verified', 'record_missing', 'dns_error', 'held_elsewhere')");
+
+                            t.HasCheckConstraint("ck_domains_domain", "length(domain) BETWEEN 3 AND 253 AND domain ~ '^[a-z0-9.-]+$'");
+
+                            t.HasCheckConstraint("ck_domains_status", "status IN ('pending', 'verified')");
+
+                            t.HasCheckConstraint("ck_domains_target", "(deployment_id IS NULL OR site_id IS NOT NULL) AND (site_id IS NULL OR function_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_domains_token", "length(verification_token) = 32");
+                        });
+                });
+
             modelBuilder.Entity("Orvano.Modules.Sites.Persistence.SiteRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -253,6 +354,15 @@ namespace Orvano.Modules.Sites.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_deployments_sites_site_id");
+                });
+
+            modelBuilder.Entity("Orvano.Modules.Sites.Persistence.DomainRecord", b =>
+                {
+                    b.HasOne("Orvano.Modules.Sites.Persistence.SiteRecord", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_domains_sites_site_id");
                 });
 #pragma warning restore 612, 618
         }

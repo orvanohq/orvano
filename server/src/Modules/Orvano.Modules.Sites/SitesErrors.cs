@@ -72,8 +72,46 @@ internal static class SitesErrors
         "Wait for the other upload to finish, then try again after Retry-After seconds.",
         Docs);
 
+    private const string DomainDocs = "/docs/sites/custom-domains/";
+
+    public static readonly ErrorDefinition DomainInvalid = new("domain.invalid", 422, "Domain name not valid",
+        "The name is not a public host name: it is an IP address, a single label, a wildcard, longer than 253 characters, has a label that is empty, longer than 63 characters, holds a character other than a letter, digit or hyphen or starts or ends with a hyphen, or ends in a special use name such as .local or .test. Unicode names are taken in their xn-- form. The detail names the rule.",
+        "Send the host name only, such as shop.example.com, with no scheme, port or path.",
+        DomainDocs);
+
+    public static readonly ErrorDefinition DomainReserved = new("domain.reserved", 422, "Domain name reserved",
+        "The name is one this instance answers on itself: the host of its public URL (the console and API), its sites domain or a name under it, or its routing target.",
+        "Use another name. A site already has its own address under the sites domain.",
+        DomainDocs);
+
+    public static readonly ErrorDefinition DomainAlreadyAdded = new("domain.already_added", 409, "Domain already added",
+        "The project already holds this domain.",
+        "Get the domain to see its records and status.",
+        DomainDocs);
+
+    public static readonly ErrorDefinition DomainLimitReached = new("domain.limit_reached", 409, "Too many domains",
+        "The project already holds the most custom domains this instance allows (Sites:Domains:MaxPerProject).",
+        "Remove a domain you no longer use, or ask the instance's operator to raise the limit.",
+        DomainDocs);
+
+    public static readonly ErrorDefinition DomainTargetNotFound = new("domain.target_not_found", 422, "Domain target not found",
+        "The project has no site, deployment of that site, or function with the given name or ID.",
+        "List the project's sites, the site's deployments or the project's functions, and name one of them.",
+        DomainDocs);
+
+    public static readonly ErrorDefinition DomainNotFound = new("domain.not_found", 404, "Domain not found",
+        "The project holds no domain with this name.",
+        "List the project's domains. Send the host name only, such as shop.example.com.",
+        DomainDocs);
+
+    public static readonly ErrorDefinition DomainVerifyTooSoon = new("domain.verify_too_soon", 429, "Verify again later",
+        "This domain was checked moments ago (Sites:Domains:VerifyCooldownSeconds), or the project made more verify calls this minute than the instance allows (Sites:Domains:VerifiesPerMinute).",
+        "Wait Retry-After seconds. DNS changes can take minutes to reach the resolvers; Orvano also checks a pending domain by itself.",
+        DomainDocs);
+
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
+        DomainInvalid, DomainReserved, DomainAlreadyAdded, DomainLimitReached, DomainTargetNotFound, DomainNotFound, DomainVerifyTooSoon,
         SiteNotFound, NameTaken, NameReserved, LimitReached, EnvInvalid, NoPreviousDeployment, StorageLimitReached, DeploymentNotFound, ArchiveInvalid,
         ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy,
     ];

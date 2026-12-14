@@ -27,6 +27,66 @@ internal sealed class SitesOptions
     public SiteServeOptions Serve { get; set; } = new();
 
     public SiteTlsOptions Tls { get; set; } = new();
+
+    public SiteDomainOptions Domains { get; set; } = new();
+}
+
+/// <summary>The <c>Sites:Domains</c> settings (spec 0083, "Configuration required").</summary>
+internal sealed class SiteDomainOptions
+{
+    /// <summary>Custom domains per project: 1 to 1,000, default 20.</summary>
+    public int MaxPerProject { get; set; } = 20;
+
+    /// <summary>Whether a special use last label (such as <c>.localhost</c> or <c>.test</c>) is allowed: test hosts and the AppHost only.</summary>
+    public bool AllowLocalNames { get; set; }
+
+    /// <summary>The routing <c>CNAME</c> target; empty means the host of <c>Api:PublicUrl</c>.</summary>
+    public string? RoutingTarget { get; set; }
+
+    /// <summary>Comma separated IPv4 and IPv6 addresses for apex <c>A</c> and <c>AAAA</c> records; empty names none. Compose: <c>ORVANO_DOMAIN_ROUTING_ADDRESSES</c>.</summary>
+    public string? RoutingAddresses { get; set; }
+
+    /// <summary>How often each process reads the domain host set again, in seconds: 1 to 60, default 5.</summary>
+    public int RefreshSeconds { get; set; } = 5;
+
+    /// <summary>Domain rows the host set loads: 100 to 10,000,000, default 100,000.</summary>
+    public int MaxRoutes { get; set; } = 100_000;
+
+    /// <summary>Seconds between two checks of one domain by verify: 0 to 3,600, default 10.</summary>
+    public int VerifyCooldownSeconds { get; set; } = 10;
+
+    /// <summary>Verifies per project a minute on one process: 1 to 10,000, default 30.</summary>
+    public int VerifiesPerMinute { get; set; } = 30;
+
+    /// <summary>Minutes between automatic checks of a pending domain: 5 to 1,440, default 15.</summary>
+    public int PendingCheckMinutes { get; set; } = 15;
+
+    /// <summary>Hours a pending domain is checked automatically after it became pending: 1 to 720, default 48.</summary>
+    public int PendingCheckHours { get; set; } = 48;
+
+    /// <summary>Hours between rechecks of a verified domain: 1 to 168, default 24.</summary>
+    public int RecheckHours { get; set; } = 24;
+
+    /// <summary>Hours a verified domain's record may be missing before it goes back to pending: 1 to 720, default 72.</summary>
+    public int GraceHours { get; set; } = 72;
+
+    /// <summary>Domains one run of the check job takes: 1 to 10,000, default 500.</summary>
+    public int ChecksPerRun { get; set; } = 500;
+
+    public SiteDomainDnsOptions Dns { get; set; } = new();
+}
+
+/// <summary>The <c>Sites:Domains:Dns</c> settings: the one resolver every ownership check asks (spec 0083, AC-7).</summary>
+internal sealed class SiteDomainDnsOptions
+{
+    /// <summary>Comma separated <c>address[:port]</c> or <c>name[:port]</c>; empty asks the system's resolvers. Compose: <c>ORVANO_DOMAIN_DNS_SERVERS</c>.</summary>
+    public string? Servers { get; set; }
+
+    /// <summary>How long one query may take, in milliseconds: 200 to 30,000, default 3,000; one retry follows a timeout.</summary>
+    public int TimeoutMs { get; set; } = 3_000;
+
+    /// <summary>Queries at once on this process: 1 to 256, default 8.</summary>
+    public int MaxConcurrent { get; set; } = 8;
 }
 
 /// <summary>The <c>Sites:Deployments</c> settings.</summary>
@@ -147,7 +207,38 @@ internal sealed class SitesOptionsValidator(IOptions<PublicUrlOptions> publicUrl
         Range(errors, "Sites:Serve:RouteCacheSeconds", options.Serve.RouteCacheSeconds, 0, 60);
         Range(errors, "Sites:Serve:RouteCacheEntries", options.Serve.RouteCacheEntries, 100, 1_000_000);
         Range(errors, "Sites:Serve:ManifestCacheFiles", options.Serve.ManifestCacheFiles, uploads.MaxFiles, 10_000_000);
+        ValidateDomains(errors, options.Domains);
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    private static void ValidateDomains(List<string> errors, SiteDomainOptions domains)
+    {
+        Range(errors, "Sites:Domains:MaxPerProject", domains.MaxPerProject, 1, 1_000);
+        Range(errors, "Sites:Domains:RefreshSeconds", domains.RefreshSeconds, 1, 60);
+        Range(errors, "Sites:Domains:MaxRoutes", domains.MaxRoutes, 100, 10_000_000);
+        Range(errors, "Sites:Domains:VerifyCooldownSeconds", domains.VerifyCooldownSeconds, 0, 3_600);
+        Range(errors, "Sites:Domains:VerifiesPerMinute", domains.VerifiesPerMinute, 1, 10_000);
+        Range(errors, "Sites:Domains:PendingCheckMinutes", domains.PendingCheckMinutes, 5, 1_440);
+        Range(errors, "Sites:Domains:PendingCheckHours", domains.PendingCheckHours, 1, 720);
+        Range(errors, "Sites:Domains:RecheckHours", domains.RecheckHours, 1, 168);
+        Range(errors, "Sites:Domains:GraceHours", domains.GraceHours, 1, 720);
+        Range(errors, "Sites:Domains:ChecksPerRun", domains.ChecksPerRun, 1, 10_000);
+        Range(errors, "Sites:Domains:Dns:TimeoutMs", domains.Dns.TimeoutMs, 200, 30_000);
+        Range(errors, "Sites:Domains:Dns:MaxConcurrent", domains.Dns.MaxConcurrent, 1, 256);
+        if (!string.IsNullOrWhiteSpace(domains.RoutingTarget) && !Domains.DomainNames.TryNormalize(domains.RoutingTarget, true, out _, out var reason))
+        {
+            errors.Add($"The setting Sites:Domains:RoutingTarget must be empty or a host name: {reason}");
+        }
+
+        if (!Domains.DomainRouting.TryParseAddresses(domains.RoutingAddresses, out _, out var bad))
+        {
+            errors.Add($"The setting Sites:Domains:RoutingAddresses (ORVANO_DOMAIN_ROUTING_ADDRESSES in Compose) must be comma separated IP addresses; '{bad}' is not one.");
+        }
+
+        if (!Domains.DnsServers.TryParse(domains.Dns.Servers, out _, out var server))
+        {
+            errors.Add($"The setting Sites:Domains:Dns:Servers (ORVANO_DOMAIN_DNS_SERVERS in Compose) must be comma separated address[:port] or name[:port] entries; '{server}' is not one.");
+        }
     }
 
     private static void Range(List<string> errors, string setting, long value, long min, long max)

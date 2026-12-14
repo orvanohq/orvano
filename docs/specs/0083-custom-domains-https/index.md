@@ -1,7 +1,7 @@
 # 0083. Custom domains and HTTPS: a project proves a domain with a DNS TXT record, Orvano routes it to a site or a function through host branches that reach no API, Caddy issues its certificate on demand only after the ask endpoint says yes, and a custom Caddy image takes the wildcard sites certificate through a DNS challenge
 
 **Date**: 2026-12-14
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

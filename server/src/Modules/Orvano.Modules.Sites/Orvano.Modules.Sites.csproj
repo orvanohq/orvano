@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The Sites module (spec 0076): static sites and their immutable deployments, the files on disk, the host branch that
-       serves the sites domain and the TLS ask endpoint. Exposes exactly two public entry points in SitesModule.cs. -->
+       serves the sites domain and the TLS ask endpoint; custom domains from spec 0083. Exposes exactly two public entry points in SitesModule.cs. -->
 
   <ItemGroup>
     <ProjectReference Include="..\..\Orvano.Wire\Orvano.Wire.csproj" />
@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <!-- Spec 0083, AC-7: only Domains/DomainDns.cs may use it (DomainDnsAllowListTests). -->
+    <PackageReference Include="DnsClient" />
   </ItemGroup>
 
   <ItemGroup>

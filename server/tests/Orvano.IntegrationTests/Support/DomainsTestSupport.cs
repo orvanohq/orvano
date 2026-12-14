@@ -1,0 +1,129 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Orvano.Modules.Sites.Domains;
+using Orvano.Wire.Ids;
+using static Orvano.IntegrationTests.AuthTestSupport;
+using static Orvano.IntegrationTests.ProjectTestSupport;
+using static Orvano.IntegrationTests.TenancyTestHelpers;
+
+namespace Orvano.IntegrationTests;
+
+/// <summary>
+/// The DNS a domain test controls (spec 0083): a TXT record is present only after <see cref="Publish"/>, and a name set
+/// with <see cref="Fail"/> answers a resolver error. Every lookup is counted.
+/// </summary>
+internal sealed class FakeDomainDns : IDomainDns
+{
+    private readonly ConcurrentDictionary<string, string> _records = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> _failing = new(StringComparer.Ordinal);
+    private int _lookups;
+
+    public int Lookups => _lookups;
+
+    /// <summary>Publishes <c>orvano-verify=&lt;token&gt;</c> at <c>_orvano-challenge.&lt;domain&gt;</c>.</summary>
+    public void Publish(string domain, string recordValue) => _records[domain] = recordValue;
+
+    public void Remove(string domain) => _records.TryRemove(domain, out _);
+
+    public void Fail(string domain, bool failing = true)
+    {
+        if (failing)
+        {
+            _failing[domain] = true;
+        }
+        else
+        {
+            _failing.TryRemove(domain, out _);
+        }
+    }
+
+    public Task<DnsAnswer> CheckAsync(string domain, string token, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _lookups);
+        if (_failing.ContainsKey(domain))
+        {
+            return Task.FromResult(DnsAnswer.Error);
+        }
+
+        return Task.FromResult(_records.TryGetValue(domain, out var value) && value == DomainTokens.RecordValue(token) ? DnsAnswer.Present : DnsAnswer.Missing);
+    }
+}
+
+/// <summary>Helpers for the custom domain tests (spec 0083).</summary>
+internal static class DomainsTestSupport
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>A host whose DNS is <paramref name="dns"/>.</summary>
+    public static Task<(OrvanoAppFactory Host, string Owner, TestSession Admin)> StartWithDomainsAsync(PostgresFixture postgres, FakeDomainDns dns,
+        IReadOnlyDictionary<string, string>? more = null, Action<IServiceCollection>? configure = null) =>
+        StartAsync(postgres, Cancel, more, services =>
+        {
+            services.AddSingleton<IDomainDns>(dns);
+            configure?.Invoke(services);
+        });
+
+    /// <summary>A domains request (<c>/v1/domains...</c>) as a console session in a project.</summary>
+    public static HttpRequestMessage Domains(HttpMethod method, string path, TestSession session, string project, object? json = null) =>
+        InProject(method, "/v1/domains" + path, session, project, json);
+
+    /// <summary>Adds a domain and answers its body.</summary>
+    public static async Task<JsonElement> AddDomainAsync(this HttpClient client, TestSession session, string project, string domain, object? target = null) =>
+        await JsonAsync(await client.SendAsync(Domains(HttpMethod.Post, "", session, project, target is null ? new { domain } : new { domain, target }), Cancel),
+            HttpStatusCode.Created, Cancel);
+
+    /// <summary>Verifies a domain and answers its body.</summary>
+    public static async Task<JsonElement> VerifyDomainAsync(this HttpClient client, TestSession session, string project, string domain) =>
+        await JsonAsync(await client.SendAsync(Domains(HttpMethod.Post, $"/{domain}/verify", session, project), Cancel), HttpStatusCode.OK, Cancel);
+
+    /// <summary>Publishes the TXT record a domain's body names.</summary>
+    public static void PublishFor(this FakeDomainDns dns, JsonElement domain) =>
+        dns.Publish(domain.GetProperty("domain").GetString()!, domain.GetProperty("verification").GetProperty("record_value").GetString()!);
+
+    /// <summary>A plain request to a custom domain, as Caddy's custom domain block forwards it (with the marker) unless <paramref name="marker"/> is false.</summary>
+    public static HttpRequestMessage OnDomain(HttpMethod method, string domain, string path = "/", bool marker = true)
+    {
+        var request = new HttpRequestMessage(method, $"http://{domain}{path}");
+        if (marker)
+        {
+            request.Headers.Add(DomainServer.MarkerHeader, "1");
+        }
+
+        // A custom domain request is never an API call, though its path may look like one.
+        return ContractCheck.Skip(request);
+    }
+
+    /// <summary>A GET on a custom domain, answering its status and body text.</summary>
+    public static async Task<(HttpStatusCode Status, string Body)> DomainTextAsync(this HttpClient client, string domain, string path = "/", bool marker = true)
+    {
+        using var response = await client.SendAsync(OnDomain(HttpMethod.Get, domain, path, marker), Cancel);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(Cancel));
+    }
+
+    /// <summary>Asks the TLS ask endpoint about a name, from an in memory caller.</summary>
+    public static async Task<HttpStatusCode> AskAsync(this HttpClient client, string domain)
+    {
+        using var response = await client.GetAsync(new Uri($"/sites/tls/ask?domain={Uri.EscapeDataString(domain)}", UriKind.Relative), Cancel);
+        return response.StatusCode;
+    }
+
+    /// <summary>Moves a project's last checks an hour back, past the verify cooldown, and empties the verify rate window.</summary>
+    public static async Task ExpireVerifyCooldownAsync(this OrvanoAppFactory host, string owner, string project)
+    {
+        await ExecuteAsync(owner, "UPDATE sites.domains SET checked_at = checked_at - interval '1 hour' WHERE project_id = $1 AND checked_at IS NOT NULL",
+            Cancel, ProjectId.Parse(project, null).Value);
+        host.Services.GetRequiredService<VerifyRate>().Clear();
+    }
+
+    /// <summary>The domain events of a project as <c>type</c>, in order.</summary>
+    public static Task<List<string>> DomainOutboxAsync(string owner, string project) =>
+        ColumnAsync(owner, "SELECT type FROM core.outbox_events WHERE project_id = $1 AND type LIKE 'domain.%' ORDER BY seq", Cancel,
+            ProjectId.Parse(project, null).Value);
+
+    /// <summary>The domain audit rows of a project as <c>action</c>, ordered by time then action.</summary>
+    public static Task<List<string>> DomainAuditAsync(string owner, string project) =>
+        ColumnAsync(owner, "SELECT action FROM core.audit_events WHERE project_id = $1 AND action LIKE 'domain.%' ORDER BY occurred_at, action", Cancel,
+            ProjectId.Parse(project, null).Value);
+}
