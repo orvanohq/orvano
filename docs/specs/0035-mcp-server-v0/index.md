@@ -327,7 +327,7 @@ Tracer Bullet: one tool end to end first, then the database tools, then the new 
 
 - [ ] Feature 75 (approval queue) turns `agent.approval_required` into a `pending_approval` answer; `apply_migration` then returns it as a normal result with the plan ID, and `list_pending_approvals` is one more marked operation.
 - [x] Feature 74 (OAuth for agents) adds `resource_metadata` to the `/mcp` `WWW-Authenticate` header and the protected resource metadata document ([spec 0063](../0063-oauth-sign-in-for-agents/index.md), AC-1 and AC-3).
-- [ ] Feature 78 (local MCP) builds `orvano mcp` on `McpTools`, `McpToolRequest` and `McpToolOutcome` from `Orvano.Wire`, sending each request over HTTP with the stored credential.
+- [x] Feature 78 (local MCP) builds `orvano mcp` on `McpTools`, `McpToolRequest` and `McpToolOutcome` from `Orvano.Wire`, sending each request over HTTP with the stored credential. Done by [spec 0072](../0072-local-mcp/index.md) as a relay instead: `orvano mcp` sends each stdio message to `/mcp` unchanged with a session agent token issued from the stored CLI login, so the tool list and schemas are the ones `McpTools` serves there, and the CLI keeps no catalog of its own.
 - [ ] Feature 79 (AI console pages) stores `McpToolCallFeature` with each audit row as "via MCP" and shows the MCP setup per editor.
 - [ ] Feature 76 adds `outputSchema` if the dry run envelope gets a per tool shape.
 - [ ] Look again for `mcp-csharp-create` and `mcp-csharp-test` agent skills in `dotnet/skills` (spec 0001 follow up); they were not there when spec 0001 was written.

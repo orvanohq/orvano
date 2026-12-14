@@ -325,7 +325,7 @@ Tracer Bullet: one resource end to end first (the docs pack, `doc.get`, `orvano:
 ## Follow-up
 
 - [ ] Feature 66 (config as code): align `orvano.json` with the config sections, or amend this spec's *Config document*.
-- [ ] Feature 78 (local MCP): serve the same resources and prompts from `McpResources` and `McpPrompts`.
+- [x] Feature 78 (local MCP): serve the same resources and prompts from `McpResources` and `McpPrompts`. Done by [spec 0072](../0072-local-mcp/index.md) as a relay: `orvano mcp` sends every message to `/mcp` unchanged, so stdio serves exactly what these classes serve, with no second copy.
 - [ ] Feature 70 (skills pack): `get_skill`, and prompts that point at skills.
 - [ ] `completion/complete` for docs slugs and prompt framework values.
 - [ ] Feature 91 (machine readable docs): reuse `MdxConverter` for the served Markdown pages and `llms.txt`, so both outputs agree.
