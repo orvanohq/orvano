@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import type { AgentActivity, AgentToken, AuditEvent } from "@orvano/management";
 
-import { docsExample, editors } from "../src/ai/setup/snippets";
+import { docsExample, editors, initCommand } from "../src/ai/setup/snippets";
 
 import {
   expect,
@@ -23,6 +23,8 @@ const agentsPath = projectPath("/project/ai/");
 const activityPath = (query = "") =>
   `${projectPath("/project/ai/activity/")}${query}`;
 const setupPath = projectPath("/project/ai/setup/");
+/** The card's first command for the sample project (spec 0080, follow up). */
+const initText = `orvano init --agent --url https://orvano.example.com --project ${sampleProject.id}`;
 
 const token: AgentToken = {
   id: "agt_01jf8k2m4q0000000000000000",
@@ -141,7 +143,7 @@ test.describe("Connect your AI (AC-11)", () => {
     return page.getByRole("region", { name: "Connect your AI" });
   }
 
-  test("with browser sign in, the Claude Code command names no project, and Copy says Copied", async ({
+  test("leads with orvano init for this server and project, then the Claude Code command by hand, and Copy says Copied", async ({
     page,
     context,
   }) => {
@@ -150,18 +152,44 @@ test.describe("Connect your AI (AC-11)", () => {
     await hydrated(page);
     await expect(
       card(page).getByText(
+        "It links the folder to this project, writes the MCP settings for each editor it finds there and installs the Orvano skills.",
+        { exact: false },
+      ),
+    ).toBeVisible();
+    const blocks = card(page).getByRole("region");
+    await expect(blocks).toHaveText([
+      initText,
+      "claude mcp add --transport http orvano https://orvano.example.com/mcp",
+    ]);
+    await expect(
+      card(page).getByRole("region", { name: "Setup command" }),
+    ).toHaveText(initText);
+    await expect(
+      card(page).getByRole("heading", {
+        name: "Or add it to Claude Code by hand",
+      }),
+    ).toBeVisible();
+    await expect(
+      card(page).getByText(
         "When your browser opens, sign in and choose this project",
         {
           exact: false,
         },
       ),
     ).toBeVisible();
-    const block = card(page).getByRole("region", { name: "Setup command" });
-    await expect(block).toHaveText(
+    await expect(
+      card(page).getByRole("region", { name: "Claude Code command" }),
+    ).toHaveText(
       "claude mcp add --transport http orvano https://orvano.example.com/mcp",
     );
     await card(page)
       .getByRole("button", { name: "Copy setup command" })
+      .click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      initText,
+    );
+    await card(page)
+      .getByRole("button", { name: "Copy claude code command" })
       .click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       "claude mcp add --transport http orvano https://orvano.example.com/mcp",
@@ -191,6 +219,9 @@ test.describe("Connect your AI (AC-11)", () => {
     ).toBeVisible();
     await expect(
       card(page).getByRole("region", { name: "Setup command" }),
+    ).toHaveText(initText);
+    await expect(
+      card(page).getByRole("region", { name: "Claude Code command" }),
     ).toHaveText("claude mcp add orvano -- orvano mcp");
   });
 
@@ -231,7 +262,7 @@ test.describe("Connect your AI (AC-11)", () => {
         .filter({ hasText: "Press Ctrl+C or ⌘C to copy" }),
     ).toHaveCount(1);
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
-      "claude mcp add --transport http orvano https://orvano.example.com/mcp",
+      initText,
     );
   });
 
@@ -520,11 +551,66 @@ test.describe("Setup (AC-15)", () => {
       .getByRole("tab");
     await expect(tabs).toHaveText(editors.map((e) => e.name));
 
+    const claude = page.getByRole("tabpanel", { name: "Claude Code" });
+    await expect(claude.getByRole("heading", { level: 3 })).toHaveText([
+      "Set up with orvano init",
+      "Sign in with your browser",
+      "Local, with orvano mcp",
+    ]);
+    await expect(
+      claude.getByRole("region", { name: "Claude Code init command" }),
+    ).toHaveText(
+      `orvano init --agent --editor claude --url https://orvano.example.com --project ${sampleProject.id}`,
+    );
+    await expect(
+      claude.getByText("writes .mcp.json and installs the Orvano skills", {
+        exact: false,
+      }),
+    ).toBeVisible();
+
+    await page.getByRole("tab", { name: "Cursor" }).click();
+    await expect(
+      page.getByRole("region", { name: "Cursor init command" }),
+    ).toHaveText(
+      `orvano init --agent --editor cursor --url https://orvano.example.com --project ${sampleProject.id}`,
+    );
+    await expect(
+      page.getByText("writes .cursor/mcp.json and installs", { exact: false }),
+    ).toBeVisible();
+
     await page.getByRole("tab", { name: "VS Code" }).click();
+    await expect(
+      page.getByRole("region", { name: "VS Code init command" }),
+    ).toContainText("--editor copilot");
     await expect(
       page.getByRole("region", { name: "VS Code sign in configuration" }),
     ).toContainText('"type": "http"');
+    await page.getByRole("tab", { name: "Codex" }).click();
+    await expect(
+      page.getByRole("region", { name: "Codex init command" }),
+    ).toContainText("--editor codex");
+
+    await page.getByRole("tab", { name: "Windsurf" }).click();
+    const windsurf = page.getByRole("tabpanel", { name: "Windsurf" });
+    await expect(windsurf.getByRole("heading", { level: 3 })).toHaveText([
+      "Local, with orvano mcp",
+      "Add the skills",
+    ]);
+    await expect(
+      windsurf.getByRole("region", { name: "Windsurf skills command" }),
+    ).toHaveText("orvano skills install --agent windsurf");
+    await expect(windsurf.getByText("orvano init --agent")).toHaveCount(0);
+
     await page.getByRole("tab", { name: "Claude Desktop" }).click();
+    await expect(
+      page.getByRole("region", { name: "Claude Desktop init command" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText(
+        "Claude Desktop reads the Orvano skills through the MCP server's get_skill tool",
+        { exact: false },
+      ),
+    ).toBeVisible();
     const desktop = page.getByRole("region", {
       name: "Claude Desktop configuration",
     });
@@ -549,6 +635,12 @@ test.describe("Setup (AC-15)", () => {
     await expect(
       page.getByRole("region", { name: "Claude Code local command" }),
     ).toBeVisible();
+    // The init step leads whether or not the server offers browser sign in (spec 0080, follow up).
+    await expect(
+      page
+        .getByRole("tabpanel", { name: "Claude Code" })
+        .getByRole("heading", { level: 3 }),
+    ).toHaveText(["Set up with orvano init", "Local, with orvano mcp"]);
     await expect(
       page.getByRole("heading", { name: "Sign in with your browser" }),
     ).toHaveCount(0);
@@ -585,6 +677,29 @@ test.describe("Setup (AC-15)", () => {
       );
     const remote = docs("mcp-oauth.mdx");
     const local = docs("local-mcp.mdx");
+    const aiArea = docs("ai-console.mdx");
+    const skills = docs("skills.mdx");
+    const init = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "..",
+        "website",
+        "src",
+        "content",
+        "docs",
+        "docs",
+        "cli",
+        "init.mdx",
+      ),
+      "utf8",
+    );
+    expect(aiArea, "the card's init command").toContain(
+      initCommand(docsExample),
+    );
+    expect(aiArea, "a Setup tab's init command").toContain(
+      initCommand(docsExample, "cursor"),
+    );
     for (const editor of editors) {
       if (editor.remote) {
         expect(remote, `${editor.name} sign in`).toContain(
@@ -594,6 +709,19 @@ test.describe("Setup (AC-15)", () => {
       expect(local, `${editor.name} local`).toContain(
         editor.local.text(docsExample),
       );
+      if (editor.init) {
+        expect(init, `${editor.name} --editor`).toContain(
+          `\`${editor.init.flag}\``,
+        );
+        expect(init, `${editor.name} settings file`).toContain(
+          `\`${editor.init.file}\``,
+        );
+      }
+      if (editor.skills) {
+        expect(skills, `${editor.name} skills`).toContain(
+          editor.skills.text(docsExample),
+        );
+      }
     }
   });
 });
@@ -633,6 +761,11 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await page.goto(setupPath);
     await hydrated(page);
+    await axe(page);
+    await page.getByRole("tab", { name: "Windsurf" }).click();
+    await expect(
+      page.getByRole("region", { name: "Windsurf skills command" }),
+    ).toBeVisible();
     await axe(page);
   });
 }

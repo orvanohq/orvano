@@ -45,6 +45,12 @@ It needs no sign in and makes no network call: the skills are built into the `or
 | `windsurf` | Windsurf                                              | `.windsurf/skills/`                          | `.windsurf/` or `.windsurfrules`                             |
 | `agents`   | Any agent that reads `AGENTS.md` or `.agents/skills/` | `.agents/skills/` and a block in `AGENTS.md` | `AGENTS.md` or `.agents/`                                    |
 
+[`orvano init --agent`](/docs/cli/init/#set-up-your-coding-agent) runs this install for you, along with your editor's MCP settings. Windsurf keeps its MCP settings for your whole machine, which init never touches, so add its skills yourself:
+
+```bash
+orvano skills install --agent windsurf
+```
+
 Copilot and Gemini CLI also read `.agents/skills/`, and Copilot reads `.claude/skills/`, so when one of those folders is written anyway their own folder is skipped and each skill is written once. When no agent is found, the skills go to `.agents/skills/` with the `AGENTS.md` block, which most agents read.
 
 The `AGENTS.md` block lists each skill with one line and tells the agent to read the skill before it works on that part. It sits between `<!-- orvano-skills:start -->` and `<!-- orvano-skills:end -->` lines; the rest of your `AGENTS.md` is never touched.

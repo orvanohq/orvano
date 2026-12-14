@@ -16,13 +16,22 @@ Every role reads all four tabs. Issuing and revoking a token and deciding an app
 
 ## Connect your AI
 
-The card at the top of **Agents** shows the one command that adds your server's MCP server to Claude Code. What it shows depends on how the server runs:
+The card at the top of **Agents** starts with one command for your app's folder, filled in with your server's address and the project's ID:
+
+```bash
+orvano init --agent --url https://orvano.example.com --project prj_01jf0000000000000000000000
+```
+
+It links the folder to this project, writes the MCP settings for each editor it finds there (Claude Code, Cursor, VS Code, Codex and Gemini CLI) and installs the [Orvano skills](/docs/start/skills/), with no token written anywhere ([Start a project](/docs/cli/init/#set-up-your-coding-agent)). Sign in with [`orvano login`](/docs/cli/quickstart/#sign-in) first.
+
+Below it, **Or add it to Claude Code by hand** shows the one command that adds your server's MCP server to Claude Code. What it shows depends on how the server runs:
 
 - **Browser sign in on** (the default): `claude mcp add --transport http orvano https://orvano.example.com/mcp`. When your browser opens, you sign in and choose the project. There is no token to copy ([Sign in with OAuth](/docs/start/mcp-oauth/)).
 - **Browser sign in off** (`ORVANO_MCP_OAUTH_ENABLED=false`): `claude mcp add orvano -- orvano mcp`. Run it in a folder you linked with `orvano link`; it signs in with your CLI login ([Local MCP server](/docs/start/local-mcp/)).
-- **MCP off** (`ORVANO_MCP_ENABLED=false`): the card says so and shows no command. An admin turns it on with `ORVANO_MCP_ENABLED=true`.
 
-**Copy** puts the command on your clipboard. When the browser refuses, the command is selected for you, so you can copy it with Ctrl+C or ⌘C. **See the setup for your editor** opens the Setup tab.
+With **MCP off** (`ORVANO_MCP_ENABLED=false`) the card says so and shows no command. An admin turns it on with `ORVANO_MCP_ENABLED=true`.
+
+**Copy** puts a command on your clipboard. When the browser refuses, the command is selected for you, so you can copy it with Ctrl+C or ⌘C. **See the setup for your editor** opens the Setup tab.
 
 ## Connected agents
 
@@ -55,8 +64,10 @@ The same tag shows on the instance's [audit log](/docs/start/audit-log/), and it
 
 **Setup** has a tab for Claude Code, Cursor, VS Code, Windsurf, Codex and Claude Desktop. Each shows the exact text the docs give, already filled in with your server's address (and for Claude Desktop, your project's ID):
 
+- **Set up with `orvano init`**, first, for the editors `orvano init --agent` sets up: Claude Code, Cursor, VS Code and Codex. The command names the editor, such as `orvano init --agent --editor cursor --url https://orvano.example.com --project prj_01jf0000000000000000000000`, so it writes that editor's settings even in a new folder.
 - **Sign in with your browser**, when the server offers it: Claude Code, Cursor and VS Code.
 - **Local, with `orvano mcp`**: every editor.
+- **Add the skills**, for Windsurf, which keeps its MCP settings for your whole machine, so init does not set it up: `orvano skills install --agent windsurf`. Claude Desktop reads the skills through the MCP server's `get_skill` tool, so it needs nothing installed.
 
 No setup holds a token. If you would rather paste one, issue a token on the **Agents** tab and add it as [MCP server](/docs/start/mcp/) shows.
 
