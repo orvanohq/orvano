@@ -1,0 +1,126 @@
+# The skills eval (spec 0081): Claude Code builds a small app per skill in skills/ against a real Orvano, and scripted
+# checks decide. Run it by hand on main before a release (RELEASING.md); release.yml refuses a tag unless the newest
+# run on its commit passed every skill. It never runs on a pull request, a push or a schedule: it costs money, and
+# the model key lives only in the skills-eval environment, which only main may use.
+# The repo only allows actions pinned to a full commit SHA; the version is in the comment.
+name: Skills eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Scenarios to run, comma separated (empty runs all; a partial run never counts for a release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skills-eval-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    name: Skills eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: skills-eval
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # Flutter for the auth-flutter scenario (no Android or iOS toolchain: the check is analyze and test).
+      - name: Install Flutter
+        run: .github/scripts/setup-flutter.sh 3.44.x
+      - name: Install the Node packages
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm --filter @orvano/skills-eval exec playwright install --with-deps chromium
+      - name: Build the host, the test server and the CLI, and pack the SDKs
+        run: |
+          dotnet build server/src/Orvano.Host -c Release
+          dotnet build tools/Orvano.SdkTestServer -c Release
+          dotnet publish cli/Orvano.Cli -c Release -r linux-x64 -o "$RUNNER_TEMP/orvano-cli"
+          pnpm --filter orvano build
+      - name: Start the test server
+        run: |
+          dotnet run --project tools/Orvano.SdkTestServer --no-build -c Release -- --no-build > "$RUNNER_TEMP/sdk-test-server.out" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/sdk-test-server.pid"
+          for _ in $(seq 1 180); do
+            if [[ -f .sdk-test-server.json ]]; then cat "$RUNNER_TEMP/sdk-test-server.out"; exit 0; fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/sdk-test-server.pid")" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/sdk-test-server.out"
+          exit 1
+      # The free self tests first (AC-12): with no agent every scenario must fail, with the golden solutions every
+      # scenario must pass. When either does not hold, a check is broken and no paid agent runs.
+      - name: Self test with no agent
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          node tools/skills-eval/src/eval.ts run --agent none --server .sdk-test-server.json \
+            --cli "$RUNNER_TEMP/orvano-cli/orvano" --out "$RUNNER_TEMP/self-test-none" ${ONLY:+--only "$ONLY"}
+      - name: Self test with the golden solutions
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          node tools/skills-eval/src/eval.ts run --agent golden --server .sdk-test-server.json \
+            --cli "$RUNNER_TEMP/orvano-cli/orvano" --out "$RUNNER_TEMP/self-test-golden" ${ONLY:+--only "$ONLY"}
+      - name: Install Claude Code at the pin
+        run: |
+          version="$(jq -r .claude_code tools/skills-eval/agent.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "agent.json has no exact claude_code version" >&2; exit 1; }
+          npm install -g "@anthropic-ai/claude-code@$version"
+      # The only step that sees the model key. Exit 3 means the key is not set: a clean skip the release gate refuses.
+      - name: Run the skills eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          code=0
+          node tools/skills-eval/src/eval.ts run --server .sdk-test-server.json --cli "$RUNNER_TEMP/orvano-cli/orvano" \
+            --out "$RUNNER_TEMP/skills-eval" --max-minutes 210 ${ONLY:+--only "$ONLY"} || code=$?
+          if [[ "$code" == 3 ]]; then exit 0; fi
+          exit "$code"
+      - name: Add the summary to the job summary
+        if: ${{ always() }}
+        run: |
+          for file in "$RUNNER_TEMP/self-test-none/summary.md" "$RUNNER_TEMP/self-test-golden/summary.md" "$RUNNER_TEMP/skills-eval/summary.md"; do
+            if [[ -f "$file" ]]; then cat "$file" >>"$GITHUB_STEP_SUMMARY"; fi
+          done
+      - name: Upload the results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skills-eval-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/skills-eval/
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Upload the self test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skills-eval-self-test-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/self-test-none/
+            ${{ runner.temp }}/self-test-golden/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Stop the test server
+        if: ${{ always() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/sdk-test-server.pid" ]]; then kill "$(cat "$RUNNER_TEMP/sdk-test-server.pid")" 2>/dev/null || true; fi

@@ -329,7 +329,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Check formatting
-        run: pnpm exec prettier --check console website sdks/ts examples tools/alpha-gate
+        run: pnpm exec prettier --check console website sdks/ts examples tools/alpha-gate tools/skills-eval
       # Also ESLint on both TypeScript SDK packages (spec 0019, AC-17).
       # The console and website lints also check tokens.css against tokens.json and fail on raw colours
       # (spec 0003, AC-5; spec 0004, AC-2). The website lint also enforces the sample rules (AC-10).

@@ -18,11 +18,20 @@ export const credentialRules: readonly (readonly [RegExp, string])[] = [
   // ork_, ora_, orl_, orr_, orc_, ore_: 48 Crockford base32 characters (any case, at least 16, to catch a cut one).
   [rule(String.raw`\bor[kalrce]_[0-9A-Za-z]{16,}`, "g"), redacted],
   // orf_: base64url payload, a dot and the base64url tag.
-  [rule(String.raw`\borf_[A-Za-z0-9_\-]{16,}(\.[A-Za-z0-9_\-]*)?`, "g"), redacted],
+  [
+    rule(String.raw`\borf_[A-Za-z0-9_\-]{16,}(\.[A-Za-z0-9_\-]*)?`, "g"),
+    redacted,
+  ],
   // whsec_: base64.
   [rule(String.raw`\bwhsec_[A-Za-z0-9+/=]{16,}`, "g"), redacted],
   // A JSON Web Token: three base64url segments, the first a JSON object.
-  [rule(String.raw`\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*`, "g"), redacted],
+  [
+    rule(
+      String.raw`\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*`,
+      "g",
+    ),
+    redacted,
+  ],
   // Authorization schemes.
   [rule(String.raw`(\b(bearer|basic)\s+)[^\s"',;]+`, "gi"), `$1${redacted}`],
   // Cookie headers written as text.
@@ -38,7 +47,13 @@ export const credentialRules: readonly (readonly [RegExp, string])[] = [
   // The password in a URL's user info.
   [rule(String.raw`(:\/\/[^/\s:@]+:)[^@\s/]+@`, "g"), `$1${redacted}@`],
   // Secret query parameters (signed file links carry signature, spec 0043).
-  [rule(String.raw`([?&](signature|sig|token|access_token|refresh_token|apikey|api_key|key)=)[^&\s#"']+`, "gi"), `$1${redacted}`],
+  [
+    rule(
+      String.raw`([?&](signature|sig|token|access_token|refresh_token|apikey|api_key|key)=)[^&\s#"']+`,
+      "gi",
+    ),
+    `$1${redacted}`,
+  ],
 ];
 
 /** Third party secrets an eval handles or an agent might print: the model key and GitHub tokens. */

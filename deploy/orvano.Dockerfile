@@ -18,6 +18,7 @@ COPY sdks/ts/orvano/package.json sdks/ts/orvano/
 COPY sdks/ts/management/package.json sdks/ts/management/
 COPY examples/next/package.json examples/next/
 COPY tools/alpha-gate/package.json tools/alpha-gate/
+COPY tools/skills-eval/package.json tools/skills-eval/
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @orvano/console...
 # The console imports the generated management SDK from its source (spec 0015, "Console").
 COPY sdks/ts ./sdks/ts

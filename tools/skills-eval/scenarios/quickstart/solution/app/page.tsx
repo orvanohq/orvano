@@ -10,7 +10,10 @@ export default async function Home() {
     throw new Error("Set ORVANO_URL and ORVANO_PROJECT.");
   }
   const orvano = createClient({ url, project, storage: null });
-  const { data: notes } = await orvano.db.from("notes").select("id,title").limit(100);
+  const { data: notes } = await orvano.db
+    .from("notes")
+    .select("id,title")
+    .limit(100);
   return (
     <main>
       <h1>Notes</h1>
