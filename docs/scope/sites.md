@@ -22,10 +22,19 @@ Spec [0076](../specs/0076-static-sites-deployments/index.md) · code `server/src
 - [x] Verify it: `/check verify static sites & deployments`
 - [x] Test it: `/test static sites & deployments`
 
-### 82. Next.js SSR sites · needs a decision
+### 82. Next.js SSR sites · in-progress · Beta
 Server rendered Next.js apps, run in a container on the executor.
 **Done when:** a Next.js app builds in the sandbox and runs from its standalone output in a container on the executor, with the same limits and isolation as functions.
-- [ ] Design it (spec): `/architect next.js ssr sites`
+Spec [0082](../specs/0082-nextjs-ssr-sites/index.md) · code `server/src/Modules/Orvano.Modules.Sites/`, `server/src/Orvano.Executor/`, `runtimes/node22/`
+- [x] Design it (spec): `/architect next.js ssr sites`
+- [ ] Build it: `/develop next.js ssr sites`
+  - [ ] Thread: the shared executor client, the Next build scripts and fixture, the executor's streaming site route and shared instances, the Sites schema, source upload, build job and SSR forward (AC-1 to AC-4, AC-8 to AC-11)
+  - [ ] API: promote rule and `promote_on_ready`, the build log endpoint, image retention and cleanup, events and audit (AC-5 to AC-7, AC-15)
+  - [ ] Serving and secrets: every header, cookie, body and timeout rule, `IRunSecrets`, the drain on change (AC-8, AC-10, AC-11)
+  - [ ] Logs and proof: the executor log buffer and pump into `service=sites`, the executor suites for limits, isolation and font hosts (AC-12 to AC-14)
+  - [ ] Surfaces: contract, SDKs, CLI `sites deploy` for Next.js, Caddy, smoke test, docs (AC-16, AC-17)
+- [ ] Verify it: `/check verify next.js ssr sites`
+- [ ] Test it: `/test next.js ssr sites`
 
 ### 83. Custom domains & HTTPS · done · Beta
 Your own domain on a site or function, with certificates issued for you.

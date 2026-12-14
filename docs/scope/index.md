@@ -102,7 +102,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 79 | AI console pages | M7 | done |
 | 80 | Gate: agent build test | M7 | planned |
 | 81 | Static sites & deployments | M8 | done |
-| 82 | Next.js SSR sites | M8 | planned |
+| 82 | Next.js SSR sites | M8 | in-progress |
 | 83 | Custom domains & HTTPS | M8 | done |
 | 84 | GitHub deploys & preview URLs | M8 | planned |
 | 85 | Sites console & agent tools | M8 | planned |
