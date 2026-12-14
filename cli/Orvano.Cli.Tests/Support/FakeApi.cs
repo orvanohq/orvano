@@ -20,14 +20,25 @@ internal sealed class FakeApi : HttpMessageHandler
 {
     private readonly Dictionary<string, Queue<Func<Sent, HttpResponseMessage>>> _routes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<Sent, HttpResponseMessage>> _last = new(StringComparer.Ordinal);
+    private readonly Lock _lock = new();
+
+    /// <summary>Awaited before each answer (spec 0072's relay tests hold a request open with it).</summary>
+    public Func<Sent, CancellationToken, Task>? Before { get; set; }
 
     public List<Sent> Requests { get; } = [];
 
     /// <summary>Requests to this method and path (query included).</summary>
-    public IReadOnlyList<Sent> To(HttpMethod method, string path) => [.. Requests.Where(r => r.Method == method && r.Path == path)];
+    public IReadOnlyList<Sent> To(HttpMethod method, string path)
+    {
+        lock (_lock)
+        {
+            return [.. Requests.Where(r => r.Method == method && r.Path == path)];
+        }
+    }
 
     public FakeApi On(HttpMethod method, string path, params Func<Sent, HttpResponseMessage>[] answers)
     {
+        using var held = _lock.EnterScope();
         var key = Key(method, path);
         if (!_routes.TryGetValue(key, out var queue))
         {
@@ -52,16 +63,24 @@ internal sealed class FakeApi : HttpMessageHandler
         headers["User-Agent"] = request.Headers.UserAgent.ToString();
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         var sent = new Sent(request.Method, request.RequestUri!.PathAndQuery, headers, body);
-        Requests.Add(sent);
-
+        Func<Sent, HttpResponseMessage>? answer;
         var key = Key(request.Method, sent.Path);
-        if (_routes.TryGetValue(key, out var queue) && queue.TryDequeue(out var answer))
+        lock (_lock)
         {
-            _last[key] = answer;
+            Requests.Add(sent);
+            if (_routes.TryGetValue(key, out var queue) && queue.TryDequeue(out answer))
+            {
+                _last[key] = answer;
+            }
+            else if (!_last.TryGetValue(key, out answer))
+            {
+                throw new InvalidOperationException($"The fake API has no answer for {request.Method} {sent.Path}.");
+            }
         }
-        else if (!_last.TryGetValue(key, out answer))
+
+        if (Before is { } before)
         {
-            throw new InvalidOperationException($"The fake API has no answer for {request.Method} {sent.Path}.");
+            await before(sent, cancellationToken);
         }
 
         var response = answer(sent);

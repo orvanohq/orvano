@@ -7,6 +7,7 @@ using Orvano.Cli.Commands.Dev;
 using Orvano.Cli.Commands.Functions;
 using Orvano.Cli.Commands.Link;
 using Orvano.Cli.Commands.Logs;
+using Orvano.Cli.Commands.Mcp;
 using Orvano.Cli.Commands.Realtime;
 using Orvano.Cli.Commands.Secrets;
 using Orvano.Cli.Commands.Storage;
@@ -46,6 +47,7 @@ internal static class Cli
         root.Add(StorageCommands.Create(host));
         root.Add(LogsCommand.Create(host));
         root.Add(ContextCommand.Create(host));
+        root.Add(McpCommand.Create(host));
         CommandTree.Add(root, host, GeneratedOperations.All, GeneratedOperations.Groups);
         return root;
     }

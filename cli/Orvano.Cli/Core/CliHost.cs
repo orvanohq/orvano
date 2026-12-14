@@ -54,6 +54,9 @@ internal sealed class CliHost
     /// <summary>Opens stdout for bytes (spec 0070: <c>storage cp &lt;bucket&gt;:&lt;path&gt; -</c>). Tests replace it with a buffer.</summary>
     public Func<Stream> OpenStandardOutput { get; init; } = Console.OpenStandardOutput;
 
+    /// <summary>Opens stdin for bytes (spec 0072: <c>orvano mcp</c> reads JSON-RPC lines as UTF-8). Tests replace it with a pipe.</summary>
+    public Func<Stream> OpenStandardInput { get; init; } = Console.OpenStandardInput;
+
     /// <summary>Whether nothing listens on this TCP port of <c>127.0.0.1</c> (spec 0059, AC-2).</summary>
     public Func<int, bool> IsPortFree { get; init; } = _ => true;
 
