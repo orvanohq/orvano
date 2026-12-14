@@ -7,7 +7,7 @@ Self hosted, AI native backend as a service. What to build: `docs/design/spec.md
 - **Language / Runtime**: C# 14 on .NET 10 (server, executor, CLI); TypeScript on Node 26 (console, docs site)
 - **Framework**: ASP.NET Core minimal APIs in one modular monolith (`orvano`) plus `orvano-executor`; Vite and React Router single page console (spec 0074); Astro Starlight docs
 - **Key dependencies**: PostgreSQL 17, EF Core 10 (platform data, one `DbContext` per module), Npgsql (tenant SQL under row level security), Orvano's own Postgres outbox and job queue (no Valkey in v1), Aspire 13 for contributors, Caddy and Docker Compose for self hosters
-- **Package manager**: NuGet with central versions (`Directory.Packages.props`); pnpm workspace at the root
+- **Package manager**: NuGet with central versions (`Directory.Packages.props`); pnpm workspace at the root, with dependency patches in `patches/` (spec 0085)
 
 ## Build approach
 
