@@ -108,12 +108,12 @@ The same tools over stdio, for editors that run a local server.
 **Done when:** `orvano mcp` serves the same tools over stdio using the CLI's stored credentials.
 Spec [0072](../specs/0072-local-mcp/index.md). Decided: `orvano mcp` relays each stdio line unchanged to the instance's `/mcp` (no second code path); a CLI login issues a session agent token (named after the editor, every scope but `admin` by default, kept in memory, renewed lazily, revoked at exit), a stored agent token is used as it is; a revoked session ends the process.
 - [x] Design it (spec): `/architect local mcp`
-- [ ] Build it: `/develop local mcp`
-  - [ ] The thread: the stdin seam, the session token issue and revoke, JSON answers, a real MCP client over stdio against the SDK test server (AC-1, AC-4, AC-5, AC-10 to AC-12, AC-15)
-  - [ ] The relay in full: line rules and ids, event streams, errors, the writer queue, in flight and cancel (AC-11 to AC-14, AC-16)
-  - [ ] Identity in full: the name rule, renewal, the ended session, the `ora_` path, the start failure answer, dry run, shutdown budgets (AC-1 to AC-3, AC-6 to AC-10, AC-17)
-  - [ ] The same surface proof and the docs: equality with HTTP, approvals, MCP off, the docs page and sample (AC-15, AC-18)
-- [ ] Verify it: `/check verify local mcp`
+- [x] Build it: `/develop local mcp`
+  - [x] The thread: the stdin seam, the session token issue and revoke, JSON answers, a real MCP client over stdio against the SDK test server (AC-1, AC-4, AC-5, AC-10 to AC-12, AC-15)
+  - [x] The relay in full: line rules and ids, event streams, errors, the writer queue, in flight and cancel (AC-11 to AC-14, AC-16)
+  - [x] Identity in full: the name rule, renewal, the ended session, the `ora_` path, the start failure answer, dry run, shutdown budgets (AC-1 to AC-3, AC-6 to AC-10, AC-17)
+  - [x] The same surface proof and the docs: equality with HTTP, approvals, MCP off, the docs page and sample (AC-15, AC-18)
+- [x] Verify it: `/check verify local mcp` (the native binary against the SDK test server: 17 of 18 criteria live; AC-8 by its unit test, since a live run needs clock skew)
 - [ ] Test it: `/test local mcp`
 
 ### 79. AI console pages · needs a decision
