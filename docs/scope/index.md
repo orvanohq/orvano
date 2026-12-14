@@ -98,7 +98,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 75 | Approval queue | M7 | done |
 | 76 | MCP full tool set | M7 | done |
 | 77 | MCP resources & prompts | M7 | done |
-| 78 | Local MCP | M7 | planned |
+| 78 | Local MCP | M7 | in-progress |
 | 79 | AI console pages | M7 | planned |
 | 80 | Gate: agent build test | M7 | planned |
 | 81 | Static sites & deployments | M8 | planned |
