@@ -21,6 +21,8 @@ test.after(() => {
   for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
 });
 const skip = process.platform === "win32" || !entry || musl ? "needs a supported Unix platform" : false;
+// A launcher that dies early leaves the stand in holding the pipes: fail in time instead of hanging the run.
+const options = { skip, timeout: 20_000 };
 
 const STAND_IN = `#!/bin/sh
 case "$1" in
@@ -73,7 +75,7 @@ function run(launcher, args, { input, onStdout } = {}) {
   });
 }
 
-test("passes the arguments unchanged", { skip }, async () => {
+test("passes the arguments unchanged", options, async () => {
   const { launcher } = install();
   const result = await run(launcher, ["args", "--json", "a b", "", "$HOME", "ü"]);
   assert.equal(result.stdout, "[--json]\n[a b]\n[]\n[$HOME]\n[ü]\n");
@@ -81,14 +83,14 @@ test("passes the arguments unchanged", { skip }, async () => {
   assert.equal(result.stderr, "");
 });
 
-test("hands stdin to the binary", { skip }, async () => {
+test("hands stdin to the binary", options, async () => {
   const { launcher } = install();
   const result = await run(launcher, ["stdin"], { input: '{"jsonrpc":"2.0"}\n' });
   assert.equal(result.stdout, '{"jsonrpc":"2.0"}\n');
   assert.equal(result.code, 0);
 });
 
-test("exits with the binary's exit code", { skip }, async () => {
+test("exits with the binary's exit code", options, async () => {
   const { launcher } = install();
   for (const code of [0, 1, 3, 10, 130]) {
     const result = await run(launcher, ["exit", String(code)]);
@@ -96,14 +98,14 @@ test("exits with the binary's exit code", { skip }, async () => {
   }
 });
 
-test("ends by the signal that ended the binary", { skip }, async () => {
+test("ends by the signal that ended the binary", options, async () => {
   const { launcher } = install();
   const result = await run(launcher, ["signal", "TERM"]);
   assert.equal(result.signal, "SIGTERM");
   assert.equal(result.code, null);
 });
 
-test("passes SIGTERM on, but not a SIGINT sent to the launcher alone", { skip }, async () => {
+test("passes SIGTERM on, but not a SIGINT sent to the launcher alone", options, async () => {
   const { launcher } = install();
   let sent = false;
   const result = await run(launcher, ["wait"], {
@@ -119,13 +121,13 @@ test("passes SIGTERM on, but not a SIGINT sent to the launcher alone", { skip },
   assert.equal(result.code, 42);
 });
 
-test("puts back a dropped executable bit", { skip }, async () => {
+test("puts back a dropped executable bit", options, async () => {
   const { launcher } = install({ mode: 0o644 });
   const result = await run(launcher, ["exit", "7"]);
   assert.equal(result.code, 7);
 });
 
-test("a missing platform package is one line on stderr and exit 1", { skip }, async () => {
+test("a missing platform package is one line on stderr and exit 1", options, async () => {
   const { launcher } = install({ platformPackage: false });
   const result = await run(launcher, ["--version"]);
   assert.equal(result.code, 1);
@@ -137,7 +139,7 @@ test("a missing platform package is one line on stderr and exit 1", { skip }, as
   );
 });
 
-test("a binary that cannot start names its path", { skip }, async () => {
+test("a binary that cannot start names its path", options, async () => {
   const { dir, launcher } = install({ binary: false });
   const result = await run(launcher, ["--version"]);
   assert.equal(result.code, 1);
@@ -148,16 +150,24 @@ test("a binary that cannot start names its path", { skip }, async () => {
   assert.equal(result.stderr.split("\n").length, 2);
 });
 
-test("a file that is no binary names its path instead of a stack trace", { skip }, async () => {
+test("a file that is no binary gives the system's answer, never a stack trace", options, async () => {
   const { dir, launcher } = install({ binary: false });
   const file = path.join(dir, "node_modules", ...entry.pkg.split("/"), "bin", entry.exe);
   fs.writeFileSync(file, Buffer.from([0, 1, 2, 3]));
   fs.chmodSync(file, 0o755);
   const result = await run(launcher, ["--version"]);
-  assert.equal(result.code, 1);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^orvano: could not start .+: .*ENOEXEC.*\n$/);
-  assert.equal(result.stderr.split("\n").length, 2);
+  assert.doesNotMatch(result.stderr, /node:internal|^\s+at /m);
+  if (process.platform === "darwin") {
+    // macOS refuses the exec, and Node throws ENOEXEC: the launcher's one line.
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /^orvano: could not start .+: .*ENOEXEC.*\n$/);
+    assert.equal(result.stderr.split("\n").length, 2);
+  } else {
+    // glibc's execvp runs a file with no known format through /bin/sh, which fails it with 126 or 127; the launcher
+    // passes that exit code through like any other.
+    assert.ok([126, 127].includes(result.code), `exit ${result.code}: ${result.stderr}`);
+  }
 });
 
 test("the package carries no install script and no dependency", () => {

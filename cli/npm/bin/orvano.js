@@ -36,23 +36,18 @@ if (process.platform !== "win32") {
   }
 }
 
-// Node reports ENOENT and EACCES as an "error" event but throws others (ENOEXEC for a file that is no binary) here.
-let child;
-try {
-  child = spawn(binary, process.argv.slice(2), { stdio: "inherit" });
-} catch (error) {
-  fail(`could not start ${binary}: ${error.message}`);
-}
-
 // The terminal sends Ctrl+C (SIGINT, or SIGBREAK on Windows) to the whole process group, so the binary already has
 // it: keep the launcher alive until the binary ends instead of sending it twice. A SIGTERM or SIGHUP sent to the
-// launcher alone is passed on.
+// launcher alone is passed on. The handlers go in before the spawn: the binary can be running (and the terminal
+// sending Ctrl+C to both) before spawn returns.
+let child;
 const ignored = ["SIGINT", "SIGQUIT", "SIGBREAK"];
 const forwarded = ["SIGTERM", "SIGHUP"];
 const handlers = new Map();
 for (const signal of [...ignored, ...forwarded]) {
   const handler = forwarded.includes(signal)
     ? () => {
+        if (!child) process.exit(128 + os.constants.signals[signal]);
         if (child.exitCode === null && child.signalCode === null) child.kill(signal);
       }
     : () => {};
@@ -62,6 +57,14 @@ for (const signal of [...ignored, ...forwarded]) {
   } catch {
     // This platform has no such signal.
   }
+}
+
+// Node reports ENOENT and EACCES as an "error" event but may throw others here (ENOEXEC on macOS for a file that is
+// no binary; glibc instead hands such a file to /bin/sh, whose exit code passes through like any other).
+try {
+  child = spawn(binary, process.argv.slice(2), { stdio: "inherit" });
+} catch (error) {
+  fail(`could not start ${binary}: ${error.message}`);
 }
 
 child.on("error", (error) => fail(`could not start ${binary}: ${error.message}`));
