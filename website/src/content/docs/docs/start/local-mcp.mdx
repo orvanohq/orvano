@@ -1,0 +1,170 @@
+---
+title: Local MCP server
+description: Run orvano mcp so Claude Code, Cursor, VS Code, Windsurf, Codex or Claude Desktop reach your project's MCP tools over stdio, signed in with your CLI login and no token to paste.
+---
+
+import Sample from "@/components/Sample.astro";
+
+`orvano mcp` serves your project's [MCP server](/docs/start/mcp/) to your editor over standard input and output (stdio). Your editor starts it like any local MCP server, and it signs in with the [CLI login](/docs/cli/quickstart/) you already have, so there is no token to copy into a settings file.
+
+It is a relay, not a second server: each message goes to your Orvano's `/mcp` unchanged, and the answer comes back unchanged. The tools, resources and prompts, the scopes, your role, the table rules, [approvals](/docs/start/approvals/) and the audit log all work exactly as they do over HTTP.
+
+Use it when you work on a project from your own machine and are signed in with `orvano login`. Use `/mcp` over HTTP, with [OAuth](/docs/start/mcp-oauth/) or a hand issued token, when the agent runs somewhere your CLI login is not, such as a hosted agent or CI.
+
+## Before you start
+
+1. Install the `orvano` command line tool and sign in: `orvano login`. You need the developer role or higher in the project.
+2. Link your project folder: run `orvano link` in it. `orvano mcp` serves the project the folder is linked to.
+3. Check the setup without serving anything:
+
+```bash
+orvano mcp --dry-run
+```
+
+It prints the project, the server, the scopes and when the session token would end, and issues nothing. When something is missing, it says what, with the same error and exit code as any other command.
+
+## Connect your editor
+
+Each editor starts `orvano mcp` in your project folder. If your editor starts it somewhere else, or `orvano` is not on the editor's `PATH`, add `--url` and `--project` and use the full path to `orvano`, as the Claude Desktop setup shows.
+
+### Claude Code
+
+Run this in your project folder:
+
+```bash
+claude mcp add orvano -- orvano mcp
+```
+
+### Cursor
+
+Add the server to `.cursor/mcp.json` in your project:
+
+```json
+{
+  "mcpServers": {
+    "orvano": {
+      "command": "orvano",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### VS Code
+
+Add the server to `.vscode/mcp.json` in your project:
+
+```json
+{
+  "servers": {
+    "orvano": {
+      "type": "stdio",
+      "command": "orvano",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Windsurf
+
+Add the server to `~/.codeium/windsurf/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "orvano": {
+      "command": "orvano",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Codex
+
+Add the server to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.orvano]
+command = "orvano"
+args = ["mcp"]
+```
+
+### Claude Desktop
+
+Claude Desktop does not start servers in your project folder, so name the server and the project. Open **Settings**, then **Developer**, then **Edit Config**, and add:
+
+```json
+{
+  "mcpServers": {
+    "orvano": {
+      "command": "orvano",
+      "args": [
+        "mcp",
+        "--url",
+        "https://orvano.example.com",
+        "--project",
+        "prj_01jf0000000000000000000000"
+      ]
+    }
+  }
+}
+```
+
+On Windows, give the full path to `orvano.exe` as `command`, such as `C:\Users\you\bin\orvano.exe` (written `C:\\Users\\you\\bin\\orvano.exe` in JSON).
+
+No setup on this page holds a token. Do not add one: `orvano mcp` reads your CLI login from your own user folder.
+
+## How the session token works
+
+`/mcp` accepts only [agent tokens](/docs/start/agent-tokens/), never a CLI login. So when your editor sends its first message, `orvano mcp` issues an agent token for this session, from your CLI login:
+
+- It is named after your editor, such as `Claude Code (orvano mcp)`, so you can find it in the console and the audit log.
+- It holds every agent scope except `admin` (17 scopes), so the agent obeys your table rules. Pass `--scope` to choose the scopes yourself, once per scope, `--scope admin` included.
+- It lives 8 hours by default (`--expires-in`). When it is about to end, the next message gets a new one, so a long session keeps working.
+- It lives only in the process's memory: never on disk, in a log or on screen.
+- It is revoked when your editor stops the server. Revoking it ends any [approval](/docs/start/approvals/) it asked for that is still waiting, so approve or reject those before you close the editor.
+- Revoking it in the console (**Agent tokens**) ends the session for good: the next message answers `agent_token.revoked` and the server stops. Restart it in your editor to start a new session.
+- Each editor window runs its own `orvano mcp`, so each one holds a session token and counts toward the project's limit of 100 live agent tokens.
+
+If you are signed in with an agent token (`orvano login --token ora_...` or `ORVANO_TOKEN`), `orvano mcp` uses that token as it is: it issues nothing, never revokes it, and refuses `--scope`, `--name`, `--expires-in` and `--dry-run-only`.
+
+`orvano logout` stops new sessions. A session that is already running keeps its token until that token ends or the editor stops the server.
+
+## Flags
+
+| Flag                  | What it does                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--scope <scope>`     | A scope the session token holds; repeat for more. Default: every scope except `admin`.                                                     |
+| `--name <name>`       | The session token's name. Default: your editor's name, then `(orvano mcp)`.                                                                |
+| `--expires-in <time>` | How long each session token lives before it is renewed: `30m`, `8h`, `7d` (5 minutes to 30 days). Default `8h`.                            |
+| `--dry-run-only`      | The agent may preview changes (`Orvano-Dry-Run`) but never make them.                                                                      |
+| `--dry-run`           | Checks the setup and prints what would be served, then exits. Issues nothing and serves nothing. Not the same as `--dry-run-only`.         |
+| `--url`, `--project`  | The server and the project, as for every command. Default: the linked folder, `ORVANO_URL` and `ORVANO_PROJECT`.                           |
+| `--json`              | With `--dry-run`, prints one JSON document. A start error prints as one JSON object on stderr. The status lines on stderr stay plain text. |
+
+## What you see
+
+Standard output carries only MCP messages. Status lines go to standard error, which your editor shows in its MCP log (in Claude Code, `claude --debug`; in Cursor and VS Code, the MCP output panel). They name the project, the server and the token's `agt_` ID, never a token or what the agent sent:
+
+```text
+Serving MCP for Recipes on https://orvano.example.com as agent token agt_01jf0000000000000000000001 (17 scopes), until 2026-12-08 20:00 UTC.
+```
+
+When `orvano mcp` cannot start (you are not signed in, the folder is not linked, your role cannot issue a token), it answers your editor's first message with the reason as an MCP error, so you see it in the editor, and exits with the usual [exit code](/docs/cli/reference/#exit-codes).
+
+An editor that runs as another user, or in a sandbox that hides your home folder, does not see your CLI login. Sign in as that user, or use `/mcp` over HTTP with [OAuth](/docs/start/mcp-oauth/).
+
+## Good to know
+
+- **A cancel does not stop a tool.** When your editor cancels a request, `orvano mcp` stops waiting for it and answers nothing, but a tool the server already started may still finish there. Check before you run a change again.
+- **A dropped connection.** When the network drops during a `tools/call`, the error says the call may or may not have run. Check before you call it again: `orvano mcp` never sends a message twice.
+- **Messages up to 16 MiB.** A larger message is refused before it is sent. The server's own limit (`Ai:Mcp:MaxRequestBytes`, 1 MiB by default) applies first.
+- **MCP turned off.** When the server runs with `ORVANO_MCP_ENABLED=false`, every request answers `route.not_found`.
+
+## Try it from code
+
+This sample starts `orvano mcp` with the official TypeScript MCP client, lists the tools and reads the project overview, as an editor would:
+
+<Sample file="typescript/local-mcp.ts" />
