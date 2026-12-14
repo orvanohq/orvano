@@ -2,6 +2,8 @@
 
 # .NET
 bin/
+# The npm launcher's bin folder is source (spec 0077).
+!cli/npm/bin/
 obj/
 *.user
 *.suo
