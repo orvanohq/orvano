@@ -377,6 +377,7 @@ jobs:
             .github/scripts
             cli/npm
             cli/LICENSE
+            templates
             .nvmrc
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -411,6 +412,12 @@ jobs:
           cp "$RUNNER_TEMP"/cli-npm/*.tgz release/npm/
           cp -R "$RUNNER_TEMP"/cli-channels/. release/channels/
           (cd release && find npm channels -type f | sort) | tee -a "$GITHUB_STEP_SUMMARY"
+      # The templates the CLI of this version embeds, with their manifest, for the public mirror (spec 0079, AC-25).
+      - name: Build the templates mirror
+        run: |
+          .github/scripts/release-templates.sh build "$VERSION" "$RUNNER_TEMP/templates"
+          mkdir -p release/templates
+          cp -R "$RUNNER_TEMP"/templates/. release/templates/
       - name: Dry run the CLI's npm packages
         working-directory: release/npm
         run: for tgz in ./*.tgz; do npm publish --dry-run --provenance=false --tag "$CLI_NPM_DIST_TAG" "$tgz"; done
@@ -694,6 +701,28 @@ jobs:
             gh release create "v$VERSION" "${flags[@]}" "${assets[@]}"
             echo "- GitHub Release v$VERSION" >>"$GITHUB_STEP_SUMMARY"
           fi
+      # The public templates mirror (spec 0079, AC-25): pushed only once a maintainer set TEMPLATES_MIRROR, with a token
+      # for that one repo, and on the same channel rule as the tap.
+      - name: Get the templates mirror token
+        id: templates_app
+        if: ${{ needs.prepare.outputs.cli_channels == 'true' && vars.TEMPLATES_MIRROR == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: orvanohq
+          repositories: templates
+          permission-contents: write
+      - name: Mirror the templates
+        if: ${{ !cancelled() && needs.prepare.outputs.cli_channels == 'true' && vars.TEMPLATES_MIRROR == 'true' && steps.release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.templates_app.outputs.token }}
+        run: .github/scripts/release-templates.sh push "$VERSION" "$RUNNER_TEMP/release/templates"
+      - name: Say the templates mirror is a dry run
+        if: ${{ needs.prepare.outputs.cli_channels != 'true' || vars.TEMPLATES_MIRROR != 'true' }}
+        run: |
+          echo "- Templates mirror: dry run. The tree for $VERSION is in the release artifact; nothing was pushed (TEMPLATES_MIRROR is not true, or $VERSION does not move the CLI channels)." |
+            tee -a "$GITHUB_STEP_SUMMARY"
       # The tap, the bucket and winget point at the release's archives, so they run only after it exists. Each runs even
       # when another of the three failed; a rerun of the job finishes what is left (spec 0077, AC-10 to AC-12).
       - name: Update the Homebrew tap

@@ -2,7 +2,8 @@
 # ok never fails, so "cond && ok || bad" is a safe if/else here; the single quoted $(id) is the point of that test.
 # shellcheck disable=SC2015,SC2016
 # Tests of the release scripts (spec 0029): versions, tag rules, the gate, stamping and the deploy bundle; and of the
-# CLI distribution scripts (spec 0077): the npm packages, the channel files and the pushes, against a fake gh.
+# CLI distribution scripts (spec 0077): the npm packages, the channel files and the pushes, against a fake gh; and
+# of the templates mirror (spec 0079).
 # Needs bash, git, jq, tar, zip, unzip and npm. Run from anywhere: .github/scripts/release-test.sh
 # The CI job "Release scripts and workflow lint" runs it.
 set -uo pipefail
@@ -199,6 +200,36 @@ else
 fi
 if "$scripts/release-bundle.sh" '0.3' "$work/bundle2" >/dev/null 2>&1; then bad "bundling a bad version should fail"; else ok; fi
 
+
+# --- The templates mirror (spec 0079, AC-25) ---
+tm_sh="$scripts/release-templates.sh"
+if "$tm_sh" build 0.3.0-alpha.1 "$work/templates" >/dev/null; then
+  ok
+  expect_eq "mirror version" "0.3.0-alpha.1" "$(jq -r .version "$work/templates/manifest.json")"
+  expect_eq "mirror templates" "agent dart flutter next" "$(jq -r '.templates | keys | join(" ")' "$work/templates/manifest.json")"
+  [[ -f "$work/templates/README.md" ]] && ok || bad "the mirror has no README.md"
+  for left in AGENTS.md CLAUDE.md ci; do
+    [[ -e "$work/templates/$left" ]] && bad "the mirror holds $left" || ok
+  done
+  # Every file the manifest lists is in the tree with its hash and size, and every template file is listed.
+  listed="$(jq -r '.templates | to_entries[] | .key as $t | .value.files[] | "\($t)/\(.path) \(.sha256) \(.size)"' "$work/templates/manifest.json" | LC_ALL=C sort)"
+  actual="$(cd "$work/templates" && find agent dart flutter next -type f | LC_ALL=C sort | while read -r f; do
+    printf '%s %s %s\n' "$f" "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | cut -d' ' -f1)" "$(wc -c <"$f" | tr -d ' ')"; done)"
+  expect_eq "mirror manifest" "$actual" "$listed"
+  expect_eq "mirror next files" "$(cd "$root/templates/next" && git ls-files | LC_ALL=C sort)" "$(cd "$work/templates/next" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)"
+else
+  bad "release-templates.sh build failed"
+fi
+if "$tm_sh" build 0.3.0 "$root/templates-out" >/dev/null 2>&1; then bad "a mirror inside the checkout should fail"; else ok; fi
+[[ -e "$root/templates-out" ]] && bad "the refused mirror left a folder" || ok
+if "$tm_sh" build 0.3.0 "$work/templates" >/dev/null 2>&1; then bad "a mirror into a full folder should fail"; else ok; fi
+if "$tm_sh" build 0.3 "$work/templates-bad" >/dev/null 2>&1; then bad "a mirror with a bad version should fail"; else ok; fi
+if GH_TOKEN= "$tm_sh" push 0.3.0-alpha.1 "$work/templates" >/dev/null 2>&1; then bad "a push without a token should fail"; else ok; fi
+# The push runs only in Publish, after the release, with TEMPLATES_MIRROR and the CLI channel rule.
+mirror_if="$(grep -A2 -- '- name: Mirror the templates' "$root/.github/workflows/release.yml" | grep 'if:')"
+for need in "cli_channels == 'true'" "vars.TEMPLATES_MIRROR == 'true'" "steps.release.outcome == 'success'"; do
+  grep -qF "$need" <<<"$mirror_if" && ok || bad "the mirror push does not need $need"
+done
 
 # --- CLI distribution (spec 0077) ---
 cv=0.3.0-alpha.7
