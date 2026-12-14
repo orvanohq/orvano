@@ -1,6 +1,12 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { OrvanoApiError } from "orvano";
 
 import type { RequestExplanation } from "@orvano/management";
@@ -39,6 +45,7 @@ export function ExplainPanel({
   errorAt,
   loading,
   onRetry,
+  takeFocusRef,
 }: {
   requestId: string;
   explanation: RequestExplanation | undefined;
@@ -46,14 +53,25 @@ export function ExplainPanel({
   errorAt: number;
   loading: boolean;
   onRetry: () => void;
+  /** Set by **Show this request**, whose row this panel replaces: the panel takes focus once, so it never falls to the page body. */
+  takeFocusRef: RefObject<boolean>;
 }) {
   const headingId = useId();
+  const panel = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (takeFocusRef.current) {
+      takeFocusRef.current = false;
+      panel.current?.focus();
+    }
+  }, [takeFocusRef]);
   const notFound =
     error instanceof OrvanoApiError && error.code === "logs.request_not_found";
   return (
     <section
+      ref={panel}
+      tabIndex={-1}
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <h2 id={headingId} className="text-h3 text-ink">
         Request {requestId}

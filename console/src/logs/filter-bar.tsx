@@ -1,7 +1,7 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import type { FunctionId, RequestId } from "@orvano/management";
 
@@ -128,8 +128,17 @@ function TextFilter({
   onApply: (text: string | null) => void;
 }) {
   const id = useId();
+  const input = useRef<HTMLInputElement | null>(null);
   const [text, setText] = useState(value);
   const [message, setMessage] = useState<string | null>(null);
+  // A new value from the address (a link, Show this request, Clear filters) replaces the draft. The form is never
+  // remounted for it, so focus stays on the field or button that applied it (WCAG 2.4.3).
+  const [applied, setApplied] = useState(value);
+  if (applied !== value) {
+    setApplied(value);
+    setText(value);
+    setMessage(null);
+  }
   const shown = message ?? error ?? null;
   return (
     <form
@@ -149,6 +158,7 @@ function TextFilter({
       <Field className="w-64">
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
         <Input
+          ref={input}
           id={id}
           type="search"
           value={text}
@@ -177,6 +187,8 @@ function TextFilter({
           onClick={() => {
             setText("");
             setMessage(null);
+            // This button leaves with the value, so focus goes back to the field.
+            input.current?.focus();
             onApply(null);
           }}
         >
@@ -208,6 +220,15 @@ function CustomRange({
     filters.until ? toLocalInput(filters.until) : "",
   );
   const [message, setMessage] = useState<string | null>(null);
+  // Applied times come back through the address; they replace the fields without a remount, so focus stays.
+  const range = `${filters.since ?? ""}|${filters.until ?? ""}`;
+  const [applied, setApplied] = useState(range);
+  if (applied !== range) {
+    setApplied(range);
+    setFrom(filters.since ? toLocalInput(filters.since) : "");
+    setTo(filters.until ? toLocalInput(filters.until) : "");
+    setMessage(null);
+  }
   const shown = message ?? error ?? null;
   const zoneId = `${id}-zone`;
   const describedBy = [zoneId, shown ? `${id}-error` : null, errorId ?? null]
@@ -296,6 +317,7 @@ export function FilterBar({
   const byRequest = filters.request_id !== null;
   // Custom shows its fields once chosen, before any range is applied.
   const [customChosen, setCustomChosen] = useState(false);
+  const bar = useRef<HTMLDivElement | null>(null);
   const range: Range = customChosen ? "custom" : filters.range;
 
   const functionChoices = [
@@ -310,7 +332,7 @@ export function FilterBar({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={bar} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start gap-4">
         {!live && (
           <BarSelect
@@ -410,12 +432,12 @@ export function FilterBar({
       </div>
       {!live && range === "custom" && !byRequest && (
         <CustomRange
-          key={`${filters.since ?? ""}|${filters.until ?? ""}`}
           filters={filters}
           error={errors.time}
           errorId={rangeErrorId}
+          // customChosen stays set: the address catches up a render later, and the form must not unmount meanwhile
+          // (focus would fall to the page body). A preset or Clear filters resets it.
           onApply={(since, until) => {
-            setCustomChosen(false);
             onChange({ range: "custom", since, until });
           }}
         />
@@ -423,7 +445,6 @@ export function FilterBar({
       <div className="flex flex-wrap items-start gap-4">
         {!live && (
           <TextFilter
-            key={`request|${filters.request_id ?? ""}`}
             label="Request ID"
             formLabel="Find a request"
             value={filters.request_id ?? ""}
@@ -441,7 +462,6 @@ export function FilterBar({
           />
         )}
         <TextFilter
-          key={`q|${filters.q ?? ""}`}
           label="Search messages"
           formLabel="Message search"
           value={filters.q ?? ""}
@@ -458,6 +478,12 @@ export function FilterBar({
             variant="ghost"
             className="mt-6"
             onClick={() => {
+              // This button leaves with the filters: focus moves to the first filter that stays enabled.
+              bar.current
+                ?.querySelector<HTMLElement>(
+                  '[role="combobox"]:not([disabled])',
+                )
+                ?.focus();
               setCustomChosen(false);
               onChange(null);
             }}

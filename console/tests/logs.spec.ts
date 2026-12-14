@@ -73,6 +73,8 @@ test.describe("the page and Search (AC-1, AC-4, AC-5)", () => {
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
       0,
     );
+    // The last page takes the button away, so focus moves to the note in its place (verify, WCAG 2.4.3).
+    await expect(page.getByText("No more entries in last hour.")).toBeFocused();
   });
 
   test("the view stops at ten pages with a note", async ({ page, api }) => {
@@ -88,7 +90,7 @@ test.describe("the page and Search (AC-1, AC-4, AC-5)", () => {
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
       0,
     );
-    await expect(page.getByText(/The view keeps 1,000 entries/)).toBeVisible();
+    await expect(page.getByText(/The view keeps 1,000 entries/)).toBeFocused();
   });
 
   test("Refresh resolves the range again from its first page", async ({
@@ -218,12 +220,21 @@ test.describe("filters and the address (AC-2, AC-3)", () => {
     expect(api.sent("GET /v1/logs").length).toBe(before);
     await page
       .getByRole("search", { name: "Message search" })
-      .getByRole("button", { name: "Search" })
+      .getByRole("button", { name: "Search", exact: true })
       .click();
     await expect(page).toHaveURL(/q=timeout/);
     await expect.poll(() => logQuery(api).get("q")).toBe("timeout");
+    // Applying never remounts the form, so focus stays on its button (verify, WCAG 2.4.3).
+    await expect(
+      page
+        .getByRole("search", { name: "Message search" })
+        .getByRole("button", { name: "Search", exact: true }),
+    ).toBeFocused();
     await page.getByRole("button", { name: "Clear filters" }).click();
     await expect(page).not.toHaveURL(/q=|level=/);
+    // Clear filters leaves with the filters: focus moves to the first filter, and the field empties.
+    await expect(page.getByRole("combobox", { name: "Time" })).toBeFocused();
+    await expect(page.getByLabel("Search messages")).toHaveValue("");
     await expect(
       page.getByRole("button", { name: "Search", pressed: true }),
     ).toBeVisible();
@@ -266,6 +277,12 @@ test.describe("filters and the address (AC-2, AC-3)", () => {
     await page.getByLabel("To", { exact: true }).fill("2026-12-14T09:30");
     await page.getByRole("button", { name: "Apply range" }).click();
     await expect(page).toHaveURL(/range=custom/);
+    await expect(
+      page.getByRole("button", { name: "Apply range" }),
+    ).toBeFocused();
+    await expect(page.getByLabel("To", { exact: true })).toHaveValue(
+      "2026-12-14T09:30",
+    );
     await expect.poll(() => logQuery(api).get("since")).toMatch(/Z$/);
     const query = logQuery(api);
     expect(
@@ -334,9 +351,10 @@ test.describe("a request (AC-5, AC-7)", () => {
       .getByRole("button", { name: `Show this request ${requestId}` })
       .click();
     await expect(page).toHaveURL(new RegExp(`request_id=${requestId}`));
+    // Its row is replaced, so focus moves to the request's panel, never to the page body (verify, WCAG 2.4.3).
     await expect(
       page.getByRole("region", { name: `Request ${requestId}` }),
-    ).toBeVisible();
+    ).toBeFocused();
     expect(api.sent(`GET ${explainPath}`)).toHaveLength(1);
   });
 
@@ -351,8 +369,14 @@ test.describe("a request (AC-5, AC-7)", () => {
     await expect(page.getByText(/Use a request ID/)).toBeVisible();
     expect(api.sent(`GET ${explainPath}`)).toHaveLength(0);
     await page.getByLabel("Request ID").fill(requestId);
-    await page.getByRole("button", { name: "Show request" }).click();
+    await page.getByLabel("Request ID").press("Enter");
     await expect(page).toHaveURL(new RegExp(`request_id=${requestId}`));
+    await expect(page.getByLabel("Request ID")).toBeFocused();
+    // Clear request leaves with the value, so focus goes back to the field.
+    await page.getByRole("button", { name: "Clear request" }).click();
+    await expect(page).not.toHaveURL(/request_id=/);
+    await expect(page.getByLabel("Request ID")).toBeFocused();
+    await expect(page.getByLabel("Request ID")).toHaveValue("");
   });
 
   test("a request not found yet says so and offers Try again", async ({
