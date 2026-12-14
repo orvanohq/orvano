@@ -21,7 +21,7 @@ internal sealed record PackedSource(string Path, IReadOnlyList<string> Files, IR
     }
 }
 
-/// <summary>What <see cref="SourceZip.PackAsync(string, IReadOnlyList{string}, IReadOnlyList{string}, PackHints, CancellationToken)"/> says when a folder is missing or empty.</summary>
+/// <summary>What <see cref="SourceZip.PackAsync(string, IReadOnlyList{string}, IReadOnlyList{string}, PackHints, CancellationToken, Func{string, bool})"/> says when a folder is missing or empty.</summary>
 /// <param name="NotAFolder">The hint when the folder does not exist.</param>
 /// <param name="Empty">The words after the folder when it has no files, such as <c>has no files to build</c>.</param>
 /// <param name="EmptyHint">The hint when it has no files.</param>
@@ -58,7 +58,7 @@ internal static class SourceZip
     /// <c>orvano sites deploy</c> (spec 0076, AC-15) shares it with <c>functions build</c>.
     /// </summary>
     public static async Task<PackedSource> PackAsync(string folder, IReadOnlyList<string> excludedFolders, IReadOnlyList<string> excludedFiles, PackHints hints,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<string, bool>? skipFile = null)
     {
         if (!Directory.Exists(folder))
         {
@@ -69,7 +69,7 @@ internal static class SourceZip
         var excludedNames = excludedFiles.ToHashSet(StringComparer.Ordinal);
         var files = new List<(string Relative, string Full)>();
         var skipped = new List<string>();
-        Walk(folder, "", excluded, excludedNames, files, skipped);
+        Walk(folder, "", excluded, excludedNames, skipFile, files, skipped);
         files.Sort((a, b) => string.CompareOrdinal(a.Relative, b.Relative));
         skipped.Sort(StringComparer.Ordinal);
         if (files.Count == 0)
@@ -104,7 +104,8 @@ internal static class SourceZip
         }
     }
 
-    private static void Walk(string folder, string prefix, HashSet<string> excluded, HashSet<string> excludedNames, List<(string, string)> files, List<string> skipped)
+    private static void Walk(string folder, string prefix, HashSet<string> excluded, HashSet<string> excludedNames, Func<string, bool>? skipFile,
+        List<(string, string)> files, List<string> skipped)
     {
         foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
         {
@@ -119,13 +120,13 @@ internal static class SourceZip
             {
                 if (!excluded.Contains(entry.Name))
                 {
-                    Walk(entry.FullName, relative + "/", excluded, excludedNames, files, skipped);
+                    Walk(entry.FullName, relative + "/", excluded, excludedNames, skipFile, files, skipped);
                 }
 
                 continue;
             }
 
-            if (excludedNames.Contains(entry.Name))
+            if (excludedNames.Contains(entry.Name) || skipFile?.Invoke(entry.Name) == true)
             {
                 continue;
             }

@@ -265,6 +265,13 @@ internal static class CliErrors
             status == "canceled" ? "Run orvano functions build again to start a new one." : "Read the log above, fix the source and run orvano functions build again.",
             ExitCodes.Failed);
 
+    /// <summary>Spec 0082, AC-16: a Next.js site's build ended without a ready deployment (the same code as a function build).</summary>
+    public static CliException SiteBuildFailed(string deployment, string? reason, long? exitCode) =>
+        new("cli.build_failed",
+            $"The build of deployment {deployment} failed{(reason is null ? "" : $": {reason}{(exitCode is { } code ? $" (exit code {code})" : "")}")}.",
+            "Read the log above, fix the source and run orvano sites deploy again.",
+            ExitCodes.Failed);
+
     /// <summary>Spec 0060, AC-14: <c>functions deploy</c> ended without an active deployment of its build.</summary>
     public static CliException DeployNotActive(string build, string? deployment) =>
         new("cli.deploy_not_active",
