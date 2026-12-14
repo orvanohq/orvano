@@ -4,11 +4,23 @@ Hosting for static sites and Next.js apps, with previews and custom domains. Par
 
 ## M8 (Phase 3: Launch)
 
-### 81. Static sites & deployments · needs a decision
+### 81. Static sites & deployments · planned · Beta
 The thinnest hosting thread: deploy a static site and move the production pointer.
 **Done when:** a static site or SPA (with an optional fallback route) deploys from the CLI or a zip upload and is served at its `*.sites.<domain>` address; every deploy is immutable and kept; production is a pointer, so promote and rollback are instant; environment variables can differ between production and preview.
 **From spec 0071:** when sites write to the tenant log stream as `service` `sites`, add `sites` to `logServices` (and its label to `serviceLabels`) in `console/src/logs/filters.ts`; the Logs page then searches and follows it with no other change.
-- [ ] Design it (spec): `/architect static sites & deployments`
+Spec [0076](../specs/0076-static-sites-deployments/index.md)
+- [x] Design it (spec): `/architect static sites & deployments`
+- [ ] Build it: `/develop static sites & deployments`
+  - [ ] Thread: IDs, the Sites module and schema with `find_route`, `site.create` and `get`, the upload through `SiteArchive` and `SiteFiles`, the host branch and a plain file serve
+  - [ ] Pointers: promote, rollback, deployment list and get, preview addresses, the route cache
+  - [ ] Serving rules: path mapping, fallback, `404.html`, redirects, ETags and ranges, headers, the `site_requests` tier
+  - [ ] Env: validation, update, `env.js` and `env.json`
+  - [ ] Limits and cleanup: list, update, delete, caps, quota, the file lock, the jobs and the consumer
+  - [ ] Isolation: the startup check, cookie, CSRF and branch tests
+  - [ ] Edges: the TLS ask endpoint, Compose and Caddy, the smoke test, `orvano sites deploy`
+  - [ ] Contract and docs: export, SDK and CLI generation, `ContractCases`, pinned lists, the docs page and sample
+- [ ] Verify it: `/check verify static sites & deployments`
+- [ ] Test it: `/test static sites & deployments`
 
 ### 82. Next.js SSR sites · needs a decision
 Server rendered Next.js apps, run in a container on the executor.
