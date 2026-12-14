@@ -165,10 +165,10 @@ while IFS= read -r path; do
   if node_root "$path"; then docs_e2e=true; fi
 
   # Both images and the Compose smoke test: what the Dockerfiles copy, and the stack itself. The smoke test
-  # compares the served contract with contract/.
+  # compares the served contract with contract/ and deploys the SSR fixture as a Next.js site (spec 0082).
   case "$path" in
     server/src/* | console/* | sdks/ts/* | examples/next/package.json | tools/alpha-gate/package.json | tools/skills-eval/package.json | deploy/* | contract/* | .dockerignore | runtimes/*) images=true ;;
-    website/src/content/docs/* | website/samples/*) images=true ;;
+    website/src/content/docs/* | website/samples/* | server/tests/Orvano.Executor.Tests/Sites/NextApp/*) images=true ;;
   esac
   if dotnet_root "$path" || node_root "$path"; then images=true; fi
   # The release scripts and the publish dry runs (spec 0029, AC-16): the scripts, what they stamp or bundle, and
