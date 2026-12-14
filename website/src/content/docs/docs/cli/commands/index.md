@@ -1868,6 +1868,22 @@ orvano storage files update <bucket> <file_id>
 
 Calls `bucket_file.update` (`PATCH /v1/storage/buckets/{bucket}/files/{file_id}`). `--data <json|@file|->` gives the whole body; flags replace its fields. `--dry-run` checks it and changes nothing.
 
+## usage
+
+### orvano usage
+
+Get the project's usage and health: requests, errors and function runs hour by hour for the last 24 hours or 7 days, users, storage and health.
+
+```bash
+orvano usage
+```
+
+| Argument or flag | What |
+| --- | --- |
+| `--window <enum>` | The window: 24h (the default) or 7d. One of `24h`, `7d`. |
+
+Calls `project_usage.get` (`GET /v1/usage`).
+
 ## users
 
 ### orvano users delete
@@ -2195,3 +2211,4 @@ These operations are called by commands written by hand, documented on their own
 | `invitation.accept` | It needs the invitation link's token and a browser session. |
 | `invitation.preview` | It needs the invitation link's token; the invited person opens the link. |
 | `mcp_setup.get` | the console's Connect your AI card; orvano mcp and the docs set an editor up |
+| `project_usage.list` | The console's Projects page reads it for its cards; orvano usage reads the project in use. |

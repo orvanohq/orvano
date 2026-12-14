@@ -1092,6 +1092,12 @@ export type GitHubRepository = {
   html_url: string;
 };
 
+export type HealthIssue = {
+  kind: string;
+  count: number;
+  requests: number | null;
+};
+
 export type IndexModel = {
   name: string;
   columns: string[];
@@ -1407,6 +1413,11 @@ export type Project = {
   updated_at: string;
 };
 
+export type ProjectHealth = {
+  status: string;
+  issues: HealthIssue[];
+};
+
 export type ProjectId = `prj_${string}`;
 
 export type ProjectOverview = {
@@ -1415,6 +1426,35 @@ export type ProjectOverview = {
   urls: OverviewUrls;
   database: OverviewDatabase | null;
   next_steps: string[];
+};
+
+export type ProjectUsage = {
+  window: string;
+  since: string;
+  until: string;
+  requests: number;
+  errors: number;
+  function_runs: number;
+  function_failures: number;
+  hours: UsageHour[];
+  users: UsageUsers | null;
+  storage: UsageStorage | null;
+  health: ProjectHealth;
+  measured_at: string | null;
+};
+
+export type ProjectUsageList = {
+  data: ProjectUsageSummary[];
+};
+
+export type ProjectUsageSummary = {
+  project_id: ProjectId;
+  requests: number;
+  errors: number;
+  users_total: number | null;
+  storage_bytes: number | null;
+  health: ProjectHealth;
+  measured_at: string | null;
 };
 
 export type PublicJwk = {
@@ -1976,6 +2016,24 @@ export type UploadFileForm = {
 };
 
 export type UploadId = `upl_${string}`;
+
+export type UsageHour = {
+  at: string;
+  requests: number;
+  errors: number;
+  function_runs: number;
+  function_failures: number;
+};
+
+export type UsageStorage = {
+  bytes: number;
+  files: number;
+};
+
+export type UsageUsers = {
+  total: number;
+  active: number;
+};
 
 export type User = {
   id: UserId;
