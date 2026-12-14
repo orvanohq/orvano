@@ -26,7 +26,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="$(OrvanoRepoRoot)website\src\content\docs\docs\**\*.mdx" LogicalName="docs/pages/%(RecursiveDir)%(Filename)%(Extension)" Link="DocsPack\pages\%(RecursiveDir)%(Filename)%(Extension)" />
-    <EmbeddedResource Include="$(OrvanoRepoRoot)website\samples\**\*" Exclude="$(OrvanoRepoRoot)website\samples\**\node_modules\**;$(OrvanoRepoRoot)website\samples\**\.dart_tool\**" LogicalName="docs/samples/%(RecursiveDir)%(Filename)%(Extension)" Link="DocsPack\samples\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(OrvanoRepoRoot)website\samples\**\*" Exclude="$(OrvanoRepoRoot)website\samples\**\node_modules\**;$(OrvanoRepoRoot)website\samples\**\.dart_tool\**;$(OrvanoRepoRoot)website\samples\**\bin\**;$(OrvanoRepoRoot)website\samples\**\obj\**" LogicalName="docs/samples/%(RecursiveDir)%(Filename)%(Extension)" Link="DocsPack\samples\%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(OrvanoRepoRoot)runtimes\*\template\**\*" Exclude="$(OrvanoRepoRoot)runtimes\*\template\**\node_modules\**;$(OrvanoRepoRoot)runtimes\*\template\**\bin\**;$(OrvanoRepoRoot)runtimes\*\template\**\obj\**;$(OrvanoRepoRoot)runtimes\*\template\**\.dart_tool\**" LogicalName="docs/runtimes/%(RecursiveDir)%(Filename)%(Extension)" Link="DocsPack\runtimes\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

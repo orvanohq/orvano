@@ -44,4 +44,8 @@
     <Project Path="tools/Orvano.SdkGen.Tests/Orvano.SdkGen.Tests.csproj" />
     <Project Path="tools/Orvano.SdkTestServer/Orvano.SdkTestServer.csproj" />
   </Folder>
+  <Folder Name="/website/" />
+  <Folder Name="/website/samples/">
+    <Project Path="website/samples/csharp/Orvano.Sdk.Samples.csproj" />
+  </Folder>
 </Solution>
