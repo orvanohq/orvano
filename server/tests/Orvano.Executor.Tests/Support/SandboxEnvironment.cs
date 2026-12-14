@@ -9,7 +9,7 @@ using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
 using Microsoft.Extensions.Options;
-using Orvano.Modules.Functions.Executor;
+using Orvano.Infrastructure.Executor;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Sandbox;
 

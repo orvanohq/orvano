@@ -1,7 +1,7 @@
 # 0082. Next.js SSR sites: a `nextjs` site builds its uploaded source in the build sandbox on the Node.js 22 runtime image, runs its standalone server in run containers that serve many requests each, and the Sites host branch streams every request to it through the executor
 
 **Date**: 2026-12-14
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

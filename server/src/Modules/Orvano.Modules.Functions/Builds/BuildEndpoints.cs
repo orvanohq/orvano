@@ -18,6 +18,7 @@ using Orvano.Infrastructure.Api.Access;
 using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Api.Errors;
 using Orvano.Infrastructure.Api.Paging;
+using Orvano.Infrastructure.Builds;
 using Orvano.Infrastructure.Core;
 using Orvano.Infrastructure.Jobs;
 using Orvano.Modules.Functions.Functions;
@@ -433,7 +434,7 @@ internal static class BuildEndpoints
         [Description("Seconds to wait for new lines while the build runs: 0 to 25, default 0.")][FromQuery(Name = "wait")] int? wait,
         FunctionsDbContext db,
         ITenantContext tenant,
-        BuildLogSignals signals,
+        BuildLogSignals<BuildId> signals,
         IOptions<FunctionsOptions> options,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -569,7 +570,7 @@ internal static class BuildEndpoints
         IJobQueue queue,
         IDryRunContext dryRun,
         SourceFiles sources,
-        BuildLogSignals signals,
+        BuildLogSignals<BuildId> signals,
         FunctionsMetrics metrics,
         IOptions<FunctionsOptions> options,
         TimeProvider time,

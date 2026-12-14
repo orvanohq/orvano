@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
-using Orvano.Modules.Functions.Executor;
+using Orvano.Infrastructure.Executor;
 using Orvano.Wire.Sandbox;
 
 namespace Orvano.Modules.Functions.Commands;

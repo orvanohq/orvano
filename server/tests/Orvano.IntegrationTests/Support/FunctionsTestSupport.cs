@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Orvano.Modules.Functions.Executor;
+using Orvano.Infrastructure.Executor;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
 using Orvano.Wire.Sandbox;

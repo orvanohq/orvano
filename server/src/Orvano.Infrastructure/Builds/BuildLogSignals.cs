@@ -1,16 +1,18 @@
 using Orvano.Wire.Ids;
 
-namespace Orvano.Modules.Functions.Builds;
+namespace Orvano.Infrastructure.Builds;
 
 /// <summary>
-/// The in process wake up for log readers that wait (spec 0055, AC-8): one signal per build, its entry removed when its
+/// The in process wake up for log readers that wait (spec 0055, AC-8; site builds use it too, spec 0082): one signal per build, its entry removed when its
 /// last waiter leaves, and the count of waiting reads per project against <c>Functions:Builds:MaxLogWaitersPerProject</c>.
 /// A pulse comes after a batch commits; readers also check the database every second, since a job may run elsewhere.
 /// </summary>
-internal sealed class BuildLogSignals
+/// <typeparam name="TBuild">The build's ID type.</typeparam>
+public sealed class BuildLogSignals<TBuild>
+    where TBuild : notnull
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<BuildId, Entry> _builds = [];
+    private readonly Dictionary<TBuild, Entry> _builds = [];
     private readonly Dictionary<ProjectId, int> _waiters = [];
 
     /// <summary>Takes a waiting slot of the project, or answers false when all are taken.</summary>
@@ -48,7 +50,7 @@ internal sealed class BuildLogSignals
     }
 
     /// <summary>Starts watching a build: the task completes at its next pulse. Call <see cref="Unwatch"/> once done.</summary>
-    public Task Watch(BuildId buildId)
+    public Task Watch(TBuild buildId)
     {
         lock (_gate)
         {
@@ -63,7 +65,7 @@ internal sealed class BuildLogSignals
         }
     }
 
-    public void Unwatch(BuildId buildId)
+    public void Unwatch(TBuild buildId)
     {
         lock (_gate)
         {
@@ -75,7 +77,7 @@ internal sealed class BuildLogSignals
     }
 
     /// <summary>Wakes every reader of the build. Call after the batch's commit.</summary>
-    public void Pulse(BuildId buildId)
+    public void Pulse(TBuild buildId)
     {
         TaskCompletionSource? pulse = null;
         lock (_gate)
@@ -91,7 +93,7 @@ internal sealed class BuildLogSignals
     }
 
     /// <summary>How many builds have a reader now (tests).</summary>
-    internal int Watched
+    public int Watched
     {
         get
         {

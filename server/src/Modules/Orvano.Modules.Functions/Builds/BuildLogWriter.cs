@@ -1,5 +1,6 @@
 using Npgsql;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Builds;
 using Orvano.Modules.Functions.Persistence;
 using Orvano.Wire.Functions;
 using Orvano.Wire.Ids;
@@ -24,7 +25,7 @@ internal sealed class BuildLogWriter : IAsyncDisposable
 
     private readonly FunctionsDbContext _db;
     private readonly IProjectDirectory _projects;
-    private readonly BuildLogSignals _signals;
+    private readonly BuildLogSignals<BuildId> _signals;
     private readonly TimeProvider _time;
     private readonly long _maxLogBytes;
     private readonly ProjectId _projectId;
@@ -38,7 +39,7 @@ internal sealed class BuildLogWriter : IAsyncDisposable
     private DateTimeOffset _lastCheck;
     private int _ownPulses;
 
-    public BuildLogWriter(FunctionsDbContext db, IProjectDirectory projects, BuildLogSignals signals, TimeProvider time, long maxLogBytes,
+    public BuildLogWriter(FunctionsDbContext db, IProjectDirectory projects, BuildLogSignals<BuildId> signals, TimeProvider time, long maxLogBytes,
         ProjectId projectId, BuildId buildId)
     {
         _db = db;
@@ -60,7 +61,7 @@ internal sealed class BuildLogWriter : IAsyncDisposable
     public void Append(SandboxBuildLine line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        Add(new PendingLine(BuildLogText.Source(line.Stream), line.Line ?? ""));
+        Add(new PendingLine(BuildLogSources.Of(line.Stream), line.Line ?? ""));
     }
 
     /// <summary>Buffers one of Orvano's own <c>system</c> lines.</summary>

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Executor;
 using Orvano.Infrastructure.Secrets;
-using Orvano.Modules.Functions.Executor;
 using Orvano.Modules.Functions.Functions;
 using Orvano.Modules.Functions.Persistence;
 using Orvano.Modules.Functions.Secrets;
