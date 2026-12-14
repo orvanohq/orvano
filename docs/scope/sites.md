@@ -27,19 +27,19 @@ Server rendered Next.js apps, run in a container on the executor.
 **Done when:** a Next.js app builds in the sandbox and runs from its standalone output in a container on the executor, with the same limits and isolation as functions.
 - [ ] Design it (spec): `/architect next.js ssr sites`
 
-### 83. Custom domains & HTTPS · in-progress · Beta
+### 83. Custom domains & HTTPS · done · Beta
 Your own domain on a site or function, with certificates issued for you.
 **Done when:** a custom domain added to a site or function gets a certificate on demand, and only for domains registered in Orvano (checked through the `ask` endpoint); the wildcard preview domain gets its certificate through a DNS challenge; hosted sites cannot read or set console cookies.
 Spec [0083](../specs/0083-custom-domains-https/index.md) · code `server/src/Modules/Orvano.Modules.Sites/Domains/`
 - [x] Design it (spec): `/architect custom domains & https`
-- [ ] Build it: `/develop custom domains & https`
-  - [ ] Thread: `DomainId`, `sites.domains` and `domain_routes`, `DomainNames`, create and verify, `DomainRoutes`, the `domains` branch and `SiteServer.ServeAsync(context, label)` (AC-1 to AC-3, AC-5, AC-8, AC-9)
-  - [ ] Guard and operations: `DomainDns` on DnsClient with its allow list, list, get, update, delete, events and audit, the site delete detach (AC-4, AC-7, AC-12, AC-17)
-  - [ ] Checks: cooldown, `sites.domains.check`, recheck and grace, the transfer (AC-5, AC-6)
-  - [ ] Functions and the ask: `IFunctionDirectory`, the `function_domains` branch, `sites.detach_function`, the widened ask endpoint, isolation tests (AC-9 to AC-12, AC-16)
-  - [ ] Caddy and close out: the `orvano-caddy` image, Caddyfile, Compose, release and CI, smoke test, contract, SDKs, CLI, docs (AC-13 to AC-15, AC-18)
-- [ ] Verify it: `/check verify custom domains & https`
-- [ ] Test it: `/test custom domains & https`
+- [x] Build it: `/develop custom domains & https`
+  - [x] Thread: `DomainId`, `sites.domains` and `domain_routes`, `DomainNames`, create and verify, `DomainRoutes`, the `domains` branch and `SiteServer.ServeAsync(context, label)` (AC-1 to AC-3, AC-5, AC-8, AC-9)
+  - [x] Guard and operations: `DomainDns` on DnsClient with its allow list, list, get, update, delete, events and audit, the site delete detach (AC-4, AC-7, AC-12, AC-17)
+  - [x] Checks: cooldown, `sites.domains.check`, recheck and grace, the transfer (AC-5, AC-6)
+  - [x] Functions and the ask: `IFunctionDirectory`, the `function_domains` branch, `sites.detach_function`, the widened ask endpoint, isolation tests (AC-9 to AC-12, AC-16)
+  - [x] Caddy and close out: the `orvano-caddy` image, Caddyfile, Compose, release and CI, smoke test, contract, SDKs, CLI, docs (AC-13 to AC-15, AC-18)
+- [x] Verify it: `/check verify custom domains & https`
+- [x] Test it: `/test custom domains & https`
 
 ### 84. GitHub deploys & preview URLs · needs a decision
 Deploy on push, and give every branch and pull request its own address.
