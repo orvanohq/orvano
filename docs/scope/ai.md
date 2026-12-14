@@ -34,10 +34,19 @@ Spec [0035](../specs/0035-mcp-server-v0/index.md)
 
 ## M6 (Phase 2: Core services)
 
-### 70. Skills pack · needs a decision
+### 70. Skills pack · in-progress
 The 11 starter skills that teach an agent how to use Orvano correctly.
 **Done when:** the public `skills` repo holds the 11 starter skills, each stating when to use it, the exact SDK calls, common mistakes and a finishing checklist; `orvano skills install|update` copies them into the right place for each agent; the MCP tool `get_skill` serves the same content.
-- [ ] Design it (spec): `/architect skills pack`
+Spec [0078](../specs/0078-skills-pack/index.md)
+- [x] Design it (spec): `/architect skills pack`
+- [ ] Build it: `/develop skills pack`
+  - [ ] The thread: `skills/` with `orvano-quickstart`, the Wire reader, both embeds, the format and sample checks (AC-1 to AC-5, AC-7 to AC-9)
+  - [ ] The CLI: `orvano skills install|update`, detection, stamps, sync rules, the `AGENTS.md` block, the shared entry point (AC-6, AC-10 to AC-17)
+  - [ ] The server: `skill.list`, `skill.get` with `get_skill`, the resources, instructions and prompt, the generated CLI commands, contract and SDKs (AC-18 to AC-23)
+  - [ ] The other ten skills, the docs page and sample, the Dockerfile and CI paths (AC-1 to AC-6, AC-24)
+  - [ ] The mirror to `orvanohq/skills` as a release step, dry run safe (AC-25, AC-26)
+- [ ] Verify it: `/check verify skills pack`
+- [ ] Test it: `/test skills pack`
 
 ### 72. Skills eval harness · needs a decision
 Proof in CI that each skill still leads an agent to a working app.
