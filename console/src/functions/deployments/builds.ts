@@ -7,6 +7,7 @@ import { OrvanoApiError } from "orvano";
 import type { FunctionBuild, FunctionBuildLogLine } from "@orvano/management";
 
 import { longCalls, management } from "@/lib/api/transport";
+import { sleep } from "@/lib/sleep";
 
 import { functionKey, functionsKey, inProject } from "../functions";
 
@@ -181,17 +182,6 @@ const startState: BuildLogState = {
   error: null,
   notFound: false,
 };
-
-/** Waits `ms`, or less when the signal aborts. */
-export function sleep(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
-}
 
 /**
  * Follows a build's log (AC-6): from `after` 0, 500 lines a read, `wait` 0 while a page comes back full and 20 once
