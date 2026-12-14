@@ -208,6 +208,7 @@ if "$tm_sh" build 0.3.0-alpha.1 "$work/templates" >/dev/null; then
   expect_eq "mirror version" "0.3.0-alpha.1" "$(jq -r .version "$work/templates/manifest.json")"
   expect_eq "mirror templates" "agent dart flutter next" "$(jq -r '.templates | keys | join(" ")' "$work/templates/manifest.json")"
   [[ -f "$work/templates/README.md" ]] && ok || bad "the mirror has no README.md"
+  cmp -s "$root/cli/LICENSE" "$work/templates/LICENSE" && ok || bad "the mirror's LICENSE is not the CLI's MIT license"
   for left in AGENTS.md CLAUDE.md ci; do
     [[ -e "$work/templates/$left" ]] && bad "the mirror holds $left" || ok
   done
@@ -224,12 +225,15 @@ if "$tm_sh" build 0.3.0 "$root/templates-out" >/dev/null 2>&1; then bad "a mirro
 [[ -e "$root/templates-out" ]] && bad "the refused mirror left a folder" || ok
 if "$tm_sh" build 0.3.0 "$work/templates" >/dev/null 2>&1; then bad "a mirror into a full folder should fail"; else ok; fi
 if "$tm_sh" build 0.3 "$work/templates-bad" >/dev/null 2>&1; then bad "a mirror with a bad version should fail"; else ok; fi
-if GH_TOKEN= "$tm_sh" push 0.3.0-alpha.1 "$work/templates" >/dev/null 2>&1; then bad "a push without a token should fail"; else ok; fi
-# The push runs only in Publish, after the release, with TEMPLATES_MIRROR and the CLI channel rule.
-mirror_if="$(grep -A2 -- '- name: Mirror the templates' "$root/.github/workflows/release.yml" | grep 'if:')"
-for need in "cli_channels == 'true'" "vars.TEMPLATES_MIRROR == 'true'" "steps.release.outcome == 'success'"; do
-  grep -qF "$need" <<<"$mirror_if" && ok || bad "the mirror push does not need $need"
+if GH_TOKEN='' "$tm_sh" push 0.3.0-alpha.1 "$work/templates" >/dev/null 2>&1; then bad "a push without a token should fail"; else ok; fi
+# The push runs only in Publish, after the release, on the CLI channel rule and with the tap's App token.
+mirror_step="$(grep -A4 -- '- name: Mirror the templates' "$root/.github/workflows/release.yml")"
+for need in "cli_channels == 'true'" "steps.release.outcome == 'success'" 'GH_TOKEN: ${{ steps.app.outputs.token }}'; do
+  grep -qF "$need" <<<"$mirror_step" && ok || bad "the mirror push does not have $need"
 done
+grep -qx '          repositories: homebrew-tap,scoop-bucket,templates' "$root/.github/workflows/release.yml" && ok ||
+  bad "the release App token does not cover the templates repo"
+expect_eq "one release App token" "1" "$(grep -c 'create-github-app-token@' "$root/.github/workflows/release.yml")"
 
 # --- CLI distribution (spec 0077) ---
 cv=0.3.0-alpha.7
@@ -666,6 +670,50 @@ rm "$state/repos/orvano-bot__winget-pkgs.json"
 refuse "preflight without the fork" "WINGET_TOKEN cannot read orvano-bot/winget-pkgs" run_preflight
 refuse "push bad mode" "usage" push nothing
 
+# The templates mirror push (spec 0079, AC-25), against the same fake gh.
+tm_run() { # mode, extra env...
+  local mode="$1"
+  shift
+  env PATH="$fakebin:$PATH" FAKE_GH_STATE="$state" GITHUB_STEP_SUMMARY="$work/summary" GH_TOKEN=ghs_app_token_value "$@" \
+    "$tm_sh" "$mode" 0.3.0-alpha.1 "$work/templates" 2>&1
+}
+reset_gh
+out="$(tm_run preflight)" && bad "templates preflight passed with no repo" || ok
+[[ "$out" == *"steps 9 and 10"* ]] && ok || bad "templates preflight message: $out"
+echo '{}' >"$state/repos/orvanohq__templates.json"
+out="$(tm_run preflight)" && ok || bad "templates preflight: $out"
+: >"$state/log"
+out="$(tm_run push)" && ok || bad "templates push: $out"
+tm_files="$(cd "$work/templates" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)"
+expect_eq "templates push calls" "GET repos/orvanohq/templates
+GET repos/orvanohq/templates/git/ref/tags/v0.3.0-alpha.1
+GET repos/orvanohq/templates/git/ref/heads/main
+GET repos/orvanohq/templates/git/commits/1111111111111111111111111111111111111111
+$(sed 's/.*/POST repos\/orvanohq\/templates\/git\/blobs/' <<<"$tm_files")
+POST repos/orvanohq/templates/git/trees
+POST repos/orvanohq/templates/git/commits
+PATCH repos/orvanohq/templates/git/refs/heads/main
+POST repos/orvanohq/templates/git/refs" "$(calls)"
+tree_body="$(jq -r 'select(.path == "repos/orvanohq/templates/git/trees") | .body' "$state/log")"
+expect_eq "templates tree holds exactly the mirror" "$tm_files" "$(jq -r '.tree[].path' <<<"$tree_body" | LC_ALL=C sort)"
+expect_eq "templates tree has no base tree" "null" "$(jq -r '.base_tree' <<<"$tree_body")"
+grep -qx 'LICENSE' <<<"$tm_files" && ok || bad "the templates push would drop the repo's LICENSE"
+expect_eq "templates commit" "Templates of orvano 0.3.0-alpha.1 1111111111111111111111111111111111111111" \
+  "$(jq -r 'select(.path == "repos/orvanohq/templates/git/commits") | .body | fromjson | "\(.message) \(.parents[0])"' "$state/log")"
+expect_eq "templates main moves without force" "false" \
+  "$(jq -r 'select(.method == "PATCH") | .body | fromjson | .force' "$state/log")"
+expect_eq "templates tag" "refs/tags/v0.3.0-alpha.1 4444444444444444444444444444444444444444" \
+  "$(jq -r 'select(.method == "POST" and .path == "repos/orvanohq/templates/git/refs") | .body | fromjson | "\(.ref) \(.sha)"' "$state/log")"
+# A rerun after the tag exists writes nothing.
+echo '{}' >"$state/repos/orvanohq__templates__git__ref__tags__v0.3.0-alpha.1.json"
+: >"$state/log"
+out="$(tm_run push)" && ok || bad "templates rerun: $out"
+[[ "$out" == *"already has v0.3.0-alpha.1, skipped"* ]] && ok || bad "templates rerun message: $out"
+[[ "$(calls)" != *POST* && "$(calls)" != *PATCH* ]] && ok || bad "templates rerun wrote"
+out="$(env PATH="$fakebin:$PATH" FAKE_GH_STATE="$state" GH_TOKEN=ghs_app_token_value "$tm_sh" push 0.3.0-alpha.2 "$work/templates" 2>&1)" &&
+  bad "a templates push of another version than the tree passed" || ok
+[[ "$out" == *"is not version 0.3.0-alpha.2"* ]] && ok || bad "templates version message: $out"
+
 # Credentials (spec 0077, AC-14): no token reaches a request path or body, the script's output or the step summary,
 # in any mode, on success or on failure.
 reset_gh
@@ -674,7 +722,9 @@ echo '{}' >"$state/repos/orvanohq__homebrew-tap.json"
 echo '{}' >"$state/repos/orvanohq__scoop-bucket.json"
 echo "$good_fork" >"$state/repos/orvano-bot__winget-pkgs.json"
 echo '{"default_branch":"master"}' >"$state/repos/microsoft__winget-pkgs.json"
-outputs="$(run_preflight; push tap; push bucket; push winget GH_TOKEN=ghp_winget_token)" && ok || bad "credential run: $outputs"
+echo '{}' >"$state/repos/orvanohq__templates.json"
+outputs="$(run_preflight; push tap; push bucket; push winget GH_TOKEN=ghp_winget_token; tm_run preflight; tm_run push)" && ok ||
+  bad "credential run: $outputs"
 echo "PUT repos/orvanohq/homebrew-tap/contents/Formula/orvano.rb" >"$state/fail"
 outputs+="$(push tap GH_TOKEN=ghs_app_token_value; run_preflight WINGET_FORK_OWNER=x)"
 rm "$state/fail"
