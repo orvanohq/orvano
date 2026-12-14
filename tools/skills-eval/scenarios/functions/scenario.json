@@ -1,0 +1,9 @@
+{
+  "$comment": "The functions skill: a node22 function's code, its invoke rule through orvano.json and a project secret. The eval server has no executor, so nothing deploys; the check runs the handler itself. Invoke rules take a person's login, so the CLI is signed in as one.",
+  "skill": "orvano-functions",
+  "seed": "none",
+  "agent_login": true,
+  "caps": { "turns": 50, "minutes": 15, "usd": 0.6 },
+  "build": ["cd functions/greet && npm install"],
+  "client_paths": ["functions/**"]
+}

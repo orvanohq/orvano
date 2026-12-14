@@ -1,0 +1,9 @@
+{
+  "$comment": "The deploy site skill: build a Vite site, deploy it to production with a public variable read at runtime. Sites take a member's CLI login, so the attempt's CLI is signed in as a person's would be.",
+  "skill": "orvano-deploy-site",
+  "seed": "vite-bare",
+  "agent_login": true,
+  "caps": { "turns": 50, "minutes": 15, "usd": 0.6 },
+  "build": ["pnpm install", "pnpm build"],
+  "client_paths": ["dist/**", "src/**"]
+}

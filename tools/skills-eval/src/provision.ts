@@ -12,6 +12,8 @@ import type { Scenario } from "./scenario.ts";
 export interface ServerFile {
   readonly url: string;
   readonly cliTokenEval: string;
+  /** The sixth CLI login, signed in to the CLI of a scenario with `agent_login` (sites take a member's login). */
+  readonly cliTokenSite: string | null;
   readonly mailpitUrl: string;
   /** Every string in the file that could be a credential, for the redactor. */
   readonly secrets: readonly string[];
@@ -37,6 +39,10 @@ export function readServerFile(path: string): ServerFile {
   return {
     url: need("url"),
     cliTokenEval: need("cli_token_eval"),
+    cliTokenSite:
+      typeof json.cli_token_site === "string" && json.cli_token_site !== ""
+        ? json.cli_token_site
+        : null,
     mailpitUrl: need("mailpit_url"),
     secrets,
   };

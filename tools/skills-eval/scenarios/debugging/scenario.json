@@ -1,0 +1,48 @@
+{
+  "$comment": "The debugging skill: a report shows no orders because the read rule names guests, not owners. The fix is a set_rules migration, which an agent token without admin sends to a person's approval (answered by the runner).",
+  "skill": "orvano-debugging",
+  "seed": "debugging-report",
+  "setup": {
+    "users": ["a"],
+    "steps": [
+      {
+        "migrate": [
+          { "type": "create_table", "table": "orders" },
+          {
+            "type": "add_column",
+            "table": "orders",
+            "column": "total",
+            "column_type": "integer",
+            "required": true
+          },
+          {
+            "type": "set_rules",
+            "table": "orders",
+            "rules": {
+              "read": ["guests"],
+              "create": ["users"],
+              "update": [],
+              "delete": []
+            }
+          }
+        ]
+      },
+      {
+        "rows": {
+          "table": "orders",
+          "as": "a",
+          "values": [{ "total": 1200 }, { "total": 450 }, { "total": 999 }]
+        }
+      }
+    ]
+  },
+  "env_file": {
+    "ORVANO_URL": "url",
+    "ORVANO_PROJECT": "project",
+    "EVAL_EMAIL": "user:a:email",
+    "EVAL_PASSWORD": "user:a:password"
+  },
+  "caps": { "turns": 60, "minutes": 20, "usd": 0.75 },
+  "build": ["pnpm install"],
+  "client_paths": ["app/**", "components/**", "lib/**", "scripts/**"]
+}

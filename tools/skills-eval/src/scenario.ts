@@ -34,6 +34,8 @@ export interface Scenario {
   readonly seed: string | null;
   readonly setup: Setup;
   readonly agentAdmin: boolean;
+  /** The attempt's CLI is signed in with a member's login, as a person's would be; ORVANO_TOKEN is then unset. */
+  readonly agentLogin: boolean;
   readonly env: Readonly<Record<string, string>>;
   /** `.env.local` lines: name to reference (url, project, server_key, eval_id, user:<name>:email|password). */
   readonly envFile: Readonly<Record<string, string>>;
@@ -260,7 +262,19 @@ function readSetup(r: Reader, value: Json, users: string[]): Setup {
   return { users, steps };
 }
 
-function readEnv(r: Reader, value: Json, path: string): Record<string, string> {
+// env_file may name these reserved variables only with the reference that gives the runner's own value, so a
+// script that reads .env.local finds them too.
+const envFilePinned: Readonly<Record<string, string>> = {
+  ORVANO_URL: "url",
+  ORVANO_PROJECT: "project",
+};
+
+function readEnv(
+  r: Reader,
+  value: Json,
+  path: string,
+  pinned: Readonly<Record<string, string>> = {},
+): Record<string, string> {
   const out: Record<string, string> = {};
   if (value === undefined) {
     return out;
@@ -274,8 +288,13 @@ function readEnv(r: Reader, value: Json, path: string): Record<string, string> {
   for (const [key, v] of Object.entries(e ?? {})) {
     if (!envNamePattern.test(key)) {
       r.fail(`${path}.${key}`, `the name must match ${envNamePattern.source}`);
-    } else if (reservedEnv.has(key)) {
-      r.fail(`${path}.${key}`, "is set by the runner");
+    } else if (reservedEnv.has(key) && pinned[key] !== v) {
+      r.fail(
+        `${path}.${key}`,
+        pinned[key] === undefined
+          ? "is set by the runner"
+          : `is set by the runner; in env_file it may only be "${pinned[key]}"`,
+      );
     } else {
       const text = r.string(v, `${path}.${key}`);
       if (text !== undefined) {
@@ -316,6 +335,7 @@ export function readScenario(
         "seed",
         "setup",
         "agent_admin",
+        "agent_login",
         "env",
         "env_file",
         "caps",
@@ -353,8 +373,16 @@ export function readScenario(
       agentAdmin = o.agent_admin;
     }
   }
+  let agentLogin = false;
+  if (o.agent_login !== undefined) {
+    if (typeof o.agent_login !== "boolean") {
+      r.fail("$.agent_login", "must be a boolean");
+    } else {
+      agentLogin = o.agent_login;
+    }
+  }
   const env = readEnv(r, o.env, "$.env");
-  const envFile = readEnv(r, o.env_file, "$.env_file");
+  const envFile = readEnv(r, o.env_file, "$.env_file", envFilePinned);
   for (const [key, ref] of Object.entries(envFile)) {
     if (!envRefPattern.test(ref)) {
       r.fail(
@@ -432,6 +460,7 @@ export function readScenario(
     seed,
     setup,
     agentAdmin,
+    agentLogin,
     env,
     envFile,
     caps,

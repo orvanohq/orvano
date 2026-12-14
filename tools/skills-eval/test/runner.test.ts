@@ -42,6 +42,7 @@ test("the agent environment is an allow list: no GitHub, Actions, runner or clou
     url: "http://127.0.0.1:1",
     project: "prj_1",
     token: "ora_1",
+    configDir: "/a/config",
     evalId: "abcdef",
     apiKey: "sk-ant-key",
     extra: { ORVANO_SERVER_KEY: "ork_1" },
@@ -59,6 +60,25 @@ test("the agent environment is an allow list: no GitHub, Actions, runner or clou
   assert.equal(env.ORVANO_TOKEN, "ora_1");
   assert.equal(env.ORVANO_SERVER_KEY, "ork_1");
   assert.equal(withoutApiKey(env).ANTHROPIC_API_KEY, undefined);
+  assert.equal(env.ORVANO_CONFIG_DIR, "/a/config");
+  const signedIn = agentEnv({
+    base: {},
+    binDir: "/a/bin",
+    home: "/a/home",
+    tmp: "/a/tmp",
+    url: "u",
+    project: "p",
+    token: null,
+    configDir: "/a/config",
+    evalId: "e",
+    apiKey: null,
+    extra: {},
+  });
+  assert.equal(
+    signedIn.ORVANO_TOKEN,
+    undefined,
+    "a signed in CLI gets no ORVANO_TOKEN, which would win over the login",
+  );
 });
 
 test("the agent command line carries the caps, the model and no --bare (AC-5)", () => {

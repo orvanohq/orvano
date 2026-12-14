@@ -142,3 +142,12 @@ export function data(answer: Answer): Record<string, unknown>[] {
 export function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
+
+/** A member of a JSON object held in `body`, or undefined when the text is not a JSON object. */
+export function jsonField(body: string, name: string): unknown {
+  try {
+    return obj(JSON.parse(body) as unknown)[name];
+  } catch {
+    return undefined;
+  }
+}

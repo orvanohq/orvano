@@ -298,7 +298,8 @@ async function runAttempt(
     tmp: dirs.tmp,
     url: shared.server.url,
     project: provisioned.project,
-    token: provisioned.agentToken,
+    token: scenario.agentLogin ? null : provisioned.agentToken,
+    configDir: dirs.config,
     evalId: provisioned.evalId,
     apiKey: options.agent === "claude" ? shared.apiKey : null,
     extra: { ...scenario.env, ...envFile },
@@ -307,8 +308,32 @@ async function runAttempt(
   // The app under test never gets the agent's token: a build or a running app that used it would prove nothing.
   const appEnv = { ...quietEnv };
   delete appEnv.ORVANO_TOKEN;
+  // Nor the attempt's CLI login: an empty config folder of its own.
+  appEnv.ORVANO_CONFIG_DIR = join(dirs.root, "app-config");
 
+  // Approvals are answered from the start, so a golden solution's apply.sh waits on one as an agent would.
+  const watcher = new ApprovalWatcher(provisioned.manage);
+  watcher.start();
   try {
+    if (scenario.agentLogin) {
+      // Sites take a member's CLI login (spec 0076), so the CLI is signed in as a person's would be, inside the
+      // attempt's own config folder. The token goes in on standard input, never on a command line.
+      const token = shared.server.cliTokenSite;
+      if (token === null) {
+        throw new Error(
+          "the server file has no cli_token_site; start tools/Orvano.SdkTestServer from this checkout",
+        );
+      }
+      const login = await run(
+        options.cli,
+        ["login", "--token", "-", "--url", shared.server.url, "--no-input"],
+        { cwd: dirs.work, env: quietEnv, input: token, timeoutMs: 60_000 },
+      );
+      setupLog += `orvano login --token - (exit ${login.code})\n`;
+      if (login.code !== 0) {
+        throw new Error(`orvano login exited ${login.code}: ${login.out}`);
+      }
+    }
     setupLog += await prepareWork({
       scenario,
       dirs,
@@ -321,6 +346,7 @@ async function runAttempt(
       envFile,
     });
   } catch (error) {
+    await watcher.stop();
     writeRedacted(
       join(files, "setup.log"),
       `${setupLog}\n${String((error as Error).stack ?? error)}`,
@@ -337,8 +363,6 @@ async function runAttempt(
     );
   }
 
-  const watcher = new ApprovalWatcher(provisioned.manage);
-  watcher.start();
   let outcome: AgentOutcome | null = null;
   try {
     if (options.agent === "claude") {

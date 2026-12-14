@@ -10,7 +10,10 @@ export interface AgentEnvInput {
   readonly tmp: string;
   readonly url: string;
   readonly project: string;
-  readonly token: string;
+  /** The agent token for ORVANO_TOKEN, or null when the CLI is signed in instead (`agent_login`). */
+  readonly token: string | null;
+  /** The CLI's config folder inside the attempt. */
+  readonly configDir: string;
   readonly evalId: string;
   /** The model key, or null (local sign in mode, or a build or check). */
   readonly apiKey: string | null;
@@ -53,7 +56,10 @@ export function agentEnv(input: AgentEnvInput): Record<string, string> {
   }
   env.ORVANO_URL = input.url;
   env.ORVANO_PROJECT = input.project;
-  env.ORVANO_TOKEN = input.token;
+  if (input.token !== null) {
+    env.ORVANO_TOKEN = input.token;
+  }
+  env.ORVANO_CONFIG_DIR = input.configDir;
   env.ORVANO_EVAL_ID = input.evalId;
   if (input.apiKey !== null) {
     env.ANTHROPIC_API_KEY = input.apiKey;

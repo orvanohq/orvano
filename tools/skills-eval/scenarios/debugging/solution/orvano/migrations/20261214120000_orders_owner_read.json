@@ -1,0 +1,14 @@
+{
+  "operations": [
+    {
+      "type": "set_rules",
+      "table": "orders",
+      "rules": {
+        "read": ["owner"],
+        "create": ["users"],
+        "update": [],
+        "delete": []
+      }
+    }
+  ]
+}

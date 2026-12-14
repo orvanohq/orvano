@@ -122,6 +122,15 @@ test("reserved environment names and bad references are refused", () => {
     /\$\.env_file\.A: names user z, who is not in setup\.users/,
   );
   assert.match(message, /\$\.env_file\.B: must be a reference/);
+  const pinned = problems({
+    ...valid,
+    env_file: { ORVANO_URL: "url", ORVANO_PROJECT: "url" },
+  });
+  assert.doesNotMatch(pinned, /env_file\.ORVANO_URL/);
+  assert.match(
+    pinned,
+    /\$\.env_file\.ORVANO_PROJECT: is set by the runner; in env_file it may only be "project"/,
+  );
 });
 
 test("rows may be inserted only as the server or a setup user", () => {
