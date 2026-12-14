@@ -11,14 +11,11 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
-import {
-  decisionLabels,
-  exactTime,
-  relativeTime,
-  useApprovalsQuery,
-} from "./approvals";
+import { decisionLabels, useApprovalsQuery } from "./approvals";
+import { When } from "@/components/when";
 
 /**
  * "Recent decisions" (spec 0061, AC-18): the `decided` list as a table of Change, Agent, Decision (a dot and the word),
@@ -35,12 +32,9 @@ export function RecentDecisions({ project }: { project: string }) {
         Recent decisions
       </h2>
       {decided.isPending ? (
-        <MembersLoading label="Loading recent decisions" />
+        <TableSkeleton label="Loading recent decisions" />
       ) : decided.isError ? (
-        <LoadFailed
-          error={decided.error}
-          retry={() => void decided.refetch()}
-        />
+        <LoadError error={decided.error} retry={() => void decided.refetch()} />
       ) : rows.length === 0 ? (
         <p className="rounded-md border border-border bg-surface p-4 text-body text-ink-muted">
           No decisions yet. Approved, rejected, voided and expired requests show
@@ -90,9 +84,7 @@ export function RecentDecisions({ project }: { project: string }) {
                           : "Orvano"}
                       </TableCell>
                       <TableCell className="text-ink-muted">
-                        <time dateTime={at} title={exactTime(at)}>
-                          {relativeTime(at)}
-                        </time>
+                        <When value={at} />
                       </TableCell>
                     </TableRow>
                   );

@@ -13,19 +13,10 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 
-import { ActorLabel } from "./actor-label";
-import { formatTimeParts, formatUtc, shortId } from "./audit-events";
+import { When } from "@/components/when";
 
-/** The time with a break allowed only between the date and the clock. */
-function TimeParts({ iso }: { iso: string }) {
-  const [date, clock] = formatTimeParts(iso);
-  return (
-    <>
-      <span className="whitespace-nowrap">{date}</span>{" "}
-      <span className="whitespace-nowrap">{clock}</span>
-    </>
-  );
-}
+import { ActorLabel } from "./actor-label";
+import { shortId } from "./audit-events";
 
 /**
  * Text that may wrap after each dot or underscore on a narrow screen (`account.` / `sign_in_` / `failed`); the text
@@ -127,12 +118,7 @@ export function AuditTable({
                 className="cursor-pointer data-[state=selected]:bg-brand-subtle"
               >
                 <TableCell className="px-2 whitespace-normal text-ink-muted tabular-nums sm:px-3 sm:whitespace-nowrap">
-                  <time
-                    dateTime={event.occurred_at}
-                    title={formatUtc(event.occurred_at)}
-                  >
-                    <TimeParts iso={event.occurred_at} />
-                  </time>
+                  <When value={event.occurred_at} />
                 </TableCell>
                 <TableCell className="max-w-32 px-2 whitespace-normal sm:max-w-64 sm:px-3 sm:whitespace-nowrap">
                   <ActorLabel actor={event.actor} />
@@ -188,7 +174,7 @@ export function AuditTable({
             onClick={onLoadMore}
             disabled={loadingMore}
           >
-            {loadingMore ? "Loading…" : "Load more"}
+            {loadingMore ? "Loading more…" : "Load more"}
           </Button>
         )}
       </div>

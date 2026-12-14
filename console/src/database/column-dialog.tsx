@@ -291,7 +291,7 @@ function ColumnDialogBody({
 
   return (
     <DialogContent
-      className="max-w-2xl"
+      size="lg"
       onCloseAutoFocus={(event) =>
         returnFocus(event, handedOver.current, opener)
       }

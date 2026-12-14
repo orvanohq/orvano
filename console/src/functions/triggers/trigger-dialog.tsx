@@ -152,7 +152,7 @@ export function TriggerDialog({
       open={open}
       onOpenChange={(next) => !next && !isSubmitting && close()}
     >
-      <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{editing ? "Edit trigger" : "Add trigger"}</DialogTitle>
           <DialogDescription>

@@ -16,7 +16,8 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -32,6 +33,7 @@ import {
   useSignInMethodsQuery,
   type MethodValues,
 } from "./sign-in-methods";
+import { Page } from "@/components/page";
 
 const item = serviceNav.auth;
 
@@ -46,7 +48,7 @@ export function SignInMethodsPage() {
   const providers = useOAuthProvidersQuery(project);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <PageHeader title={item.title} description={item.description} />
       <AuthTabs project={project} />
       {!canEdit && (
@@ -56,9 +58,9 @@ export function SignInMethodsPage() {
       )}
       <MethodsSection project={project} canEdit={canEdit} />
       {providers.isPending ? (
-        <MembersLoading label="Loading Google and Apple settings" />
+        <TableSkeleton label="Loading Google and Apple settings" />
       ) : providers.isError ? (
-        <LoadFailed
+        <LoadError
           error={providers.error}
           retry={() => void providers.refetch()}
         />
@@ -74,7 +76,7 @@ export function SignInMethodsPage() {
           ))}
         </div>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -94,9 +96,9 @@ function MethodsSection({
       description="Which email methods your app's users may sign in with, and whether new users may sign up. Turning a method off ends no session."
     >
       {query.isPending ? (
-        <MembersLoading label="Loading sign in methods" />
+        <TableSkeleton label="Loading sign in methods" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : (
         <MethodsForm project={project} methods={query.data} canEdit={canEdit} />
       )}

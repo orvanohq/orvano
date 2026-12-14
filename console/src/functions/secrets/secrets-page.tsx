@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { OrvanoApiError } from "orvano";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -16,15 +16,16 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { useGuardedProjectId } from "@/shell/project-guard";
-import { formatDate } from "@/storage/landing";
 
 import { ReadOnlyNote } from "../function-page";
 import { loaded } from "../functions";
 import { ProblemAlert } from "../problem-alert";
 import { SecretDialog } from "./secret-dialog";
 import { deleteSecret, secretsKey, useSecretsQuery } from "./secrets";
+import { When } from "@/components/when";
 
 /**
  * The Secrets page (spec 0068, AC-15): the project's secret names with their dates, Add secret, Change value and
@@ -104,12 +105,9 @@ export function SecretsPage() {
       </p>
       <ProblemAlert error={error} />
       {secrets.isPending ? (
-        <MembersLoading label="Loading the secrets" />
+        <TableSkeleton label="Loading the secrets" />
       ) : secrets.isError ? (
-        <LoadFailed
-          error={secrets.error}
-          retry={() => void secrets.refetch()}
-        />
+        <LoadError error={secrets.error} retry={() => void secrets.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState icon={KeyRound} title="No secrets yet">
           Keep API keys and passwords out of your code: add them here and read
@@ -138,10 +136,10 @@ export function SecretsPage() {
                       {secret.name}
                     </TableCell>
                     <TableCell className="text-ink">
-                      {formatDate(secret.created_at)}
+                      <When value={secret.created_at} />
                     </TableCell>
                     <TableCell className="text-ink">
-                      {formatDate(secret.updated_at)}
+                      <When value={secret.updated_at} />
                     </TableCell>
                     {canChange && (
                       <TableCell>
@@ -182,7 +180,7 @@ export function SecretsPage() {
               disabled={secrets.isFetchingNextPage}
               onClick={() => void secrets.fetchNextPage()}
             >
-              {secrets.isFetchingNextPage ? "Loading…" : "Load more"}
+              {secrets.isFetchingNextPage ? "Loading more…" : "Load more"}
             </Button>
           )}
         </>

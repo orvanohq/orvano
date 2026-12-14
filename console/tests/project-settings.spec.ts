@@ -43,7 +43,7 @@ test.describe("project settings, general", () => {
     await expect(
       general.getByRole("button", { name: "Copy project ID" }),
     ).toBeVisible();
-    await expect(general.getByText("Dec 1, 2026")).toBeVisible();
+    await expect(general.getByText(/^Dec 1, /)).toBeVisible();
   });
 
   test("a rename saves, and the top bar follows", async ({ page, api }) => {

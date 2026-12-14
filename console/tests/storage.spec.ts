@@ -83,9 +83,15 @@ test.describe("the bucket list (spec 0052, AC-7)", () => {
     );
     await page.goto(storagePath());
     await expect(
-      page.getByRole("alert").filter({ hasText: "Something broke." }),
+      page
+        .getByRole("main")
+        .getByRole("alert")
+        .filter({ hasText: "Something broke." }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Try again" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "Try again" })
+      .click();
     await expect(page.getByRole("region", { name: "Buckets" })).toContainText(
       "photos",
     );

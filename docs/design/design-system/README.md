@@ -49,6 +49,10 @@ Do not invent new hues. If a chart needs a series palette, use `brand` first, th
 - **Tables:** 36px rows, `caption` headers on `surface-subtle`, `border` row dividers, sticky header, right-aligned numbers, mono IDs. Row click opens a side sheet (480px), not a new page.
 - **Forms:** labels above fields, 36px controls, `space-4` between fields, help text in `small` `ink-muted`. Destructive confirmations ask the user to type the resource name.
 - **Empty states:** `display`-free; an `h2`, one sentence, one primary action, and a code snippet or "Ask your AI agent" MCP prompt when relevant.
+- **Tabs between pages (spec 0074):** one strip of links, the current one with `aria-current` and a 2px `brand` underline; it scrolls sideways and keeps the current tab in view, and below 640px a More menu lists the tabs out of view. A few modes of one view (Logs' Search and Live) are a toggle group whose chosen button sits on `surface`, never the `brand` fill.
+- **Times (spec 0074):** under a day, relative words ("3 minutes ago", "just now"); otherwise a short date with a 24 hour time ("Dec 1, 14:02"), with the year only when it is not this one. The exact ISO time is in a tooltip, and digits are tabular. Log lines keep an absolute clock to the millisecond.
+- **Loading and errors (spec 0074):** "Loading {thing}…" for a part, 36px skeleton rows (after 300ms, no shimmer with reduced motion) for a table; a failure shows the problem, its hint and Try again.
+- **Dialogs (spec 0074):** 400, 448 (the default), 640 or 768px wide.
 
 ## Components
 

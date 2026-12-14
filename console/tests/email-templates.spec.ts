@@ -191,7 +191,7 @@ test.describe("email page, Templates (spec 0056, AC-20)", () => {
     await expect(row).toContainText("Order {{order_id}} shipped");
     await expect(row).toContainText("carrier");
     await expect(row).toContainText("order_id");
-    await expect(row).toContainText("Dec 10, 2026");
+    await expect(row).toContainText("22 hours ago");
     await expect(
       table.getByRole("row", { name: /weekly_digest/ }),
     ).toContainText("Topic sends only");
@@ -617,7 +617,7 @@ test.describe("email page, Send with templates and a schedule (spec 0056, AC-20)
     const sends = region(page, "Recent sends");
     const row = sends.getByRole("row", { name: /This week at/ });
     await expect(row).toContainText("Scheduled");
-    await expect(row).toContainText("Dec 12, 9:00 AM");
+    await expect(row).toContainText("in 22 hours");
     await expect(row).toContainText("Template weekly_digest");
 
     const cancel = row.getByRole("button", {
@@ -625,7 +625,7 @@ test.describe("email page, Send with templates and a schedule (spec 0056, AC-20)
     });
     await cancel.click();
     const confirm = page.getByRole("dialog", { name: "Cancel this send?" });
-    await expect(confirm).toContainText("does not go out on Dec 12, 9:00 AM");
+    await expect(confirm).toContainText("does not go out on Dec 12, 09:00");
     await confirm.getByRole("button", { name: "Keep it" }).click();
     await expect(cancel).toBeFocused();
     expect(

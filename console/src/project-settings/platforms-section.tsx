@@ -21,8 +21,8 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { formatDate } from "@/members/members";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
 import { PlatformDialog } from "./platform-dialog";
 import {
@@ -33,6 +33,7 @@ import {
   usePlatformsQuery,
 } from "./platforms";
 import { SettingsSection } from "./settings-section";
+import { When } from "@/components/when";
 
 /**
  * Platforms (spec 0012, AC-17): the project's registered apps, oldest first, with add, edit and remove for a
@@ -80,9 +81,9 @@ export function PlatformsSection({ project }: { project: string }) {
     >
       <ActionAlert problem={problem} />
       {platforms.isPending ? (
-        <MembersLoading label="Loading platforms" />
+        <TableSkeleton label="Loading platforms" />
       ) : platforms.isError ? (
-        <LoadFailed
+        <LoadError
           error={platforms.error}
           retry={() => void platforms.refetch()}
         />
@@ -129,7 +130,7 @@ export function PlatformsSection({ project }: { project: string }) {
                       </span>
                     </TableCell>
                     <TableCell className="text-ink-muted">
-                      {formatDate(platform.created_at)}
+                      <When value={platform.created_at} />
                     </TableCell>
                     {canChange && (
                       <TableCell>

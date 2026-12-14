@@ -2,15 +2,16 @@ import { FolderPlus, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { LoadFailed } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
 import { projectsItem } from "@/shell/nav";
 
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectCard, ProjectCardsLoading } from "./project-card";
 import { useProjectsQuery } from "./projects";
+import { Page } from "@/components/page";
 
 const lead = "Dev and production are separate projects.";
 
@@ -37,7 +38,7 @@ export function ProjectsPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <PageHeader
         title={projectsItem.title}
         description={description}
@@ -46,7 +47,7 @@ export function ProjectsPage() {
       {projects.isPending ? (
         <ProjectCardsLoading />
       ) : projects.isError ? (
-        <LoadFailed
+        <LoadError
           error={projects.error}
           retry={() => void projects.refetch()}
         />
@@ -86,6 +87,6 @@ export function ProjectsPage() {
       {canCreate && (
         <NewProjectDialog open={creating} onOpenChange={setCreating} />
       )}
-    </div>
+    </Page>
   );
 }

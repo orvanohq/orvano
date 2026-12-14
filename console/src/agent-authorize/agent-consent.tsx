@@ -43,7 +43,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatAgo } from "@/members/members";
 import {
   AgentScopeFieldset,
   DryRunField,
@@ -60,6 +59,8 @@ import {
   initialScopes,
   useAgentAuthorization,
 } from "./consent";
+import { When } from "@/components/when";
+import { formatDate, whenText } from "@/lib/time";
 
 const schema = z.object({
   project: z.string().min(1, "Choose a project."),
@@ -259,7 +260,7 @@ function ClientDetails({ request }: { request: AgentAuthorizationRequest }) {
             </p>
             <p className="text-small text-ink-muted">
               Orvano cannot verify this name. The app registered{" "}
-              {inSentence(formatAgo(request.client_created_at))}.
+              {registeredText(request.client_created_at)}.
             </p>
           </>
         )}
@@ -288,7 +289,9 @@ function ClientDetails({ request }: { request: AgentAuthorizationRequest }) {
           {request.approver_ip ?? "Unknown"}
         </dd>
         <dt className="text-ink-muted">Started</dt>
-        <dd className="text-ink">{formatAgo(request.created_at)}</dd>
+        <dd className="text-ink">
+          <When value={request.created_at} fallback="Never" />
+        </dd>
       </dl>
     </div>
   );
@@ -524,6 +527,11 @@ function DenyOnly({
 }
 
 /** "Just now" starts a sentence; inside one it reads "just now". */
-function inSentence(text: string) {
-  return text.charAt(0).toLowerCase() + text.slice(1);
+/** When the app registered, inside a sentence: "just now", "3 hours ago" or "on Dec 1, 10:00". */
+function registeredText(at: string | null): string {
+  if (!at) {
+    return "never";
+  }
+  const text = whenText(at);
+  return text === formatDate(at) ? `on ${text}` : text;
 }

@@ -18,6 +18,7 @@ import {
   useExplain,
   useLogSearch,
 } from "./search";
+import { Loading } from "@/components/states/loading";
 
 /** The browser clock in whole seconds: a search's anchor (spec 0071, AC-4). */
 function now(): number {
@@ -179,9 +180,7 @@ export function SearchView({
         />
       )}
       {search.isPending ? (
-        <p aria-busy="true" className="text-body text-ink-muted">
-          Loading entries…
-        </p>
+        <Loading thing="entries" />
       ) : entries.length === 0 && !search.isError ? (
         <p className="rounded-md border border-border p-4 text-body text-ink-muted">
           No entry matches in {rangeText}. Entries reach the stream about a

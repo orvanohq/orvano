@@ -3,7 +3,7 @@ import { Link } from "@/router/navigation";
 
 import type { LogEntry } from "@orvano/management";
 
-import { formatTime, formatUtc } from "@/audit-log/audit-events";
+import { formatLogTime, formatUtc } from "@/lib/time";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { functionHref } from "@/functions/routes";
@@ -74,7 +74,7 @@ export function EntryRow({
   context: EntryContext;
 }) {
   const call = callText(entry);
-  const time = formatTime(entry.at);
+  const time = formatLogTime(entry.at);
   return (
     <li className="flex flex-col gap-1 p-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-muted">

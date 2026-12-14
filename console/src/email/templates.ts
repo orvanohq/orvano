@@ -221,14 +221,3 @@ export function templatePatchOf(
   }
   return body;
 }
-
-const dayFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
-/** A day in the browser's zone: "Dec 6, 2026". */
-export function formatDay(iso: string): string {
-  return dayFormat.format(new Date(iso));
-}

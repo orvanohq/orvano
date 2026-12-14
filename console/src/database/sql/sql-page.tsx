@@ -38,6 +38,7 @@ import {
   type RowLimit,
 } from "./sql";
 import { SqlError } from "./sql-error";
+import { Loading } from "@/components/states/loading";
 
 /**
  * The SQL console (spec 0039, AC-20 to AC-23): one read only query at a time for developers and admins, a note for
@@ -64,9 +65,7 @@ export function SqlPage() {
         </p>
       </header>
       {session === undefined ? (
-        <p aria-busy="true" className="text-small text-ink-muted">
-          Loading your role…
-        </p>
+        <Loading thing="your role" />
       ) : hasRole(session.role, "developer") ? (
         <SqlConsole key={project} project={project} />
       ) : (

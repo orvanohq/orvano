@@ -11,13 +11,15 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
-import { formatDate } from "@/storage/landing";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
 import { runHref } from "../routes";
-import { durationText, SafeText, statusText, timeText } from "../text";
+import { durationText, SafeText, statusText } from "../text";
+import { formatLogTime } from "@/lib/time";
 import { FieldsToggle } from "./fields-toggle";
 import { callerText, outcomeText, triggerText, useRun } from "./runs";
+import { When } from "@/components/when";
 
 /** Whether a run read failed because the run is not there (or its ID cannot be one). */
 function isMissing(error: unknown): boolean {
@@ -69,9 +71,9 @@ export function RunSheet({
         {!missing && (
           <div className="flex flex-col gap-6 px-4 pb-6">
             {query.isPending ? (
-              <MembersLoading label="Loading the run" />
+              <TableSkeleton label="Loading the run" />
             ) : query.isError ? (
-              <LoadFailed
+              <LoadError
                 error={query.error}
                 retry={() => void query.refetch()}
               />
@@ -118,7 +120,9 @@ function RunFacts({
       <Fact label="Status">
         {run.status === null ? "No status" : statusText(run.status)}
       </Fact>
-      <Fact label="Started">{formatDate(run.started_at)}</Fact>
+      <Fact label="Started">
+        <When value={run.started_at} />
+      </Fact>
       <Fact label="Duration">
         {durationText(run.duration_ms)}
         {run.cold_start && " (cold start)"}
@@ -207,7 +211,7 @@ function RunLogLine({ line }: { line: FunctionRunLog }) {
   return (
     <li className="flex flex-col gap-1 p-2">
       <div className="flex flex-wrap gap-x-3 text-ink-muted">
-        <time dateTime={line.at}>{timeText(line.at)}</time>
+        <time dateTime={line.at}>{formatLogTime(line.at)}</time>
         <span>{streamLabels[line.stream] ?? line.stream}</span>
         <span>{line.level}</span>
       </div>

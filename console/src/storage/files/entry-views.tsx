@@ -16,12 +16,12 @@ import {
 } from "@/components/ui/table";
 import { storageNav } from "@/shell/nav";
 
-import { formatDate } from "../landing";
 import { bucketHref, folderHref } from "../routes";
 import { formatBytes } from "../sizes";
 import { entryKey } from "./browse";
 import { Thumbnail } from "./thumbnail";
 import { TypeIcon } from "./type-icon";
+import { When } from "@/components/when";
 
 /** What both views need: the entries, where they live, and the loader's stale link request. */
 export type EntryViewProps = {
@@ -167,7 +167,7 @@ export function EntryTable({
                   {file?.mime_type}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-ink">
-                  {file && formatDate(file.updated_at)}
+                  {file && <When value={file.updated_at} />}
                 </TableCell>
                 {rowActions && (
                   <TableCell>{file && rowActions(entry)}</TableCell>

@@ -10,6 +10,7 @@ import { ActionAlert, type ActionProblem } from "./action-alert";
 import { InviteDialog } from "./invite-dialog";
 import { MembersTable } from "./members-table";
 import { PendingInvitations } from "./pending-invitations";
+import { Page } from "@/components/page";
 
 /**
  * `/console/members/` (spec 0011, AC-16): the member table for everyone; for an admin also "Invite member", the role
@@ -21,7 +22,7 @@ export function MembersPage() {
   const [problem, setProblem] = useState<ActionProblem | null>(null);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <PageHeader
         title={membersItem.title}
         description={membersItem.description}
@@ -38,6 +39,6 @@ export function MembersPage() {
       <MembersTable onProblem={setProblem} />
       {isAdmin && <PendingInvitations onProblem={setProblem} />}
       {isAdmin && <InviteDialog open={inviting} onOpenChange={setInviting} />}
-    </div>
+    </Page>
   );
 }

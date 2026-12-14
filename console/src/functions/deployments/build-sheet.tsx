@@ -12,9 +12,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { LoadFailed } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
 import { management } from "@/lib/api/transport";
-import { formatDate } from "@/storage/landing";
 
 import { functionKey, inProject } from "../functions";
 import { durationText, SafeText } from "../text";
@@ -25,6 +24,7 @@ import {
   useBuildLog,
   useRefreshOnBuildEnd,
 } from "./builds";
+import { When } from "@/components/when";
 
 /** `function_build.get` for the sheet's header, read again every 3 seconds while the build is active. */
 function useBuild(project: string, name: string, build: string | null) {
@@ -90,10 +90,7 @@ export function BuildSheet({
           <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-6">
             {info.data && <BuildFacts build={info.data} />}
             {info.isError && (
-              <LoadFailed
-                error={info.error}
-                retry={() => void info.refetch()}
-              />
+              <LoadError error={info.error} retry={() => void info.refetch()} />
             )}
             <LogView log={log} />
           </div>
@@ -147,7 +144,9 @@ function BuildFacts({ build }: { build: FunctionBuild }) {
       <dt className="text-ink-muted">Source</dt>
       <dd className="text-ink">{sourceText(build)}</dd>
       <dt className="text-ink-muted">Created</dt>
-      <dd className="text-ink">{formatDate(build.created_at)}</dd>
+      <dd className="text-ink">
+        <When value={build.created_at} />
+      </dd>
       {build.duration_ms !== null && (
         <>
           <dt className="text-ink-muted">Duration</dt>
@@ -262,7 +261,7 @@ function LogView({ log }: { log: ReturnType<typeof useBuildLog> }) {
           The log was cut at its size limit.
         </p>
       )}
-      {Boolean(log.error) && <LoadFailed error={log.error} retry={log.retry} />}
+      {Boolean(log.error) && <LoadError error={log.error} retry={log.retry} />}
     </section>
   );
 }

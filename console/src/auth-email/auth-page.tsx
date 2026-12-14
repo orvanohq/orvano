@@ -5,6 +5,7 @@ import { useGuardedProjectId } from "@/shell/project-guard";
 import { AuthTabs } from "./auth-tabs";
 import { EmailTemplatesSection } from "./email-templates-section";
 import { RecentEmailsSection } from "./recent-emails-section";
+import { Page } from "@/components/page";
 
 const item = serviceNav.auth;
 
@@ -15,11 +16,11 @@ const item = serviceNav.auth;
 export function AuthPage() {
   const project = useGuardedProjectId();
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <PageHeader title={item.title} description={item.description} />
       <AuthTabs project={project} />
       <EmailTemplatesSection project={project} />
       <RecentEmailsSection project={project} />
-    </div>
+    </Page>
   );
 }

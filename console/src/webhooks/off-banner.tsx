@@ -3,7 +3,6 @@ import { Loader2, Power } from "lucide-react";
 import { useState } from "react";
 import type { Webhook } from "@orvano/management";
 
-import { formatTime } from "@/audit-log/audit-events";
 import { Button } from "@/components/ui/button";
 import {
   ActionAlert,
@@ -12,6 +11,7 @@ import {
 } from "@/members/action-alert";
 
 import { updateWebhook, webhooksKey } from "./webhooks";
+import { formatDate } from "@/lib/time";
 
 /**
  * The banner of an endpoint that turned itself off after failing too long (spec 0058, AC-13, AC-18): since when it
@@ -53,7 +53,7 @@ export function OffBanner({
       <p>
         Every message to it failed
         {webhook.failing_since
-          ? ` from ${formatTime(webhook.failing_since)}`
+          ? ` since ${formatDate(webhook.failing_since)}`
           : ""}
         , so Orvano stopped sending and told the organization&apos;s admins. Fix
         the endpoint, then turn it back on. Messages made while it was off are

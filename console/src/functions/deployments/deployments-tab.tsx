@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import type { FunctionBuild, FunctionDeployment } from "@orvano/management";
 
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -17,9 +17,9 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { functionsNav } from "@/shell/nav";
-import { formatDate } from "@/storage/landing";
 
 import {
   FunctionPage,
@@ -45,6 +45,7 @@ import {
   useRefreshOnBuildEnd,
 } from "./builds";
 import { DeployDialog } from "./deploy-dialog";
+import { When } from "@/components/when";
 
 /** The Deployments tab (spec 0068, AC-4 to AC-7): Deploy, the deployments, the builds and the build log sheet. */
 export function DeploymentsTab() {
@@ -281,9 +282,9 @@ function DeploymentsSection({
         Deployments
       </h2>
       {query.isPending ? (
-        <MembersLoading label="Loading the deployments" />
+        <TableSkeleton label="Loading the deployments" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : sorted.length === 0 ? (
         <EmptyState icon={Rocket} title="Not deployed yet">
           A deployment is a succeeded build that can take calls. Deploy an
@@ -333,10 +334,14 @@ function DeploymentsSection({
                       </span>
                     </TableCell>
                     <TableCell className="text-ink">
-                      {formatDate(d.created_at)}
+                      <When value={d.created_at} />
                     </TableCell>
                     <TableCell className="text-ink">
-                      {d.activated_at ? formatDate(d.activated_at) : "Never"}
+                      {d.activated_at ? (
+                        <When value={d.activated_at} />
+                      ) : (
+                        "Never"
+                      )}
                     </TableCell>
                     {canChange && (
                       <TableCell>
@@ -374,7 +379,9 @@ function DeploymentsSection({
               disabled={query.isFetchingNextPage}
               onClick={() => void query.fetchNextPage()}
             >
-              {query.isFetchingNextPage ? "Loading…" : "Load more deployments"}
+              {query.isFetchingNextPage
+                ? "Loading more…"
+                : "Load more deployments"}
             </Button>
           )}
         </>
@@ -410,9 +417,9 @@ function BuildsSection({
         Builds
       </h2>
       {query.isPending ? (
-        <MembersLoading label="Loading the builds" />
+        <TableSkeleton label="Loading the builds" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : list.length === 0 ? (
         <p className="rounded-md border border-border bg-surface px-4 py-6 text-center text-body text-ink-muted">
           No builds yet. Each upload, CLI deploy or GitHub push makes one.
@@ -451,7 +458,7 @@ function BuildsSection({
                       {bytesText(b.source_bytes)}
                     </TableCell>
                     <TableCell className="text-ink">
-                      {formatDate(b.created_at)}
+                      <When value={b.created_at} />
                     </TableCell>
                     <TableCell className="text-right text-ink tabular-nums">
                       {b.duration_ms === null
@@ -517,7 +524,7 @@ function BuildsSection({
               disabled={query.isFetchingNextPage}
               onClick={() => void query.fetchNextPage()}
             >
-              {query.isFetchingNextPage ? "Loading…" : "Load more builds"}
+              {query.isFetchingNextPage ? "Loading more…" : "Load more builds"}
             </Button>
           )}
         </>

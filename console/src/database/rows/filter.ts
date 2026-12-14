@@ -1,6 +1,6 @@
 import type { ColumnModel } from "@orvano/management";
 
-import { formatTime } from "@/audit-log/audit-events";
+import { formatDate } from "@/lib/time";
 
 import { kindOf, type ValueKind } from "./rows";
 
@@ -265,7 +265,7 @@ function valueWords(kind: ValueKind | undefined, value: string): string {
   if (kind === "datetime") {
     const time = Date.parse(value);
     if (!Number.isNaN(time)) {
-      return formatTime(value);
+      return formatDate(value);
     }
   }
   return value;

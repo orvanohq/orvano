@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 import type { Member } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
 import { sessionKey, signOut, useEndSession, useSession } from "@/auth/session";
 import { Badge } from "@/components/ui/badge";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -28,13 +29,8 @@ import type { MemberRole } from "@/auth/roles";
 import { problemOf, type ActionProblem } from "./action-alert";
 import { ConfirmDialog } from "./confirm-dialog";
 import { changeRole, removeMember } from "./invitations";
-import {
-  formatAgo,
-  formatDate,
-  membersKey,
-  roleLabels,
-  useMembersQuery,
-} from "./members";
+import { membersKey, roleLabels, useMembersQuery } from "./members";
+import { When } from "@/components/when";
 
 const roles: MemberRole[] = ["admin", "developer", "viewer"];
 
@@ -93,12 +89,12 @@ export function MembersTable({
   };
 
   if (members.isPending) {
-    return <MembersLoading />;
+    return <TableSkeleton label="Loading members" columns={5} />;
   }
 
   if (members.isError) {
     return (
-      <LoadFailed error={members.error} retry={() => void members.refetch()} />
+      <LoadError error={members.error} retry={() => void members.refetch()} />
     );
   }
 
@@ -178,15 +174,11 @@ export function MembersTable({
                     )}
                   </TableCell>
                   <TableCell className="text-ink-muted">
-                    <time dateTime={member.created_at}>
-                      {formatDate(member.created_at)}
-                    </time>
+                    <When value={member.created_at} />
                   </TableCell>
                   <TableCell className="text-ink-muted">
                     {member.last_seen_at ? (
-                      <time dateTime={member.last_seen_at}>
-                        {formatAgo(member.last_seen_at)}
-                      </time>
+                      <When value={member.last_seen_at} fallback="Never" />
                     ) : (
                       "Never"
                     )}
@@ -216,7 +208,7 @@ export function MembersTable({
             onClick={() => void members.fetchNextPage()}
             disabled={members.isFetchingNextPage}
           >
-            {members.isFetchingNextPage ? "Loading…" : "Load more"}
+            {members.isFetchingNextPage ? "Loading more…" : "Load more"}
           </Button>
         </div>
       )}
@@ -264,58 +256,3 @@ export function MembersTable({
 }
 
 /** Skeleton rows while the first page loads. */
-export function MembersLoading({
-  label = "Loading members",
-}: {
-  label?: string;
-}) {
-  return (
-    <div
-      aria-busy="true"
-      aria-live="polite"
-      className="flex flex-col gap-2 rounded-lg border border-border p-4"
-    >
-      <span className="sr-only">{label}</span>
-      {[0, 1, 2].map((row) => (
-        <div
-          key={row}
-          aria-hidden="true"
-          className="h-8 w-full animate-pulse rounded-md bg-surface-subtle"
-        />
-      ))}
-    </div>
-  );
-}
-
-/** A list failed: the problem's own words and what to do, with a retry. */
-export function LoadFailed({
-  error,
-  retry,
-}: {
-  error: unknown;
-  retry: () => void;
-}) {
-  const [title, body] =
-    error instanceof OrvanoApiError
-      ? [error.detail, error.hint]
-      : error instanceof OrvanoNetworkError
-        ? [
-            "Could not reach Orvano",
-            "Check that the server is running and your connection works.",
-          ]
-        : ["Something went wrong", "Try again."];
-  return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-3 rounded-md border border-danger bg-danger-subtle p-4 text-body text-ink"
-    >
-      <div className="flex flex-col gap-1">
-        <p className="font-semibold">{title}</p>
-        {body && <p>{body}</p>}
-      </div>
-      <Button variant="secondary" onClick={retry}>
-        Try again
-      </Button>
-    </div>
-  );
-}

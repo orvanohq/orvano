@@ -167,3 +167,23 @@ test("a code block wider than its box is a labelled tab stop that scrolls by key
     .poll(() => json.evaluate((node) => node.scrollLeft))
     .toBeGreaterThan(0);
 });
+
+test("the States section shows each shared state and the time format (spec 0074, AC-26, AC-27)", async ({
+  page,
+}) => {
+  const states = page.getByRole("region", { name: "States" });
+  await expect(states.getByText("Loading the preview…")).toHaveAttribute(
+    "role",
+    "status",
+  );
+  await expect(states.getByRole("alert")).toContainText(
+    "Could not reach Orvano",
+  );
+  await states.getByRole("button", { name: "Try again" }).click();
+  await expect(states.getByText("Tried again once.")).toBeVisible();
+  await expect(
+    states.getByRole("heading", { name: "No buckets yet" }),
+  ).toBeVisible();
+  await expect(states.locator("time").first()).toHaveText("3 minutes ago");
+  await expect(states.locator("time").nth(1)).toHaveText("Mar 4, 2025, 08:05");
+});

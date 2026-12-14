@@ -66,37 +66,6 @@ export function useAuditEvent(
   });
 }
 
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-});
-
-/** A time in the browser's zone to the second: "Dec 2, 2026, 9:41:07 AM". */
-export function formatTime(iso: string): string {
-  return timeFormat.format(new Date(iso));
-}
-
-/**
- * The same time as two parts, the date and the clock ("Dec 2, 2026," and "9:41:07 AM"), so a narrow cell breaks only
- * between them.
- */
-export function formatTimeParts(iso: string): [string, string] {
-  const parts = timeFormat.formatToParts(new Date(iso));
-  const hour = parts.findIndex((part) => part.type === "hour");
-  const join = (list: Intl.DateTimeFormatPart[]) =>
-    list.map((part) => part.value).join("");
-  return [join(parts.slice(0, hour)).trim(), join(parts.slice(hour)).trim()];
-}
-
-/** The same time in UTC, for titles: "2026-12-02 08:41:07 UTC". */
-export function formatUtc(iso: string): string {
-  return `${new Date(iso).toISOString().slice(0, 19).replace("T", " ")} UTC`;
-}
-
 /** A long ID shortened in the middle: "key_01jf8…k2m4q0". */
 export function shortId(id: string): string {
   return id.length > 18 ? `${id.slice(0, 9)}…${id.slice(-6)}` : id;

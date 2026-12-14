@@ -13,7 +13,7 @@ import {
 
 import type { ColumnModel, Schema, TableModel } from "@orvano/management";
 
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
 import { databaseNav } from "@/shell/nav";
 
 import { problemWords } from "../field-errors";
@@ -911,5 +911,5 @@ function GridError({
       </div>
     );
   }
-  return <LoadFailed error={error} retry={retry} />;
+  return <LoadError error={error} retry={retry} />;
 }

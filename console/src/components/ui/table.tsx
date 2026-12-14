@@ -1,5 +1,8 @@
 import * as React from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
+
+/** True inside a `Table`: a time's tooltip trigger (`<When>`) joins the tab order there, so the keyboard can read it. */
+export const InTableContext = React.createContext(false);
 
 /**
  * Tables: 36px rows, caption type headers on surface-subtle, border dividers. Numbers use `tabular-nums` and
@@ -7,11 +10,13 @@ import { cn } from "cn";
  */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <table
-      data-slot="table"
-      className={cn("w-full caption-bottom text-sm", className)}
-      {...props}
-    />
+    <InTableContext value={true}>
+      <table
+        data-slot="table"
+        className={cn("w-full caption-bottom text-sm", className)}
+        {...props}
+      />
+    </InTableContext>
   );
 }
 

@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LoadFailed } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
 
 import { loaded } from "../functions";
 import { ProblemAlert } from "../problem-alert";
@@ -34,6 +34,7 @@ import {
   setLink,
   useRepositories,
 } from "./github-link";
+import { Loading } from "@/components/states/loading";
 
 type Errors = { repository?: string; branch?: string; folder?: string };
 
@@ -193,9 +194,9 @@ export function LinkForm({
             Pick an account to see its repositories.
           </p>
         ) : repos.isPending ? (
-          <p className="text-small text-ink-muted">Loading the repositories…</p>
+          <Loading thing="the repositories" />
         ) : repos.isError ? (
-          <LoadFailed error={repos.error} retry={() => void repos.refetch()} />
+          <LoadError error={repos.error} retry={() => void repos.refetch()} />
         ) : (
           <>
             <Field>
@@ -258,7 +259,7 @@ export function LinkForm({
                 disabled={repos.isFetchingNextPage}
                 onClick={() => void repos.fetchNextPage()}
               >
-                {repos.isFetchingNextPage ? "Loading…" : "Load more"}
+                {repos.isFetchingNextPage ? "Loading more…" : "Load more"}
               </Button>
             )}
           </>

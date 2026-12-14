@@ -79,7 +79,7 @@ test.describe("members page as an admin", () => {
     await expect(
       ada.getByRole("combobox", { name: "Role of Ada Lovelace" }),
     ).toHaveText("Admin");
-    await expect(ada.getByText("Dec 1, 2026")).toBeVisible();
+    await expect(ada.getByText(/^Dec 1, /).first()).toBeVisible();
     const viewer = table.getByRole("row", { name: /Grace Hopper/ });
     await expect(viewer.getByText("Never")).toBeVisible();
     await expect(viewer.getByText("You")).toHaveCount(0);

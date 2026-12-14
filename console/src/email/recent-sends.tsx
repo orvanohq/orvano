@@ -22,19 +22,21 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { emailNav } from "@/shell/nav";
 import { projectHref } from "@/shell/project-id";
 
 import {
   cancelSend,
-  formatTime,
   sendsKey,
   sendStatusLabels,
   useSendsQuery,
   usersText,
 } from "./sends";
+import { When } from "@/components/when";
+import { formatDate } from "@/lib/time";
 
 /**
  * Send, Recent sends (spec 0054, AC-17, AC-27; spec 0056, AC-20): the project's sends, newest first, with who they went
@@ -70,9 +72,9 @@ export function RecentSends({ project }: { project: string }) {
       description="Emails sent from the console, a server key or a function, newest first. Counts follow each send as its messages go out."
     >
       {query.isPending ? (
-        <MembersLoading label="Loading recent sends" />
+        <TableSkeleton label="Loading recent sends" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">No email has been sent yet.</p>
       ) : (
@@ -139,7 +141,7 @@ export function RecentSends({ project }: { project: string }) {
           title="Cancel this send?"
           description={
             canceling
-              ? `"${canceling.subject}" to ${audienceText(canceling)} does not go out on ${formatTime(canceling.send_at)}. A canceled send cannot be scheduled again; make a new one instead.`
+              ? `"${canceling.subject}" to ${audienceText(canceling)} does not go out on ${formatDate(canceling.send_at)}. A canceled send cannot be scheduled again; make a new one instead.`
               : ""
           }
           action="Cancel send"
@@ -179,10 +181,10 @@ function SendRows({
     <>
       <TableRow className={send.error ? "border-b-0" : undefined}>
         <TableCell className="whitespace-nowrap text-ink-muted">
-          <time dateTime={send.created_at}>{formatTime(send.created_at)}</time>
+          <When value={send.created_at} />
         </TableCell>
         <TableCell className="whitespace-nowrap text-ink-muted">
-          <time dateTime={send.send_at}>{formatTime(send.send_at)}</time>
+          <When value={send.send_at} />
         </TableCell>
         <TableCell>{audienceText(send)}</TableCell>
         <TableCell className="max-w-64" title={send.subject}>

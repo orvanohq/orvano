@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "@/router/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -14,10 +14,10 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { functionsNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
-import { formatDate } from "@/storage/landing";
 
 import {
   loaded,
@@ -29,6 +29,7 @@ import { invokeSummary } from "./invoke-rule";
 import { NewFunctionDialog } from "./new-function-dialog";
 import { functionHref } from "./routes";
 import { FunctionStateBadge } from "./state-badge";
+import { When } from "@/components/when";
 
 /** The Functions landing (spec 0068, AC-1): every function with its runtime, state, who may call and last change. */
 export function FunctionsLanding() {
@@ -70,9 +71,9 @@ export function FunctionsLanding() {
         {deleted ? `The function ${deleted} was deleted.` : ""}
       </p>
       {functions.isPending ? (
-        <MembersLoading label="Loading the functions" />
+        <TableSkeleton label="Loading the functions" />
       ) : functions.isError ? (
-        <LoadFailed
+        <LoadError
           error={functions.error}
           retry={() => void functions.refetch()}
         />
@@ -127,7 +128,7 @@ export function FunctionsLanding() {
                       {invokeSummary(fn.invoke)}
                     </TableCell>
                     <TableCell className="text-ink">
-                      {formatDate(fn.updated_at)}
+                      <When value={fn.updated_at} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -141,7 +142,7 @@ export function FunctionsLanding() {
               disabled={functions.isFetchingNextPage}
               onClick={() => void functions.fetchNextPage()}
             >
-              {functions.isFetchingNextPage ? "Loading…" : "Load more"}
+              {functions.isFetchingNextPage ? "Loading more…" : "Load more"}
             </Button>
           )}
         </>

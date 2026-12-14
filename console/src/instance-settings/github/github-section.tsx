@@ -5,7 +5,8 @@ import { Suspense, useEffect, useId, useRef, useState } from "react";
 import type { GitHubAppInfo } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import { AppDetails } from "./app-details";
@@ -39,7 +40,7 @@ export function GitHubSection() {
       title="GitHub"
       description="Push to a linked branch and Orvano builds and deploys the function. This instance talks to GitHub through its own GitHub App, which reads only the repositories you install it on."
     >
-      <Suspense fallback={<MembersLoading label="Loading GitHub settings" />}>
+      <Suspense fallback={<TableSkeleton label="Loading GitHub settings" />}>
         <GitHubContent />
       </Suspense>
     </SettingsSection>
@@ -123,9 +124,9 @@ function GitHubContent() {
         </div>
       )}
       {query.isPending ? (
-        <MembersLoading label="Loading GitHub settings" />
+        <TableSkeleton label="Loading GitHub settings" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : status === undefined ? null : app !== null ? (
         <AppDetails
           status={status}

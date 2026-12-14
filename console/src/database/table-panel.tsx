@@ -12,6 +12,9 @@ import { NewTableDialog } from "./new-table-dialog";
 import { tableHref, migrationsHref, sqlHref } from "./routes";
 import { useSchema } from "./schema";
 import { estimatesOf, useTableStats } from "./stats";
+import { EmptyLine } from "@/components/states/empty-line";
+import { LoadError } from "@/components/states/load-error";
+import { Loading } from "@/components/states/loading";
 
 /**
  * The table panel of every Database page (spec 0034, AC-1; the `TableEditor` mockup's left column): the tables, New
@@ -49,15 +52,15 @@ export function TablePanel({ project }: { project: string }) {
         )}
       </div>
       {schema.isPending ? (
-        <p aria-busy="true" className="px-2 text-small text-ink-muted">
-          Loading tables…
-        </p>
+        <Loading thing="tables" className="px-2" />
       ) : schema.isError ? (
-        <p className="px-2 text-small text-ink-muted">
-          The tables could not be loaded.
-        </p>
+        <LoadError
+          compact
+          error={schema.error}
+          retry={() => void schema.refetch()}
+        />
       ) : tables.length === 0 ? (
-        <p className="px-2 text-small text-ink-muted">No tables yet.</p>
+        <EmptyLine className="px-2">No tables yet.</EmptyLine>
       ) : (
         <ul className="flex flex-col gap-0.5">
           {tables.map((table) => {

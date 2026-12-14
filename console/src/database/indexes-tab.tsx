@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 
 import type { IndexModel, TableModel } from "@orvano/management";
 
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {

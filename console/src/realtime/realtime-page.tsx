@@ -5,6 +5,7 @@ import { useGuardedProjectId } from "@/shell/project-guard";
 import { ConnectionsSection } from "./connections-section";
 import { InspectorSection } from "./inspector-section";
 import { RoomRulesSection } from "./room-rules-section";
+import { Page } from "@/components/page";
 
 const item = serviceNav.realtime;
 
@@ -12,11 +13,11 @@ const item = serviceNav.realtime;
 export function RealtimePage() {
   const project = useGuardedProjectId();
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="form">
       <PageHeader title={item.title} description={item.description} />
       <ConnectionsSection project={project} />
       <InspectorSection project={project} />
       <RoomRulesSection project={project} />
-    </div>
+    </Page>
   );
 }

@@ -80,7 +80,7 @@ export function RotateDialog({
   return (
     <Dialog open={webhook !== null} onOpenChange={change}>
       <DialogContent
-        className="max-w-lg"
+        size="lg"
         showCloseButton={secret === null}
         onEscapeKeyDown={(event) => secret !== null && event.preventDefault()}
         onInteractOutside={(event) => secret !== null && event.preventDefault()}

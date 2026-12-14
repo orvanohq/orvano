@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Schema, TableModel } from "@orvano/management";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,8 +18,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import {
   databaseNav,
   databaseTabs,
@@ -35,6 +35,7 @@ import { headingId, useMigrationFlow } from "./review/use-migration-flow";
 import { tableHref } from "./routes";
 import { findTable, schemaKey, useSchema } from "./schema";
 import { useQueryClient } from "@tanstack/react-query";
+import { SectionNav } from "@/components/section-nav";
 
 /** What a table tab gets: the project, the schema and its table, and whether the person may change it. */
 export type TabProps = {
@@ -75,11 +76,11 @@ export function TablePage({
     return null;
   }
   if (schema.isPending) {
-    return <MembersLoading label="Loading the table" />;
+    return <TableSkeleton label="Loading the table" />;
   }
   if (schema.isError) {
     return (
-      <LoadFailed error={schema.error} retry={() => void schema.refetch()} />
+      <LoadError error={schema.error} retry={() => void schema.refetch()} />
     );
   }
   const table = findTable(schema.data, name);
@@ -156,33 +157,18 @@ export function ReadOnlyNote({
   );
 }
 
-/** The tab strip (AC-1): links with `aria-current`, the current one underlined, never colour alone. */
+/** The table's tab strip (AC-1; spec 0074, AC-25): `SectionNav` over `databaseTabs`. */
 function TableTabs({ project, table }: { project: string; table: string }) {
   const path = normalisePath(usePathname());
   return (
-    <nav aria-label="Table pages" className="border-b border-border">
-      <ul className="-mb-px flex gap-4">
-        {databaseTabs.map((tab) => {
-          const current = tab.route === path;
-          return (
-            <li key={tab.route}>
-              <Link
-                href={tableHref(tab.route, project, table)}
-                aria-current={current ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-9 items-center border-b-2 px-1 text-body font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                  current
-                    ? "border-brand text-ink"
-                    : "border-transparent text-ink-muted hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <SectionNav
+      label="Table pages"
+      items={databaseTabs.map((tab) => ({
+        href: tableHref(tab.route, project, table),
+        label: tab.label,
+        current: tab.route === path ? "page" : false,
+      }))}
+    />
   );
 }
 

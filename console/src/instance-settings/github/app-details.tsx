@@ -11,7 +11,6 @@ import type {
 } from "@orvano/management";
 
 import { FormAlert, type FormMessage } from "@/auth/form-problems";
-import { formatSentTime } from "@/auth-email/emails";
 import { StatusDot } from "@/components/status-dot";
 import { TypeToConfirm } from "@/components/type-to-confirm";
 import { Button } from "@/components/ui/button";
@@ -31,8 +30,8 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { formatAgo, formatDate } from "@/members/members";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 
 import {
   checkGitHubDeliveries,
@@ -49,6 +48,7 @@ import {
   TextLink,
   WebhookUrl,
 } from "./notices";
+import { When } from "@/components/when";
 
 /**
  * The GitHub App once made (spec 0066, AC-16): its name, owner and date, Install on GitHub, the installations and the
@@ -82,16 +82,11 @@ export function AppDetails({
           </span>
         </Fact>
         <Fact term="Created">
-          <time dateTime={app.created_at}>{formatDate(app.created_at)}</time>
+          <When value={app.created_at} />
         </Fact>
         <Fact term="Last delivery received">
           {status.last_delivery_at ? (
-            <time
-              dateTime={status.last_delivery_at}
-              title={formatSentTime(status.last_delivery_at)}
-            >
-              {formatAgo(status.last_delivery_at)}
-            </time>
+            <When value={status.last_delivery_at} fallback="Never" />
           ) : (
             "None yet"
           )}
@@ -135,9 +130,9 @@ function Installations({ installUrl }: { installUrl: string }) {
         </Button>
       </div>
       {query.isPending ? (
-        <MembersLoading label="Loading installations" />
+        <TableSkeleton label="Loading installations" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
           The App is not installed anywhere yet. Install it on GitHub and pick
@@ -311,9 +306,7 @@ function Deliveries() {
               {answer.data.map((delivery, index) => (
                 <TableRow key={`${delivery.delivered_at}-${index}`}>
                   <TableCell className="whitespace-nowrap text-ink-muted">
-                    <time dateTime={delivery.delivered_at}>
-                      {formatSentTime(delivery.delivered_at)}
-                    </time>
+                    <When value={delivery.delivered_at} />
                   </TableCell>
                   <TableCell className="font-mono text-small">
                     {delivery.event}

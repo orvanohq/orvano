@@ -4,7 +4,7 @@ import { OrvanoApiError } from "orvano";
 import { useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import { databaseKey } from "@/database/schema";
 import { bucketsKey } from "@/storage/buckets";
@@ -13,7 +13,8 @@ import {
   problemOf,
   type ActionProblem,
 } from "@/members/action-alert";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
@@ -26,6 +27,7 @@ import {
   useApprovalsQuery,
 } from "./approvals";
 import { RecentDecisions } from "./recent-decisions";
+import { Page } from "@/components/page";
 
 const item = serviceNav.ai;
 
@@ -92,7 +94,7 @@ export function ApprovalsPage() {
   const orphaned = Object.entries(problems).filter(([id]) => !shown.has(id));
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="full">
       <header className="flex flex-col gap-1">
         <p className="text-xs font-medium text-ink-muted">AI</p>
         <h1
@@ -119,12 +121,9 @@ export function ApprovalsPage() {
         />
       ))}
       {pending.isPending ? (
-        <MembersLoading label="Loading pending approvals" />
+        <TableSkeleton label="Loading pending approvals" />
       ) : pending.isError ? (
-        <LoadFailed
-          error={pending.error}
-          retry={() => void pending.refetch()}
-        />
+        <LoadError error={pending.error} retry={() => void pending.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState icon={ShieldCheck} title="Nothing waits for approval">
           When an agent asks to make a change that drops data or changes
@@ -170,6 +169,6 @@ export function ApprovalsPage() {
         </div>
       )}
       <RecentDecisions project={project} />
-    </div>
+    </Page>
   );
 }

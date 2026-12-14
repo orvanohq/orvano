@@ -129,7 +129,7 @@ export function AgentTokenDialog({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent
-        className="max-w-lg"
+        size="lg"
         showCloseButton={token === null}
         onEscapeKeyDown={(event) => token !== null && event.preventDefault()}
         onInteractOutside={(event) => token !== null && event.preventDefault()}

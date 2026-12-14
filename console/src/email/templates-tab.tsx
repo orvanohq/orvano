@@ -13,11 +13,13 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import { TemplateDialog, templateHref } from "./template-dialog";
-import { formatDay, useEmailTemplatesQuery } from "./templates";
+import { useEmailTemplatesQuery } from "./templates";
+import { When } from "@/components/when";
 
 /**
  * Email, Templates (spec 0056, AC-20): the project's templates with their key, name, subject, variables and when they
@@ -55,9 +57,9 @@ export function TemplatesTab({ project }: { project: string }) {
         </p>
       )}
       {templates.isPending ? (
-        <MembersLoading label="Loading templates" />
+        <TableSkeleton label="Loading templates" />
       ) : templates.isError ? (
-        <LoadFailed
+        <LoadError
           error={templates.error}
           retry={() => void templates.refetch()}
         />
@@ -127,9 +129,7 @@ export function TemplatesTab({ project }: { project: string }) {
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-ink-muted">
-                      <time dateTime={template.updated_at}>
-                        {formatDay(template.updated_at)}
-                      </time>
+                      <When value={template.updated_at} />
                     </TableCell>
                   </TableRow>
                 ))}

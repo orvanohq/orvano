@@ -53,6 +53,26 @@ _Last run: PR1 passed on 2026-12-14 ([report](../../reviews/2026-12-14-verify-co
 
 - The panel column is filled by a portal: each area frame renders `SecondaryPanel`, which sends its panel into the shell's column slot from 1024px, so the panel keeps its area's providers (the Database migration flow) while sitting outside `main`. The spec's design sketched a registry in the shell; the portal gives the same landmark and layout without lifting those providers.
 
+## Pull request 3: shared patterns
+
+### UI / manual (the built console served by `orvano`)
+
+- [x] A project card reads "Created just now", the member row "just now"; focusing the joined time in the table opens the ISO tooltip, which matches the `datetime` attribute → AC-26
+- [x] At 1920px Logs' container is 1632px wide (`full`) and Members' stops at 1280px (`form`); New project opens at 448px and New table at 768px → AC-28
+- [x] Logs' Search and Live are a toggle group: Live becomes `aria-pressed="true"` on `bg-surface`, the address gains `live`, and axe finds nothing → AC-25, AC-29
+- [x] At 390px the five Email tabs fit with no More; a function's seven do not: Settings is scrolled into view with `aria-current`, More lists Deployments, Runs, Logs and Triggers, choosing Deployments opens it, scrolls it into view and focuses the page `h1`; axe finds nothing with the menu open in light and dark → AC-25, AC-29
+- [x] The Auth tabs mark Security current; the SQL console loads with no stuck loading line; the Audit log's first row reads "just now" and axe finds nothing → AC-25, AC-26, AC-27, AC-29
+
+### Commands
+
+- [x] `pnpm --filter @orvano/console lint`, `typecheck` and `test:e2e` pass (884 tests), with `patterns.spec.ts`: the time format on a fixed clock and its refresh, the tooltip from the keyboard, the tab strip and its More menu at 390px, the Logs toggle, a load error with Try again, the table skeleton's status, a panel's compact error, page and dialog widths, and axe in light and dark; `kit.spec.ts` checks the kit's new States section → AC-25 to AC-29
+
+### Notes
+
+- `cn` from the package read the type scale (`text-small`, `text-body`) as colours, so a size beside `text-ink-muted` was dropped. `src/lib/utils.ts` now sets the merger up with the scale, and lint sends every import there.
+- Under a minute a time reads "just now", as the console's sentences use it; a sentence that names an absolute time (the cancel confirm, the webhook off banner) uses `formatDate`, so it never reads "on 3 minutes ago".
+- Playwright now runs in `UTC` and `en-US`, so a date reads the same on every machine.
+
 ## Acceptance-criteria coverage
 
-- AC-1 build output · AC-2 host · AC-3 client moves and the slash · AC-4 titles · AC-5 announcer · AC-6 focus · AC-7 scroll and history state · AC-8 theme · AC-9 dev server · AC-10 lint and types · AC-11 SDK from source · AC-12 image and CI · AC-13 suites and the Beta areas · AC-14 sidebar state · AC-15 toggle and shortcut · AC-16 memory · AC-17 motion · AC-18 items · AC-19 placeholders · AC-20 switcher · AC-21 panel column · AC-22 picker · AC-23 Settings pages · AC-24 headers
+- AC-1 build output · AC-2 host · AC-3 client moves and the slash · AC-4 titles · AC-5 announcer · AC-6 focus · AC-7 scroll and history state · AC-8 theme · AC-9 dev server · AC-10 lint and types · AC-11 SDK from source · AC-12 image and CI · AC-13 suites and the Beta areas · AC-14 sidebar state · AC-15 toggle and shortcut · AC-16 memory · AC-17 motion · AC-18 items · AC-19 placeholders · AC-20 switcher · AC-21 panel column · AC-22 picker · AC-23 Settings pages · AC-24 headers · AC-25 tab strip and toggle · AC-26 time format · AC-27 states · AC-28 widths · AC-29 accessibility

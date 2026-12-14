@@ -27,15 +27,3 @@ export function useEmailMessagesQuery(project: string) {
     retry: false,
   });
 }
-
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** A time in the browser's zone to the minute: "Dec 6, 9:41 AM". */
-export function formatSentTime(iso: string): string {
-  return timeFormat.format(new Date(iso));
-}

@@ -13,11 +13,13 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
-import { formatSentTime, useEmailMessagesQuery } from "./emails";
+import { useEmailMessagesQuery } from "./emails";
 import { kindLabels } from "./templates";
+import { When } from "@/components/when";
 
 /**
  * Auth, Recent emails (spec 0017, AC-20): the project's auth emails, newest first, with their status in words and an
@@ -35,9 +37,9 @@ export function RecentEmailsSection({ project }: { project: string }) {
       description="The auth emails this project sent in the last 30 days, newest first. A failed email shows the SMTP server's answer."
     >
       {query.isPending ? (
-        <MembersLoading label="Loading recent emails" />
+        <TableSkeleton label="Loading recent emails" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">
           No auth emails have been sent yet.
@@ -88,9 +90,7 @@ function EmailRows({ email }: { email: EmailMessage }) {
     <>
       <TableRow className={showError ? "border-b-0" : undefined}>
         <TableCell className="whitespace-nowrap text-ink-muted">
-          <time dateTime={email.created_at}>
-            {formatSentTime(email.created_at)}
-          </time>
+          <When value={email.created_at} />
         </TableCell>
         <TableCell>{kindLabels[email.kind] ?? email.kind}</TableCell>
         <TableCell className="font-mono text-small break-all">

@@ -1,3 +1,4 @@
+import { Page } from "@/components/page";
 import { Link } from "@/router/navigation";
 import { notFoundTitle } from "@/shell/nav";
 
@@ -7,7 +8,7 @@ import { notFoundTitle } from "@/shell/nav";
  */
 export function NotFoundPage() {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 py-12">
+    <Page width="form" className="gap-2 py-12">
       <h1 tabIndex={-1} className="text-h1 text-ink outline-none">
         {notFoundTitle}
       </h1>
@@ -21,6 +22,6 @@ export function NotFoundPage() {
         </Link>
         .
       </p>
-    </div>
+    </Page>
   );
 }

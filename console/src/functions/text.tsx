@@ -107,17 +107,3 @@ export function bytesText(bytes: number): string {
   }
   return `${(bytes / 1_024 / 1_024).toFixed(1)} MB`;
 }
-
-const logTime = new Intl.DateTimeFormat("en-GB", {
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  fractionalSecondDigits: 3,
-});
-
-/** A log line's time to the millisecond, in the browser's zone. */
-export function timeText(iso: string): string {
-  return logTime.format(new Date(iso));
-}

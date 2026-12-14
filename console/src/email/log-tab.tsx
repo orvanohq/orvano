@@ -24,7 +24,8 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 
 import {
@@ -37,7 +38,8 @@ import {
   useSendSubjectQuery,
   type LogFilters,
 } from "./messages";
-import { formatTime, useUserSearchQuery } from "./sends";
+import { useUserSearchQuery } from "./sends";
+import { When } from "@/components/when";
 
 const all = "all";
 
@@ -120,9 +122,9 @@ export function LogTab({ project }: { project: string }) {
         )}
 
         {query.isPending ? (
-          <MembersLoading label="Loading the log" />
+          <TableSkeleton label="Loading the log" />
         ) : query.isError ? (
-          <LoadFailed error={query.error} retry={() => void query.refetch()} />
+          <LoadError error={query.error} retry={() => void query.refetch()} />
         ) : rows.length === 0 ? (
           <p className="text-body text-ink-muted">
             {Object.values(filters).some((v) => v !== null)
@@ -279,7 +281,7 @@ function UserFilter({
         {search === "" ? null : results.isPending ? (
           <p className="text-small text-ink-muted">Searching…</p>
         ) : results.isError ? (
-          <LoadFailed
+          <LoadError
             error={results.error}
             retry={() => void results.refetch()}
           />
@@ -341,9 +343,7 @@ function LogRows({ project, email }: { project: string; email: EmailMessage }) {
     <>
       <TableRow className={showError ? "border-b-0" : undefined}>
         <TableCell className="whitespace-nowrap text-ink-muted">
-          <time dateTime={email.created_at}>
-            {formatTime(email.created_at)}
-          </time>
+          <When value={email.created_at} />
         </TableCell>
         <TableCell className="font-mono text-small break-all">
           {email.to}

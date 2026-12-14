@@ -7,6 +7,7 @@ import type { ProjectId, StoredFile } from "@orvano/management";
 import { management } from "@/lib/api/transport";
 
 import { signLink } from "./files";
+import { Loading } from "@/components/states/loading";
 
 /** How a file previews, by its stored type (spec 0052, AC-12). */
 export type PreviewKind = "image" | "svg" | "video" | "audio" | "text" | "none";
@@ -183,7 +184,7 @@ function ImagePreview({
   });
 
   if (source.isPending) {
-    return <Note>Loading the preview…</Note>;
+    return <Loading thing="the preview" />;
   }
   if (source.isError || "failed" in source.data || plainFailed) {
     return <Note>The preview could not load.</Note>;
@@ -228,7 +229,7 @@ function MediaPreview({
     staleTime: (previewLifetime - 60) * 1000,
   });
   if (link.isPending) {
-    return <Note>Loading the preview…</Note>;
+    return <Loading thing="the preview" />;
   }
   if (link.isError || failed) {
     return <Note>The preview could not load.</Note>;
@@ -298,7 +299,7 @@ function TextPreview({
     retry: false,
   });
   if (text.isPending) {
-    return <Note>Loading the preview…</Note>;
+    return <Loading thing="the preview" />;
   }
   if (text.isError) {
     return <Note>The preview could not load.</Note>;

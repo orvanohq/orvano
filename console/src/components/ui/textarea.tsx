@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 /** A multi line text field, styled like `Input`: radius-md, the 2px brand focus ring with offset. */
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {

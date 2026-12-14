@@ -123,7 +123,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 100 | Public beta | M11 | planned |
 | 101 | Gate: v1.0 release | M11 | planned |
 | 102 | Console account emails | M2 | done |
-| 103 | Console on Vite | M9 | in-progress |
+| 103 | Console on Vite | M9 | done |
 
 ## Areas
 
@@ -142,7 +142,7 @@ Each area has its own file with the feature sections. Numbers are the build orde
 - [AI layer](ai.md): features 38, 39, 70, 72, 74 to 80 · 2 of 11 done
 - [SDKs](sdks.md): features 17, 21, 22, 25, 26, 69 · 5 of 6 done
 - [CLI](cli.md): features 36, 66, 67, 68, 71, 73 · 4 of 6 done
-- [Console](console.md): features 5, 103, 86 to 89 · 2 of 6 done
+- [Console](console.md): features 5, 103, 86 to 89 · 3 of 6 done
 - [Docs](docs.md): features 6, 90, 91, 92 · 1 of 4 done
 - [Operations & release](operations.md): features 40, 41, 93 to 101 · 1 of 11 done
 

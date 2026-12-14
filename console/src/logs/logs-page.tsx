@@ -11,7 +11,6 @@ import {
 import type { LogEntry } from "@orvano/management";
 
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
 import { loaded, useFunctionsQuery } from "@/functions/functions";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
@@ -30,6 +29,8 @@ import {
 import { LiveView, followFilters } from "./live-view";
 import type { BarProblem } from "./problems";
 import { SearchView } from "./search-view";
+import { Page } from "@/components/page";
+import { ToggleGroup } from "@/components/toggle-group";
 
 const item = serviceNav.logs;
 
@@ -118,7 +119,7 @@ export function LogsPage() {
   const followKey = JSON.stringify(followFilters(filters));
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="full">
       <PageHeader title={item.title} description={item.description} />
       {(dropped.length > 0 || liveDropped) && (
         <p
@@ -131,31 +132,21 @@ export function LogsPage() {
             "Live does not follow one request, so the page shows a search for it."}
         </p>
       )}
-      <div
-        role="group"
-        aria-label="Mode"
-        className="flex flex-wrap items-center gap-2"
-      >
-        <Button
-          variant={filters.live ? "secondary" : "default"}
-          size="sm"
-          aria-pressed={!filters.live}
-          onClick={() => filters.live && change({ live: false })}
-        >
-          Search
-        </Button>
-        <Button
-          variant={filters.live ? "default" : "secondary"}
-          size="sm"
-          aria-pressed={filters.live}
-          disabled={filters.request_id !== null}
-          aria-describedby={
-            filters.request_id !== null ? modeNoteId : undefined
-          }
-          onClick={() => !filters.live && change({ live: true })}
-        >
-          Live
-        </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <ToggleGroup
+          label="Mode"
+          value={filters.live ? "live" : "search"}
+          onChange={(mode) => change({ live: mode === "live" })}
+          options={[
+            { value: "search", label: "Search" },
+            {
+              value: "live",
+              label: "Live",
+              disabled: filters.request_id !== null,
+              describedBy: filters.request_id !== null ? modeNoteId : undefined,
+            },
+          ]}
+        />
         {filters.request_id !== null && (
           <p id={modeNoteId} className="text-small text-ink-muted">
             Clear the request ID to follow the log live.
@@ -212,6 +203,6 @@ export function LogsPage() {
           }
         }}
       />
-    </div>
+    </Page>
   );
 }

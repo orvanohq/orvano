@@ -46,7 +46,8 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { useProject } from "@/projects/projects";
 import { emailNav } from "@/shell/nav";
@@ -579,9 +580,9 @@ function Composer({ project }: { project: string }) {
               }}
             />
           ) : topics.isPending ? (
-            <MembersLoading label="Loading topics" />
+            <TableSkeleton label="Loading topics" />
           ) : topics.isError ? (
-            <LoadFailed
+            <LoadError
               error={topics.error}
               retry={() => void topics.refetch()}
             />
@@ -644,9 +645,9 @@ function Composer({ project }: { project: string }) {
 
           {source === "template" ? (
             templates.isPending ? (
-              <MembersLoading label="Loading templates" />
+              <TableSkeleton label="Loading templates" />
             ) : templates.isError ? (
-              <LoadFailed
+              <LoadError
                 error={templates.error}
                 retry={() => void templates.refetch()}
               />
@@ -709,7 +710,7 @@ function Composer({ project }: { project: string }) {
                       : undefined)}
                 </FieldError>
                 {chosenTemplate.isError && !errors.template && (
-                  <LoadFailed
+                  <LoadError
                     error={chosenTemplate.error}
                     retry={() => void chosenTemplate.refetch()}
                   />
@@ -882,7 +883,7 @@ function Composer({ project }: { project: string }) {
 
         {source === "template" && live.template && !template ? (
           chosenTemplate.isPending ? (
-            <MembersLoading label="Loading the template" />
+            <TableSkeleton label="Loading the template" />
           ) : null
         ) : (
           <EmailPreview
@@ -1039,7 +1040,7 @@ function UserPicker({
         {search === "" ? null : results.isPending ? (
           <p className="text-small text-ink-muted">Searching…</p>
         ) : results.isError ? (
-          <LoadFailed
+          <LoadError
             error={results.error}
             retry={() => void results.refetch()}
           />

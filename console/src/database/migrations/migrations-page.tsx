@@ -7,9 +7,8 @@ import { useEffect, useMemo, useRef } from "react";
 import type { Migration, ProjectId } from "@orvano/management";
 
 import { ActorLabel } from "@/audit-log/actor-label";
-import { formatTime } from "@/audit-log/audit-events";
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +22,8 @@ import {
 } from "@/components/ui/table";
 import { management } from "@/lib/api/transport";
 import { cn } from "@/lib/utils";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
 import { WarningBadge } from "../review/change-lines";
@@ -43,6 +43,7 @@ import {
   useMigrations,
   type StatusFilter,
 } from "./migrations";
+import { When } from "@/components/when";
 
 /**
  * The Migrations page (spec 0034, AC-14, AC-15): every migration newest first, filtered by `status` in the address,
@@ -153,9 +154,9 @@ export function MigrationsPage() {
       </nav>
 
       {list.isPending ? (
-        <MembersLoading label="Loading the migrations" />
+        <TableSkeleton label="Loading the migrations" />
       ) : list.isError ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} />
+        <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : migrations.length === 0 ? (
         status === "all" ? (
           <EmptyState icon={History} title="No migrations yet">
@@ -288,23 +289,19 @@ function MigrationRow({
       </TableCell>
       <TableCell>
         <ActorLabel actor={migration.planned_by} />
-        <time
-          dateTime={migration.created_at}
+        <When
+          value={migration.created_at}
           className="block text-caption text-ink-muted"
-        >
-          {formatTime(migration.created_at)}
-        </time>
+        />
       </TableCell>
       <TableCell>
         {migration.applied_by && migration.applied_at ? (
           <>
             <ActorLabel actor={migration.applied_by} />
-            <time
-              dateTime={migration.applied_at}
+            <When
+              value={migration.applied_at}
               className="block text-caption text-ink-muted"
-            >
-              {formatTime(migration.applied_at)}
-            </time>
+            />
           </>
         ) : (
           <span className="text-ink-muted">Not applied</span>

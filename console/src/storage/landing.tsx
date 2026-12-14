@@ -3,7 +3,7 @@ import { Link } from "@/router/navigation";
 import { useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -14,7 +14,8 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { storageNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
@@ -22,16 +23,7 @@ import { loadedBuckets, useBucketsQuery } from "./buckets";
 import { NewBucketDialog } from "./new-bucket-dialog";
 import { bucketHref } from "./routes";
 import { formatBytes } from "./sizes";
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-/** A date and time in the reader's zone. */
-export function formatDate(text: string) {
-  return dateFormat.format(new Date(text));
-}
+import { When } from "@/components/when";
 
 /** The Storage landing (spec 0052, AC-7): every bucket with its access, size limit, types and last change. */
 export function StorageLanding() {
@@ -51,12 +43,9 @@ export function StorageLanding() {
         </p>
       </header>
       {buckets.isPending ? (
-        <MembersLoading label="Loading the buckets" />
+        <TableSkeleton label="Loading the buckets" />
       ) : buckets.isError ? (
-        <LoadFailed
-          error={buckets.error}
-          retry={() => void buckets.refetch()}
-        />
+        <LoadError error={buckets.error} retry={() => void buckets.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState
           icon={FolderOpen}
@@ -116,7 +105,7 @@ export function StorageLanding() {
                       )}
                     </TableCell>
                     <TableCell className="text-ink">
-                      {formatDate(bucket.updated_at)}
+                      <When value={bucket.updated_at} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -130,7 +119,7 @@ export function StorageLanding() {
               disabled={buckets.isFetchingNextPage}
               onClick={() => void buckets.fetchNextPage()}
             >
-              {buckets.isFetchingNextPage ? "Loading…" : "Load more"}
+              {buckets.isFetchingNextPage ? "Loading more…" : "Load more"}
             </Button>
           )}
         </>

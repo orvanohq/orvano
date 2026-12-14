@@ -843,20 +843,12 @@ test.describe("project settings, api keys from the row", () => {
         },
       ]),
     });
+    await page.clock.setFixedTime(new Date("2026-12-01T12:00:00Z"));
     await page.goto(settings);
     await hydrated(page);
-    const expected = await page.evaluate(
-      (iso) =>
-        new Intl.DateTimeFormat("en-US", {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-        }).format(new Date(iso)),
-      graceEnd,
-    );
     const row = section(page).getByRole("row", { name: /Backend/ });
     await expect(
-      row.getByText(`Replaced, works until ${expected}`),
+      row.getByText("Replaced, works until Dec 3, 12:00"),
     ).toBeVisible();
     await expect(
       row.getByRole("button", { name: "Rename Backend" }),

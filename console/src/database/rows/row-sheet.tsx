@@ -21,7 +21,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { management } from "@/lib/api/transport";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { ConfirmDialog } from "@/members/confirm-dialog";
 
 import { schemaKey, userColumns } from "../schema";
@@ -199,14 +200,14 @@ function LoadedRow({
   if (row.isError) {
     return (
       <div className="p-4">
-        <LoadFailed error={row.error} retry={() => void row.refetch()} />
+        <LoadError error={row.error} retry={() => void row.refetch()} />
       </div>
     );
   }
   if (!row.data) {
     return (
       <div className="p-4">
-        <MembersLoading label="Loading the row" />
+        <TableSkeleton label="Loading the row" />
       </div>
     );
   }

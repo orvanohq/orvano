@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 import type { Invitation, InvitationCreated } from "@orvano/management";
 
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,8 +36,10 @@ import {
   revokeInvitation,
   useInvitationsQuery,
 } from "./invitations";
-import { formatDate, roleLabels } from "./members";
-import { LoadFailed, MembersLoading } from "./members-table";
+import { roleLabels } from "./members";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
+import { When } from "@/components/when";
 
 const emailIcons: Record<EmailState, LucideIcon> = {
   sent: CircleCheck,
@@ -112,9 +114,9 @@ export function PendingInvitations({
         Pending invitations
       </h2>
       {invitations.isPending ? (
-        <MembersLoading label="Loading invitations" />
+        <TableSkeleton label="Loading invitations" />
       ) : invitations.isError ? (
-        <LoadFailed
+        <LoadError
           error={invitations.error}
           retry={() => void invitations.refetch()}
         />
@@ -164,9 +166,7 @@ export function PendingInvitations({
                           Expired
                         </Badge>
                       ) : (
-                        <time dateTime={invitation.expires_at}>
-                          {formatDate(invitation.expires_at)}
-                        </time>
+                        <When value={invitation.expires_at} />
                       )}
                     </TableCell>
                     <TableCell>
@@ -209,7 +209,7 @@ export function PendingInvitations({
             onClick={() => void invitations.fetchNextPage()}
             disabled={invitations.isFetchingNextPage}
           >
-            {invitations.isFetchingNextPage ? "Loading…" : "Load more"}
+            {invitations.isFetchingNextPage ? "Loading more…" : "Load more"}
           </Button>
         </div>
       )}

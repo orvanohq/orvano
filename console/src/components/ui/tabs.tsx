@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
 /** Tabs on the Radix primitive: arrow keys move between tabs, Tab moves into the panel (WAI-ARIA tabs). */

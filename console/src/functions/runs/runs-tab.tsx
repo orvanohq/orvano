@@ -2,7 +2,7 @@ import { History, RefreshCw } from "lucide-react";
 import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useRef } from "react";
 
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -13,9 +13,9 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { functionsNav } from "@/shell/nav";
-import { formatDate } from "@/storage/landing";
 
 import {
   focusFunctionHeading,
@@ -36,6 +36,8 @@ import {
   triggerText,
   useRunsQuery,
 } from "./runs";
+import { When } from "@/components/when";
+import { whenText } from "@/lib/time";
 
 /** The Runs tab (spec 0068, AC-8 and AC-9). Every role reads it. */
 export function RunsTab() {
@@ -92,9 +94,9 @@ function Runs({ project, fn }: FunctionTabProps) {
         </p>
       )}
       {runs.isPending ? (
-        <MembersLoading label="Loading the runs" />
+        <TableSkeleton label="Loading the runs" />
       ) : runs.isError ? (
-        <LoadFailed error={runs.error} retry={() => void runs.refetch()} />
+        <LoadError error={runs.error} retry={() => void runs.refetch()} />
       ) : list.length === 0 ? (
         <EmptyState
           icon={History}
@@ -133,9 +135,9 @@ function Runs({ project, fn }: FunctionTabProps) {
                           opener.current = event.currentTarget;
                         }}
                         className="text-brand-ink underline underline-offset-2"
-                        aria-label={`Run ${r.id}, started ${formatDate(r.started_at)}`}
+                        aria-label={`Run ${r.id}, started ${whenText(r.started_at)}`}
                       >
-                        {formatDate(r.started_at)}
+                        <When value={r.started_at} />
                       </Link>
                     </TableCell>
                     <TableCell className="text-ink">
@@ -171,7 +173,7 @@ function Runs({ project, fn }: FunctionTabProps) {
               disabled={runs.isFetchingNextPage}
               onClick={() => void runs.fetchNextPage()}
             >
-              {runs.isFetchingNextPage ? "Loading…" : "Load more"}
+              {runs.isFetchingNextPage ? "Loading more…" : "Load more"}
             </Button>
           )}
         </>

@@ -30,7 +30,8 @@ import {
   type ActionProblem,
 } from "@/members/action-alert";
 import { ConfirmDialog } from "@/members/confirm-dialog";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { SettingsSection } from "@/project-settings/settings-section";
 import { authNav } from "@/shell/nav";
 import { projectHref } from "@/shell/project-id";
@@ -41,7 +42,6 @@ import {
   deleteUserIdentity,
   endUserSession,
   endUserSessions,
-  formatTime,
   providerName,
   sessionMethodName,
   userKey,
@@ -50,6 +50,8 @@ import {
   useSaveUser,
   useUserSessionsQuery,
 } from "./users";
+import { When } from "@/components/when";
+import { whenText } from "@/lib/time";
 
 type SectionProps = { project: string; user: User; canEdit: boolean };
 type ListProps = SectionProps & { fallback: () => HTMLElement | null };
@@ -140,14 +142,10 @@ export function IdentitiesSection({
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-ink-muted">
-                    <time dateTime={identity.created_at}>
-                      {formatTime(identity.created_at)}
-                    </time>
+                    <When value={identity.created_at} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-ink-muted">
-                    <time dateTime={identity.last_sign_in_at}>
-                      {formatTime(identity.last_sign_in_at)}
-                    </time>
+                    <When value={identity.last_sign_in_at} />
                   </TableCell>
                   <TableCell className="text-right">
                     {canEdit && (
@@ -250,9 +248,9 @@ export function SessionsSection({
     >
       <ActionAlert problem={problem} />
       {query.isPending ? (
-        <MembersLoading label="Loading sessions" />
+        <TableSkeleton label="Loading sessions" />
       ) : query.isError ? (
-        <LoadFailed error={query.error} retry={() => void query.refetch()} />
+        <LoadError error={query.error} retry={() => void query.refetch()} />
       ) : sessions.length === 0 ? (
         <p className="text-body text-ink-muted">
           The user is not signed in anywhere.
@@ -293,21 +291,17 @@ export function SessionsSection({
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-ink-muted">
-                      <time dateTime={session.created_at}>
-                        {formatTime(session.created_at)}
-                      </time>
+                      <When value={session.created_at} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-ink-muted">
-                      <time dateTime={session.last_refreshed_at}>
-                        {formatTime(session.last_refreshed_at)}
-                      </time>
+                      <When value={session.last_refreshed_at} />
                     </TableCell>
                     <TableCell className="text-right">
                       {canEdit && (
                         <Button
                           variant="ghost"
                           size="sm"
-                          aria-label={`End the session started ${formatTime(session.created_at)}`}
+                          aria-label={`End the session started ${whenText(session.created_at)}`}
                           onClick={(event) =>
                             open(session, event.currentTarget)
                           }

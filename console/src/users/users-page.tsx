@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { User } from "@orvano/management";
 
 import { AuthTabs } from "@/auth-email/auth-tabs";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/states/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
@@ -27,8 +27,8 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { formatDate } from "@/members/members";
-import { LoadFailed, MembersLoading } from "@/members/members-table";
+import { LoadError } from "@/components/states/load-error";
+import { TableSkeleton } from "@/components/states/loading";
 import { authNav, serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";
 
@@ -40,6 +40,8 @@ import {
   usersAddress,
   type UserFilters,
 } from "./users";
+import { Page } from "@/components/page";
+import { When } from "@/components/when";
 
 const item = serviceNav.auth;
 const route = authNav.users.route;
@@ -66,7 +68,7 @@ export function UsersPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+    <Page width="full">
       <PageHeader title={item.title} description={item.description} />
       <AuthTabs project={project} />
       <UserFilterBar filters={filters} errors={errors} onChange={navigate} />
@@ -75,9 +77,9 @@ export function UsersPage() {
           Fix the highlighted filter to see users.
         </p>
       ) : list.isPending ? (
-        <MembersLoading label="Loading users" />
+        <TableSkeleton label="Loading users" />
       ) : list.isError ? (
-        <LoadFailed error={list.error} retry={() => void list.refetch()} />
+        <LoadError error={list.error} retry={() => void list.refetch()} />
       ) : users.length === 0 ? (
         hasUserFilters(filters) ? (
           <EmptyState
@@ -113,7 +115,7 @@ export function UsersPage() {
           )}
         </div>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -314,15 +316,11 @@ function UsersTable({ project, users }: { project: string; users: User[] }) {
                   <StatusBadge blocked={user.blocked} />
                 </TableCell>
                 <TableCell className="align-top whitespace-nowrap text-ink-muted">
-                  <time dateTime={user.created_at}>
-                    {formatDate(user.created_at)}
-                  </time>
+                  <When value={user.created_at} />
                 </TableCell>
                 <TableCell className="align-top whitespace-nowrap text-ink-muted">
                   {user.last_sign_in_at ? (
-                    <time dateTime={user.last_sign_in_at}>
-                      {formatDate(user.last_sign_in_at)}
-                    </time>
+                    <When value={user.last_sign_in_at} />
                   ) : (
                     "Never"
                   )}
