@@ -39,9 +39,9 @@ You do these once, by hand. The workflow never does them.
     - under Repository permissions, give Contents read and write (Metadata read only comes with it) and nothing else,
     - let it be installed only on this account,
     - create it, generate a private key (a `.pem` file downloads), and note its Client ID,
-    - install it on `orvanohq` for only the two repositories of step 9.
+    - install it on `orvanohq` for only the two repositories of step 9 and the `skills` repository of step 12.
 
-    Then, in this repository's settings, add the variable `RELEASE_APP_CLIENT_ID` (under Variables) with the Client ID, and add the secret `RELEASE_APP_PRIVATE_KEY` to the `release` environment (under Environments, not repository secrets) with the whole `.pem` file. Delete the downloaded file afterwards. Each `Publish` makes a token limited to those two repositories, valid for one hour and revoked when the job ends.
+    Then, in this repository's settings, add the variable `RELEASE_APP_CLIENT_ID` (under Variables) with the Client ID, and add the secret `RELEASE_APP_PRIVATE_KEY` to the `release` environment (under Environments, not repository secrets) with the whole `.pem` file. Delete the downloaded file afterwards. Each `Publish` makes a token limited to those three repositories, valid for one hour and revoked when the job ends. Every release needs it, since every release tags the skills (step 12).
 11. **The winget fork and token.** winget takes a new version as a pull request to `microsoft/winget-pkgs`, made from a fork:
     - pick the account that opens those pull requests. A separate bot account is best, because its token can write to every public repository that account can,
     - signed in as that account, fork `microsoft/winget-pkgs`,
@@ -49,6 +49,10 @@ You do these once, by hand. The workflow never does them.
     - in this repository's settings, add the variable `WINGET_FORK_OWNER` with that account's login, and add the secret `WINGET_TOKEN` to the `release` environment with the token.
 
     On the first pull request, a bot asks that account to agree to the Microsoft contributor license agreement: reply as it asks, signed in as that account. If the token expires, make a new one and replace the secret; `Publish` checks both values before it publishes anything and says which step to redo.
+
+12. **The skills repo** (spec 0078). In the `orvanohq` organization, create the public repository `skills` with a `README.md` and the MIT `LICENSE` on the default branch `main` (one first commit is enough; the first release replaces both with the pack's own). Then, in the release App's installation settings (step 10), add `skills` to the repositories it may reach.
+
+    Every `Publish` commits the pack from `skills/` as "Orvano <version>" on top of `main`, tags it `v<version>`, and moves `main` only when no higher `v*` tag exists, so give `main` no branch protection, ruleset or DCO check that blocks a direct commit from the App, and protect the `v*` tags there as in step 2 if you like (the App only creates tags, never moves them). The repository takes no pull requests: say so in its description, and turn issues off or point them to `orvanohq/orvano`. Until this step is done, `Publish` stops at `Check the skills repo` before anything is published, and names this step.
 
 ## The first release bootstrap
 
@@ -122,7 +126,7 @@ Do this once, for the first release after spec 0077 merged, after steps 9 to 11 
    ```
 
 4. The run builds the images as a `sha-<commit>` candidate, smoke tests them on both processors, builds the CLI and packages, then waits at `Publish`. Read the run, then approve it in the `release` environment.
-5. `Publish` first checks the CLI channel setup (the App, the tap and bucket repos, the winget fork), then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, opens the winget pull request, and mirrors the templates to `orvanohq/templates`. `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
+5. `Publish` first checks the release App, the CLI channel setup (the tap and bucket repos, the winget fork), the templates repo and the skills repo, then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, tags the skills in `orvanohq/skills`, opens the winget pull request, and mirrors the templates to `orvanohq/templates`. `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
    - The winget pull request waits for Microsoft's review. Watch it on `microsoft/winget-pkgs` and answer what its bots or reviewers ask.
 
 6. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
@@ -144,7 +148,7 @@ Push one tag at a time, and wait for its run to finish. GitHub keeps only one wa
 
 Every publish step is safe to repeat: an image tag that already has the tested digest, an npm, pub.dev or NuGet version that already exists, and an existing GitHub Release are skipped or updated in place. So when a step fails (a registry hiccup, a pub.dev delay, or a smoke test on a runner whose port 443 is already taken), rerun the failed jobs from the Actions page. Rerunning `Publish` asks for approval in the `release` environment again. If an existing image tag points at a different digest, `Publish` stops rather than overwrite it.
 
-The CLI steps are safe to repeat too: a CLI npm version that exists is skipped, a formula or Scoop manifest that already matches is left alone (and one with a higher version is never moved back), and the winget step skips when its version or its open pull request exists. A skipped npm version keeps the dist tags it had; move one by hand with `npm dist-tag add @orvano/cli@<version> latest` (and the same for each platform package) if you need to. If one of the tap, bucket and winget steps fails, the others still run; rerun the failed job to finish it.
+The CLI steps are safe to repeat too: a CLI npm version that exists is skipped, a formula or Scoop manifest that already matches is left alone (and one with a higher version is never moved back), and the winget step skips when its version or its open pull request exists. A skipped npm version keeps the dist tags it had; move one by hand with `npm dist-tag add @orvano/cli@<version> latest` (and the same for each platform package) if you need to. If one of the tap, bucket and winget steps fails, the others still run; rerun the failed job to finish it. The skills step skips a `v<version>` tag that already holds the same files, and stops if it holds other files (a tag never moves).
 
 ## After a bad release
 

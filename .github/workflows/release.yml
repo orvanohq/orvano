@@ -379,6 +379,7 @@ jobs:
             cli/npm
             cli/LICENSE
             templates
+            skills
             .nvmrc
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -419,6 +420,9 @@ jobs:
           .github/scripts/release-templates.sh build "$VERSION" "$RUNNER_TEMP/templates"
           mkdir -p release/templates
           cp -R "$RUNNER_TEMP"/templates/. release/templates/
+      # The skills pack's public copy (spec 0078, AC-25): packed in every run, pushed only by Publish.
+      - name: Pack the skills
+        run: .github/scripts/release-skills.sh pack "$VERSION" release
       - name: Dry run the CLI's npm packages
         working-directory: release/npm
         run: for tgz in ./*.tgz; do npm publish --dry-run --provenance=false --tag "$CLI_NPM_DIST_TAG" "$tgz"; done
@@ -532,9 +536,9 @@ jobs:
           tar -xzf "orvano-dart-$VERSION.tar.gz"
           tar -xzf "orvano_flutter-$VERSION.tar.gz"
           echo "## Published v$VERSION" >>"$GITHUB_STEP_SUMMARY"
-      # The CLI channels (spec 0077, AC-12): every value and repo they need is checked before anything is public.
-      - name: Check the CLI channel setup
-        if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
+      # The CLI channels (spec 0077, AC-12) and the skills repo (spec 0078, AC-25): every value and repo they need is
+      # checked before anything is public. Every release pushes the skills, so the App is needed every time.
+      - name: Check the release App setup
         env:
           RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
           HAS_APP_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
@@ -546,16 +550,15 @@ jobs:
         run: |
           echo "- Homebrew, Scoop, winget and the templates mirror stay where they are: $VERSION is not the highest stable release, or a stable release exists for a prerelease. The CLI's npm packages go under $CLI_NPM_DIST_TAG." |
             tee -a "$GITHUB_STEP_SUMMARY"
-      # A one hour token for the tap, the bucket and the templates mirror only, revoked when the job ends.
+      # A one hour token for the tap, the bucket, the templates mirror and the skills repo only, revoked when the job ends.
       - name: Get the release App token
         id: app
-        if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: orvanohq
-          repositories: homebrew-tap,scoop-bucket,templates
+          repositories: homebrew-tap,scoop-bucket,skills,templates
           permission-contents: write
       - name: Check the tap, the bucket and the winget fork
         if: ${{ needs.prepare.outputs.cli_channels == 'true' }}
@@ -570,6 +573,10 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: .github/scripts/release-templates.sh preflight "$VERSION" "$RUNNER_TEMP/release/templates"
+      - name: Check the skills repo
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: .github/scripts/release-skills.sh preflight "$VERSION"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -719,6 +726,12 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: .github/scripts/release-cli-push.sh bucket "$VERSION" "$RUNNER_TEMP/release/channels"
+      # Every release tags its skills; the default branch moves only for the highest version (spec 0078, AC-25).
+      - name: Update the skills repo
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: .github/scripts/release-skills.sh push "$VERSION" "$RUNNER_TEMP/release"
       - name: Open the winget pull request
         if: ${{ !cancelled() && needs.prepare.outputs.cli_channels == 'true' && steps.release.outcome == 'success' }}
         env:

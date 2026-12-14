@@ -757,5 +757,55 @@ grep -qx '      contents: read' <<<"$channels_job" && ok || bad "cli-channels ma
 grep -q 'secrets\.\|environment:' <<<"$channels_job" && bad "cli-channels reads a secret or an environment" || ok
 grep -q 'persist-credentials: false' <<<"$channels_job" && ok || bad "cli-channels keeps the checkout credentials"
 
+# --- The skills mirror (spec 0078, AC-25, AC-26), against a local bare repository ---
+skills_sh="$scripts/release-skills.sh"
+sk="$work/skills"
+mkdir -p "$sk"
+"$skills_sh" pack 0.3.0 "$sk/out" >/dev/null && ok || bad "pack failed"
+expect_eq "pack copies the eleven skills, README and LICENSE" "13" "$(find "$sk/out/skills" -type f | wc -l | tr -d ' ')"
+diff -r "$root/skills" "$sk/out/skills" >/dev/null && ok || bad "pack changed a file"
+"$skills_sh" pack 0.3.0 "$sk/out" 2>/dev/null && bad "pack over an existing folder should fail" || ok
+"$skills_sh" pack 0.3.0-bad.01 "$sk/x" 2>/dev/null && bad "pack takes only a release version" || ok
+cp -R "$sk/out" "$sk/extra" && echo x >"$sk/extra/skills/orvano-email/notes.md"
+out="$("$skills_sh" push 0.3.0 "$sk/extra" 2>&1)" && bad "push with an extra file should fail" || ok
+grep -q "orvano-email/notes.md" <<<"$out" && ok || bad "the extra file is not named: $out"
+
+git init -q --bare -b main "$sk/remote.git"
+git clone -q "$sk/remote.git" "$sk/seed" 2>/dev/null
+(cd "$sk/seed" && echo seed >README.md && git add README.md && git -c user.name=t -c user.email=t@t commit -qm seed && git push -q origin main)
+skills_push() { SKILLS_REMOTE="$sk/remote.git" GITHUB_STEP_SUMMARY="$work/summary" "$skills_sh" push "$@" 2>&1; }
+remote() { git -C "$sk/remote.git" "$@"; }
+out="$(skills_push 0.3.0 "$sk/out")" && ok || bad "push failed: $out"
+expect_eq "push tags the version" "v0.3.0" "$(remote tag --list 'v*')"
+expect_eq "main holds the pack" "$(cd "$sk/out/skills" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)" "$(remote ls-tree -r --name-only main | LC_ALL=C sort)"
+expect_eq "the commit message" "Orvano 0.3.0
+
+Signed-off-by: Orvano release <release@orvano.dev>" "$(remote log -1 --format=%B main)"
+expect_eq "the commit sits on the default branch" "seed" "$(remote log -1 --format=%s main~1)"
+before="$(remote rev-parse main)"
+out="$(skills_push 0.3.0 "$sk/out")" && ok || bad "a rerun failed: $out"
+grep -q "already has v0.3.0 with these files, skipped" <<<"$out" && ok || bad "the rerun did not skip: $out"
+expect_eq "a rerun leaves main" "$before" "$(remote rev-parse main)"
+
+cp -R "$sk/out" "$sk/changed" && printf '\nchanged\n' >>"$sk/changed/skills/README.md"
+out="$(skills_push 0.3.0 "$sk/changed")" && bad "a tag with other files should fail" || ok
+grep -q "already has v0.3.0 with other files" <<<"$out" && ok || bad "wrong refusal: $out"
+out="$(skills_push 0.2.9 "$sk/changed")" && ok || bad "an older version failed: $out"
+expect_eq "an older version is tagged" "v0.2.9 v0.3.0" "$(remote tag --list 'v*' | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "an older version leaves main" "$before" "$(remote rev-parse main)"
+out="$(skills_push 0.4.0-alpha.1 "$sk/changed")" && ok || bad "a newer prerelease failed: $out"
+expect_eq "a newer prerelease moves main" "Orvano 0.4.0-alpha.1" "$(remote log -1 --format=%s main)"
+SKILLS_REMOTE="$sk/missing.git" "$skills_sh" push 0.3.1 "$sk/out" >/dev/null 2>&1 && bad "push to a missing repo should fail" || ok
+SKILLS_REMOTE="$sk/remote.git" "$skills_sh" preflight 0.3.0 >/dev/null && ok || bad "preflight on the bare repo failed"
+SKILLS_REMOTE="$sk/missing.git" "$skills_sh" preflight 0.3.0 >/dev/null 2>&1 && bad "preflight on a missing repo should pass" || ok
+out="$(env -u GH_TOKEN -u SKILLS_REMOTE "$skills_sh" preflight 0.3.0 2>&1)" && bad "preflight without a token should fail" || ok
+grep -q "GH_TOKEN is not set" <<<"$out" && ok || bad "preflight without a token should say so: $out"
+
+# The skills mirror pushes only from Publish, behind the release environment; every run packs it (spec 0078, AC-26).
+expect_eq "only publish pushes the skills" "publish" "$(awk '/^jobs:/ { in_jobs = 1; next } in_jobs && /^  [a-z][a-z0-9-]*:$/ { job = substr($1, 1, length($1) - 1) }
+  in_jobs && /release-skills\.sh (push|preflight)/ { print job }' "$workflow" | sort -u)"
+grep -q 'release-skills\.sh pack' < <(job_block collect) && ok || bad "collect does not pack the skills"
+grep -q 'repositories: homebrew-tap,scoop-bucket,skills' < <(job_block publish) && ok || bad "the App token does not reach the skills repo"
+
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))
