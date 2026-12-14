@@ -99,7 +99,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 76 | MCP full tool set | M7 | done |
 | 77 | MCP resources & prompts | M7 | done |
 | 78 | Local MCP | M7 | done |
-| 79 | AI console pages | M7 | planned |
+| 79 | AI console pages | M7 | in-progress |
 | 80 | Gate: agent build test | M7 | planned |
 | 81 | Static sites & deployments | M8 | done |
 | 82 | Next.js SSR sites | M8 | planned |
