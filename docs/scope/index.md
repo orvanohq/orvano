@@ -90,7 +90,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 67 | Full CLI command set | M6 | done |
 | 68 | Local dev stack | M6 | done |
 | 69 | C# SDK | M6 | done |
-| 70 | Skills pack | M6 | in-progress |
+| 70 | Skills pack | M6 | done |
 | 71 | Project init & templates | M6 | done |
 | 72 | Skills eval harness | M6 | planned |
 | 73 | CLI distribution | M6 | done |

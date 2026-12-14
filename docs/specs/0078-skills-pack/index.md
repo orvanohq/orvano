@@ -1,7 +1,7 @@
 # 0078. Skills pack: eleven Agent Skills authored in `skills/`, installed by `orvano skills install|update`, served by `get_skill`
 
 **Date**: 2026-12-14
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
@@ -47,7 +47,7 @@ A coding agent builds better on Orvano when it carries short, exact instructions
 *Serving*
 
 - **AC-18**: `GET /v1/skills` (`skill.list`, management surface, `.RequiresProject()`, `.RequiresRole(ApiRole.Viewer)`, `.AllowsAgents()`) answers `SkillList`: `version` (the server's product version) and `data`, every skill in name order as `SkillSummary` (`name`, `description`, `uri` = `orvano://skills/<name>`). It writes nothing.
-- **AC-19**: `GET /v1/skills/{name}` (`skill.get`, the same marks) answers `Skill`: the summary fields, `version` and `markdown` (the pack's `SKILL.md` text exactly, with no stamp). `name` must match the name grammar and be at most 64 characters, declared on the path parameter so the contract carries `pattern` and `maxLength` (`400` `validation.failed`); a valid name the pack lacks answers `404` `skills.skill_not_found`, hint "Call skill.list (GET /v1/skills) for the skill names." It carries `.McpTool("get_skill", "Read an Orvano skill", <description>)`, not destructive, whose description (*Tool text*) names all eleven skills; a unit test fails when the description and the pack's names differ, when the description passes `McpTools`' description limit, or when the title passes its title limit.
+- **AC-19**: `GET /v1/skills/{name}` (`skill.get`, the same marks) answers `Skill`: the summary fields, `version` and `markdown` (the pack's `SKILL.md` text exactly, with no stamp). `name` must match the name grammar and be at most 64 characters, declared on the path parameter so the contract carries `pattern` and `maxLength` (`400` `request.validation_failed`); a valid name the pack lacks answers `404` `skills.skill_not_found`, hint "Call skill.list (GET /v1/skills) for the skill names." It carries `.McpTool("get_skill", "Read an Orvano skill", <description>)`, not destructive, whose description (*Tool text*) names all eleven skills; a unit test fails when the description and the pack's names differ, when the description passes `McpTools`' description limit, or when the title passes its title limit.
 - **AC-20**: Through `/mcp`, `get_skill` runs through the in process `/v1` pipeline like every tool (spec 0035): any agent token of the project may call it, a key, a CLI login or no credential gets the `/mcp` gate's `401`, and the answer equals `skill.get`'s body. `orvano mcp` serves it unchanged (spec 0072), since its session token is an ordinary agent token.
 - **AC-21**: MCP resources: `resources/list` adds one entry per skill (`uri` `orvano://skills/<name>`, `name` the skill name, `title` "Orvano skill <name>", `description` the skill's description, `mimeType` `text/markdown`) after the docs entries, and `resources/templates/list` adds `orvano://skills/{name}` ("Orvano skill", "One Orvano skill as Markdown: when to use it, the SDK calls, common mistakes and a checklist. The names are in get_skill's description."). `resources/read` of such a URI parses it as spec 0069 parses docs URIs (length, fragment dropped, no query, the exact lowercase prefix `orvano://skills/`, one percent decode), makes one in process `GET /v1/skills/<name>`, and answers `text/markdown` with `markdown`; a name that fails the grammar or that the pack lacks answers JSON-RPC `-32002` "No skill <name>. Call get_skill's description or resources/list for the names." (the name shown only when it matches the grammar). Listing skills needs no scope; they are listed for every agent token.
 - **AC-22**: The server instructions (still at most 1,000 characters, the length pinned by a test) end with "Read orvano://project/config and orvano://schema for context, read the skill for the job with get_skill (start with orvano-quickstart), and call search_docs for how to questions." in place of today's last sentence, and the `scaffold_app` prompt text gains, as its first step, "Read the skill orvano-quickstart with get_skill, and the skill for each part you build." (golden test updated).
@@ -142,7 +142,7 @@ Every skill's checklist includes, where it applies: types regenerated after a sc
 | `windsurf` | Windsurf | `.windsurf/skills/` | `.windsurf/`, `.windsurfrules` |
 | `agents` | Any agent that reads `AGENTS.md` or `.agents/skills/` (Codex, Copilot, Gemini, Amp, Goose and others) | `.agents/skills/` and the `AGENTS.md` block | `AGENTS.md`, `.agents/` |
 
-A marker is checked in the root folder only. The summary line uses the Agent column (`agents` prints "Agents (AGENTS.md)").
+A marker is checked in the root folder only. The summary line uses a short name for each agent, in table order: Claude Code, Codex, Cursor, Copilot, Gemini CLI, Windsurf and "Agents (AGENTS.md)" (amendment of 2026-12-14: AC-16's example already used the short names).
 
 ### Stamp
 
@@ -191,7 +191,7 @@ This project uses Orvano. Before you work on a part below, read its skill in .ag
 | Code | Status or exit | When |
 |---|---|---|
 | `skills.skill_not_found` | `404` | `skill.get` with a valid name the pack lacks |
-| `validation.failed` | `400` | a name off the grammar or too long |
+| `request.validation_failed` | `400` | a name off the grammar or too long |
 | `cli.usage` | exit `2` | an unknown `--agent` |
 | `cli.input_invalid` | exit `6` | `--dir` names no folder |
 | `cli.write_failed` (new) | exit `1` | a file could not be written or deleted, or a folder stands where a file goes; names every path, hint "Check the paths are files you can write, then run the command again." |
@@ -201,7 +201,7 @@ This project uses Orvano. Before you work on a part below, read its skill in .ag
 | Endpoint | Method | Inputs | Outputs | Auth | Errors |
 |---|---|---|---|---|---|
 | `/v1/skills` (`skill.list`) | GET | `Orvano-Project` | `version`, `data[]` (`name`, `description`, `uri`) | viewer and up, any agent token | `project.required`, `project.not_found` |
-| `/v1/skills/{name}` (`skill.get`, tool `get_skill`) | GET | `name` (path, grammar) | summary fields, `version`, `markdown` | the same | `404` `skills.skill_not_found`, `400` `validation.failed` |
+| `/v1/skills/{name}` (`skill.get`, tool `get_skill`) | GET | `name` (path, grammar) | summary fields, `version`, `markdown` | the same | `404` `skills.skill_not_found`, `400` `request.validation_failed` |
 | `orvano skills install` | CLI | `--agent`, `--dir`, `--force`, `--dry-run`, `--json` | files and outcomes | none | `cli.usage`, `cli.input_invalid`, `cli.write_failed` |
 | `orvano skills update` | CLI | the same | the same | none | the same |
 | `orvano skills list`, `get <name>` | CLI (generated) | `name` | the operations' answers | a saved credential | the operations' errors |
@@ -280,9 +280,18 @@ Tracer Bullet: one skill end to end first, then the rest of the surface, then th
 - The CLI binary and the server grow by the pack's size (well under 200 KiB).
 - The skills eval harness (feature 72) runs agents against these skills later; this spec checks their form and code, not their effect.
 
+## Amendments
+
+- 2026-12-14, AC-5: a span whose last segment is a file extension names a file, not a member (the `orvano.json` case found while writing the skills).
+- 2026-12-14, AC-19 and *Errors*: a name off the grammar answers `request.validation_failed`, the code every request rule answers; `validation.failed` does not exist.
+- 2026-12-14, *Destinations*: the summary line uses the short agent names, as AC-16's example does.
+- 2026-12-14, AC-25: every release pushes the skills, so `Publish` now gets the release App token and checks the App setup in every run, not only when the CLI channels move. `RELEASING.md` step 10 installs the App on `skills` too, and step 12 creates the repository.
+
 ## Follow-up
 
 - [ ] Feature 72: the skills eval harness runs a coding agent against each skill.
 - [ ] Feature 71: `orvano init --agent` calls `SkillInstaller.Run` (AC-17) and reuses `SkillAgents.Detect` for the MCP config.
 - [ ] Migration skills (Firebase, Supabase) come later, as the design spec says.
+- [ ] Docs that disagree with the code, found while writing the skills (the skills follow the code): `deployments-and-secrets.mdx`, `runtimes-and-builds.mdx` and the comment in `samples/typescript/deploy-function.ts` say `functions.write` lets an agent deploy, but deploy, activate, opening an `invoke` rule and adding a trigger need `admin` (`403` `agent.approval_required`); the column type table in `tables-and-migrations.mdx` still calls `file` "linked to Storage in a later release"; `start/mcp.mdx` lists `generate_types` as ts or dart, the tool also takes cs; the email pages name `/v1/emails`, `/v1/templates` and `/v1/topics`, the paths are under `/v1/email/`; the agent template test send limit is `429` with `Retry-After` in the docs and `rate_limit.exceeded` in the tool text; template variable names are a to z and `_` in the docs, digits too in the tool text.
+- [ ] Gaps an agent meets: `platform.create` and `orvano auth providers update` have no agent mark, so a person adds platforms and providers; `orvano functions update` has no invoke flag and there is no `update_function` tool (the skill uses `orvano.json`); static sites have no MCP tools.
 - [ ] Reference files beside `SKILL.md` (`references/`) once a skill outgrows 500 lines; the format, the installer's stamp and `get_skill` would need a file list.

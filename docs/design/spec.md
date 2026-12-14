@@ -305,13 +305,13 @@ Status: **locked** for v1.
 | Webhooks and email | `create_webhook`, `replay_webhook_message`, `list_email_templates`, `create_email_template`, `send_test_email` |
 | Ops | `get_logs`, `explain_error` (takes a request id, returns cause and fix), `list_pending_approvals` |
 
-- **Resources:** `orvano://project/config` (the current `orvano.json`), `orvano://schema`, `orvano://docs/{slug}`, `orvano://events`.
+- **Resources:** `orvano://project/config` (the current `orvano.json`), `orvano://schema`, `orvano://docs/{slug}`, `orvano://skills/{name}`, `orvano://events`.
 - **Prompts:** `scaffold_app`, `add_auth`, `design_schema`, `debug_request`.
 - **Safety model:** agent tokens are scoped to one project and expire (default 8h). Every mutating tool supports dry run. Destructive changes (drop column or table, delete bucket, delete function or site, rotate keys) go to an **approval queue**: the agent gets a `pending_approval` result with a plan id, the human approves or rejects in the dashboard or through the management API, and the agent can poll `list_pending_approvals` (spec 0061; the MCP client's confirm prompt is a follow up; v1 queues migrations and, since spec 0067, bucket and function deletes; site deletes join with M8, and key rotation, secret, deployment and build deletes stay with people). Every agent action is tagged in the audit log.
 
 ### 2. Orvano skills
 
-A public repo `OrvanoHQ/skills` holds Agent Skills: folders with a `SKILL.md` plus reference files and example code. `orvano skills install` copies them into the right place for each agent (`.claude/skills/`, `.cursor/rules/`, `AGENTS.md` sections, `.github/copilot-instructions.md`). The MCP tool `get_skill` serves the same content on demand.
+A public repo `OrvanoHQ/skills` holds Agent Skills: folders with a `SKILL.md` plus reference files and example code. They are written in `orvanohq/orvano` under `skills/` and mirrored to `orvanohq/skills` by every release, so that repo takes no pull requests. `orvano skills install` copies them into the skills folder each agent reads (`.claude/skills/`, `.agents/skills/` for Codex, `.cursor/skills/`, `.github/skills/` for Copilot, `.gemini/skills/`, `.windsurf/skills/`) or, for any other agent, into an `AGENTS.md` block (spec 0078). The MCP tool `get_skill` serves the same content on demand.
 
 Starter set: `orvano-quickstart`, `orvano-auth-flutter`, `orvano-auth-nextjs`, `orvano-schema-design`, `orvano-permissions`, `orvano-storage-uploads`, `orvano-realtime`, `orvano-functions`, `orvano-deploy-site`, `orvano-email`, `orvano-debugging`. Migration skills (from Firebase, Supabase) come later.
 
