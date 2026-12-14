@@ -1,6 +1,8 @@
 // The sample rules (spec 0004, "check-samples.mjs rules"). Program code on a docs page always comes
 // from a file under samples/ that CI compiles, shown through <Sample>.
 //   node scripts/check-samples.mjs [root]   root defaults to website/; the tests point it at fixtures
+// A skill (spec 0078, AC-7) shows a sample with a `<!-- sample: <path> -->` marker line in skills/<name>/SKILL.md;
+// the skills folder is the repo's skills/ beside website/, or <root>/skills/ when a root is given.
 // Prints every finding as `file:line message`, then exits 1 if there is any.
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +12,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(process.argv[2] ?? path.join(here, ".."));
 const pagesRoot = path.join(root, "src", "content", "docs");
 const samplesRoot = path.join(root, "samples");
+const skillsRoot = process.argv[2]
+  ? path.join(root, "skills")
+  : path.join(root, "..", "skills");
 
 /** Languages a page may show inline. Program code goes to samples/ instead. */
 const inlineLanguages = [
@@ -124,6 +129,25 @@ for await (const page of walk(pagesRoot)) {
         page,
         line,
         `<Sample file="${name}"> points at a file that is not in website/samples/.`,
+      );
+    }
+  }
+}
+
+// Skills (spec 0078, AC-7): a marker counts its sample as shown; a marker naming no file is a finding.
+const skillMarker = /^<!-- sample: (\S+) -->$/;
+for await (const skill of walk(skillsRoot)) {
+  if (path.basename(skill) !== "SKILL.md") continue;
+  const lines = (await readFile(skill, "utf8")).split("\n");
+  for (const [index, line] of lines.entries()) {
+    const marker = line.trimEnd().match(skillMarker);
+    if (!marker) continue;
+    shown.add(marker[1]);
+    if (!(await exists(path.join(samplesRoot, marker[1])))) {
+      report(
+        skill,
+        index + 1,
+        `sample marker "${marker[1]}" points at a file that is not in website/samples/.`,
       );
     }
   }
