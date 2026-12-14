@@ -5,7 +5,7 @@ description: Host a static site or a single page app on your Orvano. Every uploa
 
 import Sample from "@/components/Sample.astro";
 
-A site is a name in a project, and its pages are whatever folder you upload: the output of `vite build`, `next build` with a static export, `astro build`, or plain HTML. Each upload becomes a **deployment** that never changes and is kept. The site's **production address** shows one of them, and promote and rollback only move that pointer, so they take effect at once.
+A site is a name in a project, and its pages are whatever folder you upload: the output of `vite build`, `next build` with a static export, `astro build`, or plain HTML. To render a Next.js app on the server instead, make a `nextjs` site: see [Next.js SSR sites](/docs/sites/nextjs/). Each upload becomes a **deployment** that never changes and is kept. The site's **production address** shows one of them, and promote and rollback only move that pointer, so they take effect at once.
 
 You need a member account with the developer role or higher in the project, and a server with a sites domain set up (see [Set up the sites domain](#set-up-the-sites-domain)).
 
@@ -136,4 +136,4 @@ Site pages run on their own host names, apart from the console and the API: a re
 
 ## Not here yet
 
-Server rendered Next.js sites, custom domains, the console's sites pages, API keys, agent tokens and MCP tools for sites, and pruning of old deployments come in later releases.
+Custom domains, the console's sites pages, API keys, agent tokens and MCP tools for sites, and pruning of old deployments come in later releases.

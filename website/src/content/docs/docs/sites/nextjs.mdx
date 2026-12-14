@@ -1,0 +1,139 @@
+---
+title: Next.js SSR sites
+description: Deploy a Next.js app that renders on the server. Orvano builds your source in the function sandbox, runs its standalone server in containers that scale to zero, and gives it your site's environment variables and the project's secrets.
+---
+
+import Sample from "@/components/Sample.astro";
+
+A `nextjs` site takes your app's source, not a built folder. Orvano builds it in the same sandbox as functions, keeps Next's standalone server as an image, and runs that image in containers on the executor when requests come in. Pages, API routes, server actions and streamed answers run on the server, with the same limits and isolation as a function.
+
+Everything on [Static sites and deployments](/docs/sites/static-sites/) still holds: every upload is a deployment that never changes, with its own preview address, and promote and rollback move the production pointer at once. This page covers what is different.
+
+You need a member account with the developer role or higher, a server with the sites domain set up, and the executor running (it is part of the Compose stack).
+
+## Create and deploy
+
+Make the site once with the `nextjs` framework, then deploy the app's folder (the one with `package.json`):
+
+```bash
+orvano sites create --name shop --framework nextjs
+orvano sites deploy . --site shop --prod
+```
+
+An existing site changes framework with `orvano sites update shop --framework nextjs`; the new framework applies to the next upload, and deployments already made keep theirs.
+
+`sites deploy` reads the site first. On a `nextjs` site it zips the source, leaving out `.git/`, `.orvano/`, `node_modules/`, `.next/`, `.DS_Store` and every `.env*.local` file, then follows the build log and prints each line as it comes:
+
+```text
+added 312 packages in 14s
+Creating an optimized production build ...
+orvano: keep the standalone output
+orvano: build done
+Built sdp_01jf8x6y0r0m7s5k2b9c3d4e5f: ready.
+Preview: https://01jf8x6y0r0m7s5k2b9c3d4e5f--shop.sites.example.com
+Production: https://shop.sites.example.com
+```
+
+It exits `0` when the build is ready and `1` when it failed (`cli.build_failed`, with the reason) or the upload was refused. With `--prod` the upload sends `promote=true`, so production moves to the deployment the moment its build is ready, never before; a failed build leaves production where it was. `--no-wait` exits right after the upload; follow the build later with `orvano sites deployments logs shop <deployment>`.
+
+`--spa` and `--fallback` do not apply: your app answers every route itself.
+
+Other `.env` files (`.env`, `.env.production`) are part of the source: they are uploaded and baked into the build, so keep secrets out of them. Put secrets in the project's secrets instead (see [Environment variables and secrets](#environment-variables-and-secrets)).
+
+## Set output: 'standalone'
+
+Orvano runs Next's standalone server, so your `next.config.js`, `.mjs` or `.ts` must ask for it: add `output: "standalone"` to the object it exports, beside any options you already have. Without it the build fails with `no standalone output`. `sites deploy` warns before the upload when no `next.config.*` in the folder names `standalone`.
+
+## How the build runs
+
+The build runs in a sandbox container from the Node.js 22 runtime image, with no secret and no environment of Orvano's. It installs with the package manager your lockfile names:
+
+| Lockfile            | Install                                                      |
+| ------------------- | ------------------------------------------------------------ |
+| `package-lock.json` | `npm ci`                                                     |
+| `pnpm-lock.yaml`    | `pnpm install --frozen-lockfile` (through Corepack)          |
+| `yarn.lock`         | `yarn install --immutable` or `--frozen-lockfile` (Corepack) |
+| none                | `npm install`                                                |
+
+Then it runs your `build` script, or `next build` when `package.json` has none, keeps the standalone output with `.next/static` and `public/`, and removes the source and the dependencies. The image holds your built server and nothing else.
+
+The build reaches only the package registries and, for `next/font/google`, `fonts.googleapis.com` and `fonts.gstatic.com`. A build step that calls any other host fails.
+
+A deployment's `status` goes `queued`, `building`, then `ready` or `failed`. While it builds, its addresses answer `503` with `Retry-After: 10`; a failed deployment's addresses answer `404`. Promoting a deployment that is not ready answers `409` `site_deployment.not_ready`. A failed deployment's `failure` names the reason: `exit_code` (with the exit code), `timeout`, `out_of_memory`, `disk_limit`, `source_invalid`, `source_too_large`, `source_missing`, `runtime_unavailable`, `queue_timeout`, `executor_unavailable`, `start_failed`, `interrupted` or `internal`.
+
+## The build log
+
+```bash
+orvano sites deployments logs shop sdp_01jf8x6y0r0m7s5k2b9c3d4e5f
+```
+
+Over HTTP, `GET /v1/sites/{site}/deployments/{deployment}/logs?after=<seq>&wait=<seconds>` answers the lines after a sequence number, `next_after` for the next read, and `done` once the build ended. With `wait` (up to 25 seconds) the call waits for new lines while the build runs, so a loop of reads follows the build with no polling delay. Each line has its `stream` (`stdout`, `stderr` or `system`, the lines Orvano writes) and its time. A log keeps up to 5 MiB; past that, `truncated` is true and the newest lines are dropped.
+
+<Sample file="typescript/deploy-nextjs-site.ts" />
+
+## Environment variables and secrets
+
+A Next.js site reads its variables on the server, in `process.env`, at the time of each request. Each instance gets, in this order (a later one wins a name both hold):
+
+1. The address's set: `env_production` on the production address, `env_preview` on every preview address, the same sets static sites use.
+2. Every [project secret](/docs/functions/deployments-and-secrets/), opened for the instance.
+3. Orvano's own: `ORVANO_ENVIRONMENT` (`production` or `preview`), `ORVANO_SITE`, `ORVANO_DEPLOYMENT` and `ORVANO_API_URL`.
+
+Set them as for any site:
+
+```bash
+orvano sites update shop --data '{"env_production":{"API_URL":"https://api.example.com"}}'
+orvano secrets set STRIPE_KEY sk_live_...
+```
+
+A change reaches new requests within seconds and needs no new deployment: instances started with the old values finish their requests and stop. Unlike a static site, these values stay on the server unless your code sends them to the browser. Variables Next reads at build time (`NEXT_PUBLIC_*`) come only from the source, such as a `.env` file, since the build gets no environment of ours.
+
+`ORVANO_API_URL` is your Orvano's API as seen from inside the sandbox (`http://orvano.internal` by default), so server code can call it with a server key from a secret. A self hoster who changes it changes `Sites:Ssr:ApiUrl`, `Functions:Calls:ApiUrl` and the executor's `Egress:ApiHost` together.
+
+A few names belong to the runtime and are left out if a set or a secret holds them: `NODE_OPTIONS`, `NODE_ENV`, `HOSTNAME`, `PORT`, `LD_PRELOAD`, `LD_LIBRARY_PATH` and other `ORVANO_` names. Orvano writes one `warn` entry a minute to the log stream naming such a name, never its value.
+
+## Scale to zero and cold starts
+
+An instance is a sandbox container running your standalone server. Each one handles up to 32 requests at once; when they are all busy, Orvano starts another, up to 3 per address. An instance with no request for 15 minutes stops, so a quiet site costs nothing. The next request starts a new one: a **cold start**, usually a second or two for a small app, while the request waits. Past every instance's room, a request answers `503` with `Retry-After: 2`.
+
+What an instance writes to its own disk lives in `/tmp` and goes away when it stops. The rest of its file system is read only.
+
+## Limits and timeouts
+
+| Setting                             | Default     | What it caps                                                 |
+| ----------------------------------- | ----------- | ------------------------------------------------------------ |
+| `Sites:Ssr:MemoryMb`                | 512         | Memory per instance; past it the instance is killed.         |
+| `Sites:Ssr:Cpus`                    | 1           | CPUs per instance.                                           |
+| `Sites:Ssr:Instances`               | 3           | Instances per address at once.                               |
+| `Sites:Ssr:RequestsPerInstance`     | 32          | Requests one instance handles at once.                       |
+| `Sites:Ssr:TimeoutSeconds`          | 30          | Time to the answer's first byte.                             |
+| `Sites:Ssr:MaxDurationSeconds`      | 300         | A whole answer, streamed ones included.                      |
+| `Sites:Ssr:MaxRequestBodyMb`        | 10          | A request body.                                              |
+| `Sites:Ssr:MaxConcurrentPerAddress` | 20          | Requests in flight from one client address.                  |
+| `Sites:Builds:MaxActivePerProject`  | 3           | Builds queued or running in a project.                       |
+| `Sites:Builds:MemoryMb` and `Cpus`  | 2,048 and 2 | A build's memory and CPUs.                                   |
+| `Sites:Builds:Timeout`              | 15 minutes  | One build.                                                   |
+| `Sites:Builds:MaxSourceMb`          | 256         | The source, unpacked.                                        |
+| `Sites:Builds:KeepImages`           | 10          | Built images kept per site, besides production and previous. |
+
+A request past the first byte timeout answers `504`. An instance that runs out of memory or crashes answers `502` for the requests it held, and the next request starts a fresh one. One build past `Sites:Builds:MaxActivePerProject` answers `409` `site_deployment.build_limit_reached`. Older deployments past `KeepImages` lose their image: their status turns `expired` and their preview addresses answer `410`; their build log stays.
+
+Answers carry `X-Content-Type-Options: nosniff`, keep the headers your app sets otherwise, and lose any `Set-Cookie` scoped to a domain other than the site's own address.
+
+## The log stream
+
+Each instance's `stdout` and `stderr` lines, and its starts and stops, go to the project's [log stream](/docs/start/logs/) under the service `sites`, with the fields `site`, `deployment`, `environment`, `instance` and `stream`. `stderr` lines are `warn`; a crash, an out of memory kill or an instance that stopped answering is `error`. Each build also writes one entry when it ends.
+
+```bash
+orvano logs --service sites
+```
+
+Credentials in a line are redacted like every log entry. A forwarded request writes no access entry of its own.
+
+## Not supported yet
+
+- WebSockets: the upgrade is not forwarded.
+- Incremental static regeneration shared across instances: each instance keeps its own cache in `/tmp`, lost when it stops.
+- Middleware on the edge runtime outside Node: middleware runs in the instance, on Node.
+- Image optimization caching past `/tmp`: optimized images are made again after an instance stops.
+- Custom domains, the console's sites pages, API keys and agent tokens for sites.

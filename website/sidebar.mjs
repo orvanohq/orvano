@@ -92,6 +92,7 @@ export const sidebar = [
     label: "Sites",
     items: [
       { slug: "docs/sites/static-sites" },
+      { slug: "docs/sites/nextjs" },
       { slug: "docs/sites/custom-domains" },
     ],
   },
