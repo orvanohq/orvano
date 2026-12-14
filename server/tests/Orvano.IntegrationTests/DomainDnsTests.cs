@@ -60,6 +60,19 @@ public sealed class DomainDnsTests(CoreDnsFixture dns) : IClassFixture<CoreDnsFi
         Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(5));
     }
 
+    // covers: AC-7 (a resolver given by name is looked up at each check, so one that was unknown at first costs only that check)
+    [Fact]
+    public async Task A_resolver_given_by_name_is_looked_up_at_each_check()
+    {
+        var port = dns.Server[(dns.Server.LastIndexOf(':') + 1)..];
+        using var named = Lookup($"localhost:{port}");
+        Assert.Equal(DnsAnswer.Present, await named.CheckAsync("present.test", Token, TestContext.Current.CancellationToken));
+
+        using var unknown = Lookup($"no-such-resolver.invalid:{port}");
+        Assert.Equal(DnsAnswer.Error, await unknown.CheckAsync("present.test", Token, TestContext.Current.CancellationToken));
+        Assert.Equal(DnsAnswer.Error, await unknown.CheckAsync("present.test", Token, TestContext.Current.CancellationToken));
+    }
+
     private static DomainDns Lookup(string servers, int timeoutMs = 2_000) =>
         new(Options.Create(new SitesOptions { Domains = new SiteDomainOptions { Dns = new SiteDomainDnsOptions { Servers = servers, TimeoutMs = timeoutMs } } }));
 }

@@ -7,7 +7,7 @@
 # never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
 # through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, AC-14 of spec 0065 and AC-14 of spec 0076. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, AC-14 of spec 0065, AC-14 of spec 0076 and AC-13 and AC-14 of spec 0083. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
@@ -33,6 +33,7 @@ ORVANO_SERVICES=(orvano orvano-executor)
 ALL_SERVICES=(caddy orvano orvano-executor docker-socket-proxy postgres)
 MAILPIT="${PROJECT}-mailpit"
 DEV_CADDY="${PROJECT}-dev-caddy"
+DOMAIN_DNS="${PROJECT}-dns"
 
 WORK="$(mktemp -d)"
 ENV_FILE="$WORK/smoke.env"
@@ -50,6 +51,24 @@ services:
       - "127.0.0.1::443/udp"
 YAML
 COMPOSE_FILES+=(-f "$WORK/ports.yaml")
+
+# Spec 0083, AC-13: custom domains. Orvano checks TXT records against the CoreDNS the custom domain step starts on
+# the edge network, and accepts the special use name shop.example.test. Caddy runs the shipped Caddyfile with one
+# line changed: the catch all custom domain block takes its on demand certificate from Caddy's local authority, since
+# no public authority signs a .test name. Everything else in that block (the ask, the marker header, the 404 on
+# /sites/tls/ask, the redirect from HTTP) is the shipped file.
+awk 'prev=="https:// {" && $0=="\ttls {" {print "\ttls internal {"; prev=$0; next} {print; prev=$0}' Caddyfile >"$WORK/Caddyfile"
+[[ "$(diff Caddyfile "$WORK/Caddyfile" | grep -c '^[<>]')" == 2 ]] || fail "the smoke Caddyfile is not the shipped one with one issuer line changed"
+cat >"$WORK/domains.yaml" <<YAML
+services:
+  caddy:
+    volumes:
+      - $WORK/Caddyfile:/etc/caddy/Caddyfile:ro
+  orvano:
+    environment:
+      Sites__Domains__AllowLocalNames: "true"
+YAML
+COMPOSE_FILES+=(-f "$WORK/domains.yaml")
 HTTP_PORT=
 HTTPS_PORT=
 
@@ -86,7 +105,7 @@ cleanup() {
     printf '\n==> Container logs (the smoke test failed)\n' >&2
     compose logs --no-color >&2 || true
   fi
-  docker rm -f "$MAILPIT" "$DEV_CADDY" >/dev/null 2>&1 || true
+  docker rm -f "$MAILPIT" "$DEV_CADDY" "$DOMAIN_DNS" >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   [[ -f "$WORK/nokey.env" ]] && nokey down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -184,6 +203,11 @@ done
 pass "compose.yaml, Caddyfile and .env.example hold no dev setting"
 # A real Caddy on the dev Caddyfile with no upstreams: a loopback Host reaches the proxy (502 here, nothing behind it),
 # any other Host answers 421 before any proxy, the inbox included (DNS rebinding).
+# The caddy image is orvano-caddy (spec 0083): built here unless pull mode, where docker run pulls the candidate tag.
+if [[ -z "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
+  docker compose -p orvano-smoke-dev --env-file "$WORK/dev.env" -f compose.yaml -f compose.build.yaml build --quiet caddy \
+    || fail "the orvano-caddy image did not build"
+fi
 docker run -d --rm --name "$DEV_CADDY" -p 127.0.0.1::80 -v "$PWD/dev/Caddyfile:/etc/caddy/Caddyfile:ro" \
   "$(jq -r '.services.caddy.image' "$WORK/dev.json")" >/dev/null
 dev_caddy_port="$(docker port "$DEV_CADDY" 80/tcp | head -n1)"
@@ -204,7 +228,7 @@ pass "the dev Caddyfile answers 421 to any Host but a loopback name, before any 
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-1: the stack starts with five healthy services"
-printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" "$EXECUTOR_TOKEN" >"$ENV_FILE"
+printf 'POSTGRES_PASSWORD=%s\nORVANO_VERSION=%s\nORVANO_MASTER_KEY=%s\nORVANO_EXECUTOR_TOKEN=%s\nORVANO_DOMAIN_DNS_SERVERS=smoke-dns:53\n' "$(openssl rand -hex 32)" "$VERSION" "$(openssl rand -base64 32)" "$EXECUTOR_TOKEN" >"$ENV_FILE"
 if [[ -n "${ORVANO_SMOKE_IMAGE_TAG:-}" ]]; then
   # Pull mode: the published images, never a build. Docker Hub can refuse a pull for a while, so try three times.
   for attempt in 1 2 3; do
@@ -645,6 +669,73 @@ site_get() { # path; prints "<status code> <body>" from https://smoke.sites.loca
   'https://localhost/sites/tls/ask?domain=smoke.sites.localhost')" == 404 ]] || fail "the TLS ask endpoint answered on the public address"
 pass "a site deployed with promote -> its page, a deep link and env.js on https://smoke.sites.localhost; /sites/tls/ask -> 404 from outside"
 
+# Spec 0083, AC-13: a custom domain. Add shop.example.test to the smoke site, publish its TXT record on a CoreDNS on the
+# edge network (the resolver orvano asks, ORVANO_DOMAIN_DNS_SERVERS), verify it, then read the site on that name
+# through Caddy's catch all block over validated HTTPS: Caddy asked orvano before it made the certificate. A name no
+# project holds gets no certificate, an API path on the custom host is the site's, not the API, the ask path answers
+# 404 there too, plain HTTP redirects, and no answer sets a cookie.
+[[ "$(api POST /v1/domains "${session_headers[@]}" -H "Orvano-Project: $storage_project" -H 'Content-Type: application/json' \
+  -d '{"domain":"shop.example.test","target":{"site":"smoke"}}')" == 201 ]] \
+  || fail "the domain create did not answer 201: $(cat "$WORK/api.body")"
+[[ "$(jq -r '.status + " " + (.active|tostring)' "$WORK/api.body")" == "pending false" ]] \
+  || fail "a new domain is not pending and inactive: $(cat "$WORK/api.body")"
+record_value="$(jq -r .verification.record_value "$WORK/api.body")"
+[[ "$record_value" == orvano-verify=* ]] || fail "the domain names no TXT value: $(cat "$WORK/api.body")"
+mkdir -p "$WORK/zones"
+printf '.:53 {\n  file /zones/db.example.test example.test.\n  errors\n}\n' > "$WORK/zones/Corefile"
+printf '%s\n' '$ORIGIN example.test.' \
+  '@ 60 IN SOA ns.example.test. admin.example.test. 1 7200 3600 1209600 60' \
+  '@ 60 IN NS ns.example.test.' \
+  'ns 60 IN A 127.0.0.1' \
+  "_orvano-challenge.shop 60 IN TXT \"$record_value\"" > "$WORK/zones/db.example.test"
+COREDNS_IMAGE=coredns/coredns:1.12.4 # the same tag as DomainDnsTests
+docker create --name "$DOMAIN_DNS" --network "${PROJECT}_edge" --network-alias smoke-dns "$COREDNS_IMAGE" -conf /zones/Corefile >/dev/null \
+  || fail "CoreDNS did not start"
+docker cp "$WORK/zones/." "$DOMAIN_DNS:/zones/" >/dev/null || fail "the zone did not copy into CoreDNS"
+docker start "$DOMAIN_DNS" >/dev/null || fail "CoreDNS did not start"
+domain_verified() { # a verify waits 10 seconds after the last check of the same domain (domain.verify_too_soon)
+  [[ "$(api POST /v1/domains/shop.example.test/verify "${session_headers[@]}" -H "Orvano-Project: $storage_project")" == 200 ]] || return 1
+  [[ "$(jq -r '.status + " " + (.active|tostring)' "$WORK/api.body")" == "verified true" ]] && return 0
+  sleep 11
+  return 1
+}
+poll_until 60000 "the domain verified against CoreDNS" domain_verified
+custom_get() { # path; prints "<status code> <body>" from https://shop.example.test through Caddy, headers in $WORK/custom.headers
+  curl -sS --max-time 20 --cacert "$ROOT_CERT" --connect-to "shop.example.test:443:127.0.0.1:$HTTPS_PORT" \
+    -D "$WORK/custom.headers" -o "$WORK/custom.body" -w '%{http_code}' "https://shop.example.test$1" 2>/dev/null || true
+  printf ' %s\n' "$(cat "$WORK/custom.body" 2>/dev/null)"
+}
+custom_up() { [[ "$(custom_get /)" == "200 <html>smoke site</html>" ]]; }
+poll_until 30000 "the site on https://shop.example.test" custom_up
+[[ "$(custom_get /v1/account/session)" == "200 <html>smoke site</html>" ]] \
+  || fail "an API path on the custom domain did not reach the site: '$(custom_get /v1/account/session)'"
+[[ "$(custom_get '/sites/tls/ask?domain=shop.example.test')" == "404 " ]] \
+  || fail "the TLS ask answered on the custom domain: '$(custom_get '/sites/tls/ask?domain=shop.example.test')'"
+custom_get / >/dev/null
+if grep -qi '^set-cookie:' "$WORK/custom.headers"; then fail "the custom domain answer sets a cookie: $(cat "$WORK/custom.headers")"; fi
+[[ "$(curl -sS --max-time 10 --connect-to "shop.example.test:80:127.0.0.1:$HTTP_PORT" -o /dev/null -w '%{http_code} %{redirect_url}' \
+  http://shop.example.test/a?b=1)" == "308 https://shop.example.test/a?b=1" ]] || fail "plain HTTP on the custom domain did not redirect"
+if curl -sS --max-time 10 --cacert "$ROOT_CERT" --connect-to "nobody.example.test:443:127.0.0.1:$HTTPS_PORT" -o /dev/null \
+  https://nobody.example.test/ 2>/dev/null; then fail "Caddy made a certificate for a name no project holds"; fi
+[[ "$(api GET /v1/domains "${session_headers[@]}" -H "Orvano-Project: $storage_project")" == 200 ]] || fail "the domain list did not answer 200"
+if grep -qF "${record_value#orvano-verify=}" <<<"$(compose logs --no-color orvano caddy 2>/dev/null)"; then fail "a log holds the verification token"; fi
+pass "shop.example.test added, its TXT record verified, the site served on it through Caddy over HTTPS with no cookie; no certificate for an unknown name; the token in no log"
+
+# Spec 0083, AC-13 and AC-14: the orvano-caddy image holds the five DNS providers, and each sites snippet adapts with
+# its credentials left as runtime placeholders, so no value reaches the adapted config Caddy's admin API shows.
+CADDY_IMAGE="$(compose config --images | grep -E '^ghcr.io/orvanohq/orvano-caddy(:|$)' | head -n1)"
+modules="$(docker run --rm --entrypoint caddy "$CADDY_IMAGE" list-modules)"
+for provider in cloudflare route53 digitalocean hetzner porkbun; do
+  grep -qx "dns.providers.$provider" <<<"$modules" || fail "the caddy image has no dns.providers.$provider"
+  adapted="$(docker run --rm --entrypoint caddy -e ORVANO_SITES_TLS="$provider" -e ORVANO_DNS_API_TOKEN=smoke-secret-token \
+    -e ORVANO_DNS_API_KEY=smoke-secret-key -e ORVANO_DNS_API_SECRET=smoke-secret-secret -e AWS_ACCESS_KEY_ID=smoke-secret-aws \
+    -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" "$CADDY_IMAGE" adapt --config /etc/caddy/Caddyfile 2>/dev/null)" \
+    || fail "the Caddyfile does not adapt with ORVANO_SITES_TLS=$provider"
+  grep -q "\"name\":\"$provider\"" <<<"$adapted" || fail "ORVANO_SITES_TLS=$provider does not use the $provider DNS provider"
+  if grep -q 'smoke-secret' <<<"$adapted"; then fail "ORVANO_SITES_TLS=$provider puts a credential into the adapted config"; fi
+done
+pass "the caddy image lists the five DNS providers; each sites snippet adapts with its credentials as runtime placeholders"
+
 # Spec 0055, AC-17: build the Node starter as a function through Caddy with the console session. The runtime image is
 # the one orvano names in GET /v1/function_runtimes: built here from this checkout, or in pull mode the candidate tag
 # pulled and tagged with that name, so the executor finds it without pulling (its pulls carry no registry login).
@@ -950,7 +1041,7 @@ docker run -d --rm --name "$MAILPIT" --network "${PROJECT}_edge" --network-alias
   || fail "Mailpit did not start"
 mailpit_api() { # path; prints the body
   docker run --rm --network "${PROJECT}_edge" --entrypoint wget \
-    "$(compose config --images | grep -E '^caddy(:|$)' | head -n1)" -qO- "http://mailpit:8025$1"
+    "$(compose config --images | grep -E '/orvano-caddy(:|$)' | head -n1)" -qO- "http://mailpit:8025$1"
 }
 mailpit_up() { mailpit_api /livez >/dev/null 2>&1; }
 poll_until 60000 "Mailpit answering" mailpit_up
@@ -1141,7 +1232,7 @@ pass "DELETE /v1/account/session -> 204, and the old cookie then gets 401"
 
 # ---------------------------------------------------------------------------------------------------------
 step "AC-4 and AC-7: the executor answers privately, only Caddy publishes ports, the networks are split"
-CADDY_IMAGE="$(compose config --images | grep -E '^caddy(:|$)' | head -n1)"
+CADDY_IMAGE="$(compose config --images | grep -E '/orvano-caddy(:|$)' | head -n1)"
 on_network() { # network, command...
   local network="${PROJECT}_$1"
   shift
