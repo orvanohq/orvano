@@ -20,12 +20,21 @@ Spec [0031](../specs/0031-cli-core/index.md) · code in `cli/Orvano.Cli/` and `s
 
 ## M6 (Phase 2: Core services)
 
-### 66. Config as code · needs a decision
+### 66. Config as code · in-progress · Beta
 A project fully described by `orvano.json` plus migration files, so people and agents never drift apart.
 **Done when:** `orvano.json` plus migrations describe tables, buckets, functions, webhooks, email topics and auth settings; `orvano plan` shows the diff against the linked project and `orvano apply` executes it; `orvano db pull` and the console export bring a project made by clicking into files; applying the same files to a second project gives the same setup.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 The `storage` commands include signing a link (`bucket_file.sign_url`, spec 0043).
-- [ ] Design it (spec): `/architect config as code`
+Spec [0075](../specs/0075-config-as-code/index.md) · code in `server/src/Orvano.Wire/Config/` and `cli/Orvano.Cli/Commands/Config/`
+- [x] Design it (spec): `/architect config as code`
+- [ ] Build it: `/develop config as code`
+  - [ ] The thread: the schema reader, buckets in plan and apply against a real server (AC-1, AC-2, AC-4, AC-7, AC-13, AC-14)
+  - [ ] Migrations: `description`, pairing, the shared runner, `db pull` (AC-8, AC-15, AC-16, AC-23, AC-24)
+  - [ ] Every section, the checks, env secrets, function deploys, then `pull` and the export (AC-3, AC-5, AC-6, AC-9, AC-10, AC-17, AC-18, AC-20, AC-25)
+  - [ ] Plans and agents, then the MCP resource on the export (AC-11, AC-12, AC-19, AC-21, AC-22, AC-27)
+  - [ ] Close: the round trip, the secret leak test, docs, schema route, amendments (AC-26, AC-28, AC-29)
+- [ ] Verify it: `/check verify config as code`
+- [ ] Test it: `/test config as code`
 
 ### 67. Full CLI command set · done · Beta
 The remaining commands, generated from the contract and following the rules set by the CLI core.

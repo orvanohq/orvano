@@ -48,6 +48,7 @@ Spec [0071](../specs/0071-unified-logs-page/index.md) · code in `console/src/lo
 ### 89. Console completeness pass · needs a decision
 The sweep that makes the dashboard complete: fill the gaps, then hold every page to the design system.
 **Done when:** every v1 page in the spec exists, including project settings (platforms, API keys, members, export `orvano.json`, delete project) and instance settings; a Viewer sees a read only console; empty, loading and error states follow the design system; keyboard and contrast checks pass; browser tests cover the main flows.
+**From spec 0075:** the export `orvano.json` button is a TypeScript port of `ConfigExport.Build` (`server/src/Orvano.Wire/Config/`) over `@orvano/management`, built after the Vite console (spec 0074) and pinned to the C# builder by the shared fixture `tools/fixtures/config/export/`; it writes the same bytes `orvano pull` writes.
 - [ ] Design it (spec): `/architect console completeness pass`
 
 ## Deferred
