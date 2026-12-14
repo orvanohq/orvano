@@ -31,6 +31,7 @@ public sealed class SsrHeadersTests
             ["X-Forwarded-Host"] = "evil.example.com",
             ["x-forwarded-proto"] = "http",
             ["X-Real-IP"] = "1.2.3.4",
+            ["Orvano-Custom-Domain"] = "1",
         };
 
         var sent = Forward(headers);
