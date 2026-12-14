@@ -19,6 +19,7 @@ namespace Orvano.Cli.Tests.Integration;
 /// a stored CLI login from <c>tools/Orvano.SdkTestServer</c> (its own <c>cli_token_mcp</c>, since the CLI suite logs
 /// <c>cli_token</c> out). Skips without the server file, unless <c>ORVANO_TEST_SERVER</c> names it.
 /// </summary>
+[Collection(SharedTestServer.Name)]
 public sealed partial class LocalMcpIntegrationTests : IDisposable
 {
     private const string ClientTitle = "Local MCP tests";

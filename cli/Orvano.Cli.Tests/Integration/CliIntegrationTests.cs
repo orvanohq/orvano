@@ -8,6 +8,7 @@ namespace Orvano.Cli.Tests.Integration;
 /// <c>.sdk-test-server.json</c> with a CLI token minted through the device flow. Without the file the suite skips,
 /// unless <c>ORVANO_TEST_SERVER</c> names it, as CI does, and then a missing file fails.
 /// </summary>
+[Collection(SharedTestServer.Name)]
 public sealed class CliIntegrationTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "orvano-cli-integration", Guid.NewGuid().ToString("N"));
