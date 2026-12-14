@@ -43,6 +43,15 @@ while IFS= read -r path; do
       ;;
   esac
 
+  # The skills pack (spec 0078): the CLI and the server embed it and their tests check it, the docs lint counts the
+  # sample markers in it, the image copies it and the release mirrors it.
+  case "$path" in
+    skills/*)
+      dotnet=true web=true images=true release=true
+      continue
+      ;;
+  esac
+
   # Markdown (AGENTS.md, READMEs, docs pages): only Prettier checks it, in console, website, sdks/ts and examples,
   # and only the docs site builds and scans it. No other job reads a .md file.
   if [[ "$path" == *.md || "$path" == *.mdx ]]; then
