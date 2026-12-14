@@ -54,13 +54,13 @@ Proof in CI that each skill still leads an agent to a working app.
 Spec [0081](../specs/0081-skills-eval-harness/index.md). Decided: Claude Code (pinned) on Sonnet 5.5, run by hand before a release in its own `skills-eval` workflow (the only holder of the model key), against the SDK test server with a fresh project per attempt; a no agent and a golden self test before any paid run; 12 USD a run, 30 USD a month; `release.yml`'s `prepare` refuses a tag unless the newest eval run on that commit passed every skill.
 - [x] Design it (spec): `/architect skills eval harness`
 - [ ] Build it: `/develop skills eval harness`
-  - [ ] The thread: the package, scenario reader and coverage, provisioning, work folder, agent launcher, checks, report, redaction with shared cases, `quickstart` with its seed and solution, the test server's eval login (AC-1 to AC-11, AC-14, AC-15)
-  - [ ] The gate and the workflow: `release-eval-gate.sh`, the `prepare` step, `skills-eval.yml`, the missing key path (AC-16 to AC-20)
-  - [ ] The other ten scenarios with seeds and solutions, the sites host, Playwright, Mailpit, the `node22` loader check (AC-11, AC-12)
-  - [ ] Hardening: retries, error classes, budget and wall time, leak scan, approvals (AC-7, AC-13, AC-15, AC-18, AC-21)
+  - [x] The thread: the package, scenario reader and coverage, provisioning, work folder, agent launcher, checks, report, redaction with shared cases, `quickstart` with its seed and solution, the test server's eval login (AC-1 to AC-11, AC-14, AC-15)
+  - [x] The gate and the workflow: `release-eval-gate.sh`, the `prepare` step, `skills-eval.yml`, the missing key path (AC-16 to AC-20)
+  - [x] The other ten scenarios with seeds and solutions, the sites host, Playwright, Mailpit, the `node22` loader check (AC-11, AC-12)
+  - [x] Hardening: retries, error classes, budget and wall time, leak scan, approvals (AC-7, AC-13, AC-15, AC-18, AC-21)
   - [ ] Docs and close: README, `RELEASING.md`, context files, CI paths, calibrated caps (AC-17, AC-18)
 - [ ] Verify it: `/check verify skills eval harness`
-- [ ] Test it: `/test skills eval harness`
+- [x] Test it: `/test skills eval harness`
 
 ## M7 (Phase 2: Core services)
 
