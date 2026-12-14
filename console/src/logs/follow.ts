@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 
-import type { FunctionId, LogEntry, LogListParams } from "@orvano/management";
+import type { LogEntry, LogListParams, ProjectId } from "@orvano/management";
 
 import { management } from "@/lib/api/transport";
-
-import { sleep } from "../deployments/builds";
-import { inProject } from "../functions";
+import { sleep } from "@/lib/sleep";
 
 /** The levels the filter offers; each means that level or above (spec 0068, AC-10). */
 export const logLevels = ["debug", "info", "warn", "error"] as const;
@@ -214,18 +212,20 @@ function onFailure(
   return null;
 }
 
+/** What a follow reads: every `log.list` filter but the time range, the order and the paging (spec 0071, AC-9). */
+export type FollowFilters = Pick<
+  LogListParams,
+  "function" | "service" | "level" | "request_id" | "q"
+>;
+
 /**
- * Follows a function's log (spec 0068, AC-10 and AC-18). Mount it once per filter (a `key` of the filter), so a filter
- * change starts with an empty view and an empty seen set. Polls every 3 seconds while the tab is visible and not
- * paused (6 after a poll of more than one page); Pause, a hidden tab, Clear and unmount abort the read in flight, and
- * an answer of an earlier run of the loop is dropped by its generation number.
+ * Follows a project's log stream with some filters (spec 0068, AC-10 and AC-18; spec 0071, AC-6 and AC-9): the
+ * function Logs tab passes its function, the Logs page every filter it holds. Mount it once per filter (a `key` of the
+ * filters), so a filter change starts with an empty view and an empty seen set. Polls every 3 seconds while the tab is
+ * visible and not paused (6 after a poll of more than one page); Pause, a hidden tab, Clear and unmount abort the read
+ * in flight, and an answer of an earlier run of the loop is dropped by its generation number.
  */
-export function useLogFollow(
-  project: string,
-  fn: FunctionId,
-  level: LogListParams["level"],
-  q: string | undefined,
-) {
+export function useLogFollow(project: string, filters: FollowFilters) {
   const [view, setView] = useState<FollowView>(startView);
   const [paused, setPaused] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -233,6 +233,7 @@ export function useLogFollow(
   const book = useRef<FollowBook>(newBook());
   const generation = useRef(0);
   const idleSince = useRef<number | null>(null);
+  const filterKey = JSON.stringify(filters);
 
   useEffect(() => {
     if (paused || !visible) {
@@ -258,14 +259,12 @@ export function useLogFollow(
           const result = await poll(book.current, (cursor) =>
             management.log.list(
               {
-                function: fn,
-                level,
-                q,
+                ...filters,
                 order: "desc",
                 limit: pageSize,
                 cursor,
               },
-              inProject(project, signal),
+              { project: project as ProjectId, signal },
             ),
           );
           if (!current()) {
@@ -307,7 +306,10 @@ export function useLogFollow(
       generation.current += 1;
       idleSince.current = Date.now();
     };
-  }, [project, fn, level, q, paused, visible, attempt]);
+    // The filters are read once per run of the loop; a change of them remounts the hook (its `key`), so only their
+    // text is a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, filterKey, paused, visible, attempt]);
 
   return {
     view: paused ? { ...view, state: "paused" as const } : view,

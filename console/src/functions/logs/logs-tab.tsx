@@ -11,14 +11,6 @@ import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { functionsNav } from "@/shell/nav";
-
-import { FunctionPage, type FunctionTabProps } from "../function-page";
-import { problemText } from "../problems";
-import { functionHref, runHref } from "../routes";
-import { FieldsToggle } from "../runs/fields-toggle";
-import { SelectFilter } from "../select-filter";
-import { SafeText, timeText } from "../text";
 import {
   levelLabels,
   logLevels,
@@ -26,7 +18,16 @@ import {
   readLevel,
   useLogFollow,
   type FollowState,
-} from "./follow";
+} from "@/logs/follow";
+import { defaultFilters, filtersQuery } from "@/logs/filters";
+import { functionsNav, serviceNav } from "@/shell/nav";
+
+import { FunctionPage, type FunctionTabProps } from "../function-page";
+import { problemText } from "../problems";
+import { functionHref, runHref } from "../routes";
+import { FieldsToggle } from "../runs/fields-toggle";
+import { SelectFilter } from "../select-filter";
+import { SafeText, timeText } from "../text";
 
 /** The Logs tab (spec 0068, AC-10): the function's live log. Every role reads it. */
 export function LogsTab() {
@@ -68,6 +69,18 @@ function Logs({ project, fn }: FunctionTabProps) {
           value={q ?? ""}
           onSearch={(text) => go({ q: text || null })}
         />
+        <Link
+          href={`${serviceNav.logs.route}?${filtersQuery(project, {
+            ...defaultFilters,
+            function: fn.id as FunctionId,
+            level,
+            q,
+            live: true,
+          })}`}
+          className="mb-2 text-brand-ink underline underline-offset-2"
+        >
+          Open in Logs
+        </Link>
       </div>
       {(dropped || (rawQ && !q)) && (
         <p
@@ -163,7 +176,11 @@ function FollowView({
   level: (typeof logLevels)[number] | null;
   q: string | null;
 }) {
-  const follow = useLogFollow(project, fn, level ?? undefined, q ?? undefined);
+  const follow = useLogFollow(project, {
+    function: fn,
+    level: level ?? undefined,
+    q: q ?? undefined,
+  });
   const { view } = follow;
   const box = useRef<HTMLOListElement>(null);
   const [atEnd, setAtEnd] = useState(true);
