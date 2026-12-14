@@ -1,7 +1,5 @@
-"use client";
-
 import { CheckCircle2, Loader2, X } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";

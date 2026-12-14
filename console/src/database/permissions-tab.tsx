@@ -1,5 +1,3 @@
-"use client";
-
 import { Loader2, ShieldAlert } from "lucide-react";
 import { useId, useRef, useState } from "react";
 

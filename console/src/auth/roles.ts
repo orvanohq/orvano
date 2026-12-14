@@ -1,5 +1,3 @@
-"use client";
-
 import type { Member } from "@orvano/management";
 
 import { useSession } from "./session";

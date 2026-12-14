@@ -1,7 +1,5 @@
-"use client";
-
 import { Download } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 
 import type { FunctionCallResult } from "@orvano/management";
 

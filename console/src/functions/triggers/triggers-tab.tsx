@@ -1,7 +1,5 @@
-"use client";
-
 import { AlertTriangle, Plus, Zap } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 

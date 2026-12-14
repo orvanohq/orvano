@@ -1,5 +1,3 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import type {
   AgentAuthorizationRequest,
@@ -7,7 +5,7 @@ import type {
   Session,
 } from "@orvano/management";
 import { Loader2, TriangleAlert } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import {
   useEffect,
   useId,

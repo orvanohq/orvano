@@ -1,6 +1,4 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/router/navigation";
 
 import { FilesTab } from "./files/files-tab";
 import { StorageLanding } from "./landing";

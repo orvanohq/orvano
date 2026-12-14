@@ -1,9 +1,7 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/router/navigation";
 import { useEffect, useId, useState, type RefObject } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { OrvanoApiError } from "orvano";

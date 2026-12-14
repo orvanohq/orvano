@@ -300,13 +300,14 @@ pass "GET /console/project/database -> 301 /console/project/database/"
 [[ "$(console_get '/console/project/database/?project=prj_smoke')" == 200 ]] || fail "a project page did not render on reload"
 pass "GET /console/project/database/?project=prj_smoke -> 200"
 
-[[ "$(console_get /console/index.txt)" == 200 ]] || fail "the route data file /console/index.txt did not return 200"
-expect_console_headers /console/index.txt no-cache
-pass "GET /console/index.txt (Next route data) -> 200"
+[[ "$(console_get /console/project/logs/)" == 200 ]] || fail "GET /console/project/logs/ did not return 200"
+grep -q '<title>Logs · Orvano</title>' "$WORK/console.body" || fail "/console/project/logs/ has no 'Logs · Orvano' title"
+expect_console_headers /console/project/logs/ no-cache
+pass "GET /console/project/logs/ -> 200, title 'Logs · Orvano' (one HTML file per page, spec 0074)"
 
 [[ "$(console_get /console/)" == 200 ]] || fail "GET /console/ failed"
-asset="$(grep -oE '/console/_next/static/[^"]+\.js' "$WORK/console.body" | head -n1)"
-[[ -n "$asset" ]] || fail "/console/ references no script under /console/_next/static/"
+asset="$(grep -oE '/console/assets/[^"]+\.js' "$WORK/console.body" | head -n1)"
+[[ -n "$asset" ]] || fail "/console/ references no script under /console/assets/"
 [[ "$(console_get "$asset")" == 200 ]] || fail "GET $asset did not return 200"
 expect_console_headers "$asset" "public, max-age=31536000, immutable"
 pass "GET $asset -> 200, immutable"

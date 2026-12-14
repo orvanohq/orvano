@@ -130,7 +130,7 @@ const server = createServer(async (req, res) => {
     target &&
     (relative.endsWith("/") ? path.join(target, "index.html") : target);
   if (file && types[path.extname(file)] && (await isFile(file))) {
-    const immutable = relative.startsWith("/_next/static/");
+    const immutable = relative.startsWith("/assets/");
     sendFile(
       req,
       res,

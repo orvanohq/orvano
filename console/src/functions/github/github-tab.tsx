@@ -1,8 +1,5 @@
-"use client";
-
 import { GitBranch, Rocket } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useRouter } from "@/router/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 

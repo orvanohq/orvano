@@ -1,5 +1,3 @@
-"use client";
-
 import { useId } from "react";
 
 import { LoadFailed, MembersLoading } from "@/members/members-table";

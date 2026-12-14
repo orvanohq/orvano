@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { cn } from "cn";
 
 import { Separator } from "@/components/ui/separator";

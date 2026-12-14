@@ -1,7 +1,7 @@
 # 0074. Console on Vite
 
 **Date**: 2026-12-14
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -90,7 +90,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | Part | Choice |
 |---|---|
 | Bundler and dev server | Vite 8 (`vite`), `@vitejs/plugin-react` 6 without the React Compiler |
-| Router | `react-router` 8, data mode: `createBrowserRouter(routes, { basename: "/console" })` and `RouterProvider` |
+| Router | `react-router` 8, data mode: `createBrowserRouter(routes, { basename: "/console/" })` and `RouterProvider` |
 | CSS | `@tailwindcss/vite` 4.3 in `vite.config.ts`; `@tailwindcss/turbopack` goes. `src/app/globals.css` moves to `src/styles/globals.css`; `components.json` points there and sets `rsc: false` |
 | Theme | the console's own `src/shell/theme.tsx` (`ThemeProvider`, `useTheme`), about 60 lines; next-themes goes |
 | Lint | ESLint 10 flat config (AC-10): `typescript-eslint`, `eslint-plugin-react`, `eslint-plugin-react-hooks`, `eslint-plugin-jsx-a11y`, `globals`. The rule list is the one `eslint --print-config` showed under the Next config on 2026-12-14 (recorded in a comment in `eslint.config.mjs`), minus the `@next/next` rules |
@@ -108,7 +108,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 | `console/src/main.tsx` | Fonts and CSS imports, `createRoot`, `RouterProvider` |
 | `console/src/router/pages.ts` | The page list, data only (no React, no Lucide): for each page key its `path` (with trailing slash), `title`, `frame` (`console` or `entry`), `rail` (`instance`, `service` or `none`), and optional `area` (the service key a project page belongs to), `panel` (`database`, `storage`, `functions`, `settings`) and `stub`. `nav.ts` takes its titles and routes from here, so each lives once |
 | `console/src/router/routes.tsx` | The route objects, generated from `pages.ts` (no path is written here): the root layout route with `HydrateFallback` (nothing) and an `ErrorBoundary`, then the `console` frame layout (shell), the `entry` frame layout, the `project` layout (guard and upload tray), the Database, Storage and Functions area layouts, and one route per page whose `lazy` imports its page component. A `Record<PageKey, LazyPage>` makes a page without a component a type error. Each route's `handle` is its page list entry. A `*` route renders the not found page in the console frame |
-| `console/src/router/navigation.ts` | The one adapter over React Router with the shapes the code already uses: `usePathname()` (path without `/console`), `useSearchParams()` (read only `URLSearchParams`), `useRouter()` returning one memoised `{ push(href, { scroll }?), replace(href, { scroll }?), back() }` built on `useNavigate()` (stable in a data router, so effects that list `router` do not rerun), `Link` (React Router's, with `preventScrollReset` defaulting to "not a page change" and accepting `scroll={false}`), and `usePage()` (the deepest match's `handle`). `href` and `to` are always paths inside the console without `/console` (never absolute, never `/console/…`), as `safeNext` returns them |
+| `console/src/router/navigation.tsx` | The one adapter over React Router with the shapes the code already uses: `usePathname()` (path without `/console`), `useSearchParams()` (read only `URLSearchParams`), `useRouter()` returning one memoised `{ push(href, { scroll }?), replace(href, { scroll }?), back() }` built on `useNavigate()` (stable in a data router, so effects that list `router` do not rerun), `Link` (React Router's `Link` behind Next.js's props, `href` and `scroll`, so call sites do not change; `preventScrollReset` defaults to "not a page change", and `scroll={false}` forces it), and `usePage()` (the deepest match's `handle`). `href` and `to` are always paths inside the console without `/console` (never absolute, never `/console/…`), as `safeNext` returns them |
 | `console/src/router/page-effects.tsx` | In the root layout: the title (AC-4), the announcer region (AC-5), the focus move (AC-6), the trailing slash fix (AC-3), and React Router's `ScrollRestoration` (AC-7) |
 | `console/src/router/error-page.tsx` | The root `ErrorBoundary`: a failed dynamic import (an open tab after an upgrade asks for a chunk that is gone) shows "The console was updated. Reload to get the new version." with a Reload button; any other error shows "Something went wrong" with Reload and a link to Projects. Both in the entry card style, both with an `h1` |
 | Page components | Every `src/app/**/page.tsx` body moves into its feature folder (folder by feature): entry pages to `src/auth/entry/` (`sign-in-page.tsx`, …) and `src/agent-authorize/`, the kit to `src/kit/`, the Projects page to `src/projects/`, the not found page to `src/shell/not-found-page.tsx`. Layout files become layout route components in `src/shell/`, `src/auth/entry-frame.tsx` and the area frames. `src/app/` is deleted |
@@ -125,13 +125,13 @@ Reasoning and options: see [rationale.md](rationale.md).
 ### Serving and routing
 
 - **Per page HTML.** The build writes one `index.html` per page so the host's static rules (slash redirect, `404.html`, `no-cache` on HTML) work unchanged and every page has its title before JavaScript runs. All copies load the same hashed bundle; the router decides what to draw from the address. A copy for an unknown page is never written, so the host's `404` stays honest.
-- **Base path.** Vite `base: "/console/"` puts every asset under `/console/assets/`; the router's `basename: "/console"` means routes and links are written without `/console` (`to="/project/logs/"`), as today. `safeNext` and `currentNext` keep using `window.location` and `basePath` from `src/auth/session.ts`.
+- **Base path.** Vite `base: "/console/"` puts every asset under `/console/assets/`; the router's `basename: "/console/"` means routes and links are written without `/console` (`to="/project/logs/"`), as today; the trailing slash makes a link to `/` write `/console/`, not `/console`. `safeNext` keeps using `basePath`, which `src/auth/session.ts` takes from the router adapter.
 - **Code splitting.** Each page route imports its component through `lazy`; the router finishes loading it before it commits the move, so no half drawn page shows. Shared shell code is in the main chunk.
 - **Trailing slash.** Page paths keep their trailing slash; React Router matches with or without it, and the root layout replaces a path without it (AC-3).
 - **Not found.** The `*` route has `notFoundPage` as its `handle` (title `Page not found`, console frame, no navigation) and renders the not found page in the console frame: top bar without toggle or switcher, no sidebar, as today.
 - **Pending moves.** No pending indicator: the router keeps the old page until the new chunk loads, which on the same host is quick.
 - **Hydration leftovers.** `useProjectId()` drops its `loading` state and the `useSyncExternalStore` hydration check (there is no prerendered HTML); it answers `valid` or `invalid`. `Suspense` wrappers around search parameter readers are no longer required; leave existing ones unless they are in code this feature rewrites.
-- **Dev server host.** `server.host` stays Vite's default (localhost) and `server.allowedHosts: true` (dev only), so the AppHost's endpoint reaches it under any local name. `/console` without the slash is redirected by Vite to its base.
+- **Dev server host.** `server.host` stays Vite's default (localhost) and `server.allowedHosts: true` (dev only), so the AppHost's endpoint reaches it under any local name. Vite answers `/console` without the slash with `404`, so the page plugin's dev middleware redirects it to `/console/` (`308`), as the host does.
 - **Dev proxy.** `server.proxy` in `vite.config.ts`, only when `ORVANO_API_URL` is set: `/v1` (with `ws: true`, for realtime), `/mcp`, `/oauth`, `/.well-known`, each to that URL with `changeOrigin: false`, so the API sees the dev server's host and the browser's `Origin`, which the AppHost already allows (`Auth__AllowedOrigins__0`, `Api__PublicUrl`). `server.port` reads `PORT` (default 5173) with `strictPort: true`.
 
 ### Navigation effects (root layout)
@@ -141,7 +141,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 - **Announcer.** A visually hidden `<div role="status" aria-live="polite" aria-atomic="true">`, rendered once in the root layout (so entry pages get it too). On a page change it clears, then on the next frame writes the page title.
 - **Focus.** On a page change, look for `main#main h1`; if it is not there yet, watch `main` with a `MutationObserver` for up to 5 seconds. When found, call `focus({ preventScroll: true })`. Give up early when `document.activeElement` changes to anything but `body` or the element focus was on at the move. If the time runs out, focus `main#main`. `PageHeader` and every other page `h1` get `tabIndex={-1}` and `outline-none`.
 - **Scroll.** React Router's `ScrollRestoration` with its default key (the history entry). `useRouter()` and `Link` set `preventScrollReset` whenever the target is not a page change, or the caller passes `scroll: false`; Back restores. `invite-form.tsx`, `reset-password-form.tsx` and `github-section.tsx` pass `window.history.state` to `replaceState` instead of `null`.
-- **Session gate.** `safeNext` keeps answering a path without `/console`, which `replace` takes as is; `currentNext()` keeps reading `window.location` (with `/console`), which is what `?next=` carries. `isOpenPath`, `isDevicePath` and `isEntryPath` read `usePathname()`, which is without `/console` as before.
+- **Session gate.** `safeNext` keeps answering a path without `/console`, which `replace` takes as is; the gate builds `?next=` from the router's own location (`usePathname()` and `useSearch()`, with `/console` added), never `window.location`: the router writes the address before it renders, so a render in between would pair the next page's query with this page's path (found while building; `currentNext()` is gone). `isOpenPath`, `isDevicePath` and `isEntryPath` read `usePathname()`, which is without `/console` as before.
 
 ### Theme
 

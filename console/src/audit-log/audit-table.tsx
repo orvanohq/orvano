@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { Fragment, type RefObject } from "react";
 import type { AuditEvent, Project } from "@orvano/management";
 

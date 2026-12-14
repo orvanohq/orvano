@@ -1,5 +1,3 @@
-"use client";
-
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 

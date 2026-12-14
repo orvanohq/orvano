@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import type { ReactNode } from "react";
 
 import type { StorageEntry } from "@orvano/management";

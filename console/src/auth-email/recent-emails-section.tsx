@@ -1,5 +1,3 @@
-"use client";
-
 import { CircleCheck, CircleX, Clock } from "lucide-react";
 import { useId } from "react";
 

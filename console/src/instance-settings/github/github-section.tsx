@@ -1,7 +1,5 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/router/navigation";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
 
 import type { GitHubAppInfo } from "@orvano/management";
@@ -75,7 +73,12 @@ function GitHubContent() {
       for (const name of returnParams) {
         url.searchParams.delete(name);
       }
-      window.history.replaceState(null, "", url.pathname + url.search);
+      // Keep the router's entry state (its key and scroll position, spec 0074, AC-7).
+      window.history.replaceState(
+        window.history.state,
+        "",
+        url.pathname + url.search,
+      );
     }
   }, [client, installationId]);
 

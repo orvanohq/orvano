@@ -1,8 +1,10 @@
-"use client";
-
 import { FolderX } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Link,
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "@/router/navigation";
 import { useEffect, type ReactNode } from "react";
 import { OrvanoApiError } from "orvano";
 

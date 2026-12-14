@@ -1,8 +1,10 @@
-"use client";
-
 import { MoreHorizontal, TableProperties } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Link,
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "@/router/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Schema, TableModel } from "@orvano/management";

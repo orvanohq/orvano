@@ -55,7 +55,7 @@ test("the fonts load from /console in weights 400, 500 and 600", async ({
   expect(fontFiles.length).toBeGreaterThanOrEqual(6);
   expect(
     fontFiles.every((url) =>
-      url.startsWith("http://localhost:3100/console/_next/static/"),
+      url.startsWith("http://localhost:3100/console/assets/"),
     ),
   ).toBe(true);
 });

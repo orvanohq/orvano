@@ -1,5 +1,3 @@
-"use client";
-
 import { ChevronDown, Download, Link2, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { OrvanoApiError } from "orvano";

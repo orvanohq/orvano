@@ -1,6 +1,4 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/router/navigation";
 
 import { DeploymentsTab } from "./deployments/deployments-tab";
 import { FunctionsLanding } from "./landing";

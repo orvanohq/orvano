@@ -1,5 +1,3 @@
-"use client";
-
 import { AddIndexButton, IndexesTab } from "./indexes-tab";
 import { PermissionsTab } from "./permissions-tab";
 import { AddColumnButton, SchemaTab } from "./schema-tab";

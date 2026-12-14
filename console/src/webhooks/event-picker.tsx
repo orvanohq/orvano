@@ -1,5 +1,3 @@
-"use client";
-
 import type { WebhookEventType } from "@orvano/management";
 
 import { Checkbox } from "@/components/ui/checkbox";

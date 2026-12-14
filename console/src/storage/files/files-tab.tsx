@@ -1,7 +1,5 @@
-"use client";
-
 import { FolderOpen, LayoutGrid, List, Search, Trash2 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "@/router/navigation";
 import {
   useCallback,
   useEffect,

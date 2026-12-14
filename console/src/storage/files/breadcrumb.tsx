@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 
 import { folderHref } from "../routes";
 import { foldersOf } from "./prefix";

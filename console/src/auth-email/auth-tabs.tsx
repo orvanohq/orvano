@@ -1,7 +1,4 @@
-"use client";
-
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link, usePathname } from "@/router/navigation";
 
 import { cn } from "@/lib/utils";
 import { authNavItems, normalisePath } from "@/shell/nav";

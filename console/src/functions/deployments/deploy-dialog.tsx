@@ -1,5 +1,3 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { FileArchive, Loader2, Upload } from "lucide-react";
 import { useId, useRef, useState, type RefObject } from "react";

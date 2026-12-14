@@ -1,8 +1,5 @@
-"use client";
-
 import { SearchX, Users as UsersIcon, X } from "lucide-react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { User } from "@orvano/management";

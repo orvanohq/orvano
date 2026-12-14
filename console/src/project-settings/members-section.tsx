@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { useId } from "react";
 
 import { Button } from "@/components/ui/button";

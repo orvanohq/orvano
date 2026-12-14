@@ -1,8 +1,5 @@
-"use client";
-
 import { ArrowDown, Eraser, Pause, Play, Search, X } from "lucide-react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { FunctionId, LogEntry } from "@orvano/management";

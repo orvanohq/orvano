@@ -1,7 +1,5 @@
-"use client";
-
 import { MoreHorizontal } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 
 import type { StorageEntry } from "@orvano/management";
 

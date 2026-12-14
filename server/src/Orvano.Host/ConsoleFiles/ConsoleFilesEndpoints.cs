@@ -23,7 +23,7 @@ internal static partial class ConsoleFilesEndpoints
 
     private const string IndexFile = "index.html";
     private const string NotFoundFile = "404.html";
-    private const string ImmutableAssetsPrefix = "/_next/static/";
+    private const string ImmutableAssetsPrefix = "/assets/";
     private const string NoCache = "no-cache";
     private const string Immutable = "public, max-age=31536000, immutable";
 

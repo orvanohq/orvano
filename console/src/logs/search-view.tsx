@@ -1,5 +1,3 @@
-"use client";
-
 import { RefreshCw } from "lucide-react";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 

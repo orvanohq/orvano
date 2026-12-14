@@ -1,7 +1,5 @@
-"use client";
-
 import { Plus } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { useId, useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";

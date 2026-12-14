@@ -1,5 +1,3 @@
-"use client";
-
 import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 
 /** A failed action on the Members page, as a title and what to do. */

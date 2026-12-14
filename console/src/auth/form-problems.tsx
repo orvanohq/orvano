@@ -1,5 +1,3 @@
-"use client";
-
 import { Loader2 } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";

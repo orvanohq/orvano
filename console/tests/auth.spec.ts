@@ -192,7 +192,7 @@ test.describe("the session gate", () => {
     await expect(
       page.getByText("Orvano is receiving too many requests right now."),
     ).toBeVisible();
-    await expect(page.getByRole("status")).toContainText(
+    await expect(page.getByRole("main").getByRole("status")).toContainText(
       "Trying again in 45 seconds.",
     );
 
@@ -224,7 +224,9 @@ test.describe("the session gate", () => {
       await expect(
         page.getByRole("heading", { name: "Can't reach Orvano" }),
       ).toBeVisible();
-      await expect(page.getByRole("status")).toContainText("Trying again in");
+      await expect(page.getByRole("main").getByRole("status")).toContainText(
+        "Trying again in",
+      );
 
       api.set("GET /v1/account/session", { status: 200, body: signedIn });
       await page.getByRole("button", { name: "Retry now" }).click();

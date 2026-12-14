@@ -1,5 +1,3 @@
-"use client";
-
 import { Controller, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 

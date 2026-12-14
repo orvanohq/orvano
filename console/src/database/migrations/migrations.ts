@@ -1,5 +1,3 @@
-"use client";
-
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import type { Migration, MigrationId, ProjectId } from "@orvano/management";

@@ -364,7 +364,7 @@ test.describe("project settings, agent tokens", () => {
   test("the scope list equals the contract's enum", () => {
     const contract = JSON.parse(
       readFileSync(
-        join(__dirname, "..", "..", "contract", "openapi.json"),
+        join(import.meta.dirname, "..", "..", "contract", "openapi.json"),
         "utf8",
       ),
     ) as {

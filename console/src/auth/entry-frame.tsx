@@ -67,7 +67,11 @@ export function EntryCard({
       className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6 shadow-popover"
     >
       <div className="flex flex-col gap-1.5">
-        <h1 id={headingId} className="text-h1 text-ink">
+        <h1
+          tabIndex={-1}
+          id={headingId}
+          className="text-h1 text-ink outline-none"
+        >
           {title}
         </h1>
         <div className="text-body text-ink-muted">{description}</div>

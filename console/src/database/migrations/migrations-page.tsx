@@ -1,10 +1,7 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { History, Loader2 } from "lucide-react";
 import { OrvanoApiError } from "orvano";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useEffect, useMemo, useRef } from "react";
 
 import type { Migration, ProjectId } from "@orvano/management";

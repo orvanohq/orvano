@@ -1,5 +1,3 @@
-"use client";
-
 import { PageHeader } from "@/components/page-header";
 import { serviceNav } from "@/shell/nav";
 import { useGuardedProjectId } from "@/shell/project-guard";

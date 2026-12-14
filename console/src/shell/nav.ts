@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import type { MemberRole } from "@/auth/roles";
+import { notFoundPage, pages } from "@/router/pages";
 
 /**
  * One rail destination. Rails, the drawer, stub pages and page titles all read this list (spec 0003, "Nav config").
@@ -42,9 +43,9 @@ export type NavItem = {
 
 export const projectsItem = {
   label: "Projects",
-  title: "Projects",
+  title: pages.projects.title,
   icon: LayoutGrid,
-  route: "/",
+  route: pages.projects.path,
   description:
     "The projects on this instance. Dev and production are separate projects.",
   milestone: "M1",
@@ -52,18 +53,18 @@ export const projectsItem = {
 
 export const membersItem = {
   label: "Members",
-  title: "Members",
+  title: pages.members.title,
   icon: Users,
-  route: "/members/",
+  route: pages.members.path,
   description: "People who can sign in to this instance, and their roles.",
   milestone: "M1",
 } as const satisfies NavItem;
 
 export const auditLogItem = {
   label: "Audit log",
-  title: "Audit log",
+  title: pages.auditLog.title,
   icon: List,
-  route: "/audit-log/",
+  route: pages.auditLog.path,
   description:
     "Every change made on this instance, by people, keys and agents.",
   milestone: "M1",
@@ -72,9 +73,9 @@ export const auditLogItem = {
 
 export const instanceSettingsItem = {
   label: "Instance settings",
-  title: "Instance settings",
+  title: pages.instanceSettings.title,
   icon: Settings,
-  route: "/settings/",
+  route: pages.instanceSettings.path,
   description:
     "Email and GitHub settings for this instance. Domains, backups and updates come later.",
   milestone: "M2",
@@ -93,9 +94,9 @@ export const instanceNav: readonly NavItem[] = [
 export const serviceNav = {
   overview: {
     label: "Overview",
-    title: "Overview",
+    title: pages.overview.title,
     icon: LayoutDashboard,
-    route: "/project/overview/",
+    route: pages.overview.path,
     description: "How this project is doing, and how to connect to it.",
     milestone: "M9",
   },
@@ -103,65 +104,65 @@ export const serviceNav = {
     label: "Auth",
     title: "Auth",
     icon: KeyRound,
-    route: "/project/auth/",
+    route: pages.authUsers.path,
     description: "Users, sign in methods and security settings.",
     milestone: "M2",
   },
   database: {
     label: "Database",
-    title: "Database",
+    title: pages.database.title,
     icon: Database,
-    route: "/project/database/",
+    route: pages.database.path,
     description: "Tables, schema, migrations and permissions.",
     milestone: "M3",
   },
   storage: {
     label: "Storage",
-    title: "Storage",
+    title: pages.storage.title,
     icon: Folder,
-    route: "/project/storage/",
+    route: pages.storage.path,
     description: "Buckets and files.",
     milestone: "M4",
   },
   realtime: {
     label: "Realtime",
-    title: "Realtime",
+    title: pages.realtime.title,
     icon: Radio,
-    route: "/project/realtime/",
+    route: pages.realtime.path,
     description: "Live events and connections.",
     milestone: "M4",
   },
   functions: {
     label: "Functions",
-    title: "Functions",
+    title: pages.functions.title,
     icon: SquareFunction,
-    route: "/project/functions/",
+    route: pages.functions.path,
     description:
       "Deploy, run, watch and call your functions, with their triggers, GitHub link and secrets.",
     milestone: "M5",
   },
   sites: {
     label: "Sites",
-    title: "Sites",
+    title: pages.sites.title,
     icon: Globe,
-    route: "/project/sites/",
+    route: pages.sites.path,
     description: "Deployments, previews and domains.",
     milestone: "M8",
   },
   webhooks: {
     label: "Webhooks",
-    title: "Webhooks",
+    title: pages.webhooks.title,
     icon: Webhook,
-    route: "/project/webhooks/",
+    route: pages.webhooks.path,
     description:
       "Send this project's events to your own HTTPS endpoints, signed with a secret.",
     milestone: "M5",
   },
   email: {
     label: "Email",
-    title: "Email",
+    title: pages.email.title,
     icon: Mail,
-    route: "/project/email/",
+    route: pages.email.path,
     description:
       "Send email to your users and topics now or later, keep templates and topics, read the log and set the project's own SMTP server.",
     milestone: "M5",
@@ -169,26 +170,26 @@ export const serviceNav = {
   // Spec 0061: the AI rail item opens the Approvals page, its first real page ("AI" is the page's eyebrow).
   ai: {
     label: "AI",
-    title: "Approvals",
+    title: pages.approvals.title,
     icon: Sparkles,
-    route: "/project/ai/approvals/",
+    route: pages.approvals.path,
     description:
       "Destructive changes requested by AI agents wait here until a person approves them.",
     milestone: "M7",
   },
   logs: {
     label: "Logs",
-    title: "Logs",
+    title: pages.logs.title,
     icon: ScrollText,
-    route: "/project/logs/",
+    route: pages.logs.path,
     description: "Search every log this project produces.",
     milestone: "M9",
   },
   settings: {
     label: "Settings",
-    title: "Settings",
+    title: pages.settings.title,
     icon: Settings,
-    route: "/project/settings/",
+    route: pages.settings.path,
     description: "The project's name, its platforms and who can reach it.",
     milestone: "M1",
   },
@@ -211,21 +212,25 @@ export type SubNavItem = {
  * methods, Emails and Security. The rail's Auth item stays current on each.
  */
 export const authNav = {
-  users: { label: "Users", title: "Auth users", route: "/project/auth/" },
+  users: {
+    label: "Users",
+    title: pages.authUsers.title,
+    route: pages.authUsers.path,
+  },
   signInMethods: {
     label: "Sign in methods",
-    title: "Sign in methods",
-    route: "/project/auth/sign-in-methods/",
+    title: pages.authSignInMethods.title,
+    route: pages.authSignInMethods.path,
   },
   emails: {
     label: "Emails",
-    title: "Auth emails",
-    route: "/project/auth/emails/",
+    title: pages.authEmails.title,
+    route: pages.authEmails.path,
   },
   security: {
     label: "Security",
-    title: "Auth security",
-    route: "/project/auth/security/",
+    title: pages.authSecurity.title,
+    route: pages.authSecurity.path,
   },
 } as const satisfies Record<string, SubNavItem>;
 
@@ -234,8 +239,8 @@ export const authNavItems: readonly SubNavItem[] = Object.values(authNav);
 /** One user of the project (spec 0027, AC-18): under Auth, opened from the Users tab, not a tab itself. */
 export const authUserPage = {
   label: "User",
-  title: "Auth user",
-  route: "/project/auth/user/",
+  title: pages.authUser.title,
+  route: pages.authUser.path,
 } as const satisfies SubNavItem;
 
 /**
@@ -251,28 +256,28 @@ export const databaseNav = {
   },
   schema: {
     label: "Schema",
-    title: "Table schema",
-    route: "/project/database/schema/",
+    title: pages.databaseSchema.title,
+    route: pages.databaseSchema.path,
   },
   permissions: {
     label: "Permissions",
-    title: "Table permissions",
-    route: "/project/database/permissions/",
+    title: pages.databasePermissions.title,
+    route: pages.databasePermissions.path,
   },
   indexes: {
     label: "Indexes",
-    title: "Table indexes",
-    route: "/project/database/indexes/",
+    title: pages.databaseIndexes.title,
+    route: pages.databaseIndexes.path,
   },
   migrations: {
     label: "Migrations",
-    title: "Migrations",
-    route: "/project/database/migrations/",
+    title: pages.databaseMigrations.title,
+    route: pages.databaseMigrations.path,
   },
   sql: {
     label: "SQL console",
-    title: "SQL console",
-    route: "/project/database/sql/",
+    title: pages.databaseSql.title,
+    route: pages.databaseSql.path,
   },
 } as const satisfies Record<string, SubNavItem>;
 
@@ -296,13 +301,13 @@ export const storageNav = {
   },
   rules: {
     label: "Rules",
-    title: "Bucket rules",
-    route: "/project/storage/rules/",
+    title: pages.storageRules.title,
+    route: pages.storageRules.path,
   },
   settings: {
     label: "Settings",
-    title: "Bucket settings",
-    route: "/project/storage/settings/",
+    title: pages.storageSettings.title,
+    route: pages.storageSettings.path,
   },
 } as const satisfies Record<string, SubNavItem>;
 
@@ -321,23 +326,23 @@ export const emailNav = {
   },
   templates: {
     label: "Templates",
-    title: "Email templates",
-    route: "/project/email/templates/",
+    title: pages.emailTemplates.title,
+    route: pages.emailTemplates.path,
   },
   topics: {
     label: "Topics",
-    title: "Email topics",
-    route: "/project/email/topics/",
+    title: pages.emailTopics.title,
+    route: pages.emailTopics.path,
   },
   log: {
     label: "Log",
-    title: "Email log",
-    route: "/project/email/log/",
+    title: pages.emailLog.title,
+    route: pages.emailLog.path,
   },
   smtp: {
     label: "SMTP",
-    title: "Project SMTP",
-    route: "/project/email/smtp/",
+    title: pages.emailSmtp.title,
+    route: pages.emailSmtp.path,
   },
 } as const satisfies Record<string, SubNavItem>;
 
@@ -347,8 +352,8 @@ export const emailTabs: readonly SubNavItem[] = Object.values(emailNav);
 /** One app email template (spec 0056, AC-20): under Email, opened from the Templates tab with `?key=`, not a tab itself. */
 export const emailTemplatePage = {
   label: "Template",
-  title: "Email template",
-  route: "/project/email/template/",
+  title: pages.emailTemplate.title,
+  route: pages.emailTemplate.path,
 } as const satisfies SubNavItem;
 
 /**
@@ -363,33 +368,33 @@ export const functionsNav = {
   },
   runs: {
     label: "Runs",
-    title: "Function runs",
-    route: "/project/functions/runs/",
+    title: pages.functionRuns.title,
+    route: pages.functionRuns.path,
   },
   logs: {
     label: "Logs",
-    title: "Function logs",
-    route: "/project/functions/logs/",
+    title: pages.functionLogs.title,
+    route: pages.functionLogs.path,
   },
   triggers: {
     label: "Triggers",
-    title: "Function triggers",
-    route: "/project/functions/triggers/",
+    title: pages.functionTriggers.title,
+    route: pages.functionTriggers.path,
   },
   invoke: {
     label: "Invoke",
-    title: "Invoke a function",
-    route: "/project/functions/invoke/",
+    title: pages.functionInvoke.title,
+    route: pages.functionInvoke.path,
   },
   github: {
     label: "GitHub",
-    title: "Function GitHub link",
-    route: "/project/functions/github/",
+    title: pages.functionGitHub.title,
+    route: pages.functionGitHub.path,
   },
   settings: {
     label: "Settings",
-    title: "Function settings",
-    route: "/project/functions/settings/",
+    title: pages.functionSettings.title,
+    route: pages.functionSettings.path,
   },
 } as const satisfies Record<string, SubNavItem>;
 
@@ -399,8 +404,8 @@ export const functionTabs: readonly SubNavItem[] = Object.values(functionsNav);
 /** The project's function secrets (spec 0068, AC-15): under Functions, linked from the Functions panel, not a tab. */
 export const functionSecretsPage = {
   label: "Secrets",
-  title: "Function secrets",
-  route: "/project/functions/secrets/",
+  title: pages.functionSecrets.title,
+  route: pages.functionSecrets.path,
 } as const satisfies SubNavItem;
 
 /** The sub pages of each rail item that has them, by the item's route: its tabs, then pages opened from them. */
@@ -416,11 +421,11 @@ const subNav: Record<string, readonly SubNavItem[]> = {
 export const backToProjects = {
   label: "Projects",
   icon: ArrowLeft,
-  route: "/",
+  route: pages.projects.path,
 } as const;
 
-export const kitTitle = "Base components";
-export const notFoundTitle = "Page not found";
+export const kitTitle = pages.kit.title;
+export const notFoundTitle = notFoundPage.title;
 
 /** Which rail a page shows: decided from the path alone, so the first paint already has it. */
 export type RailKind = "instance" | "service" | "none";

@@ -1,5 +1,3 @@
-"use client";
-
 import { Check, Copy, Mail } from "lucide-react";
 import { useId, useState } from "react";
 import type { InvitationCreated } from "@orvano/management";

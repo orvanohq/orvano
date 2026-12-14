@@ -1,5 +1,3 @@
-"use client";
-
 import { Pencil, Plus, Trash2, User } from "lucide-react";
 
 import type { RealtimeInspectorEvent } from "@orvano/management";

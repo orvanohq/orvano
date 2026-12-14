@@ -1,7 +1,5 @@
-"use client";
-
 import { FolderOpen, Globe, Lock, Plus } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";
@@ -45,7 +43,9 @@ export function StorageLanding() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col">
-        <h1 className="text-h1 font-medium text-ink">Storage</h1>
+        <h1 tabIndex={-1} className="text-h1 font-medium text-ink outline-none">
+          Storage
+        </h1>
         <p className="text-body text-ink-muted">
           Your project&apos;s buckets and the files in them.
         </p>

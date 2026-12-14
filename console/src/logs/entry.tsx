@@ -1,7 +1,5 @@
-"use client";
-
 import { Info } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 
 import type { LogEntry } from "@orvano/management";
 

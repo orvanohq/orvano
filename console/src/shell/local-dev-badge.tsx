@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "cn";
 
 import { useLocalDev } from "@/auth/session";

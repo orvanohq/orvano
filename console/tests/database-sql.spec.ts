@@ -285,9 +285,10 @@ test.describe("the SQL console page (spec 0039, AC-20)", () => {
     await open(page);
     await typeAndRun(page, "SELECT 'prod'");
     await expect(results(page)).toBeVisible();
-    // A client side change of `?project=`, as the project switcher makes it.
+    // A client side change of `?project=`, as the project switcher makes it: the router follows a history move.
     await page.evaluate((url) => {
-      window.history.pushState(null, "", url);
+      window.history.pushState(window.history.state, "", url);
+      window.dispatchEvent(new PopStateEvent("popstate"));
     }, `/console/project/database/sql/?project=${otherProject.id}`);
     await expect(editor(page)).toHaveValue("SELECT 'dev'");
     await expect(results(page)).toHaveCount(0);

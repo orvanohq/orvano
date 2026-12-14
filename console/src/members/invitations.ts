@@ -1,5 +1,3 @@
-"use client";
-
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import type { Invitation, InvitationId, MemberId } from "@orvano/management";

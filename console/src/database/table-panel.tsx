@@ -1,8 +1,5 @@
-"use client";
-
 import { History, Plus, SquareTerminal } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { Link, usePathname, useSearchParams } from "@/router/navigation";
 import { useRef, useState } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";

@@ -1,5 +1,3 @@
-"use client";
-
 import { Sparkles } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { Approval } from "@orvano/management";
