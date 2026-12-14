@@ -23,7 +23,7 @@ The full public docs: structure, search and a generated API reference.
 **Done when:** the docs cover every v1 feature in a clear structure; search works; the API reference is generated from the contract; the site is live at `orvano.dev/docs`.
 - [ ] Design it (spec): `/architect docs site complete`
 
-### 91. Machine readable docs · in-progress
+### 91. Machine readable docs · done
 Docs an agent can read whole and trust.
 **Done when:** `llms.txt`, `llms-full.txt` and `llms-small.txt` are generated on each docs deploy; every page is also served as Markdown; code samples are compiled and type checked in CI.
 Spec [0085](../specs/0085-machine-readable-docs/index.md) · code in `website/`, `cli/Orvano.Cli.Tests/`, `.github/scripts/ci-changes.sh`
@@ -33,7 +33,7 @@ Spec [0085](../specs/0085-machine-readable-docs/index.md) · code in `website/`,
   - [x] Parity: the Playwright suite for the files, every page and every sample and starter (AC-2 to AC-9)
   - [x] Inline checks: JSON, YAML and `/v1` requests in `check-samples.mjs`, `orvano` commands in the CLI tests, fixtures, page and generator fixes (AC-10 to AC-13)
   - [x] CI paths and the "Docs for agents" page with its sample (AC-14, AC-15)
-- [ ] Verify it: `/check verify machine readable docs`
+- [x] Verify it: `/check verify machine readable docs`
 
 ### 92. Landing page · needs a decision
 The front door for the public beta, on the same static site as the docs.
