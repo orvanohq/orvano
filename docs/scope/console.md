@@ -28,14 +28,14 @@ The first page of a project: how it is doing and how to connect to it.
 One place to search every log a project produces.
 **Done when:** one page searches logs across API, functions and sites, and filters by request id.
 **From spec 0065:** build the page over `log.list` (filters `since`, `until`, `service`, `level`, `request_id`, `function`, `q`; cursor paging both ways; `logs.range_too_wide`, `logs.search_too_broad`, `429` and `logs.busy` shown as hints); sites join the stream as a new `service`.
-Spec [0071](../specs/0071-unified-logs-page/index.md)
+Spec [0071](../specs/0071-unified-logs-page/index.md) · code in `console/src/logs/`, `console/src/app/(console)/project/logs/`
 - [x] Design it (spec): `/architect unified logs page`
-- [ ] Build it: `/develop unified logs page`
-  - [ ] One follower: the follow loop moved to `src/logs/` with a filter object, the function tab on it (AC-9)
-  - [ ] Search: the address grammar, the paged search, entries, the filter bar and Load more (AC-1 to AC-5)
-  - [ ] Hints and the request explain panel (AC-7, AC-8)
-  - [ ] Live mode, the entry sheet and Open in Logs (AC-5, AC-6, AC-10)
-  - [ ] Close: roles, accessibility, tests and the docs section (AC-11 to AC-14)
+- [x] Build it: `/develop unified logs page`
+  - [x] One follower: the follow loop moved to `src/logs/` with a filter object, the function tab on it (AC-9)
+  - [x] Search: the address grammar, the paged search, entries, the filter bar and Load more (AC-1 to AC-5)
+  - [x] Hints and the request explain panel (AC-7, AC-8)
+  - [x] Live mode, the entry sheet and Open in Logs (AC-5, AC-6, AC-10)
+  - [x] Close: roles, accessibility, tests and the docs section (AC-11 to AC-14)
 - [ ] Verify it: `/check verify unified logs page`
 - [ ] Test it: `/test unified logs page` (Alpha)
 

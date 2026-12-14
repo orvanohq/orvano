@@ -107,6 +107,18 @@ This sample walks every page of a search from the console's own address, and wai
 
 A request reaches the logs a second or two after it ends. Until then, and for a request ID of another project, the answer is `404` `logs.request_not_found`: wait a few seconds and ask again. Through MCP, an agent does the same with `explain_error`; see [MCP](/docs/start/mcp/#try-it-from-code).
 
+## The Logs page
+
+In the console, open **Logs** in a project. Every member reads it, viewers too, and nothing on it changes anything.
+
+- **Search** (the default) shows the entries of a time range, newest first or oldest first: the last 15 minutes, hour, 6 hours or 24 hours, or a custom range in your browser's time zone. **Load more** reads the next 100 entries, up to 1,000; past that, narrow the range or add a filter. **Refresh** searches again up to now.
+- **Live** follows new entries as they arrive, with the same rules as a function's Logs tab: it starts with the newest 200 of the last hour, reads again every 3 seconds while the browser tab is visible, and stops while it is hidden. **Pause**, **Resume** and **Clear** work as you expect.
+- The filters are the API's own: service, level, function, request ID and a text search. They stay in the page address, so you can share a link to a view. A search's text stays in the address too, so do not search for a secret.
+- A request ID searches every kept day and shows the request explained above its entries: the call, how it answered, and the error's description, hint and docs link. Every entry with a request ID has **Show this request**, and a function's Logs tab has **Open in Logs**.
+- When a search hits a limit below, the page shows the problem and its hint in place of the list, with **Try again**.
+
+Each read on the page counts toward your 60 searches a minute in the project, shared with the CLI and any other open Logs view.
+
 ## Search limits
 
 A search must stay small, so one member cannot slow the database for everyone.
