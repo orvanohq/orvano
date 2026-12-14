@@ -58,6 +58,7 @@ public static class SitesModule
         services.AddHostedService<DomainStartupWarning>();
         services.TryAddSingleton<IDomainDns, DomainDns>();
         services.AddSingleton<VerifyRate>();
+        services.AddSingleton<Contracts.IFailingDomains, Domains.FailingDomainsReader>();
         services.AddScoped<DomainChecks>();
         services.AddScoped<DomainDetach>();
         services.AddSingleton<DomainServer>();

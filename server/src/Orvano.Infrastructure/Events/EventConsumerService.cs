@@ -260,12 +260,13 @@ internal sealed partial class EventConsumerService(
         {
             scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Actor.System);
             var commitSignals = scope.ServiceProvider.GetRequiredService<CommitSignals>();
+            var context = new EventConsumerContext(connection, transaction);
             try
             {
                 if (events.Count > 0)
                 {
                     var consumer = (IEventConsumer)scope.ServiceProvider.GetRequiredService(info.ConsumerType);
-                    await consumer.HandleAsync(events, new EventConsumerContext(connection, transaction), cancellationToken).ConfigureAwait(false);
+                    await consumer.HandleAsync(events, context, cancellationToken).ConfigureAwait(false);
                 }
 
                 await using (var advance = new NpgsqlCommand(Advance, connection, transaction))
@@ -288,6 +289,7 @@ internal sealed partial class EventConsumerService(
             }
 
             commitSignals.Flush();
+            context.Committed();
         }
 
         metrics.Delivered(name, events.Count);

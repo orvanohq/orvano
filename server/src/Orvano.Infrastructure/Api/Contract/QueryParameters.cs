@@ -11,8 +11,9 @@ namespace Orvano.Infrastructure.Api.Contract;
 /// <param name="Values">The only values allowed, or <see langword="null"/>.</param>
 /// <param name="Minimum">For a whole number parameter, its least value; with <paramref name="Maximum"/> the contract types it <c>integer</c>.</param>
 /// <param name="Maximum">For a whole number parameter, its greatest value.</param>
+/// <param name="Required">Whether every call must send it (spec 0084, <c>project_ids</c>).</param>
 public sealed record QueryParameter(string Name, string Description, string? Pattern = null, string? Format = null, int? MaxLength = null, IReadOnlyList<string>? Values = null,
-    int? Minimum = null, int? Maximum = null);
+    int? Minimum = null, int? Maximum = null, bool Required = false);
 
 /// <summary>
 /// Endpoint metadata: the handler parameter of type <see cref="BoundBy"/> binds itself from these query parameters, so

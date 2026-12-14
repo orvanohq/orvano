@@ -27,6 +27,19 @@ public static class ApiCors
 /// <summary>The surface tag on an endpoint.</summary>
 public sealed record SurfaceMetadata(ApiSurface Surface);
 
+/// <summary>
+/// Marks an endpoint outside the <c>client</c> and <c>server</c> surfaces whose requests count as a project's app traffic
+/// (spec 0084, AC-1: the <c>/fn</c> function call route).
+/// </summary>
+public sealed class UsageCountedMetadata
+{
+    internal static readonly UsageCountedMetadata Instance = new();
+
+    private UsageCountedMetadata()
+    {
+    }
+}
+
 /// <summary>Marks an endpoint whose response holds a secret shown only once: its body is never saved for a replay.</summary>
 public sealed class SecretResponseMetadata
 {
@@ -155,6 +168,17 @@ public static class EndpointConventions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.WithMetadata(SecretResponseMetadata.Instance);
+    }
+
+    /// <summary>
+    /// The endpoint's requests count as the project's app traffic in its usage figures although it is on no API surface
+    /// (spec 0084, AC-1). Only for an endpoint a spec names (spec 0084: <c>/fn</c>).
+    /// </summary>
+    public static TBuilder CountsAsAppRequest<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithMetadata(UsageCountedMetadata.Instance);
     }
 
     /// <summary>

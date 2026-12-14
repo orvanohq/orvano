@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Orvano.Contracts;
+using Orvano.Infrastructure.Api.Conventions;
 using Orvano.Infrastructure.Tenancy;
 using Orvano.Wire;
+using Orvano.Wire.Api;
 using Orvano.Wire.Errors;
 using Orvano.Wire.Ids;
 
@@ -24,6 +26,18 @@ public sealed record TenantLogProject(ProjectId ProjectId, bool Guest = false);
 
 /// <summary>The <c>code</c> of the problem the request was answered with, set by <c>ProblemWriter</c> (spec 0065).</summary>
 public sealed record ProblemCodeFeature(string Code);
+
+/// <summary>The counter when the Usage module is not registered: counts go nowhere.</summary>
+internal sealed class NoUsageCounter : IUsageCounter
+{
+    public void Request(ProjectId projectId, int status, DateTimeOffset at)
+    {
+    }
+
+    public void FunctionRun(ProjectId projectId, bool failed, DateTimeOffset at)
+    {
+    }
+}
 
 /// <summary>An <see cref="ITenantLog"/> that drops everything, for a host without the Logs module.</summary>
 internal sealed class NoTenantLog : ITenantLog
@@ -57,11 +71,6 @@ internal static class TenantLogCapture
         }
 
         var operation = endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
-        if (TenantLogEntry.ReadsStream(operation))
-        {
-            return;
-        }
-
         var response = context.Response;
         var code = context.Features.Get<ProblemCodeFeature>()?.Code;
         int status;
@@ -76,6 +85,18 @@ internal static class TenantLogCapture
         else
         {
             status = response.StatusCode;
+        }
+
+        // Spec 0084, AC-1: app traffic counts whatever its status, before the log's own skips (its 429 branch, a host
+        // without the Logs module, the log reads, which are management requests anyway).
+        if (CountsAsAppTraffic(endpoint))
+        {
+            context.RequestServices.GetService<IUsageCounter>()?.Request(project.ProjectId, status, at);
+        }
+
+        if (TenantLogEntry.ReadsStream(operation))
+        {
+            return;
         }
 
         var log = context.RequestServices.GetService<ITenantLog>();
@@ -96,6 +117,11 @@ internal static class TenantLogCapture
         log.Write(TenantLogEntry.Request(project.ProjectId, at, requestId, context.Request.Method, RouteOf(endpoint), operation, status,
             duration, code, actor?.Type ?? (project.Guest ? ActorType.Anonymous : null), actor?.Id));
     }
+
+    // client and server endpoints, and the routes marked .CountsAsAppRequest() (/fn); never management.
+    private static bool CountsAsAppTraffic(RouteEndpoint endpoint) =>
+        endpoint.Metadata.GetMetadata<SurfaceMetadata>()?.Surface is ApiSurface.Client or ApiSurface.Server
+        || endpoint.Metadata.GetMetadata<UsageCountedMetadata>() is not null;
 
     // A group's root route ends in "/" ("/v1/api_keys/"); the entry names it as the contract does.
     private static string RouteOf(RouteEndpoint endpoint)

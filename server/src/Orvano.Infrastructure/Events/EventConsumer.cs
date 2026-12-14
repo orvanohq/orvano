@@ -40,6 +40,35 @@ public sealed class EventConsumerContext
     /// <summary>The open transaction that also moves the bookmark. Pass it to every command.</summary>
     public NpgsqlTransaction Transaction { get; }
 
+    private List<Action>? _afterCommit;
+
+    /// <summary>
+    /// Runs <paramref name="action"/> once this batch's transaction has committed, and never when it rolls back, so a
+    /// batch handled again does not repeat it (spec 0084, AC-2: a run is counted only once its row is stored). The action
+    /// must not throw or wait.
+    /// </summary>
+    public void AfterCommit(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        (_afterCommit ??= []).Add(action);
+    }
+
+    /// <summary>Runs the <see cref="AfterCommit"/> actions; the dispatcher calls it right after the commit.</summary>
+    internal void Committed()
+    {
+        if (_afterCommit is null)
+        {
+            return;
+        }
+
+        foreach (var action in _afterCommit)
+        {
+            action();
+        }
+
+        _afterCommit = null;
+    }
+
     /// <summary>
     /// Sets <c>orvano.project_id</c> for the statements that follow, so the handler can read and write its module's
     /// walled tables one project at a time.

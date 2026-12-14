@@ -1,7 +1,7 @@
 # 0084. Project overview page: per project usage counts in a new Usage module, the Overview page and health on the Projects page
 
 **Date**: 2026-12-14
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

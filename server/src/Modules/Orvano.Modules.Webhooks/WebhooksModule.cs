@@ -41,6 +41,7 @@ public static class WebhooksModule
         services.TryAddSingleton<IOutboundDns, SystemOutboundDns>();
         services.AddSingleton<WebhookGuard>();
         services.AddSingleton<WebhookSender>();
+        services.AddSingleton<Contracts.IFailingWebhooks, Endpoints.FailingWebhooksReader>();
         services.TryAddSingleton<IWebhookJitter, WebhookJitter>();
         services.AddEventConsumer<WebhooksConsumer>();
         services.AddJob<DeliverPayload, DeliverJob>(WebhookJobs.Deliver);

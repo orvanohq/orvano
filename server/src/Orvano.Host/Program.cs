@@ -20,6 +20,7 @@ using Orvano.Modules.Projects;
 using Orvano.Modules.Realtime;
 using Orvano.Modules.Sites;
 using Orvano.Modules.Storage;
+using Orvano.Modules.Usage;
 using Orvano.Modules.Webhooks;
 
 // The container health probe runs before any host is built (spec 0002, "The healthcheck argument").
@@ -90,6 +91,9 @@ builder.Services.AddWebhooksModule();
 
 // The tenant log stream (spec 0065): replaces the API's no op ITenantLog with its buffer and writer.
 builder.Services.AddLogsModule();
+
+// Per project usage counts (spec 0084): replaces the API's no op IUsageCounter with its buffer and flusher.
+builder.Services.AddUsageModule();
 // Realtime (spec 0042). Last: it reads the credential checks and the schema overview the modules above register.
 builder.Services.AddRealtimeModule();
 
@@ -142,6 +146,7 @@ v1.MapStorageEndpoints();
 v1.MapRealtimeEndpoints();
 v1.MapWebhooksEndpoints();
 v1.MapLogsEndpoints();
+v1.MapUsageEndpoints();
 v1.MapFunctionsEndpoints(app);
 v1.MapGitHubEndpoints(app);
 v1.MapSitesEndpoints(app);

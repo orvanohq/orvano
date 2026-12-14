@@ -58,6 +58,7 @@ public static class StorageModule
         services.AddHostedService<TransformCacheStartup>();
         services.AddScoped<FileEndpoints.Changes>();
         services.AddSingleton<IBucketReadRules, Access.BucketReadRules>();
+        services.AddSingleton<IStorageTotals, Files.StorageTotalsReader>();
         services.AddScoped<IFileReferences, References.FileReferences>();
         services.AddScoped<Buckets.BucketDeletion>();
         services.AddScoped<IApprovalTarget, Buckets.BucketDeleteApprovalTarget>();

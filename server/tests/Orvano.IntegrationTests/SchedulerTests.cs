@@ -53,6 +53,8 @@ public sealed class SchedulerTests(PostgresFixture postgres) : IClassFixture<Pos
              "sites.sweep|code|47 4 * * *|UTC|sites.sweep|{}|true|2026-11-30 04:47:00+00",
              "storage.sweep|code|20 4 * * *|UTC|storage.sweep|{}|true|2026-11-30 04:20:00+00",
              "storage.uploads.trim|code|*/15 * * * *|UTC|storage.uploads.trim|{}|true|2026-11-29 12:15:00+00",
+             "usage.measure|code|*/5 * * * *|UTC|usage.measure|{}|true|2026-11-29 12:05:00+00",
+             "usage.trim|code|23 4 * * *|UTC|usage.trim|{}|true|2026-11-30 04:23:00+00",
              "webhooks.dispatch|code|*/5 * * * *|UTC|webhooks.dispatch|{}|true|2026-11-29 12:05:00+00",
              "webhooks.messages.trim|code|25 * * * *|UTC|webhooks.messages.trim|{}|true|2026-11-29 12:25:00+00"],
             await ColumnAsync(owner, """
