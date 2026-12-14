@@ -346,9 +346,11 @@ internal sealed class CallLogCapture(string nonce, int maxBytes, int maxLines, b
 /// <summary>
 /// Follows one run container's log for its whole life (spec 0062, AC-12) and hands each line to the call in progress;
 /// output while no call is in progress is dropped. A follow that ends while the container still runs starts again with
-/// <c>since</c> at the last line's time, and the call in progress is marked incomplete.
+/// <c>since</c> at the last line's time, and the call in progress is marked incomplete. A site instance (spec 0082,
+/// AC-12) passes <c>always</c>, which gets every line, and <c>ended</c>, called once when the container stops.
 /// </summary>
-internal sealed class RunLogFollower(DockerClient docker, string container, int maxLineBytes, ILogger logger) : IDisposable
+internal sealed class RunLogFollower(
+    DockerClient docker, string container, int maxLineBytes, ILogger logger, Action<RunLogLine>? always = null, Action? ended = null) : IDisposable
 {
     private static readonly TimeSpan RestartPause = TimeSpan.FromMilliseconds(100);
 
@@ -420,6 +422,7 @@ internal sealed class RunLogFollower(DockerClient docker, string container, int 
             }
 
             last[line.Stream] = line.At;
+            always?.Invoke(line);
             lock (_lock)
             {
                 _current?.Accept(line);
@@ -493,7 +496,12 @@ internal sealed class RunLogFollower(DockerClient docker, string container, int 
                 _current?.StreamEnded();
             }
 
+            var stopped = _stop.IsCancellationRequested;
             _stop.Dispose();
+            if (!stopped)
+            {
+                ended?.Invoke();
+            }
         }
     }
 }

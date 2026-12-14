@@ -49,6 +49,10 @@ internal static class ControlEndpoints
             return Results.Json(result, SandboxJsonContext.Default.SandboxInvocationResult);
         });
 
+        group.MapPost("/site_requests", (HttpContext context, SiteInvoker sites) => sites.HandleAsync(context));
+
+        group.MapPost("/site_logs/drain", (SiteInvoker sites) => Results.Json(sites.DrainLogs(), SandboxJsonContext.Default.SandboxSiteLogs));
+
         group.MapPost("/builds", (HttpContext context, BuildRunner runner) => runner.RunAsync(context));
 
         group.MapDelete("/images/{project_id}/{build_id}", async (string project_id, string build_id, Purger purger, CancellationToken ct) =>

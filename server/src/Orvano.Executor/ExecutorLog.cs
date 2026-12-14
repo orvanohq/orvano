@@ -78,4 +78,10 @@ internal static partial class ExecutorLog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not pull the build base image {Reference}: {Reason}")]
     public static partial void BaseImagePullFailed(this ILogger logger, string reference, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Site request of project {ProjectId} in {Container}: {Outcome} in {DurationMs} ms, cold start {ColdStart}")]
+    public static partial void SiteRequestFinished(this ILogger logger, string projectId, string container, string outcome, long durationMs, bool coldStart);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A site instance of project {ProjectId} could not start: {Reason}")]
+    public static partial void SiteStartFailed(this ILogger logger, string projectId, string reason);
 }

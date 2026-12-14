@@ -86,10 +86,31 @@ public static class SandboxErrors
         "The build's base image is not on this host and pulling it failed. The executor logs the reference.",
         "Check that the runtime registry is reachable and holds the image, or build the runtime images locally with deploy/build-runtimes.sh.", Docs);
 
+    /// <summary>A site instance never became ready (spec 0082, AC-9).</summary>
+    public static readonly ErrorDefinition StartFailed = new("sandbox.start_failed", 502, "Instance did not start",
+        "A new site instance did not answer its readiness check in time, or exited first.",
+        "Read the site's log for the instance's output.", Docs);
+
+    /// <summary>A site instance sent no status and headers in time (spec 0082, AC-9).</summary>
+    public static readonly ErrorDefinition Timeout = new("sandbox.timeout", 504, "Instance timed out",
+        "The site instance did not send its answer's status and headers within the request's timeout_ms.",
+        "Make the page answer sooner, or raise the timeout.", Docs);
+
+    /// <summary>A site instance died or broke the connection before its answer (spec 0082, AC-9).</summary>
+    public static readonly ErrorDefinition Crashed = new("sandbox.crashed", 502, "Instance crashed",
+        "The site instance exited, was removed, or broke the connection before it answered.",
+        "Read the site's log for the instance's output.", Docs);
+
+    /// <summary>A site instance was killed for its memory before its answer (spec 0082, AC-9).</summary>
+    public static readonly ErrorDefinition OutOfMemory = new("sandbox.out_of_memory", 502, "Instance out of memory",
+        "The site instance used more memory than its limit and was killed.",
+        "Use less memory per request, or raise the instance's memory.", Docs);
+
     /// <summary>Every code, for the executor's problem writer.</summary>
     public static IReadOnlyList<ErrorDefinition> All { get; } =
     [
         Unauthorized, Forbidden, InvalidRequest, LimitOutOfRange, BaseImageNotAllowed, SourceInvalid, SourceTooLarge,
         BuildExists, BodyTooLarge, ImageNotFound, Busy, DockerUnavailable, DockerTooOld, RuntimeUnavailable, BaseImageUnavailable,
+        StartFailed, Timeout, Crashed, OutOfMemory,
     ];
 }

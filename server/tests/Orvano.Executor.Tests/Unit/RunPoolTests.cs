@@ -108,7 +108,7 @@ public sealed class RunPoolTests
         pool.Acquire(A, "img", "k2", 128, 5);
         _time.Advance(TimeSpan.FromMinutes(6));
 
-        Assert.Equal([idle], pool.TakeExpired(TimeSpan.FromMinutes(5)));
+        Assert.Equal([idle], pool.TakeExpired(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)));
         Assert.Equal((0, 1), pool.Counts());
     }
 
@@ -134,6 +134,121 @@ public sealed class RunPoolTests
 
         Assert.False(pool.Holds(busy));
     }
+
+    [Fact]
+    public void Site_requests_share_an_instance_up_to_requests_per_instance_then_add_one_up_to_instances()
+    {
+        var pool = Pool();
+        var first = Site(pool, "w", instances: 2, perInstance: 2);
+        Assert.True(first.Starter);
+        Assert.True(first.ColdStart);
+
+        var joined = Site(pool, "w", instances: 2, perInstance: 2);
+        Assert.Same(first.Container, joined.Container);
+        Assert.False(joined.Starter);
+        Assert.True(joined.ColdStart);
+
+        var second = Site(pool, "w", instances: 2, perInstance: 2);
+        Assert.NotSame(first.Container, second.Container);
+        Assert.True(second.Starter);
+
+        Site(pool, "w", instances: 2, perInstance: 2);
+        Assert.Throws<SandboxBusyException>(() => Site(pool, "w", instances: 2, perInstance: 2));
+    }
+
+    [Fact]
+    public void A_request_goes_to_the_ready_instance_with_the_fewest_in_flight_and_is_warm_once_it_is_ready()
+    {
+        var pool = Pool();
+        var a = Site(pool, "w", instances: 2, perInstance: 3).Container;
+        pool.SiteReady(a);
+        Site(pool, "w", instances: 2, perInstance: 3);
+        var b = Site(pool, "w", instances: 2, perInstance: 1).Container;
+        Assert.Same(a, b);
+        Assert.Equal(3, a.InFlight);
+
+        var c = Site(pool, "w", instances: 2, perInstance: 3);
+        Assert.NotSame(a, c.Container);
+        pool.SiteReady(c.Container);
+        pool.ReleaseSite(a);
+        pool.ReleaseSite(a);
+
+        var warm = Site(pool, "w", instances: 2, perInstance: 3);
+        Assert.Same(a, warm.Container);
+        Assert.False(warm.ColdStart);
+    }
+
+    [Fact]
+    public void A_function_ticket_never_shares_a_container_and_never_joins_a_site_instance()
+    {
+        var pool = Pool();
+        var site = Site(pool, "w", instances: 1, perInstance: 5).Container;
+        pool.SiteReady(site);
+        pool.ReleaseSite(site);
+
+        var first = pool.Acquire(A, "img", "w", 128, 5).Container;
+        var second = pool.Acquire(A, "img", "w", 128, 5).Container;
+        Assert.NotSame(first, second);
+        Assert.NotSame(site, first);
+        Assert.NotSame(site, second);
+        Assert.False(first.Site);
+    }
+
+    [Fact]
+    public void A_new_warm_key_for_the_same_address_drains_the_old_instances()
+    {
+        var pool = Pool();
+        var busy = Site(pool, "old", instances: 2, perInstance: 1).Container;
+        pool.SiteReady(busy);
+        var other = Site(pool, "old", instances: 2, perInstance: 1).Container;
+        Assert.NotSame(busy, other);
+        pool.SiteReady(other);
+        pool.ReleaseSite(other);
+
+        var fresh = Site(pool, "new", instances: 2, perInstance: 5);
+        Assert.Equal([other], fresh.Drained);
+        Assert.True(busy.Draining);
+        Assert.True(pool.ReleaseSite(busy));
+        Assert.False(pool.Holds(busy));
+        Assert.True(pool.Holds(fresh.Container));
+    }
+
+    [Fact]
+    public void An_instance_past_its_lifetime_drains_and_an_idle_instance_scales_to_zero()
+    {
+        var pool = Pool();
+        var old = Site(pool, "w", instances: 2, perInstance: 5).Container;
+        pool.SiteReady(old);
+        pool.ReleaseSite(old);
+        _time.Advance(TimeSpan.FromHours(7));
+
+        var next = Site(pool, "w", instances: 2, perInstance: 5);
+        Assert.Equal([old], next.Drained);
+        pool.SiteReady(next.Container);
+        pool.ReleaseSite(next.Container);
+
+        Assert.Empty(pool.TakeExpired(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)));
+        _time.Advance(TimeSpan.FromMinutes(16));
+        Assert.Equal([next.Container], pool.TakeExpired(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)));
+    }
+
+    [Fact]
+    public void Site_instances_count_against_the_project_cap_and_only_idle_ones_are_evicted()
+    {
+        var pool = Pool(perProject: 2);
+        var busy = Site(pool, "w1", instances: 1, perInstance: 1).Container;
+        var idle = Site(pool, "w2", instances: 1, perInstance: 1).Container;
+        pool.SiteReady(busy);
+        pool.SiteReady(idle);
+        pool.ReleaseSite(idle);
+
+        var third = pool.Acquire(A, "img", "fn", 128, 5);
+        Assert.Equal([idle], third.Evicted);
+        Assert.Throws<SandboxBusyException>(() => Site(pool, "w3", instances: 1, perInstance: 1));
+    }
+
+    private static SiteTicket Site(RunPool pool, string warmKey, int instances, int perInstance) =>
+        pool.AcquireSite(A, "img", "sdp_x:production", warmKey, 128, instances, perInstance);
 
     private static RunContainer Idle(RunPool pool, string project, string key, int memory = 128)
     {

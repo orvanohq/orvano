@@ -45,6 +45,10 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.ListenAnyIP(settings.HttpPort);
     kestrel.Limits.MaxRequestBodySize = 1024 * 1024;
+
+    // A site request (spec 0082, AC-9) carries its spec, env included (at most 128 KiB), as base64url in one header.
+    kestrel.Limits.MaxRequestHeadersTotalSize = 512 * 1024;
+    kestrel.Limits.MaxRequestLineSize = 16 * 1024;
     kestrel.AddServerHeader = false;
 });
 
@@ -74,7 +78,21 @@ builder.Services.AddHttpClient(RunInvoker.ClientName, http => http.Timeout = Tim
         PooledConnectionLifetime = TimeSpan.Zero,
     });
 
+builder.Services.AddHttpClient(SiteInvoker.ClientName, http => http.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(services => new SocketsHttpHandler
+    {
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        ConnectTimeout = TimeSpan.FromSeconds(2),
+        MaxResponseHeadersLength = 128,
+        AutomaticDecompression = System.Net.DecompressionMethods.None,
+        PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
+        MaxConnectionsPerServer = services.GetRequiredService<IOptions<ExecutorSettings>>().Value.Sandbox.MaxRequestsPerInstance,
+    });
 builder.Services.AddSingleton<Naming>();
+builder.Services.AddSingleton<SiteLogBuffer>();
+builder.Services.AddSingleton<SiteInvoker>();
 builder.Services.AddSingleton<AddressMap>();
 builder.Services.AddSingleton<SandboxPolicy>();
 builder.Services.AddSingleton<DockerGate>();
