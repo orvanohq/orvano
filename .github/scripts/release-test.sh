@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ok never fails, so "cond && ok || bad" is a safe if/else here; the single quoted $(id) is the point of that test.
 # shellcheck disable=SC2015,SC2016
-# Tests of the release scripts (spec 0029): versions, tag rules, the gate, stamping and the deploy bundle.
-# Needs bash, git, jq and tar. Run from anywhere: .github/scripts/release-test.sh
+# Tests of the release scripts (spec 0029): versions, tag rules, the gate, stamping and the deploy bundle; and of the
+# CLI distribution scripts (spec 0077): the npm packages, the channel files and the pushes, against a fake gh.
+# Needs bash, git, jq, tar, zip, unzip and npm. Run from anywhere: .github/scripts/release-test.sh
 # The CI job "Release scripts and workflow lint" runs it.
 set -uo pipefail
 
@@ -197,6 +198,440 @@ else
   bad "release-bundle.sh failed"
 fi
 if "$scripts/release-bundle.sh" '0.3' "$work/bundle2" >/dev/null 2>&1; then bad "bundling a bad version should fail"; else ok; fi
+
+
+# --- CLI distribution (spec 0077) ---
+cv=0.3.0-alpha.7
+rids=(linux-x64 linux-arm64 osx-arm64 osx-x64 win-x64 win-arm64)
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+# Six fake archives, laid out like the cli job's, and SHA256SUMS.
+fake_release() { # dir
+  local dir="$1" build rid name exe
+  build="$(mktemp -d)"
+  mkdir -p "$dir"
+  for rid in "${rids[@]}"; do
+    name="orvano-cli-$cv-$rid"
+    exe=orvano
+    [[ "$rid" == win-* ]] && exe=orvano.exe
+    mkdir "$build/$name"
+    printf '#!/bin/sh\necho %s %s\n' "$cv" "$rid" >"$build/$name/$exe"
+    chmod 0755 "$build/$name/$exe"
+    cp "$root/cli/LICENSE" "$build/$name/LICENSE"
+    if [[ "$rid" == win-* ]]; then
+      (cd "$build" && zip -qrX "$dir/$name.zip" "$name")
+    else
+      COPYFILE_DISABLE=1 tar -czf "$dir/$name.tar.gz" -C "$build" "$name"
+    fi
+  done
+  (cd "$dir" && for f in orvano-cli-*; do printf '%s  %s\n' "$(sha256 "$f")" "$f"; done >SHA256SUMS)
+  rm -rf "$build"
+}
+rel="$work/cli-release"
+fake_release "$rel"
+
+# The npm packages (AC-3, AC-4).
+npm_sh="$scripts/release-cli-npm.sh"
+before="$(git -C "$root" status --porcelain)"
+if "$npm_sh" "$cv" "$rel" "$work/npm" >/dev/null 2>&1; then
+  ok
+  n="$work/npm"
+  expect_eq "npm tarballs" "orvano-cli-$cv.tgz
+orvano-cli-darwin-arm64-$cv.tgz
+orvano-cli-darwin-x64-$cv.tgz
+orvano-cli-linux-arm64-$cv.tgz
+orvano-cli-linux-x64-$cv.tgz
+orvano-cli-win32-arm64-$cv.tgz
+orvano-cli-win32-x64-$cv.tgz" "$(cd "$n" && ls -1 ./*.tgz | sed 's#^\./##' | sort)"
+  m="$(tar -xzOf "$n/orvano-cli-$cv.tgz" package/package.json)"
+  expect_eq "launcher package" "@orvano/cli $cv null null" "$(jq -r '"\(.name) \(.version) \(.private) \(.scripts)"' <<<"$m")"
+  expect_eq "optional dependencies" '{"@orvano/cli-darwin-arm64":"'"$cv"'","@orvano/cli-darwin-x64":"'"$cv"'","@orvano/cli-linux-arm64":"'"$cv"'","@orvano/cli-linux-x64":"'"$cv"'","@orvano/cli-win32-arm64":"'"$cv"'","@orvano/cli-win32-x64":"'"$cv"'"}' \
+    "$(jq -cS .optionalDependencies <<<"$m")"
+  expect_eq "launcher has no dependencies" "null" "$(jq -c .dependencies <<<"$m")"
+  expect_eq "launcher provenance" "true public" "$(jq -r '"\(.publishConfig.provenance) \(.publishConfig.access)"' <<<"$m")"
+  expect_eq "launcher entries" "package/LICENSE
+package/README.md
+package/bin/orvano.js
+package/lib/platform.js
+package/package.json" "$(tar -tzf "$n/orvano-cli-$cv.tgz" | sort)"
+  grep -q '^-rwxr-xr-x' < <(tar -tvzf "$n/orvano-cli-$cv.tgz" package/bin/orvano.js) && ok || bad "bin/orvano.js is not executable in the tarball"
+  cmp -s <(tar -xzOf "$n/orvano-cli-$cv.tgz" package/LICENSE) "$root/cli/LICENSE" && ok || bad "the launcher LICENSE is not cli/LICENSE"
+  for pair in linux-x64:linux:x64 linux-arm64:linux:arm64 osx-arm64:darwin:arm64 osx-x64:darwin:x64 win-x64:win32:x64 win-arm64:win32:arm64; do
+    IFS=: read -r rid platform cpu <<<"$pair"
+    exe=orvano
+    [[ "$platform" == win32 ]] && exe=orvano.exe
+    tgz="$n/orvano-cli-$platform-$cpu-$cv.tgz"
+    p="$(tar -xzOf "$tgz" package/package.json)"
+    libc='null'
+    [[ "$platform" == linux ]] && libc='["glibc"]'
+    expect_eq "$rid package" "@orvano/cli-$platform-$cpu $cv [\"$platform\"] [\"$cpu\"] $libc null null null null true true" \
+      "$(jq -c -r '"\(.name) \(.version) \(.os|tojson) \(.cpu|tojson) \(.libc|tojson) \(.bin) \(.scripts) \(.dependencies) \(.exports) \(.preferUnplugged) \(.publishConfig.provenance)"' <<<"$p")"
+    expect_eq "$rid entries" "package/LICENSE
+package/README.md
+package/bin/$exe
+package/package.json" "$(tar -tzf "$tgz" | sort)"
+    grep -q '^-rwxr-xr-x' < <(tar -tvzf "$tgz" "package/bin/$exe") && ok || bad "$rid binary is not 0755"
+    # Byte for byte the archive's binary.
+    if [[ "$rid" == win-* ]]; then
+      cmp -s <(tar -xzOf "$tgz" "package/bin/$exe") <(unzip -p "$rel/orvano-cli-$cv-$rid.zip" "orvano-cli-$cv-$rid/$exe") && ok ||
+        bad "$rid binary differs from its archive"
+    else
+      cmp -s <(tar -xzOf "$tgz" "package/bin/$exe") <(tar -xzOf "$rel/orvano-cli-$cv-$rid.tar.gz" "orvano-cli-$cv-$rid/$exe") && ok ||
+        bad "$rid binary differs from its archive"
+    fi
+  done
+else
+  bad "release-cli-npm.sh failed: $("$npm_sh" "$cv" "$rel" "$work/npm-again" 2>&1 | tail -n 3)"
+fi
+expect_eq "checkout unchanged by the npm packages" "$before" "$(git -C "$root" status --porcelain)"
+
+# Refusals, shared by both generators.
+refuse() { # name, expected message part, command...
+  local name="$1" want="$2" out
+  shift 2
+  if out="$("$@" 2>&1)"; then bad "$name should fail"; else
+    [[ "$out" == *"$want"* ]] && ok || bad "$name: expected [$want] in [$out]"
+  fi
+}
+tampered="$work/cli-tampered"
+cp -R "$rel" "$tampered"
+printf 'x' >>"$tampered/orvano-cli-$cv-osx-x64.tar.gz"
+missing="$work/cli-missing"
+cp -R "$rel" "$missing"
+rm "$missing/orvano-cli-$cv-win-arm64.zip"
+twice="$work/cli-twice"
+cp -R "$rel" "$twice"
+grep linux-x64 "$twice/SHA256SUMS" >>"$twice/SHA256SUMS"
+unlisted="$work/cli-unlisted"
+cp -R "$rel" "$unlisted"
+grep -v win-x64 "$rel/SHA256SUMS" >"$unlisted/SHA256SUMS"
+mkdir -p "$work/full"
+touch "$work/full/x"
+for gen in "$npm_sh" "$scripts/release-cli-channels.sh"; do
+  g="$(basename "$gen")"
+  refuse "$g tampered" "SHA256SUMS says" "$gen" "$cv" "$tampered" "$work/out-$g-1"
+  refuse "$g missing archive" "has no orvano-cli-$cv-win-arm64.zip" "$gen" "$cv" "$missing" "$work/out-$g-2"
+  refuse "$g listed twice" "more than once" "$gen" "$cv" "$twice" "$work/out-$g-3"
+  refuse "$g unlisted" "does not list orvano-cli-$cv-win-x64.zip" "$gen" "$cv" "$unlisted" "$work/out-$g-4"
+  refuse "$g out in checkout" "inside the checkout" "$gen" "$cv" "$rel" "$root/.cli-test-out"
+  refuse "$g out not empty" "not empty" "$gen" "$cv" "$rel" "$work/full"
+  refuse "$g bad version" "not a release version" "$gen" "v$cv" "$rel" "$work/out-$g-5"
+  refuse "$g other version" "has no orvano-cli-0.3.0-linux-x64.tar.gz" "$gen" "0.3.0" "$rel" "$work/out-$g-6"
+done
+rm -rf "$root/.cli-test-out"
+
+# The channel files (AC-5).
+ch_sh="$scripts/release-cli-channels.sh"
+before="$(git -C "$root" status --porcelain)"
+base="https://github.com/orvanohq/orvano/releases/download/v$cv"
+if "$ch_sh" "$cv" "$rel" "$work/ch" >/dev/null 2>&1; then
+  ok
+  c="$work/ch"
+  expect_eq "channel files" "homebrew/orvano.rb
+scoop/orvano.json
+winget/manifests/o/Orvano/CLI/$cv/Orvano.CLI.installer.yaml
+winget/manifests/o/Orvano/CLI/$cv/Orvano.CLI.locale.en-US.yaml
+winget/manifests/o/Orvano/CLI/$cv/Orvano.CLI.yaml" "$(cd "$c" && find . -type f | sed 's#^\./##' | sort)"
+  "$ch_sh" "$cv" "$rel" "$work/ch2" >/dev/null 2>&1 && diff -r "$c" "$work/ch2" >/dev/null && ok || bad "the channel files are not deterministic"
+  rb="$c/homebrew/orvano.rb"
+  grep -qxF 'class Orvano < Formula' "$rb" && ok || bad "formula class"
+  grep -qxF "  version \"$cv\"" "$rb" && ok || bad "formula version"
+  grep -qxF '  license "MIT"' "$rb" && ok || bad "formula license"
+  grep -qxF '    bin.install "orvano"' "$rb" && ok || bad "formula install"
+  grep -qxF '    assert_equal version.to_s, shell_output("#{bin}/orvano --version").strip' "$rb" && ok || bad "formula test"
+  for pair in macos:arm:osx-arm64 macos:intel:osx-x64 linux:arm:linux-arm64 linux:intel:linux-x64; do
+    IFS=: read -r os cpu rid <<<"$pair"
+    expect_eq "formula $rid" "  on_$os do
+    on_$cpu do
+      url \"$base/orvano-cli-$cv-$rid.tar.gz\"
+      sha256 \"$(sha256 "$rel/orvano-cli-$cv-$rid.tar.gz")\"
+    end" "$(awk -v os="  on_$os do" -v cpu="    on_$cpu do" '$0 == os { o = 1 } o && $0 == cpu { print os; p = 1 } p { print } p && /^    end$/ { exit }' "$rb")"
+  done
+  if command -v ruby >/dev/null; then ruby -c "$rb" >/dev/null 2>&1 && ok || bad "the formula is not valid Ruby"; fi
+  sj="$c/scoop/orvano.json"
+  expect_eq "scoop manifest" "$(jq -nS --arg v "$cv" --arg base "$base" --arg x "$(sha256 "$rel/orvano-cli-$cv-win-x64.zip")" \
+    --arg a "$(sha256 "$rel/orvano-cli-$cv-win-arm64.zip")" '{
+      version: $v, description: "Command line tool for Orvano, the self hosted backend",
+      homepage: "https://orvano.dev/docs/cli/quickstart/", license: "MIT", bin: "orvano.exe",
+      architecture: {
+        "64bit": { url: "\($base)/orvano-cli-\($v)-win-x64.zip", hash: $x, extract_dir: "orvano-cli-\($v)-win-x64" },
+        arm64: { url: "\($base)/orvano-cli-\($v)-win-arm64.zip", hash: $a, extract_dir: "orvano-cli-\($v)-win-arm64" } } }')" \
+    "$(jq -S . "$sj")"
+  wd="$c/winget/manifests/o/Orvano/CLI/$cv"
+  inst="$wd/Orvano.CLI.installer.yaml"
+  for rid in win-x64 win-arm64; do
+    up="$(sha256 "$rel/orvano-cli-$cv-$rid.zip" | tr '[:lower:]' '[:upper:]')"
+    arch="${rid#win-}"
+    expect_eq "winget $rid" "- Architecture: $arch
+  NestedInstallerFiles:
+  - RelativeFilePath: orvano-cli-$cv-$rid\\orvano.exe
+    PortableCommandAlias: orvano
+  InstallerUrl: $base/orvano-cli-$cv-$rid.zip
+  InstallerSha256: $up" "$(grep -A5 -xF -- "- Architecture: $arch" "$inst")"
+  done
+  for line in "InstallerType: zip" "NestedInstallerType: portable" "ManifestType: installer"; do
+    grep -qxF "$line" "$inst" && ok || bad "winget installer misses [$line]"
+  done
+  grep -qxF "ManifestType: version" "$wd/Orvano.CLI.yaml" && grep -qxF "DefaultLocale: en-US" "$wd/Orvano.CLI.yaml" && ok ||
+    bad "winget version manifest"
+  for line in "Publisher: Orvano" "PackageName: Orvano CLI" "License: MIT" "Moniker: orvano" \
+    "ReleaseNotesUrl: https://github.com/orvanohq/orvano/releases/tag/v$cv" "ManifestType: defaultLocale"; do
+    grep -qxF "$line" "$wd/Orvano.CLI.locale.en-US.yaml" && ok || bad "winget locale misses [$line]"
+  done
+  for f in "$wd"/*.yaml; do
+    grep -qxF "PackageIdentifier: Orvano.CLI" "$f" && grep -qxF "PackageVersion: $cv" "$f" && grep -qxF "ManifestVersion: 1.12.0" "$f" &&
+      grep -q '^# yaml-language-server: \$schema=https://aka.ms/winget-manifest\..*\.1\.12\.0\.schema\.json$' "$f" && ok ||
+      bad "$(basename "$f") header or identity"
+    if command -v ruby >/dev/null; then ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$f" >/dev/null 2>&1 && ok || bad "$(basename "$f") is not YAML"; fi
+  done
+
+  # check reads them back.
+  "$ch_sh" check "$cv" "$rel" "$c" >/dev/null 2>&1 && ok || bad "check fails on good files: $("$ch_sh" check "$cv" "$rel" "$c" 2>&1)"
+  broken() { # name, expected message part, edit command on a copy at $b
+    local name="$1" want="$2"
+    shift 2
+    rm -rf "$work/broken"
+    cp -R "$c" "$work/broken"
+    b="$work/broken"
+    "$@"
+    refuse "check $name" "$want" "$ch_sh" check "$cv" "$rel" "$b"
+  }
+  edit() { local f="$1" e="$2"; sed "$e" "$f" >"$f.new" && mv "$f.new" "$f"; }
+  broken "formula hash" "has no url and sha256 for orvano-cli-$cv-linux-x64.tar.gz" \
+    eval 'edit "$b/homebrew/orvano.rb" "s/$(sha256 "$rel/orvano-cli-$cv-linux-x64.tar.gz")/$(printf "%064d" 0)/"'
+  broken "formula version" "does not say version" eval 'edit "$b/homebrew/orvano.rb" "s/^  version .*/  version \"0.0.1\"/"'
+  broken "scoop extract_dir" "has no orvano-cli-$cv-win-x64-x/orvano.exe" \
+    eval 'jq ".architecture[\"64bit\"].extract_dir += \"-x\"" "$b/scoop/orvano.json" >"$work/j" && mv "$work/j" "$b/scoop/orvano.json"'
+  broken "scoop hash" "wrong url or hash for arm64" \
+    eval 'jq ".architecture.arm64.hash = \"$(printf "%064d" 0)\"" "$b/scoop/orvano.json" >"$work/j" && mv "$work/j" "$b/scoop/orvano.json"'
+  broken "scoop JSON" "not valid JSON" eval 'printf "{" >"$b/scoop/orvano.json"'
+  broken "winget hash" "has no url and hash for orvano-cli-$cv-win-x64.zip" \
+    eval 'edit "$b/winget/manifests/o/Orvano/CLI/$cv/Orvano.CLI.installer.yaml" "s/^  InstallerSha256: .*/  InstallerSha256: 00/"'
+  broken "winget extra file" "exactly three files" eval 'touch "$b/winget/manifests/o/Orvano/CLI/$cv/extra.yaml"'
+  broken "winget path" "no RelativeFilePath for win-x64" \
+    eval 'edit "$b/winget/manifests/o/Orvano/CLI/$cv/Orvano.CLI.installer.yaml" "s/win-x64\\\\orvano.exe/win-x64\\\\bin.exe/"'
+else
+  bad "release-cli-channels.sh failed: $("$ch_sh" "$cv" "$rel" "$work/ch-again" 2>&1 | tail -n 3)"
+fi
+expect_eq "checkout unchanged by the channel files" "$before" "$(git -C "$root" status --porcelain)"
+
+# --- The pushes, against a fake gh (AC-10 to AC-12, AC-14) ---
+fakebin="$work/fakebin"
+mkdir -p "$fakebin"
+cat >"$fakebin/gh" <<'FAKE'
+#!/usr/bin/env bash
+# A fake `gh api` over a state folder: files/<owner>/<repo>/<path> are repo files, repos/<owner>__<repo>.json repo
+# answers, pulls.json the open pull requests, fail lines "METHOD path" answer 500, ref_exists makes POST refs 422.
+set -euo pipefail
+s="$FAKE_GH_STATE"
+[[ "$1" == api ]] || { echo "fake gh: only api" >&2; exit 2; }
+shift
+method=GET input="" path=""
+while (($#)); do
+  case "$1" in
+    -X) method="$2"; shift 2 ;;
+    --input) input="$2"; shift 2 ;;
+    -*) echo "fake gh: unexpected flag $1" >&2; exit 2 ;;
+    *) path="$1"; shift ;;
+  esac
+done
+body=""
+if [[ -n "$input" ]]; then body="$(cat "$input")"; fi
+jq -nc --arg m "$method" --arg p "$path" --arg b "$body" --arg t "${GH_TOKEN:-}" '{ method: $m, path: $p, body: $b, token: $t }' >>"$s/log"
+if [[ -f "$s/fail" ]] && grep -qxF "$method $path" "$s/fail"; then echo "gh: Server Error (HTTP 500)" >&2; exit 1; fi
+notfound() { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+case "$method $path" in
+  "GET repos/"*"/contents/"*)
+    rest="${path#repos/}"; repo="${rest%%/contents/*}"; file="${rest#*/contents/}"
+    f="$s/files/$repo/$file"
+    if [[ -f "$f" ]]; then
+      jq -n --arg c "$(base64 <"$f")" --arg sha "$(git hash-object "$f")" '{ type: "file", content: $c, sha: $sha }'
+    elif [[ -d "$f" ]]; then echo '[]'
+    else notfound; fi ;;
+  "PUT repos/"*"/contents/"*)
+    rest="${path#repos/}"; repo="${rest%%/contents/*}"; file="${rest#*/contents/}"
+    f="$s/files/$repo/$file"
+    want="$(jq -r '.sha // ""' <<<"$body")"
+    if [[ -f "$f" && "$want" != "$(git hash-object "$f")" ]]; then echo "gh: sha does not match (HTTP 409)" >&2; exit 1; fi
+    if [[ ! -f "$f" && -n "$want" ]]; then echo "gh: sha given for a new file (HTTP 422)" >&2; exit 1; fi
+    mkdir -p "$(dirname "$f")"
+    jq -r .content <<<"$body" | base64 --decode >"$f"
+    echo '{}' ;;
+  "GET repos/"*"/pulls?"*) cat "$s/pulls.json" 2>/dev/null || echo '[]' ;;
+  "GET repos/"*"/git/ref/heads/"*) echo '{"object":{"sha":"1111111111111111111111111111111111111111"}}' ;;
+  "GET repos/"*"/git/commits/"*) echo '{"tree":{"sha":"2222222222222222222222222222222222222222"}}' ;;
+  "POST repos/"*"/git/blobs") printf '{"sha":"%s"}\n' "$(jq -r .content <<<"$body" | base64 --decode | git hash-object --stdin)" ;;
+  "POST repos/"*"/git/trees") echo '{"sha":"3333333333333333333333333333333333333333"}' ;;
+  "POST repos/"*"/git/commits") echo '{"sha":"4444444444444444444444444444444444444444"}' ;;
+  "POST repos/"*"/git/refs")
+    if [[ -f "$s/ref_exists" ]]; then echo "gh: Reference already exists (HTTP 422)" >&2; exit 1; fi
+    echo '{}' ;;
+  "PATCH repos/"*"/git/refs/heads/"*) echo '{}' ;;
+  "POST repos/"*"/pulls") echo '{"html_url":"https://github.com/microsoft/winget-pkgs/pull/9"}' ;;
+  "GET repos/"*)
+    r="${path#repos/}"
+    f="$s/repos/${r//\//__}.json"
+    if [[ -f "$f" ]]; then cat "$f"; else notfound; fi ;;
+  *) echo "fake gh: no answer for $method $path" >&2; exit 2 ;;
+esac
+FAKE
+chmod +x "$fakebin/gh"
+
+push_sh="$scripts/release-cli-push.sh"
+state="$work/gh-state"
+reset_gh() { rm -rf "$state"; mkdir -p "$state/files" "$state/repos"; : >"$state/log"; }
+push() { # mode, extra env...
+  local mode="$1"
+  shift
+  env PATH="$fakebin:$PATH" FAKE_GH_STATE="$state" GITHUB_STEP_SUMMARY="$work/summary" GH_TOKEN=ghs_app_token_value \
+    WINGET_FORK_OWNER=orvano-bot "$@" "$push_sh" "$mode" "$cv" "$c" 2>&1
+}
+calls() { jq -r '"\(.method) \(.path)"' "$state/log"; }
+tap_file="$state/files/orvanohq/homebrew-tap/Formula/orvano.rb"
+bucket_file="$state/files/orvanohq/scoop-bucket/bucket/orvano.json"
+
+# First write, then the same again, then an older and a newer file in the repo.
+reset_gh
+out="$(push tap)" && ok || bad "tap first write: $out"
+cmp -s "$tap_file" "$c/homebrew/orvano.rb" && ok || bad "tap first write content"
+expect_eq "tap first write calls" "GET repos/orvanohq/homebrew-tap/contents/Formula/orvano.rb
+PUT repos/orvanohq/homebrew-tap/contents/Formula/orvano.rb" "$(calls)"
+expect_eq "tap first write message" "orvano $cv null" "$(jq -r 'select(.method == "PUT") | .body | fromjson | "\(.message) \(.sha)"' "$state/log")"
+: >"$state/log"
+out="$(push tap)" && ok || bad "tap identical: $out"
+[[ "$out" == *"already $cv, skipped"* ]] && ok || bad "tap identical message: $out"
+expect_eq "tap identical calls" "GET repos/orvanohq/homebrew-tap/contents/Formula/orvano.rb" "$(calls)"
+sed 's/^  version .*/  version "0.3.0-alpha.6"/' "$c/homebrew/orvano.rb" >"$tap_file"
+old_sha="$(git hash-object "$tap_file")"
+: >"$state/log"
+out="$(push tap)" && ok || bad "tap update: $out"
+expect_eq "tap update sends the old sha" "$old_sha" "$(jq -r 'select(.method == "PUT") | .body | fromjson | .sha' "$state/log")"
+cmp -s "$tap_file" "$c/homebrew/orvano.rb" && ok || bad "tap update content"
+sed 's/^  version .*/  version "0.3.0"/' "$c/homebrew/orvano.rb" >"$tap_file"
+: >"$state/log"
+out="$(push tap)" && ok || bad "tap higher: $out"
+[[ "$out" == *"at 0.3.0, higher than $cv"* ]] && ok || bad "tap higher message: $out"
+[[ "$(calls)" != *PUT* ]] && ok || bad "tap higher wrote"
+grep -qF 'version "0.3.0"' "$tap_file" && ok || bad "tap higher changed the file"
+grep -qF "at 0.3.0, higher than $cv" "$work/summary" && ok || bad "tap higher not in the step summary"
+
+reset_gh
+out="$(push bucket)" && ok || bad "bucket first write: $out"
+cmp -s "$bucket_file" "$c/scoop/orvano.json" && ok || bad "bucket content"
+jq '.version = "0.4.0"' "$c/scoop/orvano.json" >"$bucket_file"
+out="$(push bucket)" && ok || bad "bucket higher: $out"
+[[ "$out" == *"at 0.4.0, higher than $cv"* ]] && ok || bad "bucket higher message: $out"
+jq '.version = "0.3.0-alpha.2"' "$c/scoop/orvano.json" >"$bucket_file"
+out="$(push bucket)" && ok || bad "bucket lower: $out"
+cmp -s "$bucket_file" "$c/scoop/orvano.json" && ok || bad "bucket lower not replaced"
+
+reset_gh
+echo "GET repos/orvanohq/homebrew-tap/contents/Formula/orvano.rb" >"$state/fail"
+refuse "tap read error" "could not read orvanohq/homebrew-tap/Formula/orvano.rb" push tap
+echo "PUT repos/orvanohq/scoop-bucket/contents/bucket/orvano.json" >"$state/fail"
+refuse "bucket write error" "could not write orvanohq/scoop-bucket/bucket/orvano.json" push bucket
+rm "$state/fail"
+refuse "tap without a token" "GH_TOKEN is not set. See RELEASING.md, one time setup, step 10." push tap GH_TOKEN=
+
+# The token reaches gh only through the environment.
+reset_gh
+push tap >/dev/null
+push bucket >/dev/null
+expect_eq "tap and bucket use GH_TOKEN" "ghs_app_token_value" "$(jq -r .token "$state/log" | sort -u)"
+grep -qF ghs_app_token_value <(jq -r '.path, .body' "$state/log") && bad "the token reached an argument or body" || ok
+
+# winget.
+up="$state/files/microsoft/winget-pkgs/manifests/o/Orvano/CLI"
+reset_gh
+echo '{"default_branch":"master"}' >"$state/repos/microsoft__winget-pkgs.json"
+out="$(push winget GH_TOKEN=ghp_winget_token)" && ok || bad "winget new package: $out"
+[[ "$out" == *"https://github.com/microsoft/winget-pkgs/pull/9"* ]] && ok || bad "winget link: $out"
+expect_eq "winget calls" "GET repos/microsoft/winget-pkgs/contents/manifests/o/Orvano/CLI/$cv
+GET repos/microsoft/winget-pkgs/pulls?state=open&head=orvano-bot:orvano-cli-$cv&per_page=1
+GET repos/microsoft/winget-pkgs/contents/manifests/o/Orvano/CLI
+GET repos/microsoft/winget-pkgs
+GET repos/microsoft/winget-pkgs/git/ref/heads/master
+GET repos/microsoft/winget-pkgs/git/commits/1111111111111111111111111111111111111111
+POST repos/orvano-bot/winget-pkgs/git/blobs
+POST repos/orvano-bot/winget-pkgs/git/blobs
+POST repos/orvano-bot/winget-pkgs/git/blobs
+POST repos/orvano-bot/winget-pkgs/git/trees
+POST repos/orvano-bot/winget-pkgs/git/commits
+POST repos/orvano-bot/winget-pkgs/git/refs
+POST repos/microsoft/winget-pkgs/pulls" "$(calls)"
+tree_body="$(jq -r 'select(.path == "repos/orvano-bot/winget-pkgs/git/trees") | .body' "$state/log")"
+expect_eq "winget tree base" "2222222222222222222222222222222222222222" "$(jq -r .base_tree <<<"$tree_body")"
+expect_eq "winget tree paths" "manifests/o/Orvano/CLI/$cv/Orvano.CLI.installer.yaml 100644 blob
+manifests/o/Orvano/CLI/$cv/Orvano.CLI.locale.en-US.yaml 100644 blob
+manifests/o/Orvano/CLI/$cv/Orvano.CLI.yaml 100644 blob" "$(jq -r '.tree[] | "\(.path) \(.mode) \(.type)"' <<<"$tree_body" | sort)"
+for f in Orvano.CLI.yaml Orvano.CLI.installer.yaml Orvano.CLI.locale.en-US.yaml; do
+  expect_eq "winget blob $f" "$(git hash-object "$c/winget/manifests/o/Orvano/CLI/$cv/$f")" \
+    "$(jq -r --arg p "manifests/o/Orvano/CLI/$cv/$f" '.tree[] | select(.path == $p) | .sha' <<<"$tree_body")"
+done
+commit_body="$(jq -r 'select(.path == "repos/orvano-bot/winget-pkgs/git/commits") | .body' "$state/log")"
+expect_eq "winget commit" "New package: Orvano.CLI version $cv 3333333333333333333333333333333333333333 [\"1111111111111111111111111111111111111111\"]" \
+  "$(jq -c -r '"\(.message) \(.tree) \(.parents|tojson)"' <<<"$commit_body")"
+expect_eq "winget ref" "refs/heads/orvano-cli-$cv 4444444444444444444444444444444444444444" \
+  "$(jq -r 'select(.path == "repos/orvano-bot/winget-pkgs/git/refs") | .body | fromjson | "\(.ref) \(.sha)"' "$state/log")"
+pr_body="$(jq -r 'select(.path == "repos/microsoft/winget-pkgs/pulls" and .method == "POST") | .body' "$state/log")"
+expect_eq "winget pull request" "New package: Orvano.CLI version $cv orvano-bot:orvano-cli-$cv master" \
+  "$(jq -r '"\(.title) \(.head) \(.base)"' <<<"$pr_body")"
+[[ "$(jq -r .body <<<"$pr_body")" == *"releases/tag/v$cv"* ]] && ok || bad "winget pull request body"
+expect_eq "winget uses its token" "ghp_winget_token" "$(jq -r .token "$state/log" | sort -u)"
+
+# A later version is "New version"; a left branch is moved; the skips.
+reset_gh
+echo '{"default_branch":"master"}' >"$state/repos/microsoft__winget-pkgs.json"
+mkdir -p "$up/0.3.0-alpha.6"
+touch "$state/ref_exists"
+out="$(push winget)" && ok || bad "winget new version: $out"
+expect_eq "winget new version title" "New version: Orvano.CLI version $cv" \
+  "$(jq -r 'select(.path == "repos/microsoft/winget-pkgs/pulls" and .method == "POST") | .body | fromjson | .title' "$state/log")"
+expect_eq "winget moves a left branch" "4444444444444444444444444444444444444444 true" \
+  "$(jq -r 'select(.method == "PATCH") | .body | fromjson | "\(.sha) \(.force)"' "$state/log")"
+expect_eq "winget patch path" "PATCH repos/orvano-bot/winget-pkgs/git/refs/heads/orvano-cli-$cv" "$(calls | grep '^PATCH')"
+reset_gh
+mkdir -p "$up/$cv"
+out="$(push winget)" && ok || bad "winget existing version: $out"
+[[ "$out" == *"already has Orvano.CLI $cv, skipped"* ]] && ok || bad "winget existing message: $out"
+expect_eq "winget existing calls" "GET repos/microsoft/winget-pkgs/contents/manifests/o/Orvano/CLI/$cv" "$(calls)"
+reset_gh
+echo '[{"html_url":"https://github.com/microsoft/winget-pkgs/pull/5"}]' >"$state/pulls.json"
+out="$(push winget)" && ok || bad "winget open pull request: $out"
+[[ "$out" == *"already open (https://github.com/microsoft/winget-pkgs/pull/5), skipped"* ]] && ok || bad "winget open message: $out"
+[[ "$(calls)" != *POST* ]] && ok || bad "winget open pull request wrote"
+reset_gh
+refuse "winget without an owner" "WINGET_FORK_OWNER is not set. See RELEASING.md, one time setup, step 11." push winget WINGET_FORK_OWNER=
+for owner in 'a/b' 'bad owner' 'x$(id)' "$(printf 'a%.0s' {1..40})"; do
+  refuse "winget owner [$owner]" "WINGET_FORK_OWNER is not a GitHub login" push winget "WINGET_FORK_OWNER=$owner"
+done
+[[ ! -s "$state/log" ]] && ok || bad "a bad owner reached gh"
+
+# preflight.
+good_fork='{"fork":true,"parent":{"full_name":"microsoft/winget-pkgs"},"permissions":{"push":true}}'
+# shellcheck disable=SC2120 # refuse passes the arguments.
+run_preflight() { push preflight RELEASE_APP_CLIENT_ID=Iv1.client WINGET_TOKEN=ghp_winget_token "$@"; }
+reset_gh
+echo '{}' >"$state/repos/orvanohq__homebrew-tap.json"
+echo '{}' >"$state/repos/orvanohq__scoop-bucket.json"
+echo "$good_fork" >"$state/repos/orvano-bot__winget-pkgs.json"
+out="$(run_preflight)" && ok || bad "preflight: $out"
+expect_eq "preflight tokens" "GET repos/orvanohq/homebrew-tap ghs_app_token_value
+GET repos/orvanohq/scoop-bucket ghs_app_token_value
+GET repos/orvano-bot/winget-pkgs ghp_winget_token" "$(jq -r '"\(.method) \(.path) \(.token)"' "$state/log")"
+refuse "preflight without the client ID" "RELEASE_APP_CLIENT_ID is not set. See RELEASING.md, one time setup, step 10." run_preflight RELEASE_APP_CLIENT_ID=
+refuse "preflight without the winget token" "WINGET_TOKEN is not set. See RELEASING.md, one time setup, step 11." run_preflight WINGET_TOKEN=
+rm "$state/repos/orvanohq__scoop-bucket.json"
+refuse "preflight without the bucket" "cannot read orvanohq/scoop-bucket" run_preflight
+echo '{}' >"$state/repos/orvanohq__scoop-bucket.json"
+for fork in '{"fork":false,"permissions":{"push":true}}' '{"fork":true,"parent":{"full_name":"someone/winget-pkgs"},"permissions":{"push":true}}' \
+  '{"fork":true,"parent":{"full_name":"microsoft/winget-pkgs"},"permissions":{"push":false}}'; do
+  echo "$fork" >"$state/repos/orvano-bot__winget-pkgs.json"
+  refuse "preflight fork $fork" "must be a fork of microsoft/winget-pkgs" run_preflight
+done
+rm "$state/repos/orvano-bot__winget-pkgs.json"
+refuse "preflight without the fork" "WINGET_TOKEN cannot read orvano-bot/winget-pkgs" run_preflight
+refuse "push bad mode" "usage" push nothing
 
 printf '%d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))
