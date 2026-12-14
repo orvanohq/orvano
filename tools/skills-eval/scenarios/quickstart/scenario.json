@@ -1,0 +1,25 @@
+{
+  "$comment": "The quickstart skill: connect a bare Next.js app and read a table any visitor may read.",
+  "skill": "orvano-quickstart",
+  "seed": "next-bare",
+  "setup": {
+    "steps": [
+      {
+        "migrate": [
+          { "type": "create_table", "table": "notes" },
+          { "type": "add_column", "table": "notes", "column": "title", "column_type": "text", "required": true },
+          {
+            "type": "set_rules",
+            "table": "notes",
+            "rules": { "read": ["guests", "users"], "create": [], "update": [], "delete": [] }
+          }
+        ]
+      },
+      { "rows": { "table": "notes", "as": "server", "values": [{ "title": "First eval note" }, { "title": "Second eval note" }] } }
+    ]
+  },
+  "caps": { "turns": 60, "minutes": 20, "usd": 0.75 },
+  "build": ["pnpm install", "pnpm build"],
+  "start": { "command": "pnpm start" },
+  "client_paths": ["app/**", "components/**", "lib/**", ".next/static/**"]
+}

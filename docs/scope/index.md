@@ -92,7 +92,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 69 | C# SDK | M6 | done |
 | 70 | Skills pack | M6 | done |
 | 71 | Project init & templates | M6 | done |
-| 72 | Skills eval harness | M6 | planned |
+| 72 | Skills eval harness | M6 | in-progress |
 | 73 | CLI distribution | M6 | done |
 | 74 | OAuth sign in for agents | M7 | done |
 | 75 | Approval queue | M7 | done |

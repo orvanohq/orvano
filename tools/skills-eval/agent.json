@@ -1,0 +1,5 @@
+{
+  "$comment": "The agent the skills eval runs (spec 0081, AC-5). Change the pin on purpose, in its own pull request, after a local run.",
+  "claude_code": "2.1.345",
+  "model": "claude-sonnet-5-5"
+}

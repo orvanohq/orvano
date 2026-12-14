@@ -6,6 +6,7 @@ packages:
   - sdks/ts/*
   - examples/*
   - tools/alpha-gate
+  - tools/skills-eval
 
 # Dependencies allowed (true) or not allowed (false) to run install scripts.
 allowBuilds:
