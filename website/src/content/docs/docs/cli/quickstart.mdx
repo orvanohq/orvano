@@ -9,7 +9,61 @@ The `orvano` command line tool signs in to your Orvano instance, links a folder 
 
 ## Install it
 
-Each release carries the CLI for Linux, macOS and Windows on x64 and arm64, as `orvano-cli-<version>-<platform>` archives listed in the release's `SHA256SUMS` (see [Install a release](/docs/start/install-a-release/)). On Linux x64, for example:
+Pick the package manager you already use. Every one installs the same binary for Linux, macOS or Windows on x64 or arm64, and `orvano --version` prints the release you got.
+
+### npm
+
+With Node 18 or later, run any command without installing anything:
+
+```bash
+npx @orvano/cli --version
+```
+
+Or install it for every terminal, and upgrade the same way:
+
+```bash
+npm install --global @orvano/cli
+```
+
+npm downloads only your platform's binary, as an optional dependency, so do not install with `--omit=optional`. Linux builds need glibc; on Alpine and other musl systems, use a container with glibc or another channel.
+
+### Homebrew
+
+On macOS or Linux:
+
+```bash
+brew install orvanohq/tap/orvano
+```
+
+Upgrade with `brew upgrade orvano`.
+
+### Scoop
+
+On Windows, add the Orvano bucket once, then install:
+
+```bash
+scoop bucket add orvano https://github.com/orvanohq/scoop-bucket
+```
+
+```bash
+scoop install orvano
+```
+
+Upgrade with `scoop update orvano`.
+
+### winget
+
+On Windows:
+
+```bash
+winget install Orvano.CLI
+```
+
+Upgrade with `winget upgrade Orvano.CLI`. A new version reaches winget after Microsoft reviews it, so it can arrive a few days after the release.
+
+### The release archive
+
+Each release also carries the CLI as `orvano-cli-<version>-<platform>` archives listed in the release's `SHA256SUMS` (see [Install a release](/docs/start/install-a-release/)). On Linux x64, for example:
 
 ```bash
 VERSION=0.3.0-alpha.1
@@ -19,7 +73,7 @@ sudo mv "orvano-cli-$VERSION-linux-x64/orvano" /usr/local/bin/
 orvano --version
 ```
 
-The binaries are not code signed yet, so macOS and Windows warn the first time you run one. Package managers come in a later release.
+Until the first stable release, every channel gives you the newest alpha. The binaries are not code signed yet, so Windows may warn the first time you start one from Explorer, and macOS warns for a binary you unpacked from the archive yourself.
 
 ## Sign in
 

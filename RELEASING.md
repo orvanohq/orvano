@@ -7,9 +7,10 @@ This is the maintainer's runbook for the release pipeline (`.github/workflows/re
 - the `orvano` npm package,
 - the `orvano` and `orvano_flutter` Dart packages on pub.dev,
 - the `Orvano.Sdk` C# package on NuGet (spec 0073),
-- a GitHub Release with the deploy bundle, six CLI archives and `SHA256SUMS`.
+- a GitHub Release with the deploy bundle, six CLI archives and `SHA256SUMS`,
+- the same CLI binaries through npm (`@orvano/cli` and its six platform packages), the Homebrew tap, the Scoop bucket and a pull request to winget (spec [0077](docs/specs/0077-cli-distribution/index.md)).
 
-The workflow never reads a repository secret. npm, pub.dev and NuGet trust the workflow's own OIDC token, and only inside the `release` environment, which waits for your approval before anything becomes public.
+The workflow never reads a repository secret. npm, pub.dev and NuGet trust the workflow's own OIDC token, and only inside the `release` environment, which waits for your approval before anything becomes public. Writing to the tap, the bucket and the winget fork needs two stored credentials, so they are `release` environment secrets: only the `Publish` job reads them, after your approval.
 
 ## One time setup
 
@@ -25,6 +26,27 @@ You do these once, by hand. The workflow never does them.
 5. **npm trusted publisher.** On npmjs.com, in the `orvano` package's settings, add a trusted publisher: GitHub Actions, repository `orvanohq/orvano`, workflow `release.yml`, environment `release`.
 6. **pub.dev automated publishing.** On both `orvano` and `orvano_flutter`, in the admin tab, enable publishing from GitHub Actions: repository `orvanohq/orvano`, tag pattern `v{{version}}`, and require the environment `release`. You may also mark the old `orvano_core` package discontinued.
 7. **NuGet trusted publishing** (spec 0073). On nuget.org, signed in as the account or organization that will own `Orvano.Sdk`, open Trusted Publishing and add a policy: repository owner `orvanohq`, repository `orvano`, workflow file `release.yml`, environment `release`. Then, in the repository settings under Variables, set `NUGET_USER` to that nuget.org profile name (not an email); `NuGet/login` sends it with the OIDC token. A policy belongs to its owner, not to a package, so the first tag run can create `Orvano.Sdk` itself. If nuget.org refuses that first push, push the `Orvano.Sdk.<version>.nupkg` from the dry run's artifact once by hand with `dotnet nuget push` and an API key you make for it and delete afterwards, then rerun `Publish`.
+8. **The CLI's npm packages** (spec 0077). npm trusted publishing cannot create a package, so publish the seven CLI packages by hand once (*The CLI channels bootstrap*, below). Then, on npmjs.com, add the same trusted publisher as step 5 to each of the seven: `@orvano/cli`, `@orvano/cli-linux-x64`, `@orvano/cli-linux-arm64`, `@orvano/cli-darwin-arm64`, `@orvano/cli-darwin-x64`, `@orvano/cli-win32-x64` and `@orvano/cli-win32-arm64`. The workflow publishes them with npm 11.5.1 or later, which trusted publishing needs.
+9. **The tap and bucket repos.** In the `orvanohq` organization, create two public repositories, each with a `README.md` and the MIT `LICENSE`, on the default branch `main`:
+   - `homebrew-tap`, with an empty `Formula/` folder (a `Formula/.gitkeep` file), so `brew install orvanohq/tap/orvano` finds it,
+   - `scoop-bucket`, with an empty `bucket/` folder (a `bucket/.gitkeep` file).
+
+   The release writes `Formula/orvano.rb` and `bucket/orvano.json` straight to `main`, so give them no branch protection, ruleset or DCO check that blocks a direct commit from the App of step 10.
+10. **The release GitHub App.** In the `orvanohq` organization settings, under Developer settings, create a GitHub App:
+    - name it (for example `Orvano release`), with the repository URL as its homepage, and turn the webhook off,
+    - under Repository permissions, give Contents read and write (Metadata read only comes with it) and nothing else,
+    - let it be installed only on this account,
+    - create it, generate a private key (a `.pem` file downloads), and note its Client ID,
+    - install it on `orvanohq` for only the two repositories of step 9.
+
+    Then, in this repository's settings, add the variable `RELEASE_APP_CLIENT_ID` (under Variables) with the Client ID, and add the secret `RELEASE_APP_PRIVATE_KEY` to the `release` environment (under Environments, not repository secrets) with the whole `.pem` file. Delete the downloaded file afterwards. Each `Publish` makes a token limited to those two repositories, valid for one hour and revoked when the job ends.
+11. **The winget fork and token.** winget takes a new version as a pull request to `microsoft/winget-pkgs`, made from a fork:
+    - pick the account that opens those pull requests. A separate bot account is best, because its token can write to every public repository that account can,
+    - signed in as that account, fork `microsoft/winget-pkgs`,
+    - make a classic personal access token on that account with only the `public_repo` scope (fine grained tokens cannot open a pull request on a repository the account does not own),
+    - in this repository's settings, add the variable `WINGET_FORK_OWNER` with that account's login, and add the secret `WINGET_TOKEN` to the `release` environment with the token.
+
+    On the first pull request, a bot asks that account to agree to the Microsoft contributor license agreement: reply as it asks, signed in as that account. If the token expires, make a new one and replace the secret; `Publish` checks both values before it publishes anything and says which step to redo.
 
 ## The first release bootstrap
 
@@ -66,6 +88,27 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
 
    The `Fresh server check` job then proves an anonymous pull works. The three runtime packages (spec 0055) start private too: set them public as well, or a self hoster's first function build cannot pull its runtime image (the executor pulls with no login).
 
+## The CLI channels bootstrap
+
+Do this once, for the first release after spec 0077 merged, after steps 9 to 11 of the one time setup.
+
+1. In Actions, run the `Release` workflow by hand on `main` with the version you are about to tag. This is a dry run: it publishes nothing, and its `CLI channels` jobs prove every channel installs.
+2. Download its artifact `release-<version>`. Its `npm/` folder holds the seven CLI tarballs. Log in with `npm login`, then publish the six platform packages first and `@orvano/cli` last, so the launcher never points at a missing package:
+
+   ```bash
+   cd npm && for f in orvano-cli-linux-*.tgz orvano-cli-darwin-*.tgz orvano-cli-win32-*.tgz; do npm publish "$f" --tag latest --access public --provenance=false; done && npm publish orvano-cli-<version>.tgz --tag latest --access public --provenance=false
+   ```
+
+   As in the first release bootstrap, this one hand publish turns provenance off. `--tag latest` is what the workflow would use while no stable release exists (*Which tags a version gets*); npm 11 refuses a prerelease without an explicit `--tag`.
+3. Give the `orvano:developers` team read and write on each of the seven packages, as for `orvano`:
+
+   ```bash
+   for p in cli cli-linux-x64 cli-linux-arm64 cli-darwin-arm64 cli-darwin-x64 cli-win32-x64 cli-win32-arm64; do npm access grant read-write orvano:developers "@orvano/$p"; done
+   ```
+
+4. Do step 8 of the one time setup (the trusted publishers).
+5. Tag the commit the dry run used and push the tag (*Cut a release*). `Publish` skips the seven npm versions that exist, writes the formula and the Scoop manifest, and opens the winget pull request.
+
 ## Cut a release
 
 1. Pick the version. Alpha releases are `0.3.0-alpha.N`; the tag adds a `v`. The tag must be on `main`, and `main`'s CI must have passed on that exact commit. Use `main`'s tip after its CI is green: CI cancels a run when a newer push arrives, so an older commit may never have a green run, and `Check the tag` refuses it.
@@ -77,7 +120,8 @@ Do this after the release pipeline is merged, for `0.3.0-alpha.1`.
    ```
 
 4. The run builds the images as a `sha-<commit>` candidate, smoke tests them on both processors, builds the CLI and packages, then waits at `Publish`. Read the run, then approve it in the `release` environment.
-5. `Publish` promotes the tested images by digest, publishes npm and pub.dev, and creates the GitHub Release with generated notes. `Fresh server check` then downloads the bundle and runs it with no login.
+5. `Publish` first checks the CLI channel setup (the App, the tap and bucket repos, the winget fork), then promotes the tested images by digest, publishes npm, pub.dev and NuGet, creates the GitHub Release with generated notes, writes the formula and the Scoop manifest, and opens the winget pull request. `Fresh server check` then downloads the bundle and runs it with no login, and runs the CLI from npm and Homebrew.
+   - The winget pull request waits for Microsoft's review. Watch it on `microsoft/winget-pkgs` and answer what its bots or reviewers ask.
 
 6. For each alpha, run the private alpha gate against it on a fresh server (`tools/alpha-gate/README.md`, spec 0040), and add what it finds to [Known gaps in the alpha](https://orvano.dev/docs/start/known-gaps/).
 
@@ -85,27 +129,32 @@ Push one tag at a time, and wait for its run to finish. GitHub keeps only one wa
 
 ### Which tags a version gets
 
-| Version | Image tags | npm dist tag | GitHub latest |
-|---|---|---|---|
-| Prerelease (`0.3.0-alpha.1`) | `0.3.0-alpha.1` | `next` | no |
-| Stable and the highest stable (`0.3.0`) | `0.3.0`, `0.3`, `0`, `latest` | `latest` | yes |
-| Stable but older than the highest (`0.2.5` after `0.3.0`) | `0.2.5` | `backport` | no |
+| Version | Image tags | npm dist tag | GitHub latest | CLI channels |
+|---|---|---|---|---|
+| Prerelease (`0.3.0-alpha.1`), no stable yet, the highest tag | `0.3.0-alpha.1` | `next` | no | move; `@orvano/cli` on `latest` |
+| Prerelease after a stable, or not the highest tag | `0.3.0-alpha.1` | `next` | no | stay; `@orvano/cli` on `next` |
+| Stable and the highest stable (`0.3.0`) | `0.3.0`, `0.3`, `0`, `latest` | `latest` | yes | move; `@orvano/cli` on `latest` |
+| Stable but older than the highest (`0.2.5` after `0.3.0`) | `0.2.5` | `backport` | no | stay; `@orvano/cli` on `backport` |
+
+"CLI channels" are Homebrew, Scoop and winget, and the dist tag of the seven CLI npm packages. Until the first stable release, every CLI channel follows the newest alpha.
 
 ## Rerun a release
 
 Every publish step is safe to repeat: an image tag that already has the tested digest, an npm, pub.dev or NuGet version that already exists, and an existing GitHub Release are skipped or updated in place. So when a step fails (a registry hiccup, a pub.dev delay, or a smoke test on a runner whose port 443 is already taken), rerun the failed jobs from the Actions page. Rerunning `Publish` asks for approval in the `release` environment again. If an existing image tag points at a different digest, `Publish` stops rather than overwrite it.
+
+The CLI steps are safe to repeat too: a CLI npm version that exists is skipped, a formula or Scoop manifest that already matches is left alone (and one with a higher version is never moved back), and the winget step skips when its version or its open pull request exists. A skipped npm version keeps the dist tags it had; move one by hand with `npm dist-tag add @orvano/cli@<version> latest` (and the same for each platform package) if you need to. If one of the tap, bucket and winget steps fails, the others still run; rerun the failed job to finish it.
 
 ## After a bad release
 
 You cannot unpublish: npm, pub.dev, NuGet and the image tags keep that version for good. Instead:
 
 1. Fix the problem on `main` and release the next version (`0.3.0-alpha.3`).
-2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"`, retract it on pub.dev (the package's admin tab, within 7 days), deprecate it on nuget.org (the package's Manage page), and edit its GitHub Release notes to say what to use instead.
+2. If the bad version could harm people, deprecate it with `npm deprecate orvano@<version> "<why>"` (and `@orvano/cli@<version>` the same way), retract it on pub.dev (the package's admin tab, within 7 days), deprecate it on nuget.org (the package's Manage page), and edit its GitHub Release notes to say what to use instead. The next release moves the formula, the Scoop manifest and `@orvano/cli`'s `latest` forward; close the winget pull request if it is still open.
 3. People who already run it upgrade by setting `ORVANO_VERSION` in `.env` and pulling ([Install a release](https://orvano.dev/docs/start/install-a-release/)).
 
 ## Notes
 
 - The repository never holds a released version number. `Directory.Build.props` says `0.3.0-dev`, the SDK manifests say `0.0.0` with `private: true` and `publish_to: none`, so a stray local `npm publish` or `dart pub publish` refuses. The workflow stamps the version into copies. The C# package takes the version at pack time (`-p:Version`), so a local `dotnet pack` makes `0.3.0-dev`, which nobody can push without the owner's API key.
-- The CLI binaries are not code signed yet, so macOS and Windows warn when you first run them. Signing comes with features 73 and 98.
+- The CLI binaries are not code signed yet, so macOS and Windows may warn when you first run one from an archive. Signing comes with feature 98.
 - Candidate `sha-<commit>` image tags stay in GHCR until a cleanup is added; you may delete old ones by hand.
 - The npm organization is `orvano` (scope `@orvano`), not `orvanohq`, which is the GitHub organization. It also holds `@orvano/js` and `@orvano/nextjs` at 0.2.0, which the unscoped `orvano` package replaces; you may deprecate them with a pointer to `orvano`.

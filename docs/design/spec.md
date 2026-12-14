@@ -18,6 +18,8 @@ Nov 27, 2026 · @Ateyib A
 
 > Amended 2026-12-08 by [spec 0032](../specs/0032-rows-api/index.md): the row filter is `col.op.value` conditions joined by `,` (AND); the count is `GET /v1/db/{table}/count`; row IDs are UUIDs and `owner_id` a `usr_` ID; members reach rows through management twins under `/v1/db/tables/{table}/rows`; `select` expands a relation one level, forward, keyed by the column. The CLI gains `orvano db rows list|get|count|insert|update|delete`.
 
+> Amended 2026-12-13 by [spec 0077](../specs/0077-cli-distribution/index.md): the CLI ships through npm (`@orvano/cli`), the `orvanohq/homebrew-tap` tap, the `orvanohq/scoop-bucket` bucket and winget (`Orvano.CLI`), all from the release archives; the `get.orvano.dev` script comes with feature 93. Prereleases ride every CLI channel until the first stable release.
+
 ## Summary
 
 Orvano is an open-core backend-as-a-service on .NET 10 (LTS, supported to November 2028). It ships auth, Postgres-backed databases, storage, realtime, functions, webhooks, sites and messaging, plus a console, a CLI and SDKs for Flutter, Dart, TypeScript and Next.js. What sets it apart: it is built for AI agents first. Every capability is exposed through one machine-readable contract that drives the REST API, the SDKs, the CLI, the MCP server and the docs, so an agent can build a whole app against Orvano without a human clicking through the console.
