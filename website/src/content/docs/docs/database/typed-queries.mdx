@@ -1,6 +1,6 @@
 ---
 title: Typed queries
-description: Generate TypeScript and Dart types from your tables, then query rows with a chained builder that checks table names, columns, values and selects as you write.
+description: Generate TypeScript, Dart and C# types from your tables, then query rows with a chained builder that checks table names, columns, values and selects as you write.
 ---
 
 import Sample from "@/components/Sample.astro";
@@ -12,11 +12,12 @@ The [Rows API](/docs/database/rows/) takes plain strings: a table name, a `filte
 ```bash
 orvano types --lang ts --out src/orvano-types.ts
 orvano types --lang dart --out lib/orvano_types.dart
+orvano types --lang cs --out Data/OrvanoTypes.cs
 ```
 
-Without `--out` the file goes to stdout. The first line names the schema version it was made from; run the command again after every [migration](/docs/database/tables-and-migrations/) and commit the result. Any project member can run it (viewers included), and so can an [agent token](/docs/start/agent-tokens/) with `database.read`: both call `GET /v1/db/types?lang=ts|dart`, which answers `{ lang, schema_version, file_name, content }`. The MCP server's types tool calls the same generator.
+Without `--out` the file goes to stdout. The first line names the schema version it was made from; run the command again after every [migration](/docs/database/tables-and-migrations/) and commit the result. Any project member can run it (viewers included), and so can an [agent token](/docs/start/agent-tokens/) with `database.read`: both call `GET /v1/db/types?lang=ts|dart|cs`, which answers `{ lang, schema_version, file_name, content }`. The MCP server's types tool calls the same generator.
 
-The file names each table's row type by the singular of its name (`posts` gives `Post`, `PostInsert`, `PostUpdate`, `categories` gives `Category`). A name that would clash with something the SDK, the language or Flutter already uses gets a `Row` suffix instead (`events` gives `EventsRow`), and a name taken twice gets a number. Columns keep their names in TypeScript and become `lowerCamelCase` in Dart, where a Dart keyword gets a `$` (`class$`).
+The file names each table's row type by the singular of its name (`posts` gives `Post`, `PostInsert`, `PostUpdate`, `categories` gives `Category`). A name that would clash with something the SDK, the language or Flutter already uses gets a `Row` suffix instead (`events` gives `EventsRow`), and a name taken twice gets a number. Columns keep their names in TypeScript, become `lowerCamelCase` in Dart, where a Dart keyword gets a `$` (`class$`), and become `PascalCase` properties in C#, where a name the class already uses gets a `_` (`Value_`).
 
 ## TypeScript
 
@@ -48,9 +49,13 @@ The Dart client has two builders. `db.from('posts')` takes column names as strin
 
 The Flutter package's client has the same `db`, and its classes all start with `Orvano` or `Row`, so a file that imports `material.dart` has no clash with Flutter's `Table` or `Column`.
 
+## C#
+
+The [C# SDK](/docs/sdks/csharp/) has the same two builders on `orvano.Db`: `From("posts")` on `JsonObject` rows, and `Table(Tables.Posts)` typed through the generated `OrvanoTypes.cs`, where each filter takes only its column's type. It is a server SDK, so it runs with a server key. See the [C# page](/docs/sdks/csharp/#typed-queries) for a sample.
+
 ## How values are sent
 
-Both SDKs write filter values the same way: a string always in double quotes (with `\` and `"` escaped), an integer as plain digits, a boolean bare, a date in UTC as `yyyy-MM-ddTHH:mm:ss.ffffffZ`, and `in` as a list of 1 to 100 of these. A number that is not a whole number, a date outside the years 0001 to 9999 and an empty list throw before anything is sent.
+Every SDK writes filter values the same way: a string always in double quotes (with `\` and `"` escaped), an integer as plain digits, a boolean bare, a date in UTC as `yyyy-MM-ddTHH:mm:ss.ffffffZ`, and `in` as a list of 1 to 100 of these. A number that is not a whole number, a date outside the years 0001 to 9999 and an empty list throw before anything is sent.
 
 A JavaScript `Date`, and a `DateTime` on Flutter web, holds only milliseconds, while Orvano stores microseconds. An `eq` against a stored time can therefore miss; compare with a range (`gte` and `lt`) or with the exact string the server answered.
 
@@ -58,7 +63,7 @@ A JavaScript `Date`, and a `DateTime` on Flutter web, holds only milliseconds, w
 
 `insert`, `insertMany`, `update` and `delete` act on one row by ID (or a list of new rows), never on a filter: calling them on a builder that holds filters, an order, a limit or a cursor throws. `find(id)` answers the row, or `null` when there is none or you may not read it.
 
-A table's rules can let you create rows you may not read. The row is then made, but the answer holds only its ID, so `insert` throws `OrvanoRowHiddenError` (TypeScript) or `OrvanoRowHiddenException` (Dart), whose `ids` name the new rows; a retry with the same idempotency key answers the same. For such a table, call `insertId` instead, which asks only for the ID and answers it.
+A table's rules can let you create rows you may not read. The row is then made, but the answer holds only its ID, so `insert` throws `OrvanoRowHiddenError` (TypeScript) or `OrvanoRowHiddenException` (Dart and C#), whose `ids` name the new rows; a retry with the same idempotency key answers the same. For such a table, call `insertId` instead, which asks only for the ID and answers it.
 
 ## Limits
 

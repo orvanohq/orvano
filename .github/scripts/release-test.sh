@@ -28,6 +28,13 @@ for v in 0.3 0.3.0+build.1 01.2.3 1.02.3 0.3.0- 0.3.0-alpha..1 0.3.0-01 v0.3.0 "
   if "$version_sh" validate "$v" 2>/dev/null; then bad "validate [$v] should fail"; else ok; fi
 done
 
+# Spec 0073, AC-17: every release version is also a NuGet version (SemVer 2.0: dot separated prerelease labels of
+# letters, digits and hyphens, no build metadata), so dotnet pack -p:Version and the nuget.org push take it as it is.
+nuget_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+for v in 0.3.0 0.3.0-alpha.1 1.2.3-rc.10 0.0.0-dryrun.42 1.0.0-alpha-beta.0.x; do
+  "$version_sh" validate "$v" 2>/dev/null && [[ "$v" =~ $nuget_re ]] && ok || bad "$v should be a release and NuGet version"
+done
+
 # resolve prints the outputs for each event.
 sha=0123456789abcdef0123456789abcdef01234567
 resolve() { # event, raw, tags

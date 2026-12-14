@@ -104,7 +104,8 @@ while IFS= read -r path; do
 
   # C# SDK pack and the docs samples' AOT publish (spec 0073): the package, the samples and the .NET build inputs.
   case "$path" in
-    sdks/csharp/* | website/samples/csharp/*) csharp_sdk=true ;;
+    # The generated folder comes from contract/ through the generator's C# target.
+    sdks/csharp/* | website/samples/csharp/* | contract/* | tools/Orvano.SdkGen/*) csharp_sdk=true ;;
   esac
   if dotnet_root "$path"; then csharp_sdk=true; fi
 

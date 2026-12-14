@@ -22,11 +22,12 @@ const languages: Record<string, string> = {
   ".tsx": "tsx",
   ".dart": "dart",
   ".cs": "csharp",
+  ".csproj": "xml",
   ".json": "json",
 };
 
 const samples = import.meta.glob<string>(
-  "/samples/**/*.{ts,tsx,dart,json,cs}",
+  "/samples/**/*.{ts,tsx,dart,json,cs,csproj}",
   {
     query: "?raw",
     import: "default",
