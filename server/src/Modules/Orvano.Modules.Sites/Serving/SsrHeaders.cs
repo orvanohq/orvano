@@ -23,13 +23,13 @@ internal static class SsrHeaders
 
     private static readonly HashSet<string> RequestDropped = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Host", "Content-Length", "Forwarded", "X-Real-IP", "Expect",
+        "Host", "Content-Length", "Forwarded", "X-Real-IP", "Expect", Domains.DomainServer.MarkerHeader,
     };
 
     /// <summary>
     /// The request headers for the instance, or null when they pass <see cref="MaxRequestHeaders"/> or
-    /// <see cref="MaxRequestHeaderBytes"/>: hop by hop, <c>Forwarded</c>, <c>X-Forwarded-*</c>, <c>X-Real-IP</c> and
-    /// <c>Expect</c> removed, then the three <c>X-Forwarded-*</c> set from what Orvano established.
+    /// <see cref="MaxRequestHeaderBytes"/>: hop by hop, <c>Forwarded</c>, <c>X-Forwarded-*</c>, <c>X-Real-IP</c>, <c>Expect</c> and
+    /// Caddy's custom domain marker (spec 0083) removed, then the three <c>X-Forwarded-*</c> set from what Orvano established.
     /// </summary>
     public static List<SandboxHeader>? ForRequest(IHeaderDictionary headers, string? clientAddress, string scheme, string host)
     {

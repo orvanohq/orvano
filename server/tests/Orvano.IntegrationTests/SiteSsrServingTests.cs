@@ -138,6 +138,34 @@ public sealed class SiteSsrServingTests(PostgresFixture postgres) : IClassFixtur
         }
     }
 
+    /// <summary>The 82/83 seam: a Next.js site on a custom domain forwards with the domain as its host (spec 0083, AC-9).</summary>
+    // covers: AC-8
+    [Fact]
+    public async Task A_custom_domain_forwards_with_its_own_host_without_the_marker_and_keeps_only_its_own_cookies()
+    {
+        var executor = new FakeExecutor
+        {
+            SiteBehavior = (_, _) => Task.FromResult(Answer(200, ("Set-Cookie", "a=1; Path=/"), ("Set-Cookie", "b=1; Domain=shop.example.test"),
+                ("Set-Cookie", "c=1; Domain=shop.sites.test.localhost"))),
+        };
+        var (host, _, admin, client, project, _) = await ReadyAsync(executor);
+        await using var _h = host;
+        using var _c = client;
+        var dns = (FakeDomainDns)host.Services.GetRequiredService<Orvano.Modules.Sites.Domains.IDomainDns>();
+        dns.PublishFor(await client.AddDomainAsync(admin, project, "shop.example.test", new { site = "shop" }));
+        await client.VerifyDomainAsync(admin, project, "shop.example.test");
+
+        using var response = await client.SendAsync(DomainsTestSupport.OnDomain(HttpMethod.Get, "shop.example.test", "/cart"), Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["a=1; Path=/", "b=1; Domain=shop.example.test"], response.Headers.GetValues("Set-Cookie"));
+        var (sent, _) = Assert.Single(executor.SiteRequests);
+        Assert.Equal("/cart", sent.Request.Path);
+        Assert.Equal("shop.example.test", sent.Request.Host);
+        Assert.Equal("shop.example.test", Assert.Single(sent.Request.Headers, h => h.Name == "X-Forwarded-Host").Value);
+        Assert.DoesNotContain(sent.Request.Headers, h => h.Name.Equals(Orvano.Modules.Sites.Domains.DomainServer.MarkerHeader, StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public async Task A_missing_image_is_forgotten_and_tried_once_more()
     {
