@@ -138,6 +138,9 @@ try
     // Spec 0075: the config as code suite gets its own too, for the same reason.
     var cliTokenConfig = await provisioner.MintCliTokenAsync(stop.Token);
 
+    // Spec 0079: orvano init gets its own too, for the same reason.
+    var cliTokenInit = await provisioner.MintCliTokenAsync(stop.Token);
+
     step = "issue the agent tokens";
     Console.WriteLine($"Step: {step}");
     var agentToken = await provisioner.IssueAgentTokenAsync(provisioned.Project, "SDK tests", ["database.read"], stop.Token);
@@ -159,6 +162,7 @@ try
         ["cli_token"] = cliToken,
         ["cli_token_mcp"] = cliTokenMcp,
         ["cli_token_config"] = cliTokenConfig,
+        ["cli_token_init"] = cliTokenInit,
         ["agent_token"] = agentToken,
         ["agent_token_cli"] = agentTokenCli,
         ["agent_token_mcp"] = agentTokenMcp,

@@ -18,7 +18,8 @@ final class Command {
 }
 
 /// The usage line.
-const String usage = 'Usage: dart run bin/main.dart sign-up|sign-in <email>\n'
+const String usage =
+    'Usage: dart run bin/main.dart sign-up|sign-in <email>\n'
     'The password comes from ORVANO_PASSWORD, or one line of standard input.';
 
 /// Reads `sign-up <email>` or `sign-in <email>`; null when the arguments are anything else.
@@ -58,12 +59,22 @@ Future<int> run(List<String> arguments) async {
   try {
     // The answer holds the session's tokens: keep them out of logs and output.
     final signedIn = command.action == 'sign-up'
-        ? await orvano.auth.signUpWithPassword(email: command.email, password: password)
-        : await orvano.auth.signInWithPassword(email: command.email, password: password);
-    stdout.writeln('Signed in as ${signedIn.user.email} (${signedIn.user.id}).');
+        ? await orvano.auth.signUpWithPassword(
+            email: command.email,
+            password: password,
+          )
+        : await orvano.auth.signInWithPassword(
+            email: command.email,
+            password: password,
+          );
+    stdout.writeln(
+      'Signed in as ${signedIn.user.email} (${signedIn.user.id}).',
+    );
     return 0;
   } on OrvanoApiException catch (error) {
-    stderr.writeln('${error.code}: ${error.detail ?? error.title ?? 'the server refused it'}');
+    stderr.writeln(
+      '${error.code}: ${error.detail ?? error.title ?? 'the server refused it'}',
+    );
     if (error.hint != null) {
       stderr.writeln(error.hint);
     }
