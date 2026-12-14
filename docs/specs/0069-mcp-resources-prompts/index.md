@@ -324,6 +324,10 @@ Tracer Bullet: one resource end to end first (the docs pack, `doc.get`, `orvano:
 **Neutral**:
 - No schema, event, audit, setting or migration change.
 
+## Later changes
+
+- [Spec 0078](../0078-skills-pack/index.md) adds the skill kind to `McpResources` (the `orvano://skills/{name}` entries after the docs and their template), ends the server instructions with the pointer to `get_skill` and `orvano-quickstart`, and makes reading `orvano-quickstart` the first step of `scaffold_app`.
+
 ## Follow-up
 
 - [ ] Feature 66 (config as code): align `orvano.json` with the config sections, or amend this spec's *Config document*.

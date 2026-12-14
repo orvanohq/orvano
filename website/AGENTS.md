@@ -115,6 +115,7 @@ pnpm --filter @orvano/website test:e2e  # Playwright and axe against website/dis
 - [0080 AI console pages](../docs/specs/0080-ai-console-pages/index.md): the `/docs/start/ai-console/` page and `samples/typescript/agent-activity.ts` (it runs `orvano agent-activity list --json --via mcp`)
 - [0076 Static sites and deployments](../docs/specs/0076-static-sites-deployments/index.md): the Sites sidebar group, the `/docs/sites/static-sites/` page, `samples/typescript/deploy-site.ts` (it calls the API with `fetch`, since `@orvano/management` is never published) and the wildcard DNS lines of `/docs/start/install-a-release/`
 - [0079 Project init and templates](../docs/specs/0079-project-init-templates/index.md): the `/docs/cli/init/` page ("Start a project") and `samples/cli/init/mcp.json`, which `AgentFilesTests` compares with what `init` writes
+- [0078 Skills pack](../docs/specs/0078-skills-pack/index.md): the `/docs/start/skills/` page and `samples/typescript/mcp-get-skill.ts`; every TypeScript sample a skill shows must equal a file here (`SkillPackTests`)
 - [0040 Private alpha gate](../docs/specs/0040-private-alpha-gate/index.md): the `/docs/start/known-gaps/` page; add every unfixed problem a gate run finds there
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
