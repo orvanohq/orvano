@@ -1,0 +1,30 @@
+{
+  "operations": [
+    { "type": "create_table", "table": "posts" },
+    {
+      "type": "add_column",
+      "table": "posts",
+      "column": "body",
+      "column_type": "text",
+      "required": true
+    },
+    {
+      "type": "add_column",
+      "table": "posts",
+      "column": "image",
+      "column_type": "file",
+      "bucket": "images",
+      "on_row_delete": "keep"
+    },
+    {
+      "type": "set_rules",
+      "table": "posts",
+      "rules": {
+        "read": ["users"],
+        "create": ["users"],
+        "update": ["owner"],
+        "delete": ["owner"]
+      }
+    }
+  ]
+}

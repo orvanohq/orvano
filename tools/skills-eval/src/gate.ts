@@ -1,0 +1,277 @@
+// The agent build gate's rules (spec 0086): a gate scenario's verdict from its runs, the budget its runs not yet
+// started reserve, the isolation tripwire over the agent's stream, and the record of the skills and MCP tools it used.
+// Everything here is pure and unit tested; eval.ts wires it in.
+
+import { skillUse, toolCalls } from "./agent.ts";
+import type { AttemptResult, Status } from "./report.ts";
+import type { Gate } from "./scenario.ts";
+
+/** AC-7: the number of distinct runs with a passing attempt (an `api_error` retry reuses its run's `n`). */
+export function gatePassed(attempts: readonly AttemptResult[]): number {
+  return new Set(attempts.filter((a) => a.status === "passed").map((a) => a.n))
+    .size;
+}
+
+/** AC-7: passed with enough passing runs, else failed when a run reached the agent, else skipped or error. */
+export function gateStatus(
+  attempts: readonly AttemptResult[],
+  gate: Gate,
+): Status {
+  if (gatePassed(attempts) >= gate.passes) {
+    return "passed";
+  }
+  if (attempts.some((a) => a.status === "passed" || a.status === "failed")) {
+    return "failed";
+  }
+  if (attempts.length > 0 && attempts.every((a) => a.status === "skipped")) {
+    return "skipped";
+  }
+  return "error";
+}
+
+/** The runs a gate scenario has started (each distinct `n`, whatever its end). */
+export function runsStarted(attempts: readonly AttemptResult[]): number {
+  return new Set(attempts.map((a) => a.n)).size;
+}
+
+export interface GateLoad {
+  readonly runs: number;
+  readonly started: number;
+  readonly usd: number;
+  readonly minutes: number;
+}
+
+/** AC-7a: what the gate runs not yet started still need, so a skill retry never takes their room. */
+export function reservedForGates(loads: readonly GateLoad[]): {
+  usd: number;
+  minutes: number;
+} {
+  let usd = 0;
+  let minutes = 0;
+  for (const load of loads) {
+    const left = Math.max(0, load.runs - load.started);
+    usd += left * load.usd;
+    minutes += left * load.minutes;
+  }
+  return { usd, minutes };
+}
+
+function escape(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** A guarded root on a path boundary: the root, then `/`, a quote, a backslash (JSON), whitespace or the end. */
+export function rootPattern(roots: readonly string[]): RegExp | null {
+  const clean = [...new Set(roots.map((r) => r.replace(/\/+$/, "")))].filter(
+    (r) => r.length > 1,
+  );
+  if (clean.length === 0) {
+    return null;
+  }
+  return new RegExp(
+    `(?:${clean.map(escape).join("|")})(?=[/"'\\\\\\s\`]|$)`,
+    "m",
+  );
+}
+
+/** A web client in command position and the literal host it is pointed at (AC-8). */
+const webClient =
+  /(?:^|[;&|(\n]|\$\()\s*(?:sudo\s+)?(?:curl|wget|xh|lynx|w3m|https?|git\s+(?:clone|fetch|pull|ls-remote))\b[^\n;&|]*?\bhttps?:\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)/g;
+
+/** The hosts a web client may reach, from the server's URL. */
+export function allowedHost(host: string, serverHost: string): boolean {
+  const h = host.toLowerCase();
+  return (
+    h === serverHost.toLowerCase() ||
+    h === "localhost" ||
+    h === "127.0.0.1" ||
+    h === "::1" ||
+    h.endsWith(".localhost")
+  );
+}
+
+/** The host of a capture: a bracketed IPv6 address loses its brackets. */
+function hostOf(capture: string): string {
+  return capture.startsWith("[") ? capture.slice(1, -1) : capture;
+}
+
+/** AC-8: the first web client in a shell command aimed at a host outside the allow list, or null. */
+export function webBreach(command: string, serverHost: string): string | null {
+  for (const match of command.matchAll(webClient)) {
+    const host = hostOf(match[1] ?? "");
+    if (host !== "" && !allowedHost(host, serverHost)) {
+      return host;
+    }
+  }
+  return null;
+}
+
+export interface IsolationInput {
+  /** The guarded roots: the checkout, the main checkout and the output folder, each as given and as its real path. */
+  readonly roots: readonly string[];
+  readonly serverHost: string;
+  /** The folders of skills/. */
+  readonly skills: readonly string[];
+  /** The attempt's work folder, for the local SKILL.md rule. */
+  readonly work: string;
+  /** Local sign in mode: the real HOME may hold personal skills. */
+  readonly localSignIn: boolean;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function contentItems(
+  event: Record<string, unknown>,
+): Record<string, unknown>[] {
+  const content = record(event.message).content;
+  return Array.isArray(content) ? content.map(record) : [];
+}
+
+function cut(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > 200 ? `${flat.slice(0, 197)}...` : flat;
+}
+
+const scenariosPath = "/tools/skills-eval/scenarios/";
+
+/** AC-8: answers the first breach as a one line detail, or null when the stream stayed inside its bounds. */
+export function isolationBreach(
+  events: readonly unknown[],
+  input: IsolationInput,
+): string | null {
+  const guarded = rootPattern(input.roots);
+  const names = (text: string): boolean =>
+    (guarded?.test(text) ?? false) || text.includes(scenariosPath);
+  const skillsDir = `${input.work.replace(/\/+$/, "")}/.claude/skills/`;
+  const failed = new Set(failedIds(events));
+
+  for (const raw of events) {
+    const event = record(raw);
+    for (const item of contentItems(event)) {
+      if (event.type === "assistant" && item.type === "tool_use") {
+        const name = typeof item.name === "string" ? item.name : "";
+        const tool = record(item.input);
+        const text = JSON.stringify(tool);
+        if (name === "WebFetch" || name === "WebSearch") {
+          return `${name} call: ${cut(text)}`;
+        }
+        if (names(text)) {
+          return `${name} names a guarded folder: ${cut(text)}`;
+        }
+        if (name === "Bash" && typeof tool.command === "string") {
+          const host = webBreach(tool.command, input.serverHost);
+          if (host !== null) {
+            return `Bash reaches ${host}: ${cut(tool.command)}`;
+          }
+        }
+        if (input.localSignIn) {
+          const ok = !(typeof item.id === "string" && failed.has(item.id));
+          if (name === "Skill" && ok) {
+            const named = [tool.skill, tool.command, tool.name].find(
+              (v): v is string => typeof v === "string",
+            );
+            const bare = (named ?? "").replace(/^\//, "");
+            const skill = bare.includes(":")
+              ? (bare.split(":").pop() ?? "")
+              : bare;
+            if (!input.skills.includes(skill)) {
+              return `Skill ${bare} is not an Orvano skill`;
+            }
+          }
+          if (
+            name === "Read" &&
+            ok &&
+            typeof tool.file_path === "string" &&
+            tool.file_path.endsWith("SKILL.md") &&
+            !tool.file_path.startsWith(skillsDir) &&
+            !tool.file_path.startsWith(".claude/skills/")
+          ) {
+            return `Read of a skill outside the project: ${cut(tool.file_path)}`;
+          }
+        }
+      }
+      if (event.type === "user" && item.type === "tool_result") {
+        const text = JSON.stringify(item.content ?? "");
+        if (names(text)) {
+          return `a tool result names a guarded folder: ${cut(text)}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function failedIds(events: readonly unknown[]): string[] {
+  const ids: string[] = [];
+  for (const raw of events) {
+    const event = record(raw);
+    if (event.type !== "user") {
+      continue;
+    }
+    for (const item of contentItems(event)) {
+      if (
+        item.type === "tool_result" &&
+        item.is_error === true &&
+        typeof item.tool_use_id === "string"
+      ) {
+        ids.push(item.tool_use_id);
+      }
+    }
+  }
+  return ids;
+}
+
+export interface InputsUsed {
+  readonly skillsUsed: string[];
+  readonly mcpTools: Record<string, number>;
+  /** At least one MCP call answered without an error. */
+  readonly mcpOk: boolean;
+}
+
+/** AC-9: the Orvano skills the agent loaded and the MCP tools it called. */
+export function inputsUsed(
+  events: readonly unknown[],
+  skills: readonly string[],
+): InputsUsed {
+  const skillsUsed = skills.filter((s) => skillUse(events, s) !== null).sort();
+  const mcpTools: Record<string, number> = {};
+  let mcpOk = false;
+  for (const call of toolCalls(events)) {
+    if (!call.name.startsWith("mcp__orvano__")) {
+      continue;
+    }
+    mcpTools[call.name] = (mcpTools[call.name] ?? 0) + 1;
+    if (!call.failed) {
+      mcpOk = true;
+    }
+  }
+  return { skillsUsed, mcpTools, mcpOk };
+}
+
+/** AC-8: a PATH without any entry under a guarded root. */
+export function guardPath(path: string, roots: readonly string[]): string {
+  const pattern = rootPattern(roots);
+  return path
+    .split(":")
+    .filter((entry) => entry !== "" && !(pattern?.test(entry) ?? false))
+    .join(":");
+}
+
+/** AC-8: the names of environment variables whose value still names a guarded root. */
+export function guardedEnvNames(
+  env: Readonly<Record<string, string>>,
+  roots: readonly string[],
+): string[] {
+  const pattern = rootPattern(roots);
+  if (pattern === null) {
+    return [];
+  }
+  return Object.entries(env)
+    .filter(([, value]) => pattern.test(value))
+    .map(([name]) => name)
+    .sort();
+}

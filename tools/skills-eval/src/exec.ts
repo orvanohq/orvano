@@ -1,7 +1,9 @@
 // Runs programs for the runner: each in its own process group, so a timeout or a stop kills the whole tree (the agent,
 // a dev server and whatever they started), and with exactly the environment given, never the runner's own.
 
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { existsSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { connect } from "node:net";
 
 export interface Ran {
   readonly code: number;
@@ -22,23 +24,138 @@ export interface RunOptions {
   readonly keep?: number;
 }
 
-/** Kills a child's process group; safe to call twice or after it exited. */
+/**
+ * Kills a child's process group; safe to call twice or after it exited. The group is killed even when its leader has
+ * already exited, because a dev server or watcher it started in the background may still hold the group (spec 0086,
+ * AC-7b).
+ */
 export function killTree(child: ChildProcess): void {
-  if (
-    child.pid === undefined ||
-    child.exitCode !== null ||
-    child.signalCode !== null
-  ) {
+  if (child.pid === undefined) {
     return;
   }
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch {
+    if (child.exitCode === null && child.signalCode === null) {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+  }
+}
+
+/** The process IDs whose working directory is `root` or inside it (pure, unit tested). */
+export function pidsInside(
+  cwds: ReadonlyMap<number, string>,
+  root: string,
+  self: number,
+): number[] {
+  const prefix = root.endsWith("/") ? root : `${root}/`;
+  return [...cwds]
+    .filter(
+      ([pid, cwd]) => pid !== self && (cwd === root || cwd.startsWith(prefix)),
+    )
+    .map(([pid]) => pid)
+    .sort((a, b) => a - b);
+}
+
+/** Every process's working directory: /proc on Linux, `lsof -d cwd` elsewhere. Unreadable ones are left out. */
+export function processCwds(): Map<number, string> {
+  const cwds = new Map<number, string>();
+  if (existsSync("/proc/self/cwd")) {
+    for (const name of readdirSync("/proc")) {
+      if (!/^\d+$/.test(name)) {
+        continue;
+      }
+      try {
+        cwds.set(Number(name), readlinkSync(`/proc/${name}/cwd`));
+      } catch {
+        // another user's process, or gone
+      }
+    }
+    return cwds;
+  }
+  let out: string;
+  try {
+    out = execFileSync("lsof", ["-a", "-d", "cwd", "-F", "pn"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (error) {
+    // lsof exits 1 when some processes could not be read; its output is still good.
+    const stdout = (error as { stdout?: unknown }).stdout;
+    out = typeof stdout === "string" ? stdout : "";
+  }
+  let pid = -1;
+  for (const line of out.split("\n")) {
+    if (line.startsWith("p")) {
+      pid = Number(line.slice(1));
+    } else if (line.startsWith("n") && pid > 0) {
+      cwds.set(pid, line.slice(1));
+    }
+  }
+  return cwds;
+}
+
+/**
+ * AC-7b: kills every process whose working directory is inside `root` (the attempt's folder), never any other, and
+ * answers how many it killed.
+ */
+export function sweepProcesses(root: string): number {
+  const real = (() => {
     try {
-      child.kill("SIGKILL");
+      return realpathSync(root);
+    } catch {
+      return root;
+    }
+  })();
+  const cwds = processCwds();
+  const pids = new Set([
+    ...pidsInside(cwds, root, process.pid),
+    ...pidsInside(cwds, real, process.pid),
+  ]);
+  for (const pid of pids) {
+    try {
+      process.kill(pid, "SIGKILL");
     } catch {
       // already gone
     }
+  }
+  return pids.size;
+}
+
+/** Waits until nothing accepts a connection on the port, up to `timeoutMs`; answers whether it is free. */
+export async function waitPortFree(
+  port: number,
+  timeoutMs: number,
+): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const busy = await new Promise<boolean>((resolve) => {
+      const socket = connect({ host: "127.0.0.1", port });
+      socket.setTimeout(1000);
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once("timeout", () => {
+        socket.destroy();
+        resolve(false);
+      });
+      socket.once("error", () => {
+        resolve(false);
+      });
+    });
+    if (!busy) {
+      return true;
+    }
+    if (Date.now() >= until) {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
 }
 

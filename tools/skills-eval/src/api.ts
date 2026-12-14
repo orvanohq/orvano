@@ -39,6 +39,25 @@ export class Api {
     return new Api(this.url, credential, this.project);
   }
 
+  /** A GET whose answer is bytes (a file's content), with this client's credential (spec 0086). */
+  async bytes(path: string): Promise<{ status: number; bytes: Buffer }> {
+    const h: Record<string, string> = {};
+    if (this.#credential !== null) {
+      h.Authorization = `Bearer ${this.#credential}`;
+    }
+    if (this.project !== null) {
+      h["Orvano-Project"] = this.project;
+    }
+    const response = await fetch(`${this.url}${path}`, {
+      headers: h,
+      signal: AbortSignal.timeout(60_000),
+    });
+    return {
+      status: response.status,
+      bytes: Buffer.from(await response.arrayBuffer()),
+    };
+  }
+
   async send(
     method: string,
     path: string,

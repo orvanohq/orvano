@@ -10,10 +10,12 @@ import type { Browser, Page } from "playwright";
 import { Api } from "./api.ts";
 import { killTree, sh, startShell, tail } from "./exec.ts";
 import { signIn, type EvalUser } from "./provision.ts";
+import type { Redactor } from "./redact.ts";
 
 export interface Step {
   readonly name: string;
-  readonly status: "passed" | "failed";
+  /** `skipped` only for a step a `--no-skills` baseline does not hold to (spec 0086, AC-11). */
+  readonly status: "passed" | "failed" | "skipped";
   readonly detail: string;
 }
 
@@ -39,6 +41,8 @@ export interface CheckContext {
   readonly mailpit: string;
   expect(step: string, ok: boolean, detail: string): void;
   log(text: string): void;
+  /** Registers a value the check made (a password) for redaction and the leak scan (spec 0086). */
+  secret(value: string): void;
   startApp(): Promise<{ baseUrl: string }>;
   page(): Promise<Page>;
   run(
@@ -78,6 +82,8 @@ export interface CheckSetup {
   readonly start: string | null;
   /** The agent's environment without the model key. */
   readonly env: Readonly<Record<string, string>>;
+  /** The run's redactor, so `secret` registers with it. */
+  readonly redactor: Redactor;
 }
 
 export interface CheckRun {
@@ -153,6 +159,9 @@ export function makeCheck(setup: CheckSetup): CheckRun {
     },
     log(text) {
       log += `${text}\n`;
+    },
+    secret(value) {
+      setup.redactor.register(value);
     },
     async startApp() {
       if (setup.start === null) {

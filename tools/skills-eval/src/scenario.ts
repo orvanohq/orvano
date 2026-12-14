@@ -26,6 +26,12 @@ export interface Setup {
   readonly steps: readonly SetupStep[];
 }
 
+/** A gate scenario's rule (spec 0086, AC-1): run `runs` times, pass when at least `passes` runs passed. */
+export interface Gate {
+  readonly runs: number;
+  readonly passes: number;
+}
+
 export interface Scenario {
   readonly name: string;
   readonly dir: string;
@@ -41,6 +47,8 @@ export interface Scenario {
   readonly envFile: Readonly<Record<string, string>>;
   readonly caps: Caps;
   readonly attempts: number;
+  /** Set for a gate scenario (spec 0086): `skill` is null and `attempts` is not used. */
+  readonly gate: Gate | null;
   readonly build: readonly string[];
   readonly buildMinutes: number;
   readonly start: string | null;
@@ -310,6 +318,8 @@ export function readScenario(
   dir: string,
   name: string,
   seedsDir: string,
+  /** The skill folder names, for a gate scenario's prompt rule (spec 0086, AC-2). */
+  skills: readonly string[] = [],
 ): Scenario {
   const file = join(dir, "scenario.json");
   const r = new Reader(`scenarios/${name}/scenario.json`);
@@ -340,6 +350,7 @@ export function readScenario(
         "env_file",
         "caps",
         "attempts",
+        "gate",
         "build",
         "build_minutes",
         "start",
@@ -407,10 +418,41 @@ export function readScenario(
       ["turns", "minutes", "usd"],
       ["turns", "minutes", "usd"],
     ) ?? {};
+  let gate: Gate | null = null;
+  if (o.gate !== undefined) {
+    const g = r.object(
+      o.gate,
+      "$.gate",
+      ["runs", "passes"],
+      ["runs", "passes"],
+    );
+    if (g !== undefined) {
+      const runs = r.number(g.runs, "$.gate.runs", 1, 5, true);
+      const passes =
+        runs === undefined
+          ? undefined
+          : r.number(g.passes, "$.gate.passes", 1, runs, true);
+      if (runs !== undefined && passes !== undefined) {
+        gate = { runs, passes };
+      }
+    }
+    if (skill !== null || o.skill === undefined) {
+      r.fail("$.gate", "is only allowed with skill: null");
+    }
+    if (o.attempts !== undefined) {
+      r.fail(
+        "$.attempts",
+        "is not allowed beside gate (a gate runs gate.runs times)",
+      );
+    }
+  }
+  // A gate scenario builds a whole app, so its caps may reach further (spec 0086, AC-1).
+  const wide = o.gate !== undefined;
   const caps: Caps = {
-    turns: r.number(c.turns, "$.caps.turns", 1, 200, true) ?? 1,
-    minutes: r.number(c.minutes, "$.caps.minutes", 1, 60, true) ?? 1,
-    usd: r.number(c.usd, "$.caps.usd", 0.05, 1, false) ?? 0.05,
+    turns: r.number(c.turns, "$.caps.turns", 1, wide ? 400 : 200, true) ?? 1,
+    minutes:
+      r.number(c.minutes, "$.caps.minutes", 1, wide ? 90 : 60, true) ?? 1,
+    usd: r.number(c.usd, "$.caps.usd", 0.05, wide ? 5 : 1, false) ?? 0.05,
   };
   const attempts =
     o.attempts === undefined
@@ -442,6 +484,14 @@ export function readScenario(
     if (skill !== null && !prompt.includes(`\`${skill}\``)) {
       r.fail("prompt.md", `must name the skill as \`${skill}\``);
     }
+    if (o.gate !== undefined) {
+      // The agent must find the skills itself (spec 0086, AC-2).
+      for (const named of skills.filter((s) =>
+        new RegExp(`(^|[^a-z0-9-])${s}([^a-z0-9-]|$)`).test(prompt),
+      )) {
+        r.fail("prompt.md", `must not name the skill ${named}`);
+      }
+    }
   }
   if (!existsSync(join(dir, "check.ts"))) {
     r.fail("check.ts", "is missing");
@@ -465,6 +515,7 @@ export function readScenario(
     envFile,
     caps,
     attempts,
+    gate,
     build,
     buildMinutes,
     start,
