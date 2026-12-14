@@ -10,6 +10,7 @@ using Orvano.Wire.Ids;
 using Orvano.Wire.Json;
 using Orvano.Wire.Paging;
 using Orvano.Wire.Realtime;
+using Orvano.Wire.Sites;
 
 namespace Orvano.Wire;
 
@@ -127,6 +128,8 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(DeploymentId))]
 [JsonSerializable(typeof(RunId))]
 [JsonSerializable(typeof(TriggerId))]
+[JsonSerializable(typeof(SiteId))]
+[JsonSerializable(typeof(SiteDeploymentId))]
 [JsonSerializable(typeof(BucketCreated))]
 [JsonSerializable(typeof(BucketRulesEvent))]
 [JsonSerializable(typeof(BucketUpdated))]
@@ -146,6 +149,12 @@ namespace Orvano.Wire;
 [JsonSerializable(typeof(ProjectSmtpSettingsUpdated))]
 [JsonSerializable(typeof(ProjectSmtpSettingsDeleted))]
 [JsonSerializable(typeof(FunctionChanged))]
+[JsonSerializable(typeof(SiteChanged))]
+[JsonSerializable(typeof(SiteDeleted))]
+[JsonSerializable(typeof(SitePointersMoved))]
+[JsonSerializable(typeof(SiteDeploymentCreated))]
+[JsonSerializable(typeof(SiteDeployment))]
+[JsonSerializable(typeof(Page<SiteDeployment>))]
 [JsonSerializable(typeof(FunctionDeleted))]
 [JsonSerializable(typeof(FunctionBuildChanged))]
 [JsonSerializable(typeof(FunctionInfo))]

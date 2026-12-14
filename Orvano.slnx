@@ -30,6 +30,7 @@
     <Project Path="server/src/Modules/Orvano.Modules.Projects/Orvano.Modules.Projects.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Storage/Orvano.Modules.Storage.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Realtime/Orvano.Modules.Realtime.csproj" />
+    <Project Path="server/src/Modules/Orvano.Modules.Sites/Orvano.Modules.Sites.csproj" />
     <Project Path="server/src/Modules/Orvano.Modules.Webhooks/Orvano.Modules.Webhooks.csproj" />
   </Folder>
   <Folder Name="/server/tests/">

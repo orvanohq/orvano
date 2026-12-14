@@ -1,0 +1,73 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Orvano.Infrastructure.Api;
+using Orvano.Infrastructure.Api.Access;
+using Orvano.Infrastructure.Api.Conventions;
+using Orvano.Infrastructure.Core;
+using Orvano.Infrastructure.Database;
+using Orvano.Infrastructure.Pipeline;
+using Orvano.Modules.Sites.Cleanup;
+using Orvano.Modules.Sites.Deployments;
+using Orvano.Modules.Sites.Files;
+using Orvano.Modules.Sites.Persistence;
+using Orvano.Modules.Sites.Serving;
+using Orvano.Modules.Sites.Sites;
+using Orvano.Wire.Api;
+using Orvano.Wire.Events;
+
+namespace Orvano.Modules.Sites;
+
+/// <summary>
+/// The Sites module (spec 0076): static sites and their immutable deployments, served on <c>*.&lt;sites host&gt;</c> by a
+/// host branch outside the <c>/v1</c> pipeline.
+/// </summary>
+public static class SitesModule
+{
+    /// <summary>Registers the module's options, schema, stores, serving, jobs, errors and events.</summary>
+    public static IServiceCollection AddSitesModule(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<SitesOptions>().BindConfiguration(SitesOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<SitesOptions>, SitesOptionsValidator>();
+        services.AddOrvanoDbContext<SitesDbContext>(SitesDbContext.Schema, functions: [SitesDbContext.FindRoute]);
+        services.AddMetrics();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<SitesMetrics>();
+        services.AddSingleton<SiteAddresses>();
+        services.AddSingleton<SiteFiles>();
+        services.AddHostedService<SiteRootCheck>();
+        services.AddSingleton<SiteFileLock>();
+        services.AddSingleton<UploadGate>();
+        services.AddSingleton<RouteCache>();
+        services.AddSingleton<ManifestCache>();
+        services.AddSingleton<SiteServer>();
+        services.AddApiHostBranch("sites",
+            context => context.RequestServices.GetRequiredService<SiteServer>().Matches(context),
+            branch => branch.Run(context => context.RequestServices.GetRequiredService<SiteServer>().ServeAsync(context)));
+        services.AddEventConsumer<SitesProjectsConsumer>();
+        services.AddJob<SitesProjectRef, ForgetProjectJob>(SitesJobs.ForgetProject);
+        services.AddJob<DeleteSiteFiles, DeleteFilesJob>(SitesJobs.DeleteFiles);
+        services.AddJob<NoPayload, SweepJob>(SitesJobs.Sweep);
+        services.AddSchedule(SitesJobs.Sweep.Kind, SitesJobs.SweepCron, SitesJobs.Sweep, NoPayload.Value);
+        services.AddErrors([.. SitesErrors.All]);
+        services.AddEvents(SiteChanged.Created, SiteChanged.Updated, SiteDeleted.Definition, SitePointersMoved.Promoted, SitePointersMoved.RolledBack,
+            SiteDeploymentCreated.Definition);
+        return services;
+    }
+
+    /// <summary>Maps <c>/v1/sites</c> and, on the root, the TLS ask endpoint <c>/sites/tls/ask</c>.</summary>
+    public static RouteGroupBuilder MapSitesEndpoints(this RouteGroupBuilder v1, IEndpointRouteBuilder root)
+    {
+        ArgumentNullException.ThrowIfNull(v1);
+        ArgumentNullException.ThrowIfNull(root);
+        var uploads = ((IEndpointRouteBuilder)v1).ServiceProvider.GetRequiredService<IOptions<SitesOptions>>().Value.Uploads;
+        var sites = v1.MapGroup("/sites").WithSurface(ApiSurface.Management).RequiresProject();
+        SiteEndpoints.Map(sites);
+        DeploymentEndpoints.Map(sites, uploads.MaxUploadBytes + DeploymentEndpoints.MultipartOverhead);
+        TlsAskEndpoint.Map(root);
+        return v1;
+    }
+}

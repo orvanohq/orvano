@@ -1,0 +1,80 @@
+using Orvano.Wire.Errors;
+
+namespace Orvano.Modules.Sites;
+
+/// <summary>The Sites module's error codes (spec 0076, "API surface").</summary>
+internal static class SitesErrors
+{
+    private const string Docs = "/docs/sites/static-sites/";
+
+    public static readonly ErrorDefinition SiteNotFound = new("site.not_found", 404, "Site not found",
+        "The project has no site with this name.",
+        "List the project's sites. A site name is lowercase letters, digits and single hyphens.",
+        Docs);
+
+    public static readonly ErrorDefinition NameTaken = new("site.name_taken", 409, "Site name taken",
+        "A site of this or another project already has this name. A site's name is its host name, so it is unique on the whole instance.",
+        "Pick another name.",
+        Docs);
+
+    public static readonly ErrorDefinition NameReserved = new("site.name_reserved", 422, "Site name reserved",
+        "The name is reserved for the instance's own services (such as api, console, www or mail).",
+        "Pick another name.",
+        Docs);
+
+    public static readonly ErrorDefinition LimitReached = new("site.limit_reached", 409, "Too many sites",
+        "The project already holds the most sites this instance allows (Sites:MaxPerProject).",
+        "Delete a site you no longer use.",
+        Docs);
+
+    public static readonly ErrorDefinition EnvInvalid = new("site.env_invalid", 422, "Environment variables not valid",
+        "An environment variable breaks a rule: a name is A to Z, digits and _, starting with a letter, at most 64 characters and not starting with ORVANO_; a value is at most 4 KiB; an environment holds at most Sites:Env:MaxVars names and Sites:Env:MaxBytes bytes. The detail names the rule and the name, never the value.",
+        "Fix the named variable. Values are public: never put a secret there.",
+        Docs);
+
+    public static readonly ErrorDefinition NoPreviousDeployment = new("site.no_previous_deployment", 409, "Nothing to roll back to",
+        "The site has no previous production deployment to roll back to.",
+        "Promote a deployment instead: list the site's deployments and promote one.",
+        Docs);
+
+    public static readonly ErrorDefinition StorageLimitReached = new("site.storage_limit_reached", 409, "Site storage full",
+        "The project's sites would hold more stored bytes (Sites:Uploads:MaxStoredMbPerProject) or file rows (Sites:Uploads:MaxFileRowsPerProject) than this instance allows.",
+        "Delete a site you no longer use, or ask the instance's operator to raise the limit.",
+        Docs);
+
+    public static readonly ErrorDefinition DeploymentNotFound = new("site_deployment.not_found", 404, "Deployment not found",
+        "The site has no deployment with this ID. It may belong to another site.",
+        "List the site's deployments. A site deployment ID starts with sdp_.",
+        Docs);
+
+    public static readonly ErrorDefinition ArchiveInvalid = new("site_deployment.archive_invalid", 422, "Archive not valid",
+        "The upload is not a multipart/form-data body with exactly one file part named archive holding a zip or a gzipped tar, or an entry breaks a rule: an absolute path, a .. segment, a backslash or control character, a path twice, a file and a folder of one name, a link, a device, a path under __orvano/, an encrypted zip entry, or no file at all. The detail names the rule.",
+        "Upload the built folder as a zip or .tar.gz of plain files and folders, as orvano sites deploy does.",
+        Docs);
+
+    public static readonly ErrorDefinition ArchiveTooLarge = new("site_deployment.archive_too_large", 413, "Archive too large",
+        "The upload, the inflated bytes of its files or its number of entries is over this instance's limit (Sites:Uploads:MaxUploadMb, MaxSiteMb or MaxFiles). The detail names the setting.",
+        "Deploy only the build output, without source maps or media you can host elsewhere, or ask the operator to raise the limit.",
+        Docs);
+
+    public static readonly ErrorDefinition FallbackNotFound = new("site_deployment.fallback_not_found", 422, "Fallback file missing",
+        "The fallback names no file of the deployment, as its path stands after a single top folder is stripped.",
+        "Name a file the archive holds, such as index.html or 200.html.",
+        Docs);
+
+    public static readonly ErrorDefinition DeploymentLimitReached = new("site_deployment.limit_reached", 409, "Too many deployments",
+        "The site already holds the most deployments this instance allows (Sites:Deployments:MaxPerSite). Deployments are kept until their site is deleted.",
+        "Make a new site for new deployments, or ask the operator to raise the limit.",
+        Docs);
+
+    public static readonly ErrorDefinition UploadBusy = new("site_deployment.upload_busy", 429, "Upload busy",
+        "Another upload of this site is running, or this server is already taking the most uploads it allows at once (Sites:Uploads:MaxConcurrent and MaxConcurrentPerProject).",
+        "Wait for the other upload to finish, then try again after Retry-After seconds.",
+        Docs);
+
+    public static IReadOnlyList<ErrorDefinition> All { get; } =
+    [
+        SiteNotFound, NameTaken, NameReserved, LimitReached, EnvInvalid, NoPreviousDeployment, StorageLimitReached, DeploymentNotFound, ArchiveInvalid,
+        ArchiveTooLarge, FallbackNotFound, DeploymentLimitReached, UploadBusy,
+    ];
+}

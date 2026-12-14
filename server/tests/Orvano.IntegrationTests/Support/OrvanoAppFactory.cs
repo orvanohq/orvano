@@ -62,6 +62,17 @@ public sealed class OrvanoAppFactory(
         : Path.Combine(Path.GetTempPath(), "orvano-functions-tests", Guid.NewGuid().ToString("N"));
 
     /// <summary>
+    /// The <c>Sites:RootPath</c> this host keeps site files under (spec 0076): a fresh temporary folder per factory,
+    /// deleted on dispose, unless the test sets its own.
+    /// </summary>
+    public string SitesRoot { get; } = settings is not null && settings.TryGetValue("Sites:RootPath", out var sites)
+        ? sites
+        : Path.Combine(Path.GetTempPath(), "orvano-sites-tests", Guid.NewGuid().ToString("N"));
+
+    /// <summary>The <c>Sites:BaseUrl</c> test hosts serve sites under unless a test sets its own (spec 0076).</summary>
+    public const string TestSitesBaseUrl = "http://sites.test.localhost";
+
+    /// <summary>
     /// The S3 bucket this host keeps file bytes in (spec 0047), or <see langword="null"/> on the local backend: set when
     /// the test sets <c>Storage:Backend</c> to <c>s3</c>, or when <c>ORVANO_TEST_STORAGE=s3</c> and it sets none.
     /// </summary>
@@ -212,6 +223,18 @@ public sealed class OrvanoAppFactory(
             }
         }
 
+        if (settings?.ContainsKey("Sites:RootPath") != true)
+        {
+            try
+            {
+                Directory.Delete(SitesRoot, recursive: true);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // The host never started.
+            }
+        }
+
         if (missing is { Count: > 0 })
         {
             throw new InvalidOperationException(
@@ -305,6 +328,17 @@ public sealed class OrvanoAppFactory(
         if (!given.ContainsKey("Functions:SourcePath"))
         {
             builder.UseSetting("Functions:SourcePath", FunctionsRoot);
+        }
+
+        // Spec 0076: and its site files in a third, with sites served under a .localhost domain.
+        if (!given.ContainsKey("Sites:RootPath"))
+        {
+            builder.UseSetting("Sites:RootPath", SitesRoot);
+        }
+
+        if (!given.ContainsKey("Sites:BaseUrl"))
+        {
+            builder.UseSetting("Sites:BaseUrl", TestSitesBaseUrl);
         }
 
         // Spec 0047: test hosts reuse databases with fresh folders and buckets, so the startup sample check is off
