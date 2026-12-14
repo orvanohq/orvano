@@ -7,7 +7,7 @@
 # never on 80 and 443, so it runs beside a stack or anything else that holds those; curl reaches https://localhost
 # through them with --connect-to. A check still proves compose.yaml itself publishes 80/tcp, 443/tcp and 443/udp.
 # Covers AC-1 to AC-4, AC-6 to AC-8, AC-11 and AC-12 of spec 0002, AC-1, AC-2 and AC-4 of spec 0003, AC-21 of spec 0006,
-# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, and AC-14 of spec 0065. Waits are poll loops with a deadline, never fixed sleeps.
+# AC-16 of spec 0007, AC-14 of spec 0009, AC-17 of spec 0010, AC-18 of spec 0011, AC-20 of spec 0012, AC-22 of spec 0013, AC-22 of spec 0014, AC-24 of spec 0016, AC-22 of spec 0017, AC-20 of spec 0018, AC-15 of spec 0021, AC-28 of spec 0054, AC-17 of spec 0055 and AC-2, AC-3, AC-5, AC-6, AC-7 and AC-16 of spec 0060, AC-14 of spec 0065 and AC-14 of spec 0076. Waits are poll loops with a deadline, never fixed sleeps.
 #
 # Pull mode (spec 0029, AC-5): with ORVANO_SMOKE_IMAGE_TAG set, it runs the published images of that tag from
 # ghcr.io/orvanohq instead of building them, and never reads compose.build.yaml. The release workflow uses it on the
