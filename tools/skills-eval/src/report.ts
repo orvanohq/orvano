@@ -28,7 +28,8 @@ export type Reason =
   | "run_budget"
   | "run_time"
   | "no_api_key"
-  | "leak_scan";
+  | "leak_scan"
+  | "isolation_breach";
 
 export interface AttemptResult {
   readonly n: number;
@@ -42,6 +43,19 @@ export interface AttemptResult {
   readonly approvals: readonly ApprovalRecord[];
   readonly steps: readonly Step[];
   readonly note: string | null;
+  /** The Orvano skills the agent loaded (spec 0086, AC-9). */
+  readonly skills_used: readonly string[];
+  /** Each `mcp__orvano__*` tool the agent called, with its call count (AC-9). */
+  readonly mcp_tools: Readonly<Record<string, number>>;
+  /** The SHA 256 of a gate attempt's source manifest, or null (AC-10). */
+  readonly app_digest: string | null;
+}
+
+/** A gate scenario's rule and count (spec 0086, AC-12). */
+export interface GateResult {
+  readonly runs: number;
+  readonly passes_required: number;
+  passed: number;
 }
 
 export interface ScenarioResult {
@@ -49,6 +63,8 @@ export interface ScenarioResult {
   readonly skill: string | null;
   status: Status;
   readonly attempts: AttemptResult[];
+  /** Present for a gate scenario only. */
+  readonly gate?: GateResult;
 }
 
 export interface RunResult {
@@ -67,6 +83,8 @@ export interface RunResult {
   cost_usd: number;
   readonly run_budget_usd: number;
   error: Reason | null;
+  /** Present and true only for a `--no-skills` run (spec 0086, AC-11). */
+  readonly baseline?: true;
   readonly scenarios: ScenarioResult[];
 }
 
@@ -84,6 +102,9 @@ export function scenarioStatus(attempts: readonly AttemptResult[]): Status {
   return "error";
 }
 
+/** Steps that always fail with no agent, so they prove nothing about a check (AC-12; spec 0086, AC-9). */
+const agentOnlySteps = new Set(["skill_used", "isolation", "inputs_used"]);
+
 /**
  * The no agent self test (AC-12): every scenario must fail on its bare seed for a reason of its own check or build.
  * `skill_used` always fails with no agent, so it proves nothing; a scenario that failed only there, or never reached
@@ -99,7 +120,8 @@ export function bareSeedProblems(
           (a) =>
             a.status === "failed" &&
             a.steps.some(
-              (step) => step.status === "failed" && step.name !== "skill_used",
+              (step) =>
+                step.status === "failed" && !agentOnlySteps.has(step.name),
             ),
         ),
     )
@@ -131,6 +153,12 @@ export function summaryMarkdown(run: RunResult): string {
   lines.push(
     `Commit \`${run.commit.slice(0, 12)}\`, ${kind}, mode \`${run.mode}\`${run.partial ? ", partial (never counts for a release)" : ""}. Cost ${run.cost_usd.toFixed(2)} USD of a ${run.run_budget_usd.toFixed(2)} USD budget.${run.error === null ? "" : ` Run error: \`${run.error}\`.`}`,
   );
+  if (run.baseline === true) {
+    lines.push("");
+    lines.push(
+      "Baseline run (`--no-skills`): no skill was installed, so this measures the apps without skills. It never counts for a release.",
+    );
+  }
   lines.push("");
   lines.push(
     "| Scenario | Skill | Status | Attempts | Cost (USD) | First failed step |",
@@ -141,22 +169,36 @@ export function summaryMarkdown(run: RunResult): string {
     const cost = s.attempts.reduce((sum, a) => sum + a.cost_usd, 0);
     const failure =
       s.status === "passed" || last === undefined ? "" : firstFailure(last);
+    const status =
+      s.gate === undefined ? s.status : `${s.status}: ${gateLine(s)}`;
     lines.push(
-      `| ${s.name} | ${s.skill ?? "none"} | ${s.status} | ${s.attempts.length} | ${cost.toFixed(2)} | ${cell(failure)} |`,
+      `| ${s.name} | ${s.skill ?? "none"} | ${cell(status)} | ${s.attempts.length} | ${cost.toFixed(2)} | ${cell(failure)} |`,
     );
   }
-  for (const s of run.scenarios.filter((x) => x.status !== "passed")) {
+  for (const s of run.scenarios.filter(
+    (x) => x.status !== "passed" || x.gate !== undefined,
+  )) {
     lines.push("");
     lines.push(`### ${s.name}: ${s.status}`);
     for (const a of s.attempts) {
       const where = a.cap === null ? "" : `, stopped by the ${a.cap} cap`;
       lines.push(
-        `- Attempt ${a.n}: ${a.status}${a.reason === null ? "" : ` (${a.reason}${where})`}, ${a.turns} turns, ${a.cost_usd.toFixed(2)} USD, ${a.duration_s} s.`,
+        `- ${s.gate === undefined ? "Attempt" : "Run"} ${a.n}: ${a.status}${a.reason === null ? "" : ` (${a.reason}${where})`}, ${a.turns} turns, ${a.cost_usd.toFixed(2)} USD, ${a.duration_s} s.`,
       );
-      for (const step of a.steps) {
+      if (s.gate !== undefined) {
+        const tools = Object.values(a.mcp_tools).reduce((x, y) => x + y, 0);
         lines.push(
-          `  - ${step.status === "passed" ? "passed" : "**failed**"} \`${step.name}\`: ${cell(step.detail)}`,
+          `  - Skills used: ${a.skills_used.length === 0 ? "none" : a.skills_used.join(", ")}; MCP tool calls: ${tools}${a.app_digest === null ? "" : `; app digest \`${a.app_digest.slice(0, 12)}\``}.`,
         );
+      }
+      for (const step of a.steps) {
+        const mark =
+          step.status === "passed"
+            ? "passed"
+            : step.status === "skipped"
+              ? "skipped"
+              : "**failed**";
+        lines.push(`  - ${mark} \`${step.name}\`: ${cell(step.detail)}`);
       }
       if (a.note !== null) {
         lines.push(`  - ${cell(a.note)}`);
@@ -170,6 +212,23 @@ export function summaryMarkdown(run: RunResult): string {
     lines.push(noKeyNotice);
   }
   return `${lines.join("\n")}\n`;
+}
+
+/** A gate scenario's count, then each run that did not pass and why (spec 0086, AC-12). */
+export function gateLine(s: ScenarioResult): string {
+  if (s.gate === undefined) {
+    return "";
+  }
+  const passedRuns = new Set(
+    s.attempts.filter((a) => a.status === "passed").map((a) => a.n),
+  );
+  const misses = [...new Set(s.attempts.map((a) => a.n))]
+    .filter((n) => !passedRuns.has(n))
+    .map((n) => {
+      const last = s.attempts.filter((a) => a.n === n).at(-1);
+      return `run ${n} ${last?.reason ?? last?.status ?? "not run"}`;
+    });
+  return `${s.gate.passed} of ${s.gate.runs} runs passed (${s.gate.passes_required} needed)${misses.length === 0 ? "" : `; ${misses.join(", ")}`}`;
 }
 
 export const noKeyNotice =

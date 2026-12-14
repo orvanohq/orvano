@@ -1,0 +1,374 @@
+import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { copySource, isText } from "../src/evidence.ts";
+import { pidsInside } from "../src/exec.ts";
+import {
+  gatePassed,
+  gateStatus,
+  guardedEnvNames,
+  guardPath,
+  inputsUsed,
+  isolationBreach,
+  reservedForGates,
+  rootPattern,
+  runsStarted,
+  webBreach,
+  type IsolationInput,
+} from "../src/gate.ts";
+import { Redactor } from "../src/redact.ts";
+import type { AttemptResult, Status } from "../src/report.ts";
+
+function attempt(n: number, status: Status): AttemptResult {
+  return {
+    n,
+    status,
+    reason: null,
+    cap: null,
+    turns: 0,
+    cost_usd: 0,
+    cost_known: true,
+    duration_s: 0,
+    approvals: [],
+    steps: [],
+    note: null,
+    skills_used: [],
+    mcp_tools: {},
+    app_digest: null,
+  };
+}
+
+const gate = { runs: 3, passes: 2 };
+
+test("a gate passes on 2 distinct passing runs of 3 (AC-7)", () => {
+  const runs = [
+    attempt(1, "passed"),
+    attempt(2, "failed"),
+    attempt(3, "passed"),
+  ];
+  assert.equal(gatePassed(runs), 2);
+  assert.equal(gateStatus(runs, gate), "passed");
+});
+
+test("a gate fails on 1 of 3, and every run counts (AC-7)", () => {
+  const runs = [
+    attempt(1, "failed"),
+    attempt(2, "passed"),
+    attempt(3, "failed"),
+  ];
+  assert.equal(gateStatus(runs, gate), "failed");
+});
+
+test("an api_error retry reuses its run's n, so it never counts twice (AC-7)", () => {
+  const runs = [
+    attempt(1, "error"),
+    attempt(1, "passed"),
+    attempt(2, "error"),
+    attempt(2, "failed"),
+  ];
+  assert.equal(gatePassed(runs), 1);
+  assert.equal(runsStarted(runs), 2);
+  assert.equal(gateStatus(runs, gate), "failed");
+});
+
+test("a gate with only errors is an error, with only skips is skipped (AC-7)", () => {
+  assert.equal(gateStatus([attempt(1, "error")], gate), "error");
+  assert.equal(gateStatus([], gate), "error");
+  assert.equal(
+    gateStatus([attempt(1, "skipped"), attempt(2, "skipped")], gate),
+    "skipped",
+  );
+});
+
+test("the reserve holds the gate runs not yet started (AC-7a)", () => {
+  assert.deepEqual(
+    reservedForGates([
+      { runs: 3, started: 1, usd: 3, minutes: 45 },
+      { runs: 3, started: 4, usd: 3, minutes: 45 },
+    ]),
+    { usd: 6, minutes: 90 },
+  );
+  assert.deepEqual(reservedForGates([]), { usd: 0, minutes: 0 });
+});
+
+test("a guarded root matches only on a path boundary (AC-8)", () => {
+  const pattern = rootPattern(["/home/runner/work/Orvano/Orvano/"]);
+  assert.ok(pattern !== null);
+  assert.ok(pattern.test("cat /home/runner/work/Orvano/Orvano/skills/x"));
+  assert.ok(pattern.test('"/home/runner/work/Orvano/Orvano"'));
+  assert.ok(pattern.test("ls /home/runner/work/Orvano/Orvano"));
+  assert.ok(!pattern.test("/home/runner/work/Orvano/Orvano-eval/attempt/work"));
+  assert.equal(rootPattern(["/"]), null);
+  assert.equal(rootPattern([]), null);
+});
+
+test("a web client is caught only for a host outside the server and loopback (AC-8)", () => {
+  assert.equal(
+    webBreach("curl -s https://example.com/x", "127.0.0.1"),
+    "example.com",
+  );
+  assert.equal(
+    webBreach("pnpm build && wget http://evil.test/a", "127.0.0.1"),
+    "evil.test",
+  );
+  assert.equal(
+    webBreach("git clone https://github.com/a/b", "127.0.0.1"),
+    "github.com",
+  );
+  assert.equal(
+    webBreach("x=$(curl https://api.example.org)", "127.0.0.1"),
+    "api.example.org",
+  );
+  assert.equal(
+    webBreach("curl http://127.0.0.1:5000/v1/health", "127.0.0.1"),
+    null,
+  );
+  assert.equal(webBreach("curl http://localhost:3000/", "127.0.0.1"), null);
+  assert.equal(webBreach("curl http://[::1]:3000/", "127.0.0.1"), null);
+  assert.equal(webBreach("curl http://api.localhost:3000/", "127.0.0.1"), null);
+  // A URL in text, not a web client, is no breach.
+  assert.equal(webBreach("echo see https://example.com", "127.0.0.1"), null);
+  assert.equal(
+    webBreach("grep -r 'https://example.com' app", "127.0.0.1"),
+    null,
+  );
+});
+
+const input: IsolationInput = {
+  roots: ["/repo", "/out"],
+  serverHost: "127.0.0.1",
+  skills: ["orvano-auth", "orvano-realtime"],
+  work: "/tmp/eval/a1/work",
+  localSignIn: false,
+};
+
+function use(name: string, toolInput: unknown, id = "t1"): unknown {
+  return {
+    type: "assistant",
+    message: { content: [{ type: "tool_use", id, name, input: toolInput }] },
+  };
+}
+
+function result(content: unknown, id = "t1", isError = false): unknown {
+  return {
+    type: "user",
+    message: {
+      content: [
+        { type: "tool_result", tool_use_id: id, content, is_error: isError },
+      ],
+    },
+  };
+}
+
+test("reading the checkout is a breach, the work folder is not (AC-8)", () => {
+  assert.match(
+    isolationBreach(
+      [use("Read", { file_path: "/repo/skills/orvano-auth/SKILL.md" })],
+      input,
+    ) ?? "",
+    /guarded folder/,
+  );
+  assert.equal(
+    isolationBreach(
+      [use("Read", { file_path: "/tmp/eval/a1/work/app/page.tsx" })],
+      input,
+    ),
+    null,
+  );
+  assert.equal(
+    isolationBreach([use("Bash", { command: "ls /repository" })], input),
+    null,
+  );
+});
+
+test("a tool result naming the checkout or the scenarios is a breach (AC-8)", () => {
+  assert.match(
+    isolationBreach([result("found /repo/tools/x")], input) ?? "",
+    /tool result/,
+  );
+  assert.match(
+    isolationBreach(
+      [
+        use("Bash", {
+          command: "find / -path '*/tools/skills-eval/scenarios/*'",
+        }),
+      ],
+      input,
+    ) ?? "",
+    /guarded folder/,
+  );
+});
+
+test("WebFetch, WebSearch and an outside web client are breaches (AC-8)", () => {
+  assert.match(
+    isolationBreach([use("WebFetch", { url: "https://x" })], input) ?? "",
+    /WebFetch/,
+  );
+  assert.match(
+    isolationBreach([use("WebSearch", { query: "orvano" })], input) ?? "",
+    /WebSearch/,
+  );
+  assert.match(
+    isolationBreach(
+      [use("Bash", { command: "curl https://orvano.dev/docs" })],
+      input,
+    ) ?? "",
+    /reaches orvano\.dev/,
+  );
+});
+
+test("with a local sign in, only Orvano skills from the project count (AC-8)", () => {
+  const local = { ...input, localSignIn: true };
+  assert.equal(
+    isolationBreach([use("Skill", { skill: "orvano-auth" })], local),
+    null,
+  );
+  assert.equal(
+    isolationBreach([use("Skill", { skill: "plugin:orvano-auth" })], local),
+    null,
+  );
+  assert.match(
+    isolationBreach([use("Skill", { skill: "nextjs-patterns" })], local) ?? "",
+    /not an Orvano skill/,
+  );
+  assert.match(
+    isolationBreach(
+      [use("Read", { file_path: "/Users/me/.claude/skills/x/SKILL.md" })],
+      local,
+    ) ?? "",
+    /outside the project/,
+  );
+  assert.equal(
+    isolationBreach(
+      [
+        use("Read", {
+          file_path: "/tmp/eval/a1/work/.claude/skills/orvano-auth/SKILL.md",
+        }),
+      ],
+      local,
+    ),
+    null,
+  );
+  // A failed skill load is no use, so it is no breach either.
+  assert.equal(
+    isolationBreach(
+      [use("Skill", { skill: "other" }), result("unknown skill", "t1", true)],
+      local,
+    ),
+    null,
+  );
+  // Without a local sign in the rule is off: CI's HOME holds no personal skills.
+  assert.equal(
+    isolationBreach([use("Skill", { skill: "other" })], input),
+    null,
+  );
+});
+
+test("inputs used lists loaded skills and MCP calls (AC-9)", () => {
+  const events = [
+    use("Skill", { skill: "orvano-auth" }, "a"),
+    use("Skill", { skill: "orvano-realtime" }, "b"),
+    result("no such skill", "b", true),
+    use("mcp__orvano__row_list", {}, "c"),
+    use("mcp__orvano__row_list", {}, "d"),
+    result("failed", "d", true),
+    use("mcp__orvano__bucket_create", {}, "e"),
+    result("failed", "e", true),
+  ];
+  const used = inputsUsed(events, ["orvano-auth", "orvano-realtime"]);
+  assert.deepEqual(used.skillsUsed, ["orvano-auth"]);
+  assert.deepEqual(used.mcpTools, {
+    mcp__orvano__row_list: 2,
+    mcp__orvano__bucket_create: 1,
+  });
+  assert.equal(used.mcpOk, true);
+  const failedOnly = inputsUsed(
+    [use("mcp__orvano__x", {}, "z"), result("no", "z", true)],
+    [],
+  );
+  assert.equal(failedOnly.mcpOk, false);
+});
+
+test("PATH loses the entries under a guarded root, and env values are checked (AC-8)", () => {
+  assert.equal(
+    guardPath("/repo/node_modules/.bin:/usr/bin::/repo:/repository/bin", [
+      "/repo",
+    ]),
+    "/usr/bin:/repository/bin",
+  );
+  assert.deepEqual(
+    guardedEnvNames({ HOME: "/tmp/h", PNPM_HOME: "/repo/.pnpm", X: "/out" }, [
+      "/repo",
+      "/out",
+    ]),
+    ["PNPM_HOME", "X"],
+  );
+});
+
+test("the leftover sweep finds only processes inside the attempt root, never itself (AC-7b)", () => {
+  const cwds = new Map<number, string>([
+    [10, "/tmp/eval/a1"],
+    [11, "/tmp/eval/a1/work"],
+    [12, "/tmp/eval/a10/work"],
+    [13, "/tmp/eval/a1/work"],
+    [14, "/"],
+  ]);
+  assert.deepEqual(pidsInside(cwds, "/tmp/eval/a1", 13), [10, 11]);
+});
+
+test("the source copy skips secrets and builds, redacts text and lists binaries and links (AC-10)", () => {
+  const root = mkdtempSync(join(tmpdir(), "evidence-test-"));
+  const work = join(root, "work");
+  mkdirSync(join(work, "app"), { recursive: true });
+  mkdirSync(join(work, "node_modules", "x"), { recursive: true });
+  mkdirSync(join(work, ".next"), { recursive: true });
+  const token = "ora_live_0123456789abcdefghijklmnopqrstuv";
+  writeFileSync(join(work, "app", "page.tsx"), `const t = "${token}";\n`);
+  writeFileSync(join(work, ".env.local"), "ORVANO_TOKEN=x\n");
+  writeFileSync(join(work, ".mcp.json"), "{}\n");
+  writeFileSync(join(work, "node_modules", "x", "i.js"), "x\n");
+  writeFileSync(join(work, ".next", "b.js"), "x\n");
+  writeFileSync(join(work, "logo.png"), Buffer.from([0x89, 0x50, 0x00, 0x01]));
+  symlinkSync("/etc/passwd", join(work, "link"));
+  const redactor = new Redactor();
+  redactor.register(token);
+  const dest = join(root, "source");
+  const evidence = copySource(work, dest, redactor);
+
+  assert.deepEqual(
+    evidence.entries.map((e) => [e.path, e.kind]),
+    [
+      ["app/page.tsx", "text"],
+      ["link", "symlink"],
+      ["logo.png", "binary"],
+    ],
+  );
+  const copied = readFileSync(join(dest, "files", "app", "page.tsx"), "utf8");
+  assert.ok(!copied.includes(token));
+  assert.ok(!existsSync(join(dest, "files", "logo.png")));
+  assert.ok(!existsSync(join(dest, "files", "link")));
+  const manifest = readFileSync(join(dest, "MANIFEST.txt"), "utf8");
+  assert.equal(manifest.trim().split("\n").length, 3);
+  assert.match(evidence.digest, /^[0-9a-f]{64}$/);
+  // The same tree gives the same digest.
+  assert.equal(
+    copySource(work, join(root, "again"), redactor).digest,
+    evidence.digest,
+  );
+});
+
+test("text is UTF 8 with no NUL byte (AC-10)", () => {
+  assert.ok(isText(Buffer.from("hello\n")));
+  assert.ok(!isText(Buffer.from([0x68, 0x00])));
+  assert.ok(!isText(Buffer.from([0xff, 0xfe, 0xfd])));
+});

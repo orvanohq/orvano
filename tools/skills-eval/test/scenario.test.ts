@@ -186,3 +186,99 @@ test("every committed scenario reads, and every skill in skills/ has exactly one
     [],
   );
 });
+
+const gateScenario = {
+  ...valid,
+  skill: null,
+  gate: { runs: 3, passes: 2 },
+  caps: { turns: 250, minutes: 45, usd: 3 },
+};
+const neutralPrompt = { "prompt.md": "Build a board app on Orvano.\n" };
+
+function gateProblems(json: unknown, prompt = neutralPrompt): string {
+  const { dir, seeds } = fixture(json, prompt);
+  try {
+    readScenario(dir, "sample", seeds, [
+      "orvano-quickstart",
+      "orvano-realtime",
+    ]);
+    return "";
+  } catch (error) {
+    assert.ok(error instanceof ScenarioError);
+    return error.message;
+  }
+}
+
+test("a gate scenario reads with its rule and wide caps (spec 0086, AC-1)", () => {
+  const { dir, seeds } = fixture(gateScenario, neutralPrompt);
+  const s = readScenario(dir, "sample", seeds, ["orvano-quickstart"]);
+  assert.deepEqual(s.gate, { runs: 3, passes: 2 });
+  assert.equal(s.skill, null);
+  assert.equal(s.caps.usd, 3);
+  assert.equal(
+    readScenario(fixture(valid).dir, "sample", fixture(valid).seeds).gate,
+    null,
+  );
+});
+
+test("the reader refuses a gate beside a skill or attempts, or with passes over runs (AC-1)", () => {
+  assert.match(
+    gateProblems({ ...gateScenario, skill: "orvano-quickstart" }),
+    /\$\.gate/,
+  );
+  assert.match(gateProblems({ ...gateScenario, attempts: 2 }), /\$\.attempts/);
+  assert.match(
+    gateProblems({ ...gateScenario, gate: { runs: 3, passes: 4 } }),
+    /\$\.gate\.passes/,
+  );
+  assert.match(
+    gateProblems({ ...gateScenario, gate: { runs: 6, passes: 2 } }),
+    /\$\.gate\.runs/,
+  );
+  assert.match(
+    gateProblems({ ...gateScenario, gate: { runs: 3 } }),
+    /\$\.gate/,
+  );
+});
+
+test("a gate scenario's caps may reach 400 turns, 90 minutes and 5 USD, no further (AC-1)", () => {
+  assert.equal(
+    gateProblems({
+      ...gateScenario,
+      caps: { turns: 400, minutes: 90, usd: 5 },
+    }),
+    "",
+  );
+  assert.match(
+    gateProblems({
+      ...gateScenario,
+      caps: { turns: 401, minutes: 91, usd: 5.5 },
+    }),
+    /\$\.caps\.turns[\s\S]*\$\.caps\.minutes[\s\S]*\$\.caps\.usd/,
+  );
+  // A skill scenario keeps the narrow caps.
+  assert.match(
+    problems({ ...valid, caps: { turns: 250, minutes: 20, usd: 0.75 } }),
+    /\$\.caps\.turns/,
+  );
+});
+
+test("a gate prompt must not name a skill (AC-2)", () => {
+  assert.match(
+    gateProblems(gateScenario, {
+      "prompt.md": "Read orvano-realtime first.\n",
+    }),
+    /must not name the skill orvano-realtime/,
+  );
+  assert.match(
+    gateProblems(gateScenario, { "prompt.md": "Use `orvano-quickstart`.\n" }),
+    /must not name the skill orvano-quickstart/,
+  );
+  // A longer name that only starts with a skill's name is not the skill.
+  assert.equal(
+    gateProblems(gateScenario, {
+      "prompt.md": "Use the orvano-realtime-x tool.\n",
+    }),
+    "",
+  );
+});

@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -31,7 +32,18 @@ import {
   type Step,
 } from "./checks.ts";
 import { agentEnv, withoutApiKey } from "./env.ts";
-import { run, sh, tail } from "./exec.ts";
+import { copySource } from "./evidence.ts";
+import { run, sh, sweepProcesses, tail, waitPortFree } from "./exec.ts";
+import {
+  gatePassed,
+  gateStatus,
+  guardedEnvNames,
+  guardPath,
+  inputsUsed,
+  isolationBreach,
+  reservedForGates,
+  runsStarted,
+} from "./gate.ts";
 import {
   ApprovalWatcher,
   contractScopes,
@@ -87,13 +99,15 @@ export interface Options {
   readonly maxMinutes: number;
   readonly tsSdk: string | null;
   readonly keepWork: boolean;
+  /** `--no-skills` (spec 0086, AC-11): a baseline run with no skill installed; never counts at the gate. */
+  readonly noSkills: boolean;
 }
 
 export class UsageError extends Error {}
 
 const usage = `Usage: node tools/skills-eval/src/eval.ts run --cli <path> [--server <file>] [--claude <path>]
        [--only a,b] [--out <dir>] [--agent claude|none|golden] [--run-budget <usd>] [--max-minutes <n>]
-       [--ts-sdk <tarball>] [--keep-work]`;
+       [--ts-sdk <tarball>] [--keep-work] [--no-skills]`;
 
 export function parseOptions(
   args: readonly string[],
@@ -107,7 +121,7 @@ export function parseOptions(
   const flags = new Set<string>();
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? "";
-    if (arg === "--keep-work") {
+    if (arg === "--keep-work" || arg === "--no-skills") {
       flags.add(arg);
       continue;
     }
@@ -176,22 +190,24 @@ export function parseOptions(
     claude: values.get("--claude") ?? "claude",
     cli: resolve(cli),
     agent,
-    runBudget: number("--run-budget", 12, 0, 1000),
+    runBudget: number("--run-budget", 20, 0, 1000),
     maxMinutes: number("--max-minutes", 600, 1, 10_000),
     tsSdk: values.has("--ts-sdk")
       ? resolve(values.get("--ts-sdk") ?? "")
       : null,
     keepWork: flags.has("--keep-work") || env.CI !== "true",
+    noSkills: flags.has("--no-skills"),
   };
 }
 
-/** The scenarios to run: every one with a skill, or exactly those --only names (AC-1, AC-2). */
+/** The scenarios to run: every one with a skill and every gate scenario, or exactly those --only names (AC-1, AC-2;
+ * spec 0086, AC-6). */
 export function selectScenarios(
   all: readonly Scenario[],
   only: readonly string[] | null,
 ): Scenario[] {
   if (only === null) {
-    return all.filter((s) => s.skill !== null);
+    return all.filter((s) => s.skill !== null || s.gate !== null);
   }
   const unknown = only.filter((name) => !all.some((s) => s.name === name));
   if (unknown.length > 0) {
@@ -221,6 +237,9 @@ function attemptOf(
     approvals: [],
     steps: [],
     note,
+    skills_used: [],
+    mcp_tools: {},
+    app_digest: null,
     ...extra,
   };
 }
@@ -236,6 +255,10 @@ interface Shared {
   readonly redactor: Redactor;
   readonly workBase: string;
   readonly caches: Record<string, string>;
+  /** The skill folders of skills/. */
+  readonly skills: readonly string[];
+  /** The checkout, the main checkout and the output folder, as given and real (spec 0086, AC-8). */
+  readonly guardRoots: readonly string[];
 }
 
 async function loadCheck(scenario: Scenario): Promise<CheckFunction> {
@@ -308,6 +331,10 @@ async function runAttempt(
     apiKey: options.agent === "claude" ? shared.apiKey : null,
     extra: { ...scenario.env, ...envFile },
   });
+  const isolate = scenario.gate !== null;
+  if (isolate) {
+    env.PATH = guardPath(env.PATH ?? "", shared.guardRoots);
+  }
   const quietEnv = withoutApiKey(env);
   // The app under test never gets the agent's token: a build or a running app that used it would prove nothing.
   const appEnv = { ...quietEnv };
@@ -319,6 +346,14 @@ async function runAttempt(
   const watcher = new ApprovalWatcher(provisioned.manage);
   watcher.start();
   try {
+    if (isolate) {
+      const named = guardedEnvNames(env, shared.guardRoots);
+      if (named.length > 0) {
+        throw new Error(
+          `the agent's environment still names the checkout or the output folder: ${named.join(", ")}`,
+        );
+      }
+    }
     if (scenario.agentLogin) {
       // Sites take a member's CLI login (spec 0076), so the CLI is signed in as a person's would be, inside the
       // attempt's own config folder. The token goes in on standard input, never on a command line.
@@ -346,6 +381,8 @@ async function runAttempt(
       cli: options.cli,
       sdk: shared.sdk,
       golden: options.agent === "golden",
+      isolate,
+      noSkills: options.noSkills,
       env: quietEnv,
       envFile,
     });
@@ -422,8 +459,18 @@ async function runAttempt(
       ),
     );
   }
+  if (outcome !== null) {
+    // AC-7b (spec 0086): nothing the agent started survives it, so the port and the folder are the check's.
+    const swept = sweepProcesses(dirs.root);
+    const free = await waitPortFree(3000, 10_000);
+    setupLog += `after the agent: ${swept} leftover processes killed; port 3000 ${free ? "free" : "still busy"}\n`;
+  }
   const approvals = await watcher.stop();
+  const used =
+    outcome === null ? null : inputsUsed(outcome.events, shared.skills);
   const agentFacts: Partial<AttemptResult> = {
+    skills_used: used?.skillsUsed ?? [],
+    mcp_tools: used?.mcpTools ?? {},
     cap: outcome?.cap ?? null,
     turns: outcome?.turns ?? 0,
     cost_usd: outcome?.costUsd ?? 0,
@@ -454,7 +501,13 @@ async function runAttempt(
 
   const steps: Step[] = [];
   if (scenario.skill !== null) {
-    if (options.agent === "golden") {
+    if (options.noSkills) {
+      steps.push({
+        name: "skill_used",
+        status: "skipped",
+        detail: "baseline: no skills installed",
+      });
+    } else if (options.agent === "golden") {
       steps.push({
         name: "skill_used",
         status: "passed",
@@ -472,6 +525,68 @@ async function runAttempt(
             }
           : { name: "skill_used", status: "passed", detail: used },
       );
+    }
+  }
+
+  let breach: string | null = null;
+  let appDigest: string | null = null;
+  if (scenario.gate !== null) {
+    // AC-8 and AC-9 (spec 0086), before the build; the build and check still run, for diagnosis.
+    if (outcome === null) {
+      steps.push(
+        { name: "isolation", status: "passed", detail: "no agent" },
+        { name: "inputs_used", status: "passed", detail: "no agent" },
+      );
+    } else {
+      breach = isolationBreach(outcome.events, {
+        roots: shared.guardRoots,
+        serverHost: new URL(shared.server.url).hostname,
+        skills: shared.skills,
+        work: dirs.work,
+        localSignIn: !isolatedHome,
+      });
+      steps.push(
+        breach === null
+          ? {
+              name: "isolation",
+              status: "passed",
+              detail:
+                "no guarded folder, web tool or outside host in the transcript",
+            }
+          : { name: "isolation", status: "failed", detail: breach },
+      );
+      const tools = Object.values(used?.mcpTools ?? {}).reduce(
+        (a, b) => a + b,
+        0,
+      );
+      const skillsPart =
+        (used?.skillsUsed.length ?? 0) > 0
+          ? `skills ${used?.skillsUsed.join(", ") ?? ""}`
+          : "no skill loaded";
+      const mcpPart =
+        used?.mcpOk === true
+          ? `${tools} MCP tool calls`
+          : "no MCP tool call answered without an error";
+      if (options.noSkills) {
+        steps.push({
+          name: "inputs_used",
+          status: "skipped",
+          detail: `baseline: no skills installed; ${mcpPart}`,
+        });
+      } else {
+        const ok = (used?.skillsUsed.length ?? 0) > 0 && used?.mcpOk === true;
+        steps.push({
+          name: "inputs_used",
+          status: ok ? "passed" : "failed",
+          detail: `${skillsPart}; ${mcpPart}`,
+        });
+      }
+    }
+    // AC-10: the app as the agent left it, before the build touches it.
+    try {
+      appDigest = copySource(dirs.work, join(files, "source"), redactor).digest;
+    } catch (error) {
+      setupLog += `source copy failed: ${(error as Error).message}\n`;
     }
   }
 
@@ -515,6 +630,7 @@ async function runAttempt(
       mailpit: shared.server.mailpitUrl,
       start: scenario.start,
       env: appEnv,
+      redactor,
     });
     try {
       const fn = await loadCheck(scenario);
@@ -560,7 +676,9 @@ async function runAttempt(
 
   const failed = steps.find((s) => s.status === "failed");
   let reason: Reason | null = null;
-  if (agentFacts.cap !== null) {
+  if (breach !== null) {
+    reason = "isolation_breach";
+  } else if (agentFacts.cap !== null) {
     reason = "cap";
   } else if (failed?.name === "skill_used") {
     reason = "skill_not_used";
@@ -572,6 +690,7 @@ async function runAttempt(
   const status = reason === null ? "passed" : "failed";
   const result = attemptOf(n, status, reason, null, {
     ...agentFacts,
+    app_digest: appDigest,
     steps,
     duration_s: Math.round((Date.now() - started) / 1000),
   });
@@ -618,6 +737,30 @@ async function packSdk(
   return tarball.startsWith("/") ? tarball : join(dest, tarball);
 }
 
+/** The folders the agent must never name (spec 0086, AC-8), as given and as real paths. */
+function guardRoots(out: string): string[] {
+  const roots = [repoRoot, out];
+  try {
+    const common = execFileSync("git", ["rev-parse", "--git-common-dir"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    }).trim();
+    roots.push(dirname(resolve(repoRoot, common)));
+  } catch {
+    // not a git checkout: the checkout itself is guarded
+  }
+  const all = new Set<string>();
+  for (const root of roots) {
+    all.add(root);
+    try {
+      all.add(realpathSync(root));
+    } catch {
+      // not made yet
+    }
+  }
+  return [...all];
+}
+
 function loadScenarios(only: readonly string[] | null): Scenario[] {
   const scenariosDir = join(toolRoot, "scenarios");
   const seedsDir = join(toolRoot, "seeds");
@@ -625,7 +768,14 @@ function loadScenarios(only: readonly string[] | null): Scenario[] {
   const all: Scenario[] = [];
   for (const name of scenarioNames(scenariosDir)) {
     try {
-      all.push(readScenario(join(scenariosDir, name), name, seedsDir));
+      all.push(
+        readScenario(
+          join(scenariosDir, name),
+          name,
+          seedsDir,
+          skillNames(join(repoRoot, "skills")),
+        ),
+      );
     } catch (error) {
       if (!(error instanceof ScenarioError)) {
         throw error;
@@ -672,7 +822,8 @@ export async function main(args: readonly string[]): Promise<number> {
     format: 1,
     commit: gitCommit(),
     mode,
-    partial: options.only !== null || options.agent !== "claude",
+    partial:
+      options.only !== null || options.agent !== "claude" || options.noSkills,
     agent: {
       name: "claude-code",
       version: pin.claudeCode,
@@ -684,18 +835,40 @@ export async function main(args: readonly string[]): Promise<number> {
     cost_usd: 0,
     run_budget_usd: options.runBudget,
     error: null,
+    ...(options.noSkills ? { baseline: true as const } : {}),
     scenarios: scenarios.map((s): ScenarioResult => ({
       name: s.name,
       skill: s.skill,
       status: "error",
       attempts: [],
+      ...(s.gate === null
+        ? {}
+        : {
+            // A self test runs a gate scenario once, needing that one run.
+            gate:
+              options.agent === "claude"
+                ? {
+                    runs: s.gate.runs,
+                    passes_required: s.gate.passes,
+                    passed: 0,
+                  }
+                : { runs: 1, passes_required: 1, passed: 0 },
+          }),
     })),
   };
   mkdirSync(options.out, { recursive: true });
   const finish = (): number => {
     run.finished_at = new Date().toISOString();
     for (const s of run.scenarios) {
-      s.status = scenarioStatus(s.attempts);
+      if (s.gate !== undefined) {
+        s.gate.passed = gatePassed(s.attempts);
+        s.status = gateStatus(s.attempts, {
+          runs: s.gate.runs,
+          passes: s.gate.passes_required,
+        });
+      } else {
+        s.status = scenarioStatus(s.attempts);
+      }
     }
     writeRedacted(
       join(options.out, "results.json"),
@@ -819,6 +992,8 @@ export async function main(args: readonly string[]): Promise<number> {
         dartFlutter: join(repoRoot, "sdks", "dart", "orvano_flutter"),
       },
       redactor,
+      skills: skillNames(join(repoRoot, "skills")),
+      guardRoots: guardRoots(options.out),
       workBase: join(
         process.env.RUNNER_TEMP ?? tmpdir(),
         `skills-eval-work-${startedAt.getTime()}`,
@@ -830,9 +1005,25 @@ export async function main(args: readonly string[]): Promise<number> {
     return 2;
   }
 
-  // A self test is deterministic: one attempt each (AC-12).
+  // A self test is deterministic: one attempt each (AC-12). A gate scenario runs gate.runs times (spec 0086, AC-7).
   const attemptsOf = (scenario: Scenario): number =>
-    options.agent === "claude" ? scenario.attempts : 1;
+    options.agent !== "claude" ? 1 : (scenario.gate?.runs ?? scenario.attempts);
+  // AC-7a (spec 0086): what the gate runs not yet started still need.
+  const gateReserve = (): { usd: number; minutes: number } =>
+    reservedForGates(
+      scenarios.flatMap((s, i) =>
+        s.gate === null || options.agent !== "claude"
+          ? []
+          : [
+              {
+                runs: s.gate.runs,
+                started: runsStarted(run.scenarios[i]?.attempts ?? []),
+                usd: s.caps.usd,
+                minutes: s.caps.minutes,
+              },
+            ],
+      ),
+    );
   const maxAttempts = Math.max(...scenarios.map(attemptsOf));
   const deadline = startedAt.getTime() + options.maxMinutes * 60_000;
   let stopped: Reason | null = null;
@@ -842,31 +1033,43 @@ export async function main(args: readonly string[]): Promise<number> {
       if (
         result === undefined ||
         round > attemptsOf(scenario) ||
-        (result.attempts.length > 0 &&
+        (scenario.gate === null &&
+          result.attempts.length > 0 &&
           scenarioStatus(result.attempts) === "passed")
       ) {
         continue;
       }
+      // A skill retry never takes the room a gate run not yet started needs (spec 0086, AC-7a).
+      const reserve =
+        scenario.gate === null && round > 1
+          ? gateReserve()
+          : { usd: 0, minutes: 0 };
+      let held: Reason | null = stopped;
       if (
-        stopped === null &&
+        held === null &&
         options.agent === "claude" &&
-        run.cost_usd + scenario.caps.usd > options.runBudget
+        run.cost_usd + scenario.caps.usd + reserve.usd > options.runBudget
       ) {
-        stopped = "run_budget";
+        held = "run_budget";
       }
       if (
-        stopped === null &&
-        Date.now() + scenario.caps.minutes * 60_000 > deadline
+        held === null &&
+        Date.now() + (scenario.caps.minutes + reserve.minutes) * 60_000 >
+          deadline
       ) {
-        stopped = "run_time";
+        held = "run_time";
       }
-      if (stopped !== null) {
+      // Only a stop without a reservation ends the run; a held skill retry leaves room for the gate runs.
+      if (held !== null && reserve.usd === 0 && reserve.minutes === 0) {
+        stopped = held;
+      }
+      if (held !== null) {
         result.attempts.push(
           attemptOf(
             round,
             "error",
-            stopped,
-            stopped === "run_budget"
+            held,
+            held === "run_budget"
               ? "the run budget would be passed"
               : "the run's time limit would be passed",
           ),

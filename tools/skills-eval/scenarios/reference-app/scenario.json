@@ -1,0 +1,12 @@
+{
+  "$comment": "The agent build gate (spec 0086): a coding agent builds the board app from the skills and the MCP server alone, on an empty project. It runs three times per eval run and passes with two. Its bucket rules need admin.",
+  "skill": null,
+  "gate": { "runs": 3, "passes": 2 },
+  "seed": "next-bare",
+  "setup": { "users": ["b"] },
+  "agent_admin": true,
+  "caps": { "turns": 250, "minutes": 45, "usd": 3.0 },
+  "build": ["pnpm install", "pnpm build"],
+  "start": { "command": "pnpm start" },
+  "client_paths": ["app/**", "components/**", "lib/**", ".next/static/**"]
+}

@@ -323,6 +323,9 @@ const attempt = (
   cost_known: true,
   duration_s: 0,
   approvals: [],
+  skills_used: [],
+  mcp_tools: {},
+  app_digest: null,
   steps: [],
   note: null,
   ...extra,
@@ -506,13 +509,19 @@ test("options: --cli is required, --agent is checked, --only picks scenarios (AC
   assert.equal(o.runBudget, 5);
   assert.equal(o.keepWork, false);
   assert.match(o.out, /skills-eval-20261214T100000Z$/);
+  assert.equal(o.noSkills, false);
+  const d = parseOptions(["run", "--cli", "x", "--no-skills"], {}, now);
+  assert.equal(d.runBudget, 20, "spec 0086, AC-14: the default run budget");
+  assert.equal(d.noSkills, true);
   const scenarios = [
-    { name: "a", skill: "orvano-a" },
-    { name: "ref", skill: null },
+    { name: "a", skill: "orvano-a", gate: null },
+    { name: "ref", skill: null, gate: null },
+    { name: "board", skill: null, gate: { runs: 3, passes: 2 } },
   ] as Scenario[];
   assert.deepEqual(
     selectScenarios(scenarios, null).map((s) => s.name),
-    ["a"],
+    ["a", "board"],
+    "spec 0086, AC-6: a gate scenario runs in a full run, a plain skill: null one does not",
   );
   assert.deepEqual(
     selectScenarios(scenarios, ["ref"]).map((s) => s.name),

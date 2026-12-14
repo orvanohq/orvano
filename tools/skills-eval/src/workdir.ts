@@ -2,6 +2,8 @@
 // `.mcp.json`, `.env.local` and the SDK overrides, plus the agent's own HOME, TMPDIR and bin.
 
 import {
+  chmodSync,
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -136,6 +138,13 @@ export interface PrepareInput {
   readonly cli: string;
   readonly sdk: SdkPaths;
   readonly golden: boolean;
+  /**
+   * A gate scenario (spec 0086, AC-8): the CLI and the SDK tarball are copied into the attempt, so nothing the agent
+   * is given names the checkout or the output folder.
+   */
+  readonly isolate: boolean;
+  /** `--no-skills` (spec 0086, AC-11): install no skill. */
+  readonly noSkills: boolean;
   /** The environment for the CLI and `apply.sh` (the agent's, without the model key). */
   readonly env: Readonly<Record<string, string>>;
   readonly envFile: Readonly<Record<string, string>>;
@@ -148,7 +157,18 @@ export async function prepareWork(input: PrepareInput): Promise<string> {
   if (scenario.seed !== null) {
     copyTree(scenario.seed, dirs.work);
   }
-  symlinkSync(input.cli, join(dirs.bin, "orvano"));
+  let sdk = input.sdk;
+  if (input.isolate) {
+    copyFileSync(input.cli, join(dirs.bin, "orvano"));
+    chmodSync(join(dirs.bin, "orvano"), 0o755);
+    const vendor = join(dirs.root, "vendor");
+    mkdirSync(vendor, { recursive: true });
+    const tarball = join(vendor, basename(sdk.tsTarball));
+    copyFileSync(sdk.tsTarball, tarball);
+    sdk = { ...sdk, tsTarball: tarball };
+  } else {
+    symlinkSync(input.cli, join(dirs.bin, "orvano"));
+  }
 
   const git = await run("git", ["init", "-q"], {
     cwd: dirs.work,
@@ -157,20 +177,24 @@ export async function prepareWork(input: PrepareInput): Promise<string> {
   });
   log += `git init: ${git.code}\n`;
 
-  const install = await run(
-    input.cli,
-    ["skills", "install", "--agent", "claude", "--dir", dirs.work],
-    {
-      cwd: dirs.work,
-      env: input.env,
-      timeoutMs: 120_000,
-    },
-  );
-  log += `orvano skills install --agent claude (exit ${install.code}):\n${install.out}\n`;
-  if (install.code !== 0) {
-    throw new Error(
-      `orvano skills install exited ${install.code}:\n${install.out}`,
+  if (input.noSkills) {
+    log += "orvano skills install: skipped (--no-skills baseline)\n";
+  } else {
+    const install = await run(
+      input.cli,
+      ["skills", "install", "--agent", "claude", "--dir", dirs.work],
+      {
+        cwd: dirs.work,
+        env: input.env,
+        timeoutMs: 120_000,
+      },
     );
+    log += `orvano skills install --agent claude (exit ${install.code}):\n${install.out}\n`;
+    if (install.code !== 0) {
+      throw new Error(
+        `orvano skills install exited ${install.code}:\n${install.out}`,
+      );
+    }
   }
 
   writeFileSync(
@@ -200,7 +224,7 @@ export async function prepareWork(input: PrepareInput): Promise<string> {
     const solution = join(scenario.dir, "solution");
     copyTree(solution, dirs.work, (name) => name === "apply.sh");
   }
-  pinSdks(dirs.work, input.sdk);
+  pinSdks(dirs.work, sdk);
 
   if (input.golden && existsSync(join(scenario.dir, "solution", "apply.sh"))) {
     const applied = await run(
