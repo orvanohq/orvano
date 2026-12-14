@@ -102,6 +102,85 @@ export type Database = {
       };
       relations: {};
     };
+    format_exceptions: {
+      row: {
+        id: string;
+        created_at: string;
+        updated_at: string;
+        owner_id: string | null;
+        message: string | null;
+      };
+      insert: {
+        owner_id?: string | null;
+        message?: string | null;
+      };
+      update: {
+        owner_id?: string | null;
+        message?: string | null;
+      };
+      columns: {
+        id: "id";
+        created_at: "datetime";
+        updated_at: "datetime";
+        owner_id: "owner_id";
+        message: "text";
+      };
+      relations: {};
+    };
+    json_objects: {
+      row: {
+        id: string;
+        created_at: string;
+        updated_at: string;
+        owner_id: string | null;
+        json: Json | null;
+        node: string | null;
+      };
+      insert: {
+        owner_id?: string | null;
+        json?: Json | null;
+        node?: string | null;
+      };
+      update: {
+        owner_id?: string | null;
+        json?: Json | null;
+        node?: string | null;
+      };
+      columns: {
+        id: "id";
+        created_at: "datetime";
+        updated_at: "datetime";
+        owner_id: "owner_id";
+        json: "json";
+        node: "text";
+      };
+      relations: {};
+    };
+    orvanos: {
+      row: {
+        id: string;
+        created_at: string;
+        updated_at: string;
+        owner_id: string | null;
+        name: string | null;
+      };
+      insert: {
+        owner_id?: string | null;
+        name?: string | null;
+      };
+      update: {
+        owner_id?: string | null;
+        name?: string | null;
+      };
+      columns: {
+        id: "id";
+        created_at: "datetime";
+        updated_at: "datetime";
+        owner_id: "owner_id";
+        name: "text";
+      };
+      relations: {};
+    };
     posts: {
       row: {
         id: string;
@@ -268,6 +347,35 @@ export type Database = {
       };
       relations: {};
     };
+    systems: {
+      row: {
+        id: string;
+        created_at: string;
+        updated_at: string;
+        owner_id: string | null;
+        value: string;
+        type: number | null;
+      };
+      insert: {
+        owner_id?: string | null;
+        value: string;
+        type?: number | null;
+      };
+      update: {
+        owner_id?: string | null;
+        value?: string;
+        type?: number | null;
+      };
+      columns: {
+        id: "id";
+        created_at: "datetime";
+        updated_at: "datetime";
+        owner_id: "owner_id";
+        value: "text";
+        type: "integer";
+      };
+      relations: {};
+    };
   };
 };
 
@@ -291,6 +399,27 @@ export type EventsRow = Database["tables"]["events"]["row"];
 export type EventsRowInsert = Database["tables"]["events"]["insert"];
 /** The values that update a row of `events`. */
 export type EventsRowUpdate = Database["tables"]["events"]["update"];
+
+/** A row of `format_exceptions`. */
+export type FormatExceptionsRow = Database["tables"]["format_exceptions"]["row"];
+/** The values that create a row of `format_exceptions`. */
+export type FormatExceptionsRowInsert = Database["tables"]["format_exceptions"]["insert"];
+/** The values that update a row of `format_exceptions`. */
+export type FormatExceptionsRowUpdate = Database["tables"]["format_exceptions"]["update"];
+
+/** A row of `json_objects`. */
+export type JsonObject = Database["tables"]["json_objects"]["row"];
+/** The values that create a row of `json_objects`. */
+export type JsonObjectInsert = Database["tables"]["json_objects"]["insert"];
+/** The values that update a row of `json_objects`. */
+export type JsonObjectUpdate = Database["tables"]["json_objects"]["update"];
+
+/** A row of `orvanos`. */
+export type OrvanosRow = Database["tables"]["orvanos"]["row"];
+/** The values that create a row of `orvanos`. */
+export type OrvanosRowInsert = Database["tables"]["orvanos"]["insert"];
+/** The values that update a row of `orvanos`. */
+export type OrvanosRowUpdate = Database["tables"]["orvanos"]["update"];
 
 /** A row of `posts`. */
 export type Post = Database["tables"]["posts"]["row"];
@@ -318,3 +447,10 @@ export type StatusUpdate = Database["tables"]["statuses"]["update"];
 export type StatusTag = NonNullable<Status["tag"]>;
 /** A value of `statuses.weird`. */
 export type StatusWeird = NonNullable<Status["weird"]>;
+
+/** A row of `systems`. */
+export type System = Database["tables"]["systems"]["row"];
+/** The values that create a row of `systems`. */
+export type SystemInsert = Database["tables"]["systems"]["insert"];
+/** The values that update a row of `systems`. */
+export type SystemUpdate = Database["tables"]["systems"]["update"];

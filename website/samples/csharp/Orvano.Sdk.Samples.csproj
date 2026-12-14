@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The C# samples the docs pages show (spec 0073, AC-14). CI builds them and publishes them with Native AOT, so a
+       trim or AOT warning in the SDK fails the build. OrvanoTypes.cs is the types golden for fixture-schema.json. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\sdks\csharp\Orvano.Sdk\Orvano.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

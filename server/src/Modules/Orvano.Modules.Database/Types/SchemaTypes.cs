@@ -34,6 +34,7 @@ internal sealed class SchemaTypes(NpgsqlDataSource database) : ISchemaTypes
         {
             TypesLanguage.TypeScript => new GeneratedTypes(language, schemaVersion, TsTypesWriter.FileName, TsTypesWriter.Write(model)),
             TypesLanguage.Dart => new GeneratedTypes(language, schemaVersion, DartTypesWriter.FileName, DartTypesWriter.Write(model)),
+            TypesLanguage.CSharp => new GeneratedTypes(language, schemaVersion, CsTypesWriter.FileName, CsTypesWriter.Write(model)),
             _ => throw new ArgumentOutOfRangeException(nameof(language), language, "Not a types language."),
         };
     }

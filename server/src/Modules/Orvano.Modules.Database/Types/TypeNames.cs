@@ -120,7 +120,7 @@ internal static class TypeNames
 
     /// <summary>
     /// Every capitalized name the SDK packages declare (<c>orvano</c> on npm, <c>orvano</c> and <c>orvano_flutter</c> on
-    /// pub). <c>TypeNamesSdkTests</c> fails when the packages declare one that is missing here.
+    /// pub, <c>Orvano.Sdk</c> on NuGet). <c>TypeNamesSdkTests</c> fails when the packages declare one that is missing here.
     /// </summary>
     public static readonly string[] SdkNames =
     [
@@ -201,6 +201,11 @@ internal static class TypeNames
         "UpdateTemplateRequest",
         // Spec 0063: the OAuth client an agent token was issued to.
         "AgentTokenOAuthClient", "OAuthClientId",
+
+        // Spec 0073: the C# package's own names (its seam and the services the other packages call ...ServerService).
+        "AgentTokenDryRun", "AgentTokenService", "ApiKeyService", "EmailDryRun", "EmailService", "IOrvanoEnumValue", "IOrvanoPresence",
+        "IOrvanoValue", "OrvanoEnumConverter", "OrvanoServerOptions", "TemplateDryRun", "TemplateService", "TopicDryRun", "TopicService",
+        "TransactionDryRun", "TransactionService", "UserDryRun", "UserService",
     ];
 
     /// <summary>TypeScript's global types and values, and Dart's core, async, convert and math types.</summary>

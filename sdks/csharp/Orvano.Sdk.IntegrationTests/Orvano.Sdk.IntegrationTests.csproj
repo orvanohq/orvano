@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The C# SDK against a real Orvano (spec 0073, AC-13): tools/Orvano.SdkTestServer writes .sdk-test-server.json.
+       Without it the server tests skip, unless ORVANO_TEST_SERVER names the file, as CI does. The checks of the
+       committed Integration/OrvanoTypes.cs always run. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Orvano.Sdk\Orvano.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

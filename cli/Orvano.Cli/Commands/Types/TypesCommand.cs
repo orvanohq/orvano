@@ -6,7 +6,7 @@ using Orvano.Cli.Core;
 namespace Orvano.Cli.Commands.Types;
 
 /// <summary>
-/// <c>orvano types --lang ts|dart [--out &lt;file&gt;]</c> (spec 0036, AC-7): the project's row types from
+/// <c>orvano types --lang ts|dart|cs [--out &lt;file&gt;]</c> (spec 0036, AC-7; <c>cs</c> from spec 0073): the project's row types from
 /// <c>schema.types</c>, on stdout or written to a file.
 /// </summary>
 internal static class TypesCommand
@@ -20,7 +20,7 @@ internal static class TypesCommand
 
     public static Command Create(CliHost host)
     {
-        var command = new Command("types", "Generate row types from the project's live schema: TypeScript for createClient<Database>, or Dart for orvano.db.table(Tables.posts).")
+        var command = new Command("types", "Generate row types from the project's live schema: TypeScript for createClient<Database>, Dart for orvano.db.table(Tables.posts), or C# for orvano.Db.Table(Tables.Posts).")
         {
             Lang,
             Out,
@@ -31,8 +31,8 @@ internal static class TypesCommand
 
     private static Option<string> CreateLang()
     {
-        var option = new Option<string>("--lang") { Description = "The language: ts or dart.", Required = true };
-        option.AcceptOnlyFromAmong("ts", "dart");
+        var option = new Option<string>("--lang") { Description = "The language: ts, dart or cs.", Required = true };
+        option.AcceptOnlyFromAmong("ts", "dart", "cs");
         return option;
     }
 

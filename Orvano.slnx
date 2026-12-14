@@ -6,6 +6,7 @@
   <Folder Name="/sdks/" />
   <Folder Name="/sdks/csharp/">
     <Project Path="sdks/csharp/Orvano.Sdk/Orvano.Sdk.csproj" />
+    <Project Path="sdks/csharp/Orvano.Sdk.IntegrationTests/Orvano.Sdk.IntegrationTests.csproj" />
     <Project Path="sdks/csharp/Orvano.Sdk.Tests/Orvano.Sdk.Tests.csproj" />
   </Folder>
   <Folder Name="/server/" />
