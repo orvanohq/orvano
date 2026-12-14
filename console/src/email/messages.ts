@@ -1,5 +1,3 @@
-"use client";
-
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import type { EmailSendId, ProjectId } from "@orvano/management";

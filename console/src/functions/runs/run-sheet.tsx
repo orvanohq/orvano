@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { OrvanoApiError } from "orvano";
 
 import type { FunctionRunDetail, FunctionRunLog } from "@orvano/management";

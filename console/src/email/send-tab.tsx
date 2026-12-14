@@ -1,9 +1,7 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Info, X } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import {
   Controller,

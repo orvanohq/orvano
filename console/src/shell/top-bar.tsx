@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { Suspense } from "react";
 
 import { AccountMenu } from "@/auth/account-menu";

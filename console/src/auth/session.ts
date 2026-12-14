@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
@@ -7,6 +5,7 @@ import type { Session, SetupStatus } from "@orvano/management";
 
 import { isSignedOut, setCsrfToken } from "@/lib/api/client";
 import { management } from "@/lib/api/transport";
+import { basePath } from "@/router/navigation";
 
 export const sessionKey = ["session"] as const;
 export const setupKey = ["setup"] as const;
@@ -36,7 +35,7 @@ export const deviceRoute = "/device/";
  */
 export const authorizeRoute = "/authorize/";
 
-export const basePath = "/console";
+export { basePath };
 
 /**
  * Where to go after sign in (spec 0010, "next"): a path under `/console/` only, never `//host` or one with a
@@ -53,11 +52,6 @@ export function safeNext(next: string | null | undefined): string {
   }
   const inside = next.slice(basePath.length);
   return inside.startsWith("//") ? projectsRoute : inside;
-}
-
-/** The current console path for `next`, with `/console` and the query string. */
-export function currentNext(): string {
-  return `${window.location.pathname}${window.location.search}`;
 }
 
 /** Drops the trailing slash, so `/setup/` and `/setup` compare equal. */

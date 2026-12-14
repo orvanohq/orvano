@@ -1,5 +1,3 @@
-"use client";
-
 import { Suspense, type ComponentType, type ReactNode } from "react";
 
 import { hasRole, useRole } from "@/auth/roles";

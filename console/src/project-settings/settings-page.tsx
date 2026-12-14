@@ -1,5 +1,3 @@
-"use client";
-
 import { hasRole, useRole } from "@/auth/roles";
 import { PageHeader } from "@/components/page-header";
 import { useProject } from "@/projects/projects";

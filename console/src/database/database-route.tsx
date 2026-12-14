@@ -1,6 +1,4 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/router/navigation";
 
 import { DatabaseLanding } from "./landing";
 import { RowsPage } from "./rows/rows-page";

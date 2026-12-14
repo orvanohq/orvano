@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import type { Project } from "@orvano/management";
 
 import { CopyButton } from "@/components/copy-button";

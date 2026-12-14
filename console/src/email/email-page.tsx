@@ -1,7 +1,4 @@
-"use client";
-
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link, usePathname } from "@/router/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/utils";

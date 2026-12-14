@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 
 import { useGuardedProjectId } from "@/shell/project-guard";

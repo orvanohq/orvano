@@ -3,10 +3,9 @@
 # Build with the repo root as context: docker build -f deploy/orvano.Dockerfile .
 # Spec 0002, "Images". The final stage has no RUN step, so arm64 builds without emulation.
 
-# Console stage (spec 0003, "Docker image"). The static export is the same for every processor, so it builds
+# Console stage (spec 0003, "Docker image"; Vite since spec 0074). The static build is the same for every processor, so it builds
 # once on the builder's own platform. Keep the Node version in step with .nvmrc and pnpm with package.json.
 FROM --platform=$BUILDPLATFORM node:26.13.0-slim AS console
-ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@12.23.0
 WORKDIR /src
 # Every workspace manifest, so the frozen lockfile matches. --ignore-scripts: the root prepare script

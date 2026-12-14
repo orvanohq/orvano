@@ -1,5 +1,3 @@
-"use client";
-
 import { ArrowDown, Eraser, Pause, Play } from "lucide-react";
 import { useLayoutEffect, useState, type RefObject } from "react";
 

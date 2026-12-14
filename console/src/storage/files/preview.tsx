@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { OrvanoApiError } from "orvano";
@@ -192,7 +190,6 @@ function ImagePreview({
   }
   const { url, transformed } = source.data;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={url}
       alt={`Preview of ${file.name}`}
@@ -239,7 +236,6 @@ function MediaPreview({
   const url = link.data.url;
   if (kind === "svg") {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={url}
         alt={`Preview of ${file.name}`}

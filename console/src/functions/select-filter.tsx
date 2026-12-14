@@ -1,5 +1,3 @@
-"use client";
-
 import { useId } from "react";
 
 import { Field, FieldLabel } from "@/components/ui/field";

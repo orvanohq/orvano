@@ -1,5 +1,3 @@
-"use client";
-
 import { useSyncExternalStore } from "react";
 
 /** Where the List or Grid choice is kept, per browser (spec 0052, AC-10). */

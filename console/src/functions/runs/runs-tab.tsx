@@ -1,8 +1,5 @@
-"use client";
-
 import { History, RefreshCw } from "lucide-react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { useRef } from "react";
 
 import { EmptyState } from "@/components/empty-state";

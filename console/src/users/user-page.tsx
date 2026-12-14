@@ -1,8 +1,5 @@
-"use client";
-
 import { ArrowLeft, UserX } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { Link, useSearchParams } from "@/router/navigation";
 import { useId, useRef, type ReactNode } from "react";
 import { OrvanoApiError } from "orvano";
 
@@ -95,7 +92,9 @@ function Frame({
 function UserNotFound({ project }: { project: string }) {
   return (
     <Frame project={project}>
-      <h1 className="sr-only">User not found</h1>
+      <h1 tabIndex={-1} className="sr-only outline-none">
+        User not found
+      </h1>
       <EmptyState
         icon={UserX}
         title="This user was not found."

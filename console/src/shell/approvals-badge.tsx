@@ -1,7 +1,5 @@
-"use client";
-
 import { ShieldAlert } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 
 import { useApprovalsCountQuery } from "@/ai/approvals/approvals";
 

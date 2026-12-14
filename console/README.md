@@ -1,6 +1,6 @@
 # Orvano console
 
-The Orvano dashboard: a Next.js static export, served by `orvano` at `/console`. It uses only the public API, through the TypeScript SDK. Spec [0003](../docs/specs/0003-console-shell-design-foundation/index.md) designs the shell, the tokens and the base components.
+The Orvano dashboard: a Vite single page app with React Router, served by `orvano` at `/console` (spec [0074](../docs/specs/0074-console-on-vite/index.md)). It uses only the public API, through the TypeScript SDK. Spec [0003](../docs/specs/0003-console-shell-design-foundation/index.md) designs the shell, the tokens and the base components.
 
 ## Run it
 
@@ -57,16 +57,16 @@ pnpm --filter @orvano/console tokens
 
 | Path                 | What it is                                                                                                                    |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `src/shell/nav.ts`   | Every rail destination: label, title, icon, route, description, milestone. A feature that builds a page changes its own entry |
+| `src/shell/nav.ts`   | Every rail destination: label, icon, description, milestone; title and route come from `src/router/pages.ts`                  |
 | `src/shell/`         | Rail, top bar, drawer, theme menu, project guard, `useProjectId` and `projectHref`                                            |
 | `src/components/ui/` | shadcn/ui components, adjusted to the tokens                                                                                  |
 | `src/components/`    | Our own: code block, status dot, page header, empty state, type to confirm                                                    |
-| `src/app/kit/`       | `/console/kit/`, every base component and state. Not linked from the rails; use it to check a component change in both themes |
+| `src/kit/`           | `/console/kit/`, every base component and state. Not linked from the rails; use it to check a component change in both themes |
 
 ## Project addresses
 
-Project pages read the project from the query string: `/console/project/database/?project=prj_…`. Build every project link with `projectHref(route, id)` so the project carries forward. A component that reads the id with `useProjectId()` needs a Suspense boundary around it, because it uses `useSearchParams`.
+Project pages read the project from the query string: `/console/project/database/?project=prj_…`. Build every project link with `projectHref(route, id)` so the project carries forward.
 
-## Route data files
+## Pages and routes
 
-With `trailingSlash: true`, Next writes each page as `<route>/index.html` beside its route data: `<route>/index.txt` and segment files named like `<route>/__next._tree.txt`, `__next._full.txt` and `__next.<segments>.__PAGE__.txt` (route groups appear base64 encoded, for example `__next.!KGluc3RhbmNlKQ.members.__PAGE__.txt`). The client fetches these on navigation, so the host must serve `.txt` files. The navigation test fails if one is missing.
+Every page is one entry in `src/router/pages.ts` (path, title, frame, rail). The router builds its routes from that list (`src/router/routes.tsx`, one lazy component per page), and the build writes one `<path>/index.html` per entry with its own `<title>`, plus `404.html`, so the host serves every page, and every reload, with its title before JavaScript runs. The hashed JavaScript, CSS and fonts sit under `out/assets/`, which the host marks immutable.

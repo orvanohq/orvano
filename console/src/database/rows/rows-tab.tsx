@@ -1,9 +1,6 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Rows3, SearchX, X } from "lucide-react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Link, useRouter, useSearchParams } from "@/router/navigation";
 import { OrvanoApiError } from "orvano";
 import {
   useCallback,

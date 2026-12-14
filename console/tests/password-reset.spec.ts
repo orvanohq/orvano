@@ -58,7 +58,7 @@ test.describe("forgot password page", () => {
 
     await page.getByLabel("Email").fill("  grace@example.com ");
     await page.getByRole("button", { name: "Send reset link" }).click();
-    await expect(page.getByRole("status")).toHaveText(
+    await expect(page.getByRole("main").getByRole("status")).toHaveText(
       "If an account uses grace@example.com, we sent a link to reset its password. The link works for a limited time.",
     );
     expect(api.sent("POST /v1/account/password/recovery")[0].body).toEqual({
@@ -139,7 +139,7 @@ test.describe("forgot password page", () => {
       await page.getByLabel("Email").focus();
       await page.keyboard.type("grace@example.com");
       await page.keyboard.press("Enter");
-      await expect(page.getByRole("status")).toBeVisible();
+      await expect(page.getByRole("main").getByRole("status")).toBeVisible();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     });
   }

@@ -1,5 +1,3 @@
-"use client";
-
 import { Lock, MoreHorizontal, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 

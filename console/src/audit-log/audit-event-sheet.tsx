@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { OrvanoApiError } from "orvano";
 import type { AuditEvent, Project } from "@orvano/management";

@@ -5,7 +5,7 @@ Self hosted, AI native backend as a service. What to build: `docs/design/spec.md
 ## Stack
 
 - **Language / Runtime**: C# 14 on .NET 10 (server, executor, CLI); TypeScript on Node 26 (console, docs site)
-- **Framework**: ASP.NET Core minimal APIs in one modular monolith (`orvano`) plus `orvano-executor`; Next.js static export console; Astro Starlight docs
+- **Framework**: ASP.NET Core minimal APIs in one modular monolith (`orvano`) plus `orvano-executor`; Vite and React Router single page console (spec 0074); Astro Starlight docs
 - **Key dependencies**: PostgreSQL 17, EF Core 10 (platform data, one `DbContext` per module), Npgsql (tenant SQL under row level security), Orvano's own Postgres outbox and job queue (no Valkey in v1), Aspire 13 for contributors, Caddy and Docker Compose for self hosters
 - **Package manager**: NuGet with central versions (`Directory.Packages.props`); pnpm workspace at the root
 
@@ -77,7 +77,7 @@ Stored in `docs/specs/`. Format: `docs/specs/NNNN-title.md`, or a folder with `i
 
 ## Tooling (installed by `/develop tooling`, feature 2)
 
-- Lint and format: `.editorconfig`, built in .NET analyzers at the latest recommended level, `dotnet format`; ESLint (Next config) and Prettier for `console/` and `website/`.
+- Lint and format: `.editorconfig`, built in .NET analyzers at the latest recommended level, `dotnet format`; ESLint (flat configs: typescript-eslint with the React, React Hooks and jsx-a11y rules for `console/`, the Astro plugin for `website/`) and Prettier for both.
 - Before each commit: format and lint the staged files only. The full build, typecheck and tests run in CI.
 - CI: GitHub Actions in `.github/workflows/` on every push to main and every pull request: build, the contract check (`contract export --check`), lint, test, `pnpm -r build`, both container images (amd64 and arm64, not pushed), the Compose smoke test (`deploy/smoke-test.sh`) and the sandbox isolation and escape suites again under gVisor (`sandbox-gvisor`, spec 0053). A pull request runs only the jobs its changed files need: `.github/scripts/ci-changes.sh` maps paths to jobs, so a new input of a job (a file a build or test reads) goes in its list there. A skipped job counts as passed, so the job names stay the required checks' names. The .NET tests run in shards (`.github/scripts/ci-test-shards.py`): one build, the integration test classes dealt by measured time (`.github/test-timings.json`, refreshed from a run's `dotnet-test-timings` artifact) and every other test project in the shard `other`; the job `.NET build, format and test` fails unless every part passed and every discovered test class and project ran in its shard.
 - Releases (spec 0029): a `vX.Y.Z[-pre]` tag runs `.github/workflows/release.yml`, which builds everything with that one version and publishes only after approval in the `release` environment; a manual run or a pull request touching the release files is a dry run. The scripts are `.github/scripts/release-*.sh` (tests: `bash .github/scripts/release-test.sh`), the CI job `release-check` lints every workflow with `actionlint`, and `RELEASING.md` is the maintainer runbook. The repo keeps `0.3.0-dev` and the SDK manifests (and `cli/npm/package.json`) `0.0.0`; released numbers live only in tags and registries. The CLI also ships through npm (`@orvano/cli`), the Homebrew tap, the Scoop bucket and winget (spec 0077), and only `Publish` reads the two `release` environment secrets that write them (`RELEASE_APP_PRIVATE_KEY`, `WINGET_TOKEN`); every other release job reads no secret.
@@ -99,7 +99,7 @@ Candidates found by `/architect`, not installed (read before trusting): `aaronon
 
 - [server/AGENTS.md](server/AGENTS.md): .NET server, module and reference rules, Aspire, tests
 - [cli/AGENTS.md](cli/AGENTS.md): Native AOT CLI, MIT, `Orvano.Wire` only
-- [console/AGENTS.md](console/AGENTS.md): Next.js static export dashboard, design system and mockups
+- [console/AGENTS.md](console/AGENTS.md): Vite single page dashboard, its router, design system and mockups
 - [website/AGENTS.md](website/AGENTS.md): Astro Starlight docs site
 - [deploy/AGENTS.md](deploy/AGENTS.md): Compose, Caddy and Dockerfiles for self hosters
 - [runtimes/AGENTS.md](runtimes/AGENTS.md): the function runtime images' build and start scripts, shims and starter templates (spec 0055)

@@ -1,5 +1,3 @@
-"use client";
-
 import { Loader2, Play, Square } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
@@ -54,7 +52,9 @@ export function SqlPage() {
     <div className="flex flex-col gap-4">
       <header className="flex flex-col">
         <p className="text-caption font-medium text-ink-muted">Database</p>
-        <h1 className="text-h1 font-medium text-ink">SQL console</h1>
+        <h1 tabIndex={-1} className="text-h1 font-medium text-ink outline-none">
+          SQL console
+        </h1>
         <p className="text-body text-ink-muted">
           Run one read only query (<code className="font-mono">SELECT</code>,{" "}
           <code className="font-mono">WITH</code>,{" "}

@@ -1,7 +1,5 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearch } from "@/router/navigation";
 import {
   useCallback,
   useEffect,
@@ -21,7 +19,7 @@ import {
 
 import { EntryCard, EntryFrame } from "./entry-frame";
 import {
-  currentNext,
+  basePath,
   isDevicePath,
   isEntryPath,
   isOpenPath,
@@ -56,6 +54,9 @@ const setupPollSeconds = 30;
  */
 export function SessionGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  // The router's own query string, never `window.location`: the router writes the address before it renders, so a
+  // render between the two would read the next page's query with this page's path (spec 0074).
+  const search = useSearch();
   const router = useRouter();
   const client = useQueryClient();
   const entry = isEntryPath(pathname);
@@ -87,6 +88,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   const target = where(
     pathname,
+    search,
     session.data !== undefined,
     signedOut ? setup.data?.claimed : undefined,
   );
@@ -136,6 +138,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
  */
 function where(
   pathname: string,
+  search: string,
   signedIn: boolean,
   claimed: boolean | undefined,
 ): string | null {
@@ -152,7 +155,7 @@ function where(
       return projectsRoute;
     }
     if (onSignIn) {
-      return safeNext(new URLSearchParams(window.location.search).get("next"));
+      return safeNext(new URLSearchParams(search).get("next"));
     }
     return null;
   }
@@ -171,7 +174,7 @@ function where(
 
   return onSetup
     ? signInRoute
-    : `${signInRoute}?next=${encodeURIComponent(currentNext())}`;
+    : `${signInRoute}?next=${encodeURIComponent(`${basePath}${pathname}${search}`)}`;
 }
 
 /** A quiet full page placeholder while the session is read. */

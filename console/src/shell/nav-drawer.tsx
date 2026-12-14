@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { Menu } from "lucide-react";
 import { useState } from "react";
 import { cn } from "cn";

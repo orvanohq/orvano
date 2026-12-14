@@ -12,10 +12,15 @@ export const path = (route: string) => `.${route}`;
 export const projectPath = (route: string, id = projectId) =>
   `${path(route)}?project=${id}`;
 
-/** Waits until React has hydrated the page, so client behaviour (links, menus) is live. */
+/**
+ * Waits until React has rendered the page, so client behaviour (links, menus) is live: the theme is set and React
+ * has replaced `index.html`'s "Loading the console…" line (spec 0074).
+ */
 export async function hydrated(page: Page) {
-  await page.waitForFunction(() =>
-    document.documentElement.hasAttribute("data-theme"),
+  await page.waitForFunction(
+    () =>
+      document.documentElement.hasAttribute("data-theme") &&
+      document.querySelector("#root > p[role=status]") === null,
   );
   await page.waitForLoadState("networkidle");
 }

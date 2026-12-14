@@ -1,5 +1,3 @@
-"use client";
-
 import { ListTree, Lock, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 

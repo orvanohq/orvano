@@ -1,8 +1,6 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { Ban, CalendarClock, CircleCheck, Clock, Send } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/router/navigation";
 import { useId, useRef, useState } from "react";
 
 import type { EmailSend } from "@orvano/management";

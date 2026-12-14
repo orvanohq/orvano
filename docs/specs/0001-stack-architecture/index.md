@@ -19,6 +19,8 @@
 >
 > Amended 2026-12-10 by [spec 0044](../0044-presence-broadcast/index.md): presence and broadcast are the exception. Rooms live in the memory of the process that holds the socket, so several `orvano` processes need the proxy to route `/v1/realtime` by its `project` query parameter. A backplane for rooms across processes is a later scale feature, not part of v1.
 
+> Amended 2026-12-14 by [spec 0074](../0074-console-on-vite/index.md): the console is a Vite single page app with React Router (data mode, base path `/console`), no longer a Next.js static export. The build still writes `console/out`, now with one `index.html` per page and hashed files under `out/assets/`, and `orvano` still serves it at `/console`. Read "Next.js static export" in the stack table, the layout and the version table as "Vite SPA"; `examples/next` and the docs site do not change.
+
 ## Summary
 
 This spec puts the stack from the design spec on record and closes the gaps it left. Orvano is a modular monolith (one program made of separate modules) on .NET 10 and PostgreSQL 17, with one separate executor for sandboxed code. Background jobs and events run on Orvano's own Postgres queue, because the event must commit together with the data change on every write path, including tenant writes. For building, this means one .NET solution at the repo root, one pnpm workspace, no Valkey in v1, and module projects that appear only when their first feature lands.

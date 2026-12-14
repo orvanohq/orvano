@@ -1,5 +1,3 @@
-"use client";
-
 import { Loader2, X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { OrvanoApiError } from "orvano";

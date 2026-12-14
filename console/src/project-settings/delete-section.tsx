@@ -1,7 +1,5 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/router/navigation";
 import { useId, useState } from "react";
 import { OrvanoApiError, OrvanoNetworkError } from "orvano";
 import type { Project } from "@orvano/management";

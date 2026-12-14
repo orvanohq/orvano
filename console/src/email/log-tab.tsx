@@ -1,7 +1,5 @@
-"use client";
-
 import { CircleCheck, CircleSlash, CircleX, Clock, X } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/router/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { EmailMessage, EmailSendId } from "@orvano/management";

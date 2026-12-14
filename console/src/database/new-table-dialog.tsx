@@ -1,7 +1,5 @@
-"use client";
-
 import { Loader2, Plus, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/router/navigation";
 import { useId, useRef, useState, type RefObject } from "react";
 
 import { FormAlert, type FormMessage } from "@/auth/form-problems";

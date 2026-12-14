@@ -1,5 +1,3 @@
-"use client";
-
 import { CheckCircle2, Loader2 } from "lucide-react";
 
 import type { Migration } from "@orvano/management";

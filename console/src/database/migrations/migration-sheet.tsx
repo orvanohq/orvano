@@ -1,5 +1,3 @@
-"use client";
-
 import { OrvanoApiError } from "orvano";
 import { useRef, useState, type ReactNode } from "react";
 

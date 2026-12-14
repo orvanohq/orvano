@@ -1,5 +1,3 @@
-"use client";
-
 import { KeyRound, Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";

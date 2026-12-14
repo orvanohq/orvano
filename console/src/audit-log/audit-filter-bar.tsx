@@ -1,5 +1,3 @@
-"use client";
-
 import { SlidersHorizontal, X } from "lucide-react";
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Project } from "@orvano/management";

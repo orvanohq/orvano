@@ -1,7 +1,4 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { useSearchParams } from "@/router/navigation";
 
 /**
  * The real `ProjectId` text (spec 0005): `prj_`, then 26 lowercase Crockford base32 characters, the first 0 to 7.
@@ -10,28 +7,14 @@ import { useSyncExternalStore } from "react";
 export const projectIdPattern = /^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 
 export type ProjectIdState =
-  | { status: "loading" }
-  | { status: "valid"; id: string }
-  | { status: "invalid" };
-
-const noSubscription = () => () => {};
+  { status: "valid"; id: string } | { status: "invalid" };
 
 /**
  * Reads the project id from `?project=`. When the parameter appears twice the first one wins.
- * It reports `loading` until the page has hydrated, so the prerendered HTML never shows a project.
- * `useSearchParams` needs a Suspense boundary around the component that calls this.
+ * The console renders only in the browser (spec 0074), so the answer is known on the first render.
  */
 export function useProjectId(): ProjectIdState {
   const params = useSearchParams();
-  const hydrated = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
-
-  if (!hydrated) {
-    return { status: "loading" };
-  }
   const id = params.get("project");
   return id !== null && projectIdPattern.test(id)
     ? { status: "valid", id }

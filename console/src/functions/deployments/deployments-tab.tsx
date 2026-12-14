@@ -1,8 +1,6 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { Rocket, Upload } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "@/router/navigation";
 import { useRef, useState } from "react";
 
 import type { FunctionBuild, FunctionDeployment } from "@orvano/management";

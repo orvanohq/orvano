@@ -16,6 +16,7 @@ public sealed class ConsoleFilesTests : IDisposable
     private const string IndexHtml = "<!doctype html><title>Projects · Orvano</title>";
     private const string MembersHtml = "<!doctype html><title>Members · Orvano</title>";
     private const string NotFoundHtml = "<!doctype html><title>Page not found · Orvano</title>";
+    private const string IconSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
 
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("orvano-console-");
 
@@ -130,7 +131,7 @@ public sealed class ConsoleFilesTests : IDisposable
         await using var factory = CreateFactory();
         using var client = CreateClient(factory);
 
-        using var response = await client.GetAsync("/console/_next/static/app.js", Cancel);
+        using var response = await client.GetAsync("/console/assets/app.js", Cancel);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("public, max-age=31536000, immutable", response.Headers.CacheControl?.ToString());
@@ -143,7 +144,7 @@ public sealed class ConsoleFilesTests : IDisposable
     [InlineData("/console/project/database/?project=prj_x", "text/html", IndexHtml)]
     // Spec 0063, AC-22: the agent consent page may never sit in a frame (clickjacking an Allow click).
     [InlineData("/console/authorize/", "text/html", IndexHtml)]
-    [InlineData("/console/index.txt", "text/plain", "route data")]
+    [InlineData("/console/icon.svg", "image/svg+xml", IconSvg)]
     public async Task Pages_and_files_are_served_with_no_cache(string path, string mediaType, string body)
     {
         WriteFixture();
@@ -176,6 +177,8 @@ public sealed class ConsoleFilesTests : IDisposable
     [InlineData("/console/nope")]
     [InlineData("/console/nope/")]
     [InlineData("/console/members/extra.bin")]
+    // Spec 0074: a path below a page that is no page; only the pages the build wrote exist.
+    [InlineData("/console/members/x")]
     public async Task Unknown_paths_answer_404_with_the_not_found_page(string path)
     {
         WriteFixture();
@@ -217,12 +220,12 @@ public sealed class ConsoleFilesTests : IDisposable
     private void WriteFixture()
     {
         Write("index.html", IndexHtml);
-        Write("index.txt", "route data");
+        Write("icon.svg", IconSvg);
         Write("404.html", NotFoundHtml);
         Write("members/index.html", MembersHtml);
         Write("project/database/index.html", IndexHtml);
         Write("authorize/index.html", IndexHtml);
-        Write("_next/static/app.js", "console.log(1);");
+        Write("assets/app.js", "console.log(1);");
     }
 
     private void Write(string relativePath, string content)

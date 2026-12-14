@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -172,7 +170,6 @@ export function Thumbnail({
         <TypeIcon kind="file" mimeType={mimeType} className="size-1/2" />
       )}
       {src && !failed && (
-        // eslint-disable-next-line @next/next/no-img-element -- a signed link on another origin, not a Next image
         <img
           src={src}
           alt=""

@@ -1,5 +1,3 @@
-"use client";
-
 import { Plus, Send, Trash2, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { OrvanoApiError } from "orvano";

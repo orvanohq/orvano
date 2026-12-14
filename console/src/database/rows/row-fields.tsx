@@ -1,5 +1,3 @@
-"use client";
-
 import type { ColumnModel, Schema } from "@orvano/management";
 
 import { Button } from "@/components/ui/button";

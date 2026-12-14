@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import { previewDocument, render, type Rendered } from "@/auth-email/render";

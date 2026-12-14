@@ -1,7 +1,4 @@
-"use client";
-
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useRouter } from "@/router/navigation";
 import type { MouseEvent } from "react";
 
 import { signInRoute } from "./session";

@@ -1,9 +1,11 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, History, Loader2, Send } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Link,
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "@/router/navigation";
 import { useId, useRef, useState } from "react";
 import type {
   WebhookAttempt,

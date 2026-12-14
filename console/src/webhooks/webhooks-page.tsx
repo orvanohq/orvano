@@ -1,9 +1,6 @@
-"use client";
-
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { Link, useSearchParams } from "@/router/navigation";
 import { useId, useRef, useState } from "react";
 import type { Webhook } from "@orvano/management";
 

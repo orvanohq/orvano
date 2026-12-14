@@ -1,5 +1,3 @@
-"use client";
-
 import { memo, useRef, useState } from "react";
 
 import type { DbSqlResult } from "@orvano/management";
