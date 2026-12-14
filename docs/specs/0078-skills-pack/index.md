@@ -290,7 +290,7 @@ Tracer Bullet: one skill end to end first, then the rest of the surface, then th
 ## Follow-up
 
 - [ ] Feature 72: the skills eval harness runs a coding agent against each skill.
-- [ ] Feature 71: `orvano init --agent` calls `SkillInstaller.Run` (AC-17) and reuses `SkillAgents.Detect` for the MCP config.
+- [x] Feature 71: `orvano init --agent` calls `SkillInstaller.Run` (AC-17) and reuses `SkillAgents.Detect` for the MCP config (wired in `InitSkills` by this feature's pull request, which merged after feature 71's).
 - [ ] Migration skills (Firebase, Supabase) come later, as the design spec says.
 - [ ] Docs that disagree with the code, found while writing the skills (the skills follow the code): `deployments-and-secrets.mdx`, `runtimes-and-builds.mdx` and the comment in `samples/typescript/deploy-function.ts` say `functions.write` lets an agent deploy, but deploy, activate, opening an `invoke` rule and adding a trigger need `admin` (`403` `agent.approval_required`); the column type table in `tables-and-migrations.mdx` still calls `file` "linked to Storage in a later release"; `start/mcp.mdx` lists `generate_types` as ts or dart, the tool also takes cs; the email pages name `/v1/emails`, `/v1/templates` and `/v1/topics`, the paths are under `/v1/email/`; the agent template test send limit is `429` with `Retry-After` in the docs and `rate_limit.exceeded` in the tool text; template variable names are a to z and `_` in the docs, digits too in the tool text.
 - [ ] Gaps an agent meets: `platform.create` and `orvano auth providers update` have no agent mark, so a person adds platforms and providers; `orvano functions update` has no invoke flag and there is no `update_function` tool (the skill uses `orvano.json`); static sites have no MCP tools.

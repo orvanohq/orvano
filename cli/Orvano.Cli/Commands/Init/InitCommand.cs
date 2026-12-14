@@ -173,6 +173,7 @@ internal static class InitCommand
 
             JsonNode? skills = null;
             var skillLines = new List<string>();
+            CliException? skillFailure = null;
             if (!context.DryRun)
             {
                 FilePlan.Write(flags.Root, config);
@@ -194,12 +195,18 @@ internal static class InitCommand
 
             if (flags.Agent)
             {
-                var (result, lines) = InitSkills.Install(flags.Root, editors!, flags.Force, context.DryRun, context.Host.Version);
+                var (result, lines, failure) = InitSkills.Install(flags.Root, editors!, flags.Force, context.DryRun, context.Host.Version);
                 skills = result;
                 skillLines.AddRange(lines);
+                skillFailure = failure;
             }
 
             Report(context, flags, instance, target, template, editors, files, configFields, pulled, skills, skillLines, notices);
+            if (skillFailure is not null)
+            {
+                // AC-18: a skill the installer could not write ends init with its error, after the files already written.
+                throw skillFailure;
+            }
         }
         catch (CliException e) when (target.Created)
         {

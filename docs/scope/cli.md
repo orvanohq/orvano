@@ -73,7 +73,7 @@ Spec [0059](../specs/0059-local-dev-stack/index.md) · code in `cli/Orvano.Cli/C
 **Done when:** `orvano init` links a folder and writes `orvano.json`; `--template flutter|next|dart` starts from the templates built into the CLI, which each release mirrors to the public `templates` repo; `--agent` installs the skills, writes the MCP config for the detected editor and drops an `AGENTS.md` template.
 Inherits the CLI rules set by feature 36 (spec 0031): `--json`, `--dry-run`, non interactive mode, the fixed exit codes and the `cli.` error codes.
 Spec [0079](../specs/0079-project-init-templates/index.md) · code in `cli/Orvano.Cli/Commands/Init/` and `templates/`
-The skills install runs through one seam (`InitSkills`) that reports "not installed yet" until feature 70's installer is on main; whichever of 70 and 71 merges second wires it (spec 0079 Follow-up).
+The skills install runs through one seam (`InitSkills`), which calls feature 70's `SkillInstaller.Run` (wired by feature 70's pull request, which merged second).
 - [x] Design it (spec): `/architect project init & templates`
 - [x] Build it: `/develop project init & templates`
   - [x] The thread: pick or create, link, `orvano.json` through the pull path, the file plan, path checks, dry run and output (AC-1 to AC-7, AC-9, AC-20 to AC-24)

@@ -1,36 +1,41 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Orvano.Cli.Commands.Skills;
+using Orvano.Cli.Core;
 
 namespace Orvano.Cli.Commands.Init;
 
 /// <summary>
-/// The one seam between <c>orvano init --agent</c> and feature 70's skills pack (spec 0079, AC-13 and AC-18). Until
-/// feature 70's installer lands (spec 0078, <c>SkillAgents.Detect</c> and <c>SkillInstaller.Run</c>), detection reads the
-/// same markers as spec 0078's destinations table and the install is reported as not yet available: <c>init</c> holds no
-/// copy of any skill and no installer of its own. Closing this is tracked in the spec 0079 follow up.
+/// The one seam between <c>orvano init --agent</c> and feature 70's skills pack (spec 0079, AC-13 and AC-18): the
+/// editors come from <see cref="SkillAgents.Detect"/> and the skills from <see cref="SkillInstaller.Run"/>, so
+/// <c>init</c> holds no copy of any skill and no installer of its own.
 /// </summary>
 internal static class InitSkills
 {
-    // Spec 0078's markers for the five editors init writes MCP settings for, in its table order.
-    private static readonly (string Editor, string[] Markers)[] Markers =
-    [
-        ("claude", [".claude", "CLAUDE.md"]),
-        ("codex", [".codex"]),
-        ("cursor", [".cursor", ".cursorrules"]),
-        ("copilot", [".github/copilot-instructions.md", ".github/instructions"]),
-        ("gemini", [".gemini", "GEMINI.md"]),
-    ];
+    /// <summary>The editors <c>init</c> writes MCP settings for, as their <c>--editor</c> values, in table order.</summary>
+    public static readonly IReadOnlyList<SkillAgent> Editors = [SkillAgent.Claude, SkillAgent.Codex, SkillAgent.Cursor, SkillAgent.Copilot, SkillAgent.Gemini];
 
-    /// <summary>The editors with a marker in <paramref name="root"/> (the root only), in table order.</summary>
+    /// <summary>The editors with a marker in <paramref name="root"/> (the root only), in table order, without <c>Agents</c>.</summary>
     public static IReadOnlyList<string> Detect(string root) =>
-        [.. Markers.Where(m => m.Markers.Any(marker => Path.Exists(Path.Combine(root, marker)))).Select(m => m.Editor)];
+        [.. SkillAgents.Detect(root).Where(Editors.Contains).Select(a => SkillAgents.Of(a).Id)];
 
     /// <summary>
     /// Installs the skills for <paramref name="editors"/> plus the <c>AGENTS.md</c> target; answers the result document
-    /// for <c>skills</c> and the lines to print, or <see langword="null"/> when there is nothing to install with.
+    /// for <c>skills</c>, the lines to print and, when a file could not be written, the error to end <c>init</c> with
+    /// after the report.
     /// </summary>
-    public static (JsonNode? Result, IReadOnlyList<string> Lines) Install(string root, IReadOnlyList<string> editors, bool force, bool dryRun, string version)
+    public static (JsonNode Result, IReadOnlyList<string> Lines, CliException? Failure) Install(
+        string root, IReadOnlyList<string> editors, bool force, bool dryRun, string version)
     {
-        _ = (root, editors, force, dryRun, version);
-        return (null, ["Skills are not installed yet: this CLI has no skills pack. A later version installs them with orvano init --agent."]);
+        ArgumentNullException.ThrowIfNull(editors);
+        List<SkillAgent> agents = [.. editors.Select(e => SkillAgents.Parse(e) ?? throw new ArgumentException($"Unknown editor {e}.", nameof(editors)))];
+        agents.Add(SkillAgent.Agents);
+        var result = SkillInstaller.Run(new SkillInstallRequest(root, agents, SkillInstallMode.Install, force, dryRun, version));
+
+        var json = JsonSerializer.SerializeToNode(SkillOutput.ToJson(result), CliJsonContext.Default.SkillInstallJson)!;
+        using var text = new StringWriter();
+        SkillOutput.WriteText(text, result);
+        IReadOnlyList<string> lines = [.. text.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))];
+        return (json, lines, SkillOutput.FailureOf(result));
     }
 }

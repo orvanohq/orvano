@@ -37,5 +37,5 @@ These steps run the `orvano` binary against a real Orvano. You may start the SDK
 - AC-1 to AC-9, AC-9a, AC-12, AC-13, AC-20 to AC-24 over a fake API: `InitCommandTests`; the write rules of AC-20: `FilePlanTests`
 - AC-8, AC-10, AC-11: `ProjectTemplatesTests`, and live above
 - AC-14 to AC-17, AC-19: `AgentFilesTests`, and live above
-- AC-18: the skills seam (`InitSkills`) reports that skills are not installed until spec 0078's installer is on main (spec 0079 *Follow-up*)
+- AC-18: the skills seam (`InitSkills`) calls spec 0078's `SkillInstaller.Run`; `InitCommandTests` checks the skills, the second `AGENTS.md` block and a write failure that ends `init` after its files (wired with spec 0078's pull request)
 - AC-25: `release-test.sh`; AC-26: `InitIntegrationTests` and the `flutter` job step; AC-27: the docs suite
