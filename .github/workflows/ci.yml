@@ -102,10 +102,10 @@ jobs:
         run: python3 .github/scripts/ci-test-shards.py plan --shards 5 --timings .github/test-timings.json --out "$RUNNER_TEMP/test-plan"
       # Every bin/Release folder, without the Windows and macOS native libraries (about 290 MB with zstd). Packing,
       # uploading and the shard's download take about 30 seconds, a build in each shard about 100. The shards restore
-      # for obj/ themselves.
+      # for obj/ themselves. sdks/ holds the C# SDK's test projects (spec 0073), which run in the shard "other".
       - name: Pack the build output
         run: |
-          find server cli tools -name node_modules -prune -o -path '*/bin/Release/*' -type f -print \
+          find server cli tools sdks -name node_modules -prune -o -path '*/bin/Release/*' -type f -print \
             | grep -Ev '/runtimes/(win|osx)[^/]*/' > "$RUNNER_TEMP/build-files.txt"
           mkdir -p "$RUNNER_TEMP/build"
           tar --zstd -cf "$RUNNER_TEMP/build/dotnet-build.tar.zst" -T "$RUNNER_TEMP/build-files.txt"
